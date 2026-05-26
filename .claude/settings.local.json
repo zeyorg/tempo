@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(npx expo *)",
+      "Bash(Get-Content \"C:\\\\Users\\\\ZEY\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-ZEY-Downloads-tempo\\\\a5900388-3fc2-4937-9051-9b445be0f99b\\\\tasks\\\\b6q5ymrd8.output\" -Tail 20)",
+      "Bash(timeout 8)",
+      "Bash(cat global.css)",
+      "Bash(ls *.css)",
+      "Bash(node -e \"require\\('./node_modules/nativewind/babel'\\)\")",
+      "Bash(node -e \"require\\('./node_modules/react-native-worklets/plugin'\\)\")",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/react-native-worklets/package.json'\\).version\\)\")",
+      "PowerShell(netstat *)",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/nativewind/package.json'\\).version\\)\")",
+      "Bash(curl -s http://localhost:8100/)",
+      "PowerShell(Stop-Process *)"
+    ]
+  }
+}

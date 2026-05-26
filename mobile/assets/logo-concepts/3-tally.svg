@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <rect width="64" height="64" fill="#F5F1EA"/>
+  <!-- Three vertical strokes, 4px wide, 32px tall, 8px gap between stroke centers -->
+  <!-- Total width: 3 strokes * 4 + 2 gaps * 8 = 12 + 16 = 28. Center at x=32, so leftmost x=18 -->
+  <!-- Stroke centers at x = 20, 32, 44 -->
+  <!-- y from 16 to 48 -->
+  <line x1="20" y1="16" x2="20" y2="48" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+  <line x1="32" y1="16" x2="32" y2="48" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+  <line x1="44" y1="16" x2="44" y2="48" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+  <!-- Diagonal: ~25deg from lower-left to upper-right, extends 4px past outer verticals -->
+  <!-- Vertical span ~14px (25deg over 30px horizontal) -->
+  <line x1="14" y1="39" x2="50" y2="25" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+</svg>

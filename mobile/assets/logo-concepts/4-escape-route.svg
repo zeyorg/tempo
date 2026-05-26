@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <rect width="64" height="64" fill="#F5F1EA"/>
+  <!-- 40x32 box centered: x 12-52, y 16-48 -->
+  <!-- Start lower-left (12, 44), right 24px to (36, 44), -->
+  <!-- quarter-arc up radius 8 to (44, 36), -->
+  <!-- up 8px to (44, 28), -->
+  <!-- 180 deg hook radius 6 back to (32, 28), -->
+  <!-- terminate pointing down-left: short tail to (28, 32) -->
+  <path d="M 12 44
+           L 36 44
+           A 8 8 0 0 1 44 36
+           L 44 28
+           A 6 6 0 1 1 32 28
+           L 28 32"
+        fill="none" stroke="#1A1714" stroke-width="4"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

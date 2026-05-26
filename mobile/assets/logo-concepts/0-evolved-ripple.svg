@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <rect width="64" height="64" fill="#F5F1EA"/>
+  <!-- Outer ring with notch at 2 o'clock (30deg gap centered at -60deg from +x axis, i.e. upper-right) -->
+  <!-- Arc from angle 345 (after gap) around to angle 315 (before gap), going the long way -->
+  <path d="M 32 32 m 25.11 -6.73 A 26 26 0 1 1 50.39 -13 z"
+        fill="none" stroke="#1A1714" stroke-width="2"
+        transform="translate(0,32)" style="display:none"/>
+  <!-- Simpler: draw full outer ring then mask the gap. Use two arcs. -->
+  <!-- Gap centered at angle -30deg (2 o'clock), 30deg wide => from -45 to -15 -->
+  <!-- Arc start at -15deg: (32 + 26cos(-15), 32 + 26sin(-15)) = (57.11, 25.27) -->
+  <!-- Arc end at -45deg going the long way around: (32 + 26cos(-45), 32 + 26sin(-45)) = (50.38, 13.62) -->
+  <path d="M 57.11 25.27 A 26 26 0 1 1 50.38 13.62"
+        fill="none" stroke="#1A1714" stroke-width="2" stroke-linecap="round"/>
+  <!-- Middle ring r=16 -->
+  <circle cx="32" cy="32" r="16" fill="none" stroke="#1A1714" stroke-width="2"/>
+  <!-- Inner pulse r=6, heavier -->
+  <circle cx="32" cy="32" r="6" fill="none" stroke="#1A1714" stroke-width="4"/>
+</svg>

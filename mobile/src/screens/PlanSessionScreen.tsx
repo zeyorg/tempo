@@ -1,0 +1,309 @@
+import React, { useMemo, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target } from 'lucide-react-native';
+import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
+import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
+import { formatDurationLabel } from '../shared/lib/dateTime';
+import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
+import { getStaminaTracking } from '../shared/lib/stamina';
+import { getEscapePrep } from '../shared/lib/sessionHelpers';
+import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
+import { MotionPressable } from '../shared/components/MotionPressable';
+
+const INTENSITY_DETAIL: Record<SessionMode, { tag: string; line: string }> = {
+  Light: { tag: 'Steady', line: 'Warm into it. No heroics.' },
+  Moderate: { tag: 'Working', line: 'A focused block at your trained range.' },
+  Intense: { tag: 'Push', line: 'Hardest task, smallest window. Earn the next tier.' },
+  Recovery: { tag: 'Recovery', line: 'Reset the system, not the work.' },
+};
+
+function Pill<T extends string>({
+  value,
+  active,
+  onPress,
+}: {
+  value: T;
+  active: boolean;
+  onPress: (value: T) => void;
+}) {
+  const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
+  const text = active ? 'text-ember' : 'text-ink-mute';
+  return (
+    <MotionPressable
+      onPress={() => onPress(value)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={'rounded-lg border px-3 py-2 ' + box}
+    >
+      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
+    </MotionPressable>
+  );
+}
+
+
+function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
+  if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
+    return initialRecommendation;
+  }
+
+  const stamina = getStaminaTracking(userState.sessions);
+  return {
+    kind: 'focus',
+    goal: '',
+    type: userState.trainingGoal === 'Writing Push' ? 'Writing' : userState.trainingGoal === 'Exam Prep' ? 'Active Recall' : 'Problem Solving',
+    mode: stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light',
+    depth: 'Deep',
+    durationMinutes: stamina.currentDurationTarget,
+    reason: 'Set up a clean rep before the timer starts.',
+  };
+}
+
+export function PlanSession({
+  userState,
+  initialRecommendation,
+  onStart,
+  onCancel,
+}: {
+  userState: UserState;
+  initialRecommendation?: SessionRecommendation;
+  onStart: (
+    goal: string,
+    type: SessionType,
+    mode: SessionMode,
+    depth: 'Deep' | 'Shallow',
+    targetDurationMinutes: number,
+    isManual?: boolean,
+    manualDurationMins?: number,
+    predictedEscapeRoute?: EscapeRoute,
+  ) => void;
+  onCancel: () => void;
+}) {
+  const defaults = useMemo(
+    () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
+    [initialRecommendation, userState],
+  );
+  const [goal, setGoal] = useState('');
+  const [editingGoal, setEditingGoal] = useState(true);
+  const [type, setType] = useState<SessionType>(defaults.type);
+  const [mode, setMode] = useState<SessionMode>(defaults.mode === 'Recovery' ? 'Light' : defaults.mode);
+  const [depth, setDepth] = useState<'Deep' | 'Shallow'>(defaults.depth);
+
+  const standardDurations = [5, 10, 15, 25, 45, 60];
+  const initialDuration = defaults.durationMinutes;
+  const isCustomInitial = !standardDurations.includes(initialDuration);
+  const [duration, setDuration] = useState(initialDuration);
+  const [customDurations, setCustomDurations] = useState<number[]>(() => {
+    const seeded = userState.preferences?.customDurations || [];
+    return isCustomInitial && !seeded.includes(initialDuration) ? [...seeded, initialDuration] : seeded;
+  });
+  const [manual, setManual] = useState(false);
+  const [route, setRoute] = useState<EscapeRoute>(
+    defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',
+  );
+  const [showMore, setShowMore] = useState(false);
+
+  const canStart = goal.trim().length > 0;
+  const title = manual ? 'Log past rep' : 'Plan rep';
+  const intensity = INTENSITY_DETAIL[mode] || INTENSITY_DETAIL.Moderate;
+
+  const openCustomDuration = () => {
+    const apply = (n: number) => {
+      const minutes = Math.min(180, Math.max(1, Math.round(n)));
+      setDuration(minutes);
+      if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
+        setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
+      }
+    };
+    if (Alert.prompt) {
+      Alert.prompt(
+        'Custom duration',
+        'Minutes (1–180)',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Use',
+            onPress: (input?: string) => {
+              const n = Number(input);
+              if (Number.isFinite(n) && n >= 1) apply(n);
+            },
+          },
+        ],
+        'plain-text',
+        String(duration),
+        'numeric',
+      );
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const input = window.prompt('Custom duration in minutes (1–180)', String(duration));
+      if (input == null) return;
+      const n = Number(input);
+      if (Number.isFinite(n) && n >= 1) apply(n);
+    }
+  };
+
+  return (
+    <Screen>
+      <View className="mb-6 flex-row items-center justify-between">
+        <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
+        <Text className="text-lg font-bold text-ink">{title}</Text>
+        <View className="h-10 w-10" />
+      </View>
+
+      <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
+        <View className="mb-3 flex-row items-center gap-3">
+          <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
+            <Target size={21} color="#c75a2c" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
+          </View>
+        </View>
+
+        {/* Goal — collapsed view shows tap-to-edit */}
+        <View className="mb-2 flex-row items-end justify-between">
+          <StatLabel className="mb-0">Goal</StatLabel>
+          {!editingGoal && (
+            <MotionPressable
+              onPress={() => setEditingGoal(true)}
+              className="flex-row items-center gap-1 rounded-md px-2 py-1"
+              accessibilityRole="button"
+              accessibilityLabel="Edit goal"
+            >
+              <Pencil size={12} color="#6a635d" />
+              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
+            </MotionPressable>
+          )}
+        </View>
+        {editingGoal ? (
+          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
+        ) : (
+          <MotionPressable
+            onPress={() => setEditingGoal(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Goal — tap to edit"
+            className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
+          >
+            <Text
+              className={'flex-1 text-sm ' + (goal ? 'text-ink' : 'text-ink-faint italic')}
+              numberOfLines={2}
+            >
+              {goal || 'What are you working on?'}
+            </Text>
+            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+          </MotionPressable>
+        )}
+      </View>
+
+      <StatLabel>Duration</StatLabel>
+      <View className="mb-5 flex-row flex-wrap gap-2">
+        {Array.from(new Set([...standardDurations, ...customDurations])).sort((a, b) => a - b).map(item => (
+          <MotionPressable
+            key={item}
+            onPress={() => setDuration(item)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: duration === item }}
+            className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (duration === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}
+          >
+            <Text
+              className={duration === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
+              {item}m
+            </Text>
+          </MotionPressable>
+        ))}
+        <MotionPressable
+          onPress={openCustomDuration}
+          accessibilityRole="button"
+          accessibilityLabel="Custom duration"
+          className="rounded-lg border border-dashed border-rule bg-paper-lift px-3 py-2"
+        >
+          <Text className="font-semibold text-ink-mute">Custom…</Text>
+        </MotionPressable>
+      </View>
+
+      <StatLabel>Intensity</StatLabel>
+      <View className="mb-2 flex-row gap-2">
+        {(['Light', 'Moderate', 'Intense'] as SessionMode[]).map(item => {
+          const isActive = mode === item;
+          return (
+            <MotionPressable
+              key={item}
+              onPress={() => setMode(item)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              className={
+                'flex-1 items-center rounded-2xl border px-3 py-3 ' +
+                (isActive ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
+              }
+              pressScale={0.985}
+            >
+              <View className="flex-row gap-0.5">
+                {Array.from({ length: item === 'Light' ? 1 : item === 'Moderate' ? 2 : 3 }).map((_, i) => (
+                  <Flame
+                    key={i}
+                    size={16}
+                    color={isActive ? '#c75a2c' : '#b8b1aa'}
+                    fill={isActive ? '#c75a2c' : '#b8b1aa'}
+                  />
+                ))}
+              </View>
+              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item}</Text>
+              <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
+                {INTENSITY_DETAIL[item].tag}
+              </Text>
+            </MotionPressable>
+          );
+        })}
+      </View>
+      <AppText className="mb-6 px-1 text-xs leading-5 text-ink-mute">{intensity.line}</AppText>
+
+      <View className="flex-row gap-3">
+        <Button
+          disabled={!canStart}
+          onPress={() => onStart(goal.trim(), type, mode, depth, duration, manual, manual ? duration : undefined, route)}
+          className="flex-1"
+        >
+          {manual ? 'Log rep' : 'Start Rep'}
+        </Button>
+        <Button variant="secondary" onPress={() => setManual(prev => !prev)} className="flex-1">
+          {manual ? 'Live' : 'Manual'}
+        </Button>
+      </View>
+
+      <MotionPressable
+        onPress={() => setShowMore(prev => !prev)}
+        accessibilityRole="button"
+        accessibilityLabel={showMore ? 'Hide more options' : 'Show more options'}
+        className="mt-5 flex-row items-center justify-center gap-2 self-center rounded-full border border-rule bg-paper-lift px-4 py-2"
+      >
+        <Text className="text-xs font-semibold text-ink-mute">{showMore ? 'Hide options' : 'More options'}</Text>
+        {showMore ? <ChevronUp size={14} color="#6a635d" /> : <ChevronDown size={14} color="#6a635d" />}
+      </MotionPressable>
+
+      {showMore && (
+        <View className="mt-4">
+          <StatLabel>Type</StatLabel>
+          <View className="mb-5 flex-row flex-wrap gap-2">
+            {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
+          </View>
+
+          <StatLabel>Depth</StatLabel>
+          <View className="mb-5 flex-row gap-2">
+            <Pill value="Deep" active={depth === 'Deep'} onPress={setDepth} />
+            <Pill value="Shallow" active={depth === 'Shallow'} onPress={setDepth} />
+          </View>
+
+          <StatLabel>Escape route</StatLabel>
+          <View className="flex-row flex-wrap gap-2">
+            {ESCAPE_ROUTES.map(item => <Pill key={item} value={item} active={route === item} onPress={setRoute} />)}
+          </View>
+          {route !== 'None' && <AppText className="mb-5 mt-3 text-sm leading-5 text-ink-mute">{getEscapePrep(route)}</AppText>}
+          {route === 'None' && <View className="mb-5" />}
+
+        </View>
+      )}
+    </Screen>
+  );
+}
