@@ -616,6 +616,10 @@ function TempoApp() {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses });
             setScreen('rate');
           }}
+          onLeaveEarly={(durationSeconds, pauses, outcome) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}) });
+            setScreen('rate');
+          }}
           onCancel={() => {
             setActiveSession(null);
             setScreen('dashboard');

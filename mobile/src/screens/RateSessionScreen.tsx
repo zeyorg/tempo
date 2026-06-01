@@ -104,7 +104,7 @@ export function RateSession({
         ? 'returned'
         : 'failed';
 
-  const [outcome, setOutcome] = useState<RepOutcome>(inferred);
+  const [outcome, setOutcome] = useState<RepOutcome>(activeSession.outcome ?? inferred);
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
