@@ -45,8 +45,6 @@ const SLATE = '#a8a39d';
 const CLAY = '#a37a4f';
 
 const SKILL_PATH_UNLOCK_REPS = 20;
-const MIN_RETURN_RATE_ATTEMPTS = 3;
-const MIN_PATTERN_URGES = 5;
 
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
@@ -114,12 +112,6 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
       <HeroSummary
         returns={metrics.successfulReturns}
         returnRate={urgeInsights.returnRate}
-        returnAttempts={urgeInsights.attemptsCount}
-        averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
-        firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
-        topRoute={urgeInsights.topRoute?.route || null}
-        topRouteCount={urgeInsights.topRoute?.count || 0}
-        totalUrges={urgeInsights.totalUrges}
         repsToday={today.focusCount}
         streak={progression.streak}
         urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
@@ -133,6 +125,26 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
           <ProgressTrendCard trend={progressTrend} />
         </>
       )}
+      {/* Records: wins and what's close */}
+      <SectionHeader title="Records" />
+      {challengeViews.length > 0 && (
+        <Card className="mb-4 border-rule">
+          <StatLabel>Active challenge</StatLabel>
+          {challengeViews.map(view => (
+            <ChallengeRow key={view.definition.id} view={view} />
+          ))}
+        </Card>
+      )}
+      <View className="mb-5 rounded-lg bg-paper-lift px-4">
+        {closestBadges.map((achievement, index, list) => (
+          <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+        ))}
+      </View>
+
+      {/* Consistency: the calm, positive pattern view */}
+      <SectionHeader title="Consistency" />
+      <ConsistencyHeatmap sessions={userState.sessions} />
+
       {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
@@ -150,26 +162,6 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
 
       {showBreakdown && (
         <View>
-          {/* Records: wins and what's close */}
-          <SectionHeader title="Records" />
-          {challengeViews.length > 0 && (
-            <Card className="mb-4 border-rule">
-              <StatLabel>Active challenge</StatLabel>
-              {challengeViews.map(view => (
-                <ChallengeRow key={view.definition.id} view={view} />
-              ))}
-            </Card>
-          )}
-          <View className="mb-5 rounded-lg bg-paper-lift px-4">
-            {closestBadges.map((achievement, index, list) => (
-              <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-            ))}
-          </View>
-
-          {/* Consistency: the calm, positive pattern view */}
-          <SectionHeader title="Consistency" />
-          <ConsistencyHeatmap sessions={userState.sessions} />
-
           <SectionHeader title="This week" />
           <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} />
 
@@ -246,32 +238,17 @@ function SectionHeader({ title }: { title: string }) {
 function HeroSummary({
   returns,
   returnRate,
-  returnAttempts,
-  averageFirstUrgeMinute,
-  firstUrgeDataPoints,
-  topRoute,
-  topRouteCount,
-  totalUrges,
   repsToday,
   streak,
   urgesHandled,
 }: {
   returns: number;
   returnRate: number | null;
-  returnAttempts: number;
-  averageFirstUrgeMinute: number | null;
-  firstUrgeDataPoints: number;
-  topRoute: string | null;
-  topRouteCount: number;
-  totalUrges: number;
   repsToday: number;
   streak: number;
   urgesHandled: number;
 }) {
   const hasReturns = returns > 0;
-  const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
-  const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
-  const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
     <View className="mb-6">
       {hasReturns ? (
@@ -290,11 +267,11 @@ function HeroSummary({
               return{returns === 1 ? '' : 's'} after an urge
             </Text>
           </View>
-          <AppText className="mt-2 text-sm leading-5 text-ink-mute">
-            {returnRateReady
-              ? `Came back ${Math.round((returnRate || 0) * 100)}% of the time.`
-              : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
-          </AppText>
+          {returnRate !== null && (
+            <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+              Came back {Math.round(returnRate * 100)}% of the time.
+            </AppText>
+          )}
         </>
       ) : (
         <>
@@ -306,36 +283,6 @@ function HeroSummary({
           </AppText>
         </>
       )}
-
-      <View className="mt-4 flex-row gap-2.5">
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Return rate</StatLabel>
-          <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-            {returnRateReady ? `${Math.round((returnRate || 0) * 100)}%` : 'Learning'}
-          </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
-            {returnRateReady ? `${returns}/${returnAttempts} chances` : `${returnAttempts}/${MIN_RETURN_RATE_ATTEMPTS} chances`}
-          </Text>
-        </View>
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Focus fuse</StatLabel>
-          <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-            {focusFuseReady ? `Min ${averageFirstUrgeMinute}` : `${Math.max(0, MIN_PATTERN_URGES - firstUrgeDataPoints)} more`}
-          </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
-            {focusFuseReady ? `${firstUrgeDataPoints} timed urges` : 'Needs timed urges'}
-          </Text>
-        </View>
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Top route</StatLabel>
-          <Text className="text-xl font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-            {routeReady ? topRoute : 'Not yet'}
-          </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
-            {routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
-          </Text>
-        </View>
-      </View>
 
       <View className="mt-4 flex-row items-center border-t border-rule pt-3">
         <HeroStat icon={Flame} value={`${streak}d`} label="streak" color={CLAY} />
@@ -692,28 +639,50 @@ function ProgressEmptyState() {
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
           <RotateCcw size={26} color="#c75a2c" />
         </View>
-        <Text className="mb-2 text-center text-2xl font-semibold text-ink">The comeback is the rep.</Text>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">Your comeback starts here</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">
-          Finish one rep, then log the urges you return from. Tempo waits for enough reps before naming patterns.
+          Finish one rep, even a 5-minute one. Every time you return after an urge, it lands here as a win.
         </AppText>
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">What will appear here</Text>
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A few reps in, this is what fills in</Text>
       <View className="gap-3 opacity-70">
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Return rate</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">First comeback chances</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Clean / Returned / Escaped will shape this once those labels exist.</Text>
+          <StatLabel>Returns after an urge</StatLabel>
+          <View className="flex-row items-baseline gap-2">
+            <Text
+              className="text-ink-mute"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] }}
+            >
+              9
+            </Text>
+            <Text className="text-sm text-ink-faint">came back 85% of the time</Text>
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Every return is a rep you earned.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
           <StatLabel>Focus fuse</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Needs timed urges</Text>
-          <Text className="mt-1 text-xs text-ink-faint">First-urge timing stays quiet until it has enough reps.</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-xl font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              Min 4 → Min 7
+            </Text>
+            <TrendingUp size={15} color={TEAL} strokeWidth={2.2} />
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Time before your first urge. Longer is stronger.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Top escape route</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Needs logged urges</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Five routes gives this enough signal.</Text>
+          <StatLabel>Consistency · 14 weeks</StatLabel>
+          <View className="mt-1 flex-row gap-[3px]">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <View key={i} className="flex-1 gap-[3px]">
+                {Array.from({ length: 7 }).map((_, j) => {
+                  const random = (i * 7 + j) % 5;
+                  const bg = random === 0 ? '#ede7df' : `rgba(199,90,44,${0.18 + (random / 4) * 0.82})`;
+                  return <View key={j} style={{ aspectRatio: 1, borderRadius: 3, backgroundColor: bg }} />;
+                })}
+              </View>
+            ))}
+          </View>
         </View>
       </View>
     </View>
