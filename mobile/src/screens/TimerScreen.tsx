@@ -278,6 +278,7 @@ export function TimerView({
   };
 
   const pauseRemaining = Math.max(0, PAUSE_BUDGET_SECONDS - pauseUsedSeconds);
+  const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
@@ -339,10 +340,10 @@ export function TimerView({
           {state === 'urge' ? (
             <>
               <Text
-                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 32, color: '#a37a4f' }}
+                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 32, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
               >
-                Urge surf
+                {urgeReadyToReturn ? 'Return moment' : 'Urge surf'}
               </Text>
 
               {/* Fixed-size container reserves space for the orb's 1.18 scale (280 -> ~330) */}
@@ -372,7 +373,7 @@ export function TimerView({
                 style={[breathLabelStyle, { marginTop: 28, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
                 className="font-bold uppercase"
               >
-                {breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
+                {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
                 style={[urgeCopyStyle, { maxWidth: 280, marginTop: 20, textAlign: 'center', fontSize: 18, lineHeight: 26, color: '#6a635d' }]}
@@ -383,7 +384,7 @@ export function TimerView({
                     ? "Urges peak and pass. You're through the hard part."
                     : urgeLeft > 0
                       ? 'Almost gone. Let it break.'
-                      : 'You rode it out. Well done.'}
+                      : 'The comeback is the rep. Return to the task and count the win.'}
               </Animated.Text>
             </>
           ) : (
@@ -530,7 +531,7 @@ export function TimerView({
                 </View>
               </View>
               <Button disabled={urgeLeft > 0} variant="teal" onPress={returnFocus}>
-                {urgeLeft > 0 ? 'Ride the urge' : 'Return to focus'}
+                {urgeLeft > 0 ? 'Ride the urge' : 'Return to task'}
               </Button>
               {urgeLeft > 0 && (
                 <MotionPressable onPress={returnFocus} accessibilityRole="button" className="mt-3 items-center py-2">
