@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reddit Feedback to Notion"
+  short_description: "Capture Reddit post comments and replies into Notion"
+  default_prompt: "Update the Reddit Comments/Feedback Notion page with all visible comments and replies from my Reddit posts."

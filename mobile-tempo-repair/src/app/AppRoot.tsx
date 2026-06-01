@@ -1,0 +1,601 @@
+import '../../global.css';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Share, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useFonts } from 'expo-font';
+import { BottomNav } from '../components';
+import { createId } from '../id';
+import { SessionRecommendation } from '../shared/lib/recommendation';
+import { getRepStatus } from '../shared/lib/trainingMetrics';
+import { getStaminaTracking } from '../shared/lib/stamina';
+import { getTodaySummary } from '../shared/lib/todaySummary';
+import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
+import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
+import { cancelAllReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, shouldPromptForNotifications } from '../shared/lib/notifications';
+import { playSound } from '../shared/lib/sounds';
+import {
+  EarlyEndReason,
+  EscapeRoute,
+  PauseBlock,
+  ReflectionTag,
+  RepOutcome,
+  RitualState,
+  SessionData,
+  SessionFrictionAction,
+  SessionMode,
+  SessionRating,
+  SessionType,
+  UnloggedEscape,
+  UserPreferences,
+  UserState,
+} from '../shared/types';
+import { loadUserState, saveUserState } from '../storage';
+import {
+  AnalyticsView,
+  AppScreen,
+  buildDevEmptyState,
+  buildDevThreeDayState,
+  Dashboard,
+  escapeRouteToUnloggedEscape,
+  fireHaptic,
+  LastSavedReward,
+  LogView,
+  Onboarding,
+  PlanSession,
+  RateSession,
+  RecoveryView,
+  RitualView,
+  SettingsView,
+  ShutdownRitual,
+  TimerView,
+  todayKey,
+} from '../screens';
+import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
+import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
+import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
+
+const EMPTY_STATE: UserState = {
+  trainingGoal: '',
+  sessions: [],
+  shutdownNotes: [],
+  onboardingComplete: false,
+};
+
+function TempoApp() {
+  const [fontsLoaded] = useFonts({
+    'SourceSerif4-Regular': require('../../assets/fonts/SourceSerif4-Regular.ttf'),
+    'SourceSerif4-Bold': require('../../assets/fonts/SourceSerif4-Bold.ttf'),
+  });
+  const [loading, setLoading] = useState(true);
+  const [screen, setScreen] = useState<AppScreen>('dashboard');
+  const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
+  const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
+  const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
+  const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
+  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+
+  useEffect(() => {
+    loadUserState().then(saved => {
+      // On web (preview only), always seed so Stats/Analytics are populated.
+      // On native, only seed when there's no existing data.
+      const needsSeed = Platform.OS === 'web' || !saved || saved.sessions.length === 0;
+      setUserState(needsSeed ? buildDevThreeDayState(saved || EMPTY_STATE) : saved);
+      setLoading(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!loading) saveUserState(userState);
+  }, [loading, userState]);
+
+  useEffect(() => {
+    if (!loading && !userState.onboardingComplete) {
+      setScreen('onboarding');
+    } else if (screen === 'onboarding' && userState.onboardingComplete) {
+      setScreen('dashboard');
+    }
+  }, [loading, userState.onboardingComplete, screen]);
+
+  // Seed first challenge if user has no challenges yet
+  useEffect(() => {
+    if (loading) return;
+    const noActive = !userState.activeChallenges || userState.activeChallenges.length === 0;
+    const noCompleted = !userState.completedChallenges || userState.completedChallenges.length === 0;
+    if (userState.onboardingComplete && noActive && noCompleted) {
+      const suggestion = getSuggestedChallenge(userState);
+      if (suggestion) setUserState(prev => startChallenge(prev, suggestion.id));
+    }
+  }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.completedChallenges]);
+
+  const handleStartSession = (
+    goal: string,
+    type: SessionType,
+    mode: SessionMode,
+    depth: 'Deep' | 'Shallow',
+    targetDurationMinutes: number,
+    isManual?: boolean,
+    manualDurationMins?: number,
+    ritual?: RitualState,
+    predictedEscapeRoute?: EscapeRoute,
+    skipRitual?: boolean,
+    frictionActions?: SessionFrictionAction[],
+    protectedRep?: boolean,
+  ) => {
+    const now = Date.now();
+    if (!isManual) fireHaptic('start');
+    setLastSavedReward(undefined);
+    const sessionBase = {
+      id: createId(),
+      startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
+      goal,
+      type,
+      mode,
+      depth,
+      targetDurationMinutes,
+      isManual,
+      ritual,
+      predictedEscapeRoute,
+      frictionActions,
+      protectedRep,
+      pauses: [],
+      ...(isManual ? { durationSeconds: (manualDurationMins || 0) * 60, endTime: now } : {}),
+    };
+    if (isManual || skipRitual) {
+      setActiveSession(sessionBase);
+      setScreen(isManual ? 'rate' : 'timer');
+    } else {
+      setPendingSession(sessionBase);
+      setScreen('ritual');
+    }
+  };
+
+  const handleStartRecommended = (rec: SessionRecommendation) => {
+    if (rec.kind === 'recovery') {
+      setScreen('recovery');
+      return;
+    }
+    handleStartSession(
+      rec.goal || userState.trainingGoal || 'Focus rep',
+      rec.type,
+      rec.mode,
+      rec.depth,
+      rec.durationMinutes,
+      false,
+      undefined,
+      undefined,
+      rec.predictedEscapeRoute,
+      false,
+    );
+  };
+
+  const handleResumeTomorrowsTask = () => {
+    const task = userState.tomorrowsTask;
+    if (!task) return;
+    const stamina = getStaminaTracking(userState.sessions);
+    setUserState(prev => ({ ...prev, tomorrowsTask: undefined }));
+    handleStartSession(task.text, 'Problem Solving', 'Moderate', 'Deep', stamina.currentDurationTarget, false, undefined, undefined, task.predictedEscapeRoute, false);
+  };
+
+  const handleSaveRating = (
+    rating: SessionRating,
+    extras?: {
+      earlyEndReason?: EarlyEndReason;
+      reflectionTags?: ReflectionTag[];
+      reflectionNote?: string;
+      unloggedEscape?: UnloggedEscape;
+      actualEscapeRoute?: EscapeRoute;
+      actualEscapeRoutes?: EscapeRoute[];
+      outcome?: RepOutcome;
+      updatedPauses?: PauseBlock[];
+      parkingLot?: string[];
+      returnIntent?: string;
+    },
+  ) => {
+    if (activeSession) {
+      const { updatedPauses, ...restExtras } = extras || {};
+      const savedSession = {
+        ...activeSession,
+        rating,
+        ...restExtras,
+        pauses: updatedPauses || activeSession.pauses,
+      } as SessionData;
+      const status = getRepStatus(savedSession);
+      if (status === 'returned') fireHaptic('return');
+      if (status === 'completed' || status === 'recovery') fireHaptic('complete');
+      const trainingDays = resolveTrainingDays(userState.preferences);
+      const prevStreak = getProgressionInfo(userState.sessions, trainingDays).streak;
+      const nextStreak = getProgressionInfo([...userState.sessions, savedSession], trainingDays).streak;
+      if (nextStreak > prevStreak) {
+        setTimeout(() => fireHaptic('return'), 220);
+      }
+      setLastSavedReward({
+        outcome: status,
+        goal: savedSession.goal,
+        durationMinutes: savedSession.targetDurationMinutes || Math.max(5, Math.round((savedSession.durationSeconds || 0) / 60)),
+        type: savedSession.type,
+        mode: savedSession.mode,
+        depth: savedSession.depth,
+        predictedEscapeRoute: savedSession.predictedEscapeRoute,
+        actualEscapeRoute: savedSession.actualEscapeRoute,
+      });
+      setUserState(prev => {
+        const withSession: UserState = { ...prev, sessions: [...prev.sessions, savedSession] };
+        const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
+        if (newlyCompleted.length > 0) {
+          setTimeout(() => {
+            fireHaptic('return');
+            playSound('repComplete', prev.preferences?.soundEnabled !== false);
+            setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
+          }, 2500);
+        }
+        return synced;
+      });
+
+      const summary = getTodaySummary([...userState.sessions, savedSession]);
+      const totalSeconds = savedSession.durationSeconds || 0;
+      const minutes = Math.max(1, Math.round(totalSeconds / 60));
+      const subMinute = totalSeconds < 60 && savedSession.mode !== 'Recovery' && !savedSession.isEmergencyUrge;
+      const urgesHandled = (savedSession.pauses || []).filter(p => p.type === 'urge').length;
+      const outcome: CelebrationOutcome = savedSession.mode === 'Recovery'
+        ? 'recovery'
+        : status === 'returned' ? 'returned' : status === 'completed' ? 'completed' : 'logged';
+      const durationLabel = subMinute
+        ? `Logged in ${totalSeconds}s — too short to count as a rep`
+        : `Duration: ${minutes}m`;
+      const todayCountLabel = subMinute
+        ? `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'} · try ≥ 1 minute next time`
+        : `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'}`;
+      const personalBest = subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
+      if (personalBest) setTimeout(() => fireHaptic('return'), 360);
+      setCelebration({
+        outcome,
+        session: savedSession,
+        personalBest,
+        stats: {
+          durationLabel,
+          urgesHandledLabel: urgesHandled > 0
+            ? `${urgesHandled} urge${urgesHandled === 1 ? '' : 's'} ridden out`
+            : undefined,
+          todayCountLabel,
+        },
+      });
+      playSound('repComplete', userState.preferences?.soundEnabled !== false);
+
+      // Prompt for notifications after the 3rd rep
+      const updated: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
+      if (shouldPromptForNotifications(updated)) {
+        requestNotificationPermission().then(granted => {
+          setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), notificationsAsked: true, notificationsEnabled: granted },
+          }));
+          if (granted) {
+            const stamina = getStaminaTracking(updated.sessions);
+            scheduleDailyReminders(stamina.currentDurationTarget);
+          }
+        });
+      }
+    }
+    setActiveSession(null);
+    setScreen('dashboard');
+  };
+
+  const handleCompleteShutdown = (firstTask: string, openLoops: string, predictedEscapeRoute?: EscapeRoute, frictionActionId?: string) => {
+    const date = todayKey();
+    const trimmedFirstTask = firstTask.trim();
+    const trimmedLoops = openLoops.trim();
+    setUserState(prev => ({
+      ...prev,
+      lastShutdownDate: date,
+      tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: Date.now(), predictedEscapeRoute: predictedEscapeRoute || prev.preferences?.defaultEscapeRoute, frictionActionId } : prev.tomorrowsTask,
+      shutdownNotes:
+        trimmedFirstTask || trimmedLoops
+          ? [
+              ...(prev.shutdownNotes || []).filter(note => note.date !== date),
+              { id: createId(), date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: Date.now() },
+            ]
+          : prev.shutdownNotes || [],
+    }));
+    setScreen('dashboard');
+  };
+
+  const handleCompleteEmergencyUrge = (route: EscapeRoute) => {
+    const now = Date.now();
+    const session: SessionData = {
+      id: createId(),
+      startTime: now - 30 * 1000,
+      endTime: now,
+      durationSeconds: 30,
+      goal: 'Emergency urge surf',
+      type: 'Admin',
+      mode: 'Light',
+      depth: 'Shallow',
+      targetDurationMinutes: 0,
+      isEmergencyUrge: true,
+      actualEscapeRoute: route,
+      unloggedEscape: escapeRouteToUnloggedEscape(route),
+      outcome: 'completed',
+      rating: { effort: 'Medium', focus: 'Okay', difficulty: 'Normal', energyAfter: 'Stable', distraction: 'Low' },
+      pauses: [{ type: 'urge', startTime: now - 30 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
+    };
+    fireHaptic('surfComplete');
+    playSound('repComplete', userState.preferences?.soundEnabled !== false);
+    setEmergencyOpen(false);
+    setLastSavedReward({
+      outcome: 'completed',
+      goal: session.goal,
+      durationMinutes: 5,
+      type: session.type,
+      mode: session.mode,
+      depth: session.depth,
+      actualEscapeRoute: route,
+    });
+    setUserState(prev => {
+      const withSession: UserState = { ...prev, sessions: [...prev.sessions, session] };
+      const { state: synced } = syncChallengeProgress(withSession);
+      return synced;
+    });
+    setCelebration({
+      outcome: 'returned',
+      stats: {
+        durationLabel: `You waited out a ${route} urge for 30s. Nice.`,
+        urgesHandledLabel: 'That counts toward your urge-surf streak.',
+      },
+    });
+  };
+
+  const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery', 'settings'];
+
+  const handleUpdatePreferences = (next: UserPreferences) => {
+    setUserState(prev => ({ ...prev, preferences: next }));
+    const enabled = next.notificationsEnabled === true;
+    if (enabled) {
+      requestNotificationPermission().then(granted => {
+        if (!granted) {
+          setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), notificationsEnabled: false, notificationsAsked: true },
+          }));
+          return;
+        }
+        scheduleRepReminders(next.scheduledReps || []);
+      });
+    } else {
+      cancelAllReminders();
+    }
+  };
+
+  const handleExportData = async () => {
+    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), state: userState }, null, 2);
+    try {
+      if (Platform.OS === 'web') {
+        const win = globalThis as any;
+        if (win?.document && win?.URL) {
+          const blob = new (win.Blob as any)([payload], { type: 'application/json' });
+          const url = win.URL.createObjectURL(blob);
+          const a = win.document.createElement('a');
+          a.href = url;
+          a.download = `tempo-export-${new Date().toISOString().slice(0, 10)}.json`;
+          win.document.body.appendChild(a);
+          a.click();
+          win.document.body.removeChild(a);
+          win.URL.revokeObjectURL(url);
+          return;
+        }
+      }
+      await Share.share({ message: payload, title: 'Tempo export' });
+    } catch {
+      Alert.alert('Export failed', 'Could not export data. Please try again.');
+    }
+  };
+
+  const handleClearData = () => {
+    setLastSavedReward(undefined);
+    setUserState(prev => ({
+      ...prev,
+      sessions: [],
+      shutdownNotes: [],
+      tomorrowsTask: undefined,
+      activeChallenges: [],
+      completedChallenges: [],
+    }));
+  };
+
+  const content = useMemo(() => {
+    if (loading || !fontsLoaded) {
+      return (
+        <View className="flex-1 items-center justify-center bg-paper">
+          <ActivityIndicator color="#c75a2c" />
+        </View>
+      );
+    }
+
+    if (screen === 'onboarding') {
+      return (
+        <Onboarding
+          onComplete={(goal, defaultRoute) => setUserState(prev => ({
+            ...prev,
+            trainingGoal: goal,
+            onboardingComplete: true,
+            preferences: defaultRoute
+              ? { ...(prev.preferences || {}), defaultEscapeRoute: defaultRoute }
+              : prev.preferences,
+          }))}
+        />
+      );
+    }
+
+    if (screen === 'dashboard') {
+      return (
+        <Dashboard
+          userState={userState}
+          lastSavedReward={lastSavedReward}
+          onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
+          onCustomizeRep={() => {
+            setLastSavedReward(undefined);
+            setScreen('customize');
+          }}
+          onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
+          onShutdownClick={() => setScreen('shutdown')}
+          onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
+          onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
+          onResumeTomorrowsTask={handleResumeTomorrowsTask}
+          onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
+          onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
+          onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+          onOpenChallenge={() => setScreen('profile')}
+        />
+      );
+    }
+
+    if (screen === 'customize') {
+      return (
+        <PlanSession
+          userState={userState}
+          onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, predictedEscapeRoute) => {
+            setLastSavedReward(undefined);
+            handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute);
+          }}
+          onCancel={() => setScreen('dashboard')}
+        />
+      );
+    }
+
+    if (screen === 'ritual') {
+      return (
+        <RitualView
+          isRecovery={pendingSession?.mode === 'Recovery'}
+          predictedEscapeRoute={pendingSession?.predictedEscapeRoute}
+          onStart={(ritual, frictionActions, protectedRep) => {
+            if (!pendingSession) { setScreen('dashboard'); return; }
+            const now = Date.now();
+            setActiveSession({ ...pendingSession, ritual, frictionActions, protectedRep, startTime: now });
+            setPendingSession(null);
+            setScreen('timer');
+          }}
+          onBack={() => {
+            const backToRecovery = pendingSession?.mode === 'Recovery';
+            setPendingSession(null);
+            setScreen(backToRecovery ? 'recovery' : 'customize');
+          }}
+        />
+      );
+    }
+
+    if (screen === 'log') {
+      return (
+        <LogView
+          userState={userState}
+          onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
+          onResetSessions={() => setUserState(prev => ({ ...prev, sessions: [] }))}
+          onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
+        />
+      );
+    }
+
+    if (screen === 'profile') return <AnalyticsView userState={userState} />;
+    if (screen === 'settings') {
+      return (
+        <SettingsView
+          userState={userState}
+          onUpdateGoal={goal => setUserState(prev => ({ ...prev, trainingGoal: goal }))}
+          onUpdatePreferences={handleUpdatePreferences}
+          onExportData={handleExportData}
+          onClearData={handleClearData}
+        />
+      );
+    }
+    if (screen === 'recovery') return <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />;
+    if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
+    if (screen === 'timer' && activeSession) {
+      const today = getTodaySummary(userState.sessions);
+      const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
+      return (
+        <TimerView
+          sessionConfig={activeSession}
+          startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, streak: progression.streak }}
+          urgeCategories={userState.preferences?.urgeCategories}
+          onFinish={(durationSeconds, pauses, parkingLot, outcome, returnIntent) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, parkingLot, outcome, returnIntent });
+            setScreen('rate');
+          }}
+          onCancel={() => {
+            setActiveSession(null);
+            setScreen('dashboard');
+          }}
+        />
+      );
+    }
+    if (screen === 'rate' && activeSession) {
+      return (
+        <RateSession
+          activeSession={activeSession}
+          onSave={handleSaveRating}
+          urgeCategories={userState.preferences?.urgeCategories}
+          onDiscard={() => {
+            setActiveSession(null);
+            setScreen('dashboard');
+          }}
+        />
+      );
+    }
+    return null;
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward]);
+
+  return (
+    <View className="flex-1 bg-paper">
+      {content}
+      {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={setScreen} />}
+      <EmergencyUrgeSheet
+        visible={emergencyOpen}
+        defaultRoute={userState.preferences?.defaultEscapeRoute}
+        onComplete={handleCompleteEmergencyUrge}
+        onCancel={() => setEmergencyOpen(false)}
+      />
+      <RepCompleteCelebration
+        visible={celebration !== null}
+        outcome={celebration?.outcome || 'completed'}
+        session={celebration?.session}
+        stats={celebration?.stats}
+        personalBest={celebration?.personalBest}
+        autoDismissMs={celebration?.personalBest ? 4200 : undefined}
+        onDismiss={() => setCelebration(null)}
+      />
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <View style={styles.appShell}>
+        <View style={styles.appFrame}>
+          <TempoApp />
+        </View>
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  appShell: {
+    flex: 1,
+    backgroundColor: Platform.OS === 'web' ? '#1f1e1d' : '#f7f4f0',
+    alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
+    justifyContent: Platform.OS === 'web' ? 'center' : 'flex-start',
+  },
+  appFrame: {
+    flex: Platform.OS === 'web' ? undefined : 1,
+    width: Platform.OS === 'web' ? '100%' : undefined,
+    maxWidth: Platform.OS === 'web' ? 393 : undefined,
+    height: Platform.OS === 'web' ? '100%' : undefined,
+    maxHeight: Platform.OS === 'web' ? 852 : undefined,
+    aspectRatio: Platform.OS === 'web' ? 393 / 852 : undefined,
+    overflow: 'hidden',
+    backgroundColor: '#f7f4f0',
+    borderRadius: Platform.OS === 'web' ? 28 : 0,
+    borderWidth: Platform.OS === 'web' ? 1 : 0,
+    borderColor: Platform.OS === 'web' ? '#2e2c2a' : '#fbfaf7',
+  },
+});

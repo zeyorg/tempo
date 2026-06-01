@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Share, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Bell, Download, Plus, Route as RouteIcon, Target, Trash2, Volume2 } from 'lucide-react-native';
+import { Bell, CalendarDays, Download, Plus, Route as RouteIcon, Target, Trash2, Volume2 } from 'lucide-react-native';
 import { AppText, Button, Card, Screen, StatLabel } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
@@ -116,6 +116,21 @@ export function SettingsView({
 
   const updatePref = (patch: Partial<UserPreferences>) => onUpdatePreferences({ ...prefs, ...patch });
 
+  // Unset training days = every day trains; show that as all-selected.
+  const trainingDays = prefs.trainingDays && prefs.trainingDays.length > 0 ? prefs.trainingDays : [0, 1, 2, 3, 4, 5, 6];
+  const trainingDaysLabel = trainingDays.length === 7
+    ? 'Every day'
+    : trainingDays.length === 5 && trainingDays.every(d => d >= 1 && d <= 5)
+      ? 'Weekdays'
+      : trainingDays.map(d => DAY_LABELS[d]).join(' · ');
+
+  const toggleTrainingDay = (day: number) => {
+    const next = trainingDays.includes(day)
+      ? trainingDays.filter(d => d !== day)
+      : [...trainingDays, day].sort((a, b) => a - b);
+    updatePref({ trainingDays: next });
+  };
+
   const toggleDay = (day: number) => {
     setDraft(prev => ({
       ...prev,
@@ -176,6 +191,35 @@ export function SettingsView({
           {FOCUS_AREAS.map(item => (
             <Pill key={item} value={item} active={userState.trainingGoal === item} onPress={onUpdateGoal} />
           ))}
+        </View>
+      </Card>
+
+      <StatLabel>Training days</StatLabel>
+      <Card className="mb-5">
+        <View className="mb-3 flex-row items-center gap-3">
+          <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+            <CalendarDays size={16} color="#5c8567" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-ink">{trainingDaysLabel}</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">Rest days never break your streak. Recovery is part of training.</Text>
+          </View>
+        </View>
+        <View className="flex-row gap-1.5">
+          {DAY_LABELS.map((label, day) => {
+            const active = trainingDays.includes(day);
+            return (
+              <MotionPressable
+                key={day}
+                onPress={() => toggleTrainingDay(day)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                className={'flex-1 items-center rounded-lg border py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+              >
+                <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-faint')}>{label}</Text>
+              </MotionPressable>
+            );
+          })}
         </View>
       </Card>
 

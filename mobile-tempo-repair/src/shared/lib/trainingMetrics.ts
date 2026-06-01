@@ -1,0 +1,163 @@
+import { SessionData } from '../types';
+import { calculateSessionEfficiency } from './analytics';
+
+export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
+export type ReviewDisclosureLevel = 'simple' | 'partial' | 'full';
+
+export const MIN_COUNTABLE_FOCUS_REP_SECONDS = 60;
+
+export interface ReviewDisclosure {
+  level: ReviewDisclosureLevel;
+  liveFocusReps: number;
+  showPatternHints: boolean;
+  showFullAnalytics: boolean;
+}
+
+export function isProtectedRep(session: SessionData): boolean {
+  return session.protectedRep === true || (session.frictionActions || []).some(action => action.completed);
+}
+
+export function getUrgeCount(session: SessionData): number {
+  return session.pauses?.filter(p => p.type === 'urge').length || 0;
+}
+
+export function getValidPauseCount(session: SessionData): number {
+  return session.pauses?.filter(p => p.type === 'valid').length || 0;
+}
+
+export function getFirstUrgeMinute(session: SessionData): number | null {
+  const firstUrge = session.pauses?.find(p => p.type === 'urge');
+  if (!firstUrge) return null;
+
+  if (typeof firstUrge.pausedAtElapsedSeconds === 'number') {
+    return Math.max(1, Math.ceil(firstUrge.pausedAtElapsedSeconds / 60));
+  }
+
+  return Math.max(1, Math.ceil((firstUrge.startTime - session.startTime) / 60000));
+}
+
+export function hasMeaningfulReturn(session: SessionData): boolean {
+  const firstUrge = session.pauses?.find(p => p.type === 'urge');
+  if (!firstUrge) return false;
+
+  const targetSeconds = (session.targetDurationMinutes || 0) * 60;
+  const minimumReturnSeconds = Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
+
+  if (
+    typeof firstUrge.returnedToFocusAtElapsedSeconds === 'number' &&
+    typeof session.durationSeconds === 'number'
+  ) {
+    return Math.max(0, session.durationSeconds - firstUrge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
+  }
+
+  const postUrgeSeconds = Math.max(0, (session.endTime || 0) - firstUrge.startTime) / 1000;
+
+  return postUrgeSeconds >= minimumReturnSeconds;
+}
+
+function getEscapeRouteCounts(sessions: SessionData[]) {
+  return sessions.reduce<Record<string, number>>((counts, session) => {
+    const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
+      ? session.actualEscapeRoute
+      : session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None'
+        ? session.predictedEscapeRoute
+        : undefined;
+
+    if (route) counts[route] = (counts[route] || 0) + 1;
+    return counts;
+  }, {});
+}
+
+function getTopEscapeRoute(sessions: SessionData[]): string | null {
+  const counts = getEscapeRouteCounts(sessions);
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return top?.[0] || null;
+}
+
+export function getRepStatus(session: SessionData): FocusRepStatus {
+  if (session.mode === 'Recovery') return 'recovery';
+  if (session.outcome === 'returned') return 'returned';
+  if (session.outcome === 'failed') return 'failed';
+  if (session.outcome === 'completed') return 'completed';
+  if (session.unloggedEscape && session.unloggedEscape !== 'No') return 'failed';
+
+  const actualMinutes = (session.durationSeconds || 0) / 60;
+  const targetMinutes = session.targetDurationMinutes || actualMinutes;
+  const completionRatio = targetMinutes > 0 ? actualMinutes / targetMinutes : 1;
+  const urgeCount = getUrgeCount(session);
+  const efficiency = calculateSessionEfficiency(session);
+  const markedFailed =
+    session.rating?.focus === 'Poor' ||
+    session.rating?.distraction === 'High' ||
+    session.earlyEndReason === 'Distracted';
+
+  if (urgeCount > 0 && actualMinutes >= 1 && !markedFailed && hasMeaningfulReturn(session)) {
+    return 'returned';
+  }
+
+  if (completionRatio >= 0.9 && efficiency >= 70 && !markedFailed) {
+    return 'completed';
+  }
+
+  return 'failed';
+}
+
+export function getFocusRepMetrics(sessions: SessionData[]) {
+  const focusSessions = sessions.filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery' && session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS);
+  const liveFocusSessions = focusSessions.filter(session => !session.isManual);
+  const manualFocusSessions = focusSessions.filter(session => session.isManual);
+  const completedReps = focusSessions.filter(session => getRepStatus(session) === 'completed').length;
+  const returnedReps = focusSessions.filter(session => getRepStatus(session) === 'returned').length;
+  const failedReps = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
+  const urgesHandled = focusSessions.reduce((sum, session) => sum + getUrgeCount(session), 0);
+  const cleanReps = focusSessions.filter(session => getUrgeCount(session) === 0 && getValidPauseCount(session) === 0);
+  const longestCleanRep = cleanReps.reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);
+  const firstUrgeOffsets = focusSessions
+    .map(getFirstUrgeMinute)
+    .filter((value): value is number => value !== null);
+
+  const averageFirstUrgeMinute = firstUrgeOffsets.length
+    ? Math.round(firstUrgeOffsets.reduce((sum, value) => sum + value, 0) / firstUrgeOffsets.length)
+    : null;
+  const latestFirstUrgeMinute = [...focusSessions]
+    .sort((a, b) => b.startTime - a.startTime)
+    .map(getFirstUrgeMinute)
+    .find((value): value is number => value !== null) || null;
+  const predictedSessions = focusSessions.filter(session => session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None');
+  const predictionMatches = predictedSessions.filter(session => session.actualEscapeRoute && session.actualEscapeRoute === session.predictedEscapeRoute).length;
+  const unloggedEscapeCount = focusSessions.filter(session => session.actualEscapeRoute && session.actualEscapeRoute !== 'None').length;
+  const emergencyUrges = sessions.filter(session => session.isEmergencyUrge).length;
+  const protectedReps = focusSessions.filter(isProtectedRep).length;
+
+  return {
+    totalReps: focusSessions.length,
+    completedReps,
+    returnedReps,
+    failedReps,
+    urgesHandled,
+    longestCleanRep,
+    averageFirstUrgeMinute,
+    latestFirstUrgeMinute,
+    successfulReturns: returnedReps,
+    predictionMatches,
+    predictedSessions: predictedSessions.length,
+    mainEscapeRoute: getTopEscapeRoute(focusSessions),
+    unloggedEscapeCount,
+    emergencyUrges,
+    protectedReps,
+    liveFocusReps: liveFocusSessions.length,
+    manualFocusReps: manualFocusSessions.length,
+  };
+}
+
+export function getReviewDisclosure(metrics: ReturnType<typeof getFocusRepMetrics>): ReviewDisclosure {
+  const liveFocusReps = metrics.liveFocusReps ?? metrics.totalReps;
+  const level: ReviewDisclosureLevel = liveFocusReps >= 5 ? 'full' : liveFocusReps >= 3 ? 'partial' : 'simple';
+
+  return {
+    level,
+    liveFocusReps,
+    showPatternHints: level === 'partial' || level === 'full',
+    showFullAnalytics: level === 'full',
+  };
+}

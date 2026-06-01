@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { format } from 'date-fns';
 import {
   Award,
   BadgeCheck,
-  BarChart3,
   CheckCircle2,
+  ChevronDown,
   Dumbbell,
   Flame,
   HeartPulse,
@@ -14,20 +15,22 @@ import {
   Route,
   RotateCcw,
   ShieldCheck,
+  Minus,
   Sparkles,
   Target,
+  TrendingDown,
   TrendingUp,
   Trophy,
 } from 'lucide-react-native';
 import { AppText, Card, Screen, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
-import { getAchievements, getSkillStages, getWeeklySnapshot, Achievement, SkillStage } from '../shared/lib/achievements';
+import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
+import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
 import { formatDurationLabel } from '../shared/lib/dateTime';
-import { getProgressionInfo } from '../shared/lib/progression';
+import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getFocusRepMetrics } from '../shared/lib/trainingMetrics';
-import { getDashboardCoachSignal } from '../shared/lib/sessionHelpers';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getActiveChallengeViews, ActiveChallengeView } from '../shared/lib/challenges';
 import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
@@ -62,13 +65,12 @@ function ProgressBar({ value, color = ORANGE, track = 'bg-paper-lift' }: { value
 export function AnalyticsView({ userState }: { userState: UserState }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
-  const weekly = getWeeklySnapshot(userState.sessions);
   const stages = getSkillStages(userState.sessions);
   const achievements = getAchievements(userState.sessions);
-  const progression = getProgressionInfo(userState.sessions);
+  const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
+  const progressTrend = getProgressTrend(userState.sessions);
   const today = getTodaySummary(userState.sessions);
-  const coachSignal = getDashboardCoachSignal(metrics, stamina.currentDurationTarget);
   const challengeViews = getActiveChallengeViews(userState);
   const urgeInsights = getUrgeInsights(userState.sessions);
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
@@ -76,6 +78,7 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
 
   const showSkillPath = metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
 
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
   const closestBadges = (() => {
     const unlocked = achievements.filter(a => a.unlocked);
@@ -105,97 +108,123 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
         <AppText className="mt-0.5 text-sm text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
       </View>
 
-      <View className="mb-4 rounded-lg bg-paper-lift px-4 py-3">
-        <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Coach</Text>
-        <AppText className="text-[14px] leading-5 text-ink">{coachSignal}</AppText>
-      </View>
-
-      <SectionHeader title="Today" />
-      <TodaySummaryStrip
-        streak={progression.streak}
-        repsToday={today.focusCount}
-        urges={metrics.urgesHandled + metrics.emergencyUrges}
+      {/* Hero: lead with the comeback, the win that defines the product */}
+      <HeroSummary
         returns={metrics.successfulReturns}
+        returnRate={urgeInsights.returnRate}
+        repsToday={today.focusCount}
+        streak={progression.streak}
+        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
       />
 
-      <SectionHeader title="This week" />
-      <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} />
-      {weekly.skillImproved && weekly.skillImproved !== 'Baseline' && (
-        <View className="mb-5 rounded-lg bg-paper-lift px-4 py-3">
-          <StatLabel className="mb-1 text-sage">Strongest skill</StatLabel>
-          <Text className="text-base font-semibold text-ink">{weekly.skillImproved}</Text>
-          {weekly.mainEscapeRoute && <AppText className="mt-1 text-xs text-ink-mute">Main route: {weekly.mainEscapeRoute}</AppText>}
-        </View>
+      {/* Trend: the core motivator — am I getting stronger week over week */}
+      {progressTrend.hasData && (
+        <>
+          <SectionHeader title="Your progress" />
+          <Text className="-mt-1 mb-2 text-xs text-ink-faint">Last 7 days vs the 7 before.</Text>
+          <ProgressTrendCard trend={progressTrend} />
+        </>
       )}
+      {/* Records: wins and what's close */}
+      <SectionHeader title="Records" />
       {challengeViews.length > 0 && (
-        <Card className="mb-5 border-rule">
+        <Card className="mb-4 border-rule">
           <StatLabel>Active challenge</StatLabel>
           {challengeViews.map(view => (
             <ChallengeRow key={view.definition.id} view={view} />
           ))}
         </Card>
       )}
+      <View className="mb-5 rounded-lg bg-paper-lift px-4">
+        {closestBadges.map((achievement, index, list) => (
+          <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+        ))}
+      </View>
 
-      {urgeInsights.totalUrges > 0 && (
-        <>
-          <SectionHeader title="Your urges" />
-          <UrgeInsightsCard insights={urgeInsights} />
-        </>
-      )}
-
-      <SectionHeader title="All time" />
+      {/* Consistency: the calm, positive pattern view */}
+      <SectionHeader title="Consistency" />
       <ConsistencyHeatmap sessions={userState.sessions} />
 
-      {!!userState.preferences?.scheduledReps?.length && (
-        <View className="mb-5">
-          <StatLabel>Scheduled reps</StatLabel>
-          <Card>
-            {userState.preferences!.scheduledReps!.map((rep, i) => (
-              <ScheduledRepRow key={rep.id} rep={rep} last={i === userState.preferences!.scheduledReps!.length - 1} />
-            ))}
-          </Card>
-        </View>
-      )}
-      <Card className="mb-5">
-        <StatLabel>Target duration</StatLabel>
-        <Text className="text-2xl font-bold text-ink">{formatDurationLabel(stamina.currentDurationTarget)}</Text>
-        <View className="mt-3 flex-row items-center justify-between">
-          <Text className="text-xs text-ink-mute">Toward {formatDurationLabel(stamina.reachTarget)}</Text>
-          <Text className="text-xs font-bold text-ink-mute">{stamina.completionsHit}/{stamina.completionsRequired}</Text>
-        </View>
-        <View className="mt-2">
-          <ProgressBar value={stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1} color={TEAL} />
-        </View>
-      </Card>
+      {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
+      <MotionPressable
+        onPress={() => setShowBreakdown(prev => !prev)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showBreakdown }}
+        accessibilityLabel={showBreakdown ? 'Hide full breakdown' : 'Show full breakdown'}
+        className="mb-5 flex-row items-center justify-center gap-1.5 rounded-lg border border-rule bg-paper-lift px-4 py-3"
+        pressScale={0.99}
+      >
+        <Text className="text-sm font-semibold text-ink-mute">{showBreakdown ? 'Hide full breakdown' : 'Show full breakdown'}</Text>
+        <Animated.View style={{ transform: [{ rotate: showBreakdown ? '180deg' : '0deg' }] }}>
+          <ChevronDown size={15} color="#6a635d" />
+        </Animated.View>
+      </MotionPressable>
 
-      {showSkillPath && (
-        <View className="mb-4">
-          <StatLabel>Skill Path</StatLabel>
-          <View className="rounded-lg bg-paper-lift px-4">
-            {stages.map((stage, index) => (
-              <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
-                <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+      {showBreakdown && (
+        <View>
+          <SectionHeader title="This week" />
+          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} />
+
+          {urgeInsights.totalUrges > 0 && (
+            <>
+              <SectionHeader title="Your urges" />
+              <UrgeInsightsCard insights={urgeInsights} />
+            </>
+          )}
+
+          {!!userState.preferences?.scheduledReps?.length && (
+            <View className="mb-5">
+              <StatLabel>Scheduled reps</StatLabel>
+              <Card>
+                {userState.preferences!.scheduledReps!.map((rep, i) => (
+                  <ScheduledRepRow key={rep.id} rep={rep} last={i === userState.preferences!.scheduledReps!.length - 1} />
+                ))}
+              </Card>
+            </View>
+          )}
+
+          <Card className="mb-5">
+            <StatLabel>Target duration</StatLabel>
+            <Text className="text-2xl font-bold text-ink">{formatDurationLabel(stamina.currentDurationTarget)}</Text>
+            <View className="mt-3 flex-row items-center justify-between">
+              <Text className="text-xs text-ink-mute">Toward {formatDurationLabel(stamina.reachTarget)}</Text>
+              <Text className="text-xs font-bold text-ink-mute">{stamina.completionsHit}/{stamina.completionsRequired}</Text>
+            </View>
+            <View className="mt-2">
+              <ProgressBar value={stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1} color={TEAL} />
+            </View>
+          </Card>
+
+          {showSkillPath && (
+            <View className="mb-4">
+              <StatLabel>Skill Path</StatLabel>
+              <View className="rounded-lg bg-paper-lift px-4">
+                {stages.map((stage, index) => (
+                  <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
+                    <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+                  </MotionPressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View className="pb-2">
+            <View className="mb-2 flex-row items-center justify-between">
+              <StatLabel>All training records</StatLabel>
+              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show fewer badges' : `See all ${achievements.length} badges`}>
+                <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show fewer' : `See all ${achievements.length}`}</Text>
               </MotionPressable>
-            ))}
+            </View>
+            <View className="rounded-lg bg-paper-lift px-4">
+              {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
+                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+              ))}
+            </View>
           </View>
         </View>
       )}
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
-
-      <View className="pb-2">
-        <View className="mb-2 flex-row items-center justify-between">
-          <StatLabel>Training records</StatLabel>
-          <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show closest badges' : `See all ${achievements.length} badges`}>
-            <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show closest' : `See all ${achievements.length}`}</Text>
-          </MotionPressable>
-        </View>
-        <View className="rounded-lg bg-paper-lift px-4">
-          {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
-            <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-          ))}
-        </View>
-      </View>
     </Screen>
   );
 }
@@ -206,65 +235,168 @@ function SectionHeader({ title }: { title: string }) {
   );
 }
 
-function TodaySummaryStrip({
-  streak,
-  repsToday,
-  urges,
+function HeroSummary({
   returns,
+  returnRate,
+  repsToday,
+  streak,
+  urgesHandled,
 }: {
-  streak: number;
-  repsToday: number;
-  urges: number;
   returns: number;
+  returnRate: number | null;
+  repsToday: number;
+  streak: number;
+  urgesHandled: number;
 }) {
-  const items = [
-    { icon: Flame, label: 'Streak', value: `${streak}d`, detail: 'current', color: CLAY },
-    { icon: Dumbbell, label: 'Reps', value: String(repsToday), detail: 'today', color: ORANGE },
-    { icon: ShieldCheck, label: 'Urges', value: String(urges), detail: 'handled', color: TEAL },
-    { icon: RotateCcw, label: 'Returns', value: String(returns), detail: 'after urge', color: '#6a635d' },
-  ];
-
+  const hasReturns = returns > 0;
   return (
-    <View className="mb-4 flex-row flex-wrap gap-2.5">
-      {items.map(item => (
-        <TodayMetric key={item.label} {...item} />
-      ))}
+    <View className="mb-6">
+      {hasReturns ? (
+        <>
+          <View className="flex-row items-end gap-2.5">
+            <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+              <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+            </View>
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+            >
+              {returns}
+            </Text>
+            <Text className="mb-2 text-[15px] leading-5 text-ink-mute">
+              return{returns === 1 ? '' : 's'} after an urge
+            </Text>
+          </View>
+          {returnRate !== null && (
+            <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+              Came back {Math.round(returnRate * 100)}% of the time.
+            </AppText>
+          )}
+        </>
+      ) : (
+        <>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+            The comeback is the rep.
+          </Text>
+          <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+            Your first return after an urge shows up here. Name the urge, ride the wave, come back.
+          </AppText>
+        </>
+      )}
+
+      <View className="mt-4 flex-row items-center border-t border-rule pt-3">
+        <HeroStat icon={Flame} value={`${streak}d`} label="streak" color={CLAY} />
+        <View className="mx-3 h-7 w-px bg-rule" />
+        <HeroStat icon={Dumbbell} value={String(repsToday)} label="reps today" color={ORANGE} />
+        <View className="mx-3 h-7 w-px bg-rule" />
+        <HeroStat icon={ShieldCheck} value={String(urgesHandled)} label="handled" color={TEAL} />
+      </View>
     </View>
   );
 }
 
-function TodayMetric({
+function HeroStat({
   icon: Icon,
-  label,
   value,
-  detail,
+  label,
   color,
 }: {
   icon: LucideIcon;
-  label: string;
   value: string;
-  detail: string;
+  label: string;
   color: string;
 }) {
   return (
-    <View className="min-h-[96px] basis-[47%] flex-1 rounded-lg border border-rule/60 bg-paper-lift p-3">
-      <View className="mb-2">
-        <View className="h-7 w-7 items-center justify-center rounded-lg bg-paper">
-          <Icon size={15} color={color} strokeWidth={1.8} />
-        </View>
+    <View className="flex-1 flex-row items-center gap-2">
+      <Icon size={15} color={color} strokeWidth={1.9} />
+      <View className="flex-shrink">
+        <Text
+          className="text-ink"
+          numberOfLines={1}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 20, fontVariant: ['tabular-nums'] }}
+        >
+          {value}
+        </Text>
+        <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint" numberOfLines={1}>
+          {label}
+        </Text>
       </View>
-      <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
-      <Text
-        className="mt-0.5 text-ink"
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.78}
-        style={{ color, fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, fontVariant: ['tabular-nums'] }}
-      >
-        {value}
-      </Text>
-      <Text className="mt-0.5 text-[10px] font-semibold text-ink-faint" numberOfLines={1}>{detail}</Text>
     </View>
+  );
+}
+
+function formatTrendValue(m: TrendMetric): string {
+  if (m.current === null) return '—';
+  if (m.key === 'returnRate') return `${Math.round(m.current * 100)}%`;
+  if (m.key === 'fuse') return `Min ${m.current}`;
+  return `${m.current}m`;
+}
+
+function DeltaChip({ m }: { m: TrendMetric }) {
+  if (m.delta === null || !m.confident || m.direction === null) return null;
+  // Up is always a win; down is a setback except on volume, where lighter weeks are rest.
+  const good = m.direction === 'up';
+  const bad = m.direction === 'down' && m.key !== 'minutes';
+  const color = good ? TEAL : bad ? CLAY : '#6a635d';
+  const Icon = m.direction === 'up' ? TrendingUp : m.direction === 'down' ? TrendingDown : Minus;
+  const magnitude =
+    m.key === 'returnRate'
+      ? `${Math.round(Math.abs(m.delta) * 100)}pt`
+      : `${Math.abs(m.delta)}m`;
+  const sign = m.direction === 'flat' ? '' : m.direction === 'up' ? '+' : '−';
+  return (
+    <View className="flex-row items-center gap-1">
+      <Icon size={13} color={color} strokeWidth={2.2} />
+      <Text className="text-xs font-bold" style={{ color, fontVariant: ['tabular-nums'] }}>
+        {m.direction === 'flat' ? 'even' : `${sign}${magnitude}`}
+      </Text>
+    </View>
+  );
+}
+
+function Sparkline({ series }: { series: (number | null)[] }) {
+  const max = Math.max(1, ...series.map(v => v ?? 0));
+  return (
+    <View className="h-10 flex-row items-end gap-[3px]" accessibilityLabel="Six week trend">
+      {series.map((v, i) => {
+        const isLast = i === series.length - 1;
+        const height = v === null ? 3 : 6 + (v / max) * 28;
+        const bg = v === null ? '#ddd4c4' : isLast ? ORANGE : 'rgba(199,90,44,0.4)';
+        return <View key={i} style={{ width: 6, height, borderRadius: 2, backgroundColor: bg }} />;
+      })}
+    </View>
+  );
+}
+
+function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
+  return (
+    <Card className="mb-5">
+      {trend.metrics.map((m, i) => (
+        <View key={m.key} className={`py-3 ${i === trend.metrics.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">{m.label}</Text>
+              {m.key === 'fuse' && (
+                <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint">
+                  Time before your first urge. Longer is stronger.
+                </Text>
+              )}
+              <View className="mt-1 flex-row items-baseline gap-2">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 24, fontVariant: ['tabular-nums'] }}
+                >
+                  {formatTrendValue(m)}
+                </Text>
+                <DeltaChip m={m} />
+              </View>
+              <Text className="mt-1 text-xs leading-4 text-ink-mute">{m.caption}</Text>
+            </View>
+            <Sparkline series={m.series} />
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 
@@ -505,25 +637,38 @@ function ProgressEmptyState() {
     <View>
       <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-          <BarChart3 size={28} color="#c75a2c" />
+          <RotateCcw size={26} color="#c75a2c" />
         </View>
-        <Text className="mb-2 text-center text-2xl font-semibold text-ink">Nothing trained yet</Text>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">Your comeback starts here</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">
-          Finish one rep, even a 5-minute one, and this page fills with what you're actually learning.
+          Finish one rep, even a 5-minute one. Every time you return after an urge, it lands here as a win.
         </AppText>
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A few weeks in, this is what unlocks</Text>
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A few reps in, this is what fills in</Text>
       <View className="gap-3 opacity-70">
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Top escape route</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Phone · 54%</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Knowing it weakens it.</Text>
+          <StatLabel>Returns after an urge</StatLabel>
+          <View className="flex-row items-baseline gap-2">
+            <Text
+              className="text-ink-mute"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] }}
+            >
+              9
+            </Text>
+            <Text className="text-sm text-ink-faint">came back 85% of the time</Text>
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Every return is a rep you earned.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Urges hit around</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Minute 7</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Your typical breaking point.</Text>
+          <StatLabel>Focus fuse</StatLabel>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-xl font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              Min 4 → Min 7
+            </Text>
+            <TrendingUp size={15} color={TEAL} strokeWidth={2.2} />
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Time before your first urge. Longer is stronger.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
           <StatLabel>Consistency · 14 weeks</StatLabel>
@@ -609,17 +754,17 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
       <View className="mb-3 flex-row gap-3">
         {insights.averageFirstUrgeMinute !== null && (
           <Card className="flex-1">
-            <StatLabel>Breaking point</StatLabel>
+            <StatLabel>Focus fuse</StatLabel>
             {timingConfident ? (
               <>
                 <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                   Min {insights.averageFirstUrgeMinute}
                 </Text>
-                <Text className="mt-1 text-xs text-ink-mute">Average first urge.</Text>
+                <Text className="mt-1 text-xs text-ink-mute">How long you hold before the first urge.</Text>
               </>
             ) : (
               <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                Timing pattern forms after {URGE_CONFIDENCE_THRESHOLD} reps with urges.
+                Your fuse length shows up after {URGE_CONFIDENCE_THRESHOLD} reps with urges.
               </Text>
             )}
           </Card>

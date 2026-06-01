@@ -9,7 +9,7 @@ import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getProgressionInfo } from '../shared/lib/progression';
+import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getRepStatus } from '../shared/lib/trainingMetrics';
 import { getActiveChallengeViews, ActiveChallengeView } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining } from '../shared/lib/load';
@@ -53,7 +53,7 @@ export function Dashboard({
 }) {
   const recommended = getRecommendedSession(userState);
   const today = getTodaySummary(userState.sessions);
-  const progression = getProgressionInfo(userState.sessions);
+  const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
   const tomorrow = userState.tomorrowsTask;
@@ -244,6 +244,14 @@ export function Dashboard({
               <Button onPress={onDismissTomorrowsTask} variant="ghost" className="flex-1">Dismiss</Button>
             </View>
           </Card>
+        )}
+
+        {progression.streak === 0 && progression.brokenStreak >= 2 && (
+          <View className="mb-4 w-full rounded-lg border border-ember/25 bg-ember/10 px-3 py-2.5">
+            <Text className="text-center text-xs leading-5 text-ember">
+              You showed up {progression.brokenStreak} days straight. Every finish line is a starting line. Start again.
+            </Text>
+          </View>
         )}
 
         <MotionPressable

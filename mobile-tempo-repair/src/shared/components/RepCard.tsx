@@ -1,0 +1,155 @@
+import React from 'react';
+import { Text, View } from 'react-native';
+import { format } from 'date-fns';
+import { Activity, Route as RouteIcon } from 'lucide-react-native';
+import { formatDuration } from '../lib/format';
+import { getRepStatus, getUrgeCount } from '../lib/trainingMetrics';
+import { SessionData } from '../types';
+import { MotionPressable } from './MotionPressable';
+import { DISPLAY_FONT } from '../lib/fonts';
+
+function statusPill(session: SessionData): { label: string; className: string } {
+  if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
+  const status = getRepStatus(session);
+  if (status === 'failed') return { label: 'incomplete', className: 'border-rust/40 bg-rust/10 text-rust' };
+  if (status === 'completed') return { label: 'complete', className: 'border-sage/40 bg-sage/10 text-sage' };
+  if (status === 'recovery') return { label: 'reset', className: 'border-sage/40 bg-sage/10 text-sage' };
+  if (status === 'returned') return { label: 'returned', className: 'border-ember/40 bg-ember/10 text-clay' };
+  return { label: 'logged', className: 'border-rule bg-paper-lift text-ink-mute' };
+}
+
+function kindLabel(session: SessionData): string {
+  if (session.isManual) return 'Manual log';
+  if (session.mode === 'Recovery') return 'Reset';
+  if (session.depth === 'Shallow') return 'Light Rep';
+  return 'Focus Rep';
+}
+
+export function RepCard({
+  session,
+  onPress,
+  highlight = false,
+}: {
+  session: SessionData;
+  onPress?: () => void;
+  highlight?: boolean;
+}) {
+  const pill = statusPill(session);
+  const urges = getUrgeCount(session);
+  const minutes = Math.max(1, Math.round((session.durationSeconds || 0) / 60));
+  const target = session.targetDurationMinutes || minutes;
+  const date = new Date(session.startTime);
+  const day = format(date, 'MMM d').toUpperCase();
+  const time = format(date, 'h:mm a');
+  const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None' ? session.actualEscapeRoute : null;
+  const efficiency = target > 0 ? Math.min(100, Math.round((minutes / target) * 100)) : null;
+
+  const Container = onPress ? MotionPressable : View;
+  const containerProps = onPress
+    ? {
+        onPress,
+        accessibilityRole: 'button' as const,
+      }
+    : {};
+
+  return (
+    <Container
+      {...containerProps}
+      className={
+        'overflow-hidden rounded-2xl border bg-paper-lift ' +
+        (highlight ? 'border-ember' : 'border-rule')
+      }
+    >
+      {/* Header strip — datestamp + status */}
+      <View className="flex-row items-center justify-between border-b border-rule bg-paper px-5 py-3">
+        <View className="flex-row items-baseline gap-2">
+          <Text
+            className="text-base font-bold uppercase tracking-wider text-ink"
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {day}
+          </Text>
+          <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{time}</Text>
+        </View>
+        <Text className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${pill.className}`}>
+          {pill.label}
+        </Text>
+      </View>
+
+      <View className="p-5">
+        {/* Goal — like a workout title */}
+        <Text
+          className="mb-1 text-xl font-semibold text-ink"
+          style={{ fontFamily: DISPLAY_FONT, lineHeight: 26, paddingBottom: 2 }}
+          numberOfLines={3}
+        >
+          {session.goal || 'Focus rep'}
+        </Text>
+        <View className="mb-4 flex-row items-center gap-2">
+          <Activity size={12} color="#867f78" />
+          <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-mute">
+            {kindLabel(session)}
+            {session.mode && session.mode !== 'Recovery' ? ` · ${session.mode}` : ''}
+            {session.depth && session.mode !== 'Recovery' ? ` · ${session.depth}` : ''}
+          </Text>
+        </View>
+
+        {/* Stat row */}
+        <View className="flex-row gap-2">
+          <Stat label="Time" value={formatDuration(session.durationSeconds)} />
+          <Stat label="Target" value={`${target}m`} muted />
+          <Stat label="Urges" value={String(urges)} accent={urges > 0 ? 'ember' : undefined} />
+          {efficiency !== null && session.mode !== 'Recovery' && (
+            <Stat label="Hit" value={`${efficiency}%`} muted />
+          )}
+        </View>
+
+        {/* Optional route chip */}
+        {route && (
+          <View className="mt-3 flex-row items-center gap-1.5 self-start rounded-full border border-clay/40 bg-clay/10 px-2.5 py-1">
+            <RouteIcon size={11} color="#a37a4f" />
+            <Text className="text-[11px] font-semibold text-clay">Route: {route}</Text>
+          </View>
+        )}
+
+        {/* Tags */}
+        {!!session.reflectionTags?.length && (
+          <View className="mt-3 flex-row flex-wrap gap-1.5">
+            {session.reflectionTags.slice(0, 4).map(tag => (
+              <View key={tag} className="rounded-full border border-rule bg-paper px-2 py-0.5">
+                <Text className="text-[10px] font-semibold text-ink-mute">{tag}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Reflection */}
+        {!!session.reflectionNote && (
+          <Text className="mt-3 text-sm italic leading-5 text-ink-mute" numberOfLines={3}>
+            “{session.reflectionNote}”
+          </Text>
+        )}
+      </View>
+    </Container>
+  );
+}
+
+function Stat({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: 'ember' }) {
+  return (
+    <View className="flex-1 items-start rounded-lg border border-rule bg-paper px-2.5 py-2">
+      <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <Text
+        className={
+          'mt-0.5 text-base font-bold ' +
+          (accent === 'ember' ? 'text-ember' : muted ? 'text-ink-mute' : 'text-ink')
+        }
+        style={{ fontVariant: ['tabular-nums'] }}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+}

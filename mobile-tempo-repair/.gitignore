@@ -1,0 +1,6 @@
+.expo/
+node_modules/
+expo-dev*.log
+expo-web*.log
+.expo-export-test/
+%SystemDrive%/

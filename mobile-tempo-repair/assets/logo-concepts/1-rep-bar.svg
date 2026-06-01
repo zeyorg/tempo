@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <rect width="64" height="64" fill="#F5F1EA"/>
+  <!-- Capsule outline: 48w x 16h, centered, rx=8 -->
+  <!-- x=8, y=24, w=48, h=16 -->
+  <!-- Fill clip: from x=8 to x=8+48*0.62=37.76 -->
+  <clipPath id="fillClip">
+    <rect x="8" y="24" width="29.76" height="16"/>
+  </clipPath>
+  <rect x="8" y="24" width="48" height="16" rx="8" ry="8"
+        fill="#E8743C" clip-path="url(#fillClip)"/>
+  <rect x="8" y="24" width="48" height="16" rx="8" ry="8"
+        fill="none" stroke="#1A1714" stroke-width="2"/>
+</svg>

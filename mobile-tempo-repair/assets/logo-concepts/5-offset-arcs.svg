@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <rect width="64" height="64" fill="#F5F1EA"/>
+  <!-- Outer arc: center (32,32), radius 26, opens right. 140deg span centered on horizontal axis -->
+  <!-- "Opens right" like `)` means the arc is on the right side, sweeping from upper-right to lower-right -->
+  <!-- 140 deg span centered on 0deg (right) => from -70deg to +70deg -->
+  <!-- Start: (32+26cos(-70), 32+26sin(-70)) = (32+8.89, 32-24.43) = (40.89, 7.57) -->
+  <!-- End:   (32+26cos(70),  32+26sin(70))  = (40.89, 56.43) -->
+  <path d="M 40.89 7.57 A 26 26 0 0 1 40.89 56.43"
+        fill="none" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+  <!-- Inner arc: radius 14, same span, shifted down+right by 4px -->
+  <!-- Center (36, 36). Start: (36+14cos(-70), 36+14sin(-70)) = (36+4.79, 36-13.16) = (40.79, 22.84) -->
+  <!-- End:   (36+14cos(70),  36+14sin(70))  = (40.79, 49.16) -->
+  <path d="M 40.79 22.84 A 14 14 0 0 1 40.79 49.16"
+        fill="none" stroke="#1A1714" stroke-width="4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: #f7f4f0;
+}
+
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+/* Web defensive: Georgia descenders clip when line-height is too tight.
+   React Native Text on web defaults to a tight line-height. Give serif text
+   a generous baseline + bottom padding so 'g', 'p', 'y', 'j', 'q' don't
+   get sheared off in big headings. */
+[style*="Georgia"] {
+  line-height: 1.18;
+  padding-bottom: 0.05em;
+}

@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Check, Flame, Heart, Trophy, Waves } from 'lucide-react-native';
 import { SessionData } from '../types';
+import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
 
@@ -51,6 +52,7 @@ export function RepCompleteCelebration({
   outcome,
   stats,
   session,
+  personalBest,
   onDismiss,
   autoDismissMs = 3200,
 }: {
@@ -58,6 +60,7 @@ export function RepCompleteCelebration({
   outcome: CelebrationOutcome;
   stats?: CelebrationStats;
   session?: SessionData;
+  personalBest?: PersonalBest | null;
   onDismiss: () => void;
   autoDismissMs?: number;
 }) {
@@ -129,6 +132,35 @@ export function RepCompleteCelebration({
         >
           {meta.title}
         </Text>
+
+        {personalBest && (
+          <Animated.View
+            style={[
+              {
+                marginBottom: 20,
+                marginTop: -8,
+                maxWidth: 320,
+                alignItems: 'center',
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: 'rgba(199, 90, 44, 0.35)',
+                backgroundColor: 'rgba(199, 90, 44, 0.08)',
+                paddingHorizontal: 18,
+                paddingVertical: 12,
+                flexDirection: 'row',
+                gap: 10,
+              },
+              a,
+            ]}
+            pointerEvents="none"
+          >
+            <Trophy size={20} color="#c75a2c" strokeWidth={2.4} />
+            <View style={{ flexShrink: 1 }}>
+              <Text className="text-[11px] font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
+              <Text className="mt-0.5 text-[13px] leading-[18px] text-ink-mute">{personalBest.detail}</Text>
+            </View>
+          </Animated.View>
+        )}
 
         {session && (
           <Animated.View style={[{ width: '100%' }, a]} pointerEvents="none">

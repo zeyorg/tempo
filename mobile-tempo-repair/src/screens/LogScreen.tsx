@@ -1,0 +1,274 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
+import { Activity, ChevronLeft, Clock, Dumbbell, RotateCcw, Shield, Target, Trash2, Waves } from 'lucide-react-native';
+import { format, formatDistanceToNow } from 'date-fns';
+import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
+import { formatDuration } from '../shared/lib/format';
+import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
+import { SessionData, UserState } from '../shared/types';
+import { RepCard } from '../shared/components/RepCard';
+import { LogStat, MetricCard } from './components/ScreenParts';
+import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { MotionPressable } from '../shared/components/MotionPressable';
+import { getVisibleLogSessions, LogFilter } from '../shared/lib/logFilters';
+
+function getSessionKindLabel(session: SessionData) {
+  if (session.isManual) return 'Manual Log';
+  if (session.mode === 'Recovery') return 'Reset';
+  if (session.depth === 'Shallow') return 'Light Rep';
+  return 'Focus Rep';
+}
+
+function getStatusLabel(session: SessionData) {
+  if (session.isManual) return 'history';
+  const status = getRepStatus(session);
+  if (status === 'returned') return 'returned';
+  if (status === 'completed') return 'complete';
+  if (status === 'recovery') return 'reset';
+  return 'failed';
+}
+
+function getStatusPillClass(session: SessionData) {
+  if (session.isManual) return 'border-rule bg-paper-lift text-ink-mute';
+  const status = getRepStatus(session);
+  if (status === 'failed') return 'border-rust/40 bg-rust/10 text-rust';
+  if (status === 'completed' || status === 'recovery') return 'border-sage/40 bg-sage/10 text-sage';
+  if (status === 'returned') return 'border-ember/40 bg-ember/10 text-clay';
+  return 'border-rule bg-paper-lift text-ink-mute';
+}
+
+function getDetailStatusLabel(session: SessionData) {
+  if (session.isManual) return 'Manual History';
+  const status = getRepStatus(session);
+  if (status === 'returned') return 'Returned after urge';
+  if (status === 'completed') return 'Completed rep';
+  if (status === 'recovery') return 'Reset';
+  return 'Failed rep';
+}
+
+export function LogView({
+  userState,
+  onDeleteSession,
+  onResetSessions,
+  onUpdateSession,
+}: {
+  userState: UserState;
+  onDeleteSession: (id: string) => void;
+  onResetSessions: () => void;
+  onUpdateSession: (session: SessionData) => void;
+}) {
+  const [selected, setSelected] = useState<SessionData | null>(null);
+  const [editGoal, setEditGoal] = useState('');
+  const [editMinutes, setEditMinutes] = useState('');
+  const [filter, setFilter] = useState<LogFilter>('reps');
+
+  const visibleSessions = getVisibleLogSessions(userState.sessions, filter);
+  const hiddenShortSessionCount = userState.sessions.filter(session => !session.isEmergencyUrge && !session.isManual && session.durationSeconds < 60).length;
+  const emergencyUrgeCount = userState.sessions.filter(session => session.isEmergencyUrge).length;
+  const sessions = [...visibleSessions].sort((a, b) => b.startTime - a.startTime);
+
+  if (selected) {
+    const startEdit = () => {
+      setEditGoal(selected.goal);
+      setEditMinutes(String(Math.round(selected.durationSeconds / 60)));
+    };
+    const cancelEdit = () => {
+      setEditGoal('');
+      setEditMinutes('');
+    };
+    const saveEdit = () => {
+      const minutes = Math.max(1, Number(editMinutes) || Math.round(selected.durationSeconds / 60));
+      const updated = { ...selected, goal: editGoal.trim() || selected.goal, durationSeconds: minutes * 60 };
+      onUpdateSession(updated);
+      setSelected(updated);
+      cancelEdit();
+    };
+
+    return (
+      <Screen>
+        <View className="mb-6 flex-row items-center gap-3">
+          <IconButton icon={ChevronLeft} label="Back" onPress={() => setSelected(null)} />
+          <Text className="text-2xl font-semibold text-ink">Rep detail</Text>
+        </View>
+
+        <Card className="mb-5 items-center rounded-2xl border-rule bg-paper-lift py-8">
+          <Text className={`mb-3 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-widest ${getStatusPillClass(selected)}`}>
+            {getDetailStatusLabel(selected)}
+          </Text>
+          <Text className="text-center text-2xl font-semibold text-ink">{selected.goal || 'Focus rep'}</Text>
+          <AppText className="mt-3 text-xs text-ink-faint">
+            {formatDistanceToNow(selected.startTime, { addSuffix: true })} / {format(selected.startTime, 'h:mm a')}
+          </AppText>
+          <View className="mt-5 flex-row gap-2">
+            <Button variant="secondary" onPress={startEdit}>Edit</Button>
+            <Button
+              variant="danger"
+              onPress={() => {
+                Alert.alert('Delete this rep?', 'This cannot be undone.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Delete', style: 'destructive', onPress: () => { onDeleteSession(selected.id); setSelected(null); } },
+                ]);
+              }}
+            >
+              Delete
+            </Button>
+          </View>
+        </Card>
+
+        {editGoal !== '' && (
+          <Card className="mb-5">
+            <StatLabel>Edit Rep</StatLabel>
+            <TextField value={editGoal} onChangeText={setEditGoal} multiline />
+            <TextField value={editMinutes} onChangeText={setEditMinutes} keyboardType="numeric" className="mt-3" />
+            <View className="mt-3 flex-row gap-3">
+              <Button variant="teal" onPress={saveEdit} className="flex-1">Save</Button>
+              <Button variant="secondary" onPress={cancelEdit} className="flex-1">Cancel</Button>
+            </View>
+          </Card>
+        )}
+
+        <View className="mb-5 flex-row flex-wrap gap-4">
+          <MetricCard icon={Clock} label="Actual Time" value={formatDuration(selected.durationSeconds)} />
+          <MetricCard icon={Target} label="Target" value={`${selected.targetDurationMinutes || Math.floor(selected.durationSeconds / 60)}m`} />
+          <MetricCard icon={Waves} label="Urges" value={String(getUrgeCount(selected))} accent={getUrgeCount(selected) > 0 ? 'text-ember' : undefined} />
+          <MetricCard icon={Shield} label="Valid Breaks" value={String(getValidPauseCount(selected))} />
+        </View>
+
+        <Card className="rounded-2xl border-rule bg-paper-lift">
+          <StatLabel>Signals</StatLabel>
+          {selected.isManual && <AppText className="mb-2">Source: Manual history log</AppText>}
+          <AppText className="mb-2">Type: {selected.type}</AppText>
+          <AppText className="mb-2">Mode: {selected.mode}</AppText>
+          {selected.earlyEndReason && <AppText className="mb-2">Failure: {selected.earlyEndReason}</AppText>}
+          {selected.predictedEscapeRoute && <AppText className="mb-2">Predicted escape: {selected.predictedEscapeRoute}</AppText>}
+          {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && <AppText className="mb-2">Actual escape: {selected.actualEscapeRoute}</AppText>}
+          {selected.unloggedEscape && selected.unloggedEscape !== 'No' && <AppText className="mb-2">Unlogged escape: {selected.unloggedEscape}</AppText>}
+          {!!selected.reflectionTags?.length && <AppText className="mb-2">Tags: {selected.reflectionTags.join(', ')}</AppText>}
+          {!!selected.reflectionNote && <AppText>{selected.reflectionNote}</AppText>}
+        </Card>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <View className="mb-6 flex-row items-center justify-between">
+        <View>
+          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
+          <AppText className="mt-1 text-sm text-ink-mute">Reps, urges, and resets in one story.</AppText>
+        </View>
+        {sessions.length > 0 && (
+          <IconButton
+            icon={RotateCcw}
+            label="Reset history"
+            onPress={() => {
+              Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Reset', style: 'destructive', onPress: onResetSessions },
+              ]);
+            }}
+          />
+        )}
+      </View>
+
+      <View className="mb-4 flex-row gap-2">
+        {(['reps', 'urges', 'resets', 'all'] as const).map(item => (
+          <MotionPressable
+            key={item}
+            onPress={() => setFilter(item)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === item }}
+            className={'flex-1 items-center rounded-lg border py-2 ' + (filter === item ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+          >
+            <Text className={'text-xs font-bold capitalize ' + (filter === item ? 'text-ember' : 'text-ink-mute')}>{item}</Text>
+          </MotionPressable>
+        ))}
+      </View>
+
+      {hiddenShortSessionCount > 0 && (
+        <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-3">
+          <AppText className="text-xs leading-5 text-ink-faint">
+            {hiddenShortSessionCount} very short live {hiddenShortSessionCount === 1 ? 'run is' : 'runs are'} hidden from the log.
+          </AppText>
+        </View>
+      )}
+      {emergencyUrgeCount > 0 && (
+        <View className="mb-4 rounded-xl border border-ember/20 bg-ember/10 p-3">
+          <AppText className="text-xs leading-5 text-ember">
+            {emergencyUrgeCount} emergency urge {emergencyUrgeCount === 1 ? 'practice is' : 'practices are'} saved. Use the Urges or All filter to see them.
+          </AppText>
+        </View>
+      )}
+
+      {sessions.length === 0 ? (
+        <RepLogEmptyState />
+      ) : (
+        sessions.map(session => (
+          <View key={session.id} className="mb-4">
+            <RepCard session={session} onPress={() => setSelected(session)} />
+          </View>
+        ))
+      )}
+
+      {sessions.length > 0 && (
+        <Button
+          variant="danger"
+          onPress={() => {
+            Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Reset', style: 'destructive', onPress: onResetSessions },
+            ]);
+          }}
+        >
+          Reset History
+        </Button>
+      )}
+    </Screen>
+  );
+}
+
+function RepLogEmptyState() {
+  return (
+    <View>
+      <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
+        <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
+          <Dumbbell size={28} color="#c75a2c" />
+        </View>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">No reps logged yet</Text>
+        <AppText className="text-center text-sm leading-5 text-ink-mute" >
+          Your training log fills in as you finish reps. Each card shows time, urges, and how you came back.
+        </AppText>
+      </View>
+
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
+      <View className="rounded-2xl border border-dashed border-rule bg-paper-lift p-5 opacity-70">
+        <View className="mb-3 flex-row items-start justify-between gap-3">
+          <View className="flex-1 flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift">
+              <Activity size={20} color="#867f78" />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-medium text-ink-mute">10 minutes ago</Text>
+              <Text className="mt-1 text-[10px] font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
+            </View>
+          </View>
+          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-sage">complete</Text>
+        </View>
+        <Text className="mb-3 text-xl font-semibold text-ink-mute">Untangle the auth flow</Text>
+        <View className="mb-3 flex-row flex-wrap gap-1.5">
+          <View className="rounded-full border border-rule bg-paper px-2 py-0.5">
+            <Text className="text-[10px] font-semibold text-ink-mute">Clear goal</Text>
+          </View>
+          <View className="rounded-full border border-rule bg-paper px-2 py-0.5">
+            <Text className="text-[10px] font-semibold text-ink-mute">Good momentum</Text>
+          </View>
+        </View>
+        <View className="flex-row justify-between border-t border-rule pt-4">
+          <LogStat label="Time" value="25m" />
+          <LogStat label="Target" value="25m" muted />
+          <LogStat label="Urges" value="0" />
+        </View>
+      </View>
+    </View>
+  );
+}

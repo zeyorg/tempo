@@ -1,0 +1,902 @@
+import React, { useState } from 'react';
+import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { format } from 'date-fns';
+import {
+  Award,
+  BadgeCheck,
+  CheckCircle2,
+  ChevronDown,
+  Dumbbell,
+  Flame,
+  HeartPulse,
+  Lock,
+  LucideIcon,
+  Route,
+  RotateCcw,
+  ShieldCheck,
+  Minus,
+  Sparkles,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+} from 'lucide-react-native';
+import { AppText, Card, Screen, StatLabel } from '../components';
+import { SkillStageModal } from '../shared/components/SkillStageModal';
+import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
+import { getWeeklyLoadTrend } from '../shared/lib/analytics';
+import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
+import { formatDurationLabel } from '../shared/lib/dateTime';
+import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
+import { getStaminaTracking } from '../shared/lib/stamina';
+import { getFocusRepMetrics } from '../shared/lib/trainingMetrics';
+import { getWeeklyPrescription } from '../shared/lib/weeklyPrescription';
+import { getTodaySummary } from '../shared/lib/todaySummary';
+import { getActiveChallengeViews, ActiveChallengeView } from '../shared/lib/challenges';
+import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
+import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
+import { ScheduledRep, UserState } from '../shared/types';
+import { MotionPressable } from '../shared/components/MotionPressable';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+
+const ORANGE = '#c75a2c';
+const TEAL = '#5c8567';
+const SLATE = '#a8a39d';
+const CLAY = '#a37a4f';
+
+const SKILL_PATH_UNLOCK_REPS = 20;
+
+function clamp(value: number, min = 0, max = 1) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function percent(value: number): `${number}%` {
+  return `${Math.round(clamp(value) * 100)}%` as `${number}%`;
+}
+
+function ProgressBar({ value, color = ORANGE, track = 'bg-paper-lift' }: { value: number; color?: string; track?: string }) {
+  return (
+    <View className={`h-2 overflow-hidden rounded-full ${track}`}>
+      <View className="h-full rounded-full" style={{ width: percent(value), backgroundColor: color }} />
+    </View>
+  );
+}
+
+export function AnalyticsView({ userState }: { userState: UserState }) {
+  const metrics = getFocusRepMetrics(userState.sessions);
+  const stamina = getStaminaTracking(userState.sessions);
+  const stages = getSkillStages(userState.sessions);
+  const achievements = getAchievements(userState.sessions);
+  const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
+  const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
+  const progressTrend = getProgressTrend(userState.sessions);
+  const today = getTodaySummary(userState.sessions);
+  const challengeViews = getActiveChallengeViews(userState);
+  const urgeInsights = getUrgeInsights(userState.sessions);
+  const prescription = getWeeklyPrescription(userState.sessions);
+  const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
+  const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
+
+  const showSkillPath = metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
+
+  const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showAllBadges, setShowAllBadges] = useState(false);
+  const closestBadges = (() => {
+    const unlocked = achievements.filter(a => a.unlocked);
+    const closest = achievements
+      .filter(a => !a.unlocked)
+      .sort((a, b) => (b.progress / b.target) - (a.progress / a.target))
+      .slice(0, 3);
+    return [...unlocked.slice(-1), ...closest].slice(0, 3);
+  })();
+
+  if (isEmpty) {
+    return (
+      <Screen>
+        <View className="mb-5">
+          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
+          <AppText className="text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
+        </View>
+        <ProgressEmptyState />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <View className="mb-4">
+        <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
+        <AppText className="mt-0.5 text-sm text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
+      </View>
+
+      {/* Hero: lead with the comeback, the win that defines the product */}
+      <HeroSummary
+        returns={metrics.successfulReturns}
+        returnRate={urgeInsights.returnRate}
+        repsToday={today.focusCount}
+        streak={progression.streak}
+        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
+      />
+
+      <Card className="mb-5 border-clay/30 bg-clay/10">
+        <StatLabel>Weekly prescription</StatLabel>
+        <Text className="text-base font-semibold leading-6 text-ink">{prescription.line}</Text>
+        <View className="mt-3 flex-row flex-wrap gap-2">
+          <MiniChip label="Top route" value={prescription.route || 'Learning'} />
+          <MiniChip label="Focus fuse" value={prescription.averageFirstUrgeMinute ? `Min ${prescription.averageFirstUrgeMinute}` : 'Soon'} />
+          <MiniChip label="Protected reps" value={String(metrics.protectedReps)} />
+        </View>
+        {prescription.frictionActionLabel && (
+          <Text className="mt-3 text-xs leading-5 text-clay">Next friction: {prescription.frictionActionLabel}</Text>
+        )}
+      </Card>
+
+      {/* Trend: the core motivator — am I getting stronger week over week */}
+      {progressTrend.hasData && (
+        <>
+          <SectionHeader title="Your progress" />
+          <Text className="-mt-1 mb-2 text-xs text-ink-faint">Last 7 days vs the 7 before.</Text>
+          <ProgressTrendCard trend={progressTrend} />
+        </>
+      )}
+      {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
+      <MotionPressable
+        onPress={() => setShowBreakdown(prev => !prev)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showBreakdown }}
+        accessibilityLabel={showBreakdown ? 'Hide full breakdown' : 'Show full breakdown'}
+        className="mb-5 flex-row items-center justify-center gap-1.5 rounded-lg border border-rule bg-paper-lift px-4 py-3"
+        pressScale={0.99}
+      >
+        <Text className="text-sm font-semibold text-ink-mute">{showBreakdown ? 'Hide full breakdown' : 'Show full breakdown'}</Text>
+        <Animated.View style={{ transform: [{ rotate: showBreakdown ? '180deg' : '0deg' }] }}>
+          <ChevronDown size={15} color="#6a635d" />
+        </Animated.View>
+      </MotionPressable>
+
+      {showBreakdown && (
+        <View>
+          <SectionHeader title="Records" />
+          {challengeViews.length > 0 && (
+            <Card className="mb-4 border-rule">
+              <StatLabel>Active challenge</StatLabel>
+              {challengeViews.map(view => (
+                <ChallengeRow key={view.definition.id} view={view} />
+              ))}
+            </Card>
+          )}
+          <View className="mb-5 rounded-lg bg-paper-lift px-4">
+            {closestBadges.map((achievement, index, list) => (
+              <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+            ))}
+          </View>
+
+          <SectionHeader title="Consistency" />
+          <ConsistencyHeatmap sessions={userState.sessions} />
+
+          <SectionHeader title="This week" />
+          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} />
+
+          {urgeInsights.totalUrges > 0 && (
+            <>
+              <SectionHeader title="Your urges" />
+              <UrgeInsightsCard insights={urgeInsights} />
+            </>
+          )}
+
+          {!!userState.preferences?.scheduledReps?.length && (
+            <View className="mb-5">
+              <StatLabel>Scheduled reps</StatLabel>
+              <Card>
+                {userState.preferences!.scheduledReps!.map((rep, i) => (
+                  <ScheduledRepRow key={rep.id} rep={rep} last={i === userState.preferences!.scheduledReps!.length - 1} />
+                ))}
+              </Card>
+            </View>
+          )}
+
+          <Card className="mb-5">
+            <StatLabel>Target duration</StatLabel>
+            <Text className="text-2xl font-bold text-ink">{formatDurationLabel(stamina.currentDurationTarget)}</Text>
+            <View className="mt-3 flex-row items-center justify-between">
+              <Text className="text-xs text-ink-mute">Toward {formatDurationLabel(stamina.reachTarget)}</Text>
+              <Text className="text-xs font-bold text-ink-mute">{stamina.completionsHit}/{stamina.completionsRequired}</Text>
+            </View>
+            <View className="mt-2">
+              <ProgressBar value={stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1} color={TEAL} />
+            </View>
+          </Card>
+
+          {showSkillPath && (
+            <View className="mb-4">
+              <StatLabel>Skill Path</StatLabel>
+              <View className="rounded-lg bg-paper-lift px-4">
+                {stages.map((stage, index) => (
+                  <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
+                    <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+                  </MotionPressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View className="pb-2">
+            <View className="mb-2 flex-row items-center justify-between">
+              <StatLabel>All training records</StatLabel>
+              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show fewer badges' : `See all ${achievements.length} badges`}>
+                <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show fewer' : `See all ${achievements.length}`}</Text>
+              </MotionPressable>
+            </View>
+            <View className="rounded-lg bg-paper-lift px-4">
+              {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
+                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+              ))}
+            </View>
+          </View>
+        </View>
+      )}
+
+      <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
+    </Screen>
+  );
+}
+
+function SectionHeader({ title }: { title: string }) {
+  return (
+    <Text className="mb-2 mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">{title}</Text>
+  );
+}
+
+function HeroSummary({
+  returns,
+  returnRate,
+  repsToday,
+  streak,
+  urgesHandled,
+}: {
+  returns: number;
+  returnRate: number | null;
+  repsToday: number;
+  streak: number;
+  urgesHandled: number;
+}) {
+  const hasReturns = returns > 0;
+  return (
+    <View className="mb-6">
+      {hasReturns ? (
+        <>
+          <View className="flex-row items-end gap-2.5">
+            <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+              <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+            </View>
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+            >
+              {returns}
+            </Text>
+            <Text className="mb-2 text-[15px] leading-5 text-ink-mute">
+              return{returns === 1 ? '' : 's'} after an urge
+            </Text>
+          </View>
+          {returnRate !== null && (
+            <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+              Came back {Math.round(returnRate * 100)}% of the time.
+            </AppText>
+          )}
+        </>
+      ) : (
+        <>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+            The comeback is the rep.
+          </Text>
+          <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+            Your first return after an urge shows up here. Name the urge, ride the wave, come back.
+          </AppText>
+        </>
+      )}
+
+      <View className="mt-4 flex-row items-center border-t border-rule pt-3">
+        <HeroStat icon={Flame} value={`${streak}d`} label="streak" color={CLAY} />
+        <View className="mx-3 h-7 w-px bg-rule" />
+        <HeroStat icon={Dumbbell} value={String(repsToday)} label="reps today" color={ORANGE} />
+        <View className="mx-3 h-7 w-px bg-rule" />
+        <HeroStat icon={ShieldCheck} value={String(urgesHandled)} label="handled" color={TEAL} />
+      </View>
+    </View>
+  );
+}
+
+function HeroStat({
+  icon: Icon,
+  value,
+  label,
+  color,
+}: {
+  icon: LucideIcon;
+  value: string;
+  label: string;
+  color: string;
+}) {
+  return (
+    <View className="flex-1 flex-row items-center gap-2">
+      <Icon size={15} color={color} strokeWidth={1.9} />
+      <View className="flex-shrink">
+        <Text
+          className="text-ink"
+          numberOfLines={1}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 20, fontVariant: ['tabular-nums'] }}
+        >
+          {value}
+        </Text>
+        <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint" numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function MiniChip({ label, value }: { label: string; value: string | number }) {
+  return (
+    <View className="rounded-lg border border-rule bg-paper-lift px-3 py-2">
+      <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <Text className="mt-0.5 text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+function formatTrendValue(m: TrendMetric): string {
+  if (m.current === null) return '—';
+  if (m.key === 'returnRate') return `${Math.round(m.current * 100)}%`;
+  if (m.key === 'fuse') return `Min ${m.current}`;
+  return `${m.current}m`;
+}
+
+function DeltaChip({ m }: { m: TrendMetric }) {
+  if (m.delta === null || !m.confident || m.direction === null) return null;
+  // Up is always a win; down is a setback except on volume, where lighter weeks are rest.
+  const good = m.direction === 'up';
+  const bad = m.direction === 'down' && m.key !== 'minutes';
+  const color = good ? TEAL : bad ? CLAY : '#6a635d';
+  const Icon = m.direction === 'up' ? TrendingUp : m.direction === 'down' ? TrendingDown : Minus;
+  const magnitude =
+    m.key === 'returnRate'
+      ? `${Math.round(Math.abs(m.delta) * 100)}pt`
+      : `${Math.abs(m.delta)}m`;
+  const sign = m.direction === 'flat' ? '' : m.direction === 'up' ? '+' : '−';
+  return (
+    <View className="flex-row items-center gap-1">
+      <Icon size={13} color={color} strokeWidth={2.2} />
+      <Text className="text-xs font-bold" style={{ color, fontVariant: ['tabular-nums'] }}>
+        {m.direction === 'flat' ? 'even' : `${sign}${magnitude}`}
+      </Text>
+    </View>
+  );
+}
+
+function Sparkline({ series }: { series: (number | null)[] }) {
+  const max = Math.max(1, ...series.map(v => v ?? 0));
+  return (
+    <View className="h-10 flex-row items-end gap-[3px]" accessibilityLabel="Six week trend">
+      {series.map((v, i) => {
+        const isLast = i === series.length - 1;
+        const height = v === null ? 3 : 6 + (v / max) * 28;
+        const bg = v === null ? '#ddd4c4' : isLast ? ORANGE : 'rgba(199,90,44,0.4)';
+        return <View key={i} style={{ width: 6, height, borderRadius: 2, backgroundColor: bg }} />;
+      })}
+    </View>
+  );
+}
+
+function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
+  return (
+    <Card className="mb-5">
+      {trend.metrics.map((m, i) => (
+        <View key={m.key} className={`py-3 ${i === trend.metrics.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">{m.label}</Text>
+              {m.key === 'fuse' && (
+                <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint">
+                  Time before your first urge. Longer is stronger.
+                </Text>
+              )}
+              <View className="mt-1 flex-row items-baseline gap-2">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 24, fontVariant: ['tabular-nums'] }}
+                >
+                  {formatTrendValue(m)}
+                </Text>
+                <DeltaChip m={m} />
+              </View>
+              <Text className="mt-1 text-xs leading-4 text-ink-mute">{m.caption}</Text>
+            </View>
+            <Sparkline series={m.series} />
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function WeeklyGraph({
+  weeklyTrend,
+  totalReps,
+  streak,
+}: {
+  weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
+  totalReps: number;
+  streak: number;
+}) {
+  const maxLoad = Math.max(1, ...weeklyTrend.map(day => day.load));
+  const weeklyLoad = weeklyTrend.reduce((sum, day) => sum + day.load, 0);
+
+  return (
+    <Card className="mb-5 p-4">
+      <View className="mb-4">
+        <View>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
+        </View>
+        <Text className="mt-1 text-[13px] leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          {totalReps} total reps, {streak}d streak, {Math.round(weeklyLoad)} load
+        </Text>
+      </View>
+
+      <View className="h-32 flex-row items-end justify-between">
+        {weeklyTrend.map(day => {
+          const isActive = day.load > 0;
+          const height = isActive ? 18 + clamp(day.load / maxLoad) * 80 : 8;
+          const barColor = isActive && day.load === maxLoad ? ORANGE : isActive ? TEAL : '#ddd4c4';
+
+          return (
+            <View key={day.date.toISOString()} className="w-[34px] items-center justify-end">
+              <View className="h-24 w-full items-center justify-end rounded-lg bg-paper">
+                <View
+                  className="w-5 rounded-t-md"
+                  style={{ height, backgroundColor: barColor, opacity: isActive ? 0.9 : 0.65 }}
+                />
+              </View>
+              <Text className="mt-2 text-[10px] font-bold uppercase text-ink-faint">{format(day.date, 'EEE').slice(0, 1)}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
+function ChallengeRow({ view }: { view: ActiveChallengeView }) {
+  const ratio = Math.max(0, Math.min(1, view.ratio));
+  const width = `${Math.round(ratio * 100)}%` as `${number}%`;
+  return (
+    <View className="mt-2">
+      <View className="mb-1 flex-row justify-between">
+        <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{view.definition.name}</Text>
+        <Text className="text-xs text-ink-mute">{view.progress}/{view.target}</Text>
+      </View>
+      <Text className="mb-2 text-xs leading-5 text-ink-faint" numberOfLines={2}>{view.definition.description}</Text>
+      <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
+        <View className="h-full rounded-full" style={{ width, backgroundColor: '#5c8567' }} />
+      </View>
+    </View>
+  );
+}
+
+function SkillRecord({ stage, index, last }: { stage: SkillStage; index: number; last: boolean }) {
+  const status = stage.current ? 'Current' : stage.unlocked ? 'Trained' : 'Locked';
+  const progressColor = stage.current ? ORANGE : stage.unlocked ? TEAL : SLATE;
+  const StatusIcon = stage.current ? Target : stage.unlocked ? CheckCircle2 : Lock;
+
+  return (
+    <View className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
+      <View className="mb-2 flex-row items-start gap-3">
+        <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
+          <StatusIcon size={16} color={progressColor} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1">
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1 font-semibold text-ink" numberOfLines={1}>
+              {index}. {stage.title}
+            </Text>
+            <Text className={`text-[10px] font-bold uppercase tracking-wide ${stage.current ? 'text-ember' : stage.unlocked ? 'text-sage' : 'text-ink-faint'}`}>
+              {status}
+            </Text>
+          </View>
+          <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{stage.description}</Text>
+          <View className="mt-2">
+            <ProgressBar value={stage.progress} color={progressColor} track="bg-rule" />
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function HeatmapSquare({ bg, label }: { bg: string; label: string }) {
+  return (
+    <View
+      accessibilityLabel={label}
+      style={{ aspectRatio: 1, borderRadius: 3, backgroundColor: bg }}
+    />
+  );
+}
+
+function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
+  const cells = getHeatmapCells(sessions, 14);
+  // Bucket by week (columns of 7 days)
+  const weeks: HeatmapCell[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const totalActiveDays = cells.filter(c => c.count > 0).length;
+  const totalMinutes = cells.reduce((sum, c) => sum + c.minutes, 0);
+  const isEmpty = totalActiveDays === 0;
+
+  return (
+    <Card className="mb-5">
+      <View className="mb-3 flex-row items-center justify-between">
+        <StatLabel className="mb-0">Consistency · 14 weeks</StatLabel>
+        <Text className="text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          {totalActiveDays}d · {totalMinutes}m
+        </Text>
+      </View>
+      <View className="flex-row gap-[3px]">
+        {weeks.map((week, wIdx) => (
+          <View key={wIdx} className="flex-1 gap-[3px]">
+            {Array.from({ length: 7 }).map((_, dIdx) => {
+              const cell = week[dIdx];
+              if (!cell) return <View key={dIdx} style={{ aspectRatio: 1 }} />;
+              const intensity = heatmapIntensity(cell.count);
+              const bg = intensity === 0
+                ? '#ede7df'
+                : `rgba(199,90,44,${0.18 + intensity * 0.82})`;
+              return (
+                <HeatmapSquare
+                  key={dIdx}
+                  bg={bg}
+                  label={`${cell.key}: ${cell.count} reps, ${cell.minutes}m`}
+                />
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      {isEmpty && (
+        <Text className="mt-3 text-center text-xs leading-5 text-ink-mute">
+          Each rep adds a mark here. The pattern gets clearer over time.
+        </Text>
+      )}
+      <View className="mt-3 flex-row items-center justify-end gap-1.5">
+        <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-mute">Less</Text>
+        {[0, 0.32, 0.55, 0.75, 1].map((step, i) => (
+          <View
+            key={i}
+            style={{
+              width: 12,
+              height: 12,
+              borderRadius: 3,
+              backgroundColor: step === 0 ? '#ede7df' : `rgba(199,90,44,${0.18 + step * 0.82})`,
+            }}
+          />
+        ))}
+        <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-mute">More</Text>
+      </View>
+    </Card>
+  );
+}
+
+function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
+  const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  const dayLabels = rep.daysOfWeek.length === 7
+    ? 'Every day'
+    : rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(d => d >= 1 && d <= 5)
+      ? 'Weekdays'
+      : rep.daysOfWeek.map(d => days[d]).join(' · ');
+  const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
+  const ampm = rep.hour < 12 ? 'AM' : 'PM';
+  return (
+    <View className={`flex-row items-center justify-between py-2 ${last ? '' : 'border-b border-rule'}`}>
+      <View className="flex-1">
+        <Text className="text-sm font-semibold text-ink" numberOfLines={1}>
+          {rep.label || 'Rep'} · {rep.durationMinutes}m
+        </Text>
+        <Text className="mt-0.5 text-xs text-ink-mute">{dayLabels}</Text>
+      </View>
+      <Text
+        className="text-base font-bold text-ink"
+        style={{ fontVariant: ['tabular-nums'] }}
+      >
+        {hour12}:{String(rep.minute).padStart(2, '0')} {ampm}
+      </Text>
+      <View className={`ml-3 h-2 w-2 rounded-full ${rep.enabled ? 'bg-sage' : 'bg-rule'}`} />
+    </View>
+  );
+}
+
+const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
+  'first-catch': Sparkles,
+  'delay-win': ShieldCheck,
+  'returned-once': TrendingUp,
+  'returned-three': Route,
+  'pattern-found': Target,
+  'friction-builder': Award,
+  'clean-rep': BadgeCheck,
+  'longer-fuse': HeartPulse,
+  'range-unlock': Trophy,
+  'comeback-rep': Flame,
+};
+
+function AchievementRecord({ achievement, last }: { achievement: Achievement; last: boolean }) {
+  const progress = achievement.target > 0 ? achievement.progress / achievement.target : 0;
+  const color = achievement.unlocked ? ORANGE : SLATE;
+  const status = achievement.unlocked ? 'Logged' : `${achievement.progress}/${achievement.target}`;
+  const Icon = achievement.unlocked ? (ACHIEVEMENT_ICONS[achievement.id] ?? Award) : Lock;
+
+  return (
+    <View className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
+      <View className="mb-2 flex-row items-start gap-3">
+        <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
+          <Icon size={16} color={color} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1">
+          <View className="flex-row items-start justify-between gap-3">
+            <Text className="flex-1 font-semibold text-ink" numberOfLines={1}>{achievement.title}</Text>
+            <Text className={`text-[10px] font-bold uppercase tracking-wide ${achievement.unlocked ? 'text-ember' : 'text-ink-faint'}`}>
+              {status}
+            </Text>
+          </View>
+          <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{achievement.description}</Text>
+        </View>
+      </View>
+      <ProgressBar value={progress} color={color} track="bg-rule" />
+    </View>
+  );
+}
+
+function ProgressEmptyState() {
+  return (
+    <View>
+      <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
+        <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
+          <RotateCcw size={26} color="#c75a2c" />
+        </View>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">The comeback is the rep.</Text>
+        <AppText className="text-center text-sm leading-5 text-ink-mute">
+          Finish one rep, even a 5-minute one. Every time you return after an urge, it lands here as a win.
+        </AppText>
+      </View>
+
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A few reps in, this is what fills in</Text>
+      <View className="gap-3 opacity-70">
+        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
+          <StatLabel>Returns after an urge</StatLabel>
+          <View className="flex-row items-baseline gap-2">
+            <Text
+              className="text-ink-mute"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] }}
+            >
+              9
+            </Text>
+            <Text className="text-sm text-ink-faint">came back 85% of the time</Text>
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Every return is a rep you earned.</Text>
+        </View>
+        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
+          <StatLabel>Focus fuse</StatLabel>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-xl font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              Min 4 → Min 7
+            </Text>
+            <TrendingUp size={15} color={TEAL} strokeWidth={2.2} />
+          </View>
+          <Text className="mt-1 text-xs text-ink-faint">Time before your first urge. Longer is stronger.</Text>
+        </View>
+        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
+          <StatLabel>Consistency · 14 weeks</StatLabel>
+          <View className="mt-1 flex-row gap-[3px]">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <View key={i} className="flex-1 gap-[3px]">
+                {Array.from({ length: 7 }).map((_, j) => {
+                  const random = (i * 7 + j) % 5;
+                  const bg = random === 0 ? '#ede7df' : `rgba(199,90,44,${0.18 + (random / 4) * 0.82})`;
+                  return <View key={j} style={{ aspectRatio: 1, borderRadius: 3, backgroundColor: bg }} />;
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const URGE_CONFIDENCE_THRESHOLD = 5;
+
+function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
+  const peakLabel = (h: number | null) => {
+    if (h === null) return null;
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    const ampm = h < 12 ? 'AM' : 'PM';
+    return `${h12} ${ampm}`;
+  };
+
+  const peak = peakLabel(insights.peakHour);
+  const maxHour = Math.max(1, ...insights.hourBuckets.map(b => b.count));
+  const routeConfident = insights.totalUrges >= URGE_CONFIDENCE_THRESHOLD;
+  const timingConfident = insights.firstUrgeDataPoints >= URGE_CONFIDENCE_THRESHOLD;
+
+  return (
+    <View className="mb-5">
+      {/* Top route */}
+      {insights.topRoute && (
+        <Card className="mb-3">
+          <View className="mb-3 flex-row items-center justify-between">
+            <StatLabel className="mb-0">Top escape route</StatLabel>
+            <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {insights.totalUrges} urge{insights.totalUrges === 1 ? '' : 's'} total
+            </Text>
+          </View>
+          {routeConfident ? (
+            <>
+              <View className="mb-3 flex-row items-baseline gap-2">
+                <Text className="text-2xl font-bold text-ink">{insights.topRoute.route}</Text>
+                <Text className="text-base font-bold text-ember" style={{ fontVariant: ['tabular-nums'] }}>
+                  {Math.round(insights.topRoute.share * 100)}%
+                </Text>
+              </View>
+              <View className="gap-1.5">
+                {insights.routeShares.slice(0, 4).map(item => (
+                  <View key={item.route}>
+                    <View className="mb-1 flex-row justify-between">
+                      <Text className="text-xs font-semibold text-ink-mute">{item.route}</Text>
+                      <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                        {item.count} · {Math.round(item.share * 100)}%
+                      </Text>
+                    </View>
+                    <View className="h-1.5 overflow-hidden rounded-full bg-rule">
+                      <View
+                        className="h-full rounded-full"
+                        style={{ width: `${Math.round(item.share * 100)}%`, backgroundColor: '#c75a2c' }}
+                      />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : (
+            <Text className="text-sm leading-5 text-ink-mute">
+              Pattern emerges around your {URGE_CONFIDENCE_THRESHOLD}th urge. Keep logging.
+            </Text>
+          )}
+        </Card>
+      )}
+
+      {/* When urges hit */}
+      <View className="mb-3 flex-row gap-3">
+        {insights.averageFirstUrgeMinute !== null && (
+          <Card className="flex-1">
+            <StatLabel>Focus fuse</StatLabel>
+            {timingConfident ? (
+              <>
+                <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                  Min {insights.averageFirstUrgeMinute}
+                </Text>
+                <Text className="mt-1 text-xs text-ink-mute">How long you hold before the first urge.</Text>
+              </>
+            ) : (
+              <Text className="mt-1 text-sm leading-5 text-ink-mute">
+                Your fuse length shows up after {URGE_CONFIDENCE_THRESHOLD} reps with urges.
+              </Text>
+            )}
+          </Card>
+        )}
+        {insights.returnRate !== null && (
+          <Card className="flex-1">
+            <StatLabel>Return rate</StatLabel>
+            <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round(insights.returnRate * 100)}%
+            </Text>
+            <Text className="mt-1 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {insights.returnsCount}/{insights.attemptsCount} times
+            </Text>
+          </Card>
+        )}
+      </View>
+
+      {/* Hour-of-day pattern */}
+      {peak && (
+        <Card className="mb-3">
+          <View className="mb-3 flex-row items-center justify-between">
+            <StatLabel className="mb-0">When urges hit</StatLabel>
+            <Text className="text-xs font-semibold text-ember">Peak {peak}</Text>
+          </View>
+          <View className="h-16 flex-row items-end gap-[2px]">
+            {insights.hourBuckets.map(b => {
+              const h = b.count === 0 ? 4 : 6 + (b.count / maxHour) * 50;
+              const isPeak = b.count === maxHour && b.count > 0;
+              return (
+                <View key={b.hour} className="flex-1 items-center justify-end">
+                  <View
+                    style={{
+                      width: '100%',
+                      height: h,
+                      borderRadius: 2,
+                      backgroundColor: b.count === 0 ? '#ede7df' : isPeak ? '#c75a2c' : 'rgba(199,90,44,0.45)',
+                    }}
+                  />
+                </View>
+              );
+            })}
+          </View>
+          <View className="mt-1 flex-row justify-between">
+            <Text className="text-[9px] text-ink-faint">12a</Text>
+            <Text className="text-[9px] text-ink-faint">6a</Text>
+            <Text className="text-[9px] text-ink-faint">12p</Text>
+            <Text className="text-[9px] text-ink-faint">6p</Text>
+            <Text className="text-[9px] text-ink-faint">11p</Text>
+          </View>
+        </Card>
+      )}
+
+      {/* Route × outcome */}
+      {insights.routeOutcomes.length > 0 && (
+        <Card className="mb-3">
+          <StatLabel className="mb-0">Once you escape</StatLabel>
+          <Text className="mb-3 text-xs text-ink-faint">How sessions ended after escaping to each route.</Text>
+          {insights.routeOutcomes.slice(0, 5).map((row, i) => {
+            const ratio = row.total > 0 ? row.returned / row.total : 0;
+            return (
+              <View key={row.route} className={`py-2 ${i === Math.min(4, insights.routeOutcomes.length - 1) ? '' : 'border-b border-rule'}`}>
+                <View className="mb-1 flex-row justify-between">
+                  <Text className="text-sm font-semibold text-ink">{row.route}</Text>
+                  <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                    {row.returned}/{row.total} salvaged
+                  </Text>
+                </View>
+                <View className="h-1.5 flex-row overflow-hidden rounded-full bg-rule">
+                  <View style={{ width: `${ratio * 100}%`, backgroundColor: '#5c8567' }} />
+                  <View style={{ width: `${(1 - ratio) * 100}%`, backgroundColor: '#b04a2a', opacity: 0.4 }} />
+                </View>
+              </View>
+            );
+          })}
+        </Card>
+      )}
+
+      {/* Category breakdown */}
+      {insights.categoryShares.length > 0 && (
+        <Card>
+          <StatLabel className="mb-0">What's pulling you</StatLabel>
+          <Text className="mb-3 text-xs text-ink-faint">Urge triggers you labeled mid-surf.</Text>
+          {insights.categoryShares.slice(0, 5).map((item, i) => (
+            <View key={item.category} className={`py-2 ${i < Math.min(4, insights.categoryShares.length - 1) ? 'border-b border-rule' : ''}`}>
+              <View className="mb-1 flex-row justify-between">
+                <Text className="text-sm font-semibold text-ink">{item.category}</Text>
+                <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                  {item.count} · {Math.round(item.share * 100)}%
+                </Text>
+              </View>
+              <View className="h-1.5 overflow-hidden rounded-full bg-rule">
+                <View
+                  className="h-full rounded-full"
+                  style={{ width: `${Math.round(item.share * 100)}%`, backgroundColor: '#a37a4f' }}
+                />
+              </View>
+              {(() => {
+                const outcome = insights.categoryOutcomes.find(o => o.category === item.category);
+                if (!outcome || outcome.total === 0) return null;
+                const rate = Math.round((outcome.returned / outcome.total) * 100);
+                return (
+                  <Text className="mt-1 text-[10px] text-ink-faint">
+                    Returned {rate}% of the time after this urge
+                  </Text>
+                );
+              })()}
+            </View>
+          ))}
+        </Card>
+      )}
+    </View>
+  );
+}
