@@ -373,29 +373,29 @@ export function TimerView({
               >
                 What happened?
               </Text>
-              <Text style={{ fontSize: 14, color: '#6a635d', textAlign: 'center', marginBottom: 48, lineHeight: 22, maxWidth: 270 }}>
+              <Text style={{ fontSize: 14, color: '#6a635d', textAlign: 'center', marginBottom: 40, lineHeight: 22, maxWidth: 270 }}>
                 The rep ends either way. Just be honest.
               </Text>
 
-              <View style={{ width: '100%', gap: 12 }}>
+              <View className="w-full gap-3">
                 <MotionPressable
                   onPress={() => leaveEarly('hadToGo')}
                   accessibilityRole="button"
-                  accessibilityLabel="Had to go — life stuff. Rep saved, not Escaped."
-                  style={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: '#d1cabf', backgroundColor: '#fbfaf7', paddingHorizontal: 16, paddingVertical: 14 }}
+                  accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
+                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border-2 border-rule bg-paper-lift px-5 py-4"
                 >
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#2a2521', textAlign: 'center' }}>Had to go — life stuff</Text>
-                  <Text style={{ fontSize: 12, color: '#6a635d', textAlign: 'center', marginTop: 3 }}>Saved. Not counted as Escaped.</Text>
+                  <Text className="text-base font-semibold text-ink text-center">Had to go. Life stuff.</Text>
+                  <Text className="text-xs text-ink-mute text-center mt-1">Saved. Not counted as Escaped.</Text>
                 </MotionPressable>
 
                 <MotionPressable
                   onPress={() => leaveEarly('gaveIn')}
                   accessibilityRole="button"
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
-                  style={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(163, 122, 79, 0.45)', backgroundColor: 'rgba(163, 122, 79, 0.10)', paddingHorizontal: 16, paddingVertical: 14 }}
+                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border-2 border-clay/50 bg-clay/10 px-5 py-4"
                 >
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#a37a4f', textAlign: 'center' }}>Gave in to the urge</Text>
-                  <Text style={{ fontSize: 12, color: 'rgba(163, 122, 79, 0.75)', textAlign: 'center', marginTop: 3 }}>Logged as Escaped.</Text>
+                  <Text className="text-base font-semibold text-clay text-center">Gave in to the urge</Text>
+                  <Text className="text-xs text-clay/70 text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
             </View>
