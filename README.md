@@ -2,7 +2,7 @@
 
 Tempo is a calm focus-training app for people who can plan hard work but struggle to stay with it once discomfort appears.
 
-The original root web app has been removed. The active app is the Expo Go React Native app in `mobile/`.
+The active app is the Expo Go React Native app in `mobile/`.
 
 ## Local Setup
 
