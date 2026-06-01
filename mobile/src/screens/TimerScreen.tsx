@@ -620,7 +620,20 @@ export function TimerView({
               )}
               <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209, 202, 191, 0.5)', marginTop: 12, paddingTop: 12 }}>
                 <MotionPressable
-                  onPress={triggerLeave}
+                  onPress={() =>
+                    Alert.alert(
+                      'Leave this rep?',
+                      'You can mark it as life stuff (saved) or a gave-in.',
+                      [
+                        { text: 'Stay in rep', style: 'cancel' },
+                        {
+                          text: 'Leave',
+                          style: 'destructive',
+                          onPress: triggerLeave,
+                        },
+                      ],
+                    )
+                  }
                   accessibilityRole="button"
                   accessibilityLabel="I need to leave — end the rep"
                   className="items-center py-2"

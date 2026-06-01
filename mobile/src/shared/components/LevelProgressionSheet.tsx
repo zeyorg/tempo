@@ -111,13 +111,12 @@ export function LevelProgressionSheet({
         }}
       />
       {/* Sheet */}
-      <Pressable
-        onPress={() => {}}
+      <View
         style={{
           backgroundColor: '#f8f2e6',
           borderTopLeftRadius: 26,
           borderTopRightRadius: 26,
-          maxHeight: '88%',
+          height: '88%',
           overflow: 'hidden',
         }}
       >
@@ -159,8 +158,9 @@ export function LevelProgressionSheet({
           <View style={{ height: 1, backgroundColor: '#ddd4c4', marginHorizontal: 24, marginBottom: 20 }} />
 
           <ScrollView
+            style={{ flex: 1 }}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 24 }}
+            contentContainerStyle={{ paddingTop: 10, paddingBottom: 24 }}
           >
             <View style={{ paddingHorizontal: 24 }}>
               {STAMINA_LEVELS.map((lvl, idx) => {
@@ -446,7 +446,7 @@ export function LevelProgressionSheet({
               </Text>
             </Pressable>
           </View>
-        </Pressable>
+        </View>
     </View>
   );
 }

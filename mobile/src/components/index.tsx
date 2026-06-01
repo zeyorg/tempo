@@ -15,7 +15,7 @@ export function Screen({ children, scroll = true, className = '' }: { children: 
     <View className="flex-1 px-6 pt-8 pb-8">{children}</View>
   );
 
-  return <SafeAreaView className={`flex-1 bg-paper ${className}`}>{body}</SafeAreaView>;
+  return <SafeAreaView edges={['top', 'left', 'right']} className={`flex-1 bg-paper ${className}`}>{body}</SafeAreaView>;
 }
 
 export function Card({ children, className = '' }: { children: React.ReactNode; className?: string; key?: React.Key }) {
