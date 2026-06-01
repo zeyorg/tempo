@@ -24,7 +24,7 @@ export interface CelebrationStats {
 
 const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; color: string; bgColor: string; borderColor: string }> = {
   completed: { title: 'Rep complete', eyebrow: 'CLEAN', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
-  returned: { title: 'You returned', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
+  returned: { title: 'The comeback is the rep', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
   logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: '#6a635d', bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
   recovery: { title: 'Reset saved', eyebrow: 'RECOVERED', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
   challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: '#c75a2c', bgColor: 'rgba(163, 48, 40, 0.1)', borderColor: '#a33028' },
