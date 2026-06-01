@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ArrowLeft, Check, Plus, X, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, Check, Plus, RotateCcw, X, type LucideIcon } from 'lucide-react-native';
 import { Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, ESCAPE_ROUTES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -27,32 +27,30 @@ function Pill<T extends string>({ value, active, onPress }: { value: T; active: 
   );
 }
 
-const OUTCOME_ICON: Record<'completed' | 'failed', LucideIcon> = {
+const OUTCOME_ICON: Record<RepOutcome, LucideIcon> = {
   completed: Check,
+  returned: RotateCcw,
   failed: X,
 };
 
-const OUTCOME_LABEL: Record<'completed' | 'failed', string> = {
-  completed: 'Completed',
-  failed: 'Incomplete',
+const OUTCOME_LABEL: Record<RepOutcome, string> = {
+  completed: 'Clean',
+  returned: 'Returned',
+  failed: 'Escaped',
 };
 
-const OUTCOME_COLOR: Record<'completed' | 'failed', string> = {
-  completed: '#4a7c59',
-  failed: '#867f78',
+const OUTCOME_ACTIVE_STYLE: Record<RepOutcome, { box: string; text: string; icon: string }> = {
+  completed: { box: 'border-sage bg-sage/10', text: 'text-sage', icon: '#5c8567' },
+  returned: { box: 'border-clay bg-clay/15', text: 'text-clay', icon: '#a37a4f' },
+  failed: { box: 'border-ember bg-ember/15', text: 'text-ember', icon: '#c75a2c' },
 };
 
-function OutcomePill({ value, active, onPress }: { value: 'completed' | 'failed'; active: boolean; onPress: (value: RepOutcome) => void }) {
+function OutcomePill({ value, active, onPress }: { value: RepOutcome; active: boolean; onPress: (value: RepOutcome) => void }) {
   const Icon = OUTCOME_ICON[value];
-  const box = active
-    ? value === 'completed' ? 'border-sage bg-sage/10' : 'border-ember bg-ember/15'
-    : 'border-rule bg-paper-lift';
-  const text = active
-    ? value === 'completed' ? 'text-sage' : 'text-ember'
-    : 'text-ink-mute';
-  const color = active
-    ? value === 'completed' ? '#5c8567' : '#c75a2c'
-    : OUTCOME_COLOR[value];
+  const activeStyle = OUTCOME_ACTIVE_STYLE[value];
+  const box = active ? activeStyle.box : 'border-rule bg-paper-lift';
+  const text = active ? activeStyle.text : 'text-ink-mute';
+  const color = active ? activeStyle.icon : '#867f78';
   return (
     <MotionPressable
       onPress={() => onPress(value)}
@@ -98,11 +96,13 @@ export function RateSession({
   );
   const hadUrge = urgePauses.length > 0;
 
-  const inferred: 'completed' | 'failed' = isRecovery
+  const inferred: RepOutcome = isRecovery
     ? 'completed'
     : durationSeconds >= (activeSession.targetDurationMinutes || 0) * 60 * 0.9
       ? 'completed'
-      : 'failed';
+      : hadUrge
+        ? 'returned'
+        : 'failed';
 
   const [outcome, setOutcome] = useState<RepOutcome>(inferred);
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
@@ -170,7 +170,7 @@ export function RateSession({
         <View className="mb-4">
           <StatLabel>Outcome</StatLabel>
           <View className="flex-row gap-2">
-            {(['completed', 'failed'] as const).map(item => (
+            {(['completed', 'returned', 'failed'] as const).map(item => (
               <OutcomePill key={item} value={item} active={outcome === item} onPress={setOutcome} />
             ))}
           </View>

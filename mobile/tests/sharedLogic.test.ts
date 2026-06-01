@@ -62,6 +62,46 @@ test('returned reps require meaningful focus after the urge', () => {
   assert.strictEqual(getRepStatus(returned), 'returned');
 });
 
+test('returned outcome without meaningful focus after urge downgrades to failed', () => {
+  // Urge at 14:00 in a 15-min rep — only 30s focus after return, need ≥180s
+  const tooShort = session({
+    durationSeconds: 15 * 60,
+    targetDurationMinutes: 15,
+    outcome: 'returned',
+    pauses: [
+      {
+        type: 'urge',
+        startTime: Date.now() - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 14 * 60,
+        returnedToFocusAtElapsedSeconds: 14 * 60 + 30,
+      },
+    ],
+  });
+
+  assert.strictEqual(hasMeaningfulReturn(tooShort), false);
+  assert.strictEqual(getRepStatus(tooShort), 'failed');
+});
+
+test('clean outcome counts as completed with no urge guard required', () => {
+  const clean = session({ outcome: 'completed', pauses: [] });
+  assert.strictEqual(getRepStatus(clean), 'completed');
+
+  const metrics = getFocusRepMetrics([clean]);
+  assert.strictEqual(metrics.completedReps, 1);
+  assert.strictEqual(metrics.returnedReps, 0);
+  assert.strictEqual(metrics.failedReps, 0);
+});
+
+test('escaped outcome saves as failed', () => {
+  const escaped = session({ outcome: 'failed', pauses: [] });
+  assert.strictEqual(getRepStatus(escaped), 'failed');
+
+  const metrics = getFocusRepMetrics([escaped]);
+  assert.strictEqual(metrics.failedReps, 1);
+  assert.strictEqual(metrics.completedReps, 0);
+});
+
 test('stamina advances after enough clean target completions', () => {
   const sessions = [
     session({ startTime: 1, endTime: 1 + 15 * 60 * 1000, targetDurationMinutes: 15, durationSeconds: 15 * 60 }),
