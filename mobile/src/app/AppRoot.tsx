@@ -53,6 +53,11 @@ import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 
+const IPHONE_12_CSS_WIDTH = 390;
+const IPHONE_12_CSS_HEIGHT = 844;
+const IPHONE_12_ASPECT_RATIO = 1170 / 2532;
+const WEB_PREVIEW_SCALE = 1.1;
+
 const EMPTY_STATE: UserState = {
   trainingGoal: '',
   sessions: [],
@@ -580,10 +585,10 @@ const styles = StyleSheet.create({
   appFrame: {
     flex: Platform.OS === 'web' ? undefined : 1,
     width: Platform.OS === 'web' ? '100%' : undefined,
-    maxWidth: Platform.OS === 'web' ? 393 : undefined,
+    maxWidth: Platform.OS === 'web' ? IPHONE_12_CSS_WIDTH * WEB_PREVIEW_SCALE : undefined,
     height: Platform.OS === 'web' ? '100%' : undefined,
-    maxHeight: Platform.OS === 'web' ? 852 : undefined,
-    aspectRatio: Platform.OS === 'web' ? 393 / 852 : undefined,
+    maxHeight: Platform.OS === 'web' ? IPHONE_12_CSS_HEIGHT * WEB_PREVIEW_SCALE : undefined,
+    aspectRatio: Platform.OS === 'web' ? IPHONE_12_ASPECT_RATIO : undefined,
     overflow: 'hidden',
     backgroundColor: '#f7f4f0',
     borderRadius: Platform.OS === 'web' ? 28 : 0,
