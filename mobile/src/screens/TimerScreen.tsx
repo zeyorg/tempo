@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { AppText, Button, IconButton, StatLabel } from '../components';
-import { PauseBlock, SessionData } from '../shared/types';
+import { PauseBlock, RepOutcome, SessionData } from '../shared/types';
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
@@ -25,19 +25,21 @@ const PAUSE_BUDGET_SECONDS = 120;
 export function TimerView({
   sessionConfig,
   onFinish,
+  onLeaveEarly,
   onCancel,
   startBadge,
   urgeCategories,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[]) => void;
+  onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome) => void;
   onCancel: () => void;
   startBadge?: { repNumber: number; streak: number };
   urgeCategories?: string[];
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const [elapsed, setElapsed] = useState(0);
-  const [state, setState] = useState<'running' | 'urge' | 'paused'>('running');
+  const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -260,6 +262,33 @@ export function TimerView({
     fireHaptic('return');
   };
 
+  const triggerLeave = () => {
+    if (pauseStart) {
+      setPauses(prev => [
+        ...prev,
+        {
+          type: 'urge',
+          startTime: pauseStart,
+          durationSeconds: Math.floor((Date.now() - pauseStart) / 1000),
+          pausedAtElapsedSeconds: elapsed,
+          ...(selectedCategory ? { category: selectedCategory } : {}),
+        },
+      ]);
+      setPauseStart(null);
+    }
+    setState('leave');
+  };
+
+  const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
+    fireHaptic('complete');
+    const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
+    if (onLeaveEarly) {
+      onLeaveEarly(elapsed, pauses, outcome);
+    } else {
+      onFinish(elapsed, pauses);
+    }
+  };
+
   const addMinute = () => {
     setTargetMinutes(prev => prev + 1);
     setTargetReached(false);
@@ -334,10 +363,43 @@ export function TimerView({
       </View>
 
       <View style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}>
-        {/* Clock zone — fully swaps between timer and urge surf */}
+        {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
-          {state === 'urge' ? (
+          {state === 'leave' ? (
+            <View style={{ width: '100%', alignItems: 'center', paddingHorizontal: 8 }}>
+              <Text
+                style={{ fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: '300', color: '#2a2521', marginBottom: 10, textAlign: 'center', lineHeight: 38 }}
+              >
+                What happened?
+              </Text>
+              <Text style={{ fontSize: 14, color: '#6a635d', textAlign: 'center', marginBottom: 48, lineHeight: 22, maxWidth: 270 }}>
+                The rep ends either way. Just be honest.
+              </Text>
+
+              <View style={{ width: '100%', gap: 12 }}>
+                <MotionPressable
+                  onPress={() => leaveEarly('hadToGo')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Had to go — life stuff. Rep saved, not Escaped."
+                  style={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: '#d1cabf', backgroundColor: '#fbfaf7', paddingHorizontal: 16, paddingVertical: 14 }}
+                >
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#2a2521', textAlign: 'center' }}>Had to go — life stuff</Text>
+                  <Text style={{ fontSize: 12, color: '#6a635d', textAlign: 'center', marginTop: 3 }}>Saved. Not counted as Escaped.</Text>
+                </MotionPressable>
+
+                <MotionPressable
+                  onPress={() => leaveEarly('gaveIn')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Gave in to the urge. Logged as Escaped."
+                  style={{ minHeight: 64, alignItems: 'center', justifyContent: 'center', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(163, 122, 79, 0.45)', backgroundColor: 'rgba(163, 122, 79, 0.10)', paddingHorizontal: 16, paddingVertical: 14 }}
+                >
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#a37a4f', textAlign: 'center' }}>Gave in to the urge</Text>
+                  <Text style={{ fontSize: 12, color: 'rgba(163, 122, 79, 0.75)', textAlign: 'center', marginTop: 3 }}>Logged as Escaped.</Text>
+                </MotionPressable>
+              </View>
+            </View>
+          ) : state === 'urge' ? (
             <>
               <Text
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 32, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
@@ -538,6 +600,16 @@ export function TimerView({
                   <Text className="text-sm font-medium text-ink-mute">I'm good. Back to work.</Text>
                 </MotionPressable>
               )}
+              <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209, 202, 191, 0.5)', marginTop: 12, paddingTop: 12 }}>
+                <MotionPressable
+                  onPress={triggerLeave}
+                  accessibilityRole="button"
+                  accessibilityLabel="I need to leave — end the rep"
+                  className="items-center py-2"
+                >
+                  <Text className="text-sm font-medium text-ink-faint">I need to leave</Text>
+                </MotionPressable>
+              </View>
             </View>
           )}
 
