@@ -367,13 +367,16 @@ export function TimerView({
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
-            <View style={{ width: '100%', alignItems: 'center', paddingHorizontal: 8 }}>
+            <View style={{ width: '100%', alignItems: 'center' }}>
+              <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                Rep ended
+              </Text>
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontSize: 30, fontWeight: '300', color: '#2a2521', marginBottom: 10, textAlign: 'center', lineHeight: 38 }}
+                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: '#2a2521', marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
               >
                 What happened?
               </Text>
-              <Text style={{ fontSize: 14, color: '#6a635d', textAlign: 'center', marginBottom: 40, lineHeight: 22, maxWidth: 270 }}>
+              <Text className="text-sm text-ink-mute text-center mb-10" style={{ maxWidth: 260, lineHeight: 22 }}>
                 The rep ends either way. Just be honest.
               </Text>
 
@@ -382,20 +385,20 @@ export function TimerView({
                   onPress={() => leaveEarly('hadToGo')}
                   accessibilityRole="button"
                   accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border-2 border-rule bg-paper-lift px-5 py-4"
+                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-5"
                 >
-                  <Text className="text-base font-semibold text-ink text-center">Had to go. Life stuff.</Text>
-                  <Text className="text-xs text-ink-mute text-center mt-1">Saved. Not counted as Escaped.</Text>
+                  <Text className="text-[15px] font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
+                  <Text className="text-xs text-ink-faint text-center mt-1">Saved, not Escaped.</Text>
                 </MotionPressable>
 
                 <MotionPressable
                   onPress={() => leaveEarly('gaveIn')}
                   accessibilityRole="button"
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border-2 border-clay/50 bg-clay/10 px-5 py-4"
+                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-5"
                 >
-                  <Text className="text-base font-semibold text-clay text-center">Gave in to the urge</Text>
-                  <Text className="text-xs text-clay/70 text-center mt-1">Logged as Escaped.</Text>
+                  <Text className="text-[15px] font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
+                  <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
             </View>
