@@ -85,6 +85,7 @@ function TempoApp() {
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+
   useEffect(() => {
     loadUserState().then(saved => {
       // On web (preview only), always seed so Stats/Analytics are populated.
@@ -654,7 +655,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck]);
 
   return (
     <View className="flex-1 bg-paper">
