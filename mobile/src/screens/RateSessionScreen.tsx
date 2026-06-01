@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ArrowLeft, Check, Plus, RotateCcw, X, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, Plus } from 'lucide-react-native';
 import { Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, ESCAPE_ROUTES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -16,6 +16,7 @@ import {
 } from '../shared/types';
 import { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
@@ -27,41 +28,33 @@ function Pill<T extends string>({ value, active, onPress }: { value: T; active: 
   );
 }
 
-const OUTCOME_ICON: Record<RepOutcome, LucideIcon> = {
-  completed: Check,
-  returned: RotateCcw,
-  failed: X,
+const OUTCOME_FACT: Record<RepOutcome, { label: string; color: string }> = {
+  completed: { label: 'Clean rep.', color: 'text-sage' },
+  returned: { label: 'You returned.', color: 'text-clay' },
+  failed: { label: 'You escaped.', color: 'text-ember' },
 };
 
-const OUTCOME_LABEL: Record<RepOutcome, string> = {
-  completed: 'Clean',
-  returned: 'Returned',
-  failed: 'Escaped',
-};
+function deriveOutcome(activeSession: Partial<SessionData>): RepOutcome {
+  // Escaped: outcome already set to failed (gave in or auto-end)
+  if (activeSession.outcome === 'failed') return 'failed';
 
-const OUTCOME_ACTIVE_STYLE: Record<RepOutcome, { box: string; text: string; icon: string }> = {
-  completed: { box: 'border-sage bg-sage/10', text: 'text-sage', icon: '#5c8567' },
-  returned: { box: 'border-clay bg-clay/15', text: 'text-clay', icon: '#a37a4f' },
-  failed: { box: 'border-ember bg-ember/15', text: 'text-ember', icon: '#c75a2c' },
-};
+  const pauses = activeSession.pauses || [];
 
-function OutcomePill({ value, active, onPress }: { value: RepOutcome; active: boolean; onPress: (value: RepOutcome) => void }) {
-  const Icon = OUTCOME_ICON[value];
-  const activeStyle = OUTCOME_ACTIVE_STYLE[value];
-  const box = active ? activeStyle.box : 'border-rule bg-paper-lift';
-  const text = active ? activeStyle.text : 'text-ink-mute';
-  const color = active ? activeStyle.icon : '#867f78';
-  return (
-    <MotionPressable
-      onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={'flex-row items-center gap-2 rounded-lg border px-3 py-2 ' + box}
-    >
-      <Icon size={14} color={color} strokeWidth={2.5} />
-      <Text className={'text-sm font-semibold ' + text}>{OUTCOME_LABEL[value]}</Text>
-    </MotionPressable>
+  // Check for urge pauses
+  const hasUrgePause = pauses.some(p => p.type === 'urge');
+
+  // Check for meaningful background pauses (durationSeconds >= 20)
+  const hasMeaningfulBackgroundPause = pauses.some(
+    p => p.type === 'background' && (p.durationSeconds ?? 0) >= 20,
   );
+
+  if (hasUrgePause || hasMeaningfulBackgroundPause) {
+    // Downgrade to failed if hasMeaningfulReturn returns false
+    const guard = hasMeaningfulReturn(activeSession as SessionData);
+    return guard ? 'returned' : 'failed';
+  }
+
+  return 'completed';
 }
 
 export function RateSession({
@@ -96,15 +89,8 @@ export function RateSession({
   );
   const hadUrge = urgePauses.length > 0;
 
-  const inferred: RepOutcome = isRecovery
-    ? 'completed'
-    : durationSeconds >= (activeSession.targetDurationMinutes || 0) * 60 * 0.9
-      ? 'completed'
-      : hadUrge
-        ? 'returned'
-        : 'failed';
+  const outcome: RepOutcome = isRecovery ? 'completed' : deriveOutcome(activeSession);
 
-  const [outcome, setOutcome] = useState<RepOutcome>(activeSession.outcome ?? inferred);
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
@@ -159,23 +145,21 @@ export function RateSession({
         <View className="h-10 w-10" />
       </View>
 
+      {/* Derived outcome fact label */}
+      {!isRecovery && (
+        <View className="mb-4">
+          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">This rep</Text>
+          <Text className={'text-2xl font-bold ' + OUTCOME_FACT[outcome].color}>
+            {OUTCOME_FACT[outcome].label}
+          </Text>
+        </View>
+      )}
+
       {/* Duration */}
       <Card className="mb-4">
         <StatLabel>Duration</StatLabel>
         <Text className="text-3xl font-bold text-ink">{formatDuration(durationSeconds)}</Text>
       </Card>
-
-      {/* Outcome picker */}
-      {!isRecovery && (
-        <View className="mb-4">
-          <StatLabel>Outcome</StatLabel>
-          <View className="flex-row gap-2">
-            {(['completed', 'returned', 'failed'] as const).map(item => (
-              <OutcomePill key={item} value={item} active={outcome === item} onPress={setOutcome} />
-            ))}
-          </View>
-        </View>
-      )}
 
       {/* Escape route */}
       {!isRecovery && (
