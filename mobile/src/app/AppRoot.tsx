@@ -9,7 +9,7 @@ import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getProgressionInfo } from '../shared/lib/progression';
+import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, shouldPromptForNotifications } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
@@ -50,6 +50,7 @@ import {
   todayKey,
 } from '../screens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
+import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 
 const EMPTY_STATE: UserState = {
@@ -70,7 +71,7 @@ function TempoApp() {
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
-  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
+  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
 
   useEffect(() => {
@@ -195,8 +196,9 @@ function TempoApp() {
       const status = getRepStatus(savedSession);
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
-      const prevStreak = getProgressionInfo(userState.sessions).streak;
-      const nextStreak = getProgressionInfo([...userState.sessions, savedSession]).streak;
+      const trainingDays = resolveTrainingDays(userState.preferences);
+      const prevStreak = getProgressionInfo(userState.sessions, trainingDays).streak;
+      const nextStreak = getProgressionInfo([...userState.sessions, savedSession], trainingDays).streak;
       if (nextStreak > prevStreak) {
         setTimeout(() => fireHaptic('return'), 220);
       }
@@ -237,9 +239,12 @@ function TempoApp() {
       const todayCountLabel = subMinute
         ? `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'} · try ≥ 1 minute next time`
         : `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'}`;
+      const personalBest = subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
+      if (personalBest) setTimeout(() => fireHaptic('return'), 360);
       setCelebration({
         outcome,
         session: savedSession,
+        personalBest,
         stats: {
           durationLabel,
           urgesHandledLabel: urgesHandled > 0
@@ -497,7 +502,7 @@ function TempoApp() {
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
       const today = getTodaySummary(userState.sessions);
-      const progression = getProgressionInfo(userState.sessions);
+      const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
       return (
         <TimerView
           sessionConfig={activeSession}
@@ -545,6 +550,8 @@ function TempoApp() {
         outcome={celebration?.outcome || 'completed'}
         session={celebration?.session}
         stats={celebration?.stats}
+        personalBest={celebration?.personalBest}
+        autoDismissMs={celebration?.personalBest ? 4200 : undefined}
         onDismiss={() => setCelebration(null)}
       />
     </View>

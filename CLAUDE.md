@@ -1,32 +1,55 @@
 # Agent Instructions
 
-- Keep `AGENTS.md` and `CLAUDE.md` identical; any edit to one must be reflected exactly in the other.
+These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` identical; any edit to one must be reflected exactly in the other.
+
+## Product Direction
+
+- Tempo is a focus-training app. Work blocks are `rep`s, interruptions are `urge`s, and the product counts the `return`, not just clock time.
+- Preserve the core vocabulary across UI and code: `rep`, `urge`, `escape route`, `return`, `reset`, `Focus Tank`, `streak`.
+- The active product direction is captured in Notion: `Tempo - Product & Repair Audit (Score Loop, Repair Changes, Direction)`.
+- Current priority: visible return loop, Clean / Returned / Escaped, return-first celebration, urge surf, analytics clarity, dashboard hierarchy, onboarding, and Quick Rep.
+- Friction / "Protect this rep" is on hold. Do not port that work unless a Linear issue explicitly reopens it.
+
+## App Scope
+
 - Treat `mobile/` as the active Expo Go app surface.
-- Do not recreate or modify a root web app unless the user explicitly asks for a new web app.
-- Keep app work inside `mobile/src`.
+- Keep app work inside `mobile/src`; do not recreate or modify a root web app unless explicitly asked.
 - Keep `mobile/src/app/AppRoot.tsx` as the coordinator for state loading, saving, screen selection, and handler wiring.
-- Keep screens split under `mobile/src/screens` instead of rebuilding a large monolithic screen file.
-- Keep shared constants in `mobile/src/shared/constants` and reusable helper logic in `mobile/src/shared/lib`.
-- After structural or behavior changes, run `npm run lint` and `npm test` from `mobile/` when feasible.
+- Keep screens under `mobile/src/screens`, shared constants in `mobile/src/shared/constants`, and reusable helper logic in `mobile/src/shared/lib`.
 
-## App context
+## Required Workflow
 
-**What it is.** Tempo is a focus-training app. The metaphor is gym reps: each work block is a "rep", interruptions are "urges", and the user has a "Focus Tank" that depletes through the day. Preserve this vocabulary across UI and code — `rep`, `urge`, `escape route`, `tank`, `streak`, `reset`. Renaming any of these breaks the product voice.
+- For any Linear issue, PR, merge, or big product idea, read `docs/agent-workflow.md` before acting.
+- Start issue work from clean, updated `main`. If the workspace is dirty, stop and report what is dirty.
+- Implement only the stated acceptance criteria. Do not refactor opportunistically or change unrelated files.
+- Preserve existing behavior unless the issue explicitly changes it.
+- Add or update tests when logic, data flow, persistence, or user-visible behavior changes.
+- PRs must follow `.github/pull_request_template.md` and include concrete issue-specific `How To Test` steps.
 
-**Screens.** Onboarding → Dashboard → PlanSession → Timer → RateSession (Save Rep) → back to Dashboard. Side flows: Recovery (Reset), Shutdown (Close Day), Settings, Analytics (Stats tab), Log (Reps tab). The emergency urge sheet is a global overlay launched from the dashboard LifeBuoy icon.
+## Project Agent Skills
 
-**State + storage.** All user state lives in a single `UserState` object held in `AppRoot` and persisted via `mobile/src/storage/index.ts` — AsyncStorage on native, `localStorage` on web. No backend.
+- For collecting Reddit post comments/replies and syncing them to Notion, use `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`.
+- Claude can use the same workflow through `.claude/skills/reddit-feedback-to-notion/SKILL.md`, which points back to the shared project skill.
 
-## Running it
+## Linear And GitHub
 
-- Web preview: `npx expo start --web --port 8099` from `mobile/`. Useful for visual review via the Chrome MCP.
-- Native: `npx expo start` from `mobile/`. Notifications and sounds only fire on iOS/Android; the web preview is layout-only.
+- Linear team: `Tempo`.
+- Use branch names like `codex/TEM-12-short-title` or `claude/TEM-12-short-title`.
+- Keep one Linear issue to one focused PR whenever possible.
+- Open PRs as draft by default until the user verifies behavior.
+- If an issue touches shared state, storage shape, `AppRoot.tsx`, or shared types, call that out in the PR risk section.
 
-## Conventions that aren't obvious from a glance
+## Running It
 
-- **Sub-60s reps don't count.** `getTodaySummary` and the Log screen both filter `durationSeconds < 60` out of the focus count. If you add a "Today: N reps" surface, use `getTodaySummary` — don't recount from raw sessions.
-- **Design tokens.** Tailwind palette is in `mobile/tailwind.config.js`: `paper` / `paper-lift` backgrounds, `ink` / `ink-mute` / `ink-faint` text (`ink-faint` is the lowest contrast that still passes AA), `rule` borders, and accent colors `ember` (primary CTA), `sage` (success / reset), `clay` (urge / warning), `rust` (danger). Stick to these — don't introduce raw hexes.
-- **Tabular numerals.** Any clock, countdown, or stat that ticks should set `fontVariant: ['tabular-nums']` so digits don't wobble.
-- **Web input prompts.** `Alert.prompt` is iOS-only. For text input on web, fall back to `window.prompt`. See the Custom duration entry in `PlanSessionScreen.tsx` for the pattern.
-- **Dynamic optional modules.** `expo-notifications` and `expo-av` are loaded via dynamic `import()` so the web bundle stays happy. Follow the same pattern if you add another native-only module.
-- **Dev tools.** Long-pressing the "Tempo" title on the dashboard reveals seed/clear test-data controls (only in `__DEV__`).
+- Web preview: `npx expo start --web --port 8099` from `mobile/`.
+- Native: `npx expo start` from `mobile/`.
+- Lint: `npm run lint` from `mobile/`.
+- Tests: `npm test` from `mobile/`.
+
+## Conventions
+
+- Sub-60s reps do not count. Use `getTodaySummary` for "Today: N reps" surfaces instead of recounting raw sessions.
+- Design tokens live in `mobile/tailwind.config.js`: `paper`, `paper-lift`, `ink`, `ink-mute`, `ink-faint`, `rule`, `ember`, `sage`, `clay`, `rust`.
+- Any clock, countdown, or ticking stat should use `fontVariant: ['tabular-nums']`.
+- `Alert.prompt` is iOS-only. For text input on web, use a `window.prompt` fallback.
+- Dynamic optional modules such as `expo-notifications` and `expo-av` are loaded via dynamic `import()` so the web bundle stays healthy.
