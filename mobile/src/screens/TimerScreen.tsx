@@ -22,6 +22,15 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 
 const PAUSE_BUDGET_SECONDS = 120;
 
+function formatAwayDuration(seconds: number): string {
+  if (seconds >= 60) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins} min ${secs} sec`;
+  }
+  return `${seconds} sec`;
+}
+
 export function TimerView({
   sessionConfig,
   onFinish,
@@ -29,6 +38,9 @@ export function TimerView({
   onCancel,
   startBadge,
   urgeCategories,
+  pendingBackgroundCheck,
+  onDismissBackgroundCheck,
+  onLeaveFromBackground,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[]) => void;
@@ -36,6 +48,9 @@ export function TimerView({
   onCancel: () => void;
   startBadge?: { repNumber: number; streak: number };
   urgeCategories?: string[];
+  pendingBackgroundCheck?: { durationSeconds: number; startTime: number } | null;
+  onDismissBackgroundCheck?: () => void;
+  onLeaveFromBackground?: () => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const [elapsed, setElapsed] = useState(0);
@@ -644,6 +659,44 @@ export function TimerView({
           )}
         </View>
       </View>
+      {pendingBackgroundCheck != null && (
+        <View
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}
+          className="bg-paper items-center justify-center px-7"
+        >
+          <Text className="mb-2 text-2xl font-bold text-ink text-center">
+            {`You were away for ${formatAwayDuration(pendingBackgroundCheck.durationSeconds)}.`}
+          </Text>
+          <Text className="mb-10 text-sm text-ink-mute text-center">
+            What do you want to do?
+          </Text>
+          <View className="w-full gap-3">
+            <MotionPressable
+              onPress={() => onDismissBackgroundCheck && onDismissBackgroundCheck()}
+              accessibilityRole="button"
+              accessibilityLabel="I'm back. Keep going."
+              className="min-h-[72px] rounded-2xl border border-rule bg-paper-lift px-5 py-5 items-center justify-center w-full"
+            >
+              <Text className="text-[15px] font-semibold text-ink text-center leading-5">
+                {"I'm back. Keep going."}
+              </Text>
+            </MotionPressable>
+            <MotionPressable
+              onPress={() => {
+                if (onLeaveFromBackground) onLeaveFromBackground();
+                triggerLeave();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="I'm done with this rep"
+              className="min-h-[72px] rounded-2xl border border-clay bg-paper-lift px-5 py-5 items-center justify-center w-full"
+            >
+              <Text className="text-[15px] font-semibold text-clay text-center leading-5">
+                {"I'm done with this rep"}
+              </Text>
+            </MotionPressable>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }

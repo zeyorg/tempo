@@ -624,6 +624,11 @@ function TempoApp() {
             setActiveSession(null);
             setScreen('dashboard');
           }}
+          pendingBackgroundCheck={pendingBackgroundCheck}
+          onDismissBackgroundCheck={() => setPendingBackgroundCheck(null)}
+          onLeaveFromBackground={() => {
+            setPendingBackgroundCheck(null);
+          }}
         />
       );
     }
