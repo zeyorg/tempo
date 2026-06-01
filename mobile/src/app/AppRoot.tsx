@@ -78,6 +78,7 @@ function TempoApp() {
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
 
   useEffect(() => {
     loadUserState().then(saved => {
@@ -443,6 +444,24 @@ function TempoApp() {
           onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
           onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
           onOpenChallenge={() => setScreen('profile')}
+          showPostRecoveryNudge={showPostRecoveryNudge}
+          onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
+          onStartPostRecoveryRep={(durationMinutes: number) => {
+            setShowPostRecoveryNudge(false);
+            setLastSavedReward(undefined);
+            handleStartSession(
+              userState.trainingGoal || 'Focus rep',
+              'Problem Solving',
+              'Moderate',
+              'Deep',
+              durationMinutes,
+              false,
+              undefined,
+              undefined,
+              userState.preferences?.defaultEscapeRoute ?? undefined,
+              false,
+            );
+          }}
         />
       );
     }
@@ -538,7 +557,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge]);
 
   return (
     <View className="flex-1 bg-paper">
@@ -557,7 +576,11 @@ function TempoApp() {
         stats={celebration?.stats}
         personalBest={celebration?.personalBest}
         autoDismissMs={celebration?.personalBest ? 4200 : undefined}
-        onDismiss={() => setCelebration(null)}
+        onDismiss={() => {
+          const wasRecovery = celebration?.outcome === 'recovery';
+          setCelebration(null);
+          if (wasRecovery) setShowPostRecoveryNudge(true);
+        }}
       />
     </View>
   );

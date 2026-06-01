@@ -36,6 +36,9 @@ export function Dashboard({
   onSeedTestData,
   onClearTestData,
   onOpenChallenge,
+  showPostRecoveryNudge,
+  onDismissPostRecoveryNudge,
+  onStartPostRecoveryRep,
 }: {
   userState: UserState;
   lastSavedReward?: LastSavedReward;
@@ -50,6 +53,9 @@ export function Dashboard({
   onSeedTestData: () => void;
   onClearTestData: () => void;
   onOpenChallenge?: () => void;
+  showPostRecoveryNudge?: boolean;
+  onDismissPostRecoveryNudge?: () => void;
+  onStartPostRecoveryRep?: (durationMinutes: number) => void;
 }) {
   const recommended = getRecommendedSession(userState);
   const today = getTodaySummary(userState.sessions);
@@ -208,6 +214,13 @@ export function Dashboard({
           <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
             {reasonLine}
           </Text>
+
+          {showPostRecoveryNudge && onStartPostRecoveryRep && (
+            <PostRecoveryNudge
+              onStart={onStartPostRecoveryRep}
+              onDismiss={onDismissPostRecoveryNudge}
+            />
+          )}
 
           <Text className="my-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
             <Text className="text-ink">{today.focusCount}</Text>
@@ -408,4 +421,50 @@ function LastRepLine({ session }: { session: SessionData }) {
 function todayKeyLocal(): string {
   const d = new Date();
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+
+function PostRecoveryNudge({
+  onStart,
+  onDismiss,
+}: {
+  onStart: (durationMinutes: number) => void;
+  onDismiss?: () => void;
+}) {
+  return (
+    <View className="mb-4 mt-1 w-full rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
+      <View className="mb-2.5 flex-row items-start justify-between">
+        <Text className="flex-1 pr-2 text-sm font-semibold leading-5 text-sage">
+          Pressure's lower. Ready for a short one?
+        </Text>
+        {onDismiss && (
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss next-rep offer"
+          >
+            <Text className="text-base leading-5 text-sage/60">×</Text>
+          </Pressable>
+        )}
+      </View>
+      <View className="flex-row gap-2">
+        <Pressable
+          onPress={() => onStart(5)}
+          accessibilityRole="button"
+          accessibilityLabel="Start 5 minute rep"
+          className="flex-1 items-center justify-center rounded-lg border border-sage bg-sage px-3 py-2"
+        >
+          <Text className="text-sm font-bold text-paper">5m rep</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => onStart(10)}
+          accessibilityRole="button"
+          accessibilityLabel="Start 10 minute rep"
+          className="flex-1 items-center justify-center rounded-lg border border-sage/50 bg-paper px-3 py-2"
+        >
+          <Text className="text-sm font-semibold text-sage">10m rep</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
 }
