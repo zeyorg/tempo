@@ -42,6 +42,8 @@ const SLATE = '#a8a39d';
 const CLAY = '#a37a4f';
 
 const SKILL_PATH_UNLOCK_REPS = 20;
+const MIN_RETURN_RATE_ATTEMPTS = 3;
+const MIN_PATTERN_URGES = 5;
 
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
@@ -73,6 +75,7 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
   const urgeInsights = getUrgeInsights(userState.sessions);
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
+  const [showFullBreakdown, setShowFullBreakdown] = useState(false);
 
   const showSkillPath = metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
 
@@ -105,6 +108,8 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
         <AppText className="mt-0.5 text-sm text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
       </View>
 
+      <ReturnLoopSummary metrics={metrics} insights={urgeInsights} />
+
       <View className="mb-4 rounded-lg bg-paper-lift px-4 py-3">
         <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Coach</Text>
         <AppText className="text-[14px] leading-5 text-ink">{coachSignal}</AppText>
@@ -127,24 +132,12 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
           {weekly.mainEscapeRoute && <AppText className="mt-1 text-xs text-ink-mute">Main route: {weekly.mainEscapeRoute}</AppText>}
         </View>
       )}
-      {challengeViews.length > 0 && (
-        <Card className="mb-5 border-rule">
-          <StatLabel>Active challenge</StatLabel>
-          {challengeViews.map(view => (
-            <ChallengeRow key={view.definition.id} view={view} />
-          ))}
-        </Card>
-      )}
-
       {urgeInsights.totalUrges > 0 && (
         <>
-          <SectionHeader title="Your urges" />
+          <SectionHeader title="Return loop details" />
           <UrgeInsightsCard insights={urgeInsights} />
         </>
       )}
-
-      <SectionHeader title="All time" />
-      <ConsistencyHeatmap sessions={userState.sessions} />
 
       {!!userState.preferences?.scheduledReps?.length && (
         <View className="mb-5">
@@ -168,34 +161,67 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
         </View>
       </Card>
 
-      {showSkillPath && (
-        <View className="mb-4">
-          <StatLabel>Skill Path</StatLabel>
-          <View className="rounded-lg bg-paper-lift px-4">
-            {stages.map((stage, index) => (
-              <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
-                <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+      <View className="mb-3">
+        <MotionPressable
+          onPress={() => setShowFullBreakdown(prev => !prev)}
+          accessibilityRole="button"
+          accessibilityLabel={showFullBreakdown ? 'Hide full analytics breakdown' : 'Show full analytics breakdown'}
+          className="rounded-lg border border-rule bg-paper-lift px-4 py-3"
+        >
+          <View className="flex-row items-center justify-between">
+            <View className="flex-1 pr-3">
+              <Text className="text-sm font-bold text-ink">{showFullBreakdown ? 'Hide full breakdown' : 'Show full breakdown'}</Text>
+              <Text className="mt-1 text-xs leading-5 text-ink-mute">Challenges, badges, skill path, and heatmap live here so returns stay first.</Text>
+            </View>
+            <Text className="text-lg font-bold text-ink-mute">{showFullBreakdown ? '-' : '+'}</Text>
+          </View>
+        </MotionPressable>
+      </View>
+
+      {showFullBreakdown && (
+        <View>
+          {challengeViews.length > 0 && (
+            <Card className="mb-5 border-rule">
+              <StatLabel>Active challenge</StatLabel>
+              {challengeViews.map(view => (
+                <ChallengeRow key={view.definition.id} view={view} />
+              ))}
+            </Card>
+          )}
+
+          <SectionHeader title="All time" />
+          <ConsistencyHeatmap sessions={userState.sessions} />
+
+          {showSkillPath && (
+            <View className="mb-4">
+              <StatLabel>Skill Path</StatLabel>
+              <View className="rounded-lg bg-paper-lift px-4">
+                {stages.map((stage, index) => (
+                  <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
+                    <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+                  </MotionPressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <View className="pb-2">
+            <View className="mb-2 flex-row items-center justify-between">
+              <StatLabel>Training records</StatLabel>
+              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show closest badges' : `See all ${achievements.length} badges`}>
+                <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show closest' : `See all ${achievements.length}`}</Text>
               </MotionPressable>
-            ))}
+            </View>
+            <View className="rounded-lg bg-paper-lift px-4">
+              {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
+                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+              ))}
+            </View>
           </View>
         </View>
       )}
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
-
-      <View className="pb-2">
-        <View className="mb-2 flex-row items-center justify-between">
-          <StatLabel>Training records</StatLabel>
-          <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show closest badges' : `See all ${achievements.length} badges`}>
-            <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show closest' : `See all ${achievements.length}`}</Text>
-          </MotionPressable>
-        </View>
-        <View className="rounded-lg bg-paper-lift px-4">
-          {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
-            <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-          ))}
-        </View>
-      </View>
     </Screen>
   );
 }
@@ -265,6 +291,80 @@ function TodayMetric({
       </Text>
       <Text className="mt-0.5 text-[10px] font-semibold text-ink-faint" numberOfLines={1}>{detail}</Text>
     </View>
+  );
+}
+
+function ReturnLoopSummary({
+  metrics,
+  insights,
+}: {
+  metrics: ReturnType<typeof getFocusRepMetrics>;
+  insights: UrgeInsights;
+}) {
+  const hasReturnRate = insights.returnRate !== null && insights.attemptsCount >= MIN_RETURN_RATE_ATTEMPTS;
+  const hasTimingPattern = insights.averageFirstUrgeMinute !== null && insights.firstUrgeDataPoints >= MIN_PATTERN_URGES;
+  const hasRoutePattern = !!insights.topRoute && insights.totalUrges >= MIN_PATTERN_URGES;
+  const returnRateLabel = hasReturnRate ? `${Math.round((insights.returnRate || 0) * 100)}%` : 'Learning';
+  const focusFuseLabel = hasTimingPattern ? `Min ${insights.averageFirstUrgeMinute}` : `${Math.max(0, MIN_PATTERN_URGES - insights.firstUrgeDataPoints)} more`;
+  const routeLabel = hasRoutePattern && insights.topRoute ? insights.topRoute.route : 'Not yet';
+  const returnDetail = hasReturnRate
+    ? `${insights.returnsCount}/${insights.attemptsCount} comeback chances`
+    : insights.attemptsCount > 0
+      ? `${insights.attemptsCount}/${MIN_RETURN_RATE_ATTEMPTS} comeback chances logged`
+      : 'Log urges to reveal it';
+  const fuseDetail = hasTimingPattern
+    ? `${insights.firstUrgeDataPoints} reps with urge timing`
+    : 'Needs five timed urges';
+  const routeDetail = hasRoutePattern && insights.topRoute
+    ? `${insights.topRoute.count} of ${insights.totalUrges} urges`
+    : 'Needs five logged routes';
+
+  return (
+    <Card className="mb-4 border-sage/30 bg-sage/10 p-4">
+      <View className="mb-4">
+        <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Return loop</Text>
+        <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 27, lineHeight: 32 }}>
+          The comeback is the rep.
+        </Text>
+        <Text className="mt-1 text-sm leading-5 text-ink-mute">
+          Tempo tracks whether urges turned into returns before it calls anything a pattern.
+        </Text>
+      </View>
+
+      <View className="mb-3 flex-row gap-3">
+        <View className="flex-1 rounded-lg bg-paper px-3 py-3">
+          <StatLabel>Return rate</StatLabel>
+          <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {returnRateLabel}
+          </Text>
+          <Text className="mt-1 text-[11px] leading-4 text-ink-mute">{returnDetail}</Text>
+        </View>
+        <View className="flex-1 rounded-lg bg-paper px-3 py-3">
+          <StatLabel>Returns</StatLabel>
+          <Text className="text-2xl font-bold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+            {metrics.successfulReturns}
+          </Text>
+          <Text className="mt-1 text-[11px] leading-4 text-ink-mute">Meaningful returns after an urge.</Text>
+        </View>
+      </View>
+
+      <View className="flex-row gap-3">
+        <View className="flex-1 rounded-lg bg-paper px-3 py-3">
+          <StatLabel>Focus fuse</StatLabel>
+          <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {focusFuseLabel}
+          </Text>
+          <Text className="mt-1 text-[11px] leading-4 text-ink-mute">{fuseDetail}</Text>
+        </View>
+        <View className="flex-1 rounded-lg bg-paper px-3 py-3">
+          <StatLabel>Top escape route</StatLabel>
+          <Text className="text-2xl font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
+            {routeLabel}
+          </Text>
+          <Text className="mt-1 text-[11px] leading-4 text-ink-mute">{routeDetail}</Text>
+        </View>
+      </View>
+    </Card>
   );
 }
 
@@ -507,37 +607,28 @@ function ProgressEmptyState() {
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
           <BarChart3 size={28} color="#c75a2c" />
         </View>
-        <Text className="mb-2 text-center text-2xl font-semibold text-ink">Nothing trained yet</Text>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">The comeback is the rep.</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">
-          Finish one rep, even a 5-minute one, and this page fills with what you're actually learning.
+          Finish one rep, then log the urges you return from. Tempo waits for enough reps before naming patterns.
         </AppText>
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A few weeks in, this is what unlocks</Text>
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">What will appear here</Text>
       <View className="gap-3 opacity-70">
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
           <StatLabel>Top escape route</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Phone · 54%</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Knowing it weakens it.</Text>
+          <Text className="text-xl font-semibold text-ink-mute">Needs logged urges</Text>
+          <Text className="mt-1 text-xs text-ink-faint">Five routes gives this enough signal.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Urges hit around</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Minute 7</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Your typical breaking point.</Text>
+          <StatLabel>Focus fuse</StatLabel>
+          <Text className="text-xl font-semibold text-ink-mute">Needs timed urges</Text>
+          <Text className="mt-1 text-xs text-ink-faint">First-urge timing stays quiet until it has enough reps.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Consistency · 14 weeks</StatLabel>
-          <View className="mt-1 flex-row gap-[3px]">
-            {Array.from({ length: 14 }).map((_, i) => (
-              <View key={i} className="flex-1 gap-[3px]">
-                {Array.from({ length: 7 }).map((_, j) => {
-                  const random = (i * 7 + j) % 5;
-                  const bg = random === 0 ? '#ede7df' : `rgba(199,90,44,${0.18 + (random / 4) * 0.82})`;
-                  return <View key={j} style={{ aspectRatio: 1, borderRadius: 3, backgroundColor: bg }} />;
-                })}
-              </View>
-            ))}
-          </View>
+          <StatLabel>Return rate</StatLabel>
+          <Text className="text-xl font-semibold text-ink-mute">First comeback chances</Text>
+          <Text className="mt-1 text-xs text-ink-faint">Clean / Returned / Escaped will shape this once those labels exist.</Text>
         </View>
       </View>
     </View>
