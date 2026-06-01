@@ -73,6 +73,7 @@ export interface UserPreferences {
   customDurations?: number[];
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];
+  trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
 }
 
 export interface ScheduledRep {

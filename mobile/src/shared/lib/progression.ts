@@ -1,4 +1,4 @@
-import { SessionData } from '../types';
+import { SessionData, UserPreferences } from '../types';
 import { calculateSessionEfficiency } from './analytics';
 
 export interface ProgressionInfo {
@@ -11,7 +11,8 @@ export interface ProgressionInfo {
   averageIntensity: number; // average efficiency percentage
   averageUrges: number; // average urges per session
   deepWorkBlocks: number; // count of perfectly focused sessions
-  streak: number; // current daily streak
+  streak: number; // current daily streak (schedule-aware; rest days never break it)
+  brokenStreak: number; // length of the run that just ended, when the streak has lapsed (else 0)
   totalSessions: number;
 }
 
@@ -21,6 +22,70 @@ function getLocalDateKey(date: Date): string {
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
+}
+
+function isTrainingDay(date: Date, trainingDays?: number[]): boolean {
+  if (!trainingDays || trainingDays.length === 0) return true; // unset = train every day
+  return trainingDays.includes(date.getDay());
+}
+
+/**
+ * Counts a streak of training-day completions ending at `anchor`, walking backwards.
+ * Rest days are transparent: they neither count toward the streak nor break it, so a
+ * weekend off (for a weekday trainer) leaves the chain intact. When `allowPendingToday`
+ * is set, the anchor day itself may be unfinished without breaking the streak — a day
+ * still in progress shouldn't be punished.
+ */
+function streakEndingAt(
+  anchor: Date,
+  daysWithActivity: Set<string>,
+  trainingDays: number[] | undefined,
+  allowPendingToday: boolean,
+): number {
+  let streak = 0;
+  let step = 0;
+  const cursor = new Date(anchor);
+  cursor.setHours(0, 0, 0, 0);
+
+  // Guard against unbounded walks on long, unbroken histories (~11 years).
+  for (let guard = 0; guard < 4000; guard++) {
+    if (!isTrainingDay(cursor, trainingDays)) {
+      cursor.setDate(cursor.getDate() - 1);
+      step++;
+      continue;
+    }
+    if (daysWithActivity.has(getLocalDateKey(cursor))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+      step++;
+      continue;
+    }
+    // A training day with no activity.
+    if (allowPendingToday && step === 0) {
+      cursor.setDate(cursor.getDate() - 1);
+      step++;
+      continue;
+    }
+    break;
+  }
+  return streak;
+}
+
+/**
+ * Resolves which weekdays count as training days: an explicit `trainingDays` setting wins,
+ * otherwise we infer from enabled scheduled reps, otherwise undefined (every day trains).
+ */
+export function resolveTrainingDays(preferences?: UserPreferences): number[] | undefined {
+  if (preferences?.trainingDays && preferences.trainingDays.length > 0) {
+    return preferences.trainingDays;
+  }
+  const enabled = (preferences?.scheduledReps || []).filter(r => r.enabled);
+  if (enabled.length > 0) {
+    const set = new Set<number>();
+    enabled.forEach(r => r.daysOfWeek.forEach(d => set.add(d)));
+    if (set.size > 0) return Array.from(set).sort((a, b) => a - b);
+  }
+  return undefined;
 }
 
 export function calculateSessionExp(session: SessionData): number {
@@ -94,7 +159,7 @@ export function getExpNeededForLevel(level: number): number {
   return Math.floor(Math.pow(level - 1, 1.5) * 100);
 }
 
-export function getProgressionInfo(sessions: SessionData[]): ProgressionInfo {
+export function getProgressionInfo(sessions: SessionData[], trainingDays?: number[]): ProgressionInfo {
   if (sessions.length === 0) {
     return {
       level: 1,
@@ -107,6 +172,7 @@ export function getProgressionInfo(sessions: SessionData[]): ProgressionInfo {
       averageUrges: 0,
       deepWorkBlocks: 0,
       streak: 0,
+      brokenStreak: 0,
       totalSessions: 0,
     };
   }
@@ -159,37 +225,24 @@ export function getProgressionInfo(sessions: SessionData[]): ProgressionInfo {
   const averageIntensity = totalEfficiency / sessions.length;
   const averageUrges = totalUrges / sessions.length;
 
-  // Calculate generic daily streak
-  let streak = 0;
-  let currentDate = new Date();
-  currentDate.setHours(0, 0, 0, 0);
-
-  // Group by day
-  const daysWithMins = new Set<string>();
+  // Schedule-aware streak: rest days are transparent, and a day still in progress is grace.
+  const daysWithActivity = new Set<string>();
+  let lastActiveTime = 0;
   for (const s of sorted) {
-    const d = new Date(s.startTime);
-    daysWithMins.add(getLocalDateKey(d));
+    daysWithActivity.add(getLocalDateKey(new Date(s.startTime)));
+    if (s.startTime > lastActiveTime) lastActiveTime = s.startTime;
   }
 
-  let testDate = new Date();
-  const todayStr = getLocalDateKey(testDate);
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterdayStr = getLocalDateKey(yesterdayDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const streak = streakEndingAt(today, daysWithActivity, trainingDays, true);
 
-  if (!daysWithMins.has(todayStr) && !daysWithMins.has(yesterdayStr)) {
-    streak = 0;
-  } else {
-    // If they trained today or yesterday, they have a streak. Let's count backwards.
-    let dateToTest = daysWithMins.has(todayStr) ? new Date(testDate) : new Date(yesterdayDate);
-    while (true) {
-      if (daysWithMins.has(getLocalDateKey(dateToTest))) {
-        streak++;
-        dateToTest.setDate(dateToTest.getDate() - 1);
-      } else {
-        break;
-      }
-    }
+  // If the chain has lapsed, remember how long the run that just ended was — for comeback copy.
+  let brokenStreak = 0;
+  if (streak === 0 && lastActiveTime > 0) {
+    const lastActive = new Date(lastActiveTime);
+    lastActive.setHours(0, 0, 0, 0);
+    brokenStreak = streakEndingAt(lastActive, daysWithActivity, trainingDays, false);
   }
 
   return {
@@ -203,6 +256,7 @@ export function getProgressionInfo(sessions: SessionData[]): ProgressionInfo {
     averageUrges: Number(averageUrges.toFixed(1)),
     deepWorkBlocks,
     streak,
+    brokenStreak,
     totalSessions: sessions.length,
   };
 }

@@ -1,0 +1,124 @@
+import { SessionData } from '../types';
+import { getStaminaTracking } from './stamina';
+import {
+  MIN_COUNTABLE_FOCUS_REP_SECONDS,
+  getFirstUrgeMinute,
+  getRepStatus,
+  getUrgeCount,
+  getValidPauseCount,
+} from './trainingMetrics';
+
+export type PersonalBestKind = 'range' | 'fuse' | 'clean' | 'returns';
+
+export interface PersonalBest {
+  kind: PersonalBestKind;
+  /** Short banner line, e.g. "Longest fuse yet". */
+  label: string;
+  /** One supporting clause, e.g. "First urge held off until minute 9." */
+  detail: string;
+}
+
+function isCountableFocusRep(session: SessionData): boolean {
+  return (
+    !session.isEmergencyUrge &&
+    session.mode !== 'Recovery' &&
+    session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS
+  );
+}
+
+function isCleanRep(session: SessionData): boolean {
+  return (
+    isCountableFocusRep(session) &&
+    getRepStatus(session) === 'completed' &&
+    getUrgeCount(session) === 0 &&
+    getValidPauseCount(session) === 0
+  );
+}
+
+function dayKey(timestamp: number): string {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+/**
+ * Detect the single most meaningful personal best that `newSession` just set,
+ * given everything that came before it. Returns null when the rep ties or trails
+ * prior bests, so the celebration only crowns genuine milestones.
+ *
+ * Priority is by how hard-won the milestone is: a new trained range first, then a
+ * longer fuse, then a longer clean rep, then a new daily return record.
+ */
+export function detectPersonalBest(
+  priorSessions: SessionData[],
+  newSession: SessionData,
+): PersonalBest | null {
+  // 1. New trained range — the rarest, most structural milestone.
+  const prevLevel = getStaminaTracking(priorSessions).level;
+  const nextStamina = getStaminaTracking([...priorSessions, newSession]);
+  if (nextStamina.level > prevLevel) {
+    return {
+      kind: 'range',
+      label: 'New range unlocked',
+      detail: `You're now training at ${nextStamina.currentDurationTarget}-minute reps.`,
+    };
+  }
+
+  if (!isCountableFocusRep(newSession)) return null;
+
+  const priorFocus = priorSessions.filter(isCountableFocusRep);
+
+  // 2. Longest fuse — held attention longer than ever before the first urge.
+  const newFuse = getFirstUrgeMinute(newSession);
+  if (newFuse !== null) {
+    const priorFuses = priorFocus
+      .map(getFirstUrgeMinute)
+      .filter((value): value is number => value !== null);
+    if (priorFuses.length > 0 && newFuse > Math.max(...priorFuses)) {
+      return {
+        kind: 'fuse',
+        label: 'Longest fuse yet',
+        detail: `You held off the first urge until minute ${newFuse}.`,
+      };
+    }
+  }
+
+  // 3. Longest clean rep — a full target rep, no urge, no escape.
+  if (isCleanRep(newSession)) {
+    const newCleanMinutes = Math.floor(newSession.durationSeconds / 60);
+    const priorCleanBest = priorFocus
+      .filter(isCleanRep)
+      .reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
+    if (newCleanMinutes > priorCleanBest && priorCleanBest > 0) {
+      return {
+        kind: 'clean',
+        label: 'Longest clean rep',
+        detail: `${newCleanMinutes} minutes, start to finish, no urge.`,
+      };
+    }
+  }
+
+  // 4. Most returns in a day — a new single-day comeback record (needs >= 2).
+  if (getRepStatus(newSession) === 'returned') {
+    const today = dayKey(newSession.startTime);
+    const returnsToday =
+      priorFocus.filter(s => dayKey(s.startTime) === today && getRepStatus(s) === 'returned').length + 1;
+    if (returnsToday >= 2) {
+      const priorDayCounts = priorFocus.reduce<Record<string, number>>((acc, s) => {
+        if (getRepStatus(s) !== 'returned') return acc;
+        const key = dayKey(s.startTime);
+        acc[key] = (acc[key] || 0) + 1;
+        return acc;
+      }, {});
+      const priorBest = Math.max(0, ...Object.entries(priorDayCounts).filter(([k]) => k !== today).map(([, v]) => v));
+      if (returnsToday > priorBest) {
+        return {
+          kind: 'returns',
+          label: 'Most comebacks in a day',
+          detail: `${returnsToday} returns after an urge today.`,
+        };
+      }
+    }
+  }
+
+  return null;
+}
