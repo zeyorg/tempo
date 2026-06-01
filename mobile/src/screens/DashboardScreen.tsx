@@ -22,6 +22,23 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 declare const __DEV__: boolean;
 const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 
+function getDashboardTodayStats(sessions: SessionData[]) {
+  const todayKey = todayKeyLocal();
+  const todaysSessions = sessions.filter(session => todayKeyFromTime(session.startTime) === todayKey);
+  const todayFocusMinutes = todaysSessions
+    .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
+    .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
+  const todayUrges = todaysSessions.reduce(
+    (sum, session) => sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0) + (session.isEmergencyUrge ? 1 : 0),
+    0,
+  );
+  const lastRep = [...todaysSessions]
+    .filter(session => !session.isEmergencyUrge)
+    .sort((a, b) => b.startTime - a.startTime)[0];
+
+  return { todayFocusMinutes, todayUrges, lastRep };
+}
+
 export function Dashboard({
   userState,
   lastSavedReward,
@@ -69,18 +86,7 @@ export function Dashboard({
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
-  const todayKey = todayKeyLocal();
-  const todaysSessions = userState.sessions.filter(s => todayKeyFromTime(s.startTime) === todayKey);
-  const todayFocusMinutes = todaysSessions
-    .filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery')
-    .reduce((sum, s) => sum + Math.round((s.durationSeconds || 0) / 60), 0);
-  const todayUrges = todaysSessions.reduce(
-    (sum, s) => sum + (s.pauses?.filter(p => p.type === 'urge').length || 0) + (s.isEmergencyUrge ? 1 : 0),
-    0,
-  );
-  const lastRep = [...todaysSessions]
-    .filter(s => !s.isEmergencyUrge)
-    .sort((a, b) => b.startTime - a.startTime)[0];
+  const { todayFocusMinutes, todayUrges, lastRep } = getDashboardTodayStats(userState.sessions);
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
   const likelyEscapeRoute = recommended.predictedEscapeRoute && recommended.predictedEscapeRoute !== 'None'
     ? recommended.predictedEscapeRoute

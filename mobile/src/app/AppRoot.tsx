@@ -65,6 +65,50 @@ const EMPTY_STATE: UserState = {
   onboardingComplete: false,
 };
 
+function getSavedDurationMinutes(session: SessionData): number {
+  return session.targetDurationMinutes || Math.max(5, Math.round((session.durationSeconds || 0) / 60));
+}
+
+function buildLastSavedReward(session: SessionData, outcome: LastSavedReward['outcome']): LastSavedReward {
+  return {
+    outcome,
+    goal: session.goal,
+    durationMinutes: getSavedDurationMinutes(session),
+    type: session.type,
+    mode: session.mode,
+    depth: session.depth,
+    predictedEscapeRoute: session.predictedEscapeRoute,
+    actualEscapeRoute: session.actualEscapeRoute,
+  };
+}
+
+function getCelebrationOutcome(session: SessionData, status: LastSavedReward['outcome']): CelebrationOutcome {
+  if (session.mode === 'Recovery') return 'recovery';
+  if (status === 'returned') return 'returned';
+  if (status === 'completed') return 'completed';
+  return 'logged';
+}
+
+function getCompletionStats(session: SessionData, todayFocusCount: number) {
+  const totalSeconds = session.durationSeconds || 0;
+  const minutes = Math.max(1, Math.round(totalSeconds / 60));
+  const subMinute = totalSeconds < 60 && session.mode !== 'Recovery' && !session.isEmergencyUrge;
+  const urgesHandled = (session.pauses || []).filter(p => p.type === 'urge').length;
+
+  return {
+    subMinute,
+    durationLabel: subMinute
+      ? `Logged in ${totalSeconds}s — too short to count as a rep`
+      : `Duration: ${minutes}m`,
+    urgesHandledLabel: urgesHandled > 0
+      ? `${urgesHandled} urge${urgesHandled === 1 ? '' : 's'} ridden out`
+      : undefined,
+    todayCountLabel: subMinute
+      ? `Today: ${todayFocusCount} rep${todayFocusCount === 1 ? '' : 's'} · try ≥ 1 minute next time`
+      : `Today: ${todayFocusCount} rep${todayFocusCount === 1 ? '' : 's'}`,
+  };
+}
+
 function TempoApp() {
   const [fontsLoaded] = useFonts({
     'SourceSerif4-Regular': require('../../assets/fonts/SourceSerif4-Regular.ttf'),
@@ -295,16 +339,7 @@ function TempoApp() {
       if (nextStreak > prevStreak) {
         setTimeout(() => fireHaptic('return'), 220);
       }
-      setLastSavedReward({
-        outcome: status,
-        goal: savedSession.goal,
-        durationMinutes: savedSession.targetDurationMinutes || Math.max(5, Math.round((savedSession.durationSeconds || 0) / 60)),
-        type: savedSession.type,
-        mode: savedSession.mode,
-        depth: savedSession.depth,
-        predictedEscapeRoute: savedSession.predictedEscapeRoute,
-        actualEscapeRoute: savedSession.actualEscapeRoute,
-      });
+      setLastSavedReward(buildLastSavedReward(savedSession, status));
       setUserState(prev => {
         const withSession: UserState = { ...prev, sessions: [...prev.sessions, savedSession] };
         const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
@@ -319,31 +354,18 @@ function TempoApp() {
       });
 
       const summary = getTodaySummary([...userState.sessions, savedSession]);
-      const totalSeconds = savedSession.durationSeconds || 0;
-      const minutes = Math.max(1, Math.round(totalSeconds / 60));
-      const subMinute = totalSeconds < 60 && savedSession.mode !== 'Recovery' && !savedSession.isEmergencyUrge;
-      const urgesHandled = (savedSession.pauses || []).filter(p => p.type === 'urge').length;
-      const outcome: CelebrationOutcome = savedSession.mode === 'Recovery'
-        ? 'recovery'
-        : status === 'returned' ? 'returned' : status === 'completed' ? 'completed' : 'logged';
-      const durationLabel = subMinute
-        ? `Logged in ${totalSeconds}s — too short to count as a rep`
-        : `Duration: ${minutes}m`;
-      const todayCountLabel = subMinute
-        ? `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'} · try ≥ 1 minute next time`
-        : `Today: ${summary.focusCount} rep${summary.focusCount === 1 ? '' : 's'}`;
-      const personalBest = subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
+      const stats = getCompletionStats(savedSession, summary.focusCount);
+      const outcome = getCelebrationOutcome(savedSession, status);
+      const personalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
       if (personalBest) setTimeout(() => fireHaptic('return'), 360);
       setCelebration({
         outcome,
         session: savedSession,
         personalBest,
         stats: {
-          durationLabel,
-          urgesHandledLabel: urgesHandled > 0
-            ? `${urgesHandled} urge${urgesHandled === 1 ? '' : 's'} ridden out`
-            : undefined,
-          todayCountLabel,
+          durationLabel: stats.durationLabel,
+          urgesHandledLabel: stats.urgesHandledLabel,
+          todayCountLabel: stats.todayCountLabel,
         },
       });
       playSound('repComplete', userState.preferences?.soundEnabled !== false);

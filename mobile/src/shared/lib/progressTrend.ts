@@ -1,5 +1,5 @@
 import { SessionData } from '../types';
-import { getFirstUrgeMinute, getUrgeCount, hasMeaningfulReturn } from './trainingMetrics';
+import { getFirstUrgeMinute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
 
 // "Are you getting stronger?" — week-over-week improvement, the core motivator.
 // Uses rolling 7-day windows (not calendar weeks) so the current window is a
@@ -37,7 +37,7 @@ interface WeekBucket {
 }
 
 function isLiveFocus(s: SessionData): boolean {
-  return !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60;
+  return isCountableFocusRep(s);
 }
 
 function directionOf(delta: number, flatBand: number): TrendDirection {

@@ -31,6 +31,29 @@ function formatAwayDuration(seconds: number): string {
   return `${seconds} sec`;
 }
 
+function buildPauseBlock({
+  type,
+  startTime,
+  elapsed,
+  category,
+  returned,
+}: {
+  type: PauseBlock['type'];
+  startTime: number;
+  elapsed: number;
+  category?: string | null;
+  returned?: boolean;
+}): PauseBlock {
+  return {
+    type,
+    startTime,
+    durationSeconds: Math.floor((Date.now() - startTime) / 1000),
+    pausedAtElapsedSeconds: elapsed,
+    ...(returned ? { returnedToFocusAtElapsedSeconds: elapsed } : {}),
+    ...(type === 'urge' && category ? { category } : {}),
+  };
+}
+
 export function TimerView({
   sessionConfig,
   onFinish,
@@ -215,13 +238,12 @@ export function TimerView({
       pauseStart
         ? [
             ...pauses,
-            {
+            buildPauseBlock({
               type: isUrge ? 'urge' : 'valid',
               startTime: pauseStart,
-              durationSeconds: Math.floor((Date.now() - pauseStart) / 1000),
-              pausedAtElapsedSeconds: elapsed,
-              ...(isUrge && selectedCategory ? { category: selectedCategory } : {}),
-            },
+              elapsed,
+              category: selectedCategory,
+            }),
           ]
         : pauses,
     );
@@ -231,14 +253,13 @@ export function TimerView({
     if (pauseStart) {
       setPauses(prev => [
         ...prev,
-        {
+        buildPauseBlock({
           type: 'urge',
           startTime: pauseStart,
-          durationSeconds: Math.floor((Date.now() - pauseStart) / 1000),
-          pausedAtElapsedSeconds: elapsed,
-          returnedToFocusAtElapsedSeconds: elapsed,
-          ...(selectedCategory ? { category: selectedCategory } : {}),
-        },
+          elapsed,
+          category: selectedCategory,
+          returned: true,
+        }),
       ]);
     }
     setState('running');
@@ -263,13 +284,12 @@ export function TimerView({
     if (pauseStart) {
       setPauses(prev => [
         ...prev,
-        {
+        buildPauseBlock({
           type: 'valid',
           startTime: pauseStart,
-          durationSeconds: Math.floor((Date.now() - pauseStart) / 1000),
-          pausedAtElapsedSeconds: elapsed,
-          returnedToFocusAtElapsedSeconds: elapsed,
-        },
+          elapsed,
+          returned: true,
+        }),
       ]);
     }
     setPauseStart(null);
@@ -281,13 +301,12 @@ export function TimerView({
     if (pauseStart) {
       setPauses(prev => [
         ...prev,
-        {
+        buildPauseBlock({
           type: 'urge',
           startTime: pauseStart,
-          durationSeconds: Math.floor((Date.now() - pauseStart) / 1000),
-          pausedAtElapsedSeconds: elapsed,
-          ...(selectedCategory ? { category: selectedCategory } : {}),
-        },
+          elapsed,
+          category: selectedCategory,
+        }),
       ]);
       setPauseStart(null);
     }
