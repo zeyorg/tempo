@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { DISPLAY_FONT } from '../lib/fonts';
 
-const SIZE = 240;
+const SIZE = 260;
 const STROKE = 14;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRC = 2 * Math.PI * RADIUS;

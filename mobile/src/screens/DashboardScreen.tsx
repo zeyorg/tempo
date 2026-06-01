@@ -81,7 +81,7 @@ export function Dashboard({
     );
 
   const contextLine = recommended.kind === 'recovery'
-    ? 'Reset suggested'
+    ? 'Recovery window'
     : today.focusCount === 0
       ? 'First rep today'
       : `Rep ${today.focusCount + 1} today`;
@@ -95,12 +95,32 @@ export function Dashboard({
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <View className="mb-5 flex-row items-center justify-between">
+        <View className="mb-4 flex-row items-center justify-between">
           <Pressable onLongPress={() => ENABLE_DEV_TEST_CONTROLS && setDevOpen(prev => !prev)}>
             <View className="flex-row items-center">
-              <Image source={require('../../tempologoV2.png')} style={{ width: 84, height: 84, marginLeft: -10, marginRight: -5 }} resizeMode="contain" />
+              <Image
+                source={require('../../tempologoV2.png')}
+                style={{
+                  width: Platform.OS === 'web' ? 62 : 68,
+                  height: Platform.OS === 'web' ? 62 : 68,
+                  marginLeft: Platform.OS === 'web' ? -6 : -8,
+                  marginRight: Platform.OS === 'web' ? 1 : -2,
+                }}
+                resizeMode="contain"
+              />
               <View>
-                <Text className="text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', lineHeight: 30, paddingBottom: 2 }}>Tempo</Text>
+                <Text
+                  className="text-ink"
+                  style={{
+                    fontFamily: DISPLAY_FONT,
+                    fontWeight: '500',
+                    fontSize: Platform.OS === 'web' ? 22 : 24,
+                    lineHeight: Platform.OS === 'web' ? 27 : 30,
+                    paddingBottom: 2,
+                  }}
+                >
+                  Tempo
+                </Text>
                 <AppText className="text-xs text-ink-faint">{userState.trainingGoal || 'Focus training'}</AppText>
               </View>
             </View>
@@ -120,95 +140,85 @@ export function Dashboard({
         </View>
 
         <View className="pb-4">
-          <Card className="mb-4 border border-ember/20">
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-[11px] font-bold uppercase tracking-widest text-ink-faint">Stamina</Text>
-              <View className="rounded-lg border border-rule bg-paper px-3 py-1.5">
-                <Text className="text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-                  L{stamina.level} · {stamina.currentDurationTarget}m range
+          <View className="mb-5 items-center">
+            <MotionPressable
+              onPress={() => setShowLevelSheet(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Level ${stamina.level} stamina ring. Tap to view level progression.`}
+              pressScale={0.98}
+              className="items-center justify-center"
+            >
+              <StaminaRing
+                durationMinutes={stamina.currentDurationTarget}
+                completionsHit={stamina.completionsHit}
+                completionsRequired={stamina.completionsRequired}
+                level={stamina.level}
+                levelLabel={`Level ${stamina.level}`}
+                isMaxLevel={stamina.isMaxLvl}
+                reachTarget={stamina.reachTarget}
+                capacityRemaining={capacityRemaining}
+                loggedToday={today.focusCount > 0}
+              />
+            </MotionPressable>
+          </View>
+
+          <View className="mb-4 border-y border-rule/70 py-3">
+            <View className="flex-row items-start justify-between gap-4">
+              <View className="flex-1">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Next rep</Text>
+                <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
+                <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                  {likelyEscapeRoute
+                    ? `Likely escape route: ${likelyEscapeRoute}`
+                    : `${recommended.mode} ${recommended.depth.toLowerCase()}, tuned to your current range.`}
                 </Text>
               </View>
-            </View>
-
-            <View className="mb-3 h-[214px] items-center justify-center overflow-visible">
-              <MotionPressable
-                onPress={() => setShowLevelSheet(true)}
-                accessibilityRole="button"
-                accessibilityLabel={`Level ${stamina.level} stamina ring. Tap to view level progression.`}
-                pressScale={0.97}
-                style={{ transform: [{ scale: 0.9 }] }}
-              >
-                <StaminaRing
-                  durationMinutes={stamina.currentDurationTarget}
-                  completionsHit={stamina.completionsHit}
-                  completionsRequired={stamina.completionsRequired}
-                  level={stamina.level}
-                  levelLabel={`Level ${stamina.level}`}
-                  isMaxLevel={stamina.isMaxLvl}
-                  reachTarget={stamina.reachTarget}
-                  capacityRemaining={capacityRemaining}
-                  loggedToday={today.focusCount > 0}
-                />
-              </MotionPressable>
-            </View>
-
-            <View className="mb-3 rounded-lg border border-rule bg-paper px-3 py-2.5">
-              <View className="flex-row items-center justify-between gap-3">
-                <View className="flex-1">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Next rep</Text>
-                  <Text className="mt-1 text-sm font-semibold text-ink">{contextLine}</Text>
-                  <Text className="mt-0.5 text-xs font-bold uppercase tracking-widest text-ink-mute">
-                    {recommended.mode} {recommended.depth.toLowerCase()} rep
-                  </Text>
-                </View>
+              <View className="items-end">
                 <Text
                   className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT, fontSize: 36, lineHeight: 42, fontVariant: ['tabular-nums'] }}
+                  style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
                 >
                   {recommended.durationMinutes}m
                 </Text>
-              </View>
-            </View>
-
-            {likelyEscapeRoute && (
-              <View className="mb-4 rounded-lg border border-clay/25 bg-clay/10 px-3 py-2">
-                <Text className="text-xs font-semibold text-clay">
-                  Likely escape route: {likelyEscapeRoute}
-                </Text>
-                <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                  Name it now so the urge has less room to choose for you.
+                <Text className="mt-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+                  {recommended.mode}
                 </Text>
               </View>
-            )}
-
-            <View className="mb-4 flex-row rounded-lg border border-rule bg-paper px-3 py-2">
-              <TodayStat value={today.focusCount} label={today.focusCount === 1 ? 'rep' : 'reps'} />
-              <TodayStat value={today.returned} label={today.returned === 1 ? 'return' : 'returns'} />
-              <TodayStat value={todayUrges} label={todayUrges === 1 ? 'urge' : 'urges'} />
             </View>
+          </View>
 
-            <MotionPressable
-              onPress={() => onStartRep(recommended)}
-              accessibilityRole="button"
-              accessibilityLabel={startLabel}
-              className="min-h-[58px] w-full items-center justify-center rounded-xl bg-ember px-6 py-3"
-              pressScale={0.97}
+          <MotionPressable
+            onPress={() => onStartRep(recommended)}
+            accessibilityRole="button"
+            accessibilityLabel={startLabel}
+            className="h-16 w-full items-center justify-center rounded-xl bg-ember px-6"
+            pressScale={0.97}
+          >
+            <Text
+              className="text-center text-paper"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.3, paddingBottom: 2 }}
             >
-              <Text
-                className="text-center text-paper"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.3, paddingBottom: 2 }}
-              >
-                {startLabel}
-              </Text>
-              <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
-                {recommended.type}
-              </Text>
-            </MotionPressable>
-            <Text numberOfLines={2} className="mt-3 text-center text-xs leading-4 text-ink-faint">
-              {reasonLine}
+              {startLabel}
             </Text>
-            <Button onPress={onCustomizeRep} variant="secondary" className="mt-3 w-full">Plan session</Button>
-          </Card>
+            <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
+              {recommended.durationMinutes}m · {recommended.mode}
+            </Text>
+          </MotionPressable>
+
+          <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
+            {reasonLine}
+          </Text>
+
+          <Text className="my-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text className="text-ink">{today.focusCount}</Text>
+            <Text className="text-ink-mute"> {today.focusCount === 1 ? 'rep' : 'reps'} · </Text>
+            <Text className="text-ink">{today.returned}</Text>
+            <Text className="text-ink-mute"> {today.returned === 1 ? 'return' : 'returns'} · </Text>
+            <Text className="text-ink">{todayUrges}</Text>
+            <Text className="text-ink-mute"> {todayUrges === 1 ? 'urge' : 'urges'}</Text>
+          </Text>
+
+          <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
 
           <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5">
             <View className="mb-1.5 flex-row items-center justify-between">
@@ -355,15 +365,6 @@ export function Dashboard({
         completionsHit={stamina.completionsHit}
         completionsRequired={stamina.completionsRequired}
       />
-    </View>
-  );
-}
-
-function TodayStat({ value, label }: { value: number; label: string }) {
-  return (
-    <View className="flex-1 items-center">
-      <Text className="text-base font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
-      <Text className="mt-0.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">{label}</Text>
     </View>
   );
 }
