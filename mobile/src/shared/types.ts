@@ -7,13 +7,15 @@ export type RepOutcome = 'completed' | 'returned' | 'failed';
 export type EscapeRoute = 'None' | 'Phone' | 'Reddit/X' | 'YouTube' | 'Email' | 'Messages' | 'Task switching' | 'Zoning out' | 'Anxiety' | 'Fatigue' | 'Other';
 
 export interface PauseBlock {
-  type: 'urge' | 'valid';
+  type: 'urge' | 'valid' | 'background';
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
+  /** Set on background pauses by the check-in overlay (TEM-23). null until user responds. */
+  reason?: 'distraction' | 'valid' | null;
 }
 
 export interface RitualState {
@@ -47,6 +49,7 @@ export interface SessionData {
   trainingSignalDismissedAt?: number;
   isEmergencyUrge?: boolean;
   outcome?: RepOutcome;
+  wasAutoEnded?: boolean;
 }
 
 export type SessionRating = {

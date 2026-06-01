@@ -1,6 +1,6 @@
 import '../../global.css';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Share, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
@@ -79,6 +79,10 @@ function TempoApp() {
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
+  const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
+  const [autoEndTriggered, setAutoEndTriggered] = useState(false);
+  const bgStartRef = useRef<number | null>(null);
+  const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadUserState().then(saved => {
@@ -101,6 +105,82 @@ function TempoApp() {
       setScreen('dashboard');
     }
   }, [loading, userState.onboardingComplete, screen]);
+
+  // AppState listener: detect backgrounding during an active rep
+  useEffect(() => {
+    if (Platform.OS === 'web' || screen !== 'timer') return;
+
+    const handleAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        bgStartRef.current = Date.now();
+        bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), 5 * 60 * 1000);
+      } else if (nextState === 'active' && bgStartRef.current !== null) {
+        if (bgAutoEndTimerRef.current) {
+          clearTimeout(bgAutoEndTimerRef.current);
+          bgAutoEndTimerRef.current = null;
+        }
+        const bgStart = bgStartRef.current;
+        const durationSeconds = Math.floor((Date.now() - bgStart) / 1000);
+        bgStartRef.current = null;
+
+        if (durationSeconds < 20) return;
+
+        setActiveSession(prev =>
+          prev
+            ? {
+                ...prev,
+                pauses: [
+                  ...(prev.pauses || []),
+                  { type: 'background', startTime: bgStart, durationSeconds, reason: null },
+                ],
+              }
+            : prev,
+        );
+        setPendingBackgroundCheck({ durationSeconds, startTime: bgStart });
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+    return () => {
+      subscription.remove();
+      if (bgAutoEndTimerRef.current) {
+        clearTimeout(bgAutoEndTimerRef.current);
+        bgAutoEndTimerRef.current = null;
+      }
+      bgStartRef.current = null;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
+  // Auto-end rep when backgrounded for >5 minutes
+  useEffect(() => {
+    if (!autoEndTriggered) return;
+    setAutoEndTriggered(false);
+    if (!activeSession) return;
+
+    const bgStart = bgStartRef.current ?? Date.now();
+    const repDurationSeconds = Math.max(0, Math.floor((bgStart - (activeSession.startTime ?? bgStart)) / 1000));
+    const bgDurationSeconds = Math.floor((Date.now() - bgStart) / 1000);
+
+    const savedSession: SessionData = {
+      ...(activeSession as SessionData),
+      endTime: bgStart,
+      durationSeconds: repDurationSeconds,
+      outcome: 'failed',
+      wasAutoEnded: true,
+      pauses: [
+        ...(activeSession.pauses || []),
+        { type: 'background', startTime: bgStart, durationSeconds: bgDurationSeconds, reason: null },
+      ],
+    };
+
+    setUserState(prev => ({ ...prev, sessions: [...prev.sessions, savedSession] }));
+    setActiveSession(null);
+    setPendingBackgroundCheck(null);
+    bgStartRef.current = null;
+    setScreen('dashboard');
+  }, [autoEndTriggered, activeSession]);
 
   // Seed first challenge if user has no challenges yet
   useEffect(() => {
