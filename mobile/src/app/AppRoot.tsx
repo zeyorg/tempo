@@ -81,6 +81,7 @@ function TempoApp() {
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
   const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
   const [autoEndTriggered, setAutoEndTriggered] = useState(false);
+  const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -175,6 +176,10 @@ function TempoApp() {
       ],
     };
 
+    const repMinutes = Math.max(1, Math.round(repDurationSeconds / 60));
+    const minuteLabel = repMinutes === 1 ? '1 min' : `${repMinutes} min`;
+    setAutoEndMessage(`Your rep ended after ${minuteLabel}. You were away.`);
+
     setUserState(prev => ({ ...prev, sessions: [...prev.sessions, savedSession] }));
     setActiveSession(null);
     setPendingBackgroundCheck(null);
@@ -208,6 +213,7 @@ function TempoApp() {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
     setLastSavedReward(undefined);
+    setAutoEndMessage(null);
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
@@ -524,6 +530,8 @@ function TempoApp() {
           onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
           onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
           onOpenChallenge={() => setScreen('profile')}
+          autoEndMessage={autoEndMessage}
+          onDismissAutoEndMessage={() => setAutoEndMessage(null)}
           showPostRecoveryNudge={showPostRecoveryNudge}
           onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
           onStartPostRecoveryRep={(durationMinutes: number) => {
@@ -646,7 +654,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage]);
 
   return (
     <View className="flex-1 bg-paper">

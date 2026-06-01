@@ -36,6 +36,8 @@ export function Dashboard({
   onSeedTestData,
   onClearTestData,
   onOpenChallenge,
+  autoEndMessage,
+  onDismissAutoEndMessage,
   showPostRecoveryNudge,
   onDismissPostRecoveryNudge,
   onStartPostRecoveryRep,
@@ -53,6 +55,8 @@ export function Dashboard({
   onSeedTestData: () => void;
   onClearTestData: () => void;
   onOpenChallenge?: () => void;
+  autoEndMessage?: string | null;
+  onDismissAutoEndMessage?: () => void;
   showPostRecoveryNudge?: boolean;
   onDismissPostRecoveryNudge?: () => void;
   onStartPostRecoveryRep?: (durationMinutes: number) => void;
@@ -167,6 +171,20 @@ export function Dashboard({
               />
             </MotionPressable>
           </View>
+
+          {autoEndMessage && (
+            <View className="mb-3 flex-row items-center justify-between">
+              <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
+              <Pressable
+                onPress={onDismissAutoEndMessage}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss auto-end message"
+              >
+                <Text className="text-xs text-ink-faint">×</Text>
+              </Pressable>
+            </View>
+          )}
 
           <View className="mb-4 border-y border-rule/70 py-3">
             <View className="flex-row items-start justify-between gap-4">
