@@ -1,4 +1,4 @@
-import { SessionData } from '../types';
+import { EscapeRoute, SessionData } from '../types';
 import { calculateSessionEfficiency } from './analytics';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
@@ -19,6 +19,22 @@ export function getUrgeCount(session: SessionData): number {
 
 export function getValidPauseCount(session: SessionData): number {
   return session.pauses?.filter(p => p.type === 'valid').length || 0;
+}
+
+export function isCountableFocusRep(session: SessionData): boolean {
+  return !session.isEmergencyUrge &&
+    session.mode !== 'Recovery' &&
+    session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS;
+}
+
+export function getSessionEscapeRoute(session: SessionData): Exclude<EscapeRoute, 'None'> | null {
+  const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
+    ? session.actualEscapeRoute
+    : session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None'
+      ? session.predictedEscapeRoute
+      : null;
+
+  return route as Exclude<EscapeRoute, 'None'> | null;
 }
 
 export function getFirstUrgeMinute(session: SessionData): number | null {
@@ -53,11 +69,7 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
 
 function getEscapeRouteCounts(sessions: SessionData[]) {
   return sessions.reduce<Record<string, number>>((counts, session) => {
-    const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
-      ? session.actualEscapeRoute
-      : session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None'
-        ? session.predictedEscapeRoute
-        : undefined;
+    const route = getSessionEscapeRoute(session);
 
     if (route) counts[route] = (counts[route] || 0) + 1;
     return counts;
@@ -99,7 +111,7 @@ export function getRepStatus(session: SessionData): FocusRepStatus {
 }
 
 export function getFocusRepMetrics(sessions: SessionData[]) {
-  const focusSessions = sessions.filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery' && session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS);
+  const focusSessions = sessions.filter(isCountableFocusRep);
   const liveFocusSessions = focusSessions.filter(session => !session.isManual);
   const manualFocusSessions = focusSessions.filter(session => session.isManual);
   const completedReps = focusSessions.filter(session => getRepStatus(session) === 'completed').length;

@@ -1,7 +1,7 @@
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../types';
 import { getDailyCapacityRemaining } from './load';
 import { getStaminaTracking } from './stamina';
-import { MIN_COUNTABLE_FOCUS_REP_SECONDS, getRepStatus } from './trainingMetrics';
+import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
 export interface SessionRecommendation {
   kind?: 'focus' | 'recovery';
@@ -39,8 +39,7 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];
   const goalProfile = getGoalProfile(userState.trainingGoal);
-  const recentCountableFocusSessions = sessions
-    .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery' && session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS);
+  const recentCountableFocusSessions = sessions.filter(isCountableFocusRep);
   const recentTags = recentCountableFocusSessions.slice(-4).flatMap(s => s.reflectionTags || []);
   const hasRecentLowEnergy = recentTags.includes('Low energy');
   const hasRecentTooLong = recentTags.includes('Too long');

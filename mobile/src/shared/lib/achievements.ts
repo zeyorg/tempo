@@ -1,6 +1,6 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
-import { getFirstUrgeMinute, getFocusRepMetrics, getRepStatus, getUrgeCount, hasMeaningfulReturn } from './trainingMetrics';
+import { getFirstUrgeMinute, getFocusRepMetrics, getRepStatus, getSessionEscapeRoute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
 
 export type SkillStageId = 'awareness' | 'delay' | 'return' | 'friction' | 'endurance' | 'recovery';
 
@@ -47,7 +47,7 @@ export interface WeeklySnapshot {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function getFocusSessions(sessions: SessionData[]) {
-  return sessions.filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery' && session.durationSeconds >= 60);
+  return sessions.filter(isCountableFocusRep);
 }
 
 function getCleanReps(sessions: SessionData[]) {
@@ -56,11 +56,7 @@ function getCleanReps(sessions: SessionData[]) {
 
 function getRouteCounts(sessions: SessionData[]) {
   return sessions.reduce<Record<string, number>>((counts, session) => {
-    const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
-      ? session.actualEscapeRoute
-      : session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None'
-        ? session.predictedEscapeRoute
-        : undefined;
+    const route = getSessionEscapeRoute(session);
     if (route) counts[route] = (counts[route] || 0) + 1;
     return counts;
   }, {});

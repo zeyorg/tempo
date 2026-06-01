@@ -1,5 +1,6 @@
 import { SessionData } from '../types';
 import { todayKeyFromTime } from './dateTime';
+import { isCountableFocusRep } from './trainingMetrics';
 
 export interface HeatmapCell {
   date: Date;
@@ -18,9 +19,7 @@ export function getHeatmapCells(sessions: SessionData[], weeks = 14): HeatmapCel
 
   const counts: Record<string, { count: number; minutes: number }> = {};
   for (const s of sessions) {
-    if (s.isEmergencyUrge) continue;
-    if (s.mode === 'Recovery') continue;
-    if ((s.durationSeconds || 0) < 60) continue;
+    if (!isCountableFocusRep(s)) continue;
     const key = todayKeyFromTime(s.startTime);
     if (!counts[key]) counts[key] = { count: 0, minutes: 0 };
     counts[key].count += 1;

@@ -64,6 +64,16 @@ function ProgressBar({ value, color = ORANGE, track = 'bg-paper-lift' }: { value
   );
 }
 
+function getClosestAchievements(achievements: Achievement[]): Achievement[] {
+  const unlocked = achievements.filter(achievement => achievement.unlocked);
+  const closest = achievements
+    .filter(achievement => !achievement.unlocked)
+    .sort((a, b) => (b.progress / b.target) - (a.progress / a.target))
+    .slice(0, 3);
+
+  return [...unlocked.slice(-1), ...closest].slice(0, 3);
+}
+
 export function AnalyticsView({ userState }: { userState: UserState }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
@@ -82,14 +92,7 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
-  const closestBadges = (() => {
-    const unlocked = achievements.filter(a => a.unlocked);
-    const closest = achievements
-      .filter(a => !a.unlocked)
-      .sort((a, b) => (b.progress / b.target) - (a.progress / a.target))
-      .slice(0, 3);
-    return [...unlocked.slice(-1), ...closest].slice(0, 3);
-  })();
+  const closestBadges = getClosestAchievements(achievements);
 
   if (isEmpty) {
     return (
