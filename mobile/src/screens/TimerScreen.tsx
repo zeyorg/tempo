@@ -474,10 +474,10 @@ export function TimerView({
                   <MotionPressable
                     onPress={addMinute}
                     accessibilityRole="button"
-                    className="flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift py-3"
+                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
                   >
-                    <Plus size={15} color="#2a2521" />
-                    <Text className="text-xs font-bold uppercase tracking-wide text-ink">+1 min</Text>
+                    <Plus size={13} color="#9a918a" />
+                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                   <MotionPressable
                     onPress={subtractMinute}
@@ -485,12 +485,12 @@ export function TimerView({
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift py-3 ' +
-                      (targetMinutes <= 1 ? 'opacity-50' : '')
+                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
+                      (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
-                    <Minus size={15} color="#2a2521" />
-                    <Text className="text-xs font-bold uppercase tracking-wide text-ink">-1 min</Text>
+                    <Minus size={13} color="#9a918a" />
+                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                 </View>
               )}
