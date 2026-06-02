@@ -266,8 +266,9 @@ export function Dashboard({
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
                 <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
               </View>
-              <Text className="text-[11px] font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
-                {ptsRemaining} pts<Text className="font-normal text-sage/70"> of {dailyCap} pts</Text>
+              <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-sm">{capacityRemaining}%</Text>
+                <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
               </Text>
             </View>
             <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
