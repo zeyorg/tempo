@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
+import { ESCAPE_ROUTES, MODES, SESSION_TYPES, getModeLabel } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getStaminaTracking } from '../shared/lib/stamina';
@@ -88,7 +88,6 @@ export function PlanSession({
   const [editingGoal, setEditingGoal] = useState(true);
   const [type, setType] = useState<SessionType>(defaults.type);
   const [mode, setMode] = useState<SessionMode>(defaults.mode === 'Recovery' ? 'Light' : defaults.mode);
-  const [depth, setDepth] = useState<'Deep' | 'Shallow'>(defaults.depth);
 
   const standardDurations = [5, 10, 15, 25, 45, 60];
   const initialDuration = defaults.durationMinutes;
@@ -107,9 +106,7 @@ export function PlanSession({
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
   const intensity = INTENSITY_DETAIL[mode] || INTENSITY_DETAIL.Moderate;
-  const estimatedCost = depth === 'Shallow'
-    ? Math.round(duration * 0.1)
-    : Math.round(duration * (INTENSITY_FACTORS[mode] ?? 1.0));
+  const estimatedCost = Math.round(duration * (INTENSITY_FACTORS[mode] ?? 1.0));
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -254,7 +251,7 @@ export function PlanSession({
                   />
                 ))}
               </View>
-              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item}</Text>
+              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{getModeLabel(item)}</Text>
               <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
                 {INTENSITY_DETAIL[item].tag}
               </Text>
@@ -270,7 +267,7 @@ export function PlanSession({
       <View className="flex-row gap-3">
         <Button
           disabled={!canStart}
-          onPress={() => onStart(goal.trim(), type, mode, depth, duration, manual, manual ? duration : undefined, route)}
+          onPress={() => onStart(goal.trim(), type, mode, 'Deep', duration, manual, manual ? duration : undefined, route)}
           className="flex-1"
         >
           {manual ? 'Log rep' : 'Start Rep'}
@@ -295,12 +292,6 @@ export function PlanSession({
           <StatLabel>Type</StatLabel>
           <View className="mb-5 flex-row flex-wrap gap-2">
             {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
-          </View>
-
-          <StatLabel>Depth</StatLabel>
-          <View className="mb-5 flex-row gap-2">
-            <Pill value="Deep" active={depth === 'Deep'} onPress={setDepth} />
-            <Pill value="Shallow" active={depth === 'Shallow'} onPress={setDepth} />
           </View>
 
           <StatLabel>Escape route</StatLabel>

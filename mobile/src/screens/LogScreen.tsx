@@ -6,6 +6,7 @@ import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from 
 import { formatDuration } from '../shared/lib/format';
 import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
 import { SessionData, UserState } from '../shared/types';
+import { getModeLabel } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
@@ -135,7 +136,7 @@ export function LogView({
           <StatLabel>Signals</StatLabel>
           {selected.isManual && <AppText className="mb-2">Source: Manual history log</AppText>}
           <AppText className="mb-2">Type: {selected.type}</AppText>
-          <AppText className="mb-2">Mode: {selected.mode}</AppText>
+          <AppText className="mb-2">Mode: {getModeLabel(selected.mode)}</AppText>
           {selected.earlyEndReason && <AppText className="mb-2">Failure: {selected.earlyEndReason}</AppText>}
           {selected.predictedEscapeRoute && <AppText className="mb-2">Predicted escape: {selected.predictedEscapeRoute}</AppText>}
           {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && <AppText className="mb-2">Actual escape: {selected.actualEscapeRoute}</AppText>}
