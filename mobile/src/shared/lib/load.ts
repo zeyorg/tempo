@@ -1,4 +1,4 @@
-import { SessionData } from '../types';
+import { SessionData, SessionMode } from '../types';
 import { getStaminaTracking } from './stamina';
 
 // Daily Deep Work Capacity
@@ -6,6 +6,23 @@ import { getStaminaTracking } from './stamina';
 // However, beginners do not. We calculate this dynamically based on stamina.
 export const DAILY_CAPACITY_POINTS = 240;
 export const WEEKLY_CAPACITY_POINTS = 1200;
+
+// Single source of truth for per-minute load factors. Both calculateSessionLoad
+// and the Plan screen's cost preview read these via getLoadFactor, so the preview
+// can never drift from the real math. Shallow work costs a little (admin still
+// taxes you) but far less than any deep rep; Recovery restores.
+export const LOAD_FACTORS = {
+  shallow: 0.25,
+  Light: 0.7,
+  Moderate: 1.0,
+  Intense: 1.5,
+} as const;
+
+export function getLoadFactor(mode: SessionMode, depth: 'Deep' | 'Shallow'): number {
+  if (mode === 'Recovery') return -0.75; // Recovery restores capacity regardless of depth.
+  if (depth === 'Shallow') return LOAD_FACTORS.shallow;
+  return LOAD_FACTORS[mode];
+}
 
 export function getDailyCapacityPoints(sessions: SessionData[]) {
   const now = new Date();
@@ -30,20 +47,8 @@ export function calculateSessionLoad(session: SessionData): number {
   const minutes = session.durationSeconds / 60;
   if (minutes <= 0) return 0;
 
-  // 1. Base multiplier derived from their intended session intensity Mode
-  let intensityFactor = 1.0;
-
-  if (session.mode === 'Recovery') {
-    intensityFactor = -0.75; // Recovery should restore load even when logged from the Recovery page.
-  } else if (session.depth === 'Shallow') {
-    intensityFactor = 0.1; // Shallow work causes minimal to no cognitive strain
-  } else {
-    switch (session.mode) {
-      case 'Light': intensityFactor = 0.7; break;
-      case 'Moderate': intensityFactor = 1.0; break;
-      case 'Intense': intensityFactor = 1.5; break;
-    }
-  }
+  // 1. Base per-minute factor for the planned effort (see LOAD_FACTORS).
+  let intensityFactor = getLoadFactor(session.mode, session.depth);
 
   // 2. Modifier derived from their actual post-session perceived feedback
   // (Only apply modifers if not in recovery mode, or let recovery remain absolute)

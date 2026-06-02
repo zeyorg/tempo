@@ -12,7 +12,8 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getRepStatus } from '../shared/lib/trainingMetrics';
 import { getActiveChallengeViews } from '../shared/lib/challenges';
-import { getDailyCapacityRemaining } from '../shared/lib/load';
+import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
+import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { SessionData, UserState } from '../shared/types';
@@ -83,6 +84,9 @@ export function Dashboard({
   const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const dailyCap = getDailyCapacityPoints(userState.sessions);
+  const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
+  const tankState = capacityRemaining >= 60 ? 'Ready to push' : capacityRemaining >= 30 ? 'Moderate load today' : 'Recovery recommended';
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
@@ -200,7 +204,7 @@ export function Dashboard({
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
                   {likelyEscapeRoute
                     ? `Likely escape route: ${likelyEscapeRoute}`
-                    : `${recommended.mode} ${recommended.depth.toLowerCase()}, tuned to your current range.`}
+                    : `${getModeLabel(recommended.mode)} rep, tuned to your current range.`}
                 </Text>
               </View>
               <View className="items-end">
@@ -211,7 +215,7 @@ export function Dashboard({
                   {recommended.durationMinutes}m
                 </Text>
                 <Text className="mt-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-                  {recommended.mode}
+                  {getModeLabel(recommended.mode)}
                 </Text>
               </View>
             </View>
@@ -231,7 +235,7 @@ export function Dashboard({
               {startLabel}
             </Text>
             <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
-              {recommended.durationMinutes}m · {recommended.mode}
+              {recommended.durationMinutes}m · {getModeLabel(recommended.mode)}
             </Text>
           </MotionPressable>
 
@@ -261,9 +265,12 @@ export function Dashboard({
             <View className="mb-1.5 flex-row items-center justify-between">
               <View>
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
-                <Text className="mt-0.5 text-xs text-sage">Support gauge, not a quota.</Text>
+                <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
               </View>
-              <Text className="text-[11px] font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>{capacityRemaining}% left</Text>
+              <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-sm">{capacityRemaining}%</Text>
+                <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+              </Text>
             </View>
             <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
               <View
