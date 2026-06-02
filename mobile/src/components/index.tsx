@@ -1,21 +1,221 @@
-import React, { useEffect } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Text, TextInput, View } from 'react-native';
+import type { ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, {
+  cancelAnimation,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { Home, List, BarChart3, HeartPulse, Settings, LucideIcon } from 'lucide-react-native';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 export function Screen({ children, scroll = true, className = '' }: { children: React.ReactNode; scroll?: boolean; className?: string }) {
+  const scrollViewRef = useRef<React.ComponentRef<typeof Animated.ScrollView> | null>(null);
+  const [contentH, setContentH] = useState(0);
+  const [viewH, setViewH] = useState(0);
+  const scrollY = useSharedValue(0);
+  const scrollIndicatorOpacity = useSharedValue(0);
+
+  const scheduleScrollIndicatorFade = (delay = SCROLL_INDICATOR_SCROLL_FADE_DELAY) => {
+    cancelAnimation(scrollIndicatorOpacity);
+    scrollIndicatorOpacity.value = 1;
+    scrollIndicatorOpacity.value = withDelay(
+      delay,
+      withTiming(0, {
+        duration: SCROLL_INDICATOR_FADE_DURATION,
+        easing: motion.easing.out,
+      }),
+    );
+  };
+
+  const scrollHandler = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y;
+    cancelAnimation(scrollIndicatorOpacity);
+    scrollIndicatorOpacity.value = 1;
+    scrollIndicatorOpacity.value = withDelay(
+      SCROLL_INDICATOR_SCROLL_FADE_DELAY,
+      withTiming(0, {
+        duration: SCROLL_INDICATOR_FADE_DURATION,
+        easing: motion.easing.out,
+      }),
+    );
+  });
+
+  const handleScrollIndicatorDrag = (offsetY: number) => {
+    const maxScroll = Math.max(0, contentH - viewH);
+    const y = Math.min(maxScroll, Math.max(0, offsetY));
+
+    scrollY.value = y;
+    scheduleScrollIndicatorFade(SCROLL_INDICATOR_DRAG_FADE_DELAY);
+    scrollViewRef.current?.scrollTo({ y, animated: false });
+  };
+
+  useEffect(() => {
+    if (contentH <= viewH + 2) {
+      scrollIndicatorOpacity.value = withTiming(0, { duration: motion.duration.exit });
+      return;
+    }
+
+    scrollIndicatorOpacity.value = withTiming(0.72, { duration: motion.duration.fast });
+    scrollIndicatorOpacity.value = withDelay(
+      SCROLL_INDICATOR_HINT_FADE_DELAY,
+      withTiming(0, {
+        duration: SCROLL_INDICATOR_FADE_DURATION,
+        easing: motion.easing.out,
+      }),
+    );
+  }, [contentH, viewH, scrollIndicatorOpacity]);
+
   const body = scroll ? (
-    <ScrollView className="flex-1" contentContainerClassName="px-6 pt-8 pb-28">
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1 }}>
+      <Animated.ScrollView
+        ref={scrollViewRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 32, paddingBottom: 112 }}
+        showsVerticalScrollIndicator={false}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        onContentSizeChange={(_, h) => setContentH(h)}
+        onLayout={(e) => setViewH(e.nativeEvent.layout.height)}
+      >
+        {children}
+      </Animated.ScrollView>
+      <ScrollIndicator
+        scrollY={scrollY}
+        opacity={scrollIndicatorOpacity}
+        contentHeight={contentH}
+        viewHeight={viewH}
+        onDragToOffset={handleScrollIndicatorDrag}
+      />
+    </View>
   ) : (
     <View className="flex-1 px-6 pt-8 pb-8">{children}</View>
   );
 
   return <SafeAreaView edges={['top', 'left', 'right']} className={`flex-1 bg-paper ${className}`}>{body}</SafeAreaView>;
+}
+
+const INDICATOR_WIDTH = 3;
+const INDICATOR_MIN_H = 28;
+const TRACK_INSET = 14;
+const TRACK_TOUCH_WIDTH = 44;
+const SCROLL_INDICATOR_FADE_DURATION = motion.duration.standard * 1.25;
+const SCROLL_INDICATOR_SCROLL_FADE_DELAY = 650 - (SCROLL_INDICATOR_FADE_DURATION - motion.duration.standard);
+const SCROLL_INDICATOR_HINT_FADE_DELAY = 900 - (SCROLL_INDICATOR_FADE_DURATION - motion.duration.standard);
+const SCROLL_INDICATOR_DRAG_FADE_DELAY = 720;
+const preventTextSelectionStyle = { touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle;
+
+function ScrollIndicator({
+  scrollY,
+  opacity,
+  contentHeight,
+  viewHeight,
+  onDragToOffset,
+}: {
+  scrollY: SharedValue<number>;
+  opacity: SharedValue<number>;
+  contentHeight: number;
+  viewHeight: number;
+  onDragToOffset: (offsetY: number) => void;
+}) {
+  const trackH = Math.max(1, viewHeight - TRACK_INSET * 2);
+  const maxScroll = Math.max(1, contentHeight - viewHeight);
+  const normalThumbH =
+    viewHeight > 0 && contentHeight > 0
+      ? Math.max(INDICATOR_MIN_H, (viewHeight / contentHeight) * trackH)
+      : INDICATOR_MIN_H;
+  const maxThumbY = Math.max(1, trackH - normalThumbH);
+  const dragOffsetFromThumbTop = useRef(normalThumbH / 2);
+
+  const dragToLocation = useCallback((locationY: number, thumbOffset = dragOffsetFromThumbTop.current) => {
+    const thumbY = Math.min(maxThumbY, Math.max(0, locationY - thumbOffset));
+    onDragToOffset((thumbY / maxThumbY) * maxScroll);
+  }, [maxScroll, maxThumbY, onDragToOffset]);
+
+  const panResponder = useMemo(
+    () =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponderCapture: () => true,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: event => {
+        const currentThumbY = maxScroll > 0 ? (scrollY.value / maxScroll) * maxThumbY : 0;
+        const touchY = event.nativeEvent.locationY;
+        const touchIsOnThumb = touchY >= currentThumbY && touchY <= currentThumbY + normalThumbH;
+
+        dragOffsetFromThumbTop.current = touchIsOnThumb
+          ? Math.min(normalThumbH, Math.max(0, touchY - currentThumbY))
+          : normalThumbH / 2;
+
+        dragToLocation(event.nativeEvent.locationY);
+      },
+      onPanResponderMove: event => dragToLocation(event.nativeEvent.locationY),
+      onPanResponderTerminationRequest: () => false,
+    }),
+    [dragToLocation, maxScroll, maxThumbY, normalThumbH, scrollY],
+  );
+
+  const thumbStyle = useAnimatedStyle(() => {
+    const sy = scrollY.value;
+    let h = normalThumbH;
+    let ty = 0;
+
+    if (sy < 0) {
+      h = Math.max(INDICATOR_MIN_H, normalThumbH + sy * 0.5);
+      ty = 0;
+    } else if (sy > maxScroll) {
+      const over = sy - maxScroll;
+      h = Math.max(INDICATOR_MIN_H, normalThumbH - over * 0.5);
+      ty = trackH - h;
+    } else {
+      ty = maxScroll > 0 ? (sy / maxScroll) * (trackH - normalThumbH) : 0;
+    }
+
+    return { height: h, opacity: opacity.value, transform: [{ translateY: ty }] };
+  });
+
+  if (viewHeight === 0 || contentHeight <= viewHeight + 2) return null;
+
+  return (
+    <View
+      {...panResponder.panHandlers}
+      accessibilityRole="adjustable"
+      accessibilityLabel="Scroll"
+      style={[
+        {
+          position: 'absolute',
+          right: 0,
+          top: TRACK_INSET,
+          bottom: TRACK_INSET,
+          width: TRACK_TOUCH_WIDTH,
+          alignItems: 'flex-end',
+          paddingRight: 4,
+        },
+        preventTextSelectionStyle,
+      ]}
+    >
+      <Animated.View
+        style={[
+          {
+            position: 'absolute',
+            top: 0,
+            width: INDICATOR_WIDTH,
+            borderRadius: INDICATOR_WIDTH,
+            backgroundColor: 'rgba(42, 37, 33, 0.26)',
+          },
+          thumbStyle,
+        ]}
+      />
+    </View>
+  );
 }
 
 export function Card({ children, className = '' }: { children: React.ReactNode; className?: string; key?: React.Key }) {

@@ -171,7 +171,7 @@ export function RateSession({
                   ? 'border-ember bg-ember/15'
                   : e === 'Energized'
                   ? 'border-sage bg-sage/10'
-                  : 'border-rule/80 bg-paper-lift';
+                  : 'border-ink/40 bg-ink/8';
               const activeText =
                 e === 'Drained' ? 'text-ember' : e === 'Energized' ? 'text-sage' : 'text-ink';
               return (

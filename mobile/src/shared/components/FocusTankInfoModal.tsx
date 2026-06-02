@@ -71,7 +71,7 @@ export function FocusTankInfoModal({
           {/* Ratings */}
           <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
             <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-              Post-Rep Rating
+              Post-Rep Energy
             </Text>
             <View className="flex-row gap-2">
               <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">

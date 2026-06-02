@@ -697,10 +697,10 @@ export function TimerView({
           className="bg-paper items-center justify-center px-7"
         >
           <Text className="mb-2 text-2xl font-bold text-ink text-center">
-            {`You were away for ${formatAwayDuration(pendingBackgroundCheck.durationSeconds)}.`}
+            {"You're back."}
           </Text>
           <Text className="mb-10 text-sm text-ink-mute text-center">
-            What do you want to do?
+            {`Away for ${formatAwayDuration(pendingBackgroundCheck.durationSeconds)}.`}
           </Text>
           <View className="w-full gap-3">
             <MotionPressable

@@ -125,6 +125,7 @@ export function Dashboard({
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
+  const [tankLabelWidth, setTankLabelWidth] = useState(0);
 
   return (
     <View style={{ flex: 1 }}>
@@ -196,47 +197,67 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10">
-            <View className="px-3 pb-1.5 pt-2.5">
-              <View className="flex-row items-center justify-between">
-                <View>
-                  <View className="flex-row items-center gap-1">
-                    <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
-                    <Pressable
-                      onPress={() => setShowFocusTankInfo(true)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Learn how the Focus Tank is calculated"
-                    >
-                      <Info size={13} color="#5c8567" />
-                    </Pressable>
-                  </View>
-                  <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
-                </View>
-                <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
-                  <Text className="text-sm">{capacityRemaining}%</Text>
-                  <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
-                </Text>
-              </View>
-            </View>
+          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10" style={{ position: 'relative' }}>
+            {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
               accessibilityRole="button"
               accessibilityLabel="View today's focus load breakdown."
-              className="px-3 pb-2.5"
               pressScale={0.99}
             >
-              <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
-                <View
-                  style={{
-                    width: `${capacityRemaining}%`,
-                    height: 5,
-                    borderRadius: 999,
-                    backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
-                  }}
-                />
+              <View className="px-3 pb-1.5 pt-2.5">
+                <View className="flex-row items-center justify-between">
+                  <View>
+                    <View className="flex-row items-center">
+                      <Text
+                        className="text-[10px] font-bold uppercase tracking-widest text-sage"
+                        onLayout={(e) => setTankLabelWidth(e.nativeEvent.layout.width)}
+                      >
+                        Focus tank
+                      </Text>
+                      {/* Invisible spacer reserves horizontal room for the absolutely-positioned ⓘ */}
+                      <View style={{ width: 22 }} />
+                    </View>
+                    <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
+                  </View>
+                  <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-sm">{capacityRemaining}%</Text>
+                    <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+                  </Text>
+                </View>
+              </View>
+              <View className="px-3 pb-2.5">
+                <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
+                  <View
+                    style={{
+                      width: `${capacityRemaining}%`,
+                      height: 5,
+                      borderRadius: 999,
+                      backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                    }}
+                  />
+                </View>
               </View>
             </MotionPressable>
+            {/* ⓘ: sibling to MotionPressable, absolutely positioned over the label — no nesting */}
+            {tankLabelWidth > 0 && (
+              <Pressable
+                onPress={() => setShowFocusTankInfo(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Learn how the Focus Tank is calculated"
+                style={{
+                  position: 'absolute',
+                  top: 4,
+                  left: 12 + tankLabelWidth + 2,
+                  width: 32,
+                  height: 32,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Info size={13} color="#5c8567" />
+              </Pressable>
+            )}
           </View>
 
           {autoEndMessage && (
@@ -362,23 +383,29 @@ export function Dashboard({
               className="mb-4 w-full rounded-lg border border-rule bg-paper-lift px-3 py-2.5"
               pressScale={0.99}
             >
-              <View className="flex-row items-center justify-between gap-3">
-                <View className="flex-1">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Training extras</Text>
-                  <Text className="mt-0.5 text-xs text-ink-mute" numberOfLines={1}>
-                    Challenge progress is in Stats.
+              <View className="gap-1.5">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-sm font-semibold text-ink">{activeChallenge.definition.name}</Text>
+                  <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+                    {activeChallenge.progress}/{activeChallenge.target}
                   </Text>
                 </View>
-                <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-                  {activeChallenge.progress}/{activeChallenge.target}
-                </Text>
+                <Text className="text-xs leading-4 text-ink-mute">{activeChallenge.definition.description}</Text>
+                <View className="mt-0.5 flex-row gap-1">
+                  {Array.from({ length: activeChallenge.target }).map((_, i) => (
+                    <View
+                      key={i}
+                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-ink-mute' : 'bg-rule'}`}
+                    />
+                  ))}
+                </View>
               </View>
             </MotionPressable>
           )}
         </View>
 
         <View className="flex-row gap-3 pb-2">
-          <Button onPress={onRecoveryClick} variant="ghost" className="flex-1">Reset</Button>
           <Button
             onPress={() => {
               if (Platform.OS === 'web') {
