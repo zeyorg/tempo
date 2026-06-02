@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Platform, Pressable, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
+import { FocusTankInfoModal } from '../shared/components/FocusTankInfoModal';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { formatDistanceToNow } from 'date-fns';
-import { Flame, LifeBuoy } from 'lucide-react-native';
+import { Flame, Info, LifeBuoy } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
@@ -122,6 +123,7 @@ export function Dashboard({
   const startLabel = recommended.kind === 'recovery' ? 'Start Reset' : 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
+  const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
 
   return (
@@ -194,34 +196,48 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <MotionPressable
-            onPress={() => setShowFocusTankSheet(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Focus Tank. Tap to view today's focus load breakdown."
-            className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5"
-            pressScale={0.99}
-          >
-            <View className="mb-1.5 flex-row items-center justify-between">
-              <View>
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
-                <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
+          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10">
+            <View className="px-3 pb-1.5 pt-2.5">
+              <View className="flex-row items-center justify-between">
+                <View>
+                  <View className="flex-row items-center gap-1">
+                    <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
+                    <Pressable
+                      onPress={() => setShowFocusTankInfo(true)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Learn how the Focus Tank is calculated"
+                    >
+                      <Info size={13} color="#5c8567" />
+                    </Pressable>
+                  </View>
+                  <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
+                </View>
+                <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                  <Text className="text-sm">{capacityRemaining}%</Text>
+                  <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+                </Text>
               </View>
-              <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
-                <Text className="text-sm">{capacityRemaining}%</Text>
-                <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
-              </Text>
             </View>
-            <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
-              <View
-                style={{
-                  width: `${capacityRemaining}%`,
-                  height: 5,
-                  borderRadius: 999,
-                  backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
-                }}
-              />
-            </View>
-          </MotionPressable>
+            <MotionPressable
+              onPress={() => setShowFocusTankSheet(true)}
+              accessibilityRole="button"
+              accessibilityLabel="View today's focus load breakdown."
+              className="px-3 pb-2.5"
+              pressScale={0.99}
+            >
+              <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
+                <View
+                  style={{
+                    width: `${capacityRemaining}%`,
+                    height: 5,
+                    borderRadius: 999,
+                    backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                  }}
+                />
+              </View>
+            </MotionPressable>
+          </View>
 
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
@@ -409,6 +425,10 @@ export function Dashboard({
         visible={showFocusTankSheet}
         sessions={userState.sessions}
         onClose={() => setShowFocusTankSheet(false)}
+      />
+      <FocusTankInfoModal
+        visible={showFocusTankInfo}
+        onClose={() => setShowFocusTankInfo(false)}
       />
     </View>
   );
