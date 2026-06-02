@@ -36,7 +36,11 @@ export function getStartOfToday(now = Date.now()): number {
 export function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): SessionData[] {
   const startOfToday = getStartOfToday(now);
   return sessions
-    .filter(session => session.startTime >= startOfToday)
+    .filter(session => {
+      if (session.startTime < startOfToday) return false;
+      if (session.mode === 'Recovery') return true;
+      return !session.isEmergencyUrge && (session.durationSeconds || 0) >= 60;
+    })
     .sort((a, b) => a.startTime - b.startTime);
 }
 
