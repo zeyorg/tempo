@@ -56,50 +56,46 @@ export function FocusTankInfoModal({
           {/* Rep Cost */}
           <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
             <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-              Rep Cost
+              Rep Cost · per minute
             </Text>
-            <View className="mb-2.5 flex-row gap-2">
-              <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-3 py-2.5">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage/70">Light</Text>
-                <Text
-                  className="mt-0.5 font-bold text-sage"
-                  style={{ fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: 28 }}
-                >
-                  1×
-                </Text>
-              </View>
-              <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-3 py-2.5">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember/70">Deep</Text>
-                <Text
-                  className="mt-0.5 font-bold text-ember"
-                  style={{ fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: 28 }}
-                >
-                  1.5×
-                </Text>
-              </View>
+            <View className="mb-1.5 flex-row gap-1.5">
+              <ModeChip label="Shallow" value="0.25×" color="muted" />
+              <ModeChip label="Light" value="0.7×" color="sage" />
             </View>
-            <Text className="text-xs leading-4 text-ink-faint">
-              Based on duration and effort. Deep reps cost 50% more than Light ones.
+            <View className="flex-row gap-1.5">
+              <ModeChip label="Moderate" value="1×" color="clay" />
+              <ModeChip label="Deep" value="1.5×" color="ember" />
+            </View>
+          </View>
+
+          {/* Ratings */}
+          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+              Ratings
+            </Text>
+            <View className="gap-2">
+              <RatingRow label="Effort" low="Low  −25%" high="High  +25%" />
+              <RatingRow label="Difficulty" low="Easy  −15%" high="Hard  +15%" />
+              <RatingRow label="Energy after" low="Energized  −20%" high="Drained  +20%" />
+            </View>
+            <Text className="mt-2.5 text-xs leading-4 text-ink-faint">
+              Applies after non-shallow reps when you submit a rating.
             </Text>
           </View>
 
-          {/* Fine-Tuning */}
-          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-              Fine-Tuning
+          {/* Recovery */}
+          <View className="mb-2.5 rounded-xl border border-sage/25 bg-sage/8 p-4">
+            <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-sage">
+              Recovery
             </Text>
-            <View className="mb-2 flex-row flex-wrap items-center gap-1.5">
-              <View className="rounded-md border border-clay/30 bg-clay/10 px-2 py-1">
-                <Text className="text-xs font-semibold text-clay">Ratings</Text>
-              </View>
-              <Text className="text-xs text-ink-faint">adjust cost ·</Text>
-              <View className="rounded-md border border-sage/30 bg-sage/10 px-2 py-1">
-                <Text className="text-xs font-semibold text-sage">Recovery</Text>
-              </View>
-              <Text className="text-xs text-ink-faint">restores a little</Text>
+            <View className="flex-row items-baseline gap-1.5">
+              <Text className="font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 20, lineHeight: 24 }}>
+                −0.75
+              </Text>
+              <Text className="text-sm font-semibold text-sage/70">pts / min</Text>
             </View>
-            <Text className="text-xs leading-4 text-ink-faint">
-              Ratings you submit after each rep fine-tune the cost.
+            <Text className="mt-1.5 text-xs leading-4 text-ink-faint">
+              Capped at restoring 30% of what you spent today — it softens the load but can't refill an empty tank.
             </Text>
           </View>
 
@@ -111,11 +107,7 @@ export function FocusTankInfoModal({
             <View className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-rule">
               <View
                 className="h-full rounded-full"
-                style={{
-                  width: '100%',
-                  backgroundColor: '#5c8567',
-                  opacity: 0.55,
-                }}
+                style={{ width: '100%', backgroundColor: '#5c8567', opacity: 0.55 }}
               />
             </View>
             <View className="mb-2 flex-row justify-between">
@@ -144,6 +136,40 @@ export function FocusTankInfoModal({
           </Pressable>
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+type ModeColor = 'muted' | 'sage' | 'clay' | 'ember';
+
+function ModeChip({ label, value, color }: { label: string; value: string; color: ModeColor }) {
+  const styles: Record<ModeColor, { border: string; bg: string; text: string; sub: string }> = {
+    muted:  { border: 'border-rule',      bg: 'bg-paper',      text: 'text-ink-mute',  sub: 'text-ink-faint' },
+    sage:   { border: 'border-sage/30',   bg: 'bg-sage/10',    text: 'text-sage',      sub: 'text-sage/60' },
+    clay:   { border: 'border-clay/30',   bg: 'bg-clay/10',    text: 'text-clay',      sub: 'text-clay/60' },
+    ember:  { border: 'border-ember/30',  bg: 'bg-ember/10',   text: 'text-ember',     sub: 'text-ember/60' },
+  };
+  const s = styles[color];
+  return (
+    <View className={`flex-1 items-center rounded-lg border px-2 py-2 ${s.border} ${s.bg}`}>
+      <Text className={`text-[10px] font-bold uppercase tracking-widest ${s.sub}`}>{label}</Text>
+      <Text className={`mt-0.5 font-bold ${s.text}`} style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24 }}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function RatingRow({ label, low, high }: { label: string; low: string; high: string }) {
+  return (
+    <View className="flex-row items-center justify-between gap-2">
+      <Text className="w-20 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <View className="rounded-md border border-sage/25 bg-sage/8 px-2 py-1">
+        <Text className="text-[10px] font-semibold text-sage">{low}</Text>
+      </View>
+      <View className="rounded-md border border-ember/25 bg-ember/8 px-2 py-1">
+        <Text className="text-[10px] font-semibold text-ember">{high}</Text>
+      </View>
     </View>
   );
 }
