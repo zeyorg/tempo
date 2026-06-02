@@ -1,7 +1,7 @@
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../types';
 import { getDailyCapacityRemaining } from './load';
 import { getStaminaTracking } from './stamina';
-import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
+import { getRepStatus, getSessionEscapeRoute, isCountableFocusRep } from './trainingMetrics';
 
 export interface SessionRecommendation {
   kind?: 'focus' | 'recovery';
@@ -31,6 +31,45 @@ function getGoalProfile(trainingGoal: string): Pick<SessionRecommendation, 'goal
     default:
       return { goal: '', type: 'Problem Solving' };
   }
+}
+
+function getLatestUsefulFocusSession(sessions: UserState['sessions']) {
+  return [...sessions].reverse().find(isCountableFocusRep);
+}
+
+function getKnownLikelyEscapeRoute(userState: UserState): EscapeRoute | undefined {
+  const defaultRoute = userState.preferences?.defaultEscapeRoute;
+  if (defaultRoute && defaultRoute !== 'None') return defaultRoute;
+
+  const recentRoute = [...userState.sessions]
+    .reverse()
+    .filter(isCountableFocusRep)
+    .map(getSessionEscapeRoute)
+    .find((route): route is Exclude<EscapeRoute, 'None'> => route !== null);
+
+  return recentRoute;
+}
+
+export function getQuickRepDefaults(userState: UserState): SessionRecommendation {
+  const latest = getLatestUsefulFocusSession(userState.sessions);
+  const stamina = getStaminaTracking(userState.sessions);
+  const goalProfile = getGoalProfile(userState.trainingGoal);
+  const fallbackMode: SessionMode = stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light';
+  const goal = latest?.goal?.trim() || userState.trainingGoal || 'Focus rep';
+
+  return {
+    kind: 'focus',
+    goal,
+    type: latest?.type || goalProfile.type,
+    mode: latest?.mode && latest.mode !== 'Recovery' ? latest.mode : fallbackMode,
+    depth: latest?.depth || 'Deep',
+    durationMinutes: stamina.currentDurationTarget,
+    predictedEscapeRoute: getKnownLikelyEscapeRoute(userState),
+    reason: latest?.goal?.trim()
+      ? 'Quick Rep is carrying forward your latest useful setup at your current trained range.'
+      : 'Quick Rep uses your current trained range so starting stays light.',
+    why: 'Tempo starts a focus rep quickly while keeping Plan Session available for full setup.',
+  };
 }
 
 export function getRecommendedSession(userState: UserState): SessionRecommendation {
