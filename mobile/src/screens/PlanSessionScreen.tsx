@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { ESCAPE_ROUTES, MODES, SESSION_TYPES, getModeLabel } from '../shared/constants/session';
+import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getStaminaTracking } from '../shared/lib/stamina';
@@ -10,14 +10,29 @@ import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
-const INTENSITY_DETAIL: Record<SessionMode, { tag: string; line: string }> = {
-  Light: { tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
-  Moderate: { tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
-  Intense: { tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
-  Recovery: { tag: 'Recovery', line: 'Reset the system, not the work.' },
-};
+// Single focus scale shown to the user. Each stop maps to the internal
+// (mode, depth) pair the rest of the app stores and scores against:
+//   Shallow -> depth 'Shallow' (load-exempt admin work, lenient analytics)
+//   Light/Moderate/Deep -> depth 'Deep' with the matching mode ('Deep' = 'Intense')
+type IntensityStop = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
 
-const INTENSITY_FACTORS: Record<string, number> = { Light: 0.7, Moderate: 1.0, Intense: 1.5 };
+const INTENSITY_STOPS: {
+  stop: IntensityStop;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+  flames: number; // 0 => use the Waves icon (shallow, not a heat level)
+  factor: number;
+  tag: string;
+  line: string;
+}[] = [
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow', flames: 0, factor: 0.1, tag: 'Admin', line: 'Barely counts. Email, notes, logistics — minimal focus cost.' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep', flames: 1, factor: 0.7, tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep', flames: 2, factor: 1.0, tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep', flames: 3, factor: 1.5, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
+];
+
+const modeToStop = (m: SessionMode): IntensityStop =>
+  m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
 
 function Pill<T extends string>({
   value,
@@ -87,7 +102,7 @@ export function PlanSession({
   const [goal, setGoal] = useState('');
   const [editingGoal, setEditingGoal] = useState(true);
   const [type, setType] = useState<SessionType>(defaults.type);
-  const [mode, setMode] = useState<SessionMode>(defaults.mode === 'Recovery' ? 'Light' : defaults.mode);
+  const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
 
   const standardDurations = [5, 10, 15, 25, 45, 60];
   const initialDuration = defaults.durationMinutes;
@@ -105,8 +120,8 @@ export function PlanSession({
 
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
-  const intensity = INTENSITY_DETAIL[mode] || INTENSITY_DETAIL.Moderate;
-  const estimatedCost = Math.round(duration * (INTENSITY_FACTORS[mode] ?? 1.0));
+  const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
+  const estimatedCost = Math.round(duration * current.factor);
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -226,48 +241,52 @@ export function PlanSession({
       </View>
 
       <StatLabel>Intensity</StatLabel>
-      <View className="mb-2 flex-row gap-2">
-        {(['Light', 'Moderate', 'Intense'] as SessionMode[]).map(item => {
-          const isActive = mode === item;
+      <View className="mb-2 flex-row gap-1.5">
+        {INTENSITY_STOPS.map(item => {
+          const isActive = stop === item.stop;
           return (
             <MotionPressable
-              key={item}
-              onPress={() => setMode(item)}
+              key={item.stop}
+              onPress={() => setStop(item.stop)}
               accessibilityRole="button"
               accessibilityState={{ selected: isActive }}
               className={
-                'flex-1 items-center rounded-2xl border px-3 py-3 ' +
+                'flex-1 items-center rounded-2xl border px-1.5 py-3 ' +
                 (isActive ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
               }
               pressScale={0.985}
             >
-              <View className="flex-row gap-0.5">
-                {Array.from({ length: item === 'Light' ? 1 : item === 'Moderate' ? 2 : 3 }).map((_, i) => (
-                  <Flame
-                    key={i}
-                    size={16}
-                    color={isActive ? '#c75a2c' : '#b8b1aa'}
-                    fill={isActive ? '#c75a2c' : '#b8b1aa'}
-                  />
-                ))}
+              <View className="h-4 flex-row gap-0.5">
+                {item.flames === 0 ? (
+                  <Waves size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
+                ) : (
+                  Array.from({ length: item.flames }).map((_, i) => (
+                    <Flame
+                      key={i}
+                      size={16}
+                      color={isActive ? '#c75a2c' : '#b8b1aa'}
+                      fill={isActive ? '#c75a2c' : '#b8b1aa'}
+                    />
+                  ))
+                )}
               </View>
-              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{getModeLabel(item)}</Text>
-              <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">
-                {INTENSITY_DETAIL[item].tag}
+              <Text className={'mt-1 text-[13px] font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
+              <Text className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">
+                {item.tag}
               </Text>
             </MotionPressable>
           );
         })}
       </View>
       <View className="mb-6 flex-row items-start justify-between px-1">
-        <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{intensity.line}</AppText>
+        <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{current.line}</AppText>
         <Text className="mt-0.5 text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
       </View>
 
       <View className="flex-row gap-3">
         <Button
           disabled={!canStart}
-          onPress={() => onStart(goal.trim(), type, mode, 'Deep', duration, manual, manual ? duration : undefined, route)}
+          onPress={() => onStart(goal.trim(), type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
           className="flex-1"
         >
           {manual ? 'Log rep' : 'Start Rep'}
