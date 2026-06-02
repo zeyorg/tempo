@@ -12,7 +12,7 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getRepStatus } from '../shared/lib/trainingMetrics';
 import { getActiveChallengeViews } from '../shared/lib/challenges';
-import { getDailyCapacityRemaining } from '../shared/lib/load';
+import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { SessionData, UserState } from '../shared/types';
@@ -83,6 +83,9 @@ export function Dashboard({
   const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const dailyCap = getDailyCapacityPoints(userState.sessions);
+  const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
+  const tankState = capacityRemaining >= 60 ? 'Ready to push' : capacityRemaining >= 30 ? 'Moderate load today' : 'Recovery recommended';
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
@@ -261,9 +264,11 @@ export function Dashboard({
             <View className="mb-1.5 flex-row items-center justify-between">
               <View>
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
-                <Text className="mt-0.5 text-xs text-sage">Support gauge, not a quota.</Text>
+                <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
               </View>
-              <Text className="text-[11px] font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>{capacityRemaining}% left</Text>
+              <Text className="text-[11px] font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                {ptsRemaining} pts<Text className="font-normal text-sage/70"> of {dailyCap} pts</Text>
+              </Text>
             </View>
             <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
               <View

@@ -11,11 +11,13 @@ import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/type
 import { MotionPressable } from '../shared/components/MotionPressable';
 
 const INTENSITY_DETAIL: Record<SessionMode, { tag: string; line: string }> = {
-  Light: { tag: 'Steady', line: 'Warm into it. No heroics.' },
-  Moderate: { tag: 'Working', line: 'A focused block at your trained range.' },
-  Intense: { tag: 'Push', line: 'Hardest task, smallest window. Earn the next tier.' },
+  Light: { tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
+  Moderate: { tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
+  Intense: { tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
   Recovery: { tag: 'Recovery', line: 'Reset the system, not the work.' },
 };
+
+const INTENSITY_FACTORS: Record<string, number> = { Light: 0.7, Moderate: 1.0, Intense: 1.5 };
 
 function Pill<T extends string>({
   value,
@@ -105,6 +107,9 @@ export function PlanSession({
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
   const intensity = INTENSITY_DETAIL[mode] || INTENSITY_DETAIL.Moderate;
+  const estimatedCost = depth === 'Shallow'
+    ? Math.round(duration * 0.1)
+    : Math.round(duration * (INTENSITY_FACTORS[mode] ?? 1.0));
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -257,7 +262,10 @@ export function PlanSession({
           );
         })}
       </View>
-      <AppText className="mb-6 px-1 text-xs leading-5 text-ink-mute">{intensity.line}</AppText>
+      <View className="mb-6 flex-row items-start justify-between px-1">
+        <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{intensity.line}</AppText>
+        <Text className="mt-0.5 text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
+      </View>
 
       <View className="flex-row gap-3">
         <Button
