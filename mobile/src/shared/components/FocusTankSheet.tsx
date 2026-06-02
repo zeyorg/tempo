@@ -109,9 +109,9 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
       <View className="gap-2">
         <MetricLine label="Time used" value={`${row.durationCost} pts`} tone="neutral" />
         <MetricLine
-          label={`${row.modeLabel} intensity`}
-          value={formatSignedPoints(row.intensityDelta ?? 0)}
-          tone={row.intensityDelta && row.intensityDelta < 0 ? 'good' : row.intensityDelta && row.intensityDelta > 0 ? 'warm' : 'muted'}
+          label="Effort mode"
+          value={formatEffortModePoints(row.intensityDelta, row.intensityDeltaRaw)}
+          tone={row.intensityDeltaRaw < 0 ? 'good' : row.intensityDeltaRaw > 0 ? 'warm' : 'muted'}
         />
         <MetricLine
           label="Post-rep rating"
@@ -121,6 +121,13 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
       </View>
     </View>
   );
+}
+
+function formatEffortModePoints(roundedDelta: number | null, rawDelta: number) {
+  if (rawDelta < 0 && roundedDelta === 0) return '<1 pt saved';
+  if (rawDelta > 0 && roundedDelta === 0) return '<1 pt added';
+  if (roundedDelta === null) return '0 pts';
+  return formatSignedPoints(roundedDelta);
 }
 
 function MetricLine({

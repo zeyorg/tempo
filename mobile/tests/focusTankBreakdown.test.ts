@@ -98,6 +98,7 @@ test('focus tank breakdown preserves tiny rounded intensity adjustments', () => 
   if (row.kind === 'rep') {
     assert.strictEqual(row.durationCost, 1);
     assert.strictEqual(row.intensityDelta, 0);
+    assert.ok(Math.abs(row.intensityDeltaRaw - -0.15) < 0.001);
     assert.strictEqual(row.totalCost, 0);
   }
 });

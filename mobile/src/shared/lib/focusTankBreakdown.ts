@@ -10,6 +10,7 @@ export type FocusTankBreakdownRow =
       durationCost: number;
       modeLabel: string;
       intensityDelta: number | null;
+      intensityDeltaRaw: number;
       ratingsDelta: number | null;
       totalCost: number;
     }
@@ -80,6 +81,7 @@ export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now(
       durationCost,
       modeLabel: getModeLabel(session.mode),
       intensityDelta: intensityFactor === 1 ? null : roundDisplayPoints(rawIntensityDelta),
+      intensityDeltaRaw: rawIntensityDelta,
       ratingsDelta,
       totalCost: roundDisplayPoints(total),
     };
