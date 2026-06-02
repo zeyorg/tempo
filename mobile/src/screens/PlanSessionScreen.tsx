@@ -5,6 +5,7 @@ import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../co
 import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
+import { getLoadFactor } from '../shared/lib/load';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
@@ -21,14 +22,13 @@ const INTENSITY_STOPS: {
   mode: SessionMode;
   depth: 'Deep' | 'Shallow';
   flames: number; // 0 => use the Waves icon (shallow, not a heat level)
-  factor: number;
   tag: string;
   line: string;
 }[] = [
-  { stop: 'Shallow', mode: 'Light', depth: 'Shallow', flames: 0, factor: 0.1, tag: 'Admin', line: 'Barely counts. Email, notes, logistics — minimal focus cost.' },
-  { stop: 'Light', mode: 'Light', depth: 'Deep', flames: 1, factor: 0.7, tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
-  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep', flames: 2, factor: 1.0, tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
-  { stop: 'Deep', mode: 'Intense', depth: 'Deep', flames: 3, factor: 1.5, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow', flames: 0, tag: 'Admin', line: 'Light cost. Email, notes, logistics — easy on the tank.' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep', flames: 1, tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep', flames: 2, tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep', flames: 3, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
 ];
 
 const modeToStop = (m: SessionMode): IntensityStop =>
@@ -121,7 +121,7 @@ export function PlanSession({
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
   const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
-  const estimatedCost = Math.round(duration * current.factor);
+  const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -240,7 +240,7 @@ export function PlanSession({
         </MotionPressable>
       </View>
 
-      <StatLabel>Intensity</StatLabel>
+      <StatLabel>Effort</StatLabel>
       <View className="mb-2 flex-row gap-1.5">
         {INTENSITY_STOPS.map(item => {
           const isActive = stop === item.stop;
