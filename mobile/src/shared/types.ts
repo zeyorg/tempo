@@ -53,9 +53,7 @@ export interface SessionData {
 }
 
 export type SessionRating = {
-  effort: 'Low' | 'Medium' | 'High';
   focus: 'Poor' | 'Okay' | 'Strong';
-  difficulty: 'Easy' | 'Normal' | 'Hard';
   energyAfter: 'Drained' | 'Stable' | 'Energized';
   distraction: 'None' | 'Low' | 'Medium' | 'High';
 };

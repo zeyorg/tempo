@@ -69,9 +69,7 @@ test('focus tank breakdown shows rating multiplier deltas', () => {
       mode: 'Moderate',
       durationSeconds: 40 * 60,
       rating: {
-        effort: 'High',
         focus: 'Strong',
-        difficulty: 'Hard',
         energyAfter: 'Drained',
         distraction: 'Low',
       },
@@ -82,8 +80,8 @@ test('focus tank breakdown shows rating multiplier deltas', () => {
   if (row.kind === 'rep') {
     assert.strictEqual(row.durationCost, 40);
     assert.strictEqual(row.intensityDelta, null);
-    assert.strictEqual(row.ratingsDelta, 29);
-    assert.strictEqual(row.totalCost, 69);
+    assert.strictEqual(row.ratingsDelta, 8);
+    assert.strictEqual(row.totalCost, 48);
   }
 });
 

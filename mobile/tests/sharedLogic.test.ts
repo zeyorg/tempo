@@ -22,9 +22,7 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
     goal: overrides.goal || 'Test one focused rep',
     pauses: overrides.pauses || [],
     rating: overrides.rating || {
-      effort: 'Medium',
       focus: 'Strong',
-      difficulty: 'Normal',
       energyAfter: 'Stable',
       distraction: 'Low',
     },
@@ -124,9 +122,7 @@ test('low capacity recommends recovery', () => {
       targetDurationMinutes: 60,
       durationSeconds: 60 * 60,
       rating: {
-        effort: 'High',
         focus: 'Strong',
-        difficulty: 'Hard',
         energyAfter: 'Drained',
         distraction: 'Low',
       },

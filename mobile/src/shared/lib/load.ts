@@ -53,15 +53,7 @@ export function calculateSessionLoad(session: SessionData): number {
   // 2. Modifier derived from their actual post-session perceived feedback
   // (Only apply modifers if not in recovery mode, or let recovery remain absolute)
   if (session.rating && session.mode !== 'Recovery' && session.depth !== 'Shallow') {
-    // Effort level
-    if (session.rating.effort === 'High') intensityFactor *= 1.25;
-    if (session.rating.effort === 'Low') intensityFactor *= 0.75;
-
-    // Cognitive Difficulty
-    if (session.rating.difficulty === 'Hard') intensityFactor *= 1.15;
-    if (session.rating.difficulty === 'Easy') intensityFactor *= 0.85;
-
-    // Nervous System / Energy drain
+    // Nervous system / energy drain reported by the user post-rep
     if (session.rating.energyAfter === 'Drained') intensityFactor *= 1.2;
     if (session.rating.energyAfter === 'Energized') intensityFactor *= 0.8;
   }

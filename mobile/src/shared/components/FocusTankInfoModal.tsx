@@ -1,0 +1,171 @@
+import React from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Info } from 'lucide-react-native';
+import { DISPLAY_FONT } from '../lib/fonts';
+
+export function FocusTankInfoModal({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  if (!visible) return null;
+
+  return (
+    <View
+      className="items-center justify-center px-5"
+      style={{
+        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+        zIndex: 200,
+        backgroundColor: 'rgba(16, 16, 16, 0.60)',
+      }}
+    >
+      {/* Backdrop tap-to-dismiss */}
+      <Pressable
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close Focus Tank explanation"
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+      />
+      <ScrollView
+        style={{ width: '100%', maxWidth: 360, zIndex: 1 }}
+        contentContainerStyle={{ paddingVertical: 4 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View
+          className="w-full rounded-2xl border border-rule bg-paper p-5"
+        >
+          {/* Icon + title */}
+          <View className="mb-4 items-center">
+            <View className="mb-3 h-11 w-11 items-center justify-center rounded-full bg-sage/15">
+              <Info size={22} color="#5c8567" />
+            </View>
+            <Text
+              className="text-center text-ink"
+              style={{ fontFamily: DISPLAY_FONT, fontSize: 20, lineHeight: 26 }}
+            >
+              What is the Focus Tank?
+            </Text>
+            <Text className="mt-1 text-center text-sm leading-5 text-ink-mute">
+              Your daily output budget.
+            </Text>
+          </View>
+
+          {/* Rep Cost */}
+          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+              Rep Cost · per minute
+            </Text>
+            <View className="mb-1.5 flex-row gap-1.5">
+              <ModeChip label="Shallow" value="0.25×" color="muted" />
+              <ModeChip label="Light" value="0.7×" color="sage" />
+            </View>
+            <View className="flex-row gap-1.5">
+              <ModeChip label="Moderate" value="1×" color="clay" />
+              <ModeChip label="Deep" value="1.5×" color="ember" />
+            </View>
+          </View>
+
+          {/* Ratings */}
+          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+              Post-Rep Energy
+            </Text>
+            <View className="flex-row gap-2">
+              <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage/70">Energized</Text>
+                <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>−20%</Text>
+              </View>
+              <View className="flex-1 items-center rounded-lg border border-rule bg-paper px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
+                <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>0%</Text>
+              </View>
+              <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember/70">Drained</Text>
+                <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>+20%</Text>
+              </View>
+            </View>
+            <Text className="mt-2.5 text-xs leading-4 text-ink-faint">
+              After each rep you rate how you feel. Feeling drained adds load; energized reduces it.
+            </Text>
+          </View>
+
+          {/* Recovery */}
+          <View className="mb-2.5 rounded-xl border border-sage/25 bg-sage/8 p-4">
+            <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-sage">
+              Recovery
+            </Text>
+            <View className="flex-row items-baseline gap-1.5">
+              <Text className="font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 20, lineHeight: 24 }}>
+                −0.75
+              </Text>
+              <Text className="text-sm font-semibold text-sage/70">pts / min</Text>
+            </View>
+            <Text className="mt-1.5 text-xs leading-4 text-ink-faint">
+              Capped at restoring 30% of what you spent today — it softens the load but can't refill an empty tank.
+            </Text>
+          </View>
+
+          {/* Tank Size */}
+          <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+              Tank Size
+            </Text>
+            <View className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-rule">
+              <View
+                className="h-full rounded-full"
+                style={{ width: '100%', backgroundColor: '#5c8567', opacity: 0.55 }}
+              />
+            </View>
+            <View className="mb-2 flex-row justify-between">
+              <View>
+                <Text className="text-xs font-bold text-sage">120 pts</Text>
+                <Text className="text-[10px] text-ink-faint">Level 1</Text>
+              </View>
+              <View className="items-end">
+                <Text className="text-xs font-bold text-sage">240 pts</Text>
+                <Text className="text-[10px] text-ink-faint">Max level</Text>
+              </View>
+            </View>
+            <Text className="text-xs leading-4 text-ink-faint">
+              Tank size grows as your stamina level rises.
+            </Text>
+          </View>
+
+          {/* Close */}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Got it, close explanation"
+            className="min-h-[48px] items-center justify-center rounded-xl bg-sage"
+          >
+            <Text className="text-base font-semibold text-paper">Got it</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+type ModeColor = 'muted' | 'sage' | 'clay' | 'ember';
+
+function ModeChip({ label, value, color }: { label: string; value: string; color: ModeColor }) {
+  const styles: Record<ModeColor, { border: string; bg: string; text: string; sub: string }> = {
+    muted:  { border: 'border-rule',      bg: 'bg-paper',      text: 'text-ink-mute',  sub: 'text-ink-faint' },
+    sage:   { border: 'border-sage/30',   bg: 'bg-sage/10',    text: 'text-sage',      sub: 'text-sage/60' },
+    clay:   { border: 'border-clay/30',   bg: 'bg-clay/10',    text: 'text-clay',      sub: 'text-clay/60' },
+    ember:  { border: 'border-ember/30',  bg: 'bg-ember/10',   text: 'text-ember',     sub: 'text-ember/60' },
+  };
+  const s = styles[color];
+  return (
+    <View className={`flex-1 items-center rounded-lg border px-2 py-2 ${s.border} ${s.bg}`}>
+      <Text className={`text-[10px] font-bold uppercase tracking-widest ${s.sub}`}>{label}</Text>
+      <Text className={`mt-0.5 font-bold ${s.text}`} style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24 }}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+

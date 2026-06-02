@@ -223,7 +223,7 @@ function TempoApp() {
 
     const repMinutes = Math.max(1, Math.round(repDurationSeconds / 60));
     const minuteLabel = repMinutes === 1 ? '1 min' : `${repMinutes} min`;
-    setAutoEndMessage(`Your rep ended after ${minuteLabel}. You were away.`);
+    setAutoEndMessage(`Away for ${minuteLabel} — rep ended. Starting the next one is the return.`);
 
     setUserState(prev => ({ ...prev, sessions: [...prev.sessions, savedSession] }));
     setActiveSession(null);
@@ -424,7 +424,7 @@ function TempoApp() {
       actualEscapeRoute: route,
       unloggedEscape: escapeRouteToUnloggedEscape(route),
       outcome: 'completed',
-      rating: { effort: 'Medium', focus: 'Okay', difficulty: 'Normal', energyAfter: 'Stable', distraction: 'Low' },
+      rating: { focus: 'Okay', energyAfter: 'Stable', distraction: 'Low' },
       pauses: [{ type: 'urge', startTime: now - 30 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
     };
     fireHaptic('surfComplete');
