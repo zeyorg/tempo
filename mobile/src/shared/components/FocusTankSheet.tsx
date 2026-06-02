@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { Modal, PanResponder, Pressable, ScrollView, Text, TextStyle, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, TextStyle, View } from 'react-native';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { buildFocusTankBreakdown, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
@@ -25,64 +25,67 @@ export function FocusTankSheet({
     })
   ).current;
 
+  if (!visible) return null;
+
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
-      <View className="flex-1 justify-end">
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close focus load sheet"
-          className="absolute inset-0 bg-ink/50"
-        />
-        <View
-          className="max-h-[86%] overflow-hidden rounded-t-[24px] bg-paper"
-          style={{ width: '100%', maxWidth: 430, alignSelf: 'center' }}
+    <View
+      className="justify-end"
+      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100 }}
+    >
+      <Pressable
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel="Close focus load sheet"
+        className="absolute inset-0 bg-ink/50"
+      />
+      <View
+        className="max-h-[86%] overflow-hidden rounded-t-[24px] bg-paper"
+        style={{ width: '100%', maxWidth: 430, alignSelf: 'center' }}
+      >
+        <View {...panResponder.panHandlers} className="items-center pb-2 pt-3">
+          <View className="h-1 w-10 rounded-full bg-rule" />
+        </View>
+
+        <View className="border-b border-rule px-6 pb-4 pt-3">
+          <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+            Today's Focus Load
+          </Text>
+          <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
+            {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
+          </Text>
+        </View>
+
+        <ScrollView
+          className="flex-1"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
         >
-          <View {...panResponder.panHandlers} className="items-center pb-2 pt-3">
-            <View className="h-1 w-10 rounded-full bg-rule" />
-          </View>
+          {breakdown.rows.length === 0 ? (
+            <Text className="py-12 text-center text-sm text-ink-faint">No reps logged yet today.</Text>
+          ) : (
+            <View className="gap-3">
+              {breakdown.rows.map(row => <FocusLoadRow key={row.id} row={row} />)}
+            </View>
+          )}
+        </ScrollView>
 
-          <View className="border-b border-rule px-6 pb-4 pt-3">
-            <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
-              Today's Focus Load
-            </Text>
-            <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
-              {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
-            </Text>
-          </View>
-
-          <ScrollView
-            className="flex-1"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
+        <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
+          <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
+            <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity</Text>
+            <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
+          </Text>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Done"
+            className="mt-4 min-h-[52px] items-center justify-center rounded-xl bg-ember"
           >
-            {breakdown.rows.length === 0 ? (
-              <Text className="py-12 text-center text-sm text-ink-faint">No reps logged yet today.</Text>
-            ) : (
-              <View className="gap-3">
-                {breakdown.rows.map(row => <FocusLoadRow key={row.id} row={row} />)}
-              </View>
-            )}
-          </ScrollView>
-
-          <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
-            <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
-              <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity</Text>
-              <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
-            </Text>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              className="mt-4 min-h-[52px] items-center justify-center rounded-xl bg-ember"
-            >
-              <Text className="text-base text-paper" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Done</Text>
-            </Pressable>
-          </View>
+            <Text className="text-base text-paper" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Done</Text>
+          </Pressable>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -106,8 +109,8 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
       <View className="gap-2">
         <MetricLine label="Time used" value={`${row.durationCost} pts`} tone="neutral" />
         <MetricLine
-          label="Mode adjustment"
-          value={row.intensityDelta === null ? 'Even mode' : formatSignedPoints(row.intensityDelta)}
+          label={`${row.modeLabel} intensity`}
+          value={formatSignedPoints(row.intensityDelta ?? 0)}
           tone={row.intensityDelta && row.intensityDelta < 0 ? 'good' : row.intensityDelta && row.intensityDelta > 0 ? 'warm' : 'muted'}
         />
         <MetricLine
