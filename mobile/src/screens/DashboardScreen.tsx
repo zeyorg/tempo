@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Platform, Pressable, Text, View } from 'react-native';
+import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { formatDistanceToNow } from 'date-fns';
@@ -109,6 +110,7 @@ export function Dashboard({
   const resetWhy = recommended.kind === 'recovery' ? (recommended.why || recommended.reason) : null;
   const startLabel = recommended.kind === 'recovery' ? 'Start Reset' : 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
+  const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [resetWhyOpen, setResetWhyOpen] = useState(false);
 
@@ -261,7 +263,13 @@ export function Dashboard({
 
           <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
 
-          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5">
+          <MotionPressable
+            onPress={() => setShowFocusTankSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Focus Tank. Tap to view today's focus load breakdown."
+            className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5"
+            pressScale={0.99}
+          >
             <View className="mb-1.5 flex-row items-center justify-between">
               <View>
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
@@ -282,7 +290,7 @@ export function Dashboard({
                 }}
               />
             </View>
-          </View>
+          </MotionPressable>
 
           {resetWhy && (
             <MotionPressable
@@ -408,6 +416,11 @@ export function Dashboard({
         currentLevel={stamina.level}
         completionsHit={stamina.completionsHit}
         completionsRequired={stamina.completionsRequired}
+      />
+      <FocusTankSheet
+        visible={showFocusTankSheet}
+        sessions={userState.sessions}
+        onClose={() => setShowFocusTankSheet(false)}
       />
     </View>
   );
