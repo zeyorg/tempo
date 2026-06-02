@@ -1,6 +1,6 @@
 import '../../global.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
@@ -55,8 +55,6 @@ import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
-const IPHONE_12_ASPECT_RATIO = 1170 / 2532;
-const WEB_PREVIEW_SCALE = 1.1;
 
 const EMPTY_STATE: UserState = {
   trainingGoal: '',
@@ -707,13 +705,27 @@ function TempoApp() {
 }
 
 export default function App() {
+  const shell = Platform.OS === 'web' ? (
+    <ScrollView
+      style={styles.webPreviewShell}
+      contentContainerStyle={styles.webPreviewContent}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.appFrame}>
+        <TempoApp />
+      </View>
+    </ScrollView>
+  ) : (
+    <View style={styles.appShell}>
+      <View style={styles.appFrame}>
+        <TempoApp />
+      </View>
+    </View>
+  );
+
   return (
     <SafeAreaProvider>
-      <View style={styles.appShell}>
-        <View style={styles.appFrame}>
-          <TempoApp />
-        </View>
-      </View>
+      {shell}
     </SafeAreaProvider>
   );
 }
@@ -721,17 +733,21 @@ export default function App() {
 const styles = StyleSheet.create({
   appShell: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#1f1e1d' : '#f7f4f0',
-    alignItems: Platform.OS === 'web' ? 'center' : 'stretch',
-    justifyContent: Platform.OS === 'web' ? 'center' : 'flex-start',
+    backgroundColor: '#f7f4f0',
+  },
+  webPreviewShell: {
+    flex: 1,
+    backgroundColor: '#1f1e1d',
+  },
+  webPreviewContent: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    minHeight: '100%',
   },
   appFrame: {
     flex: Platform.OS === 'web' ? undefined : 1,
-    width: Platform.OS === 'web' ? '100%' : undefined,
-    maxWidth: Platform.OS === 'web' ? IPHONE_12_CSS_WIDTH * WEB_PREVIEW_SCALE : undefined,
-    height: Platform.OS === 'web' ? '100%' : undefined,
-    maxHeight: Platform.OS === 'web' ? IPHONE_12_CSS_HEIGHT * WEB_PREVIEW_SCALE : undefined,
-    aspectRatio: Platform.OS === 'web' ? IPHONE_12_ASPECT_RATIO : undefined,
+    width: Platform.OS === 'web' ? IPHONE_12_CSS_WIDTH : undefined,
+    height: Platform.OS === 'web' ? IPHONE_12_CSS_HEIGHT : undefined,
     overflow: 'hidden',
     backgroundColor: '#f7f4f0',
     borderRadius: Platform.OS === 'web' ? 28 : 0,
