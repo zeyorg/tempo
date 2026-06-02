@@ -320,6 +320,7 @@ function TempoApp() {
       actualEscapeRoutes?: EscapeRoute[];
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
+      goal?: string;
     },
   ) => {
     if (activeSession) {

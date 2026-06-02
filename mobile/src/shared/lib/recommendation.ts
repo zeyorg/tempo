@@ -15,6 +15,8 @@ export interface SessionRecommendation {
   predictedEscapeRoute?: EscapeRoute;
 }
 
+export const QUICK_REP_GOAL = 'Focus rep';
+
 function getGoalProfile(trainingGoal: string): Pick<SessionRecommendation, 'goal' | 'type'> {
   switch (trainingGoal) {
     case 'Coding Sprint':
@@ -55,17 +57,16 @@ export function getQuickRepDefaults(userState: UserState): SessionRecommendation
   const stamina = getStaminaTracking(userState.sessions);
   const goalProfile = getGoalProfile(userState.trainingGoal);
   const fallbackMode: SessionMode = stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light';
-  const goal = latest?.goal?.trim() || userState.trainingGoal || 'Focus rep';
 
   return {
     kind: 'focus',
-    goal,
+    goal: QUICK_REP_GOAL,
     type: latest?.type || goalProfile.type,
     mode: latest?.mode && latest.mode !== 'Recovery' ? latest.mode : fallbackMode,
     depth: latest?.depth || 'Deep',
     durationMinutes: stamina.currentDurationTarget,
     predictedEscapeRoute: getKnownLikelyEscapeRoute(userState),
-    reason: latest?.goal?.trim()
+    reason: latest
       ? 'Quick Rep is carrying forward your latest useful setup at your current trained range.'
       : 'Quick Rep uses your current trained range so starting stays light.',
     why: 'Tempo starts a focus rep quickly while keeping Plan Session available for full setup.',

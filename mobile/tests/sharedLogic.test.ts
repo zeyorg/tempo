@@ -1,5 +1,5 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
-import { getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
+import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 import { SessionData, UserState } from '../src/shared/types';
@@ -182,7 +182,7 @@ test('quick rep reuses the latest useful setup at the current stamina target', (
 
   const quickRep = getQuickRepDefaults(userState);
 
-  assert.strictEqual(quickRep.goal, 'Draft the intro');
+  assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
   assert.strictEqual(quickRep.type, 'Writing');
   assert.strictEqual(quickRep.mode, 'Moderate');
   assert.strictEqual(quickRep.depth, 'Deep');
@@ -190,7 +190,7 @@ test('quick rep reuses the latest useful setup at the current stamina target', (
   assert.strictEqual(quickRep.predictedEscapeRoute, 'YouTube');
 });
 
-test('quick rep falls back to training goal and recent route without a useful prior goal', () => {
+test('quick rep starts with a neutral title and carries recent route', () => {
   const sessions = [
     session({
       id: 'recent-route',
@@ -207,7 +207,7 @@ test('quick rep falls back to training goal and recent route without a useful pr
 
   const quickRep = getQuickRepDefaults(userState);
 
-  assert.strictEqual(quickRep.goal, 'Coding Sprint');
+  assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
   assert.strictEqual(quickRep.predictedEscapeRoute, 'Phone');
 });
 
