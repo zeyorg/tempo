@@ -319,9 +319,14 @@ export function Dashboard({
           </Text>
 
           {recoveryActionLine && (
-            <Button onPress={onRecoveryClick} variant="ghost" className="mt-2 w-full">
-              Reset recommended
-            </Button>
+            <View className="mt-3 rounded-lg border border-sage/30 bg-sage/10 px-3 py-3">
+              <Text className="mb-2 text-center text-xs leading-4 text-sage">
+                {recoveryActionLine}
+              </Text>
+              <Button onPress={onRecoveryClick} variant="teal" className="w-full">
+                Start Reset
+              </Button>
+            </View>
           )}
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
