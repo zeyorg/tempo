@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Platform, Pressable, Text, View } from 'react-native';
+import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { formatDistanceToNow } from 'date-fns';
-import { ChevronDown, Flame, LifeBuoy } from 'lucide-react-native';
+import { Flame, LifeBuoy } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
@@ -38,6 +39,15 @@ function getDashboardTodayStats(sessions: SessionData[]) {
     .sort((a, b) => b.startTime - a.startTime)[0];
 
   return { todayFocusMinutes, todayUrges, lastRep };
+}
+
+function getRecoveryActionReason(recommendation: SessionRecommendation) {
+  const why = recommendation.why || recommendation.reason;
+  if (why.includes('focus load')) return "Today's focus load is nearly spent. Reset.";
+  if (why.includes('at least two')) return 'At least two recent focus reps broke down. Reset.';
+  if (why.includes('same escape route')) return 'The same escape route repeated recently. Reset, then remove the trigger.';
+  if (why.includes('low-energy')) return 'Recent notes show low energy. Reset before another rep.';
+  return recommendation.reason;
 }
 
 export function Dashboard({
@@ -106,11 +116,13 @@ export function Dashboard({
       ? 'First rep today'
       : `Rep ${today.focusCount + 1} today`;
   const reasonLine = recommended.reason;
-  const resetWhy = recommended.kind === 'recovery' ? (recommended.why || recommended.reason) : null;
+  const actionReasonLine = recommended.kind === 'recovery'
+    ? getRecoveryActionReason(recommended)
+    : reasonLine;
   const startLabel = recommended.kind === 'recovery' ? 'Start Reset' : 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
+  const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
-  const [resetWhyOpen, setResetWhyOpen] = useState(false);
 
   return (
     <View style={{ flex: 1 }}>
@@ -182,6 +194,35 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
+          <MotionPressable
+            onPress={() => setShowFocusTankSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Focus Tank. Tap to view today's focus load breakdown."
+            className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5"
+            pressScale={0.99}
+          >
+            <View className="mb-1.5 flex-row items-center justify-between">
+              <View>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
+                <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
+              </View>
+              <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-sm">{capacityRemaining}%</Text>
+                <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+              </Text>
+            </View>
+            <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
+              <View
+                style={{
+                  width: `${capacityRemaining}%`,
+                  height: 5,
+                  borderRadius: 999,
+                  backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                }}
+              />
+            </View>
+          </MotionPressable>
+
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
@@ -240,7 +281,7 @@ export function Dashboard({
           </MotionPressable>
 
           <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
-            {reasonLine}
+            {actionReasonLine}
           </Text>
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
@@ -260,51 +301,6 @@ export function Dashboard({
           </Text>
 
           <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
-
-          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10 px-3 py-2.5">
-            <View className="mb-1.5 flex-row items-center justify-between">
-              <View>
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Focus tank</Text>
-                <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
-              </View>
-              <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
-                <Text className="text-sm">{capacityRemaining}%</Text>
-                <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
-              </Text>
-            </View>
-            <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
-              <View
-                style={{
-                  width: `${capacityRemaining}%`,
-                  height: 5,
-                  borderRadius: 999,
-                  backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
-                }}
-              />
-            </View>
-          </View>
-
-          {resetWhy && (
-            <MotionPressable
-              onPress={() => setResetWhyOpen(prev => !prev)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: resetWhyOpen }}
-              className="mb-3 w-full rounded-lg border border-sage/25 bg-sage/10 px-3 py-2"
-              pressScale={0.99}
-            >
-              <View className="flex-row items-center justify-center gap-1.5">
-                <Text className="text-xs font-semibold text-sage">Why reset?</Text>
-                <Animated.View style={{ transform: [{ rotate: resetWhyOpen ? '180deg' : '0deg' }] }}>
-                  <ChevronDown size={13} color="#5c8567" />
-                </Animated.View>
-              </View>
-              {resetWhyOpen && (
-                <Text className="mt-1.5 text-center text-xs leading-5 text-sage">
-                  {resetWhy}
-                </Text>
-              )}
-            </MotionPressable>
-          )}
 
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
@@ -408,6 +404,11 @@ export function Dashboard({
         currentLevel={stamina.level}
         completionsHit={stamina.completionsHit}
         completionsRequired={stamina.completionsRequired}
+      />
+      <FocusTankSheet
+        visible={showFocusTankSheet}
+        sessions={userState.sessions}
+        onClose={() => setShowFocusTankSheet(false)}
       />
     </View>
   );
