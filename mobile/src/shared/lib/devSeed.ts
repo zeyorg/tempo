@@ -24,10 +24,8 @@ export function buildDevThreeDayState(base: UserState): UserState {
       startTime,
       endTime: startTime + partial.durationSeconds * 1000,
       rating: partial.rating || {
-        effort: partial.outcome === 'failed' ? 'High' : 'Medium',
         focus: partial.outcome === 'failed' ? 'Poor' : partial.outcome === 'returned' ? 'Okay' : 'Strong',
-        difficulty: partial.outcome === 'failed' ? 'Hard' : 'Normal',
-        energyAfter: partial.mode === 'Recovery' ? 'Energized' : 'Stable',
+        energyAfter: partial.mode === 'Recovery' ? 'Energized' : partial.outcome === 'failed' ? 'Drained' : 'Stable',
         distraction: partial.outcome === 'failed' ? 'High' : 'Low',
       },
       ...partial,

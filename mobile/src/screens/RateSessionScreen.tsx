@@ -96,6 +96,7 @@ export function RateSession({
     [activeSession.pauses],
   );
 
+  const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
@@ -116,10 +117,8 @@ export function RateSession({
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
 
   const rating: SessionRating = {
-    effort: outcome === 'failed' ? 'High' : 'Medium',
     focus: outcome === 'failed' ? 'Poor' : 'Strong',
-    difficulty: outcome === 'failed' ? 'Hard' : 'Normal',
-    energyAfter: isRecovery ? 'Energized' : 'Stable',
+    energyAfter: isRecovery ? 'Energized' : energyAfter,
     distraction: outcome === 'failed' ? 'High' : 'Low',
   };
 
@@ -157,6 +156,37 @@ export function RateSession({
           <Text className={'text-2xl font-bold ' + OUTCOME_FACT[outcome].color}>
             {OUTCOME_FACT[outcome].label}
           </Text>
+        </View>
+      )}
+
+      {/* Energy After */}
+      {!isRecovery && (
+        <View className="mb-5">
+          <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">How do you feel?</Text>
+          <View className="flex-row gap-2">
+            {(['Drained', 'Stable', 'Energized'] as const).map(e => {
+              const active = energyAfter === e;
+              const activeStyle =
+                e === 'Drained'
+                  ? 'border-ember bg-ember/15'
+                  : e === 'Energized'
+                  ? 'border-sage bg-sage/10'
+                  : 'border-rule/80 bg-paper-lift';
+              const activeText =
+                e === 'Drained' ? 'text-ember' : e === 'Energized' ? 'text-sage' : 'text-ink';
+              return (
+                <MotionPressable
+                  key={e}
+                  onPress={() => setEnergyAfter(e)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  className={`flex-1 items-center rounded-xl border py-3 ${active ? activeStyle : 'border-rule bg-paper-lift'}`}
+                >
+                  <Text className={`text-sm font-semibold ${active ? activeText : 'text-ink-faint'}`}>{e}</Text>
+                </MotionPressable>
+              );
+            })}
+          </View>
         </View>
       )}
 

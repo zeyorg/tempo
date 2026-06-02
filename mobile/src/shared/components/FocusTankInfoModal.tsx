@@ -71,15 +71,24 @@ export function FocusTankInfoModal({
           {/* Ratings */}
           <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
             <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-              Ratings
+              Post-Rep Rating
             </Text>
-            <View className="gap-2">
-              <RatingRow label="Effort" low="Low  −25%" high="High  +25%" />
-              <RatingRow label="Difficulty" low="Easy  −15%" high="Hard  +15%" />
-              <RatingRow label="Energy after" low="Energized  −20%" high="Drained  +20%" />
+            <View className="flex-row gap-2">
+              <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage/70">Energized</Text>
+                <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>−20%</Text>
+              </View>
+              <View className="flex-1 items-center rounded-lg border border-rule bg-paper px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
+                <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>0%</Text>
+              </View>
+              <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-2 py-2">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember/70">Drained</Text>
+                <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>+20%</Text>
+              </View>
             </View>
             <Text className="mt-2.5 text-xs leading-4 text-ink-faint">
-              Applies after non-shallow reps when you submit a rating.
+              After each rep you rate how you feel. Feeling drained adds load; energized reduces it.
             </Text>
           </View>
 
@@ -160,16 +169,3 @@ function ModeChip({ label, value, color }: { label: string; value: string; color
   );
 }
 
-function RatingRow({ label, low, high }: { label: string; low: string; high: string }) {
-  return (
-    <View className="flex-row items-center justify-between gap-2">
-      <Text className="w-20 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
-      <View className="rounded-md border border-sage/25 bg-sage/8 px-2 py-1">
-        <Text className="text-[10px] font-semibold text-sage">{low}</Text>
-      </View>
-      <View className="rounded-md border border-ember/25 bg-ember/8 px-2 py-1">
-        <Text className="text-[10px] font-semibold text-ember">{high}</Text>
-      </View>
-    </View>
-  );
-}
