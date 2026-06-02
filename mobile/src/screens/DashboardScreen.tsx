@@ -323,9 +323,14 @@ export function Dashboard({
               <Text className="mb-2 text-center text-xs leading-4 text-sage">
                 {recoveryActionLine}
               </Text>
-              <Button onPress={onRecoveryClick} variant="teal" className="w-full">
-                Start Reset
-              </Button>
+              <View className="flex-row gap-2">
+                <Button onPress={onCustomizeRep} variant="secondary" className="flex-1">
+                  Plan session
+                </Button>
+                <Button onPress={onRecoveryClick} variant="teal" className="flex-1">
+                  Start Reset
+                </Button>
+              </View>
             </View>
           )}
 
@@ -345,7 +350,9 @@ export function Dashboard({
             <Text className="text-ink-mute"> {todayUrges === 1 ? 'urge' : 'urges'}</Text>
           </Text>
 
-          <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
+          {!recoveryActionLine && (
+            <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
+          )}
 
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
