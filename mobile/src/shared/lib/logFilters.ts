@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { SessionData } from '../types';
 import { todayKeyFromTime } from './dateTime';
+import { getRepStatus } from './trainingMetrics';
 
 // Shared, pure filtering for the Log screen. No React, no storage — just data
 // in, data out — so later filters (day, outcome, duration, effort/tag) can
@@ -8,6 +9,23 @@ import { todayKeyFromTime } from './dateTime';
 
 export type LogFilter = 'all' | 'reps' | 'urges' | 'resets';
 export type SessionKind = 'rep' | 'urge' | 'reset';
+
+// --- Outcome filter (secondary tier) ----------------------------------------
+// Outcome (Clean / Returned / Escaped) is a rep-level concept derived from
+// getRepStatus. Non-rep sessions (urges, resets) never match a specific outcome
+// filter — selecting "Clean" while Type is "Urges" or "Resets" yields an empty
+// view, which is the correct and honest result.
+
+export type LogOutcomeFilter = 'any' | 'clean' | 'returned' | 'escaped';
+
+export const LOG_OUTCOME_FILTERS: LogOutcomeFilter[] = ['any', 'clean', 'returned', 'escaped'];
+
+export const LOG_OUTCOME_FILTER_LABELS: Record<LogOutcomeFilter, string> = {
+  any: 'Any',
+  clean: 'Clean',
+  returned: 'Returned',
+  escaped: 'Escaped',
+};
 
 export const LOG_FILTERS: LogFilter[] = ['all', 'reps', 'urges', 'resets'];
 
@@ -55,9 +73,30 @@ export function matchesLogFilter(session: SessionData, filter: LogFilter): boole
   return kind === 'reset';
 }
 
-/** Loggable sessions matching the active filter, newest first. */
-export function filterLogSessions(sessions: SessionData[], filter: LogFilter): SessionData[] {
-  return getLoggableSessions(sessions).filter(session => matchesLogFilter(session, filter));
+/**
+ * Whether a session matches the given outcome filter.
+ * Routes through getRepStatus as the single source of truth so the Log stays
+ * consistent with Analytics. Non-rep sessions (urges, resets) never match a
+ * specific outcome — only 'any' passes them through.
+ */
+export function matchesOutcomeFilter(session: SessionData, outcomeFilter: LogOutcomeFilter): boolean {
+  if (outcomeFilter === 'any') return true;
+  if (getSessionKind(session) !== 'rep') return false;
+  const status = getRepStatus(session);
+  if (outcomeFilter === 'clean') return status === 'completed';
+  if (outcomeFilter === 'returned') return status === 'returned';
+  return status === 'failed'; // 'escaped'
+}
+
+/** Loggable sessions matching the active type and outcome filters, newest first. */
+export function filterLogSessions(
+  sessions: SessionData[],
+  filter: LogFilter,
+  outcomeFilter: LogOutcomeFilter = 'any',
+): SessionData[] {
+  return getLoggableSessions(sessions).filter(
+    session => matchesLogFilter(session, filter) && matchesOutcomeFilter(session, outcomeFilter),
+  );
 }
 
 /** Count of sub-60s live runs hidden from the Log, for the explanatory banner. */
@@ -107,26 +146,30 @@ export function dayLabelForKey(dayKey: string, now: number = Date.now()): string
   return format(dateFromDayKey(dayKey), 'EEE, MMM d');
 }
 
-/** Loggable, type-filtered sessions that fall on a single local day. */
+/** Loggable, type-and-outcome-filtered sessions that fall on a single local day. */
 export function filterLogSessionsForDay(
   sessions: SessionData[],
   filter: LogFilter,
   dayKey: string,
+  outcomeFilter: LogOutcomeFilter = 'any',
 ): SessionData[] {
-  return filterLogSessions(sessions, filter).filter(session => todayKeyFromTime(session.startTime) === dayKey);
+  return filterLogSessions(sessions, filter, outcomeFilter).filter(
+    session => todayKeyFromTime(session.startTime) === dayKey,
+  );
 }
 
 /**
- * Group loggable, type-filtered sessions into one section per day in the
- * window, newest day first. Sessions older than the window are excluded.
+ * Group loggable, type-and-outcome-filtered sessions into one section per day
+ * in the window, newest day first. Sessions older than the window are excluded.
  * Empty days are kept so the "All 7 days" view can render their headers.
  */
 export function groupLogSessionsByDay(
   sessions: SessionData[],
   filter: LogFilter,
   now: number = Date.now(),
+  outcomeFilter: LogOutcomeFilter = 'any',
 ): LogDaySection[] {
-  const filtered = filterLogSessions(sessions, filter);
+  const filtered = filterLogSessions(sessions, filter, outcomeFilter);
   return logDayKeys(now).map(dayKey => ({
     dayKey,
     label: dayLabelForKey(dayKey, now),

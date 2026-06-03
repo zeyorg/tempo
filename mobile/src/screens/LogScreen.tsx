@@ -10,8 +10,11 @@ import {
   LOG_DAY_WINDOW,
   LOG_FILTERS,
   LOG_FILTER_LABELS,
+  LOG_OUTCOME_FILTERS,
+  LOG_OUTCOME_FILTER_LABELS,
   LogDayView,
   LogFilter,
+  LogOutcomeFilter,
   dayKeyForOffset,
   getHiddenShortRunCount,
   getLoggableSessions,
@@ -73,14 +76,15 @@ export function LogView({
   const [editGoal, setEditGoal] = useState('');
   const [editMinutes, setEditMinutes] = useState('');
   const [filter, setFilter] = useState<LogFilter>('all');
+  const [outcomeFilter, setOutcomeFilter] = useState<LogOutcomeFilter>('any');
   const [dayView, setDayView] = useState<LogDayView>(0);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
-    () => groupLogSessionsByDay(userState.sessions, filter, now),
-    [userState.sessions, filter, now],
+    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter),
+    [userState.sessions, filter, now, outcomeFilter],
   );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
@@ -221,6 +225,7 @@ export function LogView({
       ) : (
         <>
           <LogFilterBar value={filter} onChange={setFilter} />
+          <LogOutcomeFilterBar value={outcomeFilter} onChange={setOutcomeFilter} />
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
@@ -297,6 +302,30 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
           >
             <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
               {LOG_FILTER_LABELS[filter]}
+            </Text>
+          </MotionPressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onChange: (f: LogOutcomeFilter) => void }) {
+  return (
+    <View className="mb-4 flex-row gap-2" accessibilityRole="tablist">
+      {LOG_OUTCOME_FILTERS.map(f => {
+        const active = value === f;
+        return (
+          <MotionPressable
+            key={f}
+            onPress={() => onChange(f)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
+            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1.5 ${active ? 'border-clay bg-clay/20' : 'border-rule bg-paper-lift'}`}
+          >
+            <Text className={`text-[11px] font-bold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+              {LOG_OUTCOME_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
         );
