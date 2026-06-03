@@ -360,7 +360,7 @@ function LogDurationCapSlider({ value, onChange }: { value: LogDurationCap; onCh
 
       <Slider
         value={sliderIndex}
-        onValueChange={nextIndex => {
+        onValueChange={(nextIndex: number) => {
           const clampedIndex = Math.max(0, Math.min(LOG_DURATION_CAPS.length - 1, Math.round(nextIndex)));
           onChange(LOG_DURATION_CAPS[clampedIndex]);
         }}
