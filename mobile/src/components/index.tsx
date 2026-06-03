@@ -8,6 +8,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
@@ -62,13 +63,12 @@ export function Screen({ children, scroll = true, className = '' }: { children: 
       return;
     }
 
-    scrollIndicatorOpacity.value = withTiming(0.72, { duration: motion.duration.fast });
-    scrollIndicatorOpacity.value = withDelay(
-      SCROLL_INDICATOR_HINT_FADE_DELAY,
-      withTiming(0, {
-        duration: SCROLL_INDICATOR_FADE_DURATION,
-        easing: motion.easing.out,
-      }),
+    scrollIndicatorOpacity.value = withSequence(
+      withTiming(0.72, { duration: motion.duration.fast }),
+      withDelay(
+        SCROLL_INDICATOR_HINT_FADE_DELAY,
+        withTiming(0, { duration: SCROLL_INDICATOR_FADE_DURATION, easing: motion.easing.out }),
+      ),
     );
   }, [contentH, viewH, scrollIndicatorOpacity]);
 
@@ -207,9 +207,10 @@ function ScrollIndicator({
           {
             position: 'absolute',
             top: 0,
+            right: 4,
             width: INDICATOR_WIDTH,
             borderRadius: INDICATOR_WIDTH,
-            backgroundColor: 'rgba(42, 37, 33, 0.26)',
+            backgroundColor: 'rgba(42, 37, 33, 0.35)',
           },
           thumbStyle,
         ]}
