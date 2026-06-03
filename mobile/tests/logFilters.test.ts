@@ -1,11 +1,14 @@
 import {
+  formatDurationFilterLabel,
   filterLogSessions,
   getHiddenShortRunCount,
   getLoggableSessions,
+  getDurationBounds,
   getSessionKind,
   groupLogSessionsByDay,
   isHiddenShortRun,
   matchesLogFilter,
+  matchesDurationFilter,
   matchesOutcomeFilter,
 } from '../src/shared/lib/logFilters';
 import { SessionData } from '../src/shared/types';
@@ -236,4 +239,80 @@ test('groupLogSessionsByDay composes type and outcome filters', () => {
   );
   // Today's section should only contain the clean rep.
   assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['c1']);
+});
+
+// ---------------------------------------------------------------------------
+// Duration filter (TEM-32)
+// ---------------------------------------------------------------------------
+
+test('getDurationBounds maps rep-length buckets to internal min/max bounds', () => {
+  assert.deepStrictEqual(getDurationBounds('any'), { minDurationSeconds: null, maxDurationSeconds: null });
+  assert.deepStrictEqual(getDurationBounds('under15'), { minDurationSeconds: null, maxDurationSeconds: 15 * 60 });
+  assert.deepStrictEqual(getDurationBounds('15to30'), { minDurationSeconds: 15 * 60, maxDurationSeconds: 30 * 60 });
+  assert.deepStrictEqual(getDurationBounds('30to60'), { minDurationSeconds: 30 * 60, maxDurationSeconds: 60 * 60 });
+  assert.deepStrictEqual(getDurationBounds('60plus'), { minDurationSeconds: 60 * 60, maxDurationSeconds: null });
+});
+
+test('formatDurationFilterLabel shows human-readable rep-length labels', () => {
+  assert.strictEqual(formatDurationFilterLabel('any'), 'Any length');
+  assert.strictEqual(formatDurationFilterLabel('under15'), '< 15m');
+  assert.strictEqual(formatDurationFilterLabel('15to30'), '15-30m');
+  assert.strictEqual(formatDurationFilterLabel('30to60'), '30-60m');
+  assert.strictEqual(formatDurationFilterLabel('60plus'), '60m+');
+});
+
+test('matchesDurationFilter: any length passes all session kinds', () => {
+  assert.strictEqual(matchesDurationFilter(completedRep(), 'any'), true);
+  assert.strictEqual(matchesDurationFilter(session({ isEmergencyUrge: true }), 'any'), true);
+  assert.strictEqual(matchesDurationFilter(session({ mode: 'Recovery' }), 'any'), true);
+});
+
+test('matchesDurationFilter: bucket ranges are inclusive on the lower bound and exclusive on the upper bound', () => {
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 14 * 60 + 59 }), 'under15'), true);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 15 * 60 }), 'under15'), false);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 15 * 60 }), '15to30'), true);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 29 * 60 + 59 }), '15to30'), true);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 30 * 60 }), '15to30'), false);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 30 * 60 }), '30to60'), true);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 60 * 60 }), '30to60'), false);
+  assert.strictEqual(matchesDurationFilter(completedRep({ durationSeconds: 60 * 60 }), '60plus'), true);
+});
+
+test('matchesDurationFilter: non-rep sessions never match an active rep-length bucket', () => {
+  const urge = session({ isEmergencyUrge: true, durationSeconds: 30 });
+  const reset = session({ mode: 'Recovery', durationSeconds: 12 * 60 });
+  assert.strictEqual(matchesDurationFilter(urge, 'under15'), false);
+  assert.strictEqual(matchesDurationFilter(reset, 'under15'), false);
+});
+
+test('filterLogSessions composes type, outcome, and duration bucket filters', () => {
+  const now = Date.now();
+  const sessions = [
+    completedRep({ id: 'clean-short', startTime: now - 1_000, durationSeconds: 14 * 60 }),
+    completedRep({ id: 'clean-long', startTime: now - 2_000, durationSeconds: 20 * 60 }),
+    returnedRep({ id: 'returned-short', startTime: now - 3_000, durationSeconds: 12 * 60 }),
+    failedRep({ id: 'escaped-hour', startTime: now - 3_500, durationSeconds: 60 * 60 }),
+    session({ id: 'urge', isEmergencyUrge: true, startTime: now - 4_000, durationSeconds: 30 }),
+  ];
+
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'under15').map(s => s.id), ['clean-short', 'returned-short']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'reps', 'clean', '15to30').map(s => s.id), ['clean-long']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'returned', 'under15').map(s => s.id), ['returned-short']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'escaped', '60plus').map(s => s.id), ['escaped-hour']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'urges', 'any', 'under15').map(s => s.id), []);
+});
+
+test('groupLogSessionsByDay composes duration buckets with the day window', () => {
+  const now = Date.now();
+  const sections = groupLogSessionsByDay(
+    [
+      completedRep({ id: 'short', startTime: now - 1_000, durationSeconds: 14 * 60 }),
+      completedRep({ id: 'long', startTime: now - 2_000, durationSeconds: 20 * 60 }),
+    ],
+    'all',
+    now,
+    'any',
+    'under15',
+  );
+  assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['short']);
 });

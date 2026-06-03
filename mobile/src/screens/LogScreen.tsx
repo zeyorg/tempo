@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, Target, Waves } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
@@ -8,14 +9,18 @@ import { formatDuration } from '../shared/lib/format';
 import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
 import {
   LOG_DAY_WINDOW,
+  LOG_DURATION_FILTERS,
+  LOG_DURATION_FILTER_LABELS,
   LOG_FILTERS,
   LOG_FILTER_LABELS,
   LOG_OUTCOME_FILTERS,
   LOG_OUTCOME_FILTER_LABELS,
+  LogDurationFilter,
   LogDayView,
   LogFilter,
   LogOutcomeFilter,
   dayKeyForOffset,
+  formatDurationFilterLabel,
   getHiddenShortRunCount,
   getLoggableSessions,
   groupLogSessionsByDay,
@@ -77,14 +82,15 @@ export function LogView({
   const [editMinutes, setEditMinutes] = useState('');
   const [filter, setFilter] = useState<LogFilter>('all');
   const [outcomeFilter, setOutcomeFilter] = useState<LogOutcomeFilter>('any');
+  const [durationFilter, setDurationFilter] = useState<LogDurationFilter>('any');
   const [dayView, setDayView] = useState<LogDayView>(0);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
-    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter),
-    [userState.sessions, filter, now, outcomeFilter],
+    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter),
+    [userState.sessions, filter, now, outcomeFilter, durationFilter],
   );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
@@ -226,6 +232,7 @@ export function LogView({
         <>
           <LogFilterBar value={filter} onChange={setFilter} />
           <LogOutcomeFilterBar value={outcomeFilter} onChange={setOutcomeFilter} />
+          <LogDurationFilterSlider value={durationFilter} onChange={setDurationFilter} />
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
@@ -246,7 +253,7 @@ export function LogView({
 
           {dayView === 'all' ? (
             nonEmptyDays.length === 0 ? (
-              <FilterEmptyState filter={filter} />
+              <FilterEmptyState filter={filter} durationFilter={durationFilter} />
             ) : (
               nonEmptyDays.map(section => (
                 <View key={section.dayKey} className="mb-2">
@@ -266,7 +273,7 @@ export function LogView({
               </View>
             ))
           ) : (
-            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} />
+            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} />
           )}
 
           <Button
@@ -330,6 +337,53 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
           </MotionPressable>
         );
       })}
+    </View>
+  );
+}
+
+function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter; onChange: (filter: LogDurationFilter) => void }) {
+  const sliderIndex = LOG_DURATION_FILTERS.indexOf(value);
+
+  return (
+    <View className="mb-4 rounded-[22px] border border-rule bg-paper-lift px-4 py-4">
+      <View className="mb-2 flex-row items-start gap-3">
+        <View className="min-w-0 flex-1 pr-1">
+          <Text className="text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
+          <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={1}>Short, medium, or long reps</Text>
+        </View>
+        <View className="min-h-10 min-w-[88px] items-center justify-center rounded-full border border-clay/25 bg-paper px-3 py-1.5">
+          <Text className="text-center text-sm font-semibold text-clay" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+            {formatDurationFilterLabel(value)}
+          </Text>
+        </View>
+      </View>
+
+      <Slider
+        value={sliderIndex}
+        onValueChange={(nextIndex: number) => {
+          const clampedIndex = Math.max(0, Math.min(LOG_DURATION_FILTERS.length - 1, Math.round(nextIndex)));
+          onChange(LOG_DURATION_FILTERS[clampedIndex]);
+        }}
+        minimumValue={0}
+        maximumValue={LOG_DURATION_FILTERS.length - 1}
+        step={1}
+        minimumTrackTintColor="#7a4b39"
+        maximumTrackTintColor="#d9d2ca"
+        style={{ width: '100%', height: 32 }}
+        accessibilityLabel="Rep length"
+      />
+
+      <View className="mt-1 flex-row justify-between">
+        {LOG_DURATION_FILTERS.map(filter => (
+          <Text
+            key={filter}
+            className={`text-[10px] font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
+            style={{ fontVariant: ['tabular-nums'] }}
+          >
+            {LOG_DURATION_FILTER_LABELS[filter]}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }
@@ -411,16 +465,35 @@ const DAY_EMPTY_NOUN: Record<LogFilter, string> = {
   resets: 'resets',
 };
 
-function DayEmptyState({ filter, dayLabel }: { filter: LogFilter; dayLabel: string }) {
+function DayEmptyState({ filter, dayLabel, durationFilter }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter }) {
   const noun = DAY_EMPTY_NOUN[filter];
   const phrase = dayLabel === 'Today' ? 'today' : dayLabel === 'Yesterday' ? 'yesterday' : `on ${dayLabel}`;
+  const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
+  const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
+
+  if (durationOnlyAppliesToReps) {
+    return (
+      <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
+        <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
+          <Calendar size={24} color="#867f78" />
+        </View>
+        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions {phrase}</Text>
+        <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
+      </View>
+    );
+  }
+
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
         <Calendar size={24} color="#867f78" />
       </View>
-      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No {noun} {phrase}</Text>
-      <AppText className="text-center text-sm leading-5 text-ink-mute">Use the arrows to check another day, or switch to All 7 days.</AppText>
+      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">
+        {activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`}
+      </Text>
+      <AppText className="text-center text-sm leading-5 text-ink-mute">
+        {activeDurationLabel ? 'Try another rep-length bucket or check another day.' : 'Use the arrows to check another day, or switch to All 7 days.'}
+      </AppText>
     </View>
   );
 }
@@ -432,15 +505,30 @@ const FILTER_EMPTY_COPY: Record<LogFilter, { icon: typeof Activity; title: strin
   resets: { icon: HeartPulse, title: 'No resets yet', body: 'Recovery sessions show up here.' },
 };
 
-function FilterEmptyState({ filter }: { filter: LogFilter }) {
+function FilterEmptyState({ filter, durationFilter }: { filter: LogFilter; durationFilter: LogDurationFilter }) {
   const { icon: Icon, title, body } = FILTER_EMPTY_COPY[filter];
+  const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
+  const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
+
+  if (durationOnlyAppliesToReps) {
+    return (
+      <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
+        <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
+          <Icon size={24} color="#867f78" />
+        </View>
+        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions this week</Text>
+        <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
+      </View>
+    );
+  }
+
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
         <Icon size={24} color="#867f78" />
       </View>
-      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{title}</Text>
-      <AppText className="text-center text-sm leading-5 text-ink-mute">{body}</AppText>
+      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeDurationLabel ? `No ${activeDurationLabel} reps` : title}</Text>
+      <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
     </View>
   );
 }
