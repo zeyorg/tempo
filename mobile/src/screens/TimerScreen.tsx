@@ -407,7 +407,20 @@ export function TimerView({
         <IconButton
           icon={Square}
           label="Stop"
-          onPress={triggerLeave}
+          onPress={() => {
+            if (Platform.OS === 'web') {
+              if (window.confirm('Leave this rep?')) triggerLeave();
+            } else {
+              Alert.alert(
+                'Leave this rep?',
+                'You can mark it as life stuff (saved) or a gave-in.',
+                [
+                  { text: 'Stay in rep', style: 'cancel' },
+                  { text: 'Leave', style: 'destructive', onPress: triggerLeave },
+                ],
+              );
+            }
+          }}
         />
       </View>
 
