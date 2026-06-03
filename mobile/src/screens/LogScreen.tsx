@@ -341,10 +341,10 @@ function LogDayBar({
         onPress={onToggleAll}
         accessibilityRole="button"
         accessibilityState={{ selected: isAll }}
-        accessibilityLabel={isAll ? 'Show a single day' : 'Show all 7 days'}
+        accessibilityLabel="All 7 days"
         className={`min-h-11 items-center justify-center rounded-full border px-4 ${isAll ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
       >
-        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>{isAll ? 'Day' : 'All 7'}</Text>
+        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>All 7</Text>
       </MotionPressable>
     </View>
   );
