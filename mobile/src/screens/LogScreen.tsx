@@ -1,10 +1,19 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
-import { Activity, BookmarkPlus, ChevronLeft, Clock, Dumbbell, RotateCcw, Shield, Target, Trash2, Waves } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import { Activity, BookmarkPlus, ChevronLeft, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, Target, Waves } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
 import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
+import {
+  LOG_FILTERS,
+  LOG_FILTER_LABELS,
+  LogFilter,
+  filterLogSessions,
+  getHiddenShortRunCount,
+  getLoggableSessions,
+} from '../shared/lib/logFilters';
+import { MotionPressable } from '../shared/components/MotionPressable';
 import { SessionData, UserState } from '../shared/types';
 import { getModeLabel } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
@@ -59,11 +68,11 @@ export function LogView({
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [editGoal, setEditGoal] = useState('');
   const [editMinutes, setEditMinutes] = useState('');
+  const [filter, setFilter] = useState<LogFilter>('all');
 
-  const visibleSessions = userState.sessions.filter(session => !session.isEmergencyUrge && (session.isManual || session.durationSeconds >= 60));
-  const hiddenShortSessionCount = userState.sessions.filter(session => !session.isEmergencyUrge && !session.isManual && session.durationSeconds < 60).length;
-  const emergencyUrgeCount = userState.sessions.filter(session => session.isEmergencyUrge).length;
-  const sessions = [...visibleSessions].sort((a, b) => b.startTime - a.startTime);
+  const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
+  const sessions = useMemo(() => filterLogSessions(userState.sessions, filter), [userState.sessions, filter]);
+  const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
   if (selected) {
     const startEdit = () => {
@@ -176,7 +185,7 @@ export function LogView({
           <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
           <AppText className="mt-1 text-sm text-ink-mute">Every block you trained, in order.</AppText>
         </View>
-        {sessions.length > 0 && (
+        {allLoggable.length > 0 && (
           <IconButton
             icon={RotateCcw}
             label="Reset history"
@@ -190,45 +199,88 @@ export function LogView({
         )}
       </View>
 
-      {hiddenShortSessionCount > 0 && (
-        <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-3">
-          <AppText className="text-xs leading-5 text-ink-faint">
-            {hiddenShortSessionCount} very short live {hiddenShortSessionCount === 1 ? 'run is' : 'runs are'} hidden from the log.
-          </AppText>
-        </View>
-      )}
-      {emergencyUrgeCount > 0 && (
-        <View className="mb-4 rounded-xl border border-ember/20 bg-ember/10 p-3">
-          <AppText className="text-xs leading-5 text-ember">
-            {emergencyUrgeCount} emergency urge {emergencyUrgeCount === 1 ? 'practice is' : 'practices are'} counted in Review, but kept out of the rep log.
-          </AppText>
-        </View>
-      )}
-
-      {sessions.length === 0 ? (
+      {allLoggable.length === 0 ? (
         <RepLogEmptyState />
       ) : (
-        sessions.map(session => (
-          <View key={session.id} className="mb-4">
-            <RepCard session={session} onPress={() => setSelected(session)} />
-          </View>
-        ))
-      )}
+        <>
+          <LogFilterBar value={filter} onChange={setFilter} />
 
-      {sessions.length > 0 && (
-        <Button
-          variant="danger"
-          onPress={() => {
-            Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Reset', style: 'destructive', onPress: onResetSessions },
-            ]);
-          }}
-        >
-          Reset History
-        </Button>
+          {hiddenShortSessionCount > 0 && (
+            <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-3">
+              <AppText className="text-xs leading-5 text-ink-faint">
+                {hiddenShortSessionCount} very short live {hiddenShortSessionCount === 1 ? 'run is' : 'runs are'} hidden from the log.
+              </AppText>
+            </View>
+          )}
+
+          {sessions.length === 0 ? (
+            <FilterEmptyState filter={filter} />
+          ) : (
+            sessions.map(session => (
+              <View key={session.id} className="mb-4">
+                <RepCard session={session} onPress={() => setSelected(session)} />
+              </View>
+            ))
+          )}
+
+          <Button
+            variant="danger"
+            onPress={() => {
+              Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Reset', style: 'destructive', onPress: onResetSessions },
+              ]);
+            }}
+          >
+            Reset History
+          </Button>
+        </>
       )}
     </Screen>
+  );
+}
+
+function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter: LogFilter) => void }) {
+  return (
+    <View className="mb-5 flex-row gap-2" accessibilityRole="tablist">
+      {LOG_FILTERS.map(filter => {
+        const active = value === filter;
+        return (
+          <MotionPressable
+            key={filter}
+            onPress={() => onChange(filter)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={LOG_FILTER_LABELS[filter]}
+            className={`min-h-11 flex-1 items-center justify-center rounded-full border px-2 py-2.5 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+          >
+            <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
+              {LOG_FILTER_LABELS[filter]}
+            </Text>
+          </MotionPressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const FILTER_EMPTY_COPY: Record<LogFilter, { icon: typeof Activity; title: string; body: string }> = {
+  all: { icon: Activity, title: 'Nothing here yet', body: 'Your training shows up here as you finish reps.' },
+  reps: { icon: Dumbbell, title: 'No reps in this view', body: 'Focus blocks you complete land here.' },
+  urges: { icon: Waves, title: 'No urges logged', body: 'Emergency urge practices you run show up here.' },
+  resets: { icon: HeartPulse, title: 'No resets yet', body: 'Recovery sessions show up here.' },
+};
+
+function FilterEmptyState({ filter }: { filter: LogFilter }) {
+  const { icon: Icon, title, body } = FILTER_EMPTY_COPY[filter];
+  return (
+    <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
+      <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
+        <Icon size={24} color="#867f78" />
+      </View>
+      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{title}</Text>
+      <AppText className="text-center text-sm leading-5 text-ink-mute">{body}</AppText>
+    </View>
   );
 }
 
