@@ -75,6 +75,7 @@ export function RateSession({
       actualEscapeRoutes?: EscapeRoute[];
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
+      goal?: string;
     },
   ) => void;
   onDiscard: () => void;
@@ -98,6 +99,7 @@ export function RateSession({
 
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
+  const [repTitle, setRepTitle] = useState(activeSession.goal || '');
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
   const [showReflection, setShowReflection] = useState(false);
@@ -138,6 +140,7 @@ export function RateSession({
       reflectionTags: tags,
       reflectionNote: note.trim() || undefined,
       updatedPauses,
+      goal: repTitle.trim() || activeSession.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
     });
   };
 
@@ -202,6 +205,18 @@ export function RateSession({
         <StatLabel>Duration</StatLabel>
         <Text className="text-3xl font-bold text-ink">{formatDuration(durationSeconds)}</Text>
       </Card>
+
+      {!isRecovery && (
+        <View className="mb-4">
+          <StatLabel>Name this rep</StatLabel>
+          <TextField
+            value={repTitle}
+            onChangeText={setRepTitle}
+            placeholder="Focus rep"
+            multiline
+          />
+        </View>
+      )}
 
       {/* Escape route */}
       {!isRecovery && (

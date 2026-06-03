@@ -1,5 +1,5 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
-import { getRecommendedSession } from '../src/shared/lib/recommendation';
+import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 import { SessionData, UserState } from '../src/shared/types';
@@ -136,6 +136,79 @@ test('low capacity recommends recovery', () => {
 
   assert.strictEqual(getDailyCapacityRemaining(heavySessions), 0);
   assert.strictEqual(getRecommendedSession(userState).kind, 'recovery');
+});
+
+test('quick rep stays a focus rep even when recovery is recommended', () => {
+  const now = Date.now();
+  const heavySessions = Array.from({ length: 6 }, (_, index) =>
+    session({
+      id: `quick-heavy-${index}`,
+      startTime: now - (index + 1) * 60 * 1000,
+      endTime: now - index * 60 * 1000,
+      mode: 'Intense',
+      targetDurationMinutes: 60,
+      durationSeconds: 60 * 60,
+      rating: {
+        focus: 'Strong',
+        energyAfter: 'Drained',
+        distraction: 'Low',
+      },
+    })
+  );
+  const userState: UserState = {
+    trainingGoal: 'Hard Work',
+    sessions: heavySessions,
+    onboardingComplete: true,
+  };
+
+  const quickRep = getQuickRepDefaults(userState);
+
+  assert.strictEqual(getRecommendedSession(userState).kind, 'recovery');
+  assert.strictEqual(quickRep.kind, 'focus');
+  assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(heavySessions).currentDurationTarget);
+});
+
+test('quick rep reuses the latest useful setup at the current stamina target', () => {
+  const sessions = [
+    session({ id: 'older', goal: 'Older goal', type: 'Reading', mode: 'Light', depth: 'Shallow', targetDurationMinutes: 15 }),
+    session({ id: 'latest', goal: 'Draft the intro', type: 'Writing', mode: 'Moderate', depth: 'Deep', targetDurationMinutes: 15 }),
+  ];
+  const userState: UserState = {
+    trainingGoal: 'Exam Prep',
+    sessions,
+    onboardingComplete: true,
+    preferences: { defaultEscapeRoute: 'YouTube' },
+  };
+
+  const quickRep = getQuickRepDefaults(userState);
+
+  assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
+  assert.strictEqual(quickRep.type, 'Writing');
+  assert.strictEqual(quickRep.mode, 'Moderate');
+  assert.strictEqual(quickRep.depth, 'Deep');
+  assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(sessions).currentDurationTarget);
+  assert.strictEqual(quickRep.predictedEscapeRoute, 'YouTube');
+});
+
+test('quick rep starts with a neutral title and carries recent route', () => {
+  const sessions = [
+    session({
+      id: 'recent-route',
+      goal: '',
+      type: 'Problem Solving',
+      predictedEscapeRoute: 'Phone',
+    }),
+  ];
+  const userState: UserState = {
+    trainingGoal: 'Coding Sprint',
+    sessions,
+    onboardingComplete: true,
+  };
+
+  const quickRep = getQuickRepDefaults(userState);
+
+  assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
+  assert.strictEqual(quickRep.predictedEscapeRoute, 'Phone');
 });
 
 test('sub-minute attempts do not trigger reset recommendations', () => {

@@ -9,7 +9,7 @@ import { Flame, Info, LifeBuoy } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
-import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
+import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getRepStatus } from '../shared/lib/trainingMetrics';
@@ -91,6 +91,7 @@ export function Dashboard({
   onStartPostRecoveryRep?: (durationMinutes: number) => void;
 }) {
   const recommended = getRecommendedSession(userState);
+  const quickRep = getQuickRepDefaults(userState);
   const today = getTodaySummary(userState.sessions);
   const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const stamina = getStaminaTracking(userState.sessions);
@@ -103,24 +104,20 @@ export function Dashboard({
 
   const { todayFocusMinutes, todayUrges, lastRep } = getDashboardTodayStats(userState.sessions);
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
-  const likelyEscapeRoute = recommended.predictedEscapeRoute && recommended.predictedEscapeRoute !== 'None'
-    ? recommended.predictedEscapeRoute
+  const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
+    ? quickRep.predictedEscapeRoute
     : today.latestRoute || today.mainRoute || (
       userState.preferences?.defaultEscapeRoute && userState.preferences.defaultEscapeRoute !== 'None'
         ? userState.preferences.defaultEscapeRoute
         : null
     );
 
-  const contextLine = recommended.kind === 'recovery'
-    ? 'Recovery window'
-    : today.focusCount === 0
+  const contextLine = today.focusCount === 0
       ? 'First rep today'
       : `Rep ${today.focusCount + 1} today`;
-  const reasonLine = recommended.reason;
-  const actionReasonLine = recommended.kind === 'recovery'
-    ? getRecoveryActionReason(recommended)
-    : reasonLine;
-  const startLabel = recommended.kind === 'recovery' ? 'Start Reset' : 'Start Rep';
+  const actionReasonLine = quickRep.reason;
+  const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
+  const startLabel = 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
@@ -282,7 +279,7 @@ export function Dashboard({
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
                   {likelyEscapeRoute
                     ? `Likely escape route: ${likelyEscapeRoute}`
-                    : `${getModeLabel(recommended.mode)} rep, tuned to your current range.`}
+                    : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
                 </Text>
               </View>
               <View className="items-end">
@@ -290,17 +287,17 @@ export function Dashboard({
                   className="text-ink"
                   style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
                 >
-                  {recommended.durationMinutes}m
+                  {quickRep.durationMinutes}m
                 </Text>
                 <Text className="mt-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-                  {getModeLabel(recommended.mode)}
+                  {getModeLabel(quickRep.mode)}
                 </Text>
               </View>
             </View>
           </View>
 
           <MotionPressable
-            onPress={() => onStartRep(recommended)}
+            onPress={() => onStartRep(quickRep)}
             accessibilityRole="button"
             accessibilityLabel={startLabel}
             className="h-16 w-full items-center justify-center rounded-xl bg-ember px-6"
@@ -313,13 +310,29 @@ export function Dashboard({
               {startLabel}
             </Text>
             <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
-              {recommended.durationMinutes}m · {getModeLabel(recommended.mode)}
+              {quickRep.durationMinutes}m · {getModeLabel(quickRep.mode)}
             </Text>
           </MotionPressable>
 
           <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
             {actionReasonLine}
           </Text>
+
+          {recoveryActionLine && (
+            <View className="mt-3 rounded-lg border border-sage/30 bg-sage/10 px-3 py-3">
+              <Text className="mb-2 text-center text-xs leading-4 text-sage">
+                {recoveryActionLine}
+              </Text>
+              <View className="flex-row gap-2">
+                <Button onPress={onCustomizeRep} variant="secondary" className="flex-1">
+                  Plan session
+                </Button>
+                <Button onPress={onRecoveryClick} variant="teal" className="flex-1">
+                  Start Reset
+                </Button>
+              </View>
+            </View>
+          )}
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
             <PostRecoveryNudge
@@ -337,7 +350,9 @@ export function Dashboard({
             <Text className="text-ink-mute"> {todayUrges === 1 ? 'urge' : 'urges'}</Text>
           </Text>
 
-          <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
+          {!recoveryActionLine && (
+            <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
+          )}
 
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
