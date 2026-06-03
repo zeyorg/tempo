@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { Activity, ChevronLeft, Clock, Dumbbell, RotateCcw, Shield, Target, Trash2, Waves } from 'lucide-react-native';
+import { Activity, BookmarkPlus, ChevronLeft, Clock, Dumbbell, RotateCcw, Shield, Target, Trash2, Waves } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
@@ -144,6 +144,27 @@ export function LogView({
           {!!selected.reflectionTags?.length && <AppText className="mb-2">Tags: {selected.reflectionTags.join(', ')}</AppText>}
           {!!selected.reflectionNote && <AppText>{selected.reflectionNote}</AppText>}
         </Card>
+
+        {selected.parkedThoughts && selected.parkedThoughts.length > 0 && (
+          <Card className="mt-5 rounded-2xl border-rule bg-paper-lift">
+            <View className="mb-3 flex-row items-center gap-1.5">
+              <BookmarkPlus size={13} color="#9a918a" />
+              <StatLabel className="mb-0">Parked thoughts · {selected.parkedThoughts.length}</StatLabel>
+            </View>
+            {selected.parkedThoughts.map((pt, idx) => {
+              const m = Math.floor(pt.capturedAtSeconds / 60);
+              const s = pt.capturedAtSeconds % 60;
+              const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+              const last = idx === selected.parkedThoughts!.length - 1;
+              return (
+                <View key={idx} className={`py-2 ${last ? '' : 'border-b border-rule'}`}>
+                  <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
+                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                </View>
+              );
+            })}
+          </Card>
+        )}
       </Screen>
     );
   }

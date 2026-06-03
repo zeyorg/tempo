@@ -642,12 +642,12 @@ function TempoApp() {
           sessionConfig={activeSession}
           startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, streak: progression.streak }}
           urgeCategories={userState.preferences?.urgeCategories}
-          onFinish={(durationSeconds, pauses) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses });
+          onFinish={(durationSeconds, pauses, parkedThoughts) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
-          onLeaveEarly={(durationSeconds, pauses, outcome) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}) });
+          onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
           onCancel={() => {

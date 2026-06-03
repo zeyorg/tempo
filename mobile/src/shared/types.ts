@@ -18,6 +18,11 @@ export interface PauseBlock {
   reason?: 'distraction' | 'valid' | null;
 }
 
+export interface ParkedThought {
+  text: string;
+  capturedAtSeconds: number;
+}
+
 export interface RitualState {
   dndOn: boolean;
   distractingAppsClosed: boolean;
@@ -50,6 +55,7 @@ export interface SessionData {
   isEmergencyUrge?: boolean;
   outcome?: RepOutcome;
   wasAutoEnded?: boolean;
+  parkedThoughts?: ParkedThought[];
 }
 
 export type SessionRating = {

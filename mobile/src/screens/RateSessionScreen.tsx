@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { ArrowLeft, Plus } from 'lucide-react-native';
+import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
 import { Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, ESCAPE_ROUTES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -347,6 +347,32 @@ export function RateSession({
                 <Text className={'text-sm ' + (tags.includes(item) ? 'font-semibold text-sage' : 'text-ink-mute')}>{item}</Text>
               </MotionPressable>
             ))}
+          </View>
+        </View>
+      )}
+
+      {/* Parked thoughts */}
+      {!isRecovery && activeSession.parkedThoughts && activeSession.parkedThoughts.length > 0 && (
+        <View className="mb-5">
+          <View className="mb-2 flex-row items-center gap-1.5">
+            <BookmarkPlus size={13} color="#9a918a" />
+            <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">
+              Parked thoughts · {activeSession.parkedThoughts.length}
+            </Text>
+          </View>
+          <View className="rounded-lg border border-rule bg-paper-lift px-3 py-1">
+            {activeSession.parkedThoughts.map((pt, idx) => {
+              const m = Math.floor(pt.capturedAtSeconds / 60);
+              const s = pt.capturedAtSeconds % 60;
+              const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+              const last = idx === activeSession.parkedThoughts!.length - 1;
+              return (
+                <View key={idx} className={`py-2.5 ${last ? '' : 'border-b border-rule'}`}>
+                  <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
+                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                </View>
+              );
+            })}
           </View>
         </View>
       )}
