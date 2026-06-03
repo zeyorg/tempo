@@ -124,12 +124,29 @@ function ScrollIndicator({
   viewHeight: number;
   onDragToOffset: (offsetY: number) => void;
 }) {
+  // Keep layout dims as shared values so useAnimatedStyle always has fresh data on the UI thread
+  const trackHSv = useSharedValue(1);
+  const maxScrollSv = useSharedValue(1);
+  const normalThumbHSv = useSharedValue(INDICATOR_MIN_H);
+  const maxThumbYSv = useSharedValue(1);
+
+  useEffect(() => {
+    const tH = Math.max(1, viewHeight - TRACK_INSET * 2);
+    const nTH = viewHeight > 0 && contentHeight > 0
+      ? Math.max(INDICATOR_MIN_H, (viewHeight / contentHeight) * tH)
+      : INDICATOR_MIN_H;
+    trackHSv.value = tH;
+    maxScrollSv.value = Math.max(1, contentHeight - viewHeight);
+    normalThumbHSv.value = nTH;
+    maxThumbYSv.value = Math.max(1, tH - nTH);
+  }, [viewHeight, contentHeight, trackHSv, maxScrollSv, normalThumbHSv, maxThumbYSv]);
+
+  // JS-thread copies for PanResponder callbacks (don't need UI-thread reactivity)
   const trackH = Math.max(1, viewHeight - TRACK_INSET * 2);
   const maxScroll = Math.max(1, contentHeight - viewHeight);
-  const normalThumbH =
-    viewHeight > 0 && contentHeight > 0
-      ? Math.max(INDICATOR_MIN_H, (viewHeight / contentHeight) * trackH)
-      : INDICATOR_MIN_H;
+  const normalThumbH = viewHeight > 0 && contentHeight > 0
+    ? Math.max(INDICATOR_MIN_H, (viewHeight / contentHeight) * trackH)
+    : INDICATOR_MIN_H;
   const maxThumbY = Math.max(1, trackH - normalThumbH);
   const dragOffsetFromThumbTop = useRef(normalThumbH / 2);
 
@@ -150,11 +167,9 @@ function ScrollIndicator({
         const currentThumbY = maxScroll > 0 ? (scrollY.value / maxScroll) * maxThumbY : 0;
         const touchY = event.nativeEvent.locationY;
         const touchIsOnThumb = touchY >= currentThumbY && touchY <= currentThumbY + normalThumbH;
-
         dragOffsetFromThumbTop.current = touchIsOnThumb
           ? Math.min(normalThumbH, Math.max(0, touchY - currentThumbY))
           : normalThumbH / 2;
-
         dragToLocation(event.nativeEvent.locationY);
       },
       onPanResponderMove: event => dragToLocation(event.nativeEvent.locationY),
@@ -165,18 +180,21 @@ function ScrollIndicator({
 
   const thumbStyle = useAnimatedStyle(() => {
     const sy = scrollY.value;
-    let h = normalThumbH;
+    const tH = trackHSv.value;
+    const mS = maxScrollSv.value;
+    const nTH = normalThumbHSv.value;
+    let h = nTH;
     let ty = 0;
 
     if (sy < 0) {
-      h = Math.max(INDICATOR_MIN_H, normalThumbH + sy * 0.5);
+      h = Math.max(INDICATOR_MIN_H, nTH + sy * 0.5);
       ty = 0;
-    } else if (sy > maxScroll) {
-      const over = sy - maxScroll;
-      h = Math.max(INDICATOR_MIN_H, normalThumbH - over * 0.5);
-      ty = trackH - h;
+    } else if (sy > mS) {
+      const over = sy - mS;
+      h = Math.max(INDICATOR_MIN_H, nTH - over * 0.5);
+      ty = tH - h;
     } else {
-      ty = maxScroll > 0 ? (sy / maxScroll) * (trackH - normalThumbH) : 0;
+      ty = mS > 0 ? (sy / mS) * (tH - nTH) : 0;
     }
 
     return { height: h, opacity: opacity.value, transform: [{ translateY: ty }] };
