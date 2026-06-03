@@ -1,17 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { Activity, BookmarkPlus, ChevronLeft, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, Target, Waves } from 'lucide-react-native';
+import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, Target, Waves } from 'lucide-react-native';
+import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
 import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
 import {
+  LOG_DAY_WINDOW,
   LOG_FILTERS,
   LOG_FILTER_LABELS,
+  LogDayView,
   LogFilter,
-  filterLogSessions,
+  dayKeyForOffset,
   getHiddenShortRunCount,
   getLoggableSessions,
+  groupLogSessionsByDay,
 } from '../shared/lib/logFilters';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { SessionData, UserState } from '../shared/types';
@@ -69,10 +73,23 @@ export function LogView({
   const [editGoal, setEditGoal] = useState('');
   const [editMinutes, setEditMinutes] = useState('');
   const [filter, setFilter] = useState<LogFilter>('all');
+  const [dayView, setDayView] = useState<LogDayView>(0);
+  // Anchor the 7-day window to when the screen mounted so paging stays stable.
+  const [now] = useState(() => Date.now());
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
-  const sessions = useMemo(() => filterLogSessions(userState.sessions, filter), [userState.sessions, filter]);
+  const daySections = useMemo(
+    () => groupLogSessionsByDay(userState.sessions, filter, now),
+    [userState.sessions, filter, now],
+  );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
+
+  const offset = typeof dayView === 'number' ? dayView : 0;
+  const currentSection = typeof dayView === 'number' ? daySections[offset] : null;
+  const goOlder = () => setDayView(Math.min(LOG_DAY_WINDOW - 1, offset + 1));
+  const goNewer = () => setDayView(Math.max(0, offset - 1));
+  const toggleAll = () => setDayView(dayView === 'all' ? 0 : 'all');
+  const nonEmptyDays = daySections.filter(section => section.sessions.length > 0);
 
   if (selected) {
     const startEdit = () => {
@@ -183,7 +200,7 @@ export function LogView({
       <View className="mb-6 flex-row items-center justify-between">
         <View>
           <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
-          <AppText className="mt-1 text-sm text-ink-mute">Every block you trained, in order.</AppText>
+          <AppText className="mt-1 text-sm text-ink-mute">Your training, day by day.</AppText>
         </View>
         {allLoggable.length > 0 && (
           <IconButton
@@ -204,6 +221,15 @@ export function LogView({
       ) : (
         <>
           <LogFilterBar value={filter} onChange={setFilter} />
+          <LogDayBar
+            dayView={dayView}
+            label={currentSection?.label ?? 'Today'}
+            canGoOlder={typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1}
+            canGoNewer={typeof dayView === 'number' && offset > 0}
+            onOlder={goOlder}
+            onNewer={goNewer}
+            onToggleAll={toggleAll}
+          />
 
           {hiddenShortSessionCount > 0 && (
             <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-3">
@@ -213,14 +239,29 @@ export function LogView({
             </View>
           )}
 
-          {sessions.length === 0 ? (
-            <FilterEmptyState filter={filter} />
-          ) : (
-            sessions.map(session => (
+          {dayView === 'all' ? (
+            nonEmptyDays.length === 0 ? (
+              <FilterEmptyState filter={filter} />
+            ) : (
+              nonEmptyDays.map(section => (
+                <View key={section.dayKey} className="mb-2">
+                  <DaySectionHeader label={section.label} count={section.sessions.length} />
+                  {section.sessions.map(session => (
+                    <View key={session.id} className="mb-4">
+                      <RepCard session={session} onPress={() => setSelected(session)} />
+                    </View>
+                  ))}
+                </View>
+              ))
+            )
+          ) : currentSection && currentSection.sessions.length > 0 ? (
+            currentSection.sessions.map(session => (
               <View key={session.id} className="mb-4">
                 <RepCard session={session} onPress={() => setSelected(session)} />
               </View>
             ))
+          ) : (
+            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} />
           )}
 
           <Button
@@ -260,6 +301,97 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
           </MotionPressable>
         );
       })}
+    </View>
+  );
+}
+
+function LogDayBar({
+  dayView,
+  label,
+  canGoOlder,
+  canGoNewer,
+  onOlder,
+  onNewer,
+  onToggleAll,
+}: {
+  dayView: LogDayView;
+  label: string;
+  canGoOlder: boolean;
+  canGoNewer: boolean;
+  onOlder: () => void;
+  onNewer: () => void;
+  onToggleAll: () => void;
+}) {
+  const isAll = dayView === 'all';
+  return (
+    <View className="mb-4 flex-row gap-2">
+      {isAll ? (
+        <View className="min-h-11 flex-1 flex-row items-center justify-center rounded-full border border-rule bg-paper-lift px-3">
+          <Calendar size={15} color="#867f78" />
+          <Text className="ml-2 text-sm font-semibold text-ink">All 7 days</Text>
+        </View>
+      ) : (
+        <View className="min-h-11 flex-1 flex-row items-center rounded-full border border-rule bg-paper-lift px-1">
+          <DayStepButton icon={ChevronLeft} label="Older day" disabled={!canGoOlder} onPress={onOlder} />
+          <Text className="flex-1 text-center text-sm font-semibold text-ink">{label}</Text>
+          <DayStepButton icon={ChevronRight} label="Newer day" disabled={!canGoNewer} onPress={onNewer} />
+        </View>
+      )}
+      <MotionPressable
+        onPress={onToggleAll}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isAll }}
+        accessibilityLabel={isAll ? 'Show a single day' : 'Show all 7 days'}
+        className={`min-h-11 items-center justify-center rounded-full border px-4 ${isAll ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+      >
+        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>{isAll ? 'Day' : 'All 7'}</Text>
+      </MotionPressable>
+    </View>
+  );
+}
+
+function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideIcon; label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <MotionPressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      hitSlop={6}
+      className={`h-9 w-9 items-center justify-center rounded-full ${disabled ? 'opacity-25' : ''}`}
+    >
+      <Icon size={18} color="#2a2521" />
+    </MotionPressable>
+  );
+}
+
+function DaySectionHeader({ label, count }: { label: string; count: number }) {
+  return (
+    <View className="mb-3 mt-1 flex-row items-baseline gap-2">
+      <Text className="text-[13px] font-bold uppercase tracking-wide text-ink">{label}</Text>
+      <Text className="text-[11px] font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
+    </View>
+  );
+}
+
+const DAY_EMPTY_NOUN: Record<LogFilter, string> = {
+  all: 'sessions',
+  reps: 'reps',
+  urges: 'urges',
+  resets: 'resets',
+};
+
+function DayEmptyState({ filter, dayLabel }: { filter: LogFilter; dayLabel: string }) {
+  const noun = DAY_EMPTY_NOUN[filter];
+  const phrase = dayLabel === 'Today' ? 'today' : dayLabel === 'Yesterday' ? 'yesterday' : `on ${dayLabel}`;
+  return (
+    <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
+      <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
+        <Calendar size={24} color="#867f78" />
+      </View>
+      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No {noun} {phrase}</Text>
+      <AppText className="text-center text-sm leading-5 text-ink-mute">Use the arrows to check another day, or switch to All 7 days.</AppText>
     </View>
   );
 }

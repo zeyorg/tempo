@@ -1,4 +1,6 @@
+import { format } from 'date-fns';
 import { SessionData } from '../types';
+import { todayKeyFromTime } from './dateTime';
 
 // Shared, pure filtering for the Log screen. No React, no storage — just data
 // in, data out — so later filters (day, outcome, duration, effort/tag) can
@@ -61,4 +63,73 @@ export function filterLogSessions(sessions: SessionData[], filter: LogFilter): S
 /** Count of sub-60s live runs hidden from the Log, for the explanatory banner. */
 export function getHiddenShortRunCount(sessions: SessionData[]): number {
   return sessions.filter(isHiddenShortRun).length;
+}
+
+// --- Day navigation -------------------------------------------------------
+// The Log shows a rolling 7-day window: today plus the six prior calendar
+// days. Day boundaries use the same local-day key the rest of the app uses
+// (todayKeyFromTime), so bucketing matches "today" everywhere else and never
+// drifts on UTC math.
+
+/** How many calendar days the Log can look back over, including today. */
+export const LOG_DAY_WINDOW = 7;
+
+/** A day offset (0 = today, 1 = yesterday, …) or the combined 7-day view. */
+export type LogDayView = number | 'all';
+
+export interface LogDaySection {
+  dayKey: string;
+  label: string;
+  sessions: SessionData[];
+}
+
+function dateFromDayKey(dayKey: string): Date {
+  const [year, month, day] = dayKey.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** Local YYYY-MM-DD key for the day `daysAgo` calendar days before `now`. */
+export function dayKeyForOffset(daysAgo: number, now: number = Date.now()): string {
+  const date = new Date(now);
+  date.setDate(date.getDate() - daysAgo);
+  return todayKeyFromTime(date.getTime());
+}
+
+/** The window's day keys, newest first: [today, yesterday, … 6 days ago]. */
+export function logDayKeys(now: number = Date.now()): string[] {
+  return Array.from({ length: LOG_DAY_WINDOW }, (_, offset) => dayKeyForOffset(offset, now));
+}
+
+/** Human label for a day key: "Today", "Yesterday", or e.g. "Mon, Jun 1". */
+export function dayLabelForKey(dayKey: string, now: number = Date.now()): string {
+  if (dayKey === dayKeyForOffset(0, now)) return 'Today';
+  if (dayKey === dayKeyForOffset(1, now)) return 'Yesterday';
+  return format(dateFromDayKey(dayKey), 'EEE, MMM d');
+}
+
+/** Loggable, type-filtered sessions that fall on a single local day. */
+export function filterLogSessionsForDay(
+  sessions: SessionData[],
+  filter: LogFilter,
+  dayKey: string,
+): SessionData[] {
+  return filterLogSessions(sessions, filter).filter(session => todayKeyFromTime(session.startTime) === dayKey);
+}
+
+/**
+ * Group loggable, type-filtered sessions into one section per day in the
+ * window, newest day first. Sessions older than the window are excluded.
+ * Empty days are kept so the "All 7 days" view can render their headers.
+ */
+export function groupLogSessionsByDay(
+  sessions: SessionData[],
+  filter: LogFilter,
+  now: number = Date.now(),
+): LogDaySection[] {
+  const filtered = filterLogSessions(sessions, filter);
+  return logDayKeys(now).map(dayKey => ({
+    dayKey,
+    label: dayLabelForKey(dayKey, now),
+    sessions: filtered.filter(session => todayKeyFromTime(session.startTime) === dayKey),
+  }));
 }
