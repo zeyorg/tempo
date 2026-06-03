@@ -3,8 +3,10 @@ import {
   getHiddenShortRunCount,
   getLoggableSessions,
   getSessionKind,
+  groupLogSessionsByDay,
   isHiddenShortRun,
   matchesLogFilter,
+  matchesOutcomeFilter,
 } from '../src/shared/lib/logFilters';
 import { SessionData } from '../src/shared/types';
 
@@ -108,4 +110,130 @@ test('filterLogSessions composes hiding, filtering, and sort order', () => {
   assert.deepStrictEqual(filterLogSessions(sessions, 'reps').map(s => s.id), ['rep-new', 'rep-old']);
   assert.deepStrictEqual(filterLogSessions(sessions, 'urges').map(s => s.id), ['urge']);
   assert.deepStrictEqual(filterLogSessions(sessions, 'resets').map(s => s.id), ['reset']);
+});
+
+// ---------------------------------------------------------------------------
+// Outcome filter (TEM-31)
+// ---------------------------------------------------------------------------
+
+function completedRep(overrides: Partial<SessionData> = {}): SessionData {
+  return session({ outcome: 'completed', durationSeconds: 15 * 60, targetDurationMinutes: 15, ...overrides });
+}
+
+function failedRep(overrides: Partial<SessionData> = {}): SessionData {
+  return session({ outcome: 'failed', durationSeconds: 15 * 60, targetDurationMinutes: 15, ...overrides });
+}
+
+function returnedRep(overrides: Partial<SessionData> = {}): SessionData {
+  // A meaningful return: urge at 2 min, returned at 3 min, total 15 min → 12 min post-urge ≥ 90s minimum.
+  const start = Date.now() - 15 * 60 * 1000;
+  return session({
+    outcome: 'returned',
+    durationSeconds: 15 * 60,
+    targetDurationMinutes: 15,
+    startTime: start,
+    endTime: start + 15 * 60 * 1000,
+    pauses: [{
+      type: 'urge',
+      startTime: start + 2 * 60 * 1000,
+      durationSeconds: 60,
+      pausedAtElapsedSeconds: 2 * 60,
+      returnedToFocusAtElapsedSeconds: 3 * 60,
+    }],
+    ...overrides,
+  });
+}
+
+function returnedRepNoReturn(overrides: Partial<SessionData> = {}): SessionData {
+  // outcome='returned' but only 30s post-urge — hasMeaningfulReturn fails → treated as 'failed'.
+  const start = Date.now() - 5 * 60 * 1000;
+  return session({
+    outcome: 'returned',
+    durationSeconds: 5 * 60,
+    targetDurationMinutes: 15,
+    startTime: start,
+    endTime: start + 5 * 60 * 1000,
+    pauses: [{
+      type: 'urge',
+      startTime: start + 4 * 60 * 1000 + 30 * 1000,
+      durationSeconds: 40,
+      pausedAtElapsedSeconds: 4 * 60 + 30,
+      returnedToFocusAtElapsedSeconds: 5 * 60 - 10,
+    }],
+    ...overrides,
+  });
+}
+
+test('matchesOutcomeFilter: any passes all session kinds', () => {
+  assert.strictEqual(matchesOutcomeFilter(completedRep(), 'any'), true);
+  assert.strictEqual(matchesOutcomeFilter(failedRep(), 'any'), true);
+  assert.strictEqual(matchesOutcomeFilter(session({ isEmergencyUrge: true }), 'any'), true);
+  assert.strictEqual(matchesOutcomeFilter(session({ mode: 'Recovery' }), 'any'), true);
+});
+
+test('matchesOutcomeFilter: clean matches completed reps only', () => {
+  assert.strictEqual(matchesOutcomeFilter(completedRep(), 'clean'), true);
+  assert.strictEqual(matchesOutcomeFilter(failedRep(), 'clean'), false);
+  assert.strictEqual(matchesOutcomeFilter(returnedRep(), 'clean'), false);
+});
+
+test('matchesOutcomeFilter: returned matches reps with meaningful return', () => {
+  assert.strictEqual(matchesOutcomeFilter(returnedRep(), 'returned'), true);
+  assert.strictEqual(matchesOutcomeFilter(completedRep(), 'returned'), false);
+  assert.strictEqual(matchesOutcomeFilter(failedRep(), 'returned'), false);
+});
+
+test('matchesOutcomeFilter: returned guard — no meaningful return shows as escaped not returned', () => {
+  // hasMeaningfulReturn fails → getRepStatus resolves to 'failed', so 'returned' filter excludes it.
+  const noReturn = returnedRepNoReturn();
+  assert.strictEqual(matchesOutcomeFilter(noReturn, 'returned'), false);
+  assert.strictEqual(matchesOutcomeFilter(noReturn, 'escaped'), true);
+});
+
+test('matchesOutcomeFilter: escaped matches failed reps only', () => {
+  assert.strictEqual(matchesOutcomeFilter(failedRep(), 'escaped'), true);
+  assert.strictEqual(matchesOutcomeFilter(completedRep(), 'escaped'), false);
+  assert.strictEqual(matchesOutcomeFilter(returnedRep(), 'escaped'), false);
+});
+
+test('matchesOutcomeFilter: non-rep sessions never match a specific outcome', () => {
+  const urge = session({ isEmergencyUrge: true });
+  const reset = session({ mode: 'Recovery' });
+  for (const f of ['clean', 'returned', 'escaped'] as const) {
+    assert.strictEqual(matchesOutcomeFilter(urge, f), false, `urge should not match '${f}'`);
+    assert.strictEqual(matchesOutcomeFilter(reset, f), false, `reset should not match '${f}'`);
+  }
+});
+
+test('filterLogSessions composes type and outcome filters', () => {
+  const now = Date.now();
+  const sessions = [
+    completedRep({ id: 'clean', startTime: now - 1000 }),
+    returnedRep({ id: 'returned', startTime: now - 2000 }),
+    failedRep({ id: 'escaped', startTime: now - 3000 }),
+    session({ id: 'urge', isEmergencyUrge: true, startTime: now - 4000 }),
+    session({ id: 'reset', mode: 'Recovery', startTime: now - 5000 }),
+  ];
+
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'clean').map(s => s.id), ['clean']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'returned').map(s => s.id), ['returned']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'escaped').map(s => s.id), ['escaped']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'reps', 'clean').map(s => s.id), ['clean']);
+  // Type=urges + outcome=clean → nothing (outcome doesn't apply to urges).
+  assert.deepStrictEqual(filterLogSessions(sessions, 'urges', 'clean').map(s => s.id), []);
+});
+
+test('groupLogSessionsByDay composes type and outcome filters', () => {
+  const now = Date.now();
+  const sections = groupLogSessionsByDay(
+    [
+      completedRep({ id: 'c1', startTime: now - 1000 }),
+      failedRep({ id: 'f1', startTime: now - 2000 }),
+    ],
+    'all',
+    now,
+    'clean',
+  );
+  // Today's section should only contain the clean rep.
+  assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['c1']);
 });
