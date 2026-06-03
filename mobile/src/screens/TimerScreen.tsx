@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Flame, Minus, Pause, Play, Plus, Route as RouteIcon, Square } from 'lucide-react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Route as RouteIcon, Square } from 'lucide-react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { AppText, Button, IconButton, StatLabel } from '../components';
-import { PauseBlock, RepOutcome, SessionData } from '../shared/types';
+import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/types';
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
@@ -66,8 +66,8 @@ export function TimerView({
   onLeaveFromBackground,
 }: {
   sessionConfig: Partial<SessionData>;
-  onFinish: (durationSeconds: number, pauses: PauseBlock[]) => void;
-  onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome) => void;
+  onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[]) => void;
+  onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome, parkedThoughts?: ParkedThought[]) => void;
   onCancel: () => void;
   startBadge?: { repNumber: number; streak: number };
   urgeCategories?: string[];
@@ -85,6 +85,7 @@ export function TimerView({
   const [urgeLeft, setUrgeLeft] = useState(30);
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge));
   const [targetReached, setTargetReached] = useState(false);
+  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
@@ -246,7 +247,31 @@ export function TimerView({
             }),
           ]
         : pauses,
+      parkedThoughts,
     );
+  };
+
+  const parkThought = () => {
+    const capture = (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setParkedThoughts(prev => [...prev, { text: trimmed, capturedAtSeconds: elapsed }]);
+      fireHaptic('start');
+    };
+    if (Platform.OS === 'web') {
+      const text = window.prompt('Park a thought — come back to it after the rep:');
+      if (text) capture(text);
+    } else {
+      Alert.prompt(
+        'Park a thought',
+        'Come back to it after the rep.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Park', onPress: (text?: string) => { if (text) capture(text); } },
+        ],
+        'plain-text',
+      );
+    }
   };
 
   const returnFocus = () => {
@@ -317,9 +342,9 @@ export function TimerView({
     fireHaptic('complete');
     const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
     if (onLeaveEarly) {
-      onLeaveEarly(elapsed, pauses, outcome);
+      onLeaveEarly(elapsed, pauses, outcome, parkedThoughts);
     } else {
-      onFinish(elapsed, pauses);
+      onFinish(elapsed, pauses, parkedThoughts);
     }
   };
 
@@ -340,6 +365,7 @@ export function TimerView({
     }
   };
 
+  const insets = useSafeAreaInsets();
   const pauseRemaining = Math.max(0, PAUSE_BUDGET_SECONDS - pauseUsedSeconds);
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
@@ -377,20 +403,22 @@ export function TimerView({
         </Animated.View>
       )}
 
-      <View className="absolute left-6 top-6 z-10">
+      <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
         <IconButton
           icon={Square}
           label="Stop"
           onPress={() => {
             if (Platform.OS === 'web') {
-              const end = window.confirm('End this timer? OK = End and Log, Cancel = keep going.');
-              if (end) finish();
+              if (window.confirm('Leave this rep?')) triggerLeave();
             } else {
-              Alert.alert('End this timer?', 'Discard this run, or end now and log what happened.', [
-                { text: 'Keep Going', style: 'cancel' },
-                { text: 'End and Log', onPress: finish },
-                { text: 'Discard', style: 'destructive', onPress: onCancel },
-              ]);
+              Alert.alert(
+                'Leave this rep?',
+                'You can mark it as life stuff (saved) or a gave-in.',
+                [
+                  { text: 'Stay in rep', style: 'cancel' },
+                  { text: 'Leave', style: 'destructive', onPress: triggerLeave },
+                ],
+              );
             }
           }}
         />
@@ -593,6 +621,22 @@ export function TimerView({
                   </MotionPressable>
                 </View>
               )}
+              <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.4)', marginTop: 4 }}>
+                <MotionPressable
+                  onPress={parkThought}
+                  accessibilityRole="button"
+                  accessibilityLabel="Park a thought — save a thought without stopping the timer"
+                  hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
+                  className="flex-row items-center justify-center gap-1.5 py-3"
+                >
+                  <BookmarkPlus size={14} color="#9a918a" />
+                  <Text className="text-xs font-medium text-ink-faint">
+                    {parkedThoughts.length > 0
+                      ? `Park a thought · ${parkedThoughts.length} parked`
+                      : 'Park a thought'}
+                  </Text>
+                </MotionPressable>
+              </View>
             </View>
           )}
 

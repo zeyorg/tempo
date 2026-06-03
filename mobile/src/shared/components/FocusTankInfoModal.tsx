@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Info } from 'lucide-react-native';
 import { DISPLAY_FONT } from '../lib/fonts';
 
@@ -10,6 +11,8 @@ export function FocusTankInfoModal({
   visible: boolean;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+
   if (!visible) return null;
 
   return (
@@ -30,7 +33,7 @@ export function FocusTankInfoModal({
       />
       <ScrollView
         style={{ width: '100%', maxWidth: 360, zIndex: 1 }}
-        contentContainerStyle={{ paddingVertical: 4 }}
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >

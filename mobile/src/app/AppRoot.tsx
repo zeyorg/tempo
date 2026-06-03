@@ -533,49 +533,6 @@ function TempoApp() {
       );
     }
 
-    if (screen === 'dashboard') {
-      return (
-        <Dashboard
-          userState={userState}
-          lastSavedReward={lastSavedReward}
-          onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
-          onCustomizeRep={() => {
-            setLastSavedReward(undefined);
-            setScreen('customize');
-          }}
-          onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
-          onShutdownClick={() => setScreen('shutdown')}
-          onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
-          onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
-          onResumeTomorrowsTask={handleResumeTomorrowsTask}
-          onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-          onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
-          onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
-          onOpenChallenge={() => setScreen('profile')}
-          autoEndMessage={autoEndMessage}
-          onDismissAutoEndMessage={() => setAutoEndMessage(null)}
-          showPostRecoveryNudge={showPostRecoveryNudge}
-          onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
-          onStartPostRecoveryRep={(durationMinutes: number) => {
-            setShowPostRecoveryNudge(false);
-            setLastSavedReward(undefined);
-            handleStartSession(
-              userState.trainingGoal || 'Focus rep',
-              'Problem Solving',
-              'Moderate',
-              'Deep',
-              durationMinutes,
-              false,
-              undefined,
-              undefined,
-              userState.preferences?.defaultEscapeRoute ?? undefined,
-              false,
-            );
-          }}
-        />
-      );
-    }
-
     if (screen === 'customize') {
       return (
         <PlanSession
@@ -642,12 +599,12 @@ function TempoApp() {
           sessionConfig={activeSession}
           startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, streak: progression.streak }}
           urgeCategories={userState.preferences?.urgeCategories}
-          onFinish={(durationSeconds, pauses) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses });
+          onFinish={(durationSeconds, pauses, parkedThoughts) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
-          onLeaveEarly={(durationSeconds, pauses, outcome) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}) });
+          onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
           onCancel={() => {
@@ -678,9 +635,51 @@ function TempoApp() {
     return null;
   }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck]);
 
+  const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
+
   return (
     <View className="flex-1 bg-paper">
-      {content}
+      {/* Dashboard stays mounted after onboarding so its Image never unmounts between tab switches */}
+      {isDashboardReady && (
+        <View style={{ flex: screen === 'dashboard' ? 1 : 0, display: screen === 'dashboard' ? 'flex' : 'none' }}>
+          <Dashboard
+            userState={userState}
+            lastSavedReward={lastSavedReward}
+            onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
+            onCustomizeRep={() => { setLastSavedReward(undefined); setScreen('customize'); }}
+            onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
+            onShutdownClick={() => setScreen('shutdown')}
+            onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
+            onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
+            onResumeTomorrowsTask={handleResumeTomorrowsTask}
+            onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
+            onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
+            onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+            onOpenChallenge={() => setScreen('profile')}
+            autoEndMessage={autoEndMessage}
+            onDismissAutoEndMessage={() => setAutoEndMessage(null)}
+            showPostRecoveryNudge={showPostRecoveryNudge}
+            onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
+            onStartPostRecoveryRep={(durationMinutes: number) => {
+              setShowPostRecoveryNudge(false);
+              setLastSavedReward(undefined);
+              handleStartSession(
+                userState.trainingGoal || 'Focus rep',
+                'Problem Solving',
+                'Moderate',
+                'Deep',
+                durationMinutes,
+                false,
+                undefined,
+                undefined,
+                userState.preferences?.defaultEscapeRoute ?? undefined,
+                false,
+              );
+            }}
+          />
+        </View>
+      )}
+      {screen !== 'dashboard' && content}
       {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={setScreen} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
