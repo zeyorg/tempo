@@ -328,7 +328,7 @@ function LogDayBar({
       {isAll ? (
         <View className="min-h-11 flex-1 flex-row items-center justify-center rounded-full border border-rule bg-paper-lift px-3">
           <Calendar size={15} color="#867f78" />
-          <Text className="ml-2 text-sm font-semibold text-ink">All 7 days</Text>
+          <Text className="ml-2 text-sm font-semibold text-ink">Past week</Text>
         </View>
       ) : (
         <View className="min-h-11 flex-1 flex-row items-center rounded-full border border-rule bg-paper-lift px-1">
@@ -341,10 +341,10 @@ function LogDayBar({
         onPress={onToggleAll}
         accessibilityRole="button"
         accessibilityState={{ selected: isAll }}
-        accessibilityLabel="All 7 days"
+        accessibilityLabel="Past week"
         className={`min-h-11 items-center justify-center rounded-full border px-4 ${isAll ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
       >
-        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>All 7</Text>
+        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>Week</Text>
       </MotionPressable>
     </View>
   );
