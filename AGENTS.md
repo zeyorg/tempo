@@ -46,6 +46,18 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 - Lint: `npm run lint` from `mobile/`.
 - Tests: `npm test` from `mobile/`.
 
+## iOS / Native UI
+
+- **Native first**: always check React Native and Expo docs for an existing native prop before building a custom implementation. If a native component already supports the behavior, use the prop — do not re-implement it in JS/Reanimated.
+- Custom Reanimated re-implementations of native UI behaviors (scrollbars, haptics, keyboard handling, safe areas, scroll indicators) almost always break on one platform or one threading model. The scrollbar situation is the canonical example: `showsVerticalScrollIndicator={true}` + `indicatorStyle` already exists and works perfectly; building a custom one wasted significant time.
+- Use `useSafeAreaInsets()` from `react-native-safe-area-context` for any absolute-positioned element near the top or bottom of the screen (stop buttons, modals, overlays). `SafeAreaView` only protects its flex children, not absolutely positioned ones.
+- For modal/overlay content that scrolls, add `paddingTop: insets.top` to the ScrollView's `contentContainerStyle` so it clears the Dynamic Island.
+- Reanimated `useAnimatedStyle` only reliably re-runs on the UI thread when it reads `SharedValue`s. Plain JS closure values captured inside the worklet are serialized once and go stale on native. If a worklet needs layout dimensions or other changing values, store them in `useSharedValue` and update via `useEffect`.
+- Reference docs:
+  - React Native: https://reactnative.dev/docs
+  - Expo: https://docs.expo.dev
+  - Apple HIG: https://developer.apple.com/design/human-interface-guidelines
+
 ## Conventions
 
 - Sub-60s reps do not count. Use `getTodaySummary` for "Today: N reps" surfaces instead of recounting raw sessions.
