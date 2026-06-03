@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Route as RouteIcon, Square } from 'lucide-react-native';
 import Animated, {
   Easing,
@@ -365,6 +365,7 @@ export function TimerView({
     }
   };
 
+  const insets = useSafeAreaInsets();
   const pauseRemaining = Math.max(0, PAUSE_BUDGET_SECONDS - pauseUsedSeconds);
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
@@ -402,22 +403,11 @@ export function TimerView({
         </Animated.View>
       )}
 
-      <View className="absolute left-6 top-6 z-10">
+      <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
         <IconButton
           icon={Square}
           label="Stop"
-          onPress={() => {
-            if (Platform.OS === 'web') {
-              const end = window.confirm('End this timer? OK = End and Log, Cancel = keep going.');
-              if (end) finish();
-            } else {
-              Alert.alert('End this timer?', 'Discard this run, or end now and log what happened.', [
-                { text: 'Keep Going', style: 'cancel' },
-                { text: 'End and Log', onPress: finish },
-                { text: 'Discard', style: 'destructive', onPress: onCancel },
-              ]);
-            }
-          }}
+          onPress={triggerLeave}
         />
       </View>
 
