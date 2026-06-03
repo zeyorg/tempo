@@ -17,14 +17,24 @@ export type SessionKind = 'rep' | 'urge' | 'reset';
 // view, which is the correct and honest result.
 
 export type LogOutcomeFilter = 'any' | 'clean' | 'returned' | 'escaped';
+export type LogDurationCap = 0 | 15 | 30 | 45 | 60;
 
 export const LOG_OUTCOME_FILTERS: LogOutcomeFilter[] = ['any', 'clean', 'returned', 'escaped'];
+export const LOG_DURATION_CAPS: LogDurationCap[] = [0, 15, 30, 45, 60];
 
 export const LOG_OUTCOME_FILTER_LABELS: Record<LogOutcomeFilter, string> = {
   any: 'Any',
   clean: 'Clean',
   returned: 'Returned',
   escaped: 'Escaped',
+};
+
+export const LOG_DURATION_CAP_LABELS: Record<LogDurationCap, string> = {
+  0: 'Any',
+  15: '15m',
+  30: '30m',
+  45: '45m',
+  60: '60m',
 };
 
 export const LOG_FILTERS: LogFilter[] = ['all', 'reps', 'urges', 'resets'];
@@ -35,6 +45,11 @@ export const LOG_FILTER_LABELS: Record<LogFilter, string> = {
   urges: 'Urges',
   resets: 'Resets',
 };
+
+export function formatDurationCapLabel(durationCap: LogDurationCap): string {
+  if (durationCap === 0) return 'Any length';
+  return `< ${durationCap}m`;
+}
 
 /**
  * Classify a session into one of the three Log categories. Emergency urge
@@ -88,14 +103,29 @@ export function matchesOutcomeFilter(session: SessionData, outcomeFilter: LogOut
   return status === 'failed'; // 'escaped'
 }
 
-/** Loggable sessions matching the active type and outcome filters, newest first. */
+/**
+ * Whether a session matches the active duration cap.
+ * The cap is rep-only: urges and resets never match a specific max-duration
+ * filter because "under 30m" is only meaningful for focus reps.
+ */
+export function matchesDurationCap(session: SessionData, durationCap: LogDurationCap): boolean {
+  if (durationCap === 0) return true;
+  if (getSessionKind(session) !== 'rep') return false;
+  return session.durationSeconds < durationCap * 60;
+}
+
+/** Loggable sessions matching the active type, outcome, and duration filters, newest first. */
 export function filterLogSessions(
   sessions: SessionData[],
   filter: LogFilter,
   outcomeFilter: LogOutcomeFilter = 'any',
+  durationCap: LogDurationCap = 0,
 ): SessionData[] {
   return getLoggableSessions(sessions).filter(
-    session => matchesLogFilter(session, filter) && matchesOutcomeFilter(session, outcomeFilter),
+    session =>
+      matchesLogFilter(session, filter) &&
+      matchesOutcomeFilter(session, outcomeFilter) &&
+      matchesDurationCap(session, durationCap),
   );
 }
 
@@ -152,8 +182,9 @@ export function filterLogSessionsForDay(
   filter: LogFilter,
   dayKey: string,
   outcomeFilter: LogOutcomeFilter = 'any',
+  durationCap: LogDurationCap = 0,
 ): SessionData[] {
-  return filterLogSessions(sessions, filter, outcomeFilter).filter(
+  return filterLogSessions(sessions, filter, outcomeFilter, durationCap).filter(
     session => todayKeyFromTime(session.startTime) === dayKey,
   );
 }
@@ -168,8 +199,9 @@ export function groupLogSessionsByDay(
   filter: LogFilter,
   now: number = Date.now(),
   outcomeFilter: LogOutcomeFilter = 'any',
+  durationCap: LogDurationCap = 0,
 ): LogDaySection[] {
-  const filtered = filterLogSessions(sessions, filter, outcomeFilter);
+  const filtered = filterLogSessions(sessions, filter, outcomeFilter, durationCap);
   return logDayKeys(now).map(dayKey => ({
     dayKey,
     label: dayLabelForKey(dayKey, now),

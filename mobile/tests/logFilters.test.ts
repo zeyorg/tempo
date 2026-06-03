@@ -1,4 +1,5 @@
 import {
+  formatDurationCapLabel,
   filterLogSessions,
   getHiddenShortRunCount,
   getLoggableSessions,
@@ -6,6 +7,7 @@ import {
   groupLogSessionsByDay,
   isHiddenShortRun,
   matchesLogFilter,
+  matchesDurationCap,
   matchesOutcomeFilter,
 } from '../src/shared/lib/logFilters';
 import { SessionData } from '../src/shared/types';
@@ -236,4 +238,62 @@ test('groupLogSessionsByDay composes type and outcome filters', () => {
   );
   // Today's section should only contain the clean rep.
   assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['c1']);
+});
+
+// ---------------------------------------------------------------------------
+// Duration cap filter (TEM-32)
+// ---------------------------------------------------------------------------
+
+test('formatDurationCapLabel shows Any for no cap and < for active caps', () => {
+  assert.strictEqual(formatDurationCapLabel(0), 'Any length');
+  assert.strictEqual(formatDurationCapLabel(30), '< 30m');
+});
+
+test('matchesDurationCap: any length passes all session kinds', () => {
+  assert.strictEqual(matchesDurationCap(completedRep(), 0), true);
+  assert.strictEqual(matchesDurationCap(session({ isEmergencyUrge: true }), 0), true);
+  assert.strictEqual(matchesDurationCap(session({ mode: 'Recovery' }), 0), true);
+});
+
+test('matchesDurationCap: cap matches only rep sessions shorter than the selected max', () => {
+  assert.strictEqual(matchesDurationCap(completedRep({ durationSeconds: 14 * 60 + 59 }), 15), true);
+  assert.strictEqual(matchesDurationCap(completedRep({ durationSeconds: 15 * 60 }), 15), false);
+  assert.strictEqual(matchesDurationCap(completedRep({ durationSeconds: 31 * 60 }), 30), false);
+});
+
+test('matchesDurationCap: non-rep sessions never match an active cap', () => {
+  const urge = session({ isEmergencyUrge: true, durationSeconds: 30 });
+  const reset = session({ mode: 'Recovery', durationSeconds: 12 * 60 });
+  assert.strictEqual(matchesDurationCap(urge, 15), false);
+  assert.strictEqual(matchesDurationCap(reset, 15), false);
+});
+
+test('filterLogSessions composes type, outcome, and duration cap filters', () => {
+  const now = Date.now();
+  const sessions = [
+    completedRep({ id: 'clean-short', startTime: now - 1_000, durationSeconds: 14 * 60 }),
+    completedRep({ id: 'clean-long', startTime: now - 2_000, durationSeconds: 20 * 60 }),
+    returnedRep({ id: 'returned-short', startTime: now - 3_000, durationSeconds: 12 * 60 }),
+    session({ id: 'urge', isEmergencyUrge: true, startTime: now - 4_000, durationSeconds: 30 }),
+  ];
+
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 15).map(s => s.id), ['clean-short', 'returned-short']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'reps', 'clean', 15).map(s => s.id), ['clean-short']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'returned', 15).map(s => s.id), ['returned-short']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'urges', 'any', 15).map(s => s.id), []);
+});
+
+test('groupLogSessionsByDay composes duration cap with the day window', () => {
+  const now = Date.now();
+  const sections = groupLogSessionsByDay(
+    [
+      completedRep({ id: 'short', startTime: now - 1_000, durationSeconds: 14 * 60 }),
+      completedRep({ id: 'long', startTime: now - 2_000, durationSeconds: 20 * 60 }),
+    ],
+    'all',
+    now,
+    'any',
+    15,
+  );
+  assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['short']);
 });
