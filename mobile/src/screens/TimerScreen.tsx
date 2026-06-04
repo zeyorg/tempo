@@ -697,16 +697,17 @@ export function TimerView({
                   })}
                 </View>
               </View>
-              {/* TEM-59: "Begin surf (30s)" signals commitment before tap */}
-              <Button disabled={urgeLeft > 0} variant="teal" onPress={returnFocus}>
-                {urgeLeft > 0 ? 'Begin surf (30s)' : 'Return to task'}
-              </Button>
-              {/* TEM-58: promoted to ghost button with 44pt hit area */}
-              {urgeLeft > 0 && (
+              {/* Show Return to task only when surf completes; skip button during countdown so it doesn't look like an action to tap */}
+              {urgeLeft === 0 ? (
+                <Button variant="teal" onPress={returnFocus}>
+                  Return to task
+                </Button>
+              ) : (
+                /* TEM-58: ghost button to skip surf early with proper 44pt hit area */
                 <MotionPressable
                   onPress={returnFocus}
                   accessibilityRole="button"
-                  className="mt-3 min-h-[44px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                  className="min-h-[44px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
                 >
                   <Text className="text-sm font-medium text-ink-mute">I'm good. Back to work.</Text>
                 </MotionPressable>
