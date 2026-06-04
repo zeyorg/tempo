@@ -1,15 +1,18 @@
 import {
   formatDurationFilterLabel,
   filterLogSessions,
+  getEffortStop,
   getHiddenShortRunCount,
   getLoggableSessions,
   getDurationBounds,
   getSessionKind,
   groupLogSessionsByDay,
   isHiddenShortRun,
+  matchesEffortFilter,
   matchesLogFilter,
   matchesDurationFilter,
   matchesOutcomeFilter,
+  matchesTagFilter,
 } from '../src/shared/lib/logFilters';
 import { SessionData } from '../src/shared/types';
 
@@ -315,4 +318,149 @@ test('groupLogSessionsByDay composes duration buckets with the day window', () =
     'under15',
   );
   assert.deepStrictEqual(sections[0].sessions.map(s => s.id), ['short']);
+});
+
+// ---------------------------------------------------------------------------
+// Effort filter (TEM-33)
+// ---------------------------------------------------------------------------
+
+test('getEffortStop maps all four (mode, depth) pairs correctly', () => {
+  // Shallow = (Light, Shallow) — the key disambiguation from Light
+  assert.strictEqual(getEffortStop(session({ mode: 'Light', depth: 'Shallow' })), 'shallow');
+  // Light = (Light, Deep)
+  assert.strictEqual(getEffortStop(session({ mode: 'Light', depth: 'Deep' })), 'light');
+  // Moderate = (Moderate, Deep)
+  assert.strictEqual(getEffortStop(session({ mode: 'Moderate', depth: 'Deep' })), 'moderate');
+  // Deep = (Intense, Deep)
+  assert.strictEqual(getEffortStop(session({ mode: 'Intense', depth: 'Deep' })), 'deep');
+  // Recovery has no effort stop
+  assert.strictEqual(getEffortStop(session({ mode: 'Recovery' })), null);
+});
+
+test('getEffortStop: Shallow and Light share mode Light — depth disambiguates', () => {
+  const shallow = session({ mode: 'Light', depth: 'Shallow' });
+  const light = session({ mode: 'Light', depth: 'Deep' });
+  assert.strictEqual(getEffortStop(shallow), 'shallow');
+  assert.strictEqual(getEffortStop(light), 'light');
+  assert.notStrictEqual(getEffortStop(shallow), getEffortStop(light));
+});
+
+test('matchesEffortFilter: any passes all session kinds', () => {
+  assert.strictEqual(matchesEffortFilter(session({ mode: 'Light', depth: 'Shallow' }), 'any'), true);
+  assert.strictEqual(matchesEffortFilter(session({ isEmergencyUrge: true }), 'any'), true);
+  assert.strictEqual(matchesEffortFilter(session({ mode: 'Recovery' }), 'any'), true);
+});
+
+test('matchesEffortFilter: each stop matches only its correct (mode, depth) pair', () => {
+  const shallow = session({ mode: 'Light', depth: 'Shallow' });
+  const light = session({ mode: 'Light', depth: 'Deep' });
+  const moderate = session({ mode: 'Moderate', depth: 'Deep' });
+  const deep = session({ mode: 'Intense', depth: 'Deep' });
+
+  assert.strictEqual(matchesEffortFilter(shallow, 'shallow'), true);
+  assert.strictEqual(matchesEffortFilter(shallow, 'light'), false);
+  assert.strictEqual(matchesEffortFilter(light, 'light'), true);
+  assert.strictEqual(matchesEffortFilter(light, 'shallow'), false);
+  assert.strictEqual(matchesEffortFilter(moderate, 'moderate'), true);
+  assert.strictEqual(matchesEffortFilter(moderate, 'deep'), false);
+  assert.strictEqual(matchesEffortFilter(deep, 'deep'), true);
+  assert.strictEqual(matchesEffortFilter(deep, 'moderate'), false);
+});
+
+test('matchesEffortFilter: non-rep sessions never match a specific effort stop', () => {
+  const urge = session({ isEmergencyUrge: true });
+  const reset = session({ mode: 'Recovery' });
+  for (const f of ['shallow', 'light', 'moderate', 'deep'] as const) {
+    assert.strictEqual(matchesEffortFilter(urge, f), false, `urge should not match '${f}'`);
+    assert.strictEqual(matchesEffortFilter(reset, f), false, `reset should not match '${f}'`);
+  }
+});
+
+test('filterLogSessions composes effort filter with type and outcome', () => {
+  const now = Date.now();
+  const sessions = [
+    session({ id: 'shallow', startTime: now - 1_000, mode: 'Light', depth: 'Shallow' }),
+    session({ id: 'light', startTime: now - 2_000, mode: 'Light', depth: 'Deep' }),
+    session({ id: 'moderate', startTime: now - 3_000, mode: 'Moderate', depth: 'Deep' }),
+    session({ id: 'deep', startTime: now - 4_000, mode: 'Intense', depth: 'Deep' }),
+    session({ id: 'reset', startTime: now - 5_000, mode: 'Recovery' }),
+  ];
+
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'any', 'shallow').map(s => s.id), ['shallow']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'any', 'light').map(s => s.id), ['light']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'any', 'moderate').map(s => s.id), ['moderate']);
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'any', 'deep').map(s => s.id), ['deep']);
+  // Reset never matches a specific effort stop
+  assert.deepStrictEqual(filterLogSessions(sessions, 'resets', 'any', 'any', 'shallow').map(s => s.id), []);
+});
+
+// ---------------------------------------------------------------------------
+// Tag filter (TEM-33)
+// ---------------------------------------------------------------------------
+
+test('matchesTagFilter: empty tag list passes all sessions', () => {
+  assert.strictEqual(matchesTagFilter(session(), []), true);
+  assert.strictEqual(matchesTagFilter(session({ reflectionTags: ['Clear goal'] }), []), true);
+  assert.strictEqual(matchesTagFilter(session({ isEmergencyUrge: true }), []), true);
+});
+
+test('matchesTagFilter: sessions with no tags are excluded when any tag is selected', () => {
+  const noTags = session({ reflectionTags: undefined });
+  const emptyTags = session({ reflectionTags: [] });
+  assert.strictEqual(matchesTagFilter(noTags, ['Clear goal']), false);
+  assert.strictEqual(matchesTagFilter(emptyTags, ['Clear goal']), false);
+});
+
+test('matchesTagFilter: single tag matches session carrying it', () => {
+  const tagged = session({ reflectionTags: ['Clear goal', 'Good momentum'] });
+  assert.strictEqual(matchesTagFilter(tagged, ['Clear goal']), true);
+  assert.strictEqual(matchesTagFilter(tagged, ['Good momentum']), true);
+  assert.strictEqual(matchesTagFilter(tagged, ['Low energy']), false);
+});
+
+test('matchesTagFilter: multi-select is any-match — matches if session carries any selected tag', () => {
+  const tagged = session({ reflectionTags: ['Clear goal'] });
+  assert.strictEqual(matchesTagFilter(tagged, ['Clear goal', 'Good momentum']), true);
+  assert.strictEqual(matchesTagFilter(tagged, ['Low energy', 'Hard task']), false);
+});
+
+test('filterLogSessions composes tag filter with other filters', () => {
+  const now = Date.now();
+  const sessions = [
+    session({ id: 'tagged-goal', startTime: now - 1_000, reflectionTags: ['Clear goal'] }),
+    session({ id: 'tagged-momentum', startTime: now - 2_000, reflectionTags: ['Good momentum'] }),
+    session({ id: 'no-tags', startTime: now - 3_000, reflectionTags: [] }),
+    session({ id: 'urge', startTime: now - 4_000, isEmergencyUrge: true }),
+  ];
+
+  // Single tag selection
+  assert.deepStrictEqual(filterLogSessions(sessions, 'all', 'any', 'any', 'any', ['Clear goal']).map(s => s.id), ['tagged-goal']);
+  // Multi-select: any-match
+  assert.deepStrictEqual(
+    filterLogSessions(sessions, 'all', 'any', 'any', 'any', ['Clear goal', 'Good momentum']).map(s => s.id),
+    ['tagged-goal', 'tagged-momentum'],
+  );
+  // Untagged sessions excluded
+  assert.strictEqual(
+    filterLogSessions(sessions, 'all', 'any', 'any', 'any', ['Clear goal']).some(s => s.id === 'no-tags'),
+    false,
+  );
+  // Urges with no tags excluded
+  assert.strictEqual(
+    filterLogSessions(sessions, 'all', 'any', 'any', 'any', ['Clear goal']).some(s => s.id === 'urge'),
+    false,
+  );
+});
+
+test('filterLogSessions composes effort + tag + type + outcome + duration', () => {
+  const now = Date.now();
+  const sessions = [
+    session({ id: 'match', startTime: now - 1_000, mode: 'Moderate', depth: 'Deep', durationSeconds: 20 * 60, reflectionTags: ['Clear goal'], outcome: 'completed' }),
+    session({ id: 'wrong-effort', startTime: now - 2_000, mode: 'Light', depth: 'Deep', durationSeconds: 20 * 60, reflectionTags: ['Clear goal'], outcome: 'completed' }),
+    session({ id: 'wrong-tag', startTime: now - 3_000, mode: 'Moderate', depth: 'Deep', durationSeconds: 20 * 60, reflectionTags: ['Low energy'], outcome: 'completed' }),
+    session({ id: 'wrong-duration', startTime: now - 4_000, mode: 'Moderate', depth: 'Deep', durationSeconds: 5 * 60, reflectionTags: ['Clear goal'], outcome: 'completed' }),
+  ];
+
+  const result = filterLogSessions(sessions, 'reps', 'clean', '15to30', 'moderate', ['Clear goal']);
+  assert.deepStrictEqual(result.map(s => s.id), ['match']);
 });

@@ -11,11 +11,14 @@ import {
   LOG_DAY_WINDOW,
   LOG_DURATION_FILTERS,
   LOG_DURATION_FILTER_LABELS,
+  LOG_EFFORT_FILTERS,
+  LOG_EFFORT_FILTER_LABELS,
   LOG_FILTERS,
   LOG_FILTER_LABELS,
   LOG_OUTCOME_FILTERS,
   LOG_OUTCOME_FILTER_LABELS,
   LogDurationFilter,
+  LogEffortFilter,
   LogDayView,
   LogFilter,
   LogOutcomeFilter,
@@ -26,8 +29,8 @@ import {
   groupLogSessionsByDay,
 } from '../shared/lib/logFilters';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { SessionData, UserState } from '../shared/types';
-import { getModeLabel } from '../shared/constants/session';
+import { ReflectionTag, SessionData, UserState } from '../shared/types';
+import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
@@ -83,14 +86,19 @@ export function LogView({
   const [filter, setFilter] = useState<LogFilter>('all');
   const [outcomeFilter, setOutcomeFilter] = useState<LogOutcomeFilter>('any');
   const [durationFilter, setDurationFilter] = useState<LogDurationFilter>('any');
+  const [effortFilter, setEffortFilter] = useState<LogEffortFilter>('any');
+  const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
   const [dayView, setDayView] = useState<LogDayView>(0);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
+  const toggleTag = (tag: ReflectionTag) =>
+    setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
+
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
-    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter),
-    [userState.sessions, filter, now, outcomeFilter, durationFilter],
+    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter),
+    [userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter],
   );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
@@ -233,6 +241,8 @@ export function LogView({
           <LogFilterBar value={filter} onChange={setFilter} />
           <LogOutcomeFilterBar value={outcomeFilter} onChange={setOutcomeFilter} />
           <LogDurationFilterSlider value={durationFilter} onChange={setDurationFilter} />
+          <LogEffortFilterBar value={effortFilter} onChange={setEffortFilter} />
+          <LogTagFilterBar value={tagFilter} onChange={toggleTag} />
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
@@ -529,6 +539,57 @@ function FilterEmptyState({ filter, durationFilter }: { filter: LogFilter; durat
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeDurationLabel ? `No ${activeDurationLabel} reps` : title}</Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
+    </View>
+  );
+}
+
+function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onChange: (f: LogEffortFilter) => void }) {
+  return (
+    <View className="mb-4 flex-row gap-1.5" accessibilityRole="tablist">
+      {LOG_EFFORT_FILTERS.map(f => {
+        const active = value === f;
+        return (
+          <MotionPressable
+            key={f}
+            onPress={() => onChange(f)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={LOG_EFFORT_FILTER_LABELS[f]}
+            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-0.5 py-1.5 ${active ? 'border-sage bg-sage/20' : 'border-rule bg-paper-lift'}`}
+          >
+            <Text className={`text-[10px] font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
+              {LOG_EFFORT_FILTER_LABELS[f]}
+            </Text>
+          </MotionPressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange: (tag: ReflectionTag) => void }) {
+  return (
+    <View className="mb-4">
+      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {REFLECTION_TAGS.map(tag => {
+          const active = value.includes(tag);
+          return (
+            <MotionPressable
+              key={tag}
+              onPress={() => onChange(tag)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: active }}
+              accessibilityLabel={tag}
+              className={`rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
+            >
+              <Text className={`text-[11px] font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+                {tag}
+              </Text>
+            </MotionPressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

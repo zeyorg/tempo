@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { SessionData } from '../types';
+import { ReflectionTag, SessionData } from '../types';
 import { todayKeyFromTime } from './dateTime';
 import { getRepStatus } from './trainingMetrics';
 
@@ -18,9 +18,11 @@ export type SessionKind = 'rep' | 'urge' | 'reset';
 
 export type LogOutcomeFilter = 'any' | 'clean' | 'returned' | 'escaped';
 export type LogDurationFilter = 'any' | 'under15' | '15to30' | '30to60' | '60plus';
+export type LogEffortFilter = 'any' | 'shallow' | 'light' | 'moderate' | 'deep';
 
 export const LOG_OUTCOME_FILTERS: LogOutcomeFilter[] = ['any', 'clean', 'returned', 'escaped'];
 export const LOG_DURATION_FILTERS: LogDurationFilter[] = ['any', 'under15', '15to30', '30to60', '60plus'];
+export const LOG_EFFORT_FILTERS: LogEffortFilter[] = ['any', 'shallow', 'light', 'moderate', 'deep'];
 
 export const LOG_OUTCOME_FILTER_LABELS: Record<LogOutcomeFilter, string> = {
   any: 'Any',
@@ -35,6 +37,14 @@ export const LOG_DURATION_FILTER_LABELS: Record<LogDurationFilter, string> = {
   '15to30': '15-30m',
   '30to60': '30-60m',
   '60plus': '60m+',
+};
+
+export const LOG_EFFORT_FILTER_LABELS: Record<LogEffortFilter, string> = {
+  any: 'Any',
+  shallow: 'Shallow',
+  light: 'Light',
+  moderate: 'Moderate',
+  deep: 'Deep',
 };
 
 export const LOG_FILTERS: LogFilter[] = ['all', 'reps', 'urges', 'resets'];
@@ -133,18 +143,61 @@ export function matchesDurationFilter(session: SessionData, durationFilter: LogD
   return true;
 }
 
-/** Loggable sessions matching the active type, outcome, and duration filters, newest first. */
+/**
+ * Maps the stored (mode, depth) pair to a user-facing effort stop.
+ * Mirrors INTENSITY_STOPS in PlanSessionScreen — kept here as the single
+ * source of truth so the Log and any future surface classify effort identically.
+ *   Shallow  = (Light, Shallow)
+ *   Light    = (Light, Deep)
+ *   Moderate = (Moderate, Deep)
+ *   Deep     = (Intense, Deep)
+ * Returns null for Recovery and any unrecognised combination.
+ */
+export function getEffortStop(session: SessionData): Exclude<LogEffortFilter, 'any'> | null {
+  if (session.mode === 'Light' && session.depth === 'Shallow') return 'shallow';
+  if (session.mode === 'Light' && session.depth === 'Deep') return 'light';
+  if (session.mode === 'Moderate') return 'moderate';
+  if (session.mode === 'Intense') return 'deep';
+  return null;
+}
+
+/**
+ * Whether a session matches the active effort filter.
+ * Effort is rep-only: urges and resets never match a specific effort stop.
+ */
+export function matchesEffortFilter(session: SessionData, effortFilter: LogEffortFilter): boolean {
+  if (effortFilter === 'any') return true;
+  if (getSessionKind(session) !== 'rep') return false;
+  return getEffortStop(session) === effortFilter;
+}
+
+/**
+ * Whether a session carries any of the selected tags.
+ * An empty tag list means "no tag filter active" — all sessions pass.
+ * Sessions with no reflectionTags are excluded when any tag is selected.
+ */
+export function matchesTagFilter(session: SessionData, tags: ReflectionTag[]): boolean {
+  if (tags.length === 0) return true;
+  if (!session.reflectionTags || session.reflectionTags.length === 0) return false;
+  return tags.some(tag => session.reflectionTags!.includes(tag));
+}
+
+/** Loggable sessions matching all active filters, newest first. */
 export function filterLogSessions(
   sessions: SessionData[],
   filter: LogFilter,
   outcomeFilter: LogOutcomeFilter = 'any',
   durationFilter: LogDurationFilter = 'any',
+  effortFilter: LogEffortFilter = 'any',
+  tagFilter: ReflectionTag[] = [],
 ): SessionData[] {
   return getLoggableSessions(sessions).filter(
     session =>
       matchesLogFilter(session, filter) &&
       matchesOutcomeFilter(session, outcomeFilter) &&
-      matchesDurationFilter(session, durationFilter),
+      matchesDurationFilter(session, durationFilter) &&
+      matchesEffortFilter(session, effortFilter) &&
+      matchesTagFilter(session, tagFilter),
   );
 }
 
@@ -195,15 +248,17 @@ export function dayLabelForKey(dayKey: string, now: number = Date.now()): string
   return format(dateFromDayKey(dayKey), 'EEE, MMM d');
 }
 
-/** Loggable, type-and-outcome-filtered sessions that fall on a single local day. */
+/** Loggable, fully-filtered sessions that fall on a single local day. */
 export function filterLogSessionsForDay(
   sessions: SessionData[],
   filter: LogFilter,
   dayKey: string,
   outcomeFilter: LogOutcomeFilter = 'any',
   durationFilter: LogDurationFilter = 'any',
+  effortFilter: LogEffortFilter = 'any',
+  tagFilter: ReflectionTag[] = [],
 ): SessionData[] {
-  return filterLogSessions(sessions, filter, outcomeFilter, durationFilter).filter(
+  return filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter).filter(
     session => todayKeyFromTime(session.startTime) === dayKey,
   );
 }
@@ -219,8 +274,10 @@ export function groupLogSessionsByDay(
   now: number = Date.now(),
   outcomeFilter: LogOutcomeFilter = 'any',
   durationFilter: LogDurationFilter = 'any',
+  effortFilter: LogEffortFilter = 'any',
+  tagFilter: ReflectionTag[] = [],
 ): LogDaySection[] {
-  const filtered = filterLogSessions(sessions, filter, outcomeFilter, durationFilter);
+  const filtered = filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter);
   return logDayKeys(now).map(dayKey => ({
     dayKey,
     label: dayLabelForKey(dayKey, now),
