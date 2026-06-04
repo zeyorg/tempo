@@ -6,7 +6,7 @@ import { formatDuration } from '../lib/format';
 import { getRepStatus, getUrgeCount } from '../lib/trainingMetrics';
 import { SessionData } from '../types';
 import { MotionPressable } from './MotionPressable';
-import { DISPLAY_FONT } from '../lib/fonts';
+import { DISPLAY_FONT_BOLD } from '../lib/fonts';
 
 function statusPill(session: SessionData): { label: string; className: string } {
   if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
@@ -80,7 +80,7 @@ export function RepCard({
         {/* Goal — like a workout title */}
         <Text
           className="mb-1 text-xl font-semibold text-ink"
-          style={{ fontFamily: DISPLAY_FONT, lineHeight: 26, paddingBottom: 2 }}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, lineHeight: 26, paddingBottom: 2 }}
           numberOfLines={3}
         >
           {session.goal || 'Focus rep'}
