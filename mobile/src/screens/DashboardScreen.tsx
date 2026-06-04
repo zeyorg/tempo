@@ -23,8 +23,7 @@ import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 
-declare const __DEV__: boolean;
-const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
+const ENABLE_DEV_TEST_CONTROLS = true;
 
 function getDashboardTodayStats(sessions: SessionData[]) {
   const todayKey = todayKeyLocal();
