@@ -205,7 +205,7 @@ export function RateSession({
                   ? 'border-ember bg-ember/15'
                   : e === 'Energized'
                   ? 'border-sage bg-sage/10'
-                  : 'border-ink/40 bg-ink/8';
+                  : 'border-clay/30 bg-clay/5';
               const activeText =
                 e === 'Drained' ? 'text-ember' : e === 'Energized' ? 'text-sage' : 'text-ink';
               return (
@@ -230,6 +230,21 @@ export function RateSession({
           You stepped away {distractionBackgroundCount} times in this rep.
         </Text>
       )}
+
+      {isRecovery && (
+        <Text className="mb-4 text-sm text-ink-mute">Nice reset. You're ready for the next rep.</Text>
+      )}
+
+      {/* Save */}
+      <MotionPressable
+        onPress={submit}
+        accessibilityRole="button"
+        accessibilityLabel={saveLabel}
+        className="mb-4 min-h-[64px] items-center justify-center rounded-2xl bg-ember px-6 py-5"
+        pressScale={0.985}
+      >
+        <Text className="text-center text-lg font-extrabold uppercase tracking-wide text-paper">{saveLabel}</Text>
+      </MotionPressable>
 
       {/* Duration */}
       <Card className="mb-4">
@@ -407,17 +422,6 @@ export function RateSession({
           </View>
         </View>
       )}
-
-      {/* Save */}
-      <MotionPressable
-        onPress={submit}
-        accessibilityRole="button"
-        accessibilityLabel={saveLabel}
-        className="mb-4 min-h-[64px] items-center justify-center rounded-2xl bg-ember px-6 py-5"
-        pressScale={0.985}
-      >
-        <Text className="text-center text-lg font-extrabold uppercase tracking-wide text-paper">{saveLabel}</Text>
-      </MotionPressable>
 
       {/* Reflection */}
       {!isRecovery && (
