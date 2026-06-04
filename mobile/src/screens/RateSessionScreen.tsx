@@ -28,11 +28,6 @@ function Pill<T extends string>({ value, active, onPress }: { value: T; active: 
   );
 }
 
-const OUTCOME_FACT: Record<RepOutcome, { label: string; color: string }> = {
-  completed: { label: 'Clean rep.', color: 'text-sage' },
-  returned: { label: 'You returned.', color: 'text-clay' },
-  failed: { label: 'You escaped.', color: 'text-ember' },
-};
 
 function deriveOutcome(activeSession: Partial<SessionData>): RepOutcome {
   // Escaped: outcome already set to failed (gave in or auto-end)
@@ -90,7 +85,18 @@ export function RateSession({
   );
   const hadUrge = urgePauses.length > 0;
 
-  const outcome: RepOutcome = isRecovery ? 'completed' : deriveOutcome(activeSession);
+  const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
+    isRecovery ? 'completed' : deriveOutcome(activeSession),
+  );
+
+  const handleOutcomeSelect = (o: RepOutcome) => {
+    // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
+    if (o === 'returned' && !hasMeaningfulReturn(activeSession as SessionData)) {
+      setSelectedOutcome('failed');
+    } else {
+      setSelectedOutcome(o);
+    }
+  };
 
   const distractionBackgroundCount = useMemo(
     () => (activeSession.pauses || []).filter(p => p.type === 'background' && p.reason === 'distraction').length,
@@ -119,9 +125,9 @@ export function RateSession({
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
 
   const rating: SessionRating = {
-    focus: outcome === 'failed' ? 'Poor' : 'Strong',
+    focus: selectedOutcome === 'failed' ? 'Poor' : 'Strong',
     energyAfter: isRecovery ? 'Energized' : energyAfter,
-    distraction: outcome === 'failed' ? 'High' : 'Low',
+    distraction: selectedOutcome === 'failed' ? 'High' : 'Low',
   };
 
   const submit = () => {
@@ -133,7 +139,7 @@ export function RateSession({
       return { ...p, ...(edit.category ? { category: edit.category } : {}), ...(edit.note ? { note: edit.note } : {}) };
     });
     onSave(rating, {
-      outcome,
+      outcome: selectedOutcome,
       actualEscapeRoute: primary,
       actualEscapeRoutes: routes.length > 0 ? routes : undefined,
       unloggedEscape: escapeRouteToUnloggedEscape(primary),
@@ -152,13 +158,38 @@ export function RateSession({
         <View className="h-10 w-10" />
       </View>
 
-      {/* Derived outcome fact label */}
+      {/* Outcome selector — defaults to derived value, user can correct */}
       {!isRecovery && (
-        <View className="mb-4">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">This rep</Text>
-          <Text className={'text-2xl font-bold ' + OUTCOME_FACT[outcome].color}>
-            {OUTCOME_FACT[outcome].label}
-          </Text>
+        <View className="mb-5">
+          <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Outcome</Text>
+          <View className="flex-row gap-2">
+            {(['completed', 'returned', 'failed'] as RepOutcome[]).map(o => {
+              const active = selectedOutcome === o;
+              const styles: Record<RepOutcome, { box: string; text: string }> = {
+                completed: { box: 'border-sage bg-sage/10', text: 'text-sage' },
+                returned: { box: 'border-clay bg-clay/10', text: 'text-clay' },
+                failed: { box: 'border-ember bg-ember/15', text: 'text-ember' },
+              };
+              const labels: Record<RepOutcome, string> = {
+                completed: 'Clean',
+                returned: 'Returned',
+                failed: 'Escaped',
+              };
+              return (
+                <MotionPressable
+                  key={o}
+                  onPress={() => handleOutcomeSelect(o)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  className={`flex-1 items-center rounded-xl border py-3 ${active ? styles[o].box : 'border-rule bg-paper-lift'}`}
+                >
+                  <Text className={`text-sm font-semibold ${active ? styles[o].text : 'text-ink-faint'}`}>
+                    {labels[o]}
+                  </Text>
+                </MotionPressable>
+              );
+            })}
+          </View>
         </View>
       )}
 
@@ -194,7 +225,7 @@ export function RateSession({
       )}
 
       {/* Repeated backgrounding note */}
-      {!isRecovery && outcome !== 'failed' && distractionBackgroundCount >= 3 && (
+      {!isRecovery && selectedOutcome !== 'failed' && distractionBackgroundCount >= 3 && (
         <Text className="mb-4 text-sm text-ink-mute">
           You stepped away {distractionBackgroundCount} times in this rep.
         </Text>

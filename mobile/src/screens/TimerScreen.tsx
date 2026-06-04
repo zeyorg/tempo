@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Route as RouteIcon, Square } from 'lucide-react-native';
+import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -16,7 +16,6 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
@@ -338,6 +337,21 @@ export function TimerView({
     setState('leave');
   };
 
+  const confirmEarlyFinish = () => {
+    if (Platform.OS === 'web') {
+      if (window.confirm("Done early?\n\nTask complete, no urges. This logs as a clean rep.")) finish();
+    } else {
+      Alert.alert(
+        'Done early?',
+        'Task complete, no urges. Logs as a clean rep.',
+        [
+          { text: 'Stay in rep', style: 'cancel' },
+          { text: "I'm done", onPress: finish },
+        ],
+      );
+    }
+  };
+
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
     fireHaptic('complete');
     const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
@@ -371,9 +385,7 @@ export function TimerView({
 
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
-    : route
-      ? `Likely escape: ${route}. The plan is to ignore it.`
-      : 'One block. One thing. Begin.';
+    : 'One block. One thing. Begin.';
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
 
   return (
@@ -406,14 +418,14 @@ export function TimerView({
       <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
         <IconButton
           icon={Square}
-          label="Stop"
+          label="Leave early"
           onPress={() => {
             if (Platform.OS === 'web') {
-              if (window.confirm('Leave this rep?')) triggerLeave();
+              if (window.confirm('Leave this rep early?')) triggerLeave();
             } else {
               Alert.alert(
-                'Leave this rep?',
-                'You can mark it as life stuff (saved) or a gave-in.',
+                'Leave early?',
+                'Use this if something came up or you gave in — not just because you finished.',
                 [
                   { text: 'Stay in rep', style: 'cancel' },
                   { text: 'Leave', style: 'destructive', onPress: triggerLeave },
@@ -431,7 +443,7 @@ export function TimerView({
           {state === 'leave' ? (
             <View style={{ width: '100%', alignItems: 'center' }}>
               <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                Rep ended
+                Leaving early
               </Text>
               <Text
                 style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: '#2a2521', marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
@@ -549,14 +561,6 @@ export function TimerView({
                   {subline}
                 </Text>
               </View>
-              {route && state === 'running' && (
-                <View className="mt-5 max-w-[300px] flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
-                  <RouteIcon size={13} color="#a37a4f" />
-                  <Text className="text-xs font-semibold text-clay" numberOfLines={1}>
-                    {getEscapePrep(route)}
-                  </Text>
-                </View>
-              )}
             </View>
           )}
 
@@ -566,6 +570,18 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
+              {/* Finish rep — prominent once target hit, subtle before */}
+              {!isRecovery && (targetReached || target === 0) && (
+                <MotionPressable
+                  onPress={finish}
+                  accessibilityRole="button"
+                  accessibilityLabel="Finish rep"
+                  className="mb-3 min-h-[56px] items-center justify-center rounded-2xl bg-sage px-4 py-3"
+                  pressScale={0.985}
+                >
+                  <Text className="text-base font-bold text-paper">Finish rep</Text>
+                </MotionPressable>
+              )}
               <View className="mb-3 flex-row gap-3">
                 <MotionPressable
                   onPress={() => {
@@ -636,6 +652,18 @@ export function TimerView({
                       : 'Park a thought'}
                   </Text>
                 </MotionPressable>
+                {/* Before target: early-finish path */}
+                {!isRecovery && target > 0 && !targetReached && (
+                  <MotionPressable
+                    onPress={confirmEarlyFinish}
+                    accessibilityRole="button"
+                    accessibilityLabel="I'm done early — finish the rep now"
+                    className="mt-1 min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                    pressScale={0.985}
+                  >
+                    <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
+                  </MotionPressable>
+                )}
               </View>
             </View>
           )}
