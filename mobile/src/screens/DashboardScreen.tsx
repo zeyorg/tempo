@@ -119,6 +119,8 @@ export function Dashboard({
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
   const startLabel = 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
+  const [devTapCount, setDevTapCount] = useState(0);
+  const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showCloseDayConfirm, setShowCloseDayConfirm] = useState(false);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
@@ -129,7 +131,18 @@ export function Dashboard({
     <View style={{ flex: 1 }}>
       <Screen>
         <View className="mb-4 flex-row items-center justify-between">
-          <Pressable onLongPress={() => ENABLE_DEV_TEST_CONTROLS && setDevOpen(prev => !prev)}>
+          <Pressable onPress={() => {
+              if (!ENABLE_DEV_TEST_CONTROLS) return;
+              if (devTapTimer.current) clearTimeout(devTapTimer.current);
+              const next = devTapCount + 1;
+              if (next >= 5) {
+                setDevTapCount(0);
+                setDevOpen(prev => !prev);
+              } else {
+                setDevTapCount(next);
+                devTapTimer.current = setTimeout(() => setDevTapCount(0), 1500);
+              }
+            }}>
             <View className="flex-row items-center">
               <Image
                 source={require('../../tempologoV2.png')}
