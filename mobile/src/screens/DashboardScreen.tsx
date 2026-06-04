@@ -5,7 +5,7 @@ import { FocusTankInfoModal } from '../shared/components/FocusTankInfoModal';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { formatDistanceToNow } from 'date-fns';
-import { Flame, Info, LifeBuoy } from 'lucide-react-native';
+import { Flame, Info, LifeBuoy, Moon } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
@@ -158,7 +158,7 @@ export function Dashboard({
             </View>
           </Pressable>
           <View className="flex-row items-center gap-3">
-            {progression.streak > 0 && <StreakChip streak={progression.streak} />}
+            {progression.streak > 0 && <StreakChip streak={progression.streak} onPress={() => setShowLevelSheet(true)} />}
             <MotionPressable
               onPress={onEmergencyClick}
               accessibilityRole="button"
@@ -276,7 +276,7 @@ export function Dashboard({
               <View className="flex-1">
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Next rep</Text>
                 <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
-                <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                <Text className="mt-1 text-sm leading-5 text-ink-mute">
                   {likelyEscapeRoute
                     ? `Likely escape route: ${likelyEscapeRoute}`
                     : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
@@ -319,8 +319,8 @@ export function Dashboard({
           </Text>
 
           {recoveryActionLine && (
-            <View className="mt-3 rounded-lg border border-sage/30 bg-sage/10 px-3 py-3">
-              <Text className="mb-2 text-center text-xs leading-4 text-sage">
+            <View className="mt-3 rounded-lg border border-clay/30 bg-clay/10 px-3 py-3">
+              <Text className="mb-2 text-center text-xs leading-4 text-clay">
                 {recoveryActionLine}
               </Text>
               <View className="flex-row gap-2">
@@ -339,6 +339,35 @@ export function Dashboard({
               onStart={onStartPostRecoveryRep}
               onDismiss={onDismissPostRecoveryNudge}
             />
+          )}
+
+          {activeChallenge && (
+            <MotionPressable
+              onPress={() => onOpenChallenge?.()}
+              accessibilityRole="button"
+              accessibilityLabel={`Open Stats for challenge ${activeChallenge.definition.name}.`}
+              className="mt-3 w-full rounded-lg border border-rule bg-paper-lift px-3 py-2.5"
+              pressScale={0.99}
+            >
+              <View className="gap-1.5">
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-sm font-semibold text-ink">{activeChallenge.definition.name}</Text>
+                  <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+                    {activeChallenge.progress}/{activeChallenge.target}
+                  </Text>
+                </View>
+                <Text className="text-xs leading-4 text-ink-mute">{activeChallenge.definition.description}</Text>
+                <View className="mt-0.5 flex-row gap-1">
+                  {Array.from({ length: activeChallenge.target }).map((_, i) => (
+                    <View
+                      key={i}
+                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-ink-mute' : 'bg-rule'}`}
+                    />
+                  ))}
+                </View>
+              </View>
+            </MotionPressable>
           )}
 
           <Text className="my-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
@@ -390,38 +419,10 @@ export function Dashboard({
             </View>
           )}
 
-          {activeChallenge && (
-            <MotionPressable
-              onPress={() => onOpenChallenge?.()}
-              accessibilityRole="button"
-              accessibilityLabel={`Open Stats for challenge ${activeChallenge.definition.name}.`}
-              className="mb-4 w-full rounded-lg border border-rule bg-paper-lift px-3 py-2.5"
-              pressScale={0.99}
-            >
-              <View className="gap-1.5">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-sm font-semibold text-ink">{activeChallenge.definition.name}</Text>
-                  <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                    {activeChallenge.progress}/{activeChallenge.target}
-                  </Text>
-                </View>
-                <Text className="text-xs leading-4 text-ink-mute">{activeChallenge.definition.description}</Text>
-                <View className="mt-0.5 flex-row gap-1">
-                  {Array.from({ length: activeChallenge.target }).map((_, i) => (
-                    <View
-                      key={i}
-                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-ink-mute' : 'bg-rule'}`}
-                    />
-                  ))}
-                </View>
-              </View>
-            </MotionPressable>
-          )}
         </View>
 
         <View className="flex-row gap-3 pb-2">
-          <Button
+          <MotionPressable
             onPress={() => {
               if (Platform.OS === 'web') {
                 if (window.confirm('Done for today?\n\nYou can come back any time. Closing the day parks tomorrow\'s first task.')) {
@@ -438,11 +439,14 @@ export function Dashboard({
                 );
               }
             }}
-            variant="ghost"
-            className="flex-1"
+            accessibilityRole="button"
+            accessibilityLabel="Close Day"
+            className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-rule bg-paper-lift px-4 py-3"
+            pressScale={0.97}
           >
-            Close Day
-          </Button>
+            <Moon size={16} color="#6b6560" />
+            <Text className="text-sm font-bold text-ink">Close Day</Text>
+          </MotionPressable>
         </View>
         {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
 
@@ -476,7 +480,7 @@ export function Dashboard({
   );
 }
 
-function StreakChip({ streak }: { streak: number }) {
+function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void }) {
   const scale = useSharedValue(1);
   const prev = useRef(streak);
   useEffect(() => {
@@ -491,10 +495,16 @@ function StreakChip({ streak }: { streak: number }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Animated.View style={style}>
-      <View className="flex-row items-center gap-1 rounded-full border border-ember/30 bg-ember/10 px-2.5 py-1">
-        <Flame size={13} color="#a33028" fill="#a33028" />
-        <Text className="text-xs font-bold text-ember">{streak}</Text>
-      </View>
+      <MotionPressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${streak}-day streak`}
+        className="flex-row items-center gap-1.5 rounded-full border border-ember/40 bg-ember/15 px-3 py-1.5"
+        pressScale={0.95}
+      >
+        <Flame size={16} color="#a33028" fill="#a33028" />
+        <Text className="text-sm font-bold text-ember" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
+      </MotionPressable>
     </Animated.View>
   );
 }

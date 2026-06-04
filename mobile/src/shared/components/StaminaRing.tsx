@@ -52,7 +52,6 @@ export function StaminaRing(props: StaminaRingProps) {
   }
 
   // Tank arc — depletion: thin underlying ring showing capacity left.
-  // We'll show it as faint inner ring color.
   const tankRatio = Math.max(0, Math.min(100, capacityRemaining)) / 100;
 
   return (

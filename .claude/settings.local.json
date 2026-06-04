@@ -13,7 +13,8 @@
       "PowerShell(netstat *)",
       "Bash(node -e \"console.log\\(require\\('./node_modules/nativewind/package.json'\\).version\\)\")",
       "Bash(curl -s http://localhost:8100/)",
-      "PowerShell(Stop-Process *)"
+      "PowerShell(Stop-Process *)",
+      "mcp__Claude_Preview__preview_start"
     ]
   }
 }
