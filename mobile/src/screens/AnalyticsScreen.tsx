@@ -22,7 +22,7 @@ import {
   TrendingUp,
   Trophy,
 } from 'lucide-react-native';
-import { AppText, Card, Screen, StatLabel } from '../components';
+import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
 import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
@@ -74,7 +74,7 @@ function getClosestAchievements(achievements: Achievement[]): Achievement[] {
   return [...unlocked.slice(-1), ...closest].slice(0, 3);
 }
 
-export function AnalyticsView({ userState }: { userState: UserState }) {
+export function AnalyticsView({ userState, onNavigateToDashboard }: { userState: UserState; onNavigateToDashboard?: () => void }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const stages = getSkillStages(userState.sessions);
@@ -101,7 +101,7 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
           <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
           <AppText className="text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
         </View>
-        <ProgressEmptyState />
+        <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
   }
@@ -241,9 +241,7 @@ export function AnalyticsView({ userState }: { userState: UserState }) {
 }
 
 function SectionHeader({ title }: { title: string }) {
-  return (
-    <Text className="mb-2 mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">{title}</Text>
-  );
+  return <SectionLabel className="mt-1">{title}</SectionLabel>;
 }
 
 function HeroSummary({
@@ -688,20 +686,31 @@ function AchievementRecord({ achievement, last }: { achievement: Achievement; la
   );
 }
 
-function ProgressEmptyState() {
+function ProgressEmptyState({ onNavigateToDashboard }: { onNavigateToDashboard?: () => void }) {
   return (
     <View>
-      <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
-        <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-          <RotateCcw size={26} color="#c75a2c" />
+      <View className="mb-6 items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
+        <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-rule bg-paper">
+          <RotateCcw size={26} color="#867f78" />
         </View>
-        <Text className="mb-2 text-center text-2xl font-semibold text-ink">The comeback is the rep.</Text>
-        <AppText className="text-center text-sm leading-5 text-ink-mute">
-          Finish one rep, then log the urges you return from. Tempo waits for enough reps before naming patterns.
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">No data yet.</Text>
+        <AppText className="mb-5 text-center text-sm leading-5 text-ink-mute">
+          You'll see your training patterns here after your first rep.
         </AppText>
+        {onNavigateToDashboard && (
+          <MotionPressable
+            onPress={onNavigateToDashboard}
+            accessibilityRole="button"
+            accessibilityLabel="Start your first rep"
+            className="rounded-xl bg-ember px-6 py-3"
+            pressScale={0.97}
+          >
+            <Text className="text-sm font-bold text-paper">Start your first rep</Text>
+          </MotionPressable>
+        )}
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">What will appear here</Text>
+      <SectionLabel>What will appear here</SectionLabel>
       <View className="gap-3 opacity-70">
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
           <StatLabel>Return rate</StatLabel>

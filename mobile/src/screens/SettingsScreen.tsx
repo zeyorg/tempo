@@ -223,7 +223,7 @@ export function SettingsView({
         </View>
       </Card>
 
-      <StatLabel>Default escape route</StatLabel>
+      <StatLabel>Escape route</StatLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">

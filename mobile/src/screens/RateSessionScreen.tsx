@@ -265,7 +265,7 @@ export function RateSession({
             <View>
               <View className="mb-2 flex-row items-center justify-between">
                 <View>
-                  <StatLabel>Escape routes taken</StatLabel>
+                  <StatLabel>Escape route</StatLabel>
                   <Text className="text-xs text-ink-faint">Pick all that applied</Text>
                 </View>
                 {routes.length > 0 && (

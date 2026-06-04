@@ -36,6 +36,10 @@ export function StatLabel({ children, className = '' }: { children: React.ReactN
   return <Text className={`mb-2 text-[11px] font-bold uppercase tracking-wide text-ink-faint ${className}`}>{children}</Text>;
 }
 
+export function SectionLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <Text className={`mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute ${className}`}>{children}</Text>;
+}
+
 export function AppText({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <Text className={`text-ink ${className}`}>{children}</Text>;
 }
