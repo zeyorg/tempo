@@ -51,9 +51,36 @@ export function StaminaRing(props: StaminaRingProps) {
     segments.push({ angle: i * (segDeg + gapDeg) - 90 + gapDeg / 2, fill });
   }
 
+  // Tank arc — depletion: thin underlying ring showing capacity left.
+  const tankRatio = Math.max(0, Math.min(100, capacityRemaining)) / 100;
+
   return (
     <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={SIZE} height={SIZE}>
+        {/* Tank ring (faint, inner-ish) */}
+        <G rotation={-90} originX={SIZE / 2} originY={SIZE / 2}>
+          <Circle
+            cx={SIZE / 2}
+            cy={SIZE / 2}
+            r={RADIUS - 14}
+            stroke="#d1cabf"
+            strokeWidth={3}
+            fill="transparent"
+            opacity={0.6}
+          />
+          <Circle
+            cx={SIZE / 2}
+            cy={SIZE / 2}
+            r={RADIUS - 14}
+            stroke="#5c8567"
+            strokeWidth={3}
+            fill="transparent"
+            strokeDasharray={`${CIRC * tankRatio} ${CIRC}`}
+            strokeLinecap="round"
+            opacity={0.85}
+          />
+        </G>
+
         {/* Stamina segments */}
         {segments.map((seg, idx) => {
           const arcLen = (segDeg / 360) * CIRC;

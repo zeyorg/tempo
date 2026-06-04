@@ -296,41 +296,42 @@ export function Dashboard({
             </View>
           </View>
 
-          {recoveryActionLine ? (
-            <View className="rounded-lg border border-clay/30 bg-clay/10 px-3 py-3">
-              <Text className="mb-3 text-center text-sm leading-5 text-clay">
+          <MotionPressable
+            onPress={() => onStartRep(quickRep)}
+            accessibilityRole="button"
+            accessibilityLabel={startLabel}
+            className="h-16 w-full items-center justify-center rounded-xl bg-ember px-6"
+            pressScale={0.97}
+          >
+            <Text
+              className="text-center text-paper"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.3, paddingBottom: 2 }}
+            >
+              {startLabel}
+            </Text>
+            <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
+              {quickRep.durationMinutes}m · {getModeLabel(quickRep.mode)}
+            </Text>
+          </MotionPressable>
+
+          <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
+            {actionReasonLine}
+          </Text>
+
+          {recoveryActionLine && (
+            <View className="mt-3 rounded-lg border border-clay/30 bg-clay/10 px-3 py-3">
+              <Text className="mb-2 text-center text-xs leading-4 text-clay">
                 {recoveryActionLine}
               </Text>
-              <Button onPress={onRecoveryClick} variant="teal" className="mb-2 w-full">
-                Start Reset
-              </Button>
-              <Button onPress={onCustomizeRep} variant="secondary" className="w-full">
-                Plan session
-              </Button>
+              <View className="flex-row gap-2">
+                <Button onPress={onCustomizeRep} variant="secondary" className="flex-1">
+                  Plan session
+                </Button>
+                <Button onPress={onRecoveryClick} variant="teal" className="flex-1">
+                  Start Reset
+                </Button>
+              </View>
             </View>
-          ) : (
-            <>
-              <MotionPressable
-                onPress={() => onStartRep(quickRep)}
-                accessibilityRole="button"
-                accessibilityLabel={startLabel}
-                className="h-16 w-full items-center justify-center rounded-xl bg-ember px-6"
-                pressScale={0.97}
-              >
-                <Text
-                  className="text-center text-paper"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.3, paddingBottom: 2 }}
-                >
-                  {startLabel}
-                </Text>
-                <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
-                  {quickRep.durationMinutes}m · {getModeLabel(quickRep.mode)}
-                </Text>
-              </MotionPressable>
-              <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
-                {actionReasonLine}
-              </Text>
-            </>
           )}
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
@@ -503,7 +504,6 @@ function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void 
       >
         <Flame size={16} color="#a33028" fill="#a33028" />
         <Text className="text-sm font-bold text-ember" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
-        <Text className="text-xs font-semibold text-ember/70">day streak</Text>
       </MotionPressable>
     </Animated.View>
   );
