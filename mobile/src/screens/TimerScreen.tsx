@@ -86,6 +86,7 @@ export function TimerView({
   const [targetReached, setTargetReached] = useState(false);
   const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
+  const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
   const route = sessionConfig.predictedEscapeRoute && sessionConfig.predictedEscapeRoute !== 'None'
@@ -337,20 +338,8 @@ export function TimerView({
     setState('leave');
   };
 
-  const confirmEarlyFinish = () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm("Done early?\n\nTask complete, no urges. This logs as a clean rep.")) finish();
-    } else {
-      Alert.alert(
-        'Done early?',
-        'Task complete, no urges. Logs as a clean rep.',
-        [
-          { text: 'Stay in rep', style: 'cancel' },
-          { text: "I'm done", onPress: finish },
-        ],
-      );
-    }
-  };
+  // TEM-54: replaced window.confirm with in-app sheet
+  const confirmEarlyFinish = () => setFinishEarlyVisible(true);
 
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
     fireHaptic('complete');
@@ -570,7 +559,7 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
-              {/* Finish rep — prominent once target hit, subtle before */}
+              {/* Finish rep — prominent once target hit */}
               {!isRecovery && (targetReached || target === 0) && (
                 <MotionPressable
                   onPress={finish}
@@ -582,61 +571,68 @@ export function TimerView({
                   <Text className="text-base font-bold text-paper">Finish rep</Text>
                 </MotionPressable>
               )}
-              <View className="mb-3 flex-row gap-3">
-                <MotionPressable
-                  onPress={() => {
-                    fireHaptic('urge');
-                    setPauseStart(Date.now());
-                    setSelectedCategory(null);
-                    setState('urge');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="I want to escape — start an urge surf"
-                  className="min-h-[56px] flex-1 items-center justify-center rounded-2xl border border-clay/40 bg-clay/10 px-4 py-3"
-                  pressScale={0.985}
-                >
-                  <Text className="text-center text-base font-semibold text-clay">I want to escape</Text>
-                </MotionPressable>
-                <MotionPressable
-                  onPress={startPause}
-                  accessibilityRole="button"
-                  accessibilityLabel="Pause"
-                  disabled={pauseUsedSeconds >= PAUSE_BUDGET_SECONDS}
-                  className={
-                    'h-[56px] w-[56px] items-center justify-center rounded-2xl border ' +
-                    (pauseUsedSeconds >= PAUSE_BUDGET_SECONDS
-                      ? 'border-rule bg-paper-lift opacity-50'
-                      : 'border-rule bg-paper-lift')
-                  }
-                >
-                  <Pause size={22} color="#2a2521" />
-                </MotionPressable>
-              </View>
-              {target > 0 && (
-                <View className="mb-3 flex-row gap-3">
-                  <MotionPressable
-                    onPress={addMinute}
-                    accessibilityRole="button"
-                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
-                  >
-                    <Plus size={13} color="#9a918a" />
-                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
-                  </MotionPressable>
+
+              {/* TEM-56: Timer management zone — [– 1m] [Pause] [+ 1m] */}
+              <View className="mb-3 flex-row items-center gap-3">
+                {target > 0 && (
                   <MotionPressable
                     onPress={subtractMinute}
                     accessibilityRole="button"
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
+                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5 ' +
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
                     <Minus size={13} color="#9a918a" />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
-                </View>
-              )}
+                )}
+                <MotionPressable
+                  onPress={startPause}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pause"
+                  disabled={pauseUsedSeconds >= PAUSE_BUDGET_SECONDS}
+                  className={
+                    'h-[44px] w-[56px] items-center justify-center rounded-2xl border ' +
+                    (pauseUsedSeconds >= PAUSE_BUDGET_SECONDS
+                      ? 'border-rule bg-paper-lift opacity-50'
+                      : 'border-rule bg-paper-lift')
+                  }
+                >
+                  <Pause size={20} color="#2a2521" />
+                </MotionPressable>
+                {target > 0 && (
+                  <MotionPressable
+                    onPress={addMinute}
+                    accessibilityRole="button"
+                    accessibilityLabel="Extend target by 1 minute"
+                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5"
+                  >
+                    <Plus size={13} color="#9a918a" />
+                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
+                  </MotionPressable>
+                )}
+              </View>
+
+              {/* TEM-55: Urge zone — full-width escape button with ember tint */}
+              <MotionPressable
+                onPress={() => {
+                  fireHaptic('urge');
+                  setPauseStart(Date.now());
+                  setSelectedCategory(null);
+                  setState('urge');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="I want to escape — start an urge surf"
+                className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3"
+                pressScale={0.985}
+              >
+                <Text className="text-center text-base font-semibold text-ember">I want to escape</Text>
+              </MotionPressable>
+
+              {/* Park + early finish */}
               <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.4)', marginTop: 4 }}>
                 <MotionPressable
                   onPress={parkThought}
@@ -652,7 +648,7 @@ export function TimerView({
                       : 'Park a thought'}
                   </Text>
                 </MotionPressable>
-                {/* Before target: early-finish path */}
+                {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
                 {!isRecovery && target > 0 && !targetReached && (
                   <MotionPressable
                     onPress={confirmEarlyFinish}
@@ -701,11 +697,17 @@ export function TimerView({
                   })}
                 </View>
               </View>
+              {/* TEM-59: "Begin surf (30s)" signals commitment before tap */}
               <Button disabled={urgeLeft > 0} variant="teal" onPress={returnFocus}>
-                {urgeLeft > 0 ? 'Ride the urge' : 'Return to task'}
+                {urgeLeft > 0 ? 'Begin surf (30s)' : 'Return to task'}
               </Button>
+              {/* TEM-58: promoted to ghost button with 44pt hit area */}
               {urgeLeft > 0 && (
-                <MotionPressable onPress={returnFocus} accessibilityRole="button" className="mt-3 items-center py-2">
+                <MotionPressable
+                  onPress={returnFocus}
+                  accessibilityRole="button"
+                  className="mt-3 min-h-[44px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                >
                   <Text className="text-sm font-medium text-ink-mute">I'm good. Back to work.</Text>
                 </MotionPressable>
               )}
@@ -763,6 +765,46 @@ export function TimerView({
           )}
         </View>
       </View>
+
+      {/* TEM-54: In-app sheet replaces window.confirm for "I'm done early" */}
+      {finishEarlyVisible && (
+        <View
+          pointerEvents="box-none"
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
+        >
+          <Pressable
+            onPress={() => setFinishEarlyVisible(false)}
+            style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
+          />
+          <View
+            style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: 'rgba(209,202,191,0.6)', backgroundColor: '#f0ece6', paddingHorizontal: 20, paddingBottom: 36, paddingTop: 20 }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: '700', color: '#2a2521', marginBottom: 4 }}>
+              Finish this rep early?
+            </Text>
+            <Text style={{ fontSize: 13, color: '#6a635d', marginBottom: 20 }}>
+              Elapsed {formatClock(elapsed)} · Task complete, no urges. Logs as a clean rep.
+            </Text>
+            <MotionPressable
+              onPress={() => { setFinishEarlyVisible(false); finish(); }}
+              accessibilityRole="button"
+              style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#5c8567', marginBottom: 10 }}
+              pressScale={0.985}
+            >
+              <Text style={{ fontSize: 16, fontWeight: '700', color: '#f7f4f0' }}>Finish rep</Text>
+            </MotionPressable>
+            <MotionPressable
+              onPress={() => setFinishEarlyVisible(false)}
+              accessibilityRole="button"
+              style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(209,202,191,0.6)', backgroundColor: '#f7f4f0' }}
+              pressScale={0.985}
+            >
+              <Text style={{ fontSize: 16, fontWeight: '600', color: '#6a635d' }}>Keep going</Text>
+            </MotionPressable>
+          </View>
+        </View>
+      )}
+
       {pendingBackgroundCheck != null && (
         <View
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}
@@ -824,9 +866,12 @@ function CountdownDisplay({
 
   return (
     <>
-      <Text className="mb-4 text-xs font-bold uppercase tracking-widest text-ink-faint">
-        {past ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : 'Time left'}
-      </Text>
+      {/* TEM-60: only show label when it adds information; omit "Time left" */}
+      {(past || isRecovery) && (
+        <Text className="mb-4 text-xs font-bold uppercase tracking-widest text-ink-faint">
+          {past ? (isRecovery ? 'Reset complete' : 'Target hit') : 'Reset in'}
+        </Text>
+      )}
       <Animated.View style={pulseStyle}>
         <Text
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? '#4a7c59' : '#2a2521' }}
