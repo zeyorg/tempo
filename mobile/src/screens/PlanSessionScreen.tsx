@@ -167,51 +167,6 @@ export function PlanSession({
         <View className="h-10 w-10" />
       </View>
 
-      <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
-        <View className="mb-3 flex-row items-center gap-3">
-          <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
-            <Target size={21} color="#c75a2c" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
-          </View>
-        </View>
-
-        {/* Goal — collapsed view shows tap-to-edit */}
-        <View className="mb-2 flex-row items-end justify-between">
-          <StatLabel className="mb-0">Goal</StatLabel>
-          {!editingGoal && (
-            <MotionPressable
-              onPress={() => setEditingGoal(true)}
-              className="flex-row items-center gap-1 rounded-md px-2 py-1"
-              accessibilityRole="button"
-              accessibilityLabel="Edit goal"
-            >
-              <Pencil size={12} color="#6a635d" />
-              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
-            </MotionPressable>
-          )}
-        </View>
-        {editingGoal ? (
-          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
-        ) : (
-          <MotionPressable
-            onPress={() => setEditingGoal(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Goal — tap to edit"
-            className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
-          >
-            <Text
-              className={'flex-1 text-sm ' + (goal ? 'text-ink' : 'text-ink-faint italic')}
-              numberOfLines={2}
-            >
-              {goal || 'What are you working on?'}
-            </Text>
-            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
-          </MotionPressable>
-        )}
-      </View>
-
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
         {Array.from(new Set([...standardDurations, ...customDurations])).sort((a, b) => a - b).map(item => (
@@ -278,9 +233,59 @@ export function PlanSession({
           );
         })}
       </View>
-      <View className="mb-6 flex-row items-start justify-between px-1">
+      <View className="mb-5 flex-row items-start justify-between px-1">
         <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{current.line}</AppText>
-        <Text className="mt-0.5 text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
+        <Text className="mt-0.5 text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
+      </View>
+
+      <StatLabel>Type</StatLabel>
+      <View className="mb-5 flex-row flex-wrap gap-2">
+        {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
+      </View>
+
+      <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
+        <View className="mb-3 flex-row items-center gap-3">
+          <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
+            <Target size={21} color="#c75a2c" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
+          </View>
+        </View>
+
+        {/* Goal — collapsed view shows tap-to-edit */}
+        <View className="mb-2 flex-row items-end justify-between">
+          <StatLabel className="mb-0">Goal</StatLabel>
+          {!editingGoal && (
+            <MotionPressable
+              onPress={() => setEditingGoal(true)}
+              className="flex-row items-center gap-1 rounded-md px-2 py-1"
+              accessibilityRole="button"
+              accessibilityLabel="Edit goal"
+            >
+              <Pencil size={12} color="#6a635d" />
+              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
+            </MotionPressable>
+          )}
+        </View>
+        {editingGoal ? (
+          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
+        ) : (
+          <MotionPressable
+            onPress={() => setEditingGoal(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Goal — tap to edit"
+            className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
+          >
+            <Text
+              className={'flex-1 text-sm ' + (goal ? 'text-ink' : 'text-ink-faint italic')}
+              numberOfLines={2}
+            >
+              {goal || 'What are you working on?'}
+            </Text>
+            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+          </MotionPressable>
+        )}
       </View>
 
       <View className="flex-row gap-3">
@@ -291,8 +296,8 @@ export function PlanSession({
         >
           {manual ? 'Log rep' : 'Start Rep'}
         </Button>
-        <Button variant="secondary" onPress={() => setManual(prev => !prev)} className="flex-1">
-          {manual ? 'Live' : 'Manual'}
+        <Button variant="ghost" onPress={() => setManual(prev => !prev)} className="flex-1">
+          {manual ? 'Live timer' : 'Log past rep'}
         </Button>
       </View>
 
@@ -308,18 +313,12 @@ export function PlanSession({
 
       {showMore && (
         <View className="mt-4">
-          <StatLabel>Type</StatLabel>
-          <View className="mb-5 flex-row flex-wrap gap-2">
-            {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
-          </View>
-
           <StatLabel>Escape route</StatLabel>
           <View className="flex-row flex-wrap gap-2">
             {ESCAPE_ROUTES.map(item => <Pill key={item} value={item} active={route === item} onPress={setRoute} />)}
           </View>
           {route !== 'None' && <AppText className="mb-5 mt-3 text-sm leading-5 text-ink-mute">{getEscapePrep(route)}</AppText>}
           {route === 'None' && <View className="mb-5" />}
-
         </View>
       )}
     </Screen>
