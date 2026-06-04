@@ -655,6 +655,7 @@ function TempoApp() {
             onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
             onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
             onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+            onResetOnboarding={() => setUserState(prev => ({ ...prev, onboardingComplete: false }))}
             onOpenChallenge={() => setScreen('profile')}
             autoEndMessage={autoEndMessage}
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}

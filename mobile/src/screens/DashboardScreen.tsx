@@ -64,6 +64,7 @@ export function Dashboard({
   onDismissTomorrowsTask,
   onSeedTestData,
   onClearTestData,
+  onResetOnboarding,
   onOpenChallenge,
   autoEndMessage,
   onDismissAutoEndMessage,
@@ -83,6 +84,7 @@ export function Dashboard({
   onDismissTomorrowsTask: () => void;
   onSeedTestData: () => void;
   onClearTestData: () => void;
+  onResetOnboarding: () => void;
   onOpenChallenge?: () => void;
   autoEndMessage?: string | null;
   onDismissAutoEndMessage?: () => void;
@@ -455,6 +457,7 @@ export function Dashboard({
             <View className="flex-row gap-3">
               <Button variant="secondary" onPress={onSeedTestData} className="flex-1">Seed</Button>
               <Button variant="danger" onPress={onClearTestData} className="flex-1">Clear</Button>
+              <Button variant="danger" onPress={onResetOnboarding} className="flex-1">Onboard</Button>
             </View>
           </View>
         )}
