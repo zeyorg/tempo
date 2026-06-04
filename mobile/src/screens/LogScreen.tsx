@@ -1,5 +1,6 @@
-import React, { useRef, useMemo, useState } from 'react';
-import { Alert, Animated, Easing, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, SlidersHorizontal, Target, Waves } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
@@ -90,7 +91,7 @@ export function LogView({
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
   const [dayView, setDayView] = useState<LogDayView>(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterAnim = useRef(new Animated.Value(0)).current;
+  const filterProgress = useSharedValue(0);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
@@ -100,12 +101,7 @@ export function LogView({
   const toggleFilters = () => {
     const opening = !filtersOpen;
     setFiltersOpen(opening);
-    Animated.timing(filterAnim, {
-      toValue: opening ? 1 : 0,
-      duration: 300,
-      easing: Easing.bezier(0.4, 0, 0.2, 1),
-      useNativeDriver: false,
-    }).start();
+    filterProgress.value = withTiming(opening ? 1 : 0, { duration: 300 });
   };
 
   const activeFilterCount = useMemo(() =>
@@ -114,11 +110,10 @@ export function LogView({
     [filter, outcomeFilter, durationFilter, effortFilter, tagFilter],
   );
 
-  const filterPanelStyle = {
-    opacity: filterAnim,
-    maxHeight: filterAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 800] }),
-    overflow: 'hidden' as const,
-  };
+  const filterPanelStyle = useAnimatedStyle(() => ({
+    opacity: filterProgress.value,
+    maxHeight: filterProgress.value * 800,
+  }));
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
@@ -266,7 +261,7 @@ export function LogView({
         <RepLogEmptyState />
       ) : (
         <>
-          <Animated.View style={filterPanelStyle}>
+          <Animated.View style={[filterPanelStyle, { overflow: 'hidden' }]}>
             <View className="pb-2">
               <LogFilterBar value={filter} onChange={setFilter} />
               <LogOutcomeFilterBar value={outcomeFilter} onChange={setOutcomeFilter} />
