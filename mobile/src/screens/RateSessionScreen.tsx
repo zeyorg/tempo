@@ -240,7 +240,7 @@ export function RateSession({
         onPress={submit}
         accessibilityRole="button"
         accessibilityLabel={saveLabel}
-        className="mb-4 min-h-[64px] items-center justify-center rounded-2xl bg-ember px-6 py-5"
+        className={`mb-4 min-h-[64px] items-center justify-center rounded-2xl px-6 py-5 ${isRecovery ? 'bg-sage' : 'bg-ember'}`}
         pressScale={0.985}
       >
         <Text className="text-center text-lg font-extrabold uppercase tracking-wide text-paper">{saveLabel}</Text>
