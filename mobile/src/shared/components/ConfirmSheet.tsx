@@ -34,56 +34,28 @@ export function ConfirmSheet({
         accessibilityRole="button"
         accessibilityLabel="Dismiss"
       />
-      <View
-        style={{
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-          borderWidth: 1,
-          borderColor: 'rgba(209,202,191,0.6)',
-          backgroundColor: '#f0ece6',
-          paddingHorizontal: 20,
-          paddingBottom: 36,
-          paddingTop: 20,
-        }}
-      >
-        <Text style={{ fontSize: 18, fontWeight: '700', color: '#2a2521', marginBottom: 4 }}>
-          {title}
-        </Text>
+      <View className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5">
+        <Text className="mb-1 text-lg font-bold text-ink">{title}</Text>
         {description ? (
-          <Text style={{ fontSize: 13, color: '#6a635d', marginBottom: 20 }}>{description}</Text>
+          <Text className="mb-5 text-sm leading-5 text-ink-mute">{description}</Text>
         ) : (
-          <View style={{ marginBottom: 20 }} />
+          <View className="mb-5" />
         )}
         <MotionPressable
           onPress={onConfirm}
           accessibilityRole="button"
-          style={{
-            minHeight: 52,
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: 14,
-            backgroundColor: destructive ? '#c2380a' : '#2a2521',
-            marginBottom: 10,
-          }}
+          className={`mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] ${destructive ? 'bg-rust' : 'bg-ember'}`}
           pressScale={0.985}
         >
-          <Text style={{ fontSize: 16, fontWeight: '700', color: '#f7f4f0' }}>{confirmLabel}</Text>
+          <Text className="text-base font-bold text-paper">{confirmLabel}</Text>
         </MotionPressable>
         <MotionPressable
           onPress={onCancel}
           accessibilityRole="button"
-          style={{
-            minHeight: 52,
-            alignItems: 'center',
-            justifyContent: 'center',
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: 'rgba(209,202,191,0.6)',
-            backgroundColor: '#f7f4f0',
-          }}
+          className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
           pressScale={0.985}
         >
-          <Text style={{ fontSize: 16, fontWeight: '600', color: '#6a635d' }}>{cancelLabel}</Text>
+          <Text className="text-base font-semibold text-ink-mute">{cancelLabel}</Text>
         </MotionPressable>
       </View>
     </View>
