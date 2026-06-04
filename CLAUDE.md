@@ -30,6 +30,7 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 
 - For collecting Reddit post comments/replies and syncing them to Notion, use `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`.
 - Claude can use the same workflow through `.claude/skills/reddit-feedback-to-notion/SKILL.md`, which points back to the shared project skill.
+- To start an Expo tunnel server for remote native device testing and get the `exp://` URL, use `/tunnel` (skill at `.claude/skills/tunnel/SKILL.md`).
 
 ## Linear And GitHub
 
