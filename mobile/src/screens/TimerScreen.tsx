@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Route as RouteIcon, Square } from 'lucide-react-native';
+import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -16,7 +16,6 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
@@ -386,9 +385,7 @@ export function TimerView({
 
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
-    : route
-      ? `Likely escape: ${route}. The plan is to ignore it.`
-      : 'One block. One thing. Begin.';
+    : 'One block. One thing. Begin.';
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
 
   return (
@@ -564,14 +561,6 @@ export function TimerView({
                   {subline}
                 </Text>
               </View>
-              {route && state === 'running' && (
-                <View className="mt-5 max-w-[300px] flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
-                  <RouteIcon size={13} color="#a37a4f" />
-                  <Text className="text-xs font-semibold text-clay" numberOfLines={1}>
-                    {getEscapePrep(route)}
-                  </Text>
-                </View>
-              )}
             </View>
           )}
 
