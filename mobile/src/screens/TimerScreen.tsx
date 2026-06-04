@@ -406,14 +406,14 @@ export function TimerView({
       <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
         <IconButton
           icon={Square}
-          label="Stop"
+          label="Leave early"
           onPress={() => {
             if (Platform.OS === 'web') {
-              if (window.confirm('Leave this rep?')) triggerLeave();
+              if (window.confirm('Leave this rep early?')) triggerLeave();
             } else {
               Alert.alert(
-                'Leave this rep?',
-                'You can mark it as life stuff (saved) or a gave-in.',
+                'Leave early?',
+                'Use this if something came up or you gave in — not just because you finished.',
                 [
                   { text: 'Stay in rep', style: 'cancel' },
                   { text: 'Leave', style: 'destructive', onPress: triggerLeave },
@@ -431,7 +431,7 @@ export function TimerView({
           {state === 'leave' ? (
             <View style={{ width: '100%', alignItems: 'center' }}>
               <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                Rep ended
+                Leaving early
               </Text>
               <Text
                 style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: '#2a2521', marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
@@ -566,6 +566,18 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
+              {/* Finish rep — prominent once target hit, subtle before */}
+              {!isRecovery && (targetReached || target === 0) && (
+                <MotionPressable
+                  onPress={finish}
+                  accessibilityRole="button"
+                  accessibilityLabel="Finish rep"
+                  className="mb-3 min-h-[56px] items-center justify-center rounded-2xl bg-sage px-4 py-3"
+                  pressScale={0.985}
+                >
+                  <Text className="text-base font-bold text-paper">Finish rep</Text>
+                </MotionPressable>
+              )}
               <View className="mb-3 flex-row gap-3">
                 <MotionPressable
                   onPress={() => {
@@ -636,6 +648,18 @@ export function TimerView({
                       : 'Park a thought'}
                   </Text>
                 </MotionPressable>
+                {/* Before target: subtle early-finish path */}
+                {!isRecovery && target > 0 && !targetReached && (
+                  <MotionPressable
+                    onPress={finish}
+                    accessibilityRole="button"
+                    accessibilityLabel="I'm done early — finish the rep now"
+                    hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
+                    className="items-center pb-1"
+                  >
+                    <Text className="text-xs font-medium text-ink-faint">I'm done early</Text>
+                  </MotionPressable>
+                )}
               </View>
             </View>
           )}
