@@ -42,7 +42,7 @@ Move each issue to **In Progress**.
 cd mobile && npm run lint          # always
 cd mobile && npm test              # when logic/data/persistence changed
 ```
-For UI changes: `preview_start` → `preview_resize preset=mobile` → `preview_screenshot` → fix if wrong.
+For UI changes: `preview_start` → `preview_resize preset=mobile` → `preview_screenshot` → fix if wrong. Web preview is a sanity check only — flag anything needing native verification in How To Test for Zey to confirm on device.
 
 ### 5 — PR
 ```bash
