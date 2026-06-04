@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Platform, Pressable, Text, View } from 'react-native';
+import { Image, Platform, Pressable, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { FocusTankInfoModal } from '../shared/components/FocusTankInfoModal';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
@@ -21,6 +21,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { SessionData, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 
 declare const __DEV__: boolean;
 const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
@@ -119,6 +120,7 @@ export function Dashboard({
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
   const startLabel = 'Start Rep';
   const [devOpen, setDevOpen] = useState(false);
+  const [showCloseDayConfirm, setShowCloseDayConfirm] = useState(false);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
@@ -274,7 +276,7 @@ export function Dashboard({
           <View className="mb-4 border-y border-rule/70 py-3">
             <View className="flex-row items-start justify-between gap-4">
               <View className="flex-1">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Next rep</Text>
+                <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
                 <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
                 <Text className="mt-1 text-sm leading-5 text-ink-mute">
                   {likelyEscapeRoute
@@ -289,7 +291,7 @@ export function Dashboard({
                 >
                   {quickRep.durationMinutes}m
                 </Text>
-                <Text className="mt-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+                <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
                   {getModeLabel(quickRep.mode)}
                 </Text>
               </View>
@@ -412,8 +414,8 @@ export function Dashboard({
           )}
 
           {progression.streak === 0 && progression.brokenStreak >= 2 && (
-            <View className="mb-4 w-full rounded-lg border border-ember/25 bg-ember/10 px-3 py-2.5">
-              <Text className="text-center text-xs leading-5 text-ember">
+            <View className="mb-4 w-full rounded-lg border border-clay/25 bg-clay/10 px-3 py-2.5">
+              <Text className="text-center text-xs leading-5 text-clay">
                 You showed up {progression.brokenStreak} days straight. Every finish line is a starting line. Start again.
               </Text>
             </View>
@@ -423,22 +425,7 @@ export function Dashboard({
 
         <View className="flex-row gap-3 pb-2">
           <MotionPressable
-            onPress={() => {
-              if (Platform.OS === 'web') {
-                if (window.confirm('Done for today?\n\nYou can come back any time. Closing the day parks tomorrow\'s first task.')) {
-                  onShutdownClick();
-                }
-              } else {
-                Alert.alert(
-                  'Done for today?',
-                  'You can come back any time. Closing the day parks tomorrow\'s first task.',
-                  [
-                    { text: 'Not yet', style: 'cancel' },
-                    { text: 'Close the day', onPress: onShutdownClick },
-                  ],
-                );
-              }
-            }}
+            onPress={() => setShowCloseDayConfirm(true)}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
             className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-rule bg-paper-lift px-4 py-3"
@@ -460,6 +447,15 @@ export function Dashboard({
           </View>
         )}
       </Screen>
+      <ConfirmSheet
+        visible={showCloseDayConfirm}
+        title="Done for today?"
+        description="You can come back any time. Closing the day parks tomorrow's first task."
+        confirmLabel="Close the day"
+        cancelLabel="Not yet"
+        onConfirm={() => { setShowCloseDayConfirm(false); onShutdownClick(); }}
+        onCancel={() => setShowCloseDayConfirm(false)}
+      />
       <LevelProgressionSheet
         visible={showLevelSheet}
         onClose={() => setShowLevelSheet(false)}
@@ -499,11 +495,11 @@ function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void 
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`${streak}-day streak`}
-        className="flex-row items-center gap-1.5 rounded-full border border-ember/40 bg-ember/15 px-3 py-1.5"
+        className="flex-row items-center gap-1.5 rounded-full border border-clay/40 bg-clay/15 px-3 py-1.5"
         pressScale={0.95}
       >
-        <Flame size={16} color="#a33028" fill="#a33028" />
-        <Text className="text-sm font-bold text-ember" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
+        <Flame size={16} color="#a37a4f" fill="#a37a4f" />
+        <Text className="text-sm font-bold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
       </MotionPressable>
     </Animated.View>
   );

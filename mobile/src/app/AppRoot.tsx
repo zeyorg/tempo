@@ -577,7 +577,7 @@ function TempoApp() {
       );
     }
 
-    if (screen === 'profile') return <AnalyticsView userState={userState} />;
+    if (screen === 'profile') return <AnalyticsView userState={userState} onNavigateToDashboard={() => setScreen('dashboard')} />;
     if (screen === 'settings') {
       return (
         <SettingsView
