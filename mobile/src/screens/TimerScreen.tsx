@@ -338,6 +338,21 @@ export function TimerView({
     setState('leave');
   };
 
+  const confirmEarlyFinish = () => {
+    if (Platform.OS === 'web') {
+      if (window.confirm("Done early?\n\nTask complete, no urges. This logs as a clean rep.")) finish();
+    } else {
+      Alert.alert(
+        'Done early?',
+        'Task complete, no urges. Logs as a clean rep.',
+        [
+          { text: 'Stay in rep', style: 'cancel' },
+          { text: "I'm done", onPress: finish },
+        ],
+      );
+    }
+  };
+
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
     fireHaptic('complete');
     const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
@@ -648,16 +663,16 @@ export function TimerView({
                       : 'Park a thought'}
                   </Text>
                 </MotionPressable>
-                {/* Before target: subtle early-finish path */}
+                {/* Before target: early-finish path */}
                 {!isRecovery && target > 0 && !targetReached && (
                   <MotionPressable
-                    onPress={finish}
+                    onPress={confirmEarlyFinish}
                     accessibilityRole="button"
                     accessibilityLabel="I'm done early — finish the rep now"
-                    hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
-                    className="items-center pb-1"
+                    className="mt-1 min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                    pressScale={0.985}
                   >
-                    <Text className="text-xs font-medium text-ink-faint">I'm done early</Text>
+                    <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                   </MotionPressable>
                 )}
               </View>
