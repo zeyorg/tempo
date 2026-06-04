@@ -17,6 +17,7 @@ import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
 const PAUSE_BUDGET_SECONDS = 120;
@@ -87,6 +88,7 @@ export function TimerView({
   const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
+  const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
   const route = sessionConfig.predictedEscapeRoute && sessionConfig.predictedEscapeRoute !== 'None'
@@ -387,7 +389,7 @@ export function TimerView({
             introStyle,
           ]}
         >
-          <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">Now training</Text>
+          <Text className="mb-3 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
           <Text
             className="mb-6 text-5xl font-extrabold text-ink"
             style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
@@ -408,20 +410,7 @@ export function TimerView({
         <IconButton
           icon={Square}
           label="Leave early"
-          onPress={() => {
-            if (Platform.OS === 'web') {
-              if (window.confirm('Leave this rep early?')) triggerLeave();
-            } else {
-              Alert.alert(
-                'Leave early?',
-                'Use this if something came up or you gave in — not just because you finished.',
-                [
-                  { text: 'Stay in rep', style: 'cancel' },
-                  { text: 'Leave', style: 'destructive', onPress: triggerLeave },
-                ],
-              );
-            }
-          }}
+          onPress={() => setLeaveConfirmVisible(true)}
         />
       </View>
 
@@ -431,7 +420,7 @@ export function TimerView({
 
           {state === 'leave' ? (
             <View style={{ width: '100%', alignItems: 'center' }}>
-              <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+              <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
               <Text
@@ -667,8 +656,8 @@ export function TimerView({
           {state === 'urge' && (
             <View>
               <View className="mb-4">
-                <Text className="mb-2 text-center text-[10px] font-bold uppercase tracking-widest text-ink-faint">
-                  Name the urge
+                <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+                  Escape route
                 </Text>
                 <View className="flex-row flex-wrap justify-center gap-2">
                   {effectiveCategories.map(cat => {
@@ -714,20 +703,7 @@ export function TimerView({
               )}
               <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209, 202, 191, 0.5)', marginTop: 12, paddingTop: 12 }}>
                 <MotionPressable
-                  onPress={() =>
-                    Alert.alert(
-                      'Leave this rep?',
-                      'You can mark it as life stuff (saved) or a gave-in.',
-                      [
-                        { text: 'Stay in rep', style: 'cancel' },
-                        {
-                          text: 'Leave',
-                          style: 'destructive',
-                          onPress: triggerLeave,
-                        },
-                      ],
-                    )
-                  }
+                  onPress={() => setLeaveConfirmVisible(true)}
                   accessibilityRole="button"
                   accessibilityLabel="I need to leave — end the rep"
                   className="items-center py-2"
@@ -777,34 +753,41 @@ export function TimerView({
             onPress={() => setFinishEarlyVisible(false)}
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
-          <View
-            style={{ borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: 'rgba(209,202,191,0.6)', backgroundColor: '#f0ece6', paddingHorizontal: 20, paddingBottom: 36, paddingTop: 20 }}
-          >
-            <Text style={{ fontSize: 18, fontWeight: '700', color: '#2a2521', marginBottom: 4 }}>
-              Finish this rep early?
-            </Text>
-            <Text style={{ fontSize: 13, color: '#6a635d', marginBottom: 20 }}>
+          <View className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5">
+            <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
+            <Text className="mb-5 text-sm leading-5 text-ink-mute">
               Elapsed {formatClock(elapsed)} · Task complete, no urges. Logs as a clean rep.
             </Text>
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
               accessibilityRole="button"
-              style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#5c8567', marginBottom: 10 }}
+              className="mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
               pressScale={0.985}
             >
-              <Text style={{ fontSize: 16, fontWeight: '700', color: '#f7f4f0' }}>Finish rep</Text>
+              <Text className="text-base font-bold text-paper">Finish rep</Text>
             </MotionPressable>
             <MotionPressable
               onPress={() => setFinishEarlyVisible(false)}
               accessibilityRole="button"
-              style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(209,202,191,0.6)', backgroundColor: '#f7f4f0' }}
+              className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
               pressScale={0.985}
             >
-              <Text style={{ fontSize: 16, fontWeight: '600', color: '#6a635d' }}>Keep going</Text>
+              <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
             </MotionPressable>
           </View>
         </View>
       )}
+
+      <ConfirmSheet
+        visible={leaveConfirmVisible}
+        title="Leave this rep?"
+        description="Use this if something came up or you gave in — not just because you finished."
+        confirmLabel="Leave rep"
+        cancelLabel="Stay in rep"
+        destructive
+        onConfirm={() => { setLeaveConfirmVisible(false); triggerLeave(); }}
+        onCancel={() => setLeaveConfirmVisible(false)}
+      />
 
       {pendingBackgroundCheck != null && (
         <View

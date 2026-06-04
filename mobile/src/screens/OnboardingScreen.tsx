@@ -107,7 +107,7 @@ export function Onboarding({
                 </AppText>
               </View>
 
-              <Text className="mb-3 text-lg font-bold text-ink">Your usual escape route</Text>
+              <Text className="mb-3 text-lg font-bold text-ink">Escape route</Text>
               <View className="mb-6 flex-row flex-wrap gap-3">
                 {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
                   <Pill key={item} value={item} active={route === item} onPress={setRoute} />

@@ -122,6 +122,15 @@ export function LogView({
   );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
+  const clearFilters = () => {
+    setFilter('all');
+    setOutcomeFilter('any');
+    setDurationFilter('any');
+    setEffortFilter('any');
+    setTagFilter([]);
+    setDayView(0);
+  };
+
   const offset = typeof dayView === 'number' ? dayView : 0;
   const currentSection = typeof dayView === 'number' ? daySections[offset] : null;
   const goOlder = () => setDayView(Math.min(LOG_DAY_WINDOW - 1, offset + 1));
@@ -291,7 +300,7 @@ export function LogView({
 
           {dayView === 'all' ? (
             nonEmptyDays.length === 0 ? (
-              <FilterEmptyState filter={filter} durationFilter={durationFilter} />
+              <FilterEmptyState filter={filter} durationFilter={durationFilter} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
             ) : (
               nonEmptyDays.map(section => (
                 <View key={section.dayKey} className="mb-2">
@@ -311,7 +320,7 @@ export function LogView({
               </View>
             ))
           ) : (
-            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} />
+            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
           )}
 
           <Button
@@ -503,11 +512,12 @@ const DAY_EMPTY_NOUN: Record<LogFilter, string> = {
   resets: 'resets',
 };
 
-function DayEmptyState({ filter, dayLabel, durationFilter }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter }) {
+function DayEmptyState({ filter, dayLabel, durationFilter, onClearFilters }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter; onClearFilters?: () => void }) {
   const noun = DAY_EMPTY_NOUN[filter];
   const phrase = dayLabel === 'Today' ? 'today' : dayLabel === 'Yesterday' ? 'yesterday' : `on ${dayLabel}`;
   const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
   const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
+  const hasActiveFilters = filter !== 'all' || durationFilter !== 'any';
 
   if (durationOnlyAppliesToReps) {
     return (
@@ -517,6 +527,11 @@ function DayEmptyState({ filter, dayLabel, durationFilter }: { filter: LogFilter
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions {phrase}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
+        {hasActiveFilters && onClearFilters && (
+          <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
+            <Text className="text-sm font-semibold text-ember">Clear filters</Text>
+          </MotionPressable>
+        )}
       </View>
     );
   }
@@ -532,6 +547,11 @@ function DayEmptyState({ filter, dayLabel, durationFilter }: { filter: LogFilter
       <AppText className="text-center text-sm leading-5 text-ink-mute">
         {activeDurationLabel ? 'Try another rep-length bucket or check another day.' : 'Use the arrows to check another day, or switch to All 7 days.'}
       </AppText>
+      {hasActiveFilters && onClearFilters && (
+        <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
+          <Text className="text-sm font-semibold text-ember">Clear filters</Text>
+        </MotionPressable>
+      )}
     </View>
   );
 }
@@ -543,10 +563,11 @@ const FILTER_EMPTY_COPY: Record<LogFilter, { icon: typeof Activity; title: strin
   resets: { icon: HeartPulse, title: 'No resets yet', body: 'Recovery sessions show up here.' },
 };
 
-function FilterEmptyState({ filter, durationFilter }: { filter: LogFilter; durationFilter: LogDurationFilter }) {
+function FilterEmptyState({ filter, durationFilter, onClearFilters }: { filter: LogFilter; durationFilter: LogDurationFilter; onClearFilters?: () => void }) {
   const { icon: Icon, title, body } = FILTER_EMPTY_COPY[filter];
   const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
   const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
+  const hasActiveFilters = filter !== 'all' || durationFilter !== 'any';
 
   if (durationOnlyAppliesToReps) {
     return (
@@ -556,6 +577,11 @@ function FilterEmptyState({ filter, durationFilter }: { filter: LogFilter; durat
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions this week</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
+        {hasActiveFilters && onClearFilters && (
+          <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
+            <Text className="text-sm font-semibold text-ember">Clear filters</Text>
+          </MotionPressable>
+        )}
       </View>
     );
   }
@@ -567,6 +593,11 @@ function FilterEmptyState({ filter, durationFilter }: { filter: LogFilter; durat
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeDurationLabel ? `No ${activeDurationLabel} reps` : title}</Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
+      {hasActiveFilters && onClearFilters && (
+        <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
+          <Text className="text-sm font-semibold text-ember">Clear filters</Text>
+        </MotionPressable>
+      )}
     </View>
   );
 }
