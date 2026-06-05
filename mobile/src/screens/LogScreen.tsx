@@ -403,6 +403,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
+  durationTickLabel: {
+    position: 'absolute',
+    top: 0,
+    width: 64,
+  },
+  durationTickLabelStart: {
+    left: 0,
+    textAlign: 'left',
+  },
+  durationTickLabelEnd: {
+    right: 0,
+    textAlign: 'right',
+  },
 });
 
 function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter: LogFilter) => void }) {
@@ -485,12 +498,24 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         accessibilityLabel={`Rep length filter, ${formatDurationFilterLabel(value)}`}
       />
 
-      <View className="mt-1 flex-row justify-between">
-        {LOG_DURATION_FILTERS.map(filter => (
+      <View className="mt-1 h-4">
+        {LOG_DURATION_FILTERS.map((filter, index) => (
           <Text
             key={filter}
             className={`text-[10px] font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
-            style={{ fontVariant: ['tabular-nums'] }}
+            style={[
+              styles.durationTickLabel,
+              index === 0
+                ? styles.durationTickLabelStart
+                : index === LOG_DURATION_FILTERS.length - 1
+                  ? styles.durationTickLabelEnd
+                  : {
+                    left: `${(index / (LOG_DURATION_FILTERS.length - 1)) * 100}%`,
+                    marginLeft: -32,
+                    textAlign: 'center',
+                  },
+              { fontVariant: ['tabular-nums'] },
+            ]}
           >
             {LOG_DURATION_FILTER_LABELS[filter]}
           </Text>
