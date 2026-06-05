@@ -334,6 +334,10 @@ export function Dashboard({
             {actionReasonLine}
           </Text>
 
+          {!recoveryActionLine && (
+            <Button onPress={onCustomizeRep} variant="secondary" className="mt-3 w-full">Plan session</Button>
+          )}
+
           {recoveryActionLine && (
             <View className="mt-3 rounded-lg border border-clay/30 bg-clay/10 px-3 py-3">
               <Text className="mb-2 text-center text-xs leading-4 text-clay">
@@ -394,10 +398,6 @@ export function Dashboard({
             <Text className="text-ink">{todayUrges}</Text>
             <Text className="text-ink-mute"> {todayUrges === 1 ? 'urge' : 'urges'}</Text>
           </Text>
-
-          {!recoveryActionLine && (
-            <Button onPress={onCustomizeRep} variant="secondary" className="mb-8 w-full">Plan session</Button>
-          )}
 
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
