@@ -34,13 +34,21 @@
     },
     "experiments": {
       "inlineModules": {
-        "watchedDirectories": ["modules"]
+        "watchedDirectories": [
+          "modules"
+        ]
       }
     },
     "plugins": [
       "expo-font",
       "expo-dev-client",
       "./plugins/withLiveActivity"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "14e45770-d2f5-4d1d-8c46-b627e72d80e3"
+      }
+    },
+    "owner": "zzeeyy"
   }
 }
