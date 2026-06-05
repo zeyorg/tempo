@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
+import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
-import { getLoadFactor } from '../shared/lib/load';
+import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
@@ -101,7 +101,6 @@ export function PlanSession({
   );
   const [goal, setGoal] = useState('');
   const [editingGoal, setEditingGoal] = useState(true);
-  const [type, setType] = useState<SessionType>(defaults.type);
   const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
 
   const standardDurations = [5, 10, 15, 25, 45, 60];
@@ -122,6 +121,30 @@ export function PlanSession({
   const title = manual ? 'Log past rep' : 'Plan rep';
   const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
   const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
+
+  // Focus Tank drain preview
+  const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions), [userState.sessions]);
+  const usedPts = useMemo(() => Math.max(0, Math.round(calculateDailyLoad(userState.sessions))), [userState.sessions]);
+  const currentPts = Math.max(0, totalPts - usedPts);
+  const remainingAfterPts = Math.max(0, currentPts - estimatedCost);
+  const drainCapped = Math.min(estimatedCost, currentPts);
+  const usedFrac = totalPts > 0 ? usedPts / totalPts : 0;
+  const afterFrac = totalPts > 0 ? remainingAfterPts / totalPts : 0;
+  const drainFrac = totalPts > 0 ? drainCapped / totalPts : 0;
+  const currentPct = Math.round((currentPts / totalPts) * 100);
+  const afterPct = Math.round((remainingAfterPts / totalPts) * 100);
+  const tankOverdraw   = afterPct < 20;
+  const tankShowWarn   = !tankOverdraw && (current.stop === 'Deep' || afterPct < 40);
+
+  // One tone object drives all tank colours.
+  // Scale: sage (easy) → clay (moderate) → ember (push) → rust (overdraw)
+  const tankTone = tankOverdraw
+    ? { text: 'text-rust',  icon: '#c2380a', card: 'border-rust/30 bg-rust/10',   solid: 'bg-rust',  cost: 'bg-rust/40'  }
+    : current.stop === 'Deep'
+    ? { text: 'text-ember', icon: '#a33028', card: 'border-ember/25 bg-ember/10', solid: 'bg-ember', cost: 'bg-ember/40' }
+    : current.stop === 'Shallow' || current.stop === 'Light'
+    ? { text: 'text-sage',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   solid: 'bg-sage',  cost: 'bg-sage/40'  }
+    : { text: 'text-clay',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   solid: 'bg-clay',  cost: 'bg-clay/40'  };
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -165,51 +188,6 @@ export function PlanSession({
         <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
         <Text className="text-lg font-bold text-ink">{title}</Text>
         <View className="h-10 w-10" />
-      </View>
-
-      <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
-        <View className="mb-3 flex-row items-center gap-3">
-          <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
-            <Target size={21} color="#c75a2c" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
-          </View>
-        </View>
-
-        {/* Goal — collapsed view shows tap-to-edit */}
-        <View className="mb-2 flex-row items-end justify-between">
-          <StatLabel className="mb-0">Goal</StatLabel>
-          {!editingGoal && (
-            <MotionPressable
-              onPress={() => setEditingGoal(true)}
-              className="flex-row items-center gap-1 rounded-md px-2 py-1"
-              accessibilityRole="button"
-              accessibilityLabel="Edit goal"
-            >
-              <Pencil size={12} color="#6a635d" />
-              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
-            </MotionPressable>
-          )}
-        </View>
-        {editingGoal ? (
-          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
-        ) : (
-          <MotionPressable
-            onPress={() => setEditingGoal(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Goal — tap to edit"
-            className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
-          >
-            <Text
-              className={'flex-1 text-sm ' + (goal ? 'text-ink' : 'text-ink-faint italic')}
-              numberOfLines={2}
-            >
-              {goal || 'What are you working on?'}
-            </Text>
-            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
-          </MotionPressable>
-        )}
       </View>
 
       <StatLabel>Duration</StatLabel>
@@ -278,21 +256,107 @@ export function PlanSession({
           );
         })}
       </View>
-      <View className="mb-6 flex-row items-start justify-between px-1">
-        <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{current.line}</AppText>
-        <Text className="mt-0.5 text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
+      {/* Focus Tank drain preview */}
+      <View className={`mb-5 rounded-xl border px-3 py-3 ${tankTone.card}`}>
+        {/* Header: label + cost */}
+        <View className="mb-2 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-1.5">
+            <Zap size={12} color={tankTone.icon} />
+            <Text className={`text-[11px] font-bold uppercase tracking-wider ${tankTone.text}`}>
+              Focus Tank
+            </Text>
+          </View>
+          <Text className={`text-base font-bold ${tankTone.text}`} style={{ fontVariant: ['tabular-nums'] }}>
+            −{estimatedCost} pts
+          </Text>
+        </View>
+
+        {/* Bar left→right: remaining (solid colour) | cost (light tint of same colour) | used today (faded) */}
+        <View className="mb-1.5 h-2 flex-row overflow-hidden rounded-full bg-rule">
+          {remainingAfterPts > 0 && (
+            <View style={{ flex: remainingAfterPts }} className={tankTone.solid} />
+          )}
+          {drainCapped > 0 && (
+            <View style={{ flex: drainCapped }} className={tankTone.cost} />
+          )}
+          {usedPts > 0 && (
+            <View style={{ flex: usedPts }} className="bg-ink/15" />
+          )}
+        </View>
+
+        {/* Footer: percentage + warning label */}
+        <View className="flex-row items-center justify-between">
+          <Text className="text-[11px] text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+            {currentPct}% → {afterPct}% remaining
+          </Text>
+          {tankOverdraw && (
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-rust">
+              Tank near empty
+            </Text>
+          )}
+          {tankShowWarn && (
+            <Text className="text-[10px] font-semibold uppercase tracking-wide text-ember">
+              High drain
+            </Text>
+          )}
+        </View>
+      </View>
+
+      <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
+        <View className="mb-3 flex-row items-center gap-3">
+          <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
+            <Target size={21} color="#c75a2c" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
+          </View>
+        </View>
+
+        {/* Goal — collapsed view shows tap-to-edit */}
+        <View className="mb-2 flex-row items-end justify-between">
+          <StatLabel className="mb-0">Goal</StatLabel>
+          {!editingGoal && (
+            <MotionPressable
+              onPress={() => setEditingGoal(true)}
+              className="flex-row items-center gap-1 rounded-md px-2 py-1"
+              accessibilityRole="button"
+              accessibilityLabel="Edit goal"
+            >
+              <Pencil size={12} color="#6a635d" />
+              <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
+            </MotionPressable>
+          )}
+        </View>
+        {editingGoal ? (
+          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
+        ) : (
+          <MotionPressable
+            onPress={() => setEditingGoal(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Goal — tap to edit"
+            className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
+          >
+            <Text
+              className={'flex-1 text-sm ' + (goal ? 'text-ink' : 'text-ink-faint italic')}
+              numberOfLines={2}
+            >
+              {goal || 'What are you working on?'}
+            </Text>
+            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+          </MotionPressable>
+        )}
       </View>
 
       <View className="flex-row gap-3">
         <Button
           disabled={!canStart}
-          onPress={() => onStart(goal.trim(), type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
+          onPress={() => onStart(goal.trim(), defaults.type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
           className="flex-1"
         >
           {manual ? 'Log rep' : 'Start Rep'}
         </Button>
-        <Button variant="secondary" onPress={() => setManual(prev => !prev)} className="flex-1">
-          {manual ? 'Live' : 'Manual'}
+        <Button variant="ghost" onPress={() => setManual(prev => !prev)} className="flex-1">
+          {manual ? 'Live timer' : 'Log past rep'}
         </Button>
       </View>
 
@@ -308,18 +372,12 @@ export function PlanSession({
 
       {showMore && (
         <View className="mt-4">
-          <StatLabel>Type</StatLabel>
-          <View className="mb-5 flex-row flex-wrap gap-2">
-            {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
-          </View>
-
           <StatLabel>Escape route</StatLabel>
           <View className="flex-row flex-wrap gap-2">
             {ESCAPE_ROUTES.map(item => <Pill key={item} value={item} active={route === item} onPress={setRoute} />)}
           </View>
           {route !== 'None' && <AppText className="mb-5 mt-3 text-sm leading-5 text-ink-mute">{getEscapePrep(route)}</AppText>}
           {route === 'None' && <View className="mb-5" />}
-
         </View>
       )}
     </Screen>
