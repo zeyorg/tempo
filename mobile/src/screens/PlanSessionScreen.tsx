@@ -133,9 +133,23 @@ export function PlanSession({
   const drainFrac = totalPts > 0 ? drainCapped / totalPts : 0;
   const currentPct = Math.round((currentPts / totalPts) * 100);
   const afterPct = Math.round((remainingAfterPts / totalPts) * 100);
+  // Effort-coded tank states: green for easy, ember for normal, clay for push, rust for overdraw
+  const tankIsSafe  = current.stop === 'Shallow' || current.stop === 'Light';
+  const tankIsPush  = current.stop === 'Deep';
   const tankOverdraw = afterPct < 20;
-  const tankWarning = tankOverdraw || afterPct < 40 || current.stop === 'Deep';
-  const tankIconColor = tankOverdraw ? '#c2380a' : tankWarning ? '#a37a4f' : '#a33028';
+  const tankHigh    = !tankOverdraw && (tankIsPush || afterPct < 40);
+
+  const tankTextClass = tankOverdraw ? 'text-rust' : tankHigh ? 'text-clay' : tankIsSafe ? 'text-sage' : 'text-ember';
+  const tankCardClass = tankOverdraw
+    ? 'border-rust/30 bg-rust/10'
+    : tankHigh
+    ? 'border-clay/30 bg-clay/10'
+    : tankIsSafe
+    ? 'border-sage/30 bg-sage/10'
+    : 'border-ember/20 bg-ember/10';
+  const tankIconColor = tankOverdraw ? '#c2380a' : tankHigh ? '#a37a4f' : tankIsSafe ? '#5c8567' : '#a33028';
+  // Drain bar: effort-coded accent. Remaining bar: solid neutral so it reads as "filled" not empty.
+  const drainBarClass = tankOverdraw ? 'bg-rust' : tankHigh ? 'bg-clay' : tankIsSafe ? 'bg-sage' : 'bg-ember';
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -248,39 +262,27 @@ export function PlanSession({
         })}
       </View>
       {/* Focus Tank drain preview */}
-      <View className={`mb-5 rounded-xl border px-3 py-3 ${
-        tankOverdraw ? 'border-rust/30 bg-rust/10' :
-        tankWarning  ? 'border-clay/30 bg-clay/10' :
-                       'border-ember/20 bg-ember/10'
-      }`}>
+      <View className={`mb-5 rounded-xl border px-3 py-3 ${tankCardClass}`}>
         {/* Header: label + cost */}
         <View className="mb-2 flex-row items-center justify-between">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color={tankIconColor} />
-            <Text className={`text-[11px] font-bold uppercase tracking-wider ${
-              tankOverdraw ? 'text-rust' : tankWarning ? 'text-clay' : 'text-ember'
-            }`}>Focus Tank</Text>
+            <Text className={`text-[11px] font-bold uppercase tracking-wider ${tankTextClass}`}>
+              Focus Tank
+            </Text>
           </View>
-          <Text className={`text-base font-bold ${
-            tankOverdraw ? 'text-rust' : tankWarning ? 'text-clay' : 'text-ember'
-          }`} style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className={`text-base font-bold ${tankTextClass}`} style={{ fontVariant: ['tabular-nums'] }}>
             −{estimatedCost} pts
           </Text>
         </View>
 
-        {/* Bar: remaining-after (light) | drain (solid) — represents your current tank only */}
+        {/* Bar: neutral solid fill (remaining) + accent drain at right edge */}
         <View className="mb-1.5 h-2 flex-row overflow-hidden rounded-full bg-rule">
           {remainingAfterPts > 0 && (
-            <View
-              style={{ flex: remainingAfterPts }}
-              className={tankOverdraw ? 'bg-rust/25' : tankWarning ? 'bg-clay/30' : 'bg-ember/25'}
-            />
+            <View style={{ flex: remainingAfterPts }} className="bg-ink/15" />
           )}
           {drainCapped > 0 && (
-            <View
-              style={{ flex: drainCapped }}
-              className={tankOverdraw ? 'bg-rust' : tankWarning ? 'bg-clay' : 'bg-ember'}
-            />
+            <View style={{ flex: drainCapped }} className={drainBarClass} />
           )}
         </View>
 
@@ -294,7 +296,7 @@ export function PlanSession({
               Tank near empty
             </Text>
           )}
-          {tankWarning && !tankOverdraw && (
+          {tankHigh && !tankOverdraw && (
             <Text className="text-[10px] font-semibold uppercase tracking-wide text-clay">
               High drain
             </Text>
