@@ -28,9 +28,9 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 
 ## Project Agent Skills
 
-- For collecting Reddit post comments/replies and syncing them to Notion, use `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`.
-- Claude can use the same workflow through `.claude/skills/reddit-feedback-to-notion/SKILL.md`, which points back to the shared project skill.
-- To start an Expo tunnel server for remote native device testing and get the `exp://` URL, use `/tunnel` (skill at `.claude/skills/tunnel/SKILL.md`).
+- **issue-execute** — End-to-end Linear issue execution (context → branch → implement → lint/test → PR). Use when asked to "work through", "do", "implement", or "execute" a Linear issue. Supports single issues, parent+children, and explicit lists. Full workflow at `.claude/skills/issue-execute/SKILL.md`.
+- **tunnel** — Start an Expo tunnel server so the app can be tested on a real device via Expo Go. Produces an `exp://` URL. Full workflow at `.claude/skills/tunnel/SKILL.md`.
+- **reddit-feedback-to-notion** — Collect Reddit post comments/replies and sync them to Notion. Canonical skill at `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`; Claude alias at `.claude/skills/reddit-feedback-to-notion/SKILL.md`.
 
 ## Linear And GitHub
 
