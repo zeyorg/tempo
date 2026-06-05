@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
@@ -338,16 +338,52 @@ function FilterSheet({
   tagFilter: ReflectionTag[];
   onTagChange: (tag: ReflectionTag) => void;
 }) {
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!visible) {
+      progress.setValue(0);
+      return;
+    }
+
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [progress, visible]);
+
+  const backdropStyle = {
+    opacity: progress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [0, 1],
+    }),
+  };
+  const panelStyle = {
+    opacity: progress,
+    transform: [
+      {
+        translateY: progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [28, 0],
+        }),
+      },
+    ],
+  };
+
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
+    <Modal transparent animationType="none" visible={visible} onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
-        <Pressable
-          style={styles.sheetBackdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close filters"
-        />
-        <View className="rounded-t-2xl border border-rule bg-paper px-5 pb-8 pt-4" style={styles.sheetPanel}>
+        <Animated.View style={[styles.sheetBackdrop, backdropStyle]}>
+          <Pressable
+            style={styles.sheetBackdropPressable}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close filters"
+          />
+        </Animated.View>
+        <Animated.View className="rounded-t-2xl border-t border-rule bg-paper px-5 pb-8 pt-4" style={[styles.sheetPanel, panelStyle]}>
           <View className="mb-4 flex-row items-center justify-between">
             <View>
               <Text className="text-xl font-semibold text-ink">Filters</Text>
@@ -373,7 +409,7 @@ function FilterSheet({
             <Button variant="secondary" onPress={onClear} className="flex-1">Clear filters</Button>
             <Button variant="primary" onPress={onClose} className="flex-1">Apply</Button>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -388,8 +424,13 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(30, 23, 20, 0.25)',
   },
+  sheetBackdropPressable: {
+    flex: 1,
+  },
   sheetPanel: {
     maxHeight: '82%',
+    shadowOpacity: 0,
+    elevation: 0,
   },
 });
 
