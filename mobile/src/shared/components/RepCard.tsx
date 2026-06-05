@@ -11,7 +11,7 @@ import { DISPLAY_FONT_BOLD } from '../lib/fonts';
 function statusPill(session: SessionData): { label: string; className: string } {
   if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
   const status = getRepStatus(session);
-  if (status === 'failed') return { label: 'incomplete', className: 'border-rust/40 bg-rust/10 text-rust' };
+  if (status === 'failed') return { label: 'escaped', className: 'border-ember/40 bg-ember/15 text-ember' };
   if (status === 'completed') return { label: 'complete', className: 'border-sage/40 bg-sage/10 text-sage' };
   if (status === 'recovery') return { label: 'reset', className: 'border-sage/40 bg-sage/10 text-sage' };
   if (status === 'returned') return { label: 'returned', className: 'border-ember/40 bg-ember/10 text-clay' };
@@ -114,10 +114,10 @@ export function RepCard({
 
         {/* Tags */}
         {!!session.reflectionTags?.length && (
-          <View className="mt-3 flex-row flex-wrap gap-1.5">
+          <View className="mt-3 flex-row flex-wrap gap-2">
             {session.reflectionTags.slice(0, 4).map(tag => (
-              <View key={tag} className="rounded-full border border-rule bg-paper px-2 py-0.5">
-                <Text className="text-[10px] font-semibold text-ink-mute">{tag}</Text>
+              <View key={tag} className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
+                <Text className="text-[11px] font-semibold text-ink-mute">{tag}</Text>
               </View>
             ))}
           </View>

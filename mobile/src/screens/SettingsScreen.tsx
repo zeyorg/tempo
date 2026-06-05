@@ -430,11 +430,11 @@ export function SettingsView({
         <MotionPressable
           onPress={() => {
             Alert.alert(
-              'Erase all rep data?',
+              'Reset training history?',
               'This removes every rep, urge, reflection, and challenge. Onboarding stays in place. This cannot be undone.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Erase', style: 'destructive', onPress: onClearData },
+                { text: 'Reset history', style: 'destructive', onPress: onClearData },
               ],
             );
           }}
@@ -445,8 +445,8 @@ export function SettingsView({
             <Trash2 size={16} color="#b04a2a" />
           </View>
           <View>
-            <Text className="text-sm font-semibold text-rust">Erase rep data</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">Keeps onboarding, drops history.</Text>
+            <Text className="text-sm font-semibold text-rust">Reset training history</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">Removes reps, urges, reflections, and challenges.</Text>
           </View>
         </MotionPressable>
       </Card>

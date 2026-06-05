@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
-import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, RotateCcw, Shield, SlidersHorizontal, Target, Waves } from 'lucide-react-native';
+import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -49,13 +48,13 @@ function getStatusLabel(session: SessionData) {
   if (status === 'returned') return 'returned';
   if (status === 'completed') return 'complete';
   if (status === 'recovery') return 'reset';
-  return 'failed';
+  return 'escaped';
 }
 
 function getStatusPillClass(session: SessionData) {
   if (session.isManual) return 'border-rule bg-paper-lift text-ink-mute';
   const status = getRepStatus(session);
-  if (status === 'failed') return 'border-rust/40 bg-rust/10 text-rust';
+  if (status === 'failed') return 'border-ember/40 bg-ember/15 text-ember';
   if (status === 'completed' || status === 'recovery') return 'border-sage/40 bg-sage/10 text-sage';
   if (status === 'returned') return 'border-ember/40 bg-ember/10 text-clay';
   return 'border-rule bg-paper-lift text-ink-mute';
@@ -67,18 +66,16 @@ function getDetailStatusLabel(session: SessionData) {
   if (status === 'returned') return 'Returned after urge';
   if (status === 'completed') return 'Completed rep';
   if (status === 'recovery') return 'Reset';
-  return 'Failed rep';
+  return 'Escaped rep';
 }
 
 export function LogView({
   userState,
   onDeleteSession,
-  onResetSessions,
   onUpdateSession,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
-  onResetSessions: () => void;
   onUpdateSession: (session: SessionData) => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
@@ -91,29 +88,17 @@ export function LogView({
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
   const [dayView, setDayView] = useState<LogDayView>(0);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterProgress = useSharedValue(0);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
   const toggleTag = (tag: ReflectionTag) =>
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
 
-  const toggleFilters = () => {
-    const opening = !filtersOpen;
-    setFiltersOpen(opening);
-    filterProgress.value = withTiming(opening ? 1 : 0, { duration: 300 });
-  };
-
   const activeFilterCount = useMemo(() =>
     [filter !== 'all', outcomeFilter !== 'any', durationFilter !== 'any', effortFilter !== 'any', tagFilter.length > 0]
       .filter(Boolean).length,
     [filter, outcomeFilter, durationFilter, effortFilter, tagFilter],
   );
-
-  const filterPanelStyle = useAnimatedStyle(() => ({
-    opacity: filterProgress.value,
-    maxHeight: filterProgress.value * 800,
-  }));
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
@@ -246,21 +231,10 @@ export function LogView({
       <View className="mb-5 flex-row items-center justify-between">
         <View>
           <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
-          <AppText className="mt-1 text-sm text-ink-mute">Your training, day by day.</AppText>
         </View>
         {allLoggable.length > 0 && (
           <View className="flex-row items-center gap-2">
-            <FilterToggleButton isOpen={filtersOpen} activeCount={activeFilterCount} onPress={toggleFilters} />
-            <IconButton
-              icon={RotateCcw}
-              label="Reset history"
-              onPress={() => {
-                Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Reset', style: 'destructive', onPress: onResetSessions },
-                ]);
-              }}
-            />
+            <FilterToggleButton isOpen={filtersOpen} activeCount={activeFilterCount} onPress={() => setFiltersOpen(true)} />
           </View>
         )}
       </View>
@@ -269,16 +243,6 @@ export function LogView({
         <RepLogEmptyState />
       ) : (
         <>
-          <Animated.View style={[filterPanelStyle, { overflow: 'hidden' }]}>
-            <View className="pb-2">
-              <LogFilterBar value={filter} onChange={setFilter} />
-              <LogOutcomeFilterBar value={outcomeFilter} onChange={setOutcomeFilter} />
-              <LogDurationFilterSlider value={durationFilter} onChange={setDurationFilter} />
-              <LogEffortFilterBar value={effortFilter} onChange={setEffortFilter} />
-              <LogTagFilterBar value={tagFilter} onChange={toggleTag} />
-            </View>
-            <View className="mb-4 border-b border-rule" />
-          </Animated.View>
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
@@ -299,7 +263,7 @@ export function LogView({
 
           {dayView === 'all' ? (
             nonEmptyDays.length === 0 ? (
-              <FilterEmptyState filter={filter} durationFilter={durationFilter} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
+              <FilterEmptyState filter={filter} durationFilter={durationFilter} hasActiveFilters={activeFilterCount > 0} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
             ) : (
               nonEmptyDays.map(section => (
                 <View key={section.dayKey} className="mb-2">
@@ -319,29 +283,144 @@ export function LogView({
               </View>
             ))
           ) : (
-            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
+            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} hasActiveFilters={activeFilterCount > 0} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
           )}
-
-          <Button
-            variant="danger"
-            onPress={() => {
-              Alert.alert('Reset all rep history?', 'This leaves onboarding and shutdown notes in place.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Reset', style: 'destructive', onPress: onResetSessions },
-              ]);
-            }}
-          >
-            Reset History
-          </Button>
         </>
       )}
+      <FilterSheet
+        visible={filtersOpen}
+        activeCount={activeFilterCount}
+        onClose={() => setFiltersOpen(false)}
+        onClear={clearFilters}
+        filter={filter}
+        onFilterChange={setFilter}
+        outcomeFilter={outcomeFilter}
+        onOutcomeChange={setOutcomeFilter}
+        durationFilter={durationFilter}
+        onDurationChange={setDurationFilter}
+        effortFilter={effortFilter}
+        onEffortChange={setEffortFilter}
+        tagFilter={tagFilter}
+        onTagChange={toggleTag}
+      />
     </Screen>
   );
 }
 
+function FilterSheet({
+  visible,
+  activeCount,
+  onClose,
+  onClear,
+  filter,
+  onFilterChange,
+  outcomeFilter,
+  onOutcomeChange,
+  durationFilter,
+  onDurationChange,
+  effortFilter,
+  onEffortChange,
+  tagFilter,
+  onTagChange,
+}: {
+  visible: boolean;
+  activeCount: number;
+  onClose: () => void;
+  onClear: () => void;
+  filter: LogFilter;
+  onFilterChange: (filter: LogFilter) => void;
+  outcomeFilter: LogOutcomeFilter;
+  onOutcomeChange: (filter: LogOutcomeFilter) => void;
+  durationFilter: LogDurationFilter;
+  onDurationChange: (filter: LogDurationFilter) => void;
+  effortFilter: LogEffortFilter;
+  onEffortChange: (filter: LogEffortFilter) => void;
+  tagFilter: ReflectionTag[];
+  onTagChange: (tag: ReflectionTag) => void;
+}) {
+  return (
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
+      <View style={styles.sheetRoot}>
+        <Pressable
+          style={styles.sheetBackdrop}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close filters"
+        />
+        <View className="rounded-t-2xl border-t border-rule bg-paper px-5 pb-8 pt-4" style={styles.sheetPanel}>
+          <View className="mb-4 flex-row items-center justify-between">
+            <View>
+              <Text className="text-xl font-semibold text-ink">Filters</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">{activeCount > 0 ? `${activeCount} active` : 'Refine the Log view'}</Text>
+            </View>
+            <MotionPressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close filters"
+              className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift"
+            >
+              <X size={18} color="#2a2521" />
+            </MotionPressable>
+          </View>
+
+          <LogFilterBar value={filter} onChange={onFilterChange} />
+          <LogOutcomeFilterBar value={outcomeFilter} onChange={onOutcomeChange} />
+          <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
+          <LogEffortFilterBar value={effortFilter} onChange={onEffortChange} />
+          <LogTagFilterBar value={tagFilter} onChange={onTagChange} />
+
+          <View className="mt-2 flex-row gap-3">
+            <Button variant="secondary" onPress={onClear} className="flex-1">Clear filters</Button>
+            <Button variant="primary" onPress={onClose} className="flex-1">Apply</Button>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheetRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    ...(Platform.OS === 'web' ? {
+      alignSelf: 'center',
+      borderRadius: 28,
+      height: 844,
+      marginTop: 24,
+      maxHeight: '100%',
+      maxWidth: '100%',
+      overflow: 'hidden',
+      width: 390,
+    } : null),
+  },
+  sheetBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(30, 23, 20, 0.25)',
+  },
+  sheetPanel: {
+    maxHeight: '82%',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  durationTickLabel: {
+    position: 'absolute',
+    top: 0,
+    width: 64,
+  },
+  durationTickLabelStart: {
+    left: 0,
+    textAlign: 'left',
+  },
+  durationTickLabelEnd: {
+    right: 0,
+    textAlign: 'right',
+  },
+});
+
 function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter: LogFilter) => void }) {
   return (
-    <View className="mb-5 flex-row gap-2" accessibilityRole="tablist">
+    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
       {LOG_FILTERS.map(filter => {
         const active = value === filter;
         return (
@@ -351,7 +430,7 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={LOG_FILTER_LABELS[filter]}
-            className={`min-h-11 flex-1 items-center justify-center rounded-full border px-2 py-2.5 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+            className={`min-h-10 flex-1 items-center justify-center rounded-full border px-2 py-2 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
           >
             <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
               {LOG_FILTER_LABELS[filter]}
@@ -364,10 +443,18 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
 }
 
 function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onChange: (f: LogOutcomeFilter) => void }) {
+  const activeClasses: Record<LogOutcomeFilter, { button: string; text: string }> = {
+    any: { button: 'border-rule bg-rule/35', text: 'text-ink-mute' },
+    clean: { button: 'border-sage bg-sage/20', text: 'text-sage' },
+    returned: { button: 'border-clay bg-clay/20', text: 'text-clay' },
+    escaped: { button: 'border-ember bg-ember/15', text: 'text-ember' },
+  };
+
   return (
-    <View className="mb-4 flex-row gap-2" accessibilityRole="tablist">
+    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
       {LOG_OUTCOME_FILTERS.map(f => {
         const active = value === f;
+        const activeClass = activeClasses[f];
         return (
           <MotionPressable
             key={f}
@@ -375,9 +462,9 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
-            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1.5 ${active ? 'border-clay bg-clay/20' : 'border-rule bg-paper-lift'}`}
+            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? activeClass.button : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[11px] font-bold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+            <Text className={`text-[11px] font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
               {LOG_OUTCOME_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
@@ -391,7 +478,7 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
   const sliderIndex = LOG_DURATION_FILTERS.indexOf(value);
 
   return (
-    <View className="mb-4 rounded-[22px] border border-rule bg-paper-lift px-4 py-4">
+    <View className="mb-3 rounded-[18px] border border-rule bg-paper-lift px-4 py-3">
       <View className="mb-2 flex-row items-start gap-3">
         <View className="min-w-0 flex-1 pr-1">
           <Text className="text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
@@ -416,15 +503,27 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         minimumTrackTintColor="#7a4b39"
         maximumTrackTintColor="#d9d2ca"
         style={{ width: '100%', height: 32 }}
-        accessibilityLabel="Rep length"
+        accessibilityLabel={`Rep length filter, ${formatDurationFilterLabel(value)}`}
       />
 
-      <View className="mt-1 flex-row justify-between">
-        {LOG_DURATION_FILTERS.map(filter => (
+      <View className="mt-1 h-4">
+        {LOG_DURATION_FILTERS.map((filter, index) => (
           <Text
             key={filter}
             className={`text-[10px] font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
-            style={{ fontVariant: ['tabular-nums'] }}
+            style={[
+              styles.durationTickLabel,
+              index === 0
+                ? styles.durationTickLabelStart
+                : index === LOG_DURATION_FILTERS.length - 1
+                  ? styles.durationTickLabelEnd
+                  : {
+                    left: `${(index / (LOG_DURATION_FILTERS.length - 1)) * 100}%`,
+                    marginLeft: -32,
+                    textAlign: 'center',
+                  },
+              { fontVariant: ['tabular-nums'] },
+            ]}
           >
             {LOG_DURATION_FILTER_LABELS[filter]}
           </Text>
@@ -461,16 +560,16 @@ function LogDayBar({
         </View>
       ) : (
         <View className="min-h-11 flex-1 flex-row items-center rounded-full border border-rule bg-paper-lift px-1">
-          <DayStepButton icon={ChevronLeft} label="Older day" disabled={!canGoOlder} onPress={onOlder} />
+          <DayStepButton icon={ChevronLeft} label="Show older day in Log" disabled={!canGoOlder} onPress={onOlder} />
           <Text className="flex-1 text-center text-sm font-semibold text-ink">{label}</Text>
-          <DayStepButton icon={ChevronRight} label="Newer day" disabled={!canGoNewer} onPress={onNewer} />
+          <DayStepButton icon={ChevronRight} label="Show newer day in Log" disabled={!canGoNewer} onPress={onNewer} />
         </View>
       )}
       <MotionPressable
         onPress={onToggleAll}
         accessibilityRole="button"
         accessibilityState={{ selected: isAll }}
-        accessibilityLabel="Past week"
+        accessibilityLabel={isAll ? 'Show today in Log' : 'Show past week in Log'}
         className={`min-h-11 items-center justify-center rounded-full border px-4 ${isAll ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
       >
         <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>Week</Text>
@@ -511,12 +610,12 @@ const DAY_EMPTY_NOUN: Record<LogFilter, string> = {
   resets: 'resets',
 };
 
-function DayEmptyState({ filter, dayLabel, durationFilter, onClearFilters }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter; onClearFilters?: () => void }) {
+function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onClearFilters }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter; hasActiveFilters: boolean; onClearFilters?: () => void }) {
   const noun = DAY_EMPTY_NOUN[filter];
   const phrase = dayLabel === 'Today' ? 'today' : dayLabel === 'Yesterday' ? 'yesterday' : `on ${dayLabel}`;
   const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
   const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
-  const hasActiveFilters = filter !== 'all' || durationFilter !== 'any';
+  const activeFilterTitle = hasActiveFilters ? 'No reps match this filter.' : null;
 
   if (durationOnlyAppliesToReps) {
     return (
@@ -524,7 +623,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, onClearFilters }: { f
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
           <Calendar size={24} color="#867f78" />
         </View>
-        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions {phrase}</Text>
+        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? `No matching sessions ${phrase}`}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
         {hasActiveFilters && onClearFilters && (
           <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
@@ -541,7 +640,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, onClearFilters }: { f
         <Calendar size={24} color="#867f78" />
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">
-        {activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`}
+        {activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`)}
       </Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">
         {activeDurationLabel ? 'Try another rep-length bucket or check another day.' : 'Use the arrows to check another day, or switch to All 7 days.'}
@@ -562,11 +661,11 @@ const FILTER_EMPTY_COPY: Record<LogFilter, { icon: typeof Activity; title: strin
   resets: { icon: HeartPulse, title: 'No resets yet', body: 'Recovery sessions show up here.' },
 };
 
-function FilterEmptyState({ filter, durationFilter, onClearFilters }: { filter: LogFilter; durationFilter: LogDurationFilter; onClearFilters?: () => void }) {
+function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFilters }: { filter: LogFilter; durationFilter: LogDurationFilter; hasActiveFilters: boolean; onClearFilters?: () => void }) {
   const { icon: Icon, title, body } = FILTER_EMPTY_COPY[filter];
   const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
   const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
-  const hasActiveFilters = filter !== 'all' || durationFilter !== 'any';
+  const activeFilterTitle = hasActiveFilters ? 'No reps match this filter.' : null;
 
   if (durationOnlyAppliesToReps) {
     return (
@@ -574,7 +673,7 @@ function FilterEmptyState({ filter, durationFilter, onClearFilters }: { filter: 
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
           <Icon size={24} color="#867f78" />
         </View>
-        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">No matching sessions this week</Text>
+        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? 'No matching sessions this week'}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
         {hasActiveFilters && onClearFilters && (
           <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
@@ -590,7 +689,7 @@ function FilterEmptyState({ filter, durationFilter, onClearFilters }: { filter: 
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
         <Icon size={24} color="#867f78" />
       </View>
-      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeDurationLabel ? `No ${activeDurationLabel} reps` : title}</Text>
+      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps` : title)}</Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
       {hasActiveFilters && onClearFilters && (
         <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
@@ -623,20 +722,15 @@ function FilterToggleButton({
     >
       <SlidersHorizontal size={13} color={hasActive ? '#faf7f4' : '#5a5248'} strokeWidth={2.2} />
       <Text className={`text-xs font-bold ${hasActive ? 'text-paper' : 'text-ink-mute'}`}>
-        Filters
+        {hasActive ? `Filters (${activeCount})` : 'Filters'}
       </Text>
-      {hasActive && (
-        <View className="h-[18px] min-w-[18px] items-center justify-center rounded-full bg-paper px-1">
-          <Text className="text-[10px] font-black text-ember">{activeCount}</Text>
-        </View>
-      )}
     </MotionPressable>
   );
 }
 
 function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onChange: (f: LogEffortFilter) => void }) {
   return (
-    <View className="mb-4 flex-row gap-1.5" accessibilityRole="tablist">
+    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
       {LOG_EFFORT_FILTERS.map(f => {
         const active = value === f;
         return (
@@ -660,7 +754,7 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
 
 function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange: (tag: ReflectionTag) => void }) {
   return (
-    <View className="mb-4">
+    <View className="mb-3">
       <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
       <View className="flex-row flex-wrap gap-2">
         {REFLECTION_TAGS.map(tag => {
@@ -672,7 +766,7 @@ function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange
               accessibilityRole="checkbox"
               accessibilityState={{ checked: active }}
               accessibilityLabel={tag}
-              className={`rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
+              className={`min-h-9 rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
             >
               <Text className={`text-[11px] font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
                 {tag}
@@ -710,15 +804,15 @@ function RepLogEmptyState() {
               <Text className="mt-1 text-[10px] font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
             </View>
           </View>
-          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-sage">complete</Text>
+          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sage">complete</Text>
         </View>
         <Text className="mb-3 text-xl font-semibold text-ink-mute">Untangle the auth flow</Text>
         <View className="mb-3 flex-row flex-wrap gap-1.5">
-          <View className="rounded-full border border-rule bg-paper px-2 py-0.5">
-            <Text className="text-[10px] font-semibold text-ink-mute">Clear goal</Text>
+          <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
+            <Text className="text-[11px] font-semibold text-ink-mute">Clear goal</Text>
           </View>
-          <View className="rounded-full border border-rule bg-paper px-2 py-0.5">
-            <Text className="text-[10px] font-semibold text-ink-mute">Good momentum</Text>
+          <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
+            <Text className="text-[11px] font-semibold text-ink-mute">Good momentum</Text>
           </View>
         </View>
         <View className="flex-row justify-between border-t border-rule pt-4">
