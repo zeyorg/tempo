@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
@@ -383,6 +383,16 @@ const styles = StyleSheet.create({
   sheetRoot: {
     flex: 1,
     justifyContent: 'flex-end',
+    ...(Platform.OS === 'web' ? {
+      alignSelf: 'center',
+      borderRadius: 28,
+      height: 844,
+      marginTop: 24,
+      maxHeight: '100%',
+      maxWidth: '100%',
+      overflow: 'hidden',
+      width: 390,
+    } : null),
   },
   sheetBackdrop: {
     ...StyleSheet.absoluteFillObject,
