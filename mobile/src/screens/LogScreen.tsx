@@ -48,13 +48,13 @@ function getStatusLabel(session: SessionData) {
   if (status === 'returned') return 'returned';
   if (status === 'completed') return 'complete';
   if (status === 'recovery') return 'reset';
-  return 'failed';
+  return 'escaped';
 }
 
 function getStatusPillClass(session: SessionData) {
   if (session.isManual) return 'border-rule bg-paper-lift text-ink-mute';
   const status = getRepStatus(session);
-  if (status === 'failed') return 'border-rule bg-rule/40 text-ink-faint';
+  if (status === 'failed') return 'border-ember/40 bg-ember/15 text-ember';
   if (status === 'completed' || status === 'recovery') return 'border-sage/40 bg-sage/10 text-sage';
   if (status === 'returned') return 'border-ember/40 bg-ember/10 text-clay';
   return 'border-rule bg-paper-lift text-ink-mute';
@@ -66,7 +66,7 @@ function getDetailStatusLabel(session: SessionData) {
   if (status === 'returned') return 'Returned after urge';
   if (status === 'completed') return 'Completed rep';
   if (status === 'recovery') return 'Reset';
-  return 'Incomplete rep';
+  return 'Escaped rep';
 }
 
 export function LogView({
