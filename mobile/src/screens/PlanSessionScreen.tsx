@@ -268,20 +268,19 @@ export function PlanSession({
           </Text>
         </View>
 
-        {/* Bar: used | remaining-after | this-session drain */}
-        <View className="mb-1.5 h-1.5 flex-row overflow-hidden rounded-full bg-rule">
-          {usedFrac > 0.005 && (
-            <View style={{ flex: usedFrac }} className="bg-ink-faint/30" />
+        {/* Bar: remaining-after (light) | drain (solid) — represents your current tank only */}
+        <View className="mb-1.5 h-2 flex-row overflow-hidden rounded-full bg-rule">
+          {remainingAfterPts > 0 && (
+            <View
+              style={{ flex: remainingAfterPts }}
+              className={tankOverdraw ? 'bg-rust/25' : tankWarning ? 'bg-clay/30' : 'bg-ember/25'}
+            />
           )}
-          {afterFrac > 0.005 && (
-            <View style={{ flex: afterFrac }} className={
-              tankOverdraw ? 'bg-rust/20' : tankWarning ? 'bg-clay/20' : 'bg-ember/20'
-            } />
-          )}
-          {drainFrac > 0.005 && (
-            <View style={{ flex: drainFrac }} className={
-              tankOverdraw ? 'bg-rust' : tankWarning ? 'bg-clay' : 'bg-ember'
-            } />
+          {drainCapped > 0 && (
+            <View
+              style={{ flex: drainCapped }}
+              className={tankOverdraw ? 'bg-rust' : tankWarning ? 'bg-clay' : 'bg-ember'}
+            />
           )}
         </View>
 
