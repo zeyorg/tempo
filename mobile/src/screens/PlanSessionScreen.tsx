@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
-import { getLoadFactor } from '../shared/lib/load';
+import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
@@ -122,6 +122,21 @@ export function PlanSession({
   const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
   const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
 
+  // Focus Tank drain preview
+  const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions), [userState.sessions]);
+  const usedPts = useMemo(() => Math.max(0, Math.round(calculateDailyLoad(userState.sessions))), [userState.sessions]);
+  const currentPts = Math.max(0, totalPts - usedPts);
+  const remainingAfterPts = Math.max(0, currentPts - estimatedCost);
+  const drainCapped = Math.min(estimatedCost, currentPts);
+  const usedFrac = totalPts > 0 ? usedPts / totalPts : 0;
+  const afterFrac = totalPts > 0 ? remainingAfterPts / totalPts : 0;
+  const drainFrac = totalPts > 0 ? drainCapped / totalPts : 0;
+  const currentPct = Math.round((currentPts / totalPts) * 100);
+  const afterPct = Math.round((remainingAfterPts / totalPts) * 100);
+  const tankOverdraw = afterPct < 20;
+  const tankWarning = tankOverdraw || afterPct < 40 || current.stop === 'Deep';
+  const tankIconColor = tankOverdraw ? '#c2380a' : tankWarning ? '#a37a4f' : '#a33028';
+
   const openCustomDuration = () => {
     const apply = (n: number) => {
       const minutes = Math.min(180, Math.max(1, Math.round(n)));
@@ -232,9 +247,60 @@ export function PlanSession({
           );
         })}
       </View>
-      <View className="mb-5 flex-row items-start justify-between px-1">
-        <AppText className="flex-1 pr-3 text-xs leading-5 text-ink-mute">{current.line}</AppText>
-        <Text className="mt-0.5 text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
+      {/* Focus Tank drain preview */}
+      <View className={`mb-5 rounded-xl border px-3 py-3 ${
+        tankOverdraw ? 'border-rust/30 bg-rust/10' :
+        tankWarning  ? 'border-clay/30 bg-clay/10' :
+                       'border-ember/20 bg-ember/10'
+      }`}>
+        {/* Header: label + cost */}
+        <View className="mb-2 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-1.5">
+            <Zap size={12} color={tankIconColor} />
+            <Text className={`text-[11px] font-bold uppercase tracking-wider ${
+              tankOverdraw ? 'text-rust' : tankWarning ? 'text-clay' : 'text-ember'
+            }`}>Focus Tank</Text>
+          </View>
+          <Text className={`text-base font-bold ${
+            tankOverdraw ? 'text-rust' : tankWarning ? 'text-clay' : 'text-ember'
+          }`} style={{ fontVariant: ['tabular-nums'] }}>
+            −{estimatedCost} pts
+          </Text>
+        </View>
+
+        {/* Bar: used | remaining-after | this-session drain */}
+        <View className="mb-1.5 h-1.5 flex-row overflow-hidden rounded-full bg-rule">
+          {usedFrac > 0.005 && (
+            <View style={{ flex: usedFrac }} className="bg-ink-faint/30" />
+          )}
+          {afterFrac > 0.005 && (
+            <View style={{ flex: afterFrac }} className={
+              tankOverdraw ? 'bg-rust/20' : tankWarning ? 'bg-clay/20' : 'bg-ember/20'
+            } />
+          )}
+          {drainFrac > 0.005 && (
+            <View style={{ flex: drainFrac }} className={
+              tankOverdraw ? 'bg-rust' : tankWarning ? 'bg-clay' : 'bg-ember'
+            } />
+          )}
+        </View>
+
+        {/* Footer: percentage + warning label */}
+        <View className="flex-row items-center justify-between">
+          <Text className="text-[11px] text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+            {currentPct}% → {afterPct}% remaining
+          </Text>
+          {tankOverdraw && (
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-rust">
+              Tank near empty
+            </Text>
+          )}
+          {tankWarning && !tankOverdraw && (
+            <Text className="text-[10px] font-semibold uppercase tracking-wide text-clay">
+              High drain
+            </Text>
+          )}
+        </View>
       </View>
 
       <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
