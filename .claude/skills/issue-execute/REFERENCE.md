@@ -5,6 +5,8 @@
 1. Read `docs/agent-workflow.md` — required before any Linear issue, PR, or merge.
 2. Run `git status` from the **repo root** (the parent of `mobile/`, where `.git` lives). All git commands must run from there, not from inside `mobile/` — path resolution breaks otherwise.
 3. Check for an existing branch: `git branch -a | grep TEM-<ID>`. If one exists, switch to it rather than creating a duplicate.
+4. For parent issues, always run `list_issues(parentId)` and fetch full text for every truncated child. Do this even when the parent description has a bullet list that looks complete.
+5. Build an issue-by-issue checklist before editing. The checklist must map each child ID to its exact `Fix` / acceptance text and the file or behavior likely to satisfy it.
 
 ## Handling user revision mid-branch
 
@@ -46,6 +48,16 @@ Closes TEM-XX, TEM-YY
 ## Risk
 - Shared state / AppRoot / storage shape / shared types touched? Call it out.
 ```
+
+For parent issues, the PR body must include all child IDs in the acceptance section. Do not write a parent-only checklist such as "TEM-39 done" when the work actually covers TEM-74, TEM-75, and TEM-76.
+
+## Acceptance audit before PR
+
+Before committing, answer these checks in your own notes:
+- Did I fetch every child issue and any truncated child details?
+- Did I implement the child issue's exact fix, not a weaker interpretation of the parent bullet?
+- Did I verify each child criterion with lint/tests and a preview/manual test where appropriate?
+- Did I explicitly call out any acceptance criterion that is skipped, partial, or intentionally satisfied differently?
 
 ## Issue priority order
 

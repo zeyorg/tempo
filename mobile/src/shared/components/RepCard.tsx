@@ -11,7 +11,7 @@ import { DISPLAY_FONT_BOLD } from '../lib/fonts';
 function statusPill(session: SessionData): { label: string; className: string } {
   if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
   const status = getRepStatus(session);
-  if (status === 'failed') return { label: 'incomplete', className: 'border-clay/35 bg-clay/10 text-clay' };
+  if (status === 'failed') return { label: 'incomplete', className: 'border-rule bg-rule/40 text-ink-faint' };
   if (status === 'completed') return { label: 'complete', className: 'border-sage/40 bg-sage/10 text-sage' };
   if (status === 'recovery') return { label: 'reset', className: 'border-sage/40 bg-sage/10 text-sage' };
   if (status === 'returned') return { label: 'returned', className: 'border-ember/40 bg-ember/10 text-clay' };

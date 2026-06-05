@@ -17,10 +17,12 @@ description: Execute one or more Linear issues end-to-end — context, branch, i
 
 ### 1 — Context (one parallel wave)
 Fire in a single batch — do not proceed until all resolve:
-- `get_issue` for every ID + `list_issues(parentId)` if "parent" flag given
+- `get_issue` for every ID + `list_issues(parentId)` for any parent issue or parent-like issue, even if the user did not explicitly say "parent"
 - `git status` + `git log --oneline -5`
 - Targeted file reads: `Grep` for the symbol first, then `Read` with `offset`/`limit` — never full file reads
 - If any issue description was truncated, fetch all truncated ones in one more parallel batch before moving on
+- Before editing, write a short acceptance checklist that includes every parent bullet and every child issue `Fix` / acceptance detail. Treat child issue text as authoritative when it is more specific than the parent summary.
+- If any child issue will not be implemented, stop and report exactly why before coding.
 
 For **design issues** (title has `[Design]`, labels include design, or spec describes visual changes): if significant visual judgement is needed, invoke `/impeccable` or `/mobile-app-ui-design` before coding and use the output as the spec.
 
@@ -32,6 +34,7 @@ git checkout -b claude/<LOWEST-ID>-<short-slug>
 Move each issue to **In Progress**.
 
 ### 3 — Implement
+- Implement every stated acceptance criterion for the selected issue set, including child issue details. Do not mark a parent issue complete from the parent summary alone.
 - Implement stated acceptance criteria only — no opportunistic changes
 - Batch all edits to the same file into one `Edit` call
 - Check `mobile/tailwind.config.js` for design tokens before hardcoding colors
@@ -50,6 +53,7 @@ git add -u && git commit && git push -u origin <branch>
 gh pr create --draft --title "..." --body "..."
 ```
 Follow `.github/pull_request_template.md`. Include concrete **How To Test** steps. Move issues to **In Review**.
+- In the PR body, list acceptance criteria by issue ID, not just by parent issue. Include testing steps that exercise each child issue's visible or behavioral requirement.
 
 ### 6 — Report
 End with a compact status table and one paragraph: what changed, what to verify on device, PR link. If any issue was skipped, say exactly why.

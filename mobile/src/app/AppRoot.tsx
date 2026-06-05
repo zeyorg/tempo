@@ -502,8 +502,6 @@ function TempoApp() {
     setUserState(prev => ({
       ...prev,
       sessions: [],
-      shutdownNotes: [],
-      tomorrowsTask: undefined,
       activeChallenges: [],
       completedChallenges: [],
     }));
@@ -571,7 +569,6 @@ function TempoApp() {
         <LogView
           userState={userState}
           onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
-          onResetSessions={() => setUserState(prev => ({ ...prev, sessions: [] }))}
           onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
         />
       );
