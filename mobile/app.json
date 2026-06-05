@@ -39,7 +39,8 @@
     },
     "plugins": [
       "expo-font",
-      "expo-dev-client"
+      "expo-dev-client",
+      "./plugins/withLiveActivity"
     ]
   }
 }

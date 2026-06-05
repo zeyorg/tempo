@@ -16,6 +16,7 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
+import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
@@ -151,6 +152,41 @@ export function TimerView({
     const id = setInterval(() => setElapsed(v => v + 1), 1000);
     return () => clearInterval(id);
   }, [state, introVisible]);
+
+  // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
+  const liveActivityIdRef = useRef<string | null>(null);
+  const elapsedRef = useRef(elapsed);
+  const stateRef = useRef(state);
+  useEffect(() => { elapsedRef.current = elapsed; }, [elapsed]);
+  useEffect(() => { stateRef.current = state; }, [state]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || isRecovery) return;
+
+    let updateTimer: ReturnType<typeof setInterval> | null = null;
+
+    startLiveActivity(
+      sessionConfig.goal || 'Focus rep',
+      startBadge?.repNumber ?? 1,
+      sessionConfig.targetDurationMinutes ?? 25,
+    ).then(id => {
+      if (!id) return;
+      liveActivityIdRef.current = id;
+      // Push elapsed update every 30 s (ActivityKit throttles more frequent pushes)
+      updateTimer = setInterval(() => {
+        updateLiveActivity(id, elapsedRef.current, stateRef.current !== 'running');
+      }, 30_000);
+    });
+
+    return () => {
+      if (updateTimer) clearInterval(updateTimer);
+      if (liveActivityIdRef.current) {
+        endLiveActivity(liveActivityIdRef.current);
+        liveActivityIdRef.current = null;
+      }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (state !== 'urge' || urgeLeft <= 0) return;
