@@ -443,10 +443,18 @@ function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter
 }
 
 function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onChange: (f: LogOutcomeFilter) => void }) {
+  const activeClasses: Record<LogOutcomeFilter, { button: string; text: string }> = {
+    any: { button: 'border-rule bg-rule/35', text: 'text-ink-mute' },
+    clean: { button: 'border-sage bg-sage/20', text: 'text-sage' },
+    returned: { button: 'border-clay bg-clay/20', text: 'text-clay' },
+    escaped: { button: 'border-ember bg-ember/15', text: 'text-ember' },
+  };
+
   return (
     <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
       {LOG_OUTCOME_FILTERS.map(f => {
         const active = value === f;
+        const activeClass = activeClasses[f];
         return (
           <MotionPressable
             key={f}
@@ -454,9 +462,9 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
-            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? 'border-clay bg-clay/20' : 'border-rule bg-paper-lift'}`}
+            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? activeClass.button : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[11px] font-bold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+            <Text className={`text-[11px] font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
               {LOG_OUTCOME_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
