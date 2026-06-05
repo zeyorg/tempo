@@ -208,7 +208,6 @@ export function LogView({
         <Card className="rounded-2xl border-rule bg-paper-lift">
           <StatLabel>Signals</StatLabel>
           {selected.isManual && <AppText className="mb-2">Source: Manual history log</AppText>}
-          <AppText className="mb-2">Type: {selected.type}</AppText>
           <AppText className="mb-2">Mode: {getModeLabel(selected.mode)}</AppText>
           {selected.earlyEndReason && <AppText className="mb-2">Failure: {selected.earlyEndReason}</AppText>}
           {selected.predictedEscapeRoute && <AppText className="mb-2">Predicted escape: {selected.predictedEscapeRoute}</AppText>}

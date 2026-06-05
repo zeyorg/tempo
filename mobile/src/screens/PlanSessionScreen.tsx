@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { ESCAPE_ROUTES, MODES, SESSION_TYPES } from '../shared/constants/session';
+import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getLoadFactor } from '../shared/lib/load';
@@ -101,7 +101,6 @@ export function PlanSession({
   );
   const [goal, setGoal] = useState('');
   const [editingGoal, setEditingGoal] = useState(true);
-  const [type, setType] = useState<SessionType>(defaults.type);
   const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
 
   const standardDurations = [5, 10, 15, 25, 45, 60];
@@ -238,11 +237,6 @@ export function PlanSession({
         <Text className="mt-0.5 text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>~{estimatedCost} pts</Text>
       </View>
 
-      <StatLabel>Type</StatLabel>
-      <View className="mb-5 flex-row flex-wrap gap-2">
-        {SESSION_TYPES.map(item => <Pill key={item} value={item} active={type === item} onPress={setType} />)}
-      </View>
-
       <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
@@ -291,7 +285,7 @@ export function PlanSession({
       <View className="flex-row gap-3">
         <Button
           disabled={!canStart}
-          onPress={() => onStart(goal.trim(), type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
+          onPress={() => onStart(goal.trim(), defaults.type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
           className="flex-1"
         >
           {manual ? 'Log rep' : 'Start Rep'}

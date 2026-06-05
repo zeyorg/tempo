@@ -6,7 +6,6 @@ import {
   SessionType,
 } from '../types';
 
-export const SESSION_TYPES: SessionType[] = ['Problem Solving', 'Writing', 'Reading', 'Planning', 'Review', 'Active Recall'];
 export const MODES: SessionMode[] = ['Light', 'Moderate', 'Intense'];
 
 // Display labels for session modes. The internal value stays 'Intense' (used by
