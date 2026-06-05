@@ -20,6 +20,7 @@
     "expo": "^56",
     "expo-av": "~16.0.8",
     "expo-crypto": "~56.0.4",
+    "expo-dev-client": "~56.0.18",
     "expo-font": "~56.0.5",
     "expo-haptics": "~56.0.3",
     "expo-notifications": "~56.0.15",
