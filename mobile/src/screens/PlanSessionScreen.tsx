@@ -139,12 +139,12 @@ export function PlanSession({
   // One tone object drives all tank colours.
   // Scale: sage (easy) → clay (moderate) → ember (push) → rust (overdraw)
   const tankTone = tankOverdraw
-    ? { text: 'text-rust',  icon: '#c2380a', card: 'border-rust/30 bg-rust/10',   drain: 'bg-rust'  }
+    ? { text: 'text-rust',  icon: '#c2380a', card: 'border-rust/30 bg-rust/10',   solid: 'bg-rust',  cost: 'bg-rust/40'  }
     : current.stop === 'Deep'
-    ? { text: 'text-ember', icon: '#a33028', card: 'border-ember/25 bg-ember/10', drain: 'bg-ember' }
+    ? { text: 'text-ember', icon: '#a33028', card: 'border-ember/25 bg-ember/10', solid: 'bg-ember', cost: 'bg-ember/40' }
     : current.stop === 'Shallow' || current.stop === 'Light'
-    ? { text: 'text-sage',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   drain: 'bg-sage'  }
-    : { text: 'text-clay',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   drain: 'bg-clay'  };
+    ? { text: 'text-sage',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   solid: 'bg-sage',  cost: 'bg-sage/40'  }
+    : { text: 'text-clay',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   solid: 'bg-clay',  cost: 'bg-clay/40'  };
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -271,13 +271,13 @@ export function PlanSession({
           </Text>
         </View>
 
-        {/* Bar left→right: remaining (dark solid) | session cost (accent) | used today (faded) */}
+        {/* Bar left→right: remaining (solid colour) | cost (light tint of same colour) | used today (faded) */}
         <View className="mb-1.5 h-2 flex-row overflow-hidden rounded-full bg-rule">
           {remainingAfterPts > 0 && (
-            <View style={{ flex: remainingAfterPts }} className="bg-ink/60" />
+            <View style={{ flex: remainingAfterPts }} className={tankTone.solid} />
           )}
           {drainCapped > 0 && (
-            <View style={{ flex: drainCapped }} className={tankTone.drain} />
+            <View style={{ flex: drainCapped }} className={tankTone.cost} />
           )}
           {usedPts > 0 && (
             <View style={{ flex: usedPts }} className="bg-ink/15" />
