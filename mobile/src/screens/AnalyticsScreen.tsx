@@ -375,7 +375,7 @@ function HeroSummary({
       {showFuseInfo && (
         <View className="mt-2 rounded-lg border border-sage/30 bg-sage/10 px-3 py-2.5">
           <Text className="text-xs leading-5 text-ink-mute">
-            The shortest time before an urge hit in your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} sessions. Lower is better - it means you're catching urges earlier.
+            The shortest time before an urge hit in your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} sessions. Later is better - it means early urges are giving you more room.
           </Text>
         </View>
       )}
