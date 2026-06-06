@@ -297,7 +297,7 @@ function HeroSummary({
           </View>
           <AppText className="mt-2 text-sm leading-5 text-ink-mute">
             {returnRateReady
-              ? `${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'} tracked. Keep training the return.`
+              ? `${Math.round((returnRate || 0) * 100)}% return rate across ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}. Keep training the return.`
               : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
           </AppText>
         </>
@@ -312,7 +312,7 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-4 flex-row items-center rounded-lg border border-clay/40 bg-clay/10 px-3.5 py-3">
+      <View className="mt-4 flex-row items-center rounded-lg border border-clay/25 bg-clay/10 px-3.5 py-2.5">
         <View className="mr-3 h-9 w-9 items-center justify-center rounded-lg bg-paper-lift">
           <Flame size={18} color={CLAY} strokeWidth={2} />
         </View>
@@ -326,95 +326,90 @@ function HeroSummary({
       </View>
 
       <View className="mt-4 flex-row gap-2.5">
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-            {returnRateReady ? `${Math.round((returnRate || 0) * 100)}%` : 'Learning'}
-          </Text>
-          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Return rate</Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-            {returnRateReady ? `${returns}/${returnAttempts} chances` : `${returnAttempts}/${MIN_RETURN_RATE_ATTEMPTS} chances`}
-          </Text>
-        </View>
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <View className="flex-row items-start justify-between gap-1">
-            <Text
-              className="flex-1 text-xl font-bold text-ink"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.72}
-              style={{ fontVariant: ['tabular-nums'] }}
-            >
-              {focusFuseReady ? `${averageFirstUrgeMinute}m` : `${Math.max(0, MIN_PATTERN_URGES - firstUrgeDataPoints)} more`}
-            </Text>
-            <Pressable
-              onPress={() => setShowFuseInfo(prev => !prev)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={showFuseInfo ? 'Hide Focus Fuse explanation' : 'Learn what Focus Fuse means'}
-              className="h-6 w-6 items-center justify-center"
-            >
-              <Info size={13} color={TEAL} />
-            </Pressable>
-          </View>
-          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Focus fuse</Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-            {focusFuseReady ? `${firstUrgeDataPoints} timed urges` : 'Needs timed urges'}
-          </Text>
-        </View>
-        <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <Text className="text-xl font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-            {routeReady ? topRoute : 'Not yet'}
-          </Text>
-          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Top route</Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-            {routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
-          </Text>
-        </View>
+        <SnapshotCard
+          icon={Route}
+          value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
+          label="Top route"
+          detail={routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
+          color={ORANGE}
+        />
+        <SnapshotCard
+          icon={HeartPulse}
+          value={focusFuseReady ? `${averageFirstUrgeMinute}m` : `${Math.max(0, MIN_PATTERN_URGES - firstUrgeDataPoints)} more`}
+          label="Avg first urge"
+          detail={focusFuseReady ? `${firstUrgeDataPoints} timed urges` : 'Needs timed urges'}
+          color={TEAL}
+          onInfoPress={() => setShowFuseInfo(prev => !prev)}
+          infoVisible={showFuseInfo}
+        />
+        <SnapshotCard
+          icon={Dumbbell}
+          value={String(repsToday)}
+          label="Today"
+          detail={`${urgesHandled} handled`}
+          color={CLAY}
+        />
       </View>
 
       {showFuseInfo && (
         <View className="mt-2 rounded-lg border border-sage/30 bg-sage/10 px-3 py-2.5">
           <Text className="text-xs leading-5 text-ink-mute">
-            The shortest time before an urge hit in your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} sessions. Later is better - it means early urges are giving you more room.
+            Average time before the first urge across your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} timed sessions. Later is better - it means early urges are giving you more room.
           </Text>
         </View>
       )}
-
-      <View className="mt-4 flex-row items-center border-t border-rule pt-3">
-        <HeroStat icon={Dumbbell} value={String(repsToday)} label="reps today" color={ORANGE} />
-        <View className="mx-3 h-7 w-px bg-rule" />
-        <HeroStat icon={ShieldCheck} value={String(urgesHandled)} label="handled" color={TEAL} />
-      </View>
     </View>
   );
 }
 
-function HeroStat({
+function SnapshotCard({
   icon: Icon,
   value,
   label,
+  detail,
   color,
+  onInfoPress,
+  infoVisible,
 }: {
   icon: LucideIcon;
   value: string;
   label: string;
+  detail: string;
   color: string;
+  onInfoPress?: () => void;
+  infoVisible?: boolean;
 }) {
   return (
-    <View className="flex-1 flex-row items-center gap-2">
-      <Icon size={15} color={color} strokeWidth={1.9} />
-      <View className="flex-shrink">
-        <Text
-          className="text-ink"
-          numberOfLines={1}
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 20, fontVariant: ['tabular-nums'] }}
-        >
-          {value}
-        </Text>
-        <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint" numberOfLines={1}>
-          {label}
-        </Text>
+    <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
+      <View className="mb-2 flex-row items-center justify-between gap-1">
+        <View className="h-7 w-7 items-center justify-center rounded-md bg-paper">
+          <Icon size={14} color={color} strokeWidth={2} />
+        </View>
+        {onInfoPress && (
+          <Pressable
+            onPress={onInfoPress}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={infoVisible ? 'Hide Focus Fuse explanation' : 'Learn what Focus Fuse means'}
+            className="h-6 w-6 items-center justify-center"
+          >
+            <Info size={13} color={TEAL} />
+          </Pressable>
+        )}
       </View>
+      <Text
+        className="text-xl font-bold text-ink"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
+        style={{ fontVariant: ['tabular-nums'] }}
+      >
+        {value}
+      </Text>
+      <Text className="mt-1 text-[11px] font-semibold text-ink-faint">{label}</Text>
+      <Text className="mt-1 text-[10px] leading-4 text-ink-faint" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+        {detail}
+      </Text>
     </View>
   );
 }
@@ -422,13 +417,13 @@ function HeroStat({
 function MilestoneSpotlight({ achievement }: { achievement: Achievement }) {
   const Icon = ACHIEVEMENT_ICONS[achievement.id] ?? Trophy;
   return (
-    <View className="mb-5 rounded-lg border border-ember/25 bg-ember/10 p-3.5">
+    <View className="mb-5 rounded-lg border border-rule bg-paper-lift p-3">
       <View className="flex-row items-center gap-3">
-        <View className="h-10 w-10 items-center justify-center rounded-lg bg-paper-lift">
+        <View className="h-9 w-9 items-center justify-center rounded-lg bg-ember/10">
           <Icon size={19} color={ORANGE} strokeWidth={2} />
         </View>
         <View className="flex-1">
-          <Text className="text-[11px] font-bold uppercase tracking-wide text-ember">Milestone logged</Text>
+          <Text className="text-[10px] font-bold uppercase tracking-wide text-ember">Latest milestone</Text>
           <Text className="mt-0.5 text-base font-bold text-ink" numberOfLines={1}>{achievement.title}</Text>
           <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{achievement.description}</Text>
         </View>
@@ -464,6 +459,22 @@ function DeltaChip({ m }: { m: TrendMetric }) {
       </Text>
     </View>
   );
+}
+
+function getTrendDeltaTone(m: TrendMetric) {
+  const good = m.direction === 'up';
+  const bad = m.direction === 'down' && m.key !== 'minutes';
+  return good ? TEAL : bad ? CLAY : '#6a635d';
+}
+
+function formatTrendDelta(m: TrendMetric): string {
+  if (m.delta === null || !m.confident || m.direction === null) return formatTrendValue(m);
+  if (m.direction === 'flat') return 'Even';
+  const magnitude =
+    m.key === 'returnRate'
+      ? `${Math.round(Math.abs(m.delta) * 100)}pt`
+      : `${Math.abs(m.delta)}m`;
+  return `${m.direction === 'up' ? '+' : '-'}${magnitude}`;
 }
 
 function getSeriesExtremes(series: (number | null)[]) {
@@ -514,12 +525,19 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
               )}
               <View className="mt-1 flex-row items-baseline gap-2">
                 <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 24, fontVariant: ['tabular-nums'] }}
+                  style={{
+                    color: getTrendDeltaTone(m),
+                    fontFamily: DISPLAY_FONT_BOLD,
+                    fontSize: 22,
+                    lineHeight: 24,
+                    fontVariant: ['tabular-nums'],
+                  }}
                 >
-                  {formatTrendValue(m)}
+                  {formatTrendDelta(m)}
                 </Text>
-                <DeltaChip m={m} />
+                <Text className="text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+                  {m.delta === null || !m.confident ? 'current' : `now ${formatTrendValue(m)}`}
+                </Text>
               </View>
               <Text className="mt-1 text-xs leading-4 text-ink-mute">{m.caption}</Text>
             </View>
