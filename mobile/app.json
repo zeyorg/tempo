@@ -42,7 +42,8 @@
     "plugins": [
       "expo-font",
       "expo-dev-client",
-      "./plugins/withLiveActivity"
+      "./plugins/withLiveActivity",
+      "expo-audio"
     ],
     "extra": {
       "eas": {
