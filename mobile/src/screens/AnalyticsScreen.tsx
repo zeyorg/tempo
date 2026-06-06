@@ -535,9 +535,14 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
                 >
                   {formatTrendDelta(m)}
                 </Text>
-                <Text className="text-[11px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                  {m.delta === null || !m.confident ? 'current' : `now ${formatTrendValue(m)}`}
-                </Text>
+                <View className="flex-row items-baseline rounded-md bg-paper px-1.5 py-0.5">
+                  <Text className="text-[10px] font-semibold text-ink-faint">
+                    {m.delta === null || !m.confident ? 'current' : 'now'}
+                  </Text>
+                  <Text className="ml-1 text-[12px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                    {formatTrendValue(m)}
+                  </Text>
+                </View>
               </View>
               <Text className="mt-1 text-xs leading-4 text-ink-mute">{m.caption}</Text>
             </View>
