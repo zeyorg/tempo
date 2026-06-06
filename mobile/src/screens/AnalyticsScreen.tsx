@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { format } from 'date-fns';
 import {
@@ -21,6 +21,7 @@ import {
   TrendingDown,
   TrendingUp,
   Trophy,
+  Info,
 } from 'lucide-react-native';
 import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
@@ -93,6 +94,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
   const closestBadges = getClosestAchievements(achievements);
+  const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
 
   if (isEmpty) {
     return (
@@ -127,6 +129,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
         streak={progression.streak}
         urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
       />
+      {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
 
       {/* Trend: the core motivator — am I getting stronger week over week */}
       {progressTrend.hasData && (
@@ -269,6 +272,7 @@ function HeroSummary({
   streak: number;
   urgesHandled: number;
 }) {
+  const [showFuseInfo, setShowFuseInfo] = useState(false);
   const hasReturns = returns > 0;
   const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
@@ -293,7 +297,7 @@ function HeroSummary({
           </View>
           <AppText className="mt-2 text-sm leading-5 text-ink-mute">
             {returnRateReady
-              ? `Came back ${Math.round((returnRate || 0) * 100)}% of the time.`
+              ? `${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'} tracked. Keep training the return.`
               : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
           </AppText>
         </>
@@ -308,39 +312,75 @@ function HeroSummary({
         </>
       )}
 
+      <View className="mt-4 flex-row items-center rounded-lg border border-clay/40 bg-clay/10 px-3.5 py-3">
+        <View className="mr-3 h-9 w-9 items-center justify-center rounded-lg bg-paper-lift">
+          <Flame size={18} color={CLAY} strokeWidth={2} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-[11px] font-bold uppercase tracking-wide text-clay">Current streak</Text>
+          <Text className="mt-0.5 text-sm leading-5 text-ink-mute">
+            <Text className="font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{streak}d</Text>
+            {' '}showing up. Every return keeps the chain alive.
+          </Text>
+        </View>
+      </View>
+
       <View className="mt-4 flex-row gap-2.5">
         <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Return rate</StatLabel>
           <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
             {returnRateReady ? `${Math.round((returnRate || 0) * 100)}%` : 'Learning'}
           </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
+          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Return rate</Text>
+          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {returnRateReady ? `${returns}/${returnAttempts} chances` : `${returnAttempts}/${MIN_RETURN_RATE_ATTEMPTS} chances`}
           </Text>
         </View>
         <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Focus fuse</StatLabel>
-          <Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-            {focusFuseReady ? `Min ${averageFirstUrgeMinute}` : `${Math.max(0, MIN_PATTERN_URGES - firstUrgeDataPoints)} more`}
-          </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
+          <View className="flex-row items-start justify-between gap-1">
+            <Text
+              className="flex-1 text-xl font-bold text-ink"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              style={{ fontVariant: ['tabular-nums'] }}
+            >
+              {focusFuseReady ? `${averageFirstUrgeMinute}m` : `${Math.max(0, MIN_PATTERN_URGES - firstUrgeDataPoints)} more`}
+            </Text>
+            <Pressable
+              onPress={() => setShowFuseInfo(prev => !prev)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={showFuseInfo ? 'Hide Focus Fuse explanation' : 'Learn what Focus Fuse means'}
+              className="h-6 w-6 items-center justify-center"
+            >
+              <Info size={13} color={TEAL} />
+            </Pressable>
+          </View>
+          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Focus fuse</Text>
+          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {focusFuseReady ? `${firstUrgeDataPoints} timed urges` : 'Needs timed urges'}
           </Text>
         </View>
         <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3">
-          <StatLabel>Top route</StatLabel>
           <Text className="text-xl font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
             {routeReady ? topRoute : 'Not yet'}
           </Text>
-          <Text className="mt-1 text-[10px] leading-4 text-ink-faint">
+          <Text className="mt-1 text-[11px] font-semibold text-ink-faint">Top route</Text>
+          <Text className="mt-1 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
           </Text>
         </View>
       </View>
 
+      {showFuseInfo && (
+        <View className="mt-2 rounded-lg border border-sage/30 bg-sage/10 px-3 py-2.5">
+          <Text className="text-xs leading-5 text-ink-mute">
+            The shortest time before an urge hit in your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} sessions. Lower is better - it means you're catching urges earlier.
+          </Text>
+        </View>
+      )}
+
       <View className="mt-4 flex-row items-center border-t border-rule pt-3">
-        <HeroStat icon={Flame} value={`${streak}d`} label="streak" color={CLAY} />
-        <View className="mx-3 h-7 w-px bg-rule" />
         <HeroStat icon={Dumbbell} value={String(repsToday)} label="reps today" color={ORANGE} />
         <View className="mx-3 h-7 w-px bg-rule" />
         <HeroStat icon={ShieldCheck} value={String(urgesHandled)} label="handled" color={TEAL} />
@@ -379,6 +419,24 @@ function HeroStat({
   );
 }
 
+function MilestoneSpotlight({ achievement }: { achievement: Achievement }) {
+  const Icon = ACHIEVEMENT_ICONS[achievement.id] ?? Trophy;
+  return (
+    <View className="mb-5 rounded-lg border border-ember/25 bg-ember/10 p-3.5">
+      <View className="flex-row items-center gap-3">
+        <View className="h-10 w-10 items-center justify-center rounded-lg bg-paper-lift">
+          <Icon size={19} color={ORANGE} strokeWidth={2} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-[11px] font-bold uppercase tracking-wide text-ember">Milestone logged</Text>
+          <Text className="mt-0.5 text-base font-bold text-ink" numberOfLines={1}>{achievement.title}</Text>
+          <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{achievement.description}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function formatTrendValue(m: TrendMetric): string {
   if (m.current === null) return '—';
   if (m.key === 'returnRate') return `${Math.round(m.current * 100)}%`;
@@ -408,16 +466,35 @@ function DeltaChip({ m }: { m: TrendMetric }) {
   );
 }
 
-function Sparkline({ series }: { series: (number | null)[] }) {
+function getSeriesExtremes(series: (number | null)[]) {
+  const values = series.filter((v): v is number => v !== null);
+  if (values.length === 0) return null;
+  return { low: Math.min(...values), high: Math.max(...values) };
+}
+
+function formatSparkLabel(value: number, metricKey: TrendMetric['key']) {
+  if (metricKey === 'returnRate') return `${Math.round(value * 100)}%`;
+  return `${value}m`;
+}
+
+function Sparkline({ series, metricKey }: { series: (number | null)[]; metricKey: TrendMetric['key'] }) {
   const max = Math.max(1, ...series.map(v => v ?? 0));
+  const extremes = getSeriesExtremes(series);
   return (
-    <View className="h-10 flex-row items-end gap-[3px]" accessibilityLabel="Six week trend">
-      {series.map((v, i) => {
-        const isLast = i === series.length - 1;
-        const height = v === null ? 3 : 6 + (v / max) * 28;
-        const bg = v === null ? '#ddd4c4' : isLast ? ORANGE : 'rgba(199,90,44,0.4)';
-        return <View key={i} style={{ width: 6, height, borderRadius: 2, backgroundColor: bg }} />;
-      })}
+    <View className="items-end" accessibilityLabel="Six week trend">
+      <View className="h-10 flex-row items-end gap-[3px]">
+        {series.map((v, i) => {
+          const isLast = i === series.length - 1;
+          const height = v === null ? 3 : 6 + (v / max) * 28;
+          const bg = v === null ? '#ddd4c4' : isLast ? ORANGE : 'rgba(199,90,44,0.4)';
+          return <View key={i} style={{ width: 6, height, borderRadius: 2, backgroundColor: bg }} />;
+        })}
+      </View>
+      {extremes && (
+        <Text className="mt-1 text-[9px] font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+          {formatSparkLabel(extremes.low, metricKey)}-{formatSparkLabel(extremes.high, metricKey)}
+        </Text>
+      )}
     </View>
   );
 }
@@ -446,7 +523,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
               </View>
               <Text className="mt-1 text-xs leading-4 text-ink-mute">{m.caption}</Text>
             </View>
-            <Sparkline series={m.series} />
+            <Sparkline series={m.series} metricKey={m.key} />
           </View>
         </View>
       ))}
