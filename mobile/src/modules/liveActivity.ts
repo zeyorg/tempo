@@ -1,0 +1,47 @@
+import { Platform } from 'react-native';
+
+type LiveActivityMod = {
+  isSupported(): boolean;
+  startActivity(goal: string, repNumber: number, targetMinutes: number): Promise<string | null>;
+  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean): void;
+  endActivity(activityId: string): void;
+};
+
+let _mod: LiveActivityMod | null = null;
+let _tried = false;
+
+function getMod(): LiveActivityMod | null {
+  if (_tried) return _mod;
+  _tried = true;
+  if (Platform.OS !== 'ios') return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { requireNativeModule } = require('expo');
+    _mod = requireNativeModule('LiveActivity') as LiveActivityMod;
+  } catch {
+    _mod = null;
+  }
+  return _mod;
+}
+
+export async function startLiveActivity(
+  goal: string,
+  repNumber: number,
+  targetMinutes: number,
+): Promise<string | null> {
+  const mod = getMod();
+  if (!mod?.isSupported()) return null;
+  return mod.startActivity(goal, repNumber, targetMinutes);
+}
+
+export function updateLiveActivity(
+  activityId: string,
+  elapsedSeconds: number,
+  isPaused: boolean,
+): void {
+  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused);
+}
+
+export function endLiveActivity(activityId: string): void {
+  getMod()?.endActivity(activityId);
+}
