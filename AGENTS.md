@@ -43,9 +43,21 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 ## Running It
 
 - Web preview: `npx expo start --web --port 8099` from `mobile/`.
-- Native: `npx expo start` from `mobile/`.
+- Native (Expo Go): `npx expo start` from `mobile/`.
+- Native (dev client, after EAS build): `npm run start:dev` from `mobile/`.
 - Lint: `npm run lint` from `mobile/`.
 - Tests: `npm test` from `mobile/`.
+- iOS dev build (EAS): `npm run build:dev:ios` from `mobile/`. Requires Apple Developer account.
+
+## Native Modules
+
+The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/` and are compiled via Expo SDK 56 inline modules.
+
+- **HapticEngine** (`HapticEngine.swift` / `HapticEngine.kt`) — five tuned haptic patterns (start, urge, surfComplete, complete, return) via CoreHaptics on iOS and VibrationEffect on Android. Called through `mobile/src/modules/hapticEngine.ts`. Falls back to `expo-haptics` in Expo Go.
+- **LiveActivity** (`LiveActivity.swift`) — ActivityKit bridge that starts, updates, and ends a lock-screen / Dynamic Island timer while a rep is active. Widget UI in `mobile/modules/TempoWidget/`. Wired into `TimerScreen` on mount/unmount. iOS 16.2+ only; no-op on Android and Expo Go.
+- **Expo plugin** — `mobile/plugins/withLiveActivity.js` adds the TempoWidget Xcode extension target during `eas build`. Runs automatically; do not modify the `ios/` directory manually.
+- `mobile/src/modules/hapticEngine.ts` and `mobile/src/modules/liveActivity.ts` are the TypeScript bridges — import from these, not directly from the Swift/Kotlin files.
+- If `TempoLiveActivityAttributes` ever changes, update both `mobile/modules/TempoLiveActivityAttributes.swift` AND `mobile/modules/TempoWidget/TempoLiveActivityAttributes.swift` — they must stay identical.
 
 ## iOS / Native UI
 
@@ -65,4 +77,4 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 - Design tokens live in `mobile/tailwind.config.js`: `paper`, `paper-lift`, `ink`, `ink-mute`, `ink-faint`, `rule`, `ember`, `sage`, `clay`, `rust`.
 - Any clock, countdown, or ticking stat should use `fontVariant: ['tabular-nums']`.
 - `Alert.prompt` is iOS-only. For text input on web, use a `window.prompt` fallback.
-- Dynamic optional modules such as `expo-notifications` and `expo-av` are loaded via dynamic `import()` so the web bundle stays healthy.
+- Dynamic optional modules such as `expo-notifications` and `expo-audio` are loaded via dynamic `import()` so the web bundle stays healthy.
