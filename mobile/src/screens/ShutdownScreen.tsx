@@ -13,18 +13,30 @@ export function ShutdownRitual({
 }) {
   const [firstTask, setFirstTask] = useState('');
   const [openLoops, setOpenLoops] = useState('');
+  const [closed, setClosed] = useState(false);
   const canClose = Boolean(firstTask.trim() || openLoops.trim());
+
+  const complete = () => {
+    setClosed(true);
+    setTimeout(() => onComplete(firstTask, openLoops), 650);
+  };
 
   return (
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
         <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
-        <Text className="text-lg font-bold text-ink">Close the day</Text>
+        <Text className="text-lg font-bold text-ink">End of day ritual</Text>
         <View className="h-10 w-10" />
       </View>
 
-      <View className="mb-6 rounded-2xl border border-rule bg-paper-lift p-5">
-        <View className="mb-4 h-12 w-12 items-center justify-center rounded-xl bg-paper">
+      {closed && (
+        <View className="mb-4 rounded-lg border border-sage/30 bg-sage/15 px-4 py-3">
+          <Text className="text-sm font-bold text-sage">Day closed. See you tomorrow.</Text>
+        </View>
+      )}
+
+      <View className="mb-5 rounded-2xl border border-rule bg-paper-lift p-3">
+        <View className="mb-3 h-10 w-10 items-center justify-center rounded-xl bg-paper">
           <Moon size={22} color="#6e6863" />
         </View>
         <Text
@@ -42,9 +54,10 @@ export function ShutdownRitual({
       <TextField value={firstTask} onChangeText={setFirstTask} placeholder="What's the first thing you'll touch?" multiline />
 
       <StatLabel className="mt-5">Open loops</StatLabel>
-      <TextField value={openLoops} onChangeText={setOpenLoops} placeholder="Anything still in your head — dump it here." multiline className="min-h-32" />
+      <AppText className="mb-2 text-xs leading-5 text-ink-mute">What stayed open today, and what needs to be parked before sleep?</AppText>
+      <TextField value={openLoops} onChangeText={setOpenLoops} placeholder="Anything still in your head - dump it here." multiline />
 
-      <Button disabled={!canClose} onPress={() => onComplete(firstTask, openLoops)} className="mt-5">
+      <Button disabled={!canClose || closed} onPress={complete} className="mt-5">
         Close the day
       </Button>
     </Screen>

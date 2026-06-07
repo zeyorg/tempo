@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Share, Text, View } from 'react-native';
+import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Bell, CalendarDays, Download, Plus, Route as RouteIcon, Target, Trash2, Volume2 } from 'lucide-react-native';
-import { AppText, Button, Card, Screen, StatLabel } from '../components';
+import { CalendarDays, Download, Plus, Route as RouteIcon, Target, Trash2 } from 'lucide-react-native';
+import { AppText, Button, Card, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
 import { createId } from '../id';
@@ -12,6 +12,10 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 
 const FOCUS_AREAS = ['Coding Sprint', 'Exam Prep', 'Writing Push', 'Language Learning', 'General Focus', 'Hard Work'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function SettingsLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <StatLabel className={`text-xs text-ink-mute ${className}`}>{children}</StatLabel>;
+}
 
 function Pill<T extends string>({
   value,
@@ -111,10 +115,28 @@ export function SettingsView({
     enabled: true,
   });
   const [showAdd, setShowAdd] = useState(false);
+  const [customRoute, setCustomRoute] = useState(prefs.customDefaultEscapeRoute || '');
+  const [savedVisible, setSavedVisible] = useState(false);
 
   const scheduledReps = prefs.scheduledReps || [];
 
-  const updatePref = (patch: Partial<UserPreferences>) => onUpdatePreferences({ ...prefs, ...patch });
+  const showSaved = () => setSavedVisible(true);
+
+  useEffect(() => {
+    if (!savedVisible) return;
+    const timer = setTimeout(() => setSavedVisible(false), 2000);
+    return () => clearTimeout(timer);
+  }, [savedVisible]);
+
+  const updatePref = (patch: Partial<UserPreferences>) => {
+    onUpdatePreferences({ ...prefs, ...patch });
+    showSaved();
+  };
+
+  const updateGoal = (goal: string) => {
+    onUpdateGoal(goal);
+    showSaved();
+  };
 
   // Unset training days = every day trains; show that as all-selected.
   const trainingDays = prefs.trainingDays && prefs.trainingDays.length > 0 ? prefs.trainingDays : [0, 1, 2, 3, 4, 5, 6];
@@ -173,28 +195,34 @@ export function SettingsView({
   };
 
   return (
-    <Screen>
+    <View className="flex-1">
+      <Screen>
       <View className="mb-5">
         <Text className="text-3xl font-semibold text-ink">How you train</Text>
         <AppText className="text-ink-mute">Tune Tempo to fit your actual day.</AppText>
       </View>
 
-      <StatLabel>Focus area</StatLabel>
+      <SettingsLabel>Focus area</SettingsLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
             <Target size={16} color="#c75a2c" />
           </View>
-          <Text className="text-sm font-semibold text-ink">{userState.trainingGoal || 'Not set'}</Text>
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-ink">{userState.trainingGoal || 'Not set'}</Text>
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">
+              Sets the default goal language Tempo uses for Quick Rep, planning, and training summaries.
+            </Text>
+          </View>
         </View>
         <View className="flex-row flex-wrap gap-2">
           {FOCUS_AREAS.map(item => (
-            <Pill key={item} value={item} active={userState.trainingGoal === item} onPress={onUpdateGoal} />
+            <Pill key={item} value={item} active={userState.trainingGoal === item} onPress={updateGoal} />
           ))}
         </View>
       </Card>
 
-      <StatLabel>Training days</StatLabel>
+      <SettingsLabel>Training days</SettingsLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
@@ -223,15 +251,22 @@ export function SettingsView({
         </View>
       </Card>
 
-      <StatLabel>Escape route</StatLabel>
+      <SettingsLabel>Escape route</SettingsLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
             <RouteIcon size={16} color="#b04a2a" />
           </View>
-          <Text className="text-sm font-semibold text-ink">
-            {prefs.defaultEscapeRoute && prefs.defaultEscapeRoute !== 'None' ? prefs.defaultEscapeRoute : 'Not set'}
-          </Text>
+          <View className="flex-1">
+            {prefs.defaultEscapeRoute && prefs.defaultEscapeRoute !== 'None' ? (
+              <Text className="text-sm font-semibold text-ink">
+                {prefs.defaultEscapeRoute === 'Other' && prefs.customDefaultEscapeRoute ? prefs.customDefaultEscapeRoute : prefs.defaultEscapeRoute}
+              </Text>
+            ) : (
+              <Text className="text-sm italic text-ink-mute">Tap to set your most common escape route</Text>
+            )}
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Used as the likely escape route when planning a rep.</Text>
+          </View>
         </View>
         <View className="flex-row flex-wrap gap-2">
           {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
@@ -243,9 +278,23 @@ export function SettingsView({
             />
           ))}
         </View>
+        <View className="mt-3">
+          <TextField
+            value={customRoute}
+            onChangeText={value => {
+              setCustomRoute(value);
+              const trimmed = value.trim();
+              updatePref({
+                defaultEscapeRoute: trimmed ? 'Other' : prefs.defaultEscapeRoute === 'Other' ? 'None' : prefs.defaultEscapeRoute,
+                customDefaultEscapeRoute: trimmed || undefined,
+              });
+            }}
+            placeholder="Custom escape route"
+          />
+        </View>
       </Card>
 
-      <StatLabel>Feedback</StatLabel>
+      <SettingsLabel>Feedback</SettingsLabel>
       <Card className="mb-5">
         <Toggle
           label="Sound on rep complete"
@@ -262,7 +311,7 @@ export function SettingsView({
         />
       </Card>
 
-      <StatLabel>Scheduled reps</StatLabel>
+      <SettingsLabel>Scheduled reps</SettingsLabel>
       <Card className="mb-3">
         {scheduledReps.length === 0 && (
           <Text className="mb-3 text-sm text-ink-mute">No reminders yet. Add one to nudge yourself at the same time each day.</Text>
@@ -310,7 +359,7 @@ export function SettingsView({
         })}
         {showAdd ? (
           <View className="mt-3 rounded-xl border border-rule bg-paper p-3">
-            <StatLabel>Time</StatLabel>
+            <SettingsLabel>Time</SettingsLabel>
             <View className="mb-4 flex-row items-center justify-center gap-3">
               <MotionPressable
                 onPress={() => adjustTime(-1, 0)}
@@ -348,7 +397,7 @@ export function SettingsView({
               </MotionPressable>
             </View>
 
-            <StatLabel>Days</StatLabel>
+            <SettingsLabel>Days</SettingsLabel>
             <View className="mb-4 flex-row gap-1.5">
               {DAY_LABELS.map((label, day) => (
                 <MotionPressable
@@ -368,7 +417,7 @@ export function SettingsView({
               ))}
             </View>
 
-            <StatLabel>Duration</StatLabel>
+            <SettingsLabel>Duration</SettingsLabel>
             <View className="mb-4 flex-row flex-wrap gap-2">
               {[10, 15, 25, 45, 60].map(item => (
                 <MotionPressable
@@ -413,7 +462,11 @@ export function SettingsView({
         </AppText>
       )}
 
-      <StatLabel>Your data</StatLabel>
+      <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
+        More settings below. Scroll for data export and reset.
+      </AppText>
+
+      <SettingsLabel>Your data</SettingsLabel>
       <Card className="mb-5">
         <MotionPressable onPress={onExportData} accessibilityRole="button" className="flex-row items-center justify-between py-3">
           <View className="flex-row items-center gap-3">
@@ -450,6 +503,12 @@ export function SettingsView({
           </View>
         </MotionPressable>
       </Card>
-    </Screen>
+      </Screen>
+      {savedVisible && (
+        <View className="absolute bottom-6 self-center rounded-full border border-sage/30 bg-sage/15 px-4 py-2">
+          <Text className="text-xs font-bold text-sage">Saved</Text>
+        </View>
+      )}
+    </View>
   );
 }

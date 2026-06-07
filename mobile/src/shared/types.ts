@@ -77,6 +77,7 @@ export interface UserPreferences {
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
   defaultEscapeRoute?: EscapeRoute;
+  customDefaultEscapeRoute?: string;
   customDurations?: number[];
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];

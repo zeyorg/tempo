@@ -21,7 +21,6 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { SessionData, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
 
@@ -107,10 +106,14 @@ export function Dashboard({
   const { todayFocusMinutes, todayUrges, lastRep } = getDashboardTodayStats(userState.sessions);
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
   const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
-    ? quickRep.predictedEscapeRoute
+    ? quickRep.predictedEscapeRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
+      ? userState.preferences.customDefaultEscapeRoute
+      : quickRep.predictedEscapeRoute
     : today.latestRoute || today.mainRoute || (
       userState.preferences?.defaultEscapeRoute && userState.preferences.defaultEscapeRoute !== 'None'
-        ? userState.preferences.defaultEscapeRoute
+        ? userState.preferences.defaultEscapeRoute === 'Other' && userState.preferences.customDefaultEscapeRoute
+          ? userState.preferences.customDefaultEscapeRoute
+          : userState.preferences.defaultEscapeRoute
         : null
     );
 
@@ -123,7 +126,6 @@ export function Dashboard({
   const [devOpen, setDevOpen] = useState(false);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [showCloseDayConfirm, setShowCloseDayConfirm] = useState(false);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
@@ -439,7 +441,7 @@ export function Dashboard({
 
         <View className="flex-row gap-3 pb-2">
           <MotionPressable
-            onPress={() => setShowCloseDayConfirm(true)}
+            onPress={onShutdownClick}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
             className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-rule bg-paper-lift px-4 py-3"
@@ -462,15 +464,6 @@ export function Dashboard({
           </View>
         )}
       </Screen>
-      <ConfirmSheet
-        visible={showCloseDayConfirm}
-        title="Done for today?"
-        description="You can come back any time. Closing the day parks tomorrow's first task."
-        confirmLabel="Close the day"
-        cancelLabel="Not yet"
-        onConfirm={() => { setShowCloseDayConfirm(false); onShutdownClick(); }}
-        onCancel={() => setShowCloseDayConfirm(false)}
-      />
       <LevelProgressionSheet
         visible={showLevelSheet}
         onClose={() => setShowLevelSheet(false)}
