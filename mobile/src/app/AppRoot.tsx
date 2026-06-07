@@ -6,7 +6,7 @@ import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
-import { getRepStatus } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
@@ -548,6 +548,7 @@ function TempoApp() {
       return (
         <RitualView
           isRecovery={pendingSession?.mode === 'Recovery'}
+          countableRepCount={getFocusRepMetrics(userState.sessions).totalReps}
           onStart={ritual => {
             if (!pendingSession) { setScreen('dashboard'); return; }
             const now = Date.now();
