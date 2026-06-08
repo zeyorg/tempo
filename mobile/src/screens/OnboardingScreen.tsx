@@ -111,7 +111,7 @@ export function Onboarding({
                   />
                 ))}
               </View>
-              <Text className="mb-6 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+              <Text className="mb-8 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
                 Step {step} of 6
               </Text>
             </>
@@ -140,8 +140,8 @@ export function Onboarding({
           {/* Step 2 — Goal picker (TEM-101) */}
           {step === 2 && (
             <View>
-              <View className="mb-6 rounded-2xl border border-ember/30 bg-ember/10 p-4">
-                <View className="mb-4 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
+              <View className="mb-7 rounded-2xl border border-ember/30 bg-ember/10 p-5">
+                <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
                   <Flame size={22} color="#c75a2c" />
                 </View>
                 <Text
@@ -150,12 +150,12 @@ export function Onboarding({
                 >
                   Train focus like reps.
                 </Text>
-                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+                <AppText className="mt-3 text-sm leading-6 text-ink-mute">
                   Tempo keeps the next work block small, honest, and easy to log.
                 </AppText>
               </View>
-              <Text className="mb-3 text-lg font-bold text-ink">What are you training for?</Text>
-              <View className="mb-3 flex-row flex-wrap gap-3">
+              <Text className="mb-4 text-lg font-bold text-ink">What are you training for?</Text>
+              <View className="mb-4 flex-row flex-wrap gap-2.5">
                 {goals.map(item => (
                   <Pill key={item} value={item} active={goal === item} onPress={setGoal} />
                 ))}
@@ -174,15 +174,15 @@ export function Onboarding({
 
           {/* Step 3 — Pain acknowledgment + training frequency (TEM-102) */}
           {step === 3 && (
-            <View className="pt-2">
+            <View className="pt-4">
               {/* Empathy beat */}
-              <View className="mb-8">
-                <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border border-rust/30 bg-rust/10">
+              <View className="mb-10">
+                <View className="mb-6 h-12 w-12 items-center justify-center rounded-full border border-rust/30 bg-rust/10">
                   <HeartCrack size={24} color="#c2380a" />
                 </View>
                 <Text
                   className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 16 }}
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 20 }}
                 >
                   {'Around minute 7,\nsomething pulls you.'}
                 </Text>
@@ -192,11 +192,11 @@ export function Onboarding({
               </View>
 
               {/* Divider */}
-              <View className="mb-7 h-px bg-rule" />
+              <View className="mb-8 h-px bg-rule" />
 
               {/* Training frequency */}
-              <Text className="mb-1 text-base font-bold text-ink">How often do you want to train?</Text>
-              <AppText className="mb-4 text-sm leading-5 text-ink-mute">
+              <Text className="mb-2 text-base font-bold text-ink">How often do you want to train?</Text>
+              <AppText className="mb-5 text-sm leading-6 text-ink-mute">
                 We'll use this to set your first rep targets.
               </AppText>
               <View className="flex-row gap-3">
@@ -216,8 +216,8 @@ export function Onboarding({
           {/* Step 4 — Escape route (TEM-103) */}
           {step === 4 && (
             <View>
-              <View className="mb-6 rounded-2xl border border-rust/30 bg-rust/10 p-5">
-                <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rust/30 bg-paper">
+              <View className="mb-7 rounded-2xl border border-rust/30 bg-rust/10 p-6">
+                <View className="mb-5 h-14 w-14 items-center justify-center rounded-full border border-rust/30 bg-paper">
                   <LogOut size={26} color="#c2380a" />
                 </View>
                 <Text
@@ -226,12 +226,12 @@ export function Onboarding({
                 >
                   What pulls you out?
                 </Text>
-                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+                <AppText className="mt-3 text-sm leading-6 text-ink-mute">
                   Naming it early makes it weaker. We'll pre-fill your urge sheet with this.
                 </AppText>
               </View>
-              <Text className="mb-3 text-base font-bold text-ink">Your escape route</Text>
-              <View className="mb-4 flex-row flex-wrap gap-3">
+              <Text className="mb-4 text-base font-bold text-ink">Your escape route</Text>
+              <View className="mb-4 flex-row flex-wrap gap-2.5">
                 {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
                   <Pill key={item} value={item} active={escapeRoute === item} onPress={setEscapeRoute} />
                 ))}
