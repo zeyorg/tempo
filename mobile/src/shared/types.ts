@@ -82,6 +82,9 @@ export interface UserPreferences {
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];
   trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
+  trainingFrequency?: '3x' | '5x' | 'daily';
+  onboardingPaywallChoice?: 'trial' | 'free';
+  pushPermissionAsked?: boolean;
 }
 
 export interface ScheduledRep {

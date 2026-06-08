@@ -132,8 +132,8 @@ function TempoApp() {
     loadUserState().then(saved => {
       // On web (preview only), always seed so Stats/Analytics are populated.
       // On native, only seed when there's no existing data.
-      const needsSeed = Platform.OS === 'web' || !saved || saved.sessions.length === 0;
-      setUserState(needsSeed ? buildDevThreeDayState(saved || EMPTY_STATE) : saved);
+      const needsSeed = Platform.OS === 'web';
+      setUserState(needsSeed ? buildDevThreeDayState(saved || EMPTY_STATE) : (saved || EMPTY_STATE));
       setLoading(false);
     });
   }, []);
@@ -146,9 +146,15 @@ function TempoApp() {
     if (!loading && !userState.onboardingComplete) {
       setScreen('onboarding');
     } else if (screen === 'onboarding' && userState.onboardingComplete) {
+      if (!userState.preferences?.pushPermissionAsked) {
+        setScreen('push-permission');
+      } else {
+        setScreen('dashboard');
+      }
+    } else if (screen === 'push-permission' && userState.preferences?.pushPermissionAsked) {
       setScreen('dashboard');
     }
-  }, [loading, userState.onboardingComplete, screen]);
+  }, [loading, userState.onboardingComplete, screen, userState.preferences?.pushPermissionAsked]);
 
   // AppState listener: detect backgrounding during an active rep
   useEffect(() => {
@@ -519,16 +525,24 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(goal, defaultRoute) => setUserState(prev => ({
+          onComplete={(goal, trainingFrequency, defaultRoute, paywallChoice) => setUserState(prev => ({
             ...prev,
             trainingGoal: goal,
             onboardingComplete: true,
-            preferences: defaultRoute
-              ? { ...(prev.preferences || {}), defaultEscapeRoute: defaultRoute }
-              : prev.preferences,
+            preferences: {
+              ...(prev.preferences || {}),
+              trainingFrequency,
+              ...(defaultRoute ? { defaultEscapeRoute: defaultRoute } : {}),
+              ...(paywallChoice ? { onboardingPaywallChoice: paywallChoice } : {}),
+            },
           }))}
         />
       );
+    }
+
+    if (screen === 'push-permission') {
+      // PushPermissionScreen placeholder — full component in TEM-108
+      return null;
     }
 
     if (screen === 'customize') {
