@@ -436,11 +436,11 @@ function PaywallStep() {
       <View className="mt-4 rounded-2xl border-2 border-ember bg-paper-lift p-4">
         <View className="mb-2 flex-row items-center justify-between gap-3">
           <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
-            Annual
+            Monthly
           </Text>
           <View className="rounded-full bg-ember px-3 py-1">
             <Text className="text-[10px] font-bold uppercase tracking-wide text-paper">
-              Most Popular
+              Recommended
             </Text>
           </View>
         </View>
@@ -452,23 +452,30 @@ function PaywallStep() {
             className="text-ink"
             style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}
           >
-            $2.49
+            $6.99
           </Text>
           <Text className="mb-1.5 ml-1 text-sm font-bold text-ink-mute">
             / month
           </Text>
         </View>
         <AppText className="mt-1 text-xs leading-4 text-ink-faint">
-          Billed annually at $29.99
+          Start monthly. Upgrade when Tempo earns the habit.
         </AppText>
       </View>
 
       <View className="mt-2 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4 py-3">
         <View>
-          <Text className="text-sm font-bold text-ink">Monthly</Text>
-          <Text className="mt-0.5 text-xs text-ink-faint">Pay as you go</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-sm font-bold text-ink">Annual</Text>
+            <View className="rounded-full bg-sage/15 px-2 py-0.5">
+              <Text className="text-[10px] font-bold uppercase tracking-wide text-sage">
+                Save 52%
+              </Text>
+            </View>
+          </View>
+          <Text className="mt-0.5 text-xs text-ink-faint">Works out to $3.33 / month</Text>
         </View>
-        <Text className="text-sm font-bold text-ink-mute">$6.99 / month</Text>
+        <Text className="text-sm font-bold text-ink-mute">$39.99 / year</Text>
       </View>
 
       <View className="mt-4 gap-2.5">
