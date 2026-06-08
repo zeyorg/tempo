@@ -5,8 +5,8 @@ import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
-async function requestIOSNotificationPermission(): Promise<boolean | undefined> {
-  if (Platform.OS !== 'ios') return undefined;
+async function requestNativeNotificationPermission(): Promise<boolean | undefined> {
+  if (Platform.OS === 'web') return undefined;
 
   try {
     const Notifications = await import('expo-notifications');
@@ -27,7 +27,7 @@ export function PushPermissionScreen({
   const handleRequest = async () => {
     if (requesting) return;
     setRequesting(true);
-    const granted = await requestIOSNotificationPermission();
+    const granted = await requestNativeNotificationPermission();
     onDone(true, granted);
   };
 

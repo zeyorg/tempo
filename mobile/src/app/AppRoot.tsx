@@ -665,7 +665,10 @@ function TempoApp() {
     <View className="flex-1 bg-paper">
       {/* Dashboard stays mounted after onboarding so its Image never unmounts between tab switches */}
       {isDashboardReady && (
-        <View style={{ flex: screen === 'dashboard' ? 1 : 0, display: screen === 'dashboard' ? 'flex' : 'none' }}>
+        <View
+          pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}
+          style={{ flex: screen === 'dashboard' ? 1 : 0, opacity: screen === 'dashboard' ? 1 : 0, overflow: 'hidden' }}
+        >
           <Dashboard
             userState={userState}
             lastSavedReward={lastSavedReward}
