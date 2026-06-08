@@ -91,7 +91,7 @@ export function Onboarding({
   };
 
   return (
-    <Screen>
+    <Screen scroll={false}>
       <View className="flex-1 justify-between">
         <View>
           {step > 1 && (
@@ -119,10 +119,10 @@ export function Onboarding({
 
           {/* Step 1 — Hook (TEM-100) */}
           {step === 1 && (
-            <View className="mt-10 pb-4">
+            <View className="pt-10">
               <Image
                 source={require('../../tempologoV2.png')}
-                style={{ width: 52, height: 52, marginLeft: -4, marginBottom: 52 }}
+                style={{ width: 80, height: 80, marginLeft: -8, marginBottom: 44 }}
                 resizeMode="contain"
               />
               <Text
