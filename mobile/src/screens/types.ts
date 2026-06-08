@@ -2,6 +2,7 @@ import { EscapeRoute, RepOutcome, SessionMode, SessionType } from '../shared/typ
 
 export type AppScreen =
   | 'onboarding'
+  | 'push-permission'
   | 'dashboard'
   | 'customize'
   | 'ritual'

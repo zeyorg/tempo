@@ -32,7 +32,12 @@ function Pill<T extends string>({
 export function Onboarding({
   onComplete,
 }: {
-  onComplete: (goal: string, defaultRoute?: EscapeRoute) => void;
+  onComplete: (
+    goal: string,
+    trainingFrequency: '3x' | '5x' | 'daily',
+    defaultRoute?: EscapeRoute,
+    paywallChoice?: 'trial' | 'free'
+  ) => void;
 }) {
   const goals = ['Coding Sprint', 'Exam Prep', 'Writing Push', 'Language Learning', 'General Focus', 'Hard Work'];
   const goalDescriptions: Record<string, string> = {
@@ -43,28 +48,61 @@ export function Onboarding({
     'General Focus': 'Balanced rep length, simple urge logging, flexible targets.',
     'Hard Work': 'Heavier reps, clearer escape routes, stronger return practice.',
   };
-  const [step, setStep] = useState<'focus' | 'route'>('focus');
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [goal, setGoal] = useState<string | null>(null);
-  const [route, setRoute] = useState<EscapeRoute | null>(null);
+  const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
+  const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
+  const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
+
+  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
+  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+
+  const complete = (choice: 'trial' | 'free') => {
+    setPaywallChoice(choice);
+    onComplete(
+      goal ?? 'General Focus',
+      trainingFrequency ?? '3x',
+      escapeRoute ?? undefined,
+      choice,
+    );
+  };
 
   return (
     <Screen>
       <View className="flex-1 justify-between">
         <View>
-          {step === 'route' && (
+          {step > 1 && (
             <View className="mb-2">
-              <IconButton icon={ArrowLeft} label="Back" onPress={() => setStep('focus')} />
+              <IconButton icon={ArrowLeft} label="Back" onPress={back} />
             </View>
           )}
+
+          {/* Progress bar — 6 steps */}
           <View className="mb-2 flex-row items-center gap-1.5">
-            <View className={`h-1.5 flex-1 rounded-full ${step === 'focus' ? 'bg-ember' : 'bg-ember/40'}`} />
-            <View className={`h-1.5 flex-1 rounded-full ${step === 'route' ? 'bg-ember' : 'bg-rule'}`} />
+            {([1, 2, 3, 4, 5, 6] as const).map(s => (
+              <View
+                key={s}
+                className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
+              />
+            ))}
           </View>
           <Text className="mb-6 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-            Step {step === 'focus' ? '1' : '2'} of 2
+            Step {step} of 6
           </Text>
 
-          {step === 'focus' && (
+          {/* Step 1 — Hook (TEM-100) */}
+          {step === 1 && (
+            <View className="py-8">
+              <Text className="text-4xl font-bold text-ink">Welcome to Tempo.</Text>
+              <AppText className="mt-3 text-base leading-6 text-ink-mute">
+                Focus is a muscle. This will help you train it.
+              </AppText>
+            </View>
+          )}
+
+          {/* Step 2 — Goal picker (TEM-101) */}
+          {step === 2 && (
             <View>
               <View className="mb-8 rounded-2xl border border-ember/30 bg-ember/10 p-4">
                 <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
@@ -83,7 +121,6 @@ export function Onboarding({
                   Tempo keeps the next work block small, honest, and easy to log.
                 </AppText>
               </View>
-
               <Text className="mb-3 text-lg font-bold text-ink">What should Tempo optimize around?</Text>
               <View className="mb-4 flex-row flex-wrap gap-3">
                 {goals.map(item => <Pill key={item} value={item} active={goal === item} onPress={setGoal} />)}
@@ -94,7 +131,18 @@ export function Onboarding({
             </View>
           )}
 
-          {step === 'route' && (
+          {/* Step 3 — Pain acknowledgment + training frequency (TEM-102) */}
+          {step === 3 && (
+            <View className="py-8">
+              <Text className="text-3xl font-bold text-ink">What gets in your way?</Text>
+              <AppText className="mt-3 text-base leading-6 text-ink-mute">
+                This screen will help you identify focus barriers and set a training frequency.
+              </AppText>
+            </View>
+          )}
+
+          {/* Step 4 — Escape route (TEM-103) */}
+          {step === 4 && (
             <View>
               <View className="mb-8 rounded-2xl border border-rust/30 bg-rust/10 p-5">
                 <View className="mb-5 h-20 w-20 items-center justify-center rounded-full border-2 border-rust/40 bg-paper">
@@ -107,31 +155,69 @@ export function Onboarding({
                   Naming the escape early makes it weaker when it shows up. We'll pre-fill the urge sheet with this.
                 </AppText>
               </View>
-
               <Text className="mb-3 text-lg font-bold text-ink">Escape route</Text>
               <View className="mb-6 flex-row flex-wrap gap-3">
                 {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
-                  <Pill key={item} value={item} active={route === item} onPress={setRoute} />
+                  <Pill key={item} value={item} active={escapeRoute === item} onPress={setEscapeRoute} />
                 ))}
               </View>
             </View>
           )}
+
+          {/* Step 5 — Concept & preview (TEM-104) */}
+          {step === 5 && (
+            <View className="py-8">
+              <Text className="text-3xl font-bold text-ink">See how it works.</Text>
+              <AppText className="mt-3 text-base leading-6 text-ink-mute">
+                Interactive urge/return demo will live here.
+              </AppText>
+            </View>
+          )}
+
+          {/* Step 6 — Paywall (TEM-107) */}
+          {step === 6 && (
+            <View className="py-8">
+              <Text className="text-3xl font-bold text-ink">Keep Training</Text>
+              <AppText className="mt-3 text-base leading-6 text-ink-mute">
+                Start your 7-day free trial to unlock all features.
+              </AppText>
+            </View>
+          )}
         </View>
 
-        {step === 'focus' ? (
-          <Button disabled={!goal} onPress={() => setStep('route')} className={!goal ? 'opacity-40' : ''}>
+        {/* CTAs per step */}
+        {step === 1 && (
+          <Button onPress={next}>Next</Button>
+        )}
+        {step === 2 && (
+          <Button disabled={!goal} onPress={next} className={!goal ? 'opacity-40' : ''}>
             Next
           </Button>
-        ) : (
+        )}
+        {step === 3 && (
+          <Button onPress={next}>Next</Button>
+        )}
+        {step === 4 && (
           <View>
             <Button
-              disabled={!route}
-              onPress={() => goal && route && onComplete(goal, route)}
-              className={!route ? 'opacity-40' : ''}
+              disabled={!escapeRoute}
+              onPress={next}
+              className={!escapeRoute ? 'opacity-40' : ''}
             >
-              Start Tempo
+              Next
             </Button>
-            <Button variant="ghost" onPress={() => goal && onComplete(goal)} className="mt-3">
+            <Button variant="ghost" onPress={next} className="mt-3">
+              Skip
+            </Button>
+          </View>
+        )}
+        {step === 5 && (
+          <Button onPress={next}>Next</Button>
+        )}
+        {step === 6 && (
+          <View>
+            <Button onPress={() => complete('trial')}>Start 7-Day Trial</Button>
+            <Button variant="ghost" onPress={() => complete('free')} className="mt-3">
               Skip
             </Button>
           </View>
