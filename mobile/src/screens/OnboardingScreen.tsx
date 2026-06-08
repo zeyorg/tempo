@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Text, View } from 'react-native';
-import { ArrowLeft, Flame, HeartCrack } from 'lucide-react-native';
+import { ArrowLeft, Flame, HeartCrack, LogOut } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
@@ -9,10 +9,12 @@ import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
 function Pill<T extends string>({
   value,
+  label,
   active,
   onPress,
 }: {
   value: T;
+  label?: string;
   active: boolean;
   onPress: (value: T) => void;
 }) {
@@ -25,10 +27,16 @@ function Pill<T extends string>({
       accessibilityState={{ selected: active }}
       className={'rounded-lg border px-3 py-2 ' + box}
     >
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
+      <Text className={'text-sm font-semibold ' + text}>{label ?? value}</Text>
     </MotionPressable>
   );
 }
+
+const FREQ_OPTIONS: Array<{ value: '3x' | '5x' | 'daily'; label: string }> = [
+  { value: '3x', label: '3× week' },
+  { value: '5x', label: '5× week' },
+  { value: 'daily', label: 'Daily' },
+];
 
 export function Onboarding({
   onComplete,
@@ -92,7 +100,7 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Progress bar + step counter — hidden on step 1 per TEM-100 (hook screen has no progress bar) */}
+          {/* Progress bar + step counter — hidden on step 1 (hook screen) */}
           {step > 1 && (
             <>
               <View className="mb-2 flex-row items-center gap-1.5">
@@ -114,22 +122,12 @@ export function Onboarding({
             <View className="mt-10 pb-4">
               <Image
                 source={require('../../tempologoV2.png')}
-                style={{
-                  width: 52,
-                  height: 52,
-                  marginLeft: -4,
-                  marginBottom: 52,
-                }}
+                style={{ width: 52, height: 52, marginLeft: -4, marginBottom: 52 }}
                 resizeMode="contain"
               />
               <Text
                 className="text-ink"
-                style={{
-                  fontFamily: DISPLAY_FONT_BOLD,
-                  fontSize: 44,
-                  lineHeight: 52,
-                  marginBottom: 20,
-                }}
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 44, lineHeight: 52, marginBottom: 20 }}
               >
                 {'Focus is a muscle.\nTrain it like one.'}
               </Text>
@@ -148,12 +146,7 @@ export function Onboarding({
                 </View>
                 <Text
                   className="text-ink"
-                  style={{
-                    fontFamily: DISPLAY_FONT_BOLD,
-                    fontSize: 26,
-                    lineHeight: 32,
-                    paddingBottom: 2,
-                  }}
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32, paddingBottom: 2 }}
                 >
                   Train focus like reps.
                 </Text>
@@ -161,26 +154,19 @@ export function Onboarding({
                   Tempo keeps the next work block small, honest, and easy to log.
                 </AppText>
               </View>
-
               <Text className="mb-3 text-lg font-bold text-ink">What are you training for?</Text>
               <View className="mb-3 flex-row flex-wrap gap-3">
                 {goals.map(item => (
                   <Pill key={item} value={item} active={goal === item} onPress={setGoal} />
                 ))}
               </View>
-
-              {/* Description area — fixed min-height prevents layout shift */}
               <View style={{ minHeight: 36 }}>
                 {goal ? (
                   <Animated.View style={{ opacity: descFadeAnim }}>
-                    <AppText className="text-sm leading-5 text-ink-mute">
-                      {goalDescriptions[goal]}
-                    </AppText>
+                    <AppText className="text-sm leading-5 text-ink-mute">{goalDescriptions[goal]}</AppText>
                   </Animated.View>
                 ) : (
-                  <AppText className="text-sm leading-5 text-ink-faint">
-                    Select your focus area
-                  </AppText>
+                  <AppText className="text-sm leading-5 text-ink-faint">Select your focus area</AppText>
                 )}
               </View>
             </View>
@@ -188,30 +174,64 @@ export function Onboarding({
 
           {/* Step 3 — Pain acknowledgment + training frequency (TEM-102) */}
           {step === 3 && (
-            <View className="py-8">
-              <Text className="text-3xl font-bold text-ink">What gets in your way?</Text>
-              <AppText className="mt-3 text-base leading-6 text-ink-mute">
-                This screen will help you identify focus barriers and set a training frequency.
+            <View className="pt-2">
+              {/* Empathy beat */}
+              <View className="mb-8">
+                <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border border-rust/30 bg-rust/10">
+                  <HeartCrack size={24} color="#c2380a" />
+                </View>
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 16 }}
+                >
+                  {'Around minute 7,\nsomething pulls you.'}
+                </Text>
+                <AppText className="text-base leading-7 text-ink-mute">
+                  Not because you're weak. Because focus always fights something — the phone, a tab, a thought. Tempo calls this an urge. Training the return is the whole point.
+                </AppText>
+              </View>
+
+              {/* Divider */}
+              <View className="mb-7 h-px bg-rule" />
+
+              {/* Training frequency */}
+              <Text className="mb-1 text-base font-bold text-ink">How often do you want to train?</Text>
+              <AppText className="mb-4 text-sm leading-5 text-ink-mute">
+                We'll use this to set your first rep targets.
               </AppText>
+              <View className="flex-row gap-3">
+                {FREQ_OPTIONS.map(({ value, label }) => (
+                  <Pill
+                    key={value}
+                    value={value}
+                    label={label}
+                    active={trainingFrequency === value}
+                    onPress={setTrainingFrequency}
+                  />
+                ))}
+              </View>
             </View>
           )}
 
           {/* Step 4 — Escape route (TEM-103) */}
           {step === 4 && (
             <View>
-              <View className="mb-8 rounded-2xl border border-rust/30 bg-rust/10 p-5">
-                <View className="mb-5 h-20 w-20 items-center justify-center rounded-full border-2 border-rust/40 bg-paper">
-                  <HeartCrack size={36} color="#b04a2a" />
+              <View className="mb-6 rounded-2xl border border-rust/30 bg-rust/10 p-5">
+                <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rust/30 bg-paper">
+                  <LogOut size={26} color="#c2380a" />
                 </View>
-                <Text className="text-3xl font-bold text-ink" style={{ lineHeight: 38, paddingBottom: 3 }}>
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32, paddingBottom: 2 }}
+                >
                   What pulls you out?
                 </Text>
-                <AppText className="mt-3 text-base leading-6 text-ink-mute">
-                  Naming the escape early makes it weaker when it shows up. We'll pre-fill the urge sheet with this.
+                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+                  Naming it early makes it weaker. We'll pre-fill your urge sheet with this.
                 </AppText>
               </View>
-              <Text className="mb-3 text-lg font-bold text-ink">Escape route</Text>
-              <View className="mb-6 flex-row flex-wrap gap-3">
+              <Text className="mb-3 text-base font-bold text-ink">Your escape route</Text>
+              <View className="mb-4 flex-row flex-wrap gap-3">
                 {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
                   <Pill key={item} value={item} active={escapeRoute === item} onPress={setEscapeRoute} />
                 ))}
@@ -250,7 +270,9 @@ export function Onboarding({
           </Button>
         )}
         {step === 3 && (
-          <Button onPress={next}>Next</Button>
+          <Button disabled={!trainingFrequency} onPress={next} className={!trainingFrequency ? 'opacity-40' : ''}>
+            Next
+          </Button>
         )}
         {step === 4 && (
           <View>
@@ -259,10 +281,10 @@ export function Onboarding({
               onPress={next}
               className={!escapeRoute ? 'opacity-40' : ''}
             >
-              Next
+              That's mine
             </Button>
             <Button variant="ghost" onPress={next} className="mt-3">
-              Skip
+              Skip for now
             </Button>
           </View>
         )}
