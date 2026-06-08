@@ -199,7 +199,7 @@ export function buildDevThreeDayState(base: UserState): UserState {
   return {
     ...base,
     trainingGoal: base.trainingGoal || 'Exam Prep',
-    onboardingComplete: true,
+    onboardingComplete: base.onboardingComplete ?? true,
     sessions: [
       w6a, w6b, w6c, w6d, w6e,
       w5a, w5b, w5c, w5d, w5e, w5f,

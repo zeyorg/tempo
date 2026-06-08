@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Image, Text, View } from 'react-native';
 import { ArrowLeft, Flame, HeartCrack } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
 function Pill<T extends string>({
   value,
@@ -41,7 +42,7 @@ export function Onboarding({
 }) {
   const goals = ['Coding Sprint', 'Exam Prep', 'Writing Push', 'Language Learning', 'General Focus', 'Hard Work'];
   const goalDescriptions: Record<string, string> = {
-    'Coding Sprint': 'Longer deep work blocks, fewer interruptions expected.',
+    'Coding Sprint': 'Longer deep blocks, fewer interruptions expected.',
     'Exam Prep': 'Shorter reps, spaced recall, lower load targets.',
     'Writing Push': 'Steady drafting reps, visible returns, softer reset pressure.',
     'Language Learning': 'Short recall reps, frequent returns, low-friction restart.',
@@ -55,8 +56,21 @@ export function Onboarding({
   const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
   const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
 
+  const descFadeAnim = useRef(new Animated.Value(0)).current;
+
   const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
   const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+
+  useEffect(() => {
+    if (goal) {
+      descFadeAnim.setValue(0);
+      Animated.timing(descFadeAnim, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [goal, descFadeAnim]);
 
   const complete = (choice: 'trial' | 'free') => {
     setPaywallChoice(choice);
@@ -78,25 +92,49 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Progress bar — 6 steps */}
-          <View className="mb-2 flex-row items-center gap-1.5">
-            {([1, 2, 3, 4, 5, 6] as const).map(s => (
-              <View
-                key={s}
-                className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
-              />
-            ))}
-          </View>
-          <Text className="mb-6 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-            Step {step} of 6
-          </Text>
+          {/* Progress bar + step counter — hidden on step 1 per TEM-100 (hook screen has no progress bar) */}
+          {step > 1 && (
+            <>
+              <View className="mb-2 flex-row items-center gap-1.5">
+                {([1, 2, 3, 4, 5, 6] as const).map(s => (
+                  <View
+                    key={s}
+                    className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
+                  />
+                ))}
+              </View>
+              <Text className="mb-6 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+                Step {step} of 6
+              </Text>
+            </>
+          )}
 
           {/* Step 1 — Hook (TEM-100) */}
           {step === 1 && (
-            <View className="py-8">
-              <Text className="text-4xl font-bold text-ink">Welcome to Tempo.</Text>
-              <AppText className="mt-3 text-base leading-6 text-ink-mute">
-                Focus is a muscle. This will help you train it.
+            <View className="mt-10 pb-4">
+              <Image
+                source={require('../../tempologoV2.png')}
+                style={{
+                  width: 52,
+                  height: 52,
+                  marginLeft: -4,
+                  marginBottom: 52,
+                }}
+                resizeMode="contain"
+              />
+              <Text
+                className="text-ink"
+                style={{
+                  fontFamily: DISPLAY_FONT_BOLD,
+                  fontSize: 44,
+                  lineHeight: 52,
+                  marginBottom: 20,
+                }}
+              >
+                {'Focus is a muscle.\nTrain it like one.'}
+              </Text>
+              <AppText className="text-base leading-7 text-ink-mute">
+                {'Tempo counts the comeback,\nnot the clock.'}
               </AppText>
             </View>
           )}
@@ -104,30 +142,47 @@ export function Onboarding({
           {/* Step 2 — Goal picker (TEM-101) */}
           {step === 2 && (
             <View>
-              <View className="mb-8 rounded-2xl border border-ember/30 bg-ember/10 p-4">
-                <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-                  <Flame size={25} color="#c75a2c" />
+              <View className="mb-6 rounded-2xl border border-ember/30 bg-ember/10 p-4">
+                <View className="mb-4 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
+                  <Flame size={22} color="#c75a2c" />
                 </View>
                 <Text
-                  className="text-4xl font-bold text-ink"
-                  style={{ lineHeight: 44, paddingBottom: 4 }}
-                  numberOfLines={2}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.78}
+                  className="text-ink"
+                  style={{
+                    fontFamily: DISPLAY_FONT_BOLD,
+                    fontSize: 26,
+                    lineHeight: 32,
+                    paddingBottom: 2,
+                  }}
                 >
                   Train focus like reps.
                 </Text>
-                <AppText className="mt-3 text-base leading-6 text-ink-mute">
+                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
                   Tempo keeps the next work block small, honest, and easy to log.
                 </AppText>
               </View>
-              <Text className="mb-3 text-lg font-bold text-ink">What should Tempo optimize around?</Text>
-              <View className="mb-4 flex-row flex-wrap gap-3">
-                {goals.map(item => <Pill key={item} value={item} active={goal === item} onPress={setGoal} />)}
+
+              <Text className="mb-3 text-lg font-bold text-ink">What are you training for?</Text>
+              <View className="mb-3 flex-row flex-wrap gap-3">
+                {goals.map(item => (
+                  <Pill key={item} value={item} active={goal === item} onPress={setGoal} />
+                ))}
               </View>
-              <AppText className="text-sm leading-5 text-ink-mute">
-                {goal ? goalDescriptions[goal] : 'Choose one so the first reps match your load.'}
-              </AppText>
+
+              {/* Description area — fixed min-height prevents layout shift */}
+              <View style={{ minHeight: 36 }}>
+                {goal ? (
+                  <Animated.View style={{ opacity: descFadeAnim }}>
+                    <AppText className="text-sm leading-5 text-ink-mute">
+                      {goalDescriptions[goal]}
+                    </AppText>
+                  </Animated.View>
+                ) : (
+                  <AppText className="text-sm leading-5 text-ink-faint">
+                    Select your focus area
+                  </AppText>
+                )}
+              </View>
             </View>
           )}
 
@@ -187,7 +242,7 @@ export function Onboarding({
 
         {/* CTAs per step */}
         {step === 1 && (
-          <Button onPress={next}>Next</Button>
+          <Button onPress={next}>Let's go →</Button>
         )}
         {step === 2 && (
           <Button disabled={!goal} onPress={next} className={!goal ? 'opacity-40' : ''}>
