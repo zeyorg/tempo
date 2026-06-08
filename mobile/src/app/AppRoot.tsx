@@ -41,6 +41,7 @@ import {
   LogView,
   Onboarding,
   PlanSession,
+  PushPermissionScreen,
   RateSession,
   RecoveryView,
   RitualView,
@@ -541,8 +542,19 @@ function TempoApp() {
     }
 
     if (screen === 'push-permission') {
-      // PushPermissionScreen placeholder — full component in TEM-108
-      return null;
+      return (
+        <PushPermissionScreen
+          onDone={(_didRequest, granted) => setUserState(prev => ({
+            ...prev,
+            preferences: {
+              ...(prev.preferences || {}),
+              pushPermissionAsked: true,
+              notificationsAsked: true,
+              ...(granted !== undefined ? { notificationsEnabled: granted } : {}),
+            },
+          }))}
+        />
+      );
     }
 
     if (screen === 'customize') {
@@ -653,7 +665,10 @@ function TempoApp() {
     <View className="flex-1 bg-paper">
       {/* Dashboard stays mounted after onboarding so its Image never unmounts between tab switches */}
       {isDashboardReady && (
-        <View style={{ flex: screen === 'dashboard' ? 1 : 0, display: screen === 'dashboard' ? 'flex' : 'none' }}>
+        <View
+          pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}
+          style={{ flex: screen === 'dashboard' ? 1 : 0, opacity: screen === 'dashboard' ? 1 : 0, overflow: 'hidden' }}
+        >
           <Dashboard
             userState={userState}
             lastSavedReward={lastSavedReward}
@@ -667,7 +682,16 @@ function TempoApp() {
             onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
             onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
             onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
-            onResetOnboarding={() => setUserState(prev => ({ ...prev, onboardingComplete: false }))}
+            onResetOnboarding={() => setUserState(prev => ({
+              ...prev,
+              onboardingComplete: false,
+              preferences: {
+                ...(prev.preferences || {}),
+                pushPermissionAsked: false,
+                notificationsAsked: false,
+                notificationsEnabled: false,
+              },
+            }))}
             onOpenChallenge={() => setScreen('profile')}
             autoEndMessage={autoEndMessage}
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}

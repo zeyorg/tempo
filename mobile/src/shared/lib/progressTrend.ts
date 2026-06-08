@@ -60,19 +60,19 @@ function captionFor(key: TrendKey, direction: TrendDirection | null, confident: 
   switch (key) {
     case 'fuse':
       return direction === 'up'
-        ? 'Your focus fuse is getting longer.'
+        ? 'Urges are arriving later.'
         : direction === 'down'
-          ? 'Fuse dipped. Try a shorter next target.'
-          : 'Fuse is holding steady.';
+          ? 'Try a shorter next rep.'
+          : 'Fuse holding steady.';
     case 'returnRate':
       return direction === 'up'
-        ? "You're coming back more often."
+        ? 'Returning more often.'
         : direction === 'down'
           ? 'Returns dipped. Every comeback still counts.'
-          : 'Steady on your returns.';
+          : 'Strong return pattern.';
     case 'minutes':
       return direction === 'up'
-        ? 'More focused time than the week before.'
+        ? 'More time in reps.'
         : direction === 'down'
           ? 'Lighter week. Rest is part of training.'
           : 'On pace with last week.';

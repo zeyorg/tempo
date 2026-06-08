@@ -135,7 +135,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
       {progressTrend.hasData && (
         <>
           <SectionHeader title="Your progress" />
-          <Text className="-mt-1 mb-2 text-xs text-ink-faint">Last 7 days vs the 7 before.</Text>
+          <Text className="-mt-1 mb-2 text-xs text-ink-faint">Compared with last week</Text>
           <ProgressTrendCard trend={progressTrend} />
         </>
       )}
@@ -520,7 +520,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
               <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">{m.label}</Text>
               {m.key === 'fuse' && (
                 <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint">
-                  Time before your first urge. Longer is stronger.
+                  Avg time before first urge
                 </Text>
               )}
               <View className="mt-1 flex-row items-baseline gap-2">

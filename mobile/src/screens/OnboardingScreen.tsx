@@ -366,12 +366,7 @@ export function Onboarding({
 
           {/* Step 6 — Paywall (TEM-107) */}
           {step === 6 && (
-            <View className="py-8">
-              <Text className="text-3xl font-bold text-ink">Keep Training</Text>
-              <AppText className="mt-3 text-base leading-6 text-ink-mute">
-                Start your 7-day free trial to unlock all features.
-              </AppText>
-            </View>
+            <PaywallStep />
           )}
         </View>
 
@@ -405,14 +400,103 @@ export function Onboarding({
         )}
         {step === 6 && (
           <View>
-            <Button onPress={() => complete('trial')}>Start 7-Day Trial</Button>
+            <Button onPress={() => complete('trial')}>Start Free Trial</Button>
             <Button variant="ghost" onPress={() => complete('free')} className="mt-3">
-              Skip
+              Continue with limited access
             </Button>
+            <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+              Unlimited reps · No analytics · Stamina up to 25 min
+            </Text>
           </View>
         )}
       </View>
     </Screen>
+  );
+}
+
+function PaywallStep() {
+  return (
+    <View className="pb-2 pt-1">
+      <View className="items-center">
+        <Text
+          className="text-center text-ink"
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, paddingBottom: 2 }}
+        >
+          Keep training.
+        </Text>
+        <AppText className="mt-2 text-center text-[15px] leading-6 text-ink-mute">
+          Unlock everything Tempo tracks.
+        </AppText>
+      </View>
+
+      <AppText className="mx-2 mt-5 text-center text-[13px] leading-5 text-ink-mute">
+        Trainers on Tempo log an average return rate of 78% by week 2.
+      </AppText>
+
+      <View className="mt-4 rounded-2xl border-2 border-ember bg-paper-lift p-4">
+        <View className="mb-2 flex-row items-center justify-between gap-3">
+          <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
+            Monthly
+          </Text>
+          <View className="rounded-full bg-ember px-3 py-1">
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-paper">
+              Recommended
+            </Text>
+          </View>
+        </View>
+        <Text className="mb-3 text-sm font-bold text-ink">
+          7-day free trial — cancel anytime
+        </Text>
+        <View className="flex-row items-end">
+          <Text
+            className="text-ink"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}
+          >
+            $6.99
+          </Text>
+          <Text className="mb-1.5 ml-1 text-sm font-bold text-ink-mute">
+            / month
+          </Text>
+        </View>
+        <AppText className="mt-1 text-xs leading-4 text-ink-faint">
+          Start monthly. Upgrade when Tempo earns the habit.
+        </AppText>
+      </View>
+
+      <View className="mt-2 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4 py-3">
+        <View>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-sm font-bold text-ink">Annual</Text>
+            <View className="rounded-full bg-sage/15 px-2 py-0.5">
+              <Text className="text-[10px] font-bold uppercase tracking-wide text-sage">
+                Save 52%
+              </Text>
+            </View>
+          </View>
+          <Text className="mt-0.5 text-xs text-ink-faint">Works out to $3.33 / month</Text>
+        </View>
+        <Text className="text-sm font-bold text-ink-mute">$39.99 / year</Text>
+      </View>
+
+      <View className="mt-4 gap-2.5">
+        <PaywallFeature text="Full analytics — track your return rate and focus trends" />
+        <PaywallFeature text="Stamina 5–9 — longer blocks for deep work and coding sprints" />
+        <PaywallFeature text="Scheduled reps — Tempo reminds you when to train" />
+      </View>
+    </View>
+  );
+}
+
+function PaywallFeature({ text }: { text: string }) {
+  return (
+    <View className="flex-row gap-2.5">
+      <View className="mt-0.5 h-5 w-5 items-center justify-center rounded-full bg-sage/15">
+        <CheckCircle2 size={14} color={SAGE} strokeWidth={2.2} />
+      </View>
+      <AppText className="flex-1 text-[13px] leading-5 text-ink-mute">
+        {text}
+      </AppText>
+    </View>
   );
 }
 
