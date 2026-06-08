@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { AppText, Button, BottomNav, Screen } from '../components';
+import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -41,6 +41,7 @@ import {
   LogView,
   Onboarding,
   PlanSession,
+  PushPermissionScreen,
   RateSession,
   RecoveryView,
   RitualView,
@@ -542,10 +543,15 @@ function TempoApp() {
 
     if (screen === 'push-permission') {
       return (
-        <PushPermissionFallback
-          onContinue={() => setUserState(prev => ({
+        <PushPermissionScreen
+          onDone={(_didRequest, granted) => setUserState(prev => ({
             ...prev,
-            preferences: { ...(prev.preferences || {}), pushPermissionAsked: true },
+            preferences: {
+              ...(prev.preferences || {}),
+              pushPermissionAsked: true,
+              notificationsAsked: true,
+              ...(granted !== undefined ? { notificationsEnabled: granted } : {}),
+            },
           }))}
         />
       );
@@ -720,27 +726,6 @@ function TempoApp() {
         }}
       />
     </View>
-  );
-}
-
-function PushPermissionFallback({ onContinue }: { onContinue: () => void }) {
-  return (
-    <Screen scroll={false}>
-      <View className="flex-1 justify-between">
-        <View className="pt-10">
-          <AppText className="text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-            Final setup
-          </AppText>
-          <AppText className="mt-6 text-3xl font-bold leading-10 text-ink">
-            Tempo is ready.
-          </AppText>
-          <AppText className="mt-4 text-base leading-7 text-ink-mute">
-            Reminders are coming next. For now, start your first rep and keep training.
-          </AppText>
-        </View>
-        <Button onPress={onContinue}>Continue to Tempo</Button>
-      </View>
-    </Screen>
   );
 }
 

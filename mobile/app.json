@@ -37,6 +37,7 @@
       "expo-dev-client",
       "./plugins/withLiveActivity",
       "expo-audio",
+      "expo-notifications",
       "expo-asset"
     ],
     "extra": {
