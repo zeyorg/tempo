@@ -1,4 +1,4 @@
-export type SessionType = 'Focus' | 'Walk' | 'Meditation' | 'Stretch' | 'NSDR';
+export type SessionType = 'Focus' | 'Recovery';
 export type SessionMode = 'Intense' | 'Moderate' | 'Light' | 'Recovery';
 export type EarlyEndReason = 'Task unclear' | 'Energy low' | 'Distracted' | 'Overestimated duration' | 'Finished early' | 'Other';
 export type ReflectionTag = 'Clear goal' | 'Phone nearby' | 'Low energy' | 'Hard task' | 'Good environment' | 'Too long' | 'Good momentum';

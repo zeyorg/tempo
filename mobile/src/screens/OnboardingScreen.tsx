@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, Bell, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
@@ -335,9 +335,9 @@ export function Onboarding({
         )}
         {step === 5 && (
           <View>
-            <Button onPress={() => complete('trial')}>Start Free Trial</Button>
+            <Button onPress={() => complete('trial')} className="py-5">Start my free week</Button>
             <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              Unlimited reps · No analytics · Stamina up to 45 min
+              7-day free trial · Cancel anytime
             </Text>
             <MotionPressable
               onPress={() => complete('free')}
@@ -364,13 +364,15 @@ function PaywallStep({
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
 }) {
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>('monthly');
   const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : null;
-  const personalizedStat = freqLabel
-    ? `Trainers who go ${freqLabel} hit 78% return rate by week 2.`
-    : 'Trainers on Tempo log an average return rate of 78% by week 2.';
+  const statContext = freqLabel
+    ? `trainers going ${freqLabel}, by week 2`
+    : 'average for Tempo trainers, by week 2';
 
   return (
     <View className="pb-2 pt-1">
+      {/* Hero */}
       <View className="items-center">
         <Text
           className="text-center text-ink"
@@ -383,74 +385,141 @@ function PaywallStep({
         </AppText>
       </View>
 
-      <AppText className="mx-2 mt-5 text-center text-[13px] leading-5 text-ink-mute">
-        {personalizedStat}
-      </AppText>
-
-      <View className="mt-4 rounded-2xl border-2 border-ember bg-paper-lift p-4">
-        <View className="mb-2 flex-row items-center justify-between gap-3">
-          <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
-            Monthly
-          </Text>
-          <View className="rounded-full bg-ember px-3 py-1">
-            <Text className="text-[10px] font-bold uppercase tracking-wide text-paper">
-              Recommended
-            </Text>
-          </View>
-        </View>
-        <Text className="mb-3 text-sm font-bold text-ink">
-          7-day free trial — cancel anytime
+      {/* Personalized stat */}
+      <View className="mt-4 flex-row items-center gap-3 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+        <Text
+          className="text-ink"
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}
+        >
+          78%
         </Text>
-        <View className="flex-row items-end">
-          <Text
-            className="text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}
-          >
-            $6.99
-          </Text>
-          <Text className="mb-1.5 ml-1 text-sm font-bold text-ink-mute">
-            / month
-          </Text>
+        <View className="flex-1">
+          <Text className="text-sm font-bold text-ink">return rate</Text>
+          <AppText className="text-xs leading-4 text-ink-mute" numberOfLines={1}>{statContext}</AppText>
         </View>
-        <AppText className="mt-1 text-xs leading-4 text-ink-faint">
-          Start monthly. Upgrade when Tempo earns the habit.
-        </AppText>
       </View>
 
-      <View className="mt-2 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4 py-3">
-        <View>
-          <View className="flex-row items-center gap-2">
-            <Text className="text-sm font-bold text-ink">Annual</Text>
-            <View className="rounded-full bg-sage/15 px-2 py-0.5">
-              <Text className="text-[10px] font-bold uppercase tracking-wide text-sage">
-                Save 52%
-              </Text>
-            </View>
-          </View>
-          <Text className="mt-0.5 text-xs text-ink-faint">Works out to $3.33 / month</Text>
-        </View>
-        <Text className="text-sm font-bold text-ink-mute">$39.99 / year</Text>
-      </View>
-
+      {/* Feature bullets */}
       <View className="mt-4 gap-2.5">
-        <PaywallFeature text="Full analytics — track your return rate and focus trends" />
-        <PaywallFeature text="Stamina 5–9 — longer blocks for deep work and coding sprints" />
-        <PaywallFeature text="Scheduled reps — Tempo reminds you when to train" />
+        <PaywallFeature icon={RotateCcw} iconColor={SAGE} label="Return rate analytics" detail="See your focus curve improve week over week" />
+        <PaywallFeature icon={Clock3} iconColor={EMBER} label="Stamina up to 9" detail="60+ minute blocks for deep work and coding" />
+        <PaywallFeature icon={Bell} iconColor={CLAY} label="Scheduled reps" detail="Tempo reminds you when it's time to train" />
+      </View>
+
+      {/* Plan selector — compact radio rows */}
+      <View className="mt-5 gap-2">
+        <PlanRow
+          label="Monthly"
+          price="$6.99"
+          period="/mo"
+          badge="7-day free trial"
+          selected={selectedPlan === 'monthly'}
+          onPress={() => setSelectedPlan('monthly')}
+        />
+        <PlanRow
+          label="Annual"
+          price="$3.33"
+          period="/mo"
+          badge="Save 52%"
+          badgeColor={SAGE}
+          detail="$39.99 billed yearly"
+          selected={selectedPlan === 'annual'}
+          onPress={() => setSelectedPlan('annual')}
+        />
       </View>
     </View>
   );
 }
 
-function PaywallFeature({ text }: { text: string }) {
+function PaywallFeature({
+  icon: Icon,
+  iconColor,
+  label,
+  detail,
+}: {
+  icon: typeof Clock3;
+  iconColor: string;
+  label: string;
+  detail: string;
+}) {
   return (
-    <View className="flex-row gap-2.5">
-      <View className="mt-0.5 h-5 w-5 items-center justify-center rounded-full bg-sage/15">
-        <CheckCircle2 size={14} color={SAGE} strokeWidth={2.2} />
+    <View className="flex-row items-center gap-3">
+      <View className="h-9 w-9 items-center justify-center rounded-xl border border-rule bg-paper">
+        <Icon size={17} color={iconColor} strokeWidth={1.8} />
       </View>
-      <AppText className="flex-1 text-[13px] leading-5 text-ink-mute">
-        {text}
-      </AppText>
+      <View className="flex-1">
+        <Text className="text-sm font-bold text-ink">{label}</Text>
+        <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">{detail}</AppText>
+      </View>
     </View>
+  );
+}
+
+function PlanRow({
+  label,
+  price,
+  period,
+  badge,
+  badgeColor,
+  detail,
+  selected,
+  onPress,
+}: {
+  label: string;
+  price: string;
+  period: string;
+  badge: string;
+  badgeColor?: string;
+  detail?: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      className={`flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
+        selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
+      }`}
+      pressScale={0.985}
+    >
+      <View className="flex-row items-center gap-3">
+        {/* Radio dot */}
+        <View
+          className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
+            selected ? 'border-ember' : 'border-rule'
+          }`}
+        >
+          {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
+        </View>
+        <View>
+          <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{label}</Text>
+          {detail ? (
+            <AppText className="mt-0.5 text-xs leading-4 text-ink-faint">{detail}</AppText>
+          ) : null}
+        </View>
+      </View>
+      <View className="items-end gap-1">
+        <View className="flex-row items-baseline gap-0.5">
+          <Text
+            className={selected ? 'text-ink' : 'text-ink-mute'}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] }}
+          >
+            {price}
+          </Text>
+          <Text className="text-xs text-ink-faint">{period}</Text>
+        </View>
+        <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: badgeColor ? `${badgeColor}22` : '#c75a2c22' }}>
+          <Text
+            className="text-[10px] font-bold uppercase tracking-wide"
+            style={{ color: badgeColor ?? EMBER }}
+          >
+            {badge}
+          </Text>
+        </View>
+      </View>
+    </MotionPressable>
   );
 }
 

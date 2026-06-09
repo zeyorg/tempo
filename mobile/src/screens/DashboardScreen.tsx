@@ -151,10 +151,10 @@ export function Dashboard({
               <Image
                 source={require('../../tempologoV2.png')}
                 style={{
-                  width: Platform.OS === 'web' ? 62 : 68,
-                  height: Platform.OS === 'web' ? 62 : 68,
-                  marginLeft: Platform.OS === 'web' ? -6 : -8,
-                  marginRight: Platform.OS === 'web' ? 1 : -2,
+                  width: 72,
+                  height: 72,
+                  marginLeft: -14,
+                  marginRight: -2,
                 }}
                 resizeMode="contain"
               />
@@ -164,8 +164,8 @@ export function Dashboard({
                   style={{
                     fontFamily: DISPLAY_FONT,
                     fontWeight: '500',
-                    fontSize: Platform.OS === 'web' ? 22 : 24,
-                    lineHeight: Platform.OS === 'web' ? 27 : 30,
+                    fontSize: Platform.OS === 'web' ? 25 : 28,
+                    lineHeight: Platform.OS === 'web' ? 31 : 35,
                     paddingBottom: 2,
                   }}
                 >

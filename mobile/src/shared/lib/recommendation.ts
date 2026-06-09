@@ -77,7 +77,7 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
     return {
       kind: 'recovery',
       goal: 'Take a short recovery reset.',
-      type: 'Walk',
+      type: 'Recovery',
       mode: 'Recovery',
       depth: 'Shallow',
       durationMinutes: 15,

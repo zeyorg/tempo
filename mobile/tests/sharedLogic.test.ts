@@ -12,7 +12,7 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
 
   return {
     id: overrides.id || `session-${now}-${Math.random()}`,
-    type: overrides.type || 'Problem Solving',
+    type: overrides.type || 'Focus',
     mode: overrides.mode || 'Light',
     depth: overrides.depth || 'Deep',
     startTime: overrides.startTime || now - 15 * 60 * 1000,
@@ -170,8 +170,8 @@ test('quick rep stays a focus rep even when recovery is recommended', () => {
 
 test('quick rep reuses the latest useful setup at the current stamina target', () => {
   const sessions = [
-    session({ id: 'older', goal: 'Older goal', type: 'Reading', mode: 'Light', depth: 'Shallow', targetDurationMinutes: 15 }),
-    session({ id: 'latest', goal: 'Draft the intro', type: 'Writing', mode: 'Moderate', depth: 'Deep', targetDurationMinutes: 15 }),
+    session({ id: 'older', goal: 'Older goal', type: 'Focus', mode: 'Light', depth: 'Shallow', targetDurationMinutes: 15 }),
+    session({ id: 'latest', goal: 'Draft the intro', type: 'Focus', mode: 'Moderate', depth: 'Deep', targetDurationMinutes: 15 }),
   ];
   const userState: UserState = {
     trainingGoal: 'Exam Prep',
@@ -183,7 +183,7 @@ test('quick rep reuses the latest useful setup at the current stamina target', (
   const quickRep = getQuickRepDefaults(userState);
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
-  assert.strictEqual(quickRep.type, 'Writing');
+  assert.strictEqual(quickRep.type, 'Focus');
   assert.strictEqual(quickRep.mode, 'Moderate');
   assert.strictEqual(quickRep.depth, 'Deep');
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(sessions).currentDurationTarget);
