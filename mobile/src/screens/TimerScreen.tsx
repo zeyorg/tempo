@@ -641,21 +641,23 @@ export function TimerView({
                 )}
               </View>
 
-              {/* TEM-55: Urge zone — full-width escape button with ember tint */}
-              <MotionPressable
-                onPress={() => {
-                  fireHaptic('urge');
-                  setPauseStart(Date.now());
-                  setSelectedCategory(null);
-                  setState('urge');
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="I want to escape — start an urge surf"
-                className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3"
-                pressScale={0.985}
-              >
-                <Text className="text-center text-base font-semibold text-ember">I want to escape</Text>
-              </MotionPressable>
+              {/* TEM-55: Urge zone — hidden during recovery (no urge mechanic applies) */}
+              {!isRecovery && (
+                <MotionPressable
+                  onPress={() => {
+                    fireHaptic('urge');
+                    setPauseStart(Date.now());
+                    setSelectedCategory(null);
+                    setState('urge');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="I want to escape — start an urge surf"
+                  className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3"
+                  pressScale={0.985}
+                >
+                  <Text className="text-center text-base font-semibold text-ember">I want to escape</Text>
+                </MotionPressable>
+              )}
 
               {/* Park + early finish */}
               <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.4)', marginTop: 4 }}>

@@ -1,39 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import { ArrowLeft, Footprints, Flower2, Leaf, Moon, StretchVertical, Zap, type LucideIcon } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
-import { RECOVERY_TYPES } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
 import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
-const RECOVERY_ICONS: Record<string, LucideIcon> = {
-  Walk: Footprints,
-  Meditation: Flower2,
-  Stretch: StretchVertical,
-  NSDR: Moon,
-};
-
-function TypePill({ value, active, onPress }: { value: SessionType; active: boolean; onPress: (value: SessionType) => void }) {
-  const Icon = RECOVERY_ICONS[value];
-  const box = active ? 'border-sage bg-sage/15' : 'border-rule bg-paper-lift';
-  const text = active ? 'text-sage' : 'text-ink-mute';
-  const color = active ? '#5c8567' : '#867f78';
-  return (
-    <MotionPressable
-      onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={'min-h-11 flex-row items-center gap-2 rounded-lg border px-3 py-2 ' + box}
-      pressScale={0.985}
-    >
-      {Icon && <Icon size={15} color={color} />}
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
-    </MotionPressable>
-  );
-}
+const MANUAL_DURATIONS = [10, 15, 20, 30] as const;
 
 export function RecoveryView({
   userState,
@@ -52,12 +27,14 @@ export function RecoveryView({
   ) => void;
   onBack: () => void;
 }) {
-  const [type, setType] = useState<SessionType>('Walk');
   const [duration, setDuration] = useState(15);
   const [customDurations, setCustomDurations] = useState<number[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [showManualLog, setShowManualLog] = useState(false);
+  const [manualDuration, setManualDuration] = useState<typeof MANUAL_DURATIONS[number]>(15);
   const standardDurations = [5, 10, 15, 30];
   const recent = userState.sessions.filter(s => s.mode === 'Recovery').slice(-5).reverse();
+
   const tankPreview = useMemo(() => {
     const capacityPts = Math.round(getDailyCapacityPoints(userState.sessions));
     const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
@@ -74,7 +51,7 @@ export function RecoveryView({
     }, 0));
     const previewSession: SessionData = {
       id: 'recovery-preview',
-      type,
+      type: 'Recovery',
       mode: 'Recovery',
       depth: 'Shallow',
       startTime: Date.now(),
@@ -119,15 +96,24 @@ export function RecoveryView({
       currentPct: capacityPts > 0 ? Math.round((currentPts / capacityPts) * 100) : 0,
       afterPct: capacityPts > 0 ? Math.round((afterPts / capacityPts) * 100) : 0,
     };
-  }, [duration, type, userState.sessions]);
-  const goal =
-    type === 'Walk'
-      ? 'Take a quiet walk and let attention reset'
-      : type === 'NSDR'
-        ? 'Do NSDR and downshift attention'
-        : type === 'Meditation'
-          ? 'Sit quietly and return to breath'
-          : 'Release tension and clear the body';
+  }, [duration, userState.sessions]);
+
+  const handleCustomDuration = () => {
+    const apply = (n: number) => {
+      const minutes = Math.min(180, Math.max(1, Math.round(n)));
+      setDuration(minutes);
+      if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
+        setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
+      }
+    };
+
+    if (typeof window !== 'undefined' && window.prompt) {
+      const input = window.prompt('Custom reset length in minutes (1-180)', String(duration));
+      if (input == null) return;
+      const n = Number(input);
+      if (Number.isFinite(n) && n >= 1) apply(n);
+    }
+  };
 
   return (
     <Screen>
@@ -150,21 +136,6 @@ export function RecoveryView({
           Take {duration} minutes to downshift. Come back with less friction.
         </AppText>
       </View>
-
-      <StatLabel>Type</StatLabel>
-      <View className="mb-5 flex-row flex-wrap gap-2">
-        {RECOVERY_TYPES.map(item => (
-          <TypePill key={item} value={item} active={type === item} onPress={setType} />
-        ))}
-      </View>
-      {type === 'NSDR' && (
-        <View className="mb-5 rounded-lg border border-sage/25 bg-paper-lift px-4 py-3">
-          <Text className="text-sm font-bold text-sage">NSDR reset</Text>
-          <AppText className="mt-1 text-sm leading-5 text-ink-mute">
-            Lie down, eyes closed. Rest without sleeping - 10-20 min.
-          </AppText>
-        </View>
-      )}
 
       <StatLabel>Duration</StatLabel>
       <AppText className="mb-3 text-sm font-semibold leading-5 text-ink">
@@ -189,43 +160,7 @@ export function RecoveryView({
           </MotionPressable>
         ))}
         <MotionPressable
-          onPress={() => {
-            const apply = (n: number) => {
-              const minutes = Math.min(180, Math.max(1, Math.round(n)));
-              setDuration(minutes);
-              if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
-                setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
-              }
-            };
-
-            if (Alert.prompt) {
-              Alert.prompt(
-                'Custom reset length',
-                'Minutes (1-180)',
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  {
-                    text: 'Use',
-                    onPress: (input?: string) => {
-                      const n = Number(input);
-                      if (Number.isFinite(n) && n >= 1) apply(n);
-                    },
-                  },
-                ],
-                'plain-text',
-                String(duration),
-                'numeric',
-              );
-              return;
-            }
-
-            if (typeof window !== 'undefined') {
-              const input = window.prompt('Custom reset length in minutes (1-180)', String(duration));
-              if (input == null) return;
-              const n = Number(input);
-              if (Number.isFinite(n) && n >= 1) apply(n);
-            }
-          }}
+          onPress={handleCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom reset length"
           className="min-h-12 min-w-[92px] items-center justify-center rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
@@ -276,10 +211,59 @@ export function RecoveryView({
         </Text>
       </View>
 
-      <View className="mb-6 flex-row gap-3">
-        <Button variant="teal" onPress={() => onStart(goal, type, 'Recovery', 'Shallow', duration)} className="flex-1">Start Reset</Button>
-        <Button variant="secondary" onPress={() => onStart(goal, type, 'Recovery', 'Shallow', duration, true, duration)} className="flex-1">Log past</Button>
-      </View>
+      <Button
+        variant="teal"
+        onPress={() => onStart('Let attention reset.', 'Recovery', 'Recovery', 'Shallow', duration)}
+        className="mb-4 w-full"
+      >
+        Start Reset
+      </Button>
+
+      <MotionPressable
+        onPress={() => setShowManualLog(prev => !prev)}
+        accessibilityRole="button"
+        accessibilityLabel="Already recovered off-app? Log it"
+        className="mb-4 items-center py-1"
+        pressScale={0.98}
+      >
+        <Text className="text-xs font-semibold text-ink-faint">
+          {showManualLog ? 'Cancel' : 'Already recovered off-app? Log it'}
+        </Text>
+      </MotionPressable>
+
+      {showManualLog && (
+        <View className="mb-5 rounded-lg border border-rule bg-paper-lift px-4 py-4">
+          <Text className="mb-3 text-sm font-semibold text-ink">How long did you recover?</Text>
+          <View className="mb-4 flex-row gap-2">
+            {MANUAL_DURATIONS.map(item => (
+              <MotionPressable
+                key={item}
+                onPress={() => setManualDuration(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: manualDuration === item }}
+                className={'flex-1 min-h-11 items-center justify-center rounded-lg border ' + (manualDuration === item ? 'border-sage bg-sage' : 'border-rule bg-paper')}
+                pressScale={0.985}
+              >
+                <Text
+                  className={manualDuration === item ? 'text-sm font-bold text-paper' : 'text-sm font-semibold text-ink-mute'}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  {item}m
+                </Text>
+              </MotionPressable>
+            ))}
+          </View>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              onStart('Let attention reset.', 'Recovery', 'Recovery', 'Shallow', manualDuration, true, manualDuration);
+              setShowManualLog(false);
+            }}
+          >
+            Log Recovery
+          </Button>
+        </View>
+      )}
 
       {recent.length > 0 && (
         <MotionPressable
@@ -292,20 +276,17 @@ export function RecoveryView({
         </MotionPressable>
       )}
       {showHistory &&
-        recent.map(session => {
-          const Icon = RECOVERY_ICONS[session.type];
-          return (
-            <Card key={session.id} className="mb-3">
-              <View className="flex-row items-center gap-3">
-                {Icon && <Icon size={18} color="#5c8567" />}
-                <View className="flex-1">
-                  <Text className="font-bold text-ink">{session.type}</Text>
-                  <AppText className="text-ink-faint">{formatDuration(session.durationSeconds)}</AppText>
-                </View>
+        recent.map(session => (
+          <Card key={session.id} className="mb-3">
+            <View className="flex-row items-center gap-3">
+              <Leaf size={18} color="#5c8567" />
+              <View className="flex-1">
+                <Text className="font-bold text-ink">Recovery reset</Text>
+                <AppText className="text-ink-faint">{formatDuration(session.durationSeconds)}</AppText>
               </View>
-            </Card>
-          );
-        })}
+            </View>
+          </Card>
+        ))}
     </Screen>
   );
 }
