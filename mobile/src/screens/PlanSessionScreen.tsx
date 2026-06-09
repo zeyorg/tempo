@@ -67,7 +67,7 @@ function getFocusRecommendation(userState: UserState, initialRecommendation?: Se
   return {
     kind: 'focus',
     goal: '',
-    type: userState.trainingGoal === 'Writing Push' ? 'Writing' : userState.trainingGoal === 'Exam Prep' ? 'Active Recall' : 'Problem Solving',
+    type: 'Focus',
     mode: stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light',
     depth: 'Deep',
     durationMinutes: stamina.currentDurationTarget,

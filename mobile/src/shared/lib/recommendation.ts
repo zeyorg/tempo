@@ -17,24 +17,6 @@ export interface SessionRecommendation {
 
 export const QUICK_REP_GOAL = 'Focus rep';
 
-function getGoalProfile(trainingGoal: string): Pick<SessionRecommendation, 'goal' | 'type'> {
-  switch (trainingGoal) {
-    case 'Coding Sprint':
-      return { goal: '', type: 'Problem Solving' };
-    case 'Exam Prep':
-      return { goal: '', type: 'Active Recall' };
-    case 'Writing Push':
-      return { goal: '', type: 'Writing' };
-    case 'Language Learning':
-      return { goal: '', type: 'Active Recall' };
-    case 'General Focus':
-      return { goal: '', type: 'Admin' };
-    case 'Hard Work':
-    default:
-      return { goal: '', type: 'Problem Solving' };
-  }
-}
-
 function getLatestUsefulFocusSession(sessions: UserState['sessions']) {
   return [...sessions].reverse().find(isCountableFocusRep);
 }
@@ -55,13 +37,12 @@ function getKnownLikelyEscapeRoute(userState: UserState): EscapeRoute | undefine
 export function getQuickRepDefaults(userState: UserState): SessionRecommendation {
   const latest = getLatestUsefulFocusSession(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
-  const goalProfile = getGoalProfile(userState.trainingGoal);
   const fallbackMode: SessionMode = stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light';
 
   return {
     kind: 'focus',
     goal: QUICK_REP_GOAL,
-    type: latest?.type || goalProfile.type,
+    type: 'Focus',
     mode: latest?.mode && latest.mode !== 'Recovery' ? latest.mode : fallbackMode,
     depth: latest?.depth || 'Deep',
     durationMinutes: stamina.currentDurationTarget,
@@ -78,7 +59,6 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const stamina = getStaminaTracking(sessions);
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];
-  const goalProfile = getGoalProfile(userState.trainingGoal);
   const recentCountableFocusSessions = sessions.filter(isCountableFocusRep);
   const recentTags = recentCountableFocusSessions.slice(-4).flatMap(s => s.reflectionTags || []);
   const hasRecentLowEnergy = recentTags.includes('Low energy');
@@ -121,7 +101,7 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   if (latest?.earlyEndReason === 'Overestimated duration' || latest?.earlyEndReason === 'Energy low') {
     return {
       goal: '',
-      type: goalProfile.type,
+      type: 'Focus',
       mode: 'Light',
       depth: 'Deep',
       durationMinutes: Math.max(15, Math.min(25, stamina.currentDurationTarget)),
@@ -132,8 +112,8 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
 
   if (capacity < 50) {
     return {
-      goal: goalProfile.goal,
-      type: goalProfile.type === 'Admin' ? 'Planning' : goalProfile.type,
+      goal: '',
+      type: 'Focus',
       mode: 'Moderate',
       depth: 'Deep',
       durationMinutes: Math.min(25, stamina.currentDurationTarget),
@@ -144,8 +124,8 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
 
   if (hasRecentTooLong) {
     return {
-      goal: goalProfile.goal,
-      type: goalProfile.type,
+      goal: '',
+      type: 'Focus',
       mode: 'Light',
       depth: 'Deep',
       durationMinutes: Math.max(15, Math.min(25, stamina.currentDurationTarget)),
@@ -155,14 +135,14 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   }
 
   return {
-    goal: goalProfile.goal,
-    type: goalProfile.type,
+    goal: '',
+    type: 'Focus',
     mode: stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light',
     depth: 'Deep',
     durationMinutes: stamina.currentDurationTarget,
     reason: hasRecentPhone
       ? 'This matches your trained range. Place the phone face down before starting.'
-      : `This matches your current trained range and leaves room to finish cleanly.`,
+      : 'This matches your current trained range and leaves room to finish cleanly.',
     why: hasRecentPhone
       ? 'Tempo is using your current trained range and adding phone friction because that signal appeared recently.'
       : 'Tempo is using your current trained range because your recent signals do not require a reset or shorter target.',

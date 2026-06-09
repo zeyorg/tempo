@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated as RNAnimated, Image, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, Flame, HeartCrack, Lock, LogOut, RotateCcw } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
@@ -85,51 +85,27 @@ export function Onboarding({
   onComplete,
 }: {
   onComplete: (
-    goal: string,
     trainingFrequency: '3x' | '5x' | 'daily',
     defaultRoute?: EscapeRoute,
     paywallChoice?: 'trial' | 'free'
   ) => void;
 }) {
-  const goals = ['Coding Sprint', 'Exam Prep', 'Writing Push', 'Language Learning', 'General Focus', 'Hard Work'];
-  const goalDescriptions: Record<string, string> = {
-    'Coding Sprint': 'Longer deep blocks, fewer interruptions expected.',
-    'Exam Prep': 'Shorter reps, spaced recall, lower load targets.',
-    'Writing Push': 'Steady drafting reps, visible returns, softer reset pressure.',
-    'Language Learning': 'Short recall reps, frequent returns, low-friction restart.',
-    'General Focus': 'Balanced rep length, simple urge logging, flexible targets.',
-    'Hard Work': 'Heavier reps, clearer escape routes, stronger return practice.',
-  };
-
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
-  const [goal, setGoal] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
   const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
   const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
   const [conceptBeat, setConceptBeat] = useState(0);
   const [conceptComplete, setConceptComplete] = useState(false);
 
-  const descFadeAnim = useRef(new RNAnimated.Value(0)).current;
   const conceptBeatValue = useSharedValue<number>(0);
   const conceptReveal = useSharedValue(0);
   const conceptPulse = useSharedValue(1);
 
-  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
-  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5);
+  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5);
 
   useEffect(() => {
-    if (goal) {
-      descFadeAnim.setValue(0);
-      RNAnimated.timing(descFadeAnim, {
-        toValue: 1,
-        duration: 150,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [goal, descFadeAnim]);
-
-  useEffect(() => {
-    if (step === 5) {
+    if (step === 4) {
       setConceptBeat(0);
       setConceptComplete(false);
       conceptBeatValue.value = 0;
@@ -185,7 +161,6 @@ export function Onboarding({
   const complete = (choice: 'trial' | 'free') => {
     setPaywallChoice(choice);
     onComplete(
-      goal ?? 'General Focus',
       trainingFrequency ?? '3x',
       escapeRoute ?? undefined,
       choice,
@@ -206,7 +181,7 @@ export function Onboarding({
           {step > 1 && (
             <>
               <View className="mb-2 flex-row items-center gap-1.5">
-                {([1, 2, 3, 4, 5, 6] as const).map(s => (
+                {([1, 2, 3, 4, 5] as const).map(s => (
                   <View
                     key={s}
                     className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
@@ -214,7 +189,7 @@ export function Onboarding({
                 ))}
               </View>
               <Text className="mb-8 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-                Step {step} of 6
+                Step {step} of 5
               </Text>
             </>
           )}
@@ -239,43 +214,8 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 2 — Goal picker (TEM-101) */}
+          {/* Step 2 — Pain acknowledgment + training frequency (TEM-102) */}
           {step === 2 && (
-            <View>
-              <View className="mb-7 rounded-2xl border border-ember/30 bg-ember/10 p-5">
-                <View className="mb-5 h-12 w-12 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-                  <Flame size={22} color="#c75a2c" />
-                </View>
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32, paddingBottom: 2 }}
-                >
-                  Train focus like reps.
-                </Text>
-                <AppText className="mt-3 text-sm leading-6 text-ink-mute">
-                  Tempo keeps the next work block small, honest, and easy to log.
-                </AppText>
-              </View>
-              <Text className="mb-4 text-lg font-bold text-ink">What are you training for?</Text>
-              <View className="mb-4 flex-row flex-wrap gap-2.5">
-                {goals.map(item => (
-                  <Pill key={item} value={item} active={goal === item} onPress={setGoal} />
-                ))}
-              </View>
-              <View style={{ minHeight: 36 }}>
-                {goal ? (
-                  <RNAnimated.View style={{ opacity: descFadeAnim }}>
-                    <AppText className="text-sm leading-5 text-ink-mute">{goalDescriptions[goal]}</AppText>
-                  </RNAnimated.View>
-                ) : (
-                  <AppText className="text-sm leading-5 text-ink-faint">Select your focus area</AppText>
-                )}
-              </View>
-            </View>
-          )}
-
-          {/* Step 3 — Pain acknowledgment + training frequency (TEM-102) */}
-          {step === 3 && (
             <View className="pt-4">
               {/* Empathy beat */}
               <View className="mb-10">
@@ -315,8 +255,8 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 4 — Escape route (TEM-103) */}
-          {step === 4 && (
+          {/* Step 3 — Escape route (TEM-103) */}
+          {step === 3 && (
             <View>
               <View className="mb-7 rounded-2xl border border-rust/30 bg-rust/10 p-6">
                 <View className="mb-5 h-14 w-14 items-center justify-center rounded-full border border-rust/30 bg-paper">
@@ -341,8 +281,8 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 5 — Concept & preview (TEM-104) */}
-          {step === 5 && (
+          {/* Step 4 — Concept & preview (TEM-104) */}
+          {step === 4 && (
             <View className="pb-4">
               <ConceptDemo
                 beat={conceptBeat}
@@ -364,9 +304,9 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 6 — Paywall (TEM-107) */}
-          {step === 6 && (
-            <PaywallStep />
+          {/* Step 5 — Paywall (TEM-107) */}
+          {step === 5 && (
+            <PaywallStep trainingFrequency={trainingFrequency} />
           )}
         </View>
 
@@ -375,16 +315,11 @@ export function Onboarding({
           <Button onPress={next}>Let's go →</Button>
         )}
         {step === 2 && (
-          <Button disabled={!goal} onPress={next} className={!goal ? 'opacity-40' : ''}>
-            Next
-          </Button>
-        )}
-        {step === 3 && (
           <Button disabled={!trainingFrequency} onPress={next} className={!trainingFrequency ? 'opacity-40' : ''}>
             Next
           </Button>
         )}
-        {step === 4 && (
+        {step === 3 && (
           <View>
             <Button
               disabled={!escapeRoute}
@@ -398,15 +333,19 @@ export function Onboarding({
             </Button>
           </View>
         )}
-        {step === 6 && (
+        {step === 5 && (
           <View>
             <Button onPress={() => complete('trial')}>Start Free Trial</Button>
-            <Button variant="ghost" onPress={() => complete('free')} className="mt-3">
-              Continue with limited access
-            </Button>
             <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              Unlimited reps · No analytics · Stamina up to 25 min
+              Unlimited reps · No analytics · Stamina up to 45 min
             </Text>
+            <MotionPressable
+              onPress={() => complete('free')}
+              accessibilityRole="button"
+              className="mt-4 items-center py-2"
+            >
+              <Text className="text-[13px] text-ink-faint">Continue with limited access</Text>
+            </MotionPressable>
           </View>
         )}
       </View>
@@ -414,7 +353,22 @@ export function Onboarding({
   );
 }
 
-function PaywallStep() {
+const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
+  '3x': '3× a week',
+  '5x': '5× a week',
+  'daily': 'daily',
+};
+
+function PaywallStep({
+  trainingFrequency,
+}: {
+  trainingFrequency: '3x' | '5x' | 'daily' | null;
+}) {
+  const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : null;
+  const personalizedStat = freqLabel
+    ? `Trainers who go ${freqLabel} hit 78% return rate by week 2.`
+    : 'Trainers on Tempo log an average return rate of 78% by week 2.';
+
   return (
     <View className="pb-2 pt-1">
       <View className="items-center">
@@ -425,12 +379,12 @@ function PaywallStep() {
           Keep training.
         </Text>
         <AppText className="mt-2 text-center text-[15px] leading-6 text-ink-mute">
-          Unlock everything Tempo tracks.
+          See everything Tempo tracks.
         </AppText>
       </View>
 
       <AppText className="mx-2 mt-5 text-center text-[13px] leading-5 text-ink-mute">
-        Trainers on Tempo log an average return rate of 78% by week 2.
+        {personalizedStat}
       </AppText>
 
       <View className="mt-4 rounded-2xl border-2 border-ember bg-paper-lift p-4">
@@ -590,25 +544,22 @@ function AnalyticsTeaser({ onPress }: { onPress: () => void }) {
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel="Your focus data preview is locked. Start free trial."
+        accessibilityLabel="Preview your focus data. Tap to continue."
         className="h-32 min-h-[44px] overflow-hidden rounded-2xl border border-rule bg-paper-lift p-3"
         pressScale={0.985}
       >
-        <View style={{ opacity: 0.15 }}>
+        <View style={{ opacity: 0.45 }}>
           <FakeHeroSummary />
         </View>
         <View
           className="absolute inset-0 items-center justify-center px-6"
-          style={{ backgroundColor: PAPER_OVERLAY }}
+          style={{ backgroundColor: 'rgba(247,244,240,0.62)' }}
         >
-          <View className="mb-2 h-9 w-9 items-center justify-center rounded-full border border-rule bg-paper-lift">
-            <Lock size={18} color={EMBER} strokeWidth={1.9} />
-          </View>
           <Text className="text-center text-base font-bold text-ink">
-            Your focus data, waiting for you.
+            This will be your data.
           </Text>
-          <Text className="mt-2 text-center text-sm font-bold text-ember">
-            Start free trial →
+          <Text className="mt-1.5 text-center text-sm font-bold text-ember">
+            See it in full →
           </Text>
         </View>
       </MotionPressable>

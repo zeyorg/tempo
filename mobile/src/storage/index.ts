@@ -19,7 +19,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isUserState(value: unknown): value is UserState {
   return (
     isRecord(value) &&
-    typeof value.trainingGoal === 'string' &&
     Array.isArray(value.sessions) &&
     typeof value.onboardingComplete === 'boolean'
   );

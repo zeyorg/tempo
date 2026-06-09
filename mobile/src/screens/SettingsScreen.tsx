@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { CalendarDays, Download, Plus, Route as RouteIcon, Target, Trash2 } from 'lucide-react-native';
+import { CalendarDays, Download, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import { AppText, Button, Card, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
@@ -10,7 +10,6 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
-const FOCUS_AREAS = ['Coding Sprint', 'Exam Prep', 'Writing Push', 'Language Learning', 'General Focus', 'Hard Work'];
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 function SettingsLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -93,13 +92,11 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
 
 export function SettingsView({
   userState,
-  onUpdateGoal,
   onUpdatePreferences,
   onExportData,
   onClearData,
 }: {
   userState: UserState;
-  onUpdateGoal: (goal: string) => void;
   onUpdatePreferences: (next: UserPreferences) => void;
   onExportData: () => void;
   onClearData: () => void;
@@ -130,11 +127,6 @@ export function SettingsView({
 
   const updatePref = (patch: Partial<UserPreferences>) => {
     onUpdatePreferences({ ...prefs, ...patch });
-    showSaved();
-  };
-
-  const updateGoal = (goal: string) => {
-    onUpdateGoal(goal);
     showSaved();
   };
 
@@ -201,26 +193,6 @@ export function SettingsView({
         <Text className="text-3xl font-semibold text-ink">How you train</Text>
         <AppText className="text-ink-mute">Tune Tempo to fit your actual day.</AppText>
       </View>
-
-      <SettingsLabel>Focus area</SettingsLabel>
-      <Card className="mb-5">
-        <View className="mb-3 flex-row items-center gap-3">
-          <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-            <Target size={16} color="#c75a2c" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-sm font-semibold text-ink">{userState.trainingGoal || 'Not set'}</Text>
-            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">
-              Sets the default goal language Tempo uses for Quick Rep, planning, and training summaries.
-            </Text>
-          </View>
-        </View>
-        <View className="flex-row flex-wrap gap-2">
-          {FOCUS_AREAS.map(item => (
-            <Pill key={item} value={item} active={userState.trainingGoal === item} onPress={updateGoal} />
-          ))}
-        </View>
-      </Card>
 
       <SettingsLabel>Training days</SettingsLabel>
       <Card className="mb-5">

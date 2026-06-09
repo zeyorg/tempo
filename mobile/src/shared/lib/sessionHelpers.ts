@@ -82,17 +82,8 @@ export function getRouteAdvice(route: string | null) {
   return route ? getEscapePrep(route as EscapeRoute) : 'Keep the setup simple and repeatable.';
 }
 
-export function getStarterTasks(trainingGoal: string, shutdownTask?: string) {
-  const goalTasks: Record<string, string[]> = {
-    'Coding Sprint': ['Fix one specific bug', 'Ship one small code change', 'Write the next failing test'],
-    'Exam Prep': ['Answer 10 practice questions', 'Review one weak topic', 'Recall one chapter from memory'],
-    'Writing Push': ['Draft one section', 'Rewrite the roughest paragraph', 'Outline the next page'],
-    'Language Learning': ['Practice one focused lesson', 'Review yesterday\'s vocabulary', 'Do one speaking drill'],
-    'General Focus': ['Close one important task', 'Clear one stuck item', 'Finish the next concrete action'],
-    'Hard Work': ['Make progress on one hard task', 'Solve the next concrete problem', 'Finish one uncomfortable step'],
-  };
-
-  const tasks = goalTasks[trainingGoal] || goalTasks['Hard Work'];
+export function getStarterTasks(shutdownTask?: string) {
+  const tasks = ['Close one important task', 'Clear one stuck item', 'Finish the next concrete action'];
   return [shutdownTask, ...tasks].filter((task): task is string => !!task && task.trim().length > 0).slice(0, 4);
 }
 

@@ -171,7 +171,6 @@ export function Dashboard({
                 >
                   Tempo
                 </Text>
-                <AppText className="text-xs text-ink-faint">{userState.trainingGoal || 'Focus training'}</AppText>
               </View>
             </View>
           </Pressable>

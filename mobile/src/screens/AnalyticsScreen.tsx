@@ -101,7 +101,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
       <Screen>
         <View className="mb-5">
           <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
-          <AppText className="text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
+          <AppText className="text-ink-mute">Train your attention</AppText>
         </View>
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
@@ -112,7 +112,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
     <Screen>
       <View className="mb-4">
         <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
-        <AppText className="mt-0.5 text-sm text-ink-mute">{userState.trainingGoal || 'Train your attention'}</AppText>
+        <AppText className="mt-0.5 text-sm text-ink-mute">Train your attention</AppText>
       </View>
 
       {/* Hero: lead with the comeback, the win that defines the product */}

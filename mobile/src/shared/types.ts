@@ -1,4 +1,4 @@
-export type SessionType = 'Active Recall' | 'Problem Solving' | 'Reading' | 'Writing' | 'Planning' | 'Review' | 'Mock Exam' | 'Admin' | 'NSDR' | 'Walk' | 'Meditation' | 'Stretch';
+export type SessionType = 'Focus' | 'Walk' | 'Meditation' | 'Stretch' | 'NSDR';
 export type SessionMode = 'Intense' | 'Moderate' | 'Light' | 'Recovery';
 export type EarlyEndReason = 'Task unclear' | 'Energy low' | 'Distracted' | 'Overestimated duration' | 'Finished early' | 'Other';
 export type ReflectionTag = 'Clear goal' | 'Phone nearby' | 'Low energy' | 'Hard task' | 'Good environment' | 'Too long' | 'Good momentum';
@@ -111,7 +111,6 @@ export interface ChallengeProgress {
 }
 
 export interface UserState {
-  trainingGoal: string;
   sessions: SessionData[];
   onboardingComplete: boolean;
   lastShutdownDate?: string;

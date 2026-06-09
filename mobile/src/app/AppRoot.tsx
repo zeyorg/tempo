@@ -58,7 +58,6 @@ const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
 
 const EMPTY_STATE: UserState = {
-  trainingGoal: '',
   sessions: [],
   shutdownNotes: [],
   onboardingComplete: false,
@@ -293,7 +292,7 @@ function TempoApp() {
       return;
     }
     handleStartSession(
-      rec.goal || userState.trainingGoal || 'Focus rep',
+      rec.goal || 'Focus rep',
       rec.type,
       rec.mode,
       rec.depth,
@@ -311,7 +310,7 @@ function TempoApp() {
     if (!task) return;
     const stamina = getStaminaTracking(userState.sessions);
     setUserState(prev => ({ ...prev, tomorrowsTask: undefined }));
-    handleStartSession(task.text, 'Problem Solving', 'Moderate', 'Deep', stamina.currentDurationTarget, false, undefined, undefined, undefined, false);
+    handleStartSession(task.text, 'Focus', 'Moderate', 'Deep', stamina.currentDurationTarget, false, undefined, undefined, undefined, false);
   };
 
   const handleSaveRating = (
@@ -422,7 +421,7 @@ function TempoApp() {
       endTime: now,
       durationSeconds: 30,
       goal: 'Emergency urge surf',
-      type: 'Admin',
+      type: 'Focus',
       mode: 'Light',
       depth: 'Shallow',
       targetDurationMinutes: 0,
@@ -526,9 +525,8 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(goal, trainingFrequency, defaultRoute, paywallChoice) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoute, paywallChoice) => setUserState(prev => ({
             ...prev,
-            trainingGoal: goal,
             onboardingComplete: true,
             preferences: {
               ...(prev.preferences || {}),
@@ -606,7 +604,6 @@ function TempoApp() {
       return (
         <SettingsView
           userState={userState}
-          onUpdateGoal={goal => setUserState(prev => ({ ...prev, trainingGoal: goal }))}
           onUpdatePreferences={handleUpdatePreferences}
           onExportData={handleExportData}
           onClearData={handleClearData}
@@ -701,8 +698,8 @@ function TempoApp() {
               setShowPostRecoveryNudge(false);
               setLastSavedReward(undefined);
               handleStartSession(
-                userState.trainingGoal || 'Focus rep',
-                'Problem Solving',
+                'Focus rep',
+                'Focus',
                 'Moderate',
                 'Deep',
                 durationMinutes,
