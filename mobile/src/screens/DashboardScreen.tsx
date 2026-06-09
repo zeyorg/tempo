@@ -210,7 +210,7 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <View className="mb-4 w-full border-t border-rule/70 pt-0">
+          <View className="mb-2 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -242,7 +242,7 @@ export function Dashboard({
                   </Text>
                 </View>
               </View>
-              <View className="pb-2.5">
+              <View className="pb-1.5">
                 <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
                   <View
                     style={{
