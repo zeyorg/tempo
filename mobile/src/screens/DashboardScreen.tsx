@@ -151,10 +151,10 @@ export function Dashboard({
               <Image
                 source={require('../../tempologoV2.png')}
                 style={{
-                  width: 72,
-                  height: 72,
-                  marginLeft: -14,
-                  marginRight: -2,
+                  width: Platform.OS === 'web' ? 62 : 68,
+                  height: Platform.OS === 'web' ? 62 : 68,
+                  marginLeft: Platform.OS === 'web' ? -6 : -8,
+                  marginRight: Platform.OS === 'web' ? 1 : -2,
                 }}
                 resizeMode="contain"
               />
@@ -164,8 +164,8 @@ export function Dashboard({
                   style={{
                     fontFamily: DISPLAY_FONT,
                     fontWeight: '500',
-                    fontSize: Platform.OS === 'web' ? 25 : 28,
-                    lineHeight: Platform.OS === 'web' ? 31 : 35,
+                    fontSize: Platform.OS === 'web' ? 22 : 24,
+                    lineHeight: Platform.OS === 'web' ? 27 : 30,
                     paddingBottom: 2,
                   }}
                 >
@@ -189,7 +189,7 @@ export function Dashboard({
         </View>
 
         <View className="pb-4">
-          <View className="mb-5 items-center">
+          <View className="mb-4 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -211,7 +211,7 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <View className="mb-4 w-full rounded-lg border border-sage/20 bg-sage/10" style={{ position: 'relative' }}>
+          <View className="mb-4 w-full" style={{ position: 'relative' }}>
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -219,7 +219,7 @@ export function Dashboard({
               accessibilityLabel="View today's focus load breakdown."
               pressScale={0.99}
             >
-              <View className="px-3 pb-1.5 pt-2.5">
+              <View className="pb-1.5 pt-2.5">
                 <View className="flex-row items-center justify-between">
                   <View>
                     <View className="flex-row items-center">
@@ -240,7 +240,7 @@ export function Dashboard({
                   </Text>
                 </View>
               </View>
-              <View className="px-3 pb-2.5">
+              <View className="pb-2.5">
                 <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
                   <View
                     style={{
