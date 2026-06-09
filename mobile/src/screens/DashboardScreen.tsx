@@ -129,7 +129,6 @@ export function Dashboard({
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
-  const [tankLabelWidth, setTankLabelWidth] = useState(0);
 
   return (
     <View style={{ flex: 1 }}>
@@ -211,7 +210,7 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <View className="mb-4 w-full border-t border-rule/70 pt-0" style={{ position: 'relative' }}>
+          <View className="mb-4 w-full border-t border-rule/70 pt-0">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -222,15 +221,18 @@ export function Dashboard({
               <View className="pb-1.5 pt-2.5">
                 <View className="flex-row items-center justify-between">
                   <View>
-                    <View className="flex-row items-center">
-                      <Text
-                        className="text-[10px] font-bold uppercase tracking-widest text-sage"
-                        onLayout={(e) => setTankLabelWidth(e.nativeEvent.layout.width)}
-                      >
+                    <View className="flex-row items-center gap-1">
+                      <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">
                         Focus tank
                       </Text>
-                      {/* Invisible spacer reserves horizontal room for the absolutely-positioned ⓘ */}
-                      <View style={{ width: 22 }} />
+                      <Pressable
+                        onPress={() => setShowFocusTankInfo(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Learn how the Focus Tank is calculated"
+                        hitSlop={8}
+                      >
+                        <Info size={11} color="#5c8567" />
+                      </Pressable>
                     </View>
                     <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
                   </View>
@@ -253,25 +255,6 @@ export function Dashboard({
                 </View>
               </View>
             </MotionPressable>
-            {/* ⓘ: sibling to MotionPressable, absolutely positioned over the label — no nesting */}
-            {tankLabelWidth > 0 && (
-              <Pressable
-                onPress={() => setShowFocusTankInfo(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Learn how the Focus Tank is calculated"
-                style={{
-                  position: 'absolute',
-                  top: 4,
-                  left: tankLabelWidth + 2,
-                  width: 44,
-                  height: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Info size={13} color="#5c8567" />
-              </Pressable>
-            )}
           </View>
 
           {autoEndMessage && (
