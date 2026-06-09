@@ -218,7 +218,7 @@ export function Dashboard({
               accessibilityLabel="View today's focus load breakdown."
               pressScale={0.99}
             >
-              <View className="pb-1.5 pt-2.5">
+              <View className="pb-1.5 pt-1">
                 <View className="flex-row items-center justify-between">
                   <View>
                     <View className="flex-row items-center gap-1">
@@ -366,7 +366,7 @@ export function Dashboard({
                   {Array.from({ length: activeChallenge.target }).map((_, i) => (
                     <View
                       key={i}
-                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-ink-mute' : 'bg-rule'}`}
+                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-sage' : 'bg-rule'}`}
                     />
                   ))}
                 </View>
@@ -374,7 +374,7 @@ export function Dashboard({
             </MotionPressable>
           )}
 
-          <Text className="my-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="mb-3 mt-2 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
             <Text className="text-ink">{today.focusCount}</Text>
             <Text className="text-ink-mute"> {today.focusCount === 1 ? 'rep' : 'reps'} · </Text>
             <Text className="text-ink">{today.returned}</Text>
