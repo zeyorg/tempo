@@ -211,7 +211,7 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
-          <View className="mb-4 w-full" style={{ position: 'relative' }}>
+          <View className="mb-4 w-full border-t border-rule/70 pt-0" style={{ position: 'relative' }}>
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -262,9 +262,9 @@ export function Dashboard({
                 style={{
                   position: 'absolute',
                   top: 4,
-                  left: 12 + tankLabelWidth + 2,
-                  width: 32,
-                  height: 32,
+                  left: tankLabelWidth + 2,
+                  width: 44,
+                  height: 44,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
@@ -331,7 +331,7 @@ export function Dashboard({
             </Text>
           </MotionPressable>
 
-          <Text numberOfLines={2} className="mx-3 mt-3 text-center text-xs leading-4 text-ink-faint">
+          <Text numberOfLines={2} className="mt-3 text-center text-xs leading-4 text-ink-faint">
             {actionReasonLine}
           </Text>
 
