@@ -20,6 +20,7 @@ export interface CelebrationStats {
   durationLabel?: string;
   urgesHandledLabel?: string;
   todayCountLabel?: string;
+  staminaLabel?: string;
 }
 
 const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; color: string; bgColor: string; borderColor: string }> = {
@@ -69,6 +70,7 @@ export function RepCompleteCelebration({
   const lineA = useSharedValue(0);
   const lineB = useSharedValue(0);
   const lineC = useSharedValue(0);
+  const lineD = useSharedValue(0);
 
   useEffect(() => {
     if (!visible) {
@@ -77,6 +79,7 @@ export function RepCompleteCelebration({
       lineA.value = 0;
       lineB.value = 0;
       lineC.value = 0;
+      lineD.value = 0;
       return;
     }
     fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
@@ -84,16 +87,18 @@ export function RepCompleteCelebration({
     lineA.value = withDelay(280, withTiming(1, { duration: 240 }));
     lineB.value = withDelay(420, withTiming(1, { duration: 240 }));
     lineC.value = withDelay(560, withTiming(1, { duration: 240 }));
+    lineD.value = withDelay(700, withTiming(1, { duration: 240 }));
 
     const timer = setTimeout(onDismiss, autoDismissMs);
     return () => clearTimeout(timer);
-  }, [visible, autoDismissMs, onDismiss, fade, scale, lineA, lineB, lineC]);
+  }, [visible, autoDismissMs, onDismiss, fade, scale, lineA, lineB, lineC, lineD]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const a = useAnimatedStyle(() => ({ opacity: lineA.value, transform: [{ translateY: (1 - lineA.value) * 8 }] }));
   const b = useAnimatedStyle(() => ({ opacity: lineB.value, transform: [{ translateY: (1 - lineB.value) * 8 }] }));
   const c = useAnimatedStyle(() => ({ opacity: lineC.value, transform: [{ translateY: (1 - lineC.value) * 8 }] }));
+  const d = useAnimatedStyle(() => ({ opacity: lineD.value, transform: [{ translateY: (1 - lineD.value) * 8 }] }));
 
   if (!visible) return null;
   const meta = HEADLINE[outcome];
@@ -185,6 +190,24 @@ export function RepCompleteCelebration({
                 <Text className="text-center text-sm text-ink-mute">{stats.todayCountLabel}</Text>
               </Animated.View>
             )}
+            {stats?.staminaLabel && (
+              <Animated.View
+                style={[
+                  statCardStyle,
+                  stats.staminaLabel.includes('unlocked')
+                    ? { borderColor: 'rgba(163,48,40,0.35)', backgroundColor: 'rgba(163,48,40,0.07)' }
+                    : { borderColor: 'rgba(92,133,103,0.35)', backgroundColor: 'rgba(92,133,103,0.07)' },
+                  d,
+                ]}
+              >
+                <Text
+                  className="text-center text-sm font-semibold"
+                  style={{ color: stats.staminaLabel.includes('unlocked') ? '#a33028' : '#5c8567' }}
+                >
+                  {stats.staminaLabel}
+                </Text>
+              </Animated.View>
+            )}
           </View>
         )}
 
@@ -192,6 +215,17 @@ export function RepCompleteCelebration({
           <Animated.View style={[{ marginTop: 24 }, b]}>
             <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
               {stats.todayCountLabel}
+            </Text>
+          </Animated.View>
+        )}
+
+        {session && stats?.staminaLabel && (
+          <Animated.View style={[{ marginTop: stats?.todayCountLabel ? 6 : 24, alignItems: 'center' }, d]}>
+            <Text
+              className="text-xs font-bold uppercase tracking-widest"
+              style={{ color: stats.staminaLabel.includes('unlocked') ? '#a33028' : '#5c8567' }}
+            >
+              {stats.staminaLabel}
             </Text>
           </Animated.View>
         )}

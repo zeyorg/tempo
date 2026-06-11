@@ -391,6 +391,14 @@ export function Dashboard({
             </View>
           )}
 
+          {!stamina.recentlySoftened && stamina.consistentlyDrained && (
+            <View className="mb-4 w-full rounded-lg border border-clay/30 bg-clay/10 px-3 py-2">
+              <Text className="text-center text-xs leading-5 text-clay">
+                Your last few reps left you drained. Try a shorter target or a recovery reset before pushing again.
+              </Text>
+            </View>
+          )}
+
           {today.focusCount > 0 && lastRep && (
             <View className="mb-4 w-full items-center">
               <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>

@@ -1,5 +1,5 @@
 import { SessionData } from '../types';
-import { calculateSessionEfficiency } from './analytics';
+import { getRepStatus } from './trainingMetrics';
 
 export interface StaminaLevelInfo {
   level: number;
@@ -7,8 +7,7 @@ export interface StaminaLevelInfo {
   completionsRequired: number;
 }
 
-// Progressive ladder: smaller jumps at the bottom (less intimidating onboarding),
-// escalating rep requirements as duration grows (real difficulty curve).
+// Progressive ladder: smaller jumps at the bottom, steeper rep requirements as duration grows.
 export const STAMINA_LEVELS: StaminaLevelInfo[] = [
   { level: 1, durationTarget: 15, completionsRequired: 2 },
   { level: 2, durationTarget: 20, completionsRequired: 3 },
@@ -21,79 +20,126 @@ export const STAMINA_LEVELS: StaminaLevelInfo[] = [
   { level: 9, durationTarget: 150, completionsRequired: 0 }, // peak — no advancement
 ];
 
-// Demotion safety valve: after this many consecutive failed attempts at the
-// current level target (since the last successful clean rep), the user is eased
-// back down one tier. Prevents the dashboard from accusing someone who fell off.
-const DEMOTION_FAIL_THRESHOLD = 4;
+// Rolling window demotion: look at the last DEMOTION_WINDOW at-level live attempts.
+// Each attempt scores: completed=1.0, returned=0.5, failed=0.
+// If the sum drops below DEMOTION_MIN_CLEAN, ease back one tier.
+// This catches sustained struggling without punishing a single bad day.
+const DEMOTION_WINDOW = 6;
+const DEMOTION_MIN_CLEAN = 3.0; // need ≥ 3.0 weighted score out of 6 to hold level
 
 export function getStaminaTracking(sessions: SessionData[]) {
   let currentLevelIdx = 0;
+  // Level-up counter: always a whole number (live reps only, 1 per rep regardless of outcome).
   let completionsAtCurrentLevel = 0;
-  let consecutiveFailsAtCurrentLevel = 0;
-  let demotedAt: number | null = null; // index in sorted[] when demotion last fired
+  let demotedAt: number | null = null;
+
+  // Rolling buffer of quality scores for demotion sensitivity.
+  // Uses weighted values (completed=1.0, returned=0.5) so sustained low quality triggers
+  // a soft demotion even when the user is getting pip credit for returning.
+  // Cleared on level-up or demotion.
+  let recentAttemptScores: number[] = [];
 
   const sorted = [...sessions].sort((a, b) => a.startTime - b.startTime);
 
   sorted.forEach((session, idx) => {
-    const eff = calculateSessionEfficiency(session);
     const target = session.targetDurationMinutes || 15;
-    const actual = (session.durationSeconds || 0) / 60;
-
     const currentLevel = STAMINA_LEVELS[currentLevelIdx];
 
-    // Stamina is trained by deep work. Manual logs help, but only as partial credit.
+    // Only Deep, non-Recovery sessions train stamina.
     const isStaminaWork = session.depth === 'Deep' && session.mode !== 'Recovery';
     if (!isStaminaWork) return;
 
+    // Sessions below the current level target are ignored entirely.
     const attemptedAtLevel = target >= currentLevel.durationTarget;
-    const isClean = actual >= target * 0.9 && eff >= 70;
+    if (!attemptedAtLevel) return;
 
-    if (attemptedAtLevel && isClean) {
-      completionsAtCurrentLevel += session.isManual ? 0.5 : 1;
-      consecutiveFailsAtCurrentLevel = 0;
+    const status = getRepStatus(session);
 
-      if (
-        currentLevel.completionsRequired > 0 &&
-        completionsAtCurrentLevel >= currentLevel.completionsRequired &&
-        currentLevelIdx < STAMINA_LEVELS.length - 1
-      ) {
-        currentLevelIdx++;
-        completionsAtCurrentLevel = 0;
-        consecutiveFailsAtCurrentLevel = 0;
+    // ── Level-up credit ──────────────────────────────────────────────────────
+    // Manual logs are historical records, not live training — they don't move the ring.
+    // Live completed AND live returned each count as 1 full pip.
+    // Tempo's core thesis: the return IS the rep. It earns equal advancement credit.
+    // Quality is checked separately via the demotion window below.
+    if (!session.isManual) {
+      if (status === 'completed' || status === 'returned') {
+        completionsAtCurrentLevel += 1;
       }
-    } else if (attemptedAtLevel) {
-      // Tried at current target or harder, didn't clear the bar.
-      consecutiveFailsAtCurrentLevel += 1;
-      if (
-        consecutiveFailsAtCurrentLevel >= DEMOTION_FAIL_THRESHOLD &&
-        currentLevelIdx > 0
-      ) {
+      // failed = 0 pips
+    }
+
+    // ── Demotion quality score ───────────────────────────────────────────────
+    // Only live sessions feed the demotion window.
+    // Weighted differently from level-up credit: completed > returned > failed.
+    // This ensures you can't hold a high level purely on returns over time.
+    if (!session.isManual) {
+      let demotionScore: number;
+      if (status === 'completed') {
+        demotionScore = 1.0;
+      } else if (status === 'returned') {
+        demotionScore = 0.5;
+      } else {
+        demotionScore = 0;
+      }
+      recentAttemptScores = [...recentAttemptScores, demotionScore].slice(-DEMOTION_WINDOW);
+    }
+
+    // ── Level-up check ───────────────────────────────────────────────────────
+    if (
+      currentLevel.completionsRequired > 0 &&
+      completionsAtCurrentLevel >= currentLevel.completionsRequired &&
+      currentLevelIdx < STAMINA_LEVELS.length - 1
+    ) {
+      currentLevelIdx++;
+      completionsAtCurrentLevel = 0;
+      recentAttemptScores = [];
+      return;
+    }
+
+    // ── Demotion check ───────────────────────────────────────────────────────
+    // Only fires once we have a full window of data.
+    if (recentAttemptScores.length >= DEMOTION_WINDOW && currentLevelIdx > 0) {
+      const effectiveClean = recentAttemptScores.reduce((sum, s) => sum + s, 0);
+      if (effectiveClean < DEMOTION_MIN_CLEAN) {
         currentLevelIdx -= 1;
         completionsAtCurrentLevel = 0;
-        consecutiveFailsAtCurrentLevel = 0;
+        recentAttemptScores = [];
         demotedAt = idx;
       }
     }
-    // Sessions below current target are ignored for both progress and fail count.
   });
 
   const currentLevelInfo = STAMINA_LEVELS[currentLevelIdx];
   const isMaxLvl = currentLevelIdx === STAMINA_LEVELS.length - 1;
-  const reachTarget = isMaxLvl ? currentLevelInfo.durationTarget : STAMINA_LEVELS[currentLevelIdx + 1].durationTarget;
+  const reachTarget = isMaxLvl
+    ? currentLevelInfo.durationTarget
+    : STAMINA_LEVELS[currentLevelIdx + 1].durationTarget;
 
-  // "Recently softened" if the demotion happened in the last 3 sessions —
-  // gives the UI a chance to show a gentle message.
+  // "Recently softened" if demotion happened in the last 3 sessions.
   const recentlySoftened = demotedAt !== null && sorted.length - demotedAt <= 3;
+
+  // Consistently drained: last 3 at-level Deep sessions all ended with Drained energy.
+  // Surfaced as a UI coaching nudge — not used for auto-demotion.
+  const atLevelDeepSessions = sorted.filter(
+    s =>
+      s.depth === 'Deep' &&
+      s.mode !== 'Recovery' &&
+      (s.targetDurationMinutes || 15) >= currentLevelInfo.durationTarget,
+  );
+  const lastThreeAtLevel = atLevelDeepSessions.slice(-3);
+  const consistentlyDrained =
+    lastThreeAtLevel.length >= 3 &&
+    lastThreeAtLevel.every(s => s.rating?.energyAfter === 'Drained');
 
   return {
     level: currentLevelInfo.level,
     currentDurationTarget: currentLevelInfo.durationTarget,
-    completionsHit: completionsAtCurrentLevel,
+    completionsHit: completionsAtCurrentLevel, // always a whole number
     completionsRequired: currentLevelInfo.completionsRequired,
     isMaxLvl,
     reachTarget,
     recentlySoftened,
-    failsTowardDemotion: consecutiveFailsAtCurrentLevel,
-    demotionThreshold: DEMOTION_FAIL_THRESHOLD,
+    consistentlyDrained,
+    failsTowardDemotion: 0,
+    demotionThreshold: DEMOTION_WINDOW,
   };
 }

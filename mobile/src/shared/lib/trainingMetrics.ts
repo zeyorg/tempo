@@ -1,5 +1,4 @@
 import { EscapeRoute, SessionData } from '../types';
-import { calculateSessionEfficiency } from './analytics';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
 export type ReviewDisclosureLevel = 'simple' | 'partial' | 'full';
@@ -89,21 +88,23 @@ export function getRepStatus(session: SessionData): FocusRepStatus {
   if (session.outcome === 'failed') return 'failed';
   if (session.outcome === 'completed') return 'completed';
 
+  // Legacy path: old sessions saved before explicit outcome was introduced.
+  // All sessions created by the current app have outcome set above, so this
+  // only runs against historical data.
   const actualMinutes = (session.durationSeconds || 0) / 60;
   const targetMinutes = session.targetDurationMinutes || actualMinutes;
   const completionRatio = targetMinutes > 0 ? actualMinutes / targetMinutes : 1;
   const urgeCount = getUrgeCount(session);
-  const efficiency = calculateSessionEfficiency(session);
   const markedFailed =
+    session.earlyEndReason === 'Distracted' ||
     session.rating?.focus === 'Poor' ||
-    session.rating?.distraction === 'High' ||
-    session.earlyEndReason === 'Distracted';
+    session.rating?.distraction === 'High';
 
   if (urgeCount > 0 && actualMinutes >= 1 && !markedFailed && hasMeaningfulReturn(session)) {
     return 'returned';
   }
 
-  if (completionRatio >= 0.9 && efficiency >= 70 && !markedFailed) {
+  if (completionRatio >= 0.9 && !markedFailed) {
     return 'completed';
   }
 

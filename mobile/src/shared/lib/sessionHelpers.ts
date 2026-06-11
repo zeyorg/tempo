@@ -39,9 +39,7 @@ export function formatCompletionCount(count: number) {
 export function formatRemainingCompletionText(remaining: number, currentTarget: number, nextTarget: number) {
   const current = formatDurationLabel(currentTarget);
   const next = formatDurationLabel(nextTarget);
-  if (remaining === 0.5) return `One more manual ${current} log unlocks ${next}.`;
-  if (remaining === 1.5) return `One live ${current} rep plus one manual log unlocks ${next}.`;
-  return `${formatCompletionCount(remaining)} more completed ${current} ${remaining === 1 ? 'rep' : 'reps'} unlocks ${next}.`;
+  return `${formatCompletionCount(remaining)} more ${current} ${remaining === 1 ? 'rep' : 'reps'} unlocks ${next}.`;
 }
 
 export function getEscapePrep(route?: EscapeRoute) {

@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
-import { Bell } from 'lucide-react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ArrowUp, Bell, Flame, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+
+const EMBER = '#a33028';
+
+const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
+  '3x': '3× a week',
+  '5x': '5× a week',
+  'daily': 'daily',
+};
 
 type NotificationPermissionResult = {
   granted: boolean;
@@ -54,14 +63,38 @@ async function requestNativeNotificationPermission(): Promise<NotificationPermis
 
 export function PushPermissionScreen({
   onDone,
+  trainingFrequency,
 }: {
   onDone: (didRequest: boolean, granted?: boolean) => void;
+  trainingFrequency?: '3x' | '5x' | 'daily';
 }) {
   const [requesting, setRequesting] = useState(false);
+
+  const tipOpacity = useSharedValue(0);
+  const tipTranslateY = useSharedValue(8);
+
+  const tipStyle = useAnimatedStyle(() => ({
+    opacity: tipOpacity.value,
+    transform: [{ translateY: tipTranslateY.value }],
+  }));
+
+  const headline = trainingFrequency
+    ? `You set ${FREQ_LABEL[trainingFrequency]}.\nWe'll hold you to it.`
+    : 'Stay on your\ntraining schedule.';
+
+  const repDuration = trainingFrequency === 'daily' ? '10-min' : '5-min';
 
   const handleRequest = async () => {
     if (requesting) return;
     setRequesting(true);
+
+    // Animate the "Tap Allow" tip before the OS dialog fires
+    tipOpacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+    tipTranslateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+
+    // Small delay so the tip is visible before the OS dialog appears
+    await new Promise(resolve => setTimeout(resolve, 400));
+
     const result = await requestNativeNotificationPermission();
 
     if (__DEV__ && result?.alreadyDetermined) {
@@ -88,36 +121,86 @@ export function PushPermissionScreen({
   return (
     <Screen scroll={false}>
       <View className="flex-1 justify-between">
-        <View className="flex-1 items-center justify-center">
-          <View className="mb-8 h-24 w-24 items-center justify-center rounded-[28px] border border-ember/25 bg-ember/10">
-            <Bell size={48} color="#a33028" strokeWidth={1.9} />
+        <View className="pt-8">
+          {/* Icon */}
+          <View className="mb-8 h-20 w-20 items-center justify-center rounded-[24px] border border-ember/25 bg-ember/10">
+            <Bell size={40} color={EMBER} strokeWidth={1.9} />
           </View>
 
+          {/* Headline */}
           <Text
-            className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 36, lineHeight: 41 }}
+            className="text-ink"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, marginBottom: 8 }}
           >
-            Train with reminders.
+            {headline}
           </Text>
 
-          <AppText className="mt-5 max-w-[312px] text-center text-base leading-6 text-ink-mute">
-            Tempo can remind you when it's time to start a rep - so training happens on your schedule, not whenever you remember.
-          </AppText>
+          {/* Benefit bullets */}
+          <View className="mt-6 gap-4">
+            <BenefitRow icon={Bell} label="Rep reminders" detail="Timed to your training schedule" />
+            <BenefitRow icon={Flame} label="Streak protection" detail="Never miss a day without knowing" />
+            <BenefitRow icon={RotateCcw} label="Weekly check-in" detail="Your return rate, every Sunday" />
+          </View>
+
+          {/* Mock iOS notification pill */}
+          <View className="mt-7 rounded-xl border border-rule bg-paper-lift px-3 py-2.5">
+            <View className="mb-1 flex-row items-center gap-2">
+              <View className="h-5 w-5 items-center justify-center rounded-md bg-ember/15">
+                <Bell size={11} color={EMBER} strokeWidth={2} />
+              </View>
+              <Text className="text-xs font-bold text-ink">Tempo</Text>
+              <Text className="ml-auto text-[10px] text-ink-faint">now</Text>
+            </View>
+            <Text className="text-sm font-bold text-ink">Time to train</Text>
+            <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">
+              Your {repDuration} rep is ready to start.
+            </AppText>
+          </View>
         </View>
 
+        {/* CTAs */}
         <View className="pb-2">
           <Button onPress={handleRequest} disabled={requesting} className="w-full">
             Set my schedule
           </Button>
+          {/* Animated "Tap Allow" tip */}
+          <Animated.View
+            style={[tipStyle, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 10 }]}
+          >
+            <ArrowUp size={13} color={EMBER} strokeWidth={2.2} />
+            <Text className="text-xs font-bold text-ember">Tap Allow on the next screen</Text>
+          </Animated.View>
           <MotionPressable
             onPress={() => onDone(false)}
             accessibilityRole="button"
-            className="mt-4 min-h-12 items-center justify-center rounded-lg px-4 py-3"
+            className="mt-3 min-h-12 items-center justify-center rounded-lg px-4 py-3"
           >
             <Text className="text-sm font-bold text-ink-mute">Not now</Text>
           </MotionPressable>
         </View>
       </View>
     </Screen>
+  );
+}
+
+function BenefitRow({
+  icon: Icon,
+  label,
+  detail,
+}: {
+  icon: typeof Bell;
+  label: string;
+  detail: string;
+}) {
+  return (
+    <View className="flex-row items-center gap-3">
+      <View className="h-8 w-8 items-center justify-center rounded-xl border border-rule bg-paper">
+        <Icon size={15} color={EMBER} strokeWidth={1.8} />
+      </View>
+      <View className="flex-1">
+        <Text className="text-sm font-bold text-ink">{label}</Text>
+        <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">{detail}</AppText>
+      </View>
+    </View>
   );
 }

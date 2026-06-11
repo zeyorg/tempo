@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Image, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AlertCircle, ArrowLeft, Bell, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
@@ -81,6 +81,18 @@ const FREQ_OPTIONS: Array<{ value: '3x' | '5x' | 'daily'; label: string }> = [
   { value: 'daily', label: 'Daily' },
 ];
 
+const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
+  '3x': '3× a week',
+  '5x': '5× a week',
+  'daily': 'daily',
+};
+
+const UNLOCKED_FEATURES = [
+  { icon: RotateCcw, iconColor: SAGE, label: 'Return rate analytics', detail: 'See your focus curve improve week over week' },
+  { icon: Clock3, iconColor: EMBER, label: 'Stamina up to 9', detail: '60+ minute blocks for deep work and coding' },
+  { icon: Bell, iconColor: CLAY, label: 'Scheduled reps', detail: "Tempo reminds you when it's time to train" },
+] as const;
+
 export function Onboarding({
   onComplete,
 }: {
@@ -90,19 +102,28 @@ export function Onboarding({
     paywallChoice?: 'trial' | 'free'
   ) => void;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
   const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
   const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
   const [conceptBeat, setConceptBeat] = useState(0);
   const [conceptComplete, setConceptComplete] = useState(false);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [unlockedBeat, setUnlockedBeat] = useState(0);
+
+  // Shuffle escape routes once on mount for data integrity
+  const shuffledEscapeRoutes = useMemo(
+    () => [...ESCAPE_ROUTES].filter(r => r !== 'None').sort(() => Math.random() - 0.5),
+    []
+  );
 
   const conceptBeatValue = useSharedValue<number>(0);
   const conceptReveal = useSharedValue(0);
   const conceptPulse = useSharedValue(1);
+  const calculatingOpacity = useSharedValue(0);
 
-  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5);
-  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5);
+  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
+  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
 
   useEffect(() => {
     if (step === 4) {
@@ -112,6 +133,15 @@ export function Onboarding({
       conceptReveal.value = 0;
     }
   }, [conceptBeatValue, conceptReveal, step]);
+
+  useEffect(() => {
+    if (step !== 6) return;
+    setUnlockedBeat(0);
+    const t1 = setTimeout(() => setUnlockedBeat(1), 300);
+    const t2 = setTimeout(() => setUnlockedBeat(2), 600);
+    const t3 = setTimeout(() => setUnlockedBeat(3), 900);
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+  }, [step]);
 
   useEffect(() => {
     conceptPulse.value = withTiming(1.04, {
@@ -138,6 +168,10 @@ export function Onboarding({
     transform: [{ translateY: (1 - conceptReveal.value) * 10 }],
   }));
 
+  const calculatingOverlayStyle = useAnimatedStyle(() => ({
+    opacity: calculatingOpacity.value,
+  }));
+
   const handleConceptPress = () => {
     if (conceptComplete) return;
 
@@ -158,27 +192,39 @@ export function Onboarding({
     });
   };
 
+  const handleAnalyticsTeaser = () => {
+    setIsCalculating(true);
+    calculatingOpacity.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) });
+    setTimeout(() => {
+      calculatingOpacity.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
+      setTimeout(() => {
+        setIsCalculating(false);
+        next();
+      }, 300);
+    }, 2500);
+  };
+
   const complete = (choice: 'trial' | 'free') => {
     setPaywallChoice(choice);
-    onComplete(
-      trainingFrequency ?? '3x',
-      escapeRoute ?? undefined,
-      choice,
-    );
+    if (choice === 'trial') {
+      setStep(6);
+    } else {
+      onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, choice);
+    }
   };
 
   return (
     <Screen scroll={false}>
       <View className="flex-1 justify-between">
         <View>
-          {step > 1 && (
+          {step > 1 && step < 6 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
             </View>
           )}
 
-          {/* Progress bar + step counter — hidden on step 1 (hook screen) */}
-          {step > 1 && (
+          {/* Progress bar + step counter — hidden on step 1 (hook) and step 6 (thank you) */}
+          {step > 1 && step < 6 && (
             <>
               <View className="mb-2 flex-row items-center gap-1.5">
                 {([1, 2, 3, 4, 5] as const).map(s => (
@@ -194,7 +240,7 @@ export function Onboarding({
             </>
           )}
 
-          {/* Step 1 — Hook (TEM-100) */}
+          {/* Step 1 — Hook */}
           {step === 1 && (
             <View className="pt-10">
               <Image
@@ -214,10 +260,9 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 2 — Pain acknowledgment + training frequency (TEM-102) */}
+          {/* Step 2 — Pain acknowledgment + training frequency */}
           {step === 2 && (
             <View className="pt-4">
-              {/* Empathy beat */}
               <View className="mb-10">
                 <View className="mb-6 h-12 w-12 items-center justify-center rounded-full border border-rust/30 bg-rust/10">
                   <HeartCrack size={24} color="#c2380a" />
@@ -233,10 +278,8 @@ export function Onboarding({
                 </AppText>
               </View>
 
-              {/* Divider */}
               <View className="mb-8 h-px bg-rule" />
 
-              {/* Training frequency */}
               <Text className="mb-2 text-base font-bold text-ink">How often do you want to train?</Text>
               <AppText className="mb-5 text-sm leading-6 text-ink-mute">
                 We'll use this to set your first rep targets.
@@ -255,7 +298,7 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 3 — Escape route (TEM-103) */}
+          {/* Step 3 — Escape route */}
           {step === 3 && (
             <View>
               <View className="mb-7 rounded-2xl border border-rust/30 bg-rust/10 p-6">
@@ -274,14 +317,14 @@ export function Onboarding({
               </View>
               <Text className="mb-4 text-base font-bold text-ink">Your escape route</Text>
               <View className="mb-4 flex-row flex-wrap gap-2.5">
-                {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
+                {shuffledEscapeRoutes.map(item => (
                   <Pill key={item} value={item} active={escapeRoute === item} onPress={setEscapeRoute} />
                 ))}
               </View>
             </View>
           )}
 
-          {/* Step 4 — Concept & preview (TEM-104) */}
+          {/* Step 4 — Concept & preview */}
           {step === 4 && (
             <View className="pb-4">
               <ConceptDemo
@@ -299,14 +342,19 @@ export function Onboarding({
                 </Text>
               )}
               <Animated.View style={analyticsPreviewStyle} pointerEvents={conceptComplete ? 'auto' : 'none'}>
-                <AnalyticsTeaser onPress={next} />
+                <AnalyticsTeaser onPress={handleAnalyticsTeaser} />
               </Animated.View>
             </View>
           )}
 
-          {/* Step 5 — Paywall (TEM-107) */}
+          {/* Step 5 — Paywall */}
           {step === 5 && (
-            <PaywallStep trainingFrequency={trainingFrequency} />
+            <PaywallStep trainingFrequency={trainingFrequency} escapeRoute={escapeRoute} />
+          )}
+
+          {/* Step 6 — Thank You / Trial Celebration */}
+          {step === 6 && (
+            <ThankYouStep unlockedBeat={unlockedBeat} />
           )}
         </View>
 
@@ -348,27 +396,182 @@ export function Onboarding({
             </MotionPressable>
           </View>
         )}
+        {step === 6 && (
+          <Button onPress={() => onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, 'trial')}>
+            Start your first rep →
+          </Button>
+        )}
+
+        {/* Calculating overlay — absolute fill, renders above step content */}
+        {isCalculating && (
+          <Animated.View
+            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: '#f7f4f0' }, calculatingOverlayStyle]}
+            pointerEvents="none"
+          >
+            <CalculatingOverlay
+              trainingFrequency={trainingFrequency}
+              escapeRoute={escapeRoute}
+            />
+          </Animated.View>
+        )}
       </View>
     </Screen>
   );
 }
 
-const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
-  '3x': '3× a week',
-  '5x': '5× a week',
-  'daily': 'daily',
-};
+// ─── Thank You Step ────────────────────────────────────────────────────────────
+
+function ThankYouStep({ unlockedBeat }: { unlockedBeat: number }) {
+  return (
+    <View className="pt-10">
+      <Text
+        className="text-ink"
+        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 38, lineHeight: 44, marginBottom: 8 }}
+      >
+        Your free week{'\n'}is locked in.
+      </Text>
+      <AppText className="mb-8 text-base leading-7 text-ink-mute">
+        Here's what you just unlocked.
+      </AppText>
+      <View className="gap-3">
+        {UNLOCKED_FEATURES.map((feature, index) => (
+          <ThankYouFeatureRow
+            key={feature.label}
+            feature={feature}
+            visible={unlockedBeat > index}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function ThankYouFeatureRow({
+  feature,
+  visible,
+}: {
+  feature: typeof UNLOCKED_FEATURES[number];
+  visible: boolean;
+}) {
+  const opacity = useSharedValue(0);
+  const translateY = useSharedValue(10);
+
+  useEffect(() => {
+    if (visible) {
+      opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+      translateY.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
+    }
+  }, [visible, opacity, translateY]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const Icon = feature.icon;
+
+  return (
+    <Animated.View style={animStyle} className="flex-row items-center gap-3">
+      <View className="h-9 w-9 items-center justify-center rounded-xl border border-rule bg-paper">
+        <Icon size={17} color={feature.iconColor} strokeWidth={1.8} />
+      </View>
+      <View className="flex-1">
+        <Text className="text-sm font-bold text-ink">{feature.label}</Text>
+        <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">{feature.detail}</AppText>
+      </View>
+      <CheckCircle2 size={16} color={SAGE} strokeWidth={2} />
+    </Animated.View>
+  );
+}
+
+// ─── Calculating Overlay ───────────────────────────────────────────────────────
+
+function CalculatingOverlay({
+  trainingFrequency,
+  escapeRoute,
+}: {
+  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  escapeRoute: EscapeRoute | null;
+}) {
+  const item1Opacity = useSharedValue(0);
+  const item1Y = useSharedValue(8);
+  const item2Opacity = useSharedValue(0);
+  const item2Y = useSharedValue(8);
+  const dotsOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    item1Opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+    item1Y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
+    const t1 = setTimeout(() => {
+      item2Opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+      item2Y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
+    }, 480);
+    const t2 = setTimeout(() => {
+      dotsOpacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+    }, 900);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [item1Opacity, item1Y, item2Opacity, item2Y, dotsOpacity]);
+
+  const item1Style = useAnimatedStyle(() => ({ opacity: item1Opacity.value, transform: [{ translateY: item1Y.value }] }));
+  const item2Style = useAnimatedStyle(() => ({ opacity: item2Opacity.value, transform: [{ translateY: item2Y.value }] }));
+  const dotsStyle = useAnimatedStyle(() => ({ opacity: dotsOpacity.value }));
+
+  const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : '3× a week';
+  const routeLabel = escapeRoute ?? 'Your profile';
+
+  return (
+    <View className="flex-1 items-center justify-center gap-4 px-8">
+      <Text
+        className="mb-4 text-ink"
+        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30 }}
+      >
+        One moment...
+      </Text>
+      <Animated.View style={item1Style} className="flex-row items-center gap-3 self-stretch rounded-xl border border-rule bg-paper-lift px-4 py-3">
+        <CheckCircle2 size={18} color={SAGE} strokeWidth={2} />
+        <AppText className="text-sm text-ink">
+          Frequency: <Text className="font-bold text-ink">{freqLabel}</Text>
+        </AppText>
+      </Animated.View>
+      <Animated.View style={item2Style} className="flex-row items-center gap-3 self-stretch rounded-xl border border-rule bg-paper-lift px-4 py-3">
+        <CheckCircle2 size={18} color={SAGE} strokeWidth={2} />
+        <AppText className="text-sm text-ink">
+          Escape route: <Text className="font-bold text-ink">{routeLabel}</Text>
+        </AppText>
+      </Animated.View>
+      <Animated.View style={dotsStyle}>
+        <AppText className="text-sm text-ink-mute">Building your training plan...</AppText>
+      </Animated.View>
+    </View>
+  );
+}
+
+// ─── Paywall Step ──────────────────────────────────────────────────────────────
 
 function PaywallStep({
   trainingFrequency,
+  escapeRoute,
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
+  escapeRoute: EscapeRoute | null;
 }) {
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>('monthly');
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual' | 'lifetime'>('monthly');
   const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : null;
   const statContext = freqLabel
     ? `trainers going ${freqLabel}, by week 2`
     : 'average for Tempo trainers, by week 2';
+
+  const handlePlanSelect = (plan: 'monthly' | 'annual' | 'lifetime') => {
+    if (plan === 'lifetime') {
+      Alert.alert(
+        'Lifetime plan coming soon',
+        "We'll notify you when it's available.",
+        [{ text: 'OK', onPress: () => setSelectedPlan('annual') }],
+      );
+      return;
+    }
+    setSelectedPlan(plan);
+  };
 
   return (
     <View className="pb-2 pt-1">
@@ -384,6 +587,16 @@ function PaywallStep({
           See everything Tempo tracks.
         </AppText>
       </View>
+
+      {/* Escape route recap */}
+      {escapeRoute && (
+        <View className="mt-4 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+          <AppText className="text-sm leading-5 text-ink-mute">
+            You named <Text className="font-bold text-ink">{escapeRoute}</Text> as your pull.{'\n'}
+            Tempo tracks your urge patterns so you can train through it.
+          </AppText>
+        </View>
+      )}
 
       {/* Personalized stat */}
       <View className="mt-4 flex-row items-center gap-3 rounded-xl border border-rule bg-paper-lift px-4 py-3">
@@ -406,7 +619,7 @@ function PaywallStep({
         <PaywallFeature icon={Bell} iconColor={CLAY} label="Scheduled reps" detail="Tempo reminds you when it's time to train" />
       </View>
 
-      {/* Plan selector — compact radio rows */}
+      {/* Plan selector */}
       <View className="mt-5 gap-2">
         <PlanRow
           label="Monthly"
@@ -414,7 +627,7 @@ function PaywallStep({
           period="/mo"
           badge="7-day free trial"
           selected={selectedPlan === 'monthly'}
-          onPress={() => setSelectedPlan('monthly')}
+          onPress={() => handlePlanSelect('monthly')}
         />
         <PlanRow
           label="Annual"
@@ -424,7 +637,17 @@ function PaywallStep({
           badgeColor={SAGE}
           detail="$39.99 billed yearly"
           selected={selectedPlan === 'annual'}
-          onPress={() => setSelectedPlan('annual')}
+          onPress={() => handlePlanSelect('annual')}
+        />
+        <PlanRow
+          label="Lifetime"
+          price="$149"
+          period=" one-time"
+          badge="Coming soon"
+          badgeColor={CLAY}
+          detail="Pay once, train forever"
+          selected={selectedPlan === 'lifetime'}
+          onPress={() => handlePlanSelect('lifetime')}
         />
       </View>
     </View>
@@ -523,6 +746,8 @@ function PlanRow({
   );
 }
 
+// ─── Concept Demo ──────────────────────────────────────────────────────────────
+
 function ConceptDemo({
   beat,
   complete,
@@ -607,6 +832,8 @@ function ConceptDemo({
   );
 }
 
+// ─── Analytics Teaser ─────────────────────────────────────────────────────────
+
 function AnalyticsTeaser({ onPress }: { onPress: () => void }) {
   return (
     <View className="mt-4">
@@ -628,7 +855,7 @@ function AnalyticsTeaser({ onPress }: { onPress: () => void }) {
             This will be your data.
           </Text>
           <Text className="mt-1.5 text-center text-sm font-bold text-ember">
-            See it in full →
+            Unlock your full dashboard →
           </Text>
         </View>
       </MotionPressable>

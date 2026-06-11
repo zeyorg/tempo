@@ -150,7 +150,7 @@ export function LevelProgressionSheet({
               Level Progression
             </Text>
             <Text style={{ fontSize: 13, color: '#3d3530', marginTop: 5, lineHeight: 19 }}>
-              Complete clean reps at each duration target to advance. Clean means 90%+ duration with 70%+ focus.
+              Every live rep at your target duration counts — finished clean or returned from an urge. Advance by doing the work. Your quality over time determines if you hold the level.
             </Text>
           </View>
 
@@ -274,37 +274,24 @@ export function LevelProgressionSheet({
                             <>
                               <Text style={{ fontSize: 12, color: '#2e2622', marginBottom: 8, lineHeight: 17 }}>
                                 <Text style={{ fontWeight: '700' }}>
-                                  {Math.floor(completionsHit)}/{completionsRequired}
+                                  {completionsHit}/{completionsRequired}
                                 </Text>
-                                {' '}clean reps to reach Level {lvl.level + 1} · {nextLvl.durationTarget}m
+                                {' '}reps toward Level {lvl.level + 1} · {nextLvl.durationTarget}m
                               </Text>
                               {/* Pips */}
                               <View style={{ flexDirection: 'row', columnGap: 5 }}>
-                                {Array.from({ length: completionsRequired }).map((_, i) => {
-                                  const filled = i < Math.floor(completionsHit);
-                                  const partial = !filled && i === Math.floor(completionsHit) && completionsHit % 1 > 0;
-                                  return (
-                                    <View
-                                      key={i}
-                                      style={{
-                                        flex: 1,
-                                        height: 7,
-                                        borderRadius: 4,
-                                        backgroundColor: filled
-                                          ? '#a33028'
-                                          : partial
-                                            ? '#c8766c'
-                                            : '#ddd4c4',
-                                      }}
-                                    />
-                                  );
-                                })}
+                                {Array.from({ length: completionsRequired }).map((_, i) => (
+                                  <View
+                                    key={i}
+                                    style={{
+                                      flex: 1,
+                                      height: 7,
+                                      borderRadius: 4,
+                                      backgroundColor: i < completionsHit ? '#a33028' : '#ddd4c4',
+                                    }}
+                                  />
+                                ))}
                               </View>
-                              {completionsHit % 1 > 0 && (
-                                <Text style={{ fontSize: 10, color: '#3d3530', marginTop: 5, opacity: 0.75 }}>
-                                  Partial rep from a manual log counted
-                                </Text>
-                              )}
                             </>
                           ) : (
                             <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>
@@ -380,7 +367,7 @@ export function LevelProgressionSheet({
                               ? 'Completed'
                               : isMax
                                 ? 'Max level — no further advancement'
-                                : `${lvl.completionsRequired} clean reps to advance`}
+                                : `${lvl.completionsRequired} reps to advance`}
                           </Text>
                         </View>
                       )}

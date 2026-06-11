@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "notebooklm": {
+      "source": "teng-lin/notebooklm-py",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "bb8daea2dde705eb8ff9c9ba0e2b7e7e6d74a772806eda2cd86cb71a88811635"
+    }
+  }
+}

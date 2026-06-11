@@ -40,14 +40,9 @@ export function StaminaRing(props: StaminaRingProps) {
   const totalGap = gapDeg * wholeRequired;
   const segDeg = (360 - totalGap) / wholeRequired;
 
-  const filledFull = Math.floor(completionsHit);
-  const partial = Math.min(1, completionsHit - filledFull);
-
   const segments: Array<{ angle: number; fill: number }> = [];
   for (let i = 0; i < wholeRequired; i += 1) {
-    let fill = 0;
-    if (i < filledFull) fill = 1;
-    else if (i === filledFull) fill = partial;
+    const fill = i < completionsHit ? 1 : 0;
     segments.push({ angle: i * (segDeg + gapDeg) - 90 + gapDeg / 2, fill });
   }
 
@@ -148,7 +143,7 @@ export function StaminaRing(props: StaminaRingProps) {
             <Text className="text-xs font-bold uppercase tracking-wide text-sage">Top tier — keep training</Text>
           ) : (
             <Text className="text-[10px] font-normal tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.floor(completionsHit)}/{completionsRequired} clean to reach {reachTarget}m
+              {completionsHit}/{completionsRequired} reps toward {reachTarget}m
             </Text>
           )}
         </View>

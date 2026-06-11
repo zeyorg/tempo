@@ -118,7 +118,7 @@ function TempoApp() {
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
-  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string } } | null>(null);
+  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string } } | null>(null);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
   const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
@@ -363,6 +363,28 @@ function TempoApp() {
       const outcome = getCelebrationOutcome(savedSession, status);
       const personalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
       if (personalBest) setTimeout(() => fireHaptic('return'), 360);
+
+      // Compute stamina progress label to show post-rep feedback.
+      // Only for Deep, non-Recovery sessions that aren't sub-minute.
+      let staminaLabel: string | undefined;
+      if (!stats.subMinute && savedSession.depth === 'Deep' && savedSession.mode !== 'Recovery') {
+        const prevStamina = getStaminaTracking(userState.sessions);
+        const nextStamina = getStaminaTracking([...userState.sessions, savedSession]);
+        if (nextStamina.level > prevStamina.level) {
+          // Level up — fire extra haptic and show level-up label
+          setTimeout(() => fireHaptic('return'), 480);
+          staminaLabel = `Level ${nextStamina.level} unlocked · ${nextStamina.currentDurationTarget}m target`;
+        } else if (
+          !savedSession.isManual &&
+          (savedSession.targetDurationMinutes || 0) >= prevStamina.currentDurationTarget &&
+          !prevStamina.isMaxLvl &&
+          (status === 'completed' || status === 'returned')
+        ) {
+          // Rep counted toward current level (completed and returned both = +1 pip)
+          staminaLabel = `+1 rep toward Level ${prevStamina.level + 1} · ${prevStamina.reachTarget}m`;
+        }
+      }
+
       setCelebration({
         outcome,
         session: savedSession,
@@ -371,6 +393,7 @@ function TempoApp() {
           durationLabel: stats.durationLabel,
           urgesHandledLabel: stats.urgesHandledLabel,
           todayCountLabel: stats.todayCountLabel,
+          staminaLabel,
         },
       });
       playSound('repComplete', userState.preferences?.soundEnabled !== false);
@@ -542,12 +565,13 @@ function TempoApp() {
     if (screen === 'push-permission') {
       return (
         <PushPermissionScreen
-          onDone={(_didRequest, granted) => setUserState(prev => ({
+          trainingFrequency={userState.preferences?.trainingFrequency}
+          onDone={(didRequest, granted) => setUserState(prev => ({
             ...prev,
             preferences: {
               ...(prev.preferences || {}),
               pushPermissionAsked: true,
-              notificationsAsked: true,
+              ...(didRequest ? { notificationsAsked: true } : {}),
               ...(granted !== undefined ? { notificationsEnabled: granted } : {}),
             },
           }))}
