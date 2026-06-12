@@ -10,7 +10,7 @@ export function Screen({ children, scroll = true, className = '' }: { children: 
   const body = scroll ? (
     <Animated.ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 20, paddingBottom: 112 }}
+      contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 14, paddingBottom: 112 }}
       showsVerticalScrollIndicator={true}
       indicatorStyle="black"
     >

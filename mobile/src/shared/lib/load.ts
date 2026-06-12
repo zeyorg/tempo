@@ -44,7 +44,7 @@ export function getWeeklyCapacityPoints(sessions: SessionData[]) {
  * Volume (duration) x Intensity (modifiers based on ratings).
  */
 export function calculateSessionLoad(session: SessionData): number {
-  const minutes = session.durationSeconds / 60;
+  const minutes = (session.durationSeconds ?? 0) / 60;
   if (minutes <= 0) return 0;
 
   // 1. Base per-minute factor for the planned effort (see LOAD_FACTORS).

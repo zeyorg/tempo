@@ -43,14 +43,17 @@ export function getStaminaTracking(sessions: SessionData[]) {
 
   sorted.forEach((session, idx) => {
     const target = session.targetDurationMinutes || 15;
+    const actualMinutes = (session.durationSeconds || 0) / 60;
     const currentLevel = STAMINA_LEVELS[currentLevelIdx];
 
     // Only Deep, non-Recovery sessions train stamina.
     const isStaminaWork = session.depth === 'Deep' && session.mode !== 'Recovery';
     if (!isStaminaWork) return;
 
-    // Sessions below the current level target are ignored entirely.
-    const attemptedAtLevel = target >= currentLevel.durationTarget;
+    // Both the planned target AND the actual duration must reach the level threshold.
+    // Planned target alone is insufficient — a rep ended early at 7 min of a 15-min target
+    // should not count toward the 15-min level even if outcome was 'completed'.
+    const attemptedAtLevel = target >= currentLevel.durationTarget && actualMinutes >= currentLevel.durationTarget;
     if (!attemptedAtLevel) return;
 
     const status = getRepStatus(session);

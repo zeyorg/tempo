@@ -225,7 +225,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
           <View className="pb-2">
             <View className="mb-2 flex-row items-center justify-between">
               <StatLabel>All training records</StatLabel>
-              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show fewer badges' : `See all ${achievements.length} badges`}>
+              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show fewer badges' : `See all ${achievements.length} badges`} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} className="min-h-[44px] items-center justify-center px-1">
                 <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show fewer' : `See all ${achievements.length}`}</Text>
               </MotionPressable>
             </View>
