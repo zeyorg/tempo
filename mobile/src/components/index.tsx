@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Home, List, BarChart3, HeartPulse, Settings, LucideIcon } from 'lucide-react-native';
@@ -40,8 +40,8 @@ export function SectionLabel({ children, className = '' }: { children: React.Rea
   return <Text className={`mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute ${className}`}>{children}</Text>;
 }
 
-export function AppText({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <Text className={`text-ink ${className}`}>{children}</Text>;
+export function AppText({ children, className = '', ...rest }: { children: React.ReactNode; className?: string } & TextProps) {
+  return <Text className={`text-ink ${className}`} {...rest}>{children}</Text>;
 }
 
 export function Button({
