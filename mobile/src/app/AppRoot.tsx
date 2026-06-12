@@ -14,6 +14,11 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { cancelAllReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, shouldPromptForNotifications } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
 import {
+  BACKGROUND_AUTO_END_SECONDS,
+  shouldShowBackgroundCheck,
+  shouldStartAwayTracking,
+} from '../shared/lib/activeRepLifecycle';
+import {
   EarlyEndReason,
   EscapeRoute,
   PauseBlock,
@@ -156,14 +161,16 @@ function TempoApp() {
     }
   }, [loading, userState.onboardingComplete, screen, userState.preferences?.pushPermissionAsked]);
 
-  // AppState listener: detect backgrounding during an active rep
+  // AppState listener: detect true backgrounding during an active rep.
+  // iOS can emit transient "inactive" states while the app is still visible.
   useEffect(() => {
     if (Platform.OS === 'web' || screen !== 'timer') return;
 
     const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (nextState === 'background' || nextState === 'inactive') {
+      if (shouldStartAwayTracking(nextState)) {
+        if (bgStartRef.current !== null) return;
         bgStartRef.current = Date.now();
-        bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), 5 * 60 * 1000);
+        bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
       } else if (nextState === 'active' && bgStartRef.current !== null) {
         if (bgAutoEndTimerRef.current) {
           clearTimeout(bgAutoEndTimerRef.current);
@@ -173,7 +180,7 @@ function TempoApp() {
         const durationSeconds = Math.floor((Date.now() - bgStart) / 1000);
         bgStartRef.current = null;
 
-        if (durationSeconds < 20) return;
+        if (!shouldShowBackgroundCheck(durationSeconds)) return;
 
         setActiveSession(prev =>
           prev

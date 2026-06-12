@@ -1,52 +1,86 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Alert, Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { AlertCircle, ArrowLeft, Bell, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { Asset } from 'expo-asset';
 
 const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
-const PAPER_OVERLAY = 'rgba(247,244,240,0.82)';
 
-type ConceptBeat = {
+// Static snapshots of the real app UI (deliberate captures, not live mirrors —
+// retake if the underlying screen changes).
+const SHOT_TIMER = require('../../assets/onboarding/timer-rep.png');
+const SHOT_URGE = require('../../assets/onboarding/urge-sheet.png');
+const SHOT_RETURNED = require('../../assets/onboarding/returned.png');
+const SHOT_LEVEL = require('../../assets/onboarding/level-progression.png');
+const SHOT_ANALYTICS = require('../../assets/onboarding/analytics.png');
+
+// One tap-through screen of the step-4 walkthrough. The loop (rep → urge →
+// return) flows into the reward screens (levels → progress); each is its own
+// full screen, advanced by tapping, rather than stacked on one page.
+type DemoScreen = {
+  phase: 'loop' | 'reward';
+  // Small colour-coded kicker above the headline.
+  tag: string;
   label: string;
   detail: string;
   color: string;
-  tintClass: string;
-  Icon: typeof Clock3;
+  image: ImageSourcePropType;
   accessibilityLabel: string;
 };
 
-const CONCEPT_BEATS: ConceptBeat[] = [
+const DEMO_SCREENS: DemoScreen[] = [
   {
-    label: 'Rep starts.',
-    detail: 'The clock begins, but the practice is attention.',
+    phase: 'loop',
+    tag: 'The rep',
+    label: 'A rep begins.',
+    detail: 'One block, one task. The clock runs while you hold your focus.',
     color: EMBER,
-    tintClass: 'border-ember/30 bg-ember/10',
-    Icon: Clock3,
-    accessibilityLabel: 'Rep starts. Tap for the next onboarding demo beat.',
+    image: SHOT_TIMER,
+    accessibilityLabel: 'A rep begins. Tap anywhere for the next step.',
   },
   {
+    phase: 'loop',
+    tag: 'The urge',
     label: 'Something pulls you.',
-    detail: 'A tab, a thought, the phone. Tempo calls it an urge.',
+    detail: 'A tab, a thought, the phone. Tempo calls it an urge — and helps you surf it.',
     color: RUST,
-    tintClass: 'border-rust/30 bg-rust/10',
-    Icon: AlertCircle,
-    accessibilityLabel: 'Something pulls you. Tap for the return beat.',
+    image: SHOT_URGE,
+    accessibilityLabel: 'Something pulls you. Tap anywhere for the next step.',
   },
   {
-    label: 'You return.',
-    detail: 'You notice the pull and come back to the rep.',
+    phase: 'loop',
+    tag: 'The return',
+    label: 'The return is the rep.',
+    detail: 'You come back to the task — and that comeback is exactly what Tempo counts.',
     color: SAGE,
-    tintClass: 'border-sage/30 bg-sage/10',
-    Icon: CheckCircle2,
-    accessibilityLabel: 'You return. Tap to reveal your focus data preview.',
+    image: SHOT_RETURNED,
+    accessibilityLabel: 'The return is the rep. Tap anywhere to see what it builds.',
+  },
+  {
+    phase: 'reward',
+    tag: 'Levels',
+    label: 'Reps build levels.',
+    detail: 'Every rep at your target nudges you up the stamina ladder.',
+    color: CLAY,
+    image: SHOT_LEVEL,
+    accessibilityLabel: 'Reps build levels. Tap anywhere to continue.',
+  },
+  {
+    phase: 'reward',
+    tag: 'Progress',
+    label: 'Your return rate climbs.',
+    detail: 'Watch your comeback rate grow, week over week.',
+    color: SAGE,
+    image: SHOT_ANALYTICS,
+    accessibilityLabel: 'Your return rate climbs. Tap anywhere to continue.',
   },
 ];
 
@@ -106,8 +140,8 @@ export function Onboarding({
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
   const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
   const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
-  const [conceptBeat, setConceptBeat] = useState(0);
-  const [conceptComplete, setConceptComplete] = useState(false);
+  // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the teaser.
+  const [demoIndex, setDemoIndex] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
   const [unlockedBeat, setUnlockedBeat] = useState(0);
 
@@ -117,22 +151,20 @@ export function Onboarding({
     []
   );
 
-  const conceptBeatValue = useSharedValue<number>(0);
-  const conceptReveal = useSharedValue(0);
-  const conceptPulse = useSharedValue(1);
+  // Warm every walkthrough screenshot up front so advancing through Step 4 never
+  // shows a blank or stale frame while the next image decodes.
+  useEffect(() => {
+    Asset.loadAsync([SHOT_TIMER, SHOT_URGE, SHOT_RETURNED, SHOT_LEVEL, SHOT_ANALYTICS]).catch(() => {});
+  }, []);
+
   const calculatingOpacity = useSharedValue(0);
 
   const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
   const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
 
   useEffect(() => {
-    if (step === 4) {
-      setConceptBeat(0);
-      setConceptComplete(false);
-      conceptBeatValue.value = 0;
-      conceptReveal.value = 0;
-    }
-  }, [conceptBeatValue, conceptReveal, step]);
+    if (step === 4) setDemoIndex(0);
+  }, [step]);
 
   useEffect(() => {
     if (step !== 6) return;
@@ -143,53 +175,18 @@ export function Onboarding({
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [step]);
 
-  useEffect(() => {
-    conceptPulse.value = withTiming(1.04, {
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
-    }, () => {
-      conceptPulse.value = withTiming(1, {
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-      });
-    });
-  }, [conceptBeat, conceptPulse]);
-
-  const conceptStageStyle = useAnimatedStyle(() => ({
-    opacity: 0.72 + conceptBeatValue.value * 0.14,
-    transform: [
-      { translateY: (2 - conceptBeatValue.value) * 1.5 },
-      { scale: conceptPulse.value },
-    ],
-  }));
-
-  const analyticsPreviewStyle = useAnimatedStyle(() => ({
-    opacity: conceptReveal.value,
-    transform: [{ translateY: (1 - conceptReveal.value) * 10 }],
-  }));
-
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
     opacity: calculatingOpacity.value,
   }));
 
+  // Tap advances one screen; the index can reach DEMO_SCREENS.length, which is
+  // the teaser screen. Back steps the other way.
   const handleConceptPress = () => {
-    if (conceptComplete) return;
+    setDemoIndex(i => Math.min(i + 1, DEMO_SCREENS.length));
+  };
 
-    if (conceptBeat < CONCEPT_BEATS.length - 1) {
-      const nextBeat = conceptBeat + 1;
-      setConceptBeat(nextBeat);
-      conceptBeatValue.value = withTiming(nextBeat, {
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-      });
-      return;
-    }
-
-    setConceptComplete(true);
-    conceptReveal.value = withTiming(1, {
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-    });
+  const handleConceptBack = () => {
+    setDemoIndex(i => Math.max(0, i - 1));
   };
 
   const handleAnalyticsTeaser = () => {
@@ -324,26 +321,15 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 4 — Concept & preview */}
+          {/* Step 4 — Concept walkthrough (one screen per tap) */}
           {step === 4 && (
             <View className="pb-4">
               <ConceptDemo
-                beat={conceptBeat}
-                complete={conceptComplete}
-                stageStyle={conceptStageStyle}
+                index={demoIndex}
                 onPress={handleConceptPress}
+                onBack={handleConceptBack}
+                onTeaser={handleAnalyticsTeaser}
               />
-              {conceptComplete && (
-                <Text
-                  className="mt-4 text-center text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 28 }}
-                >
-                  The return is the rep. That's Tempo.
-                </Text>
-              )}
-              <Animated.View style={analyticsPreviewStyle} pointerEvents={conceptComplete ? 'auto' : 'none'}>
-                <AnalyticsTeaser onPress={handleAnalyticsTeaser} />
-              </Animated.View>
             </View>
           )}
 
@@ -748,86 +734,216 @@ function PlanRow({
 
 // ─── Concept Demo ──────────────────────────────────────────────────────────────
 
-function ConceptDemo({
-  beat,
-  complete,
-  stageStyle,
-  onPress,
+// Each screenshot's true width/height — read from the bundled asset so the
+// device frame matches the real capture and never distorts or mis-crops. On
+// web a require'd image already carries width/height; native needs
+// resolveAssetSource. Falls back to a phone aspect if neither is available.
+function imageAspect(image: ImageSourcePropType): number {
+  const anyImage = image as { width?: number; height?: number };
+  let width = anyImage?.width;
+  let height = anyImage?.height;
+  if ((!width || !height) && typeof Image.resolveAssetSource === 'function') {
+    const src = Image.resolveAssetSource(image as number);
+    width = src?.width;
+    height = src?.height;
+  }
+  return width && height ? width / height : 375 / 812;
+}
+
+// Small colour-coded kicker (dot + uppercase tag) used above each headline.
+function Kicker({ tag, color }: { tag: string; color: string }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
+      <Text className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>
+        {tag}
+      </Text>
+    </View>
+  );
+}
+
+// Shows the screenshot at the largest size that fits both maxHeight and
+// maxWidth, sitting on its own elevated card. Width is derived from the
+// capture's real aspect so nothing is distorted — tall phone captures fill the
+// height; wide crops (e.g. the level sheet) are bound by width instead. The
+// shadow lives on an outer view; the inner view clips the image (iOS won't
+// render a shadow on a view that also has overflow:hidden).
+function WholeShot({
+  image,
+  maxHeight,
+  maxWidth,
 }: {
-  beat: number;
-  complete: boolean;
-  stageStyle: React.ComponentProps<typeof Animated.View>['style'];
-  onPress: () => void;
+  image: ImageSourcePropType;
+  maxHeight: number;
+  maxWidth: number;
 }) {
-  const activeBeat = CONCEPT_BEATS[beat];
-  const ActiveIcon = activeBeat.Icon;
+  const aspect = imageAspect(image);
+  let height = maxHeight;
+  let width = Math.round(height * aspect);
+  if (width > maxWidth) {
+    width = maxWidth;
+    height = Math.round(width / aspect);
+  }
+  return (
+    <View
+      style={{
+        width,
+        height,
+        borderRadius: 24,
+        backgroundColor: '#f4efe8',
+        shadowColor: '#3a2a18',
+        shadowOpacity: 0.18,
+        shadowRadius: 22,
+        shadowOffset: { width: 0, height: 14 },
+        elevation: 10,
+      }}
+    >
+      <View
+        style={{
+          width,
+          height,
+          borderRadius: 24,
+          overflow: 'hidden',
+          borderWidth: 1,
+          borderColor: '#e6ddcf',
+        }}
+      >
+        <Image source={image} style={{ width, height }} resizeMode="cover" />
+      </View>
+    </View>
+  );
+}
+
+// One walkthrough screen: the screenshot rests on a wash of its beat's accent
+// colour (depth + the rep→urge→return→reward colour story), with the caption in
+// its own zone below — never covering the live UI. Each beat slides up and
+// cross-fades in; the caption follows a beat later.
+function ConceptDemo({
+  index,
+  onPress,
+  onBack,
+  onTeaser,
+}: {
+  index: number;
+  onPress: () => void;
+  onBack: () => void;
+  onTeaser: () => void;
+}) {
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const total = DEMO_SCREENS.length;
+  const isTeaser = index >= total;
+  const screen = isTeaser ? null : DEMO_SCREENS[index];
+  const canGoBack = index > 0;
+
+  // Size the device as large as the page allows: bound by height (leaving room
+  // for the kicker, caption, and dots) and by width (so wide crops fit).
+  const shotMaxH = Math.min(470, Math.max(320, windowHeight - 372));
+  const shotMaxW = windowWidth - 72;
+
+  // Story motion: the stage slides up + fades on every beat; the caption is
+  // staggered just behind it so the eye lands on the screen, then the words.
+  const fade = useSharedValue(0);
+  const slideY = useSharedValue(16);
+  const captionT = useSharedValue(0);
+
+  useEffect(() => {
+    fade.value = 0;
+    slideY.value = 16;
+    captionT.value = 0;
+    fade.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
+    slideY.value = withSpring(0, { damping: 18, stiffness: 170, mass: 0.7 });
+    captionT.value = withDelay(90, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
+  }, [index, fade, slideY, captionT]);
+
+  const stageStyle = useAnimatedStyle(() => ({
+    opacity: fade.value,
+    transform: [{ translateY: slideY.value }],
+  }));
+  const captionStyle = useAnimatedStyle(() => ({
+    opacity: captionT.value,
+    transform: [{ translateY: (1 - captionT.value) * 8 }],
+  }));
+
+  const accent = isTeaser ? SAGE : screen!.color;
+  const kickerTag = isTeaser ? 'The payoff' : `${screen!.tag} · ${index + 1} of ${total}`;
 
   return (
     <View>
-      <Text
-        className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 36, paddingBottom: 2 }}
-      >
-        Try the loop once.
-      </Text>
-      <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
-        Tap through the moment Tempo is built to train.
-      </AppText>
+      {/* Kicker carries the step; Back sits opposite. Fixed height so the
+          stage below never jumps when Back appears/disappears. */}
+      <View className="mb-3 flex-row items-center justify-between" style={{ height: 28 }}>
+        <Kicker tag={kickerTag} color={accent} />
+        {canGoBack ? (
+          <MotionPressable
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel="Back to the previous step"
+            hitSlop={10}
+            className="flex-row items-center gap-1 rounded-full border border-rule bg-paper-lift px-2.5 py-1"
+          >
+            <ArrowLeft size={13} color="#6a635d" />
+            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Back</Text>
+          </MotionPressable>
+        ) : null}
+      </View>
 
-      <MotionPressable
-        onPress={onPress}
-        disabled={complete}
-        accessibilityRole="button"
-        accessibilityLabel={activeBeat.accessibilityLabel}
-        accessibilityState={{ disabled: complete }}
-        className={`${complete ? 'mt-4 p-4' : 'mt-6 p-5'} rounded-2xl border ${activeBeat.tintClass}`}
-        pressScale={0.985}
-      >
-        <Animated.View style={stageStyle}>
-          <View className={`${complete ? 'mb-3' : 'mb-5'} flex-row items-center justify-between`}>
-            <View className="flex-row gap-2">
-              {CONCEPT_BEATS.map((item, index) => (
+      <Animated.View style={stageStyle}>
+        {isTeaser ? (
+          <AnalyticsTeaser onPress={onTeaser} />
+        ) : (
+          <MotionPressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={screen!.accessibilityLabel}
+            pressScale={0.99}
+          >
+            {/* Accent stage */}
+            <View
+              style={{
+                alignItems: 'center',
+                paddingVertical: 12,
+                borderRadius: 30,
+                backgroundColor: `${accent}14`,
+                borderWidth: 1,
+                borderColor: `${accent}24`,
+              }}
+            >
+              <WholeShot image={screen!.image} maxHeight={shotMaxH} maxWidth={shotMaxW} />
+            </View>
+
+            {/* Caption — its own zone, nothing hidden */}
+            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
+              <Text
+                className="text-center text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
+              >
+                {screen!.label}
+              </Text>
+              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
+                {screen!.detail}
+              </AppText>
+            </Animated.View>
+
+            {/* Progress dots + a single tap affordance */}
+            <View className="mt-4 flex-row items-center justify-center gap-2">
+              {DEMO_SCREENS.map((item, i) => (
                 <View
-                  key={item.label}
-                  className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: index <= beat ? item.color : '#ddd4c4' }}
+                  key={item.tag}
+                  className="rounded-full"
+                  style={{
+                    width: i === index ? 18 : 7,
+                    height: 7,
+                    backgroundColor: i <= index ? item.color : '#ddd4c4',
+                  }}
                 />
               ))}
             </View>
-            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
-              Tap {complete ? 'done' : `${Math.min(beat + 1, 3)}/3`}
+            <Text className="mt-2.5 text-center text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+              Tap to continue
             </Text>
-          </View>
-
-          <View className="items-center">
-            <View
-              className={`${complete ? 'h-20 w-20' : 'h-28 w-28'} items-center justify-center rounded-full border`}
-              style={{ borderColor: activeBeat.color, backgroundColor: '#fdf8f0' }}
-            >
-              <View
-                className={`${complete ? 'h-14 w-14' : 'h-20 w-20'} items-center justify-center rounded-full`}
-                style={{ backgroundColor: `${activeBeat.color}1f` }}
-              >
-                <ActiveIcon size={complete ? 26 : 34} color={activeBeat.color} strokeWidth={1.9} />
-              </View>
-            </View>
-
-            {beat === 1 && (
-              <View className="absolute right-12 top-14 h-5 w-5 rounded-full border-2 border-paper-lift bg-rust" />
-            )}
-            {beat === 2 && (
-              <View className={`absolute ${complete ? 'right-20 top-12' : 'right-10 top-12'} rounded-full border border-sage/40 bg-paper-lift px-2.5 py-1`}>
-                <Text className="text-[11px] font-bold text-sage">Returned</Text>
-              </View>
-            )}
-
-            <Text className={`${complete ? 'mt-3 text-xl' : 'mt-5 text-2xl'} text-center font-bold text-ink`}>{activeBeat.label}</Text>
-            <AppText className={`${complete ? 'mt-1' : 'mt-2'} text-center text-sm leading-5 text-ink-mute`}>
-              {activeBeat.detail}
-            </AppText>
-          </View>
-        </Animated.View>
-      </MotionPressable>
+          </MotionPressable>
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -836,37 +952,57 @@ function ConceptDemo({
 
 function AnalyticsTeaser({ onPress }: { onPress: () => void }) {
   return (
-    <View className="mt-4">
+    <View className="mt-1">
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel="Preview your focus data. Tap to continue."
-        className="h-32 min-h-[44px] overflow-hidden rounded-2xl border border-rule bg-paper-lift p-3"
+        accessibilityLabel="Preview your focus data. Tap to unlock your dashboard."
+        className="overflow-hidden rounded-2xl border border-rule bg-paper-lift p-4"
         pressScale={0.985}
       >
-        <View style={{ opacity: 0.45 }}>
+        {/* Example dashboard the user is training toward */}
+        <View style={{ opacity: 0.92 }}>
           <FakeHeroSummary />
         </View>
-        <View
-          className="absolute inset-0 items-center justify-center px-6"
-          style={{ backgroundColor: 'rgba(247,244,240,0.62)' }}
-        >
-          <Text className="text-center text-base font-bold text-ink">
-            This will be your data.
-          </Text>
-          <Text className="mt-1.5 text-center text-sm font-bold text-ember">
-            Unlock your full dashboard →
-          </Text>
+        <View className="mt-4 items-center rounded-xl border border-ember/30 bg-ember/10 px-4 py-3.5">
+          <Text className="text-center text-[15px] font-bold text-ink">This will be your data.</Text>
+          <Text className="mt-1 text-center text-sm font-bold text-ember">Unlock your full dashboard →</Text>
         </View>
       </MotionPressable>
-      <AppText className="mt-2 text-center text-xs leading-4 text-ink-mute">
+      <AppText className="mt-3 text-center text-xs leading-4 text-ink-mute">
         Trainers complete an average of 4 reps in their first week.
       </AppText>
     </View>
   );
 }
 
+// One-shot count-up for a reveal (not a per-frame driver) — eases 0→target on
+// mount so the payoff number lands rather than just appearing. A timeout
+// guarantees the final value even if requestAnimationFrame is paused (tab
+// backgrounded, reduced motion), so the number can never get stuck mid-count.
+function useCountUp(target: number, duration = 900) {
+  const [value, setValue] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const start = Date.now();
+    const tick = () => {
+      const t = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(target * eased));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const settle = setTimeout(() => setValue(target), duration + 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(settle);
+    };
+  }, [target, duration]);
+  return value;
+}
+
 function FakeHeroSummary() {
+  const pct = useCountUp(87);
   return (
     <View>
       <View className="flex-row items-end gap-2.5">
@@ -877,7 +1013,7 @@ function FakeHeroSummary() {
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 38, fontVariant: ['tabular-nums'] }}
         >
-          87%
+          {pct}%
         </Text>
         <Text className="mb-2 text-[15px] leading-5 text-ink-mute">
           return rate

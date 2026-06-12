@@ -17,6 +17,7 @@ import {
 import { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
@@ -28,29 +29,6 @@ function Pill<T extends string>({ value, active, onPress }: { value: T; active: 
   );
 }
 
-
-function deriveOutcome(activeSession: Partial<SessionData>): RepOutcome {
-  // Escaped: outcome already set to failed (gave in or auto-end)
-  if (activeSession.outcome === 'failed') return 'failed';
-
-  const pauses = activeSession.pauses || [];
-
-  // Check for urge pauses
-  const hasUrgePause = pauses.some(p => p.type === 'urge');
-
-  // Check for meaningful background pauses (durationSeconds >= 20)
-  const hasMeaningfulBackgroundPause = pauses.some(
-    p => p.type === 'background' && (p.durationSeconds ?? 0) >= 20,
-  );
-
-  if (hasUrgePause || hasMeaningfulBackgroundPause) {
-    // Downgrade to failed if hasMeaningfulReturn returns false
-    const guard = hasMeaningfulReturn(activeSession as SessionData);
-    return guard ? 'returned' : 'failed';
-  }
-
-  return 'completed';
-}
 
 export function RateSession({
   activeSession,
@@ -86,7 +64,7 @@ export function RateSession({
   const hadUrge = urgePauses.length > 0;
 
   const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
-    isRecovery ? 'completed' : deriveOutcome(activeSession),
+    isRecovery ? 'completed' : deriveLiveRepOutcome(activeSession),
   );
 
   const handleOutcomeSelect = (o: RepOutcome) => {

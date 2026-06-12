@@ -1,4 +1,10 @@
-import { hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import {
+  deriveLiveRepOutcome,
+  shouldAutoEndBackgroundedRep,
+  shouldShowBackgroundCheck,
+  shouldStartAwayTracking,
+} from '../src/shared/lib/activeRepLifecycle';
 import { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -62,12 +68,35 @@ test('rep with meaningful return — selecting Returned saves as returned', () =
   assert.strictEqual(applyOutcomeGuard('returned', s), 'returned');
 });
 
-test('rep with urge too late — selecting Returned falls back to Escaped (guard)', () => {
-  // Urge at 14:00 in a 15-min rep, only 30s focus after return — needs ≥180s
+test('rep with late urge but ended early (target not reached) — falls back to Escaped', () => {
+  // Urge at 5:00, returned 5:30, bailed at 6:00 of a 15-min rep: 30s after return
+  // and target never reached — not a meaningful return.
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 6 * 60,
+    targetDurationMinutes: 15,
+    pauses: [
+      {
+        type: 'urge',
+        startTime: now - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
+      },
+    ],
+  });
+  assert.strictEqual(hasMeaningfulReturn(s), false);
+  assert.strictEqual(applyOutcomeGuard('returned', s), 'failed');
+});
+
+test('rep that reached target with a late urge — counts as Returned (finishing the block is the comeback)', () => {
+  // Urge at 14:00 in a 15-min rep, only 30s focus after return, BUT the full
+  // target was completed — completing the block proves the return.
   const now = Date.now();
   const s = makeSession({
     durationSeconds: 15 * 60,
     targetDurationMinutes: 15,
+    outcome: 'returned',
     pauses: [
       {
         type: 'urge',
@@ -78,11 +107,60 @@ test('rep with urge too late — selecting Returned falls back to Escaped (guard
       },
     ],
   });
-  assert.strictEqual(hasMeaningfulReturn(s), false);
-  assert.strictEqual(applyOutcomeGuard('returned', s), 'failed');
+  assert.strictEqual(hasMeaningfulReturn(s), true);
+  assert.strictEqual(applyOutcomeGuard('returned', s), 'returned');
+  assert.strictEqual(getRepStatus(s), 'returned');
 });
 
 test('escaped outcome — selecting Clean overrides to completed', () => {
   const s = makeSession({ outcome: 'failed', pauses: [] });
   assert.strictEqual(applyOutcomeGuard('completed', s), 'completed');
+});
+
+test('inactive app state does not start away tracking', () => {
+  assert.strictEqual(shouldStartAwayTracking('inactive'), false);
+  assert.strictEqual(shouldStartAwayTracking('background'), true);
+});
+
+test('background check thresholds distinguish check-in from auto-end', () => {
+  assert.strictEqual(shouldShowBackgroundCheck(19), false);
+  assert.strictEqual(shouldShowBackgroundCheck(20), true);
+  assert.strictEqual(shouldAutoEndBackgroundedRep(299), false);
+  assert.strictEqual(shouldAutoEndBackgroundedRep(300), true);
+});
+
+test('background check-in does not downgrade a completed target rep', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 15 * 60,
+    targetDurationMinutes: 15,
+    pauses: [
+      {
+        type: 'background',
+        startTime: now - 2 * 60 * 1000,
+        durationSeconds: 2 * 60,
+        reason: null,
+      },
+    ],
+  });
+
+  assert.strictEqual(deriveLiveRepOutcome(s), 'completed');
+});
+
+test('background check-in before the target defaults to Escaped', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 2 * 60,
+    targetDurationMinutes: 15,
+    pauses: [
+      {
+        type: 'background',
+        startTime: now - 2 * 60 * 1000,
+        durationSeconds: 2 * 60,
+        reason: null,
+      },
+    ],
+  });
+
+  assert.strictEqual(deriveLiveRepOutcome(s), 'failed');
 });

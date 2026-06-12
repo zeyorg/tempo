@@ -60,9 +60,32 @@ test('returned reps require meaningful focus after the urge', () => {
   assert.strictEqual(getRepStatus(returned), 'returned');
 });
 
-test('returned outcome without meaningful focus after urge downgrades to failed', () => {
-  // Urge at 14:00 in a 15-min rep — only 30s focus after return, need ≥180s
+test('returned outcome bailed early without meaningful focus downgrades to failed', () => {
+  // Urge at 5:00, returned 5:30, bailed at 6:00 of a 15-min rep — only 30s of
+  // focus after return and the target was never reached.
   const tooShort = session({
+    durationSeconds: 6 * 60,
+    targetDurationMinutes: 15,
+    outcome: 'returned',
+    pauses: [
+      {
+        type: 'urge',
+        startTime: Date.now() - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
+      },
+    ],
+  });
+
+  assert.strictEqual(hasMeaningfulReturn(tooShort), false);
+  assert.strictEqual(getRepStatus(tooShort), 'failed');
+});
+
+test('returned outcome that reached target with a late urge counts as returned', () => {
+  // Urge at 14:00, only 30s focus after return, but the full 15-min target was
+  // completed — finishing the block is itself the comeback.
+  const completed = session({
     durationSeconds: 15 * 60,
     targetDurationMinutes: 15,
     outcome: 'returned',
@@ -77,8 +100,8 @@ test('returned outcome without meaningful focus after urge downgrades to failed'
     ],
   });
 
-  assert.strictEqual(hasMeaningfulReturn(tooShort), false);
-  assert.strictEqual(getRepStatus(tooShort), 'failed');
+  assert.strictEqual(hasMeaningfulReturn(completed), true);
+  assert.strictEqual(getRepStatus(completed), 'returned');
 });
 
 test('clean outcome counts as completed with no urge guard required', () => {

@@ -54,6 +54,12 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
   const minimumReturnSeconds = Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
 
+  // Reaching the full target is itself proof of the comeback — you returned and
+  // finished the block. Without this, a late urge (e.g. minute 27 of a 30-min
+  // rep) leaves too little post-return time and scores a completed rep as failed.
+  const reachedTarget = targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;
+  if (reachedTarget) return true;
+
   if (
     typeof firstUrge.returnedToFocusAtElapsedSeconds === 'number' &&
     typeof session.durationSeconds === 'number'
