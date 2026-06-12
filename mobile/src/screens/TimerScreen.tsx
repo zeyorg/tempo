@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookmarkPlus, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
+import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -22,6 +22,11 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
 const PAUSE_BUDGET_SECONDS = 120;
+
+function formatBankRemaining(seconds: number): string {
+  if (seconds <= 60) return 'under a min';
+  return `${Math.ceil(seconds / 60)} min`;
+}
 
 function formatAwayDuration(seconds: number): string {
   if (seconds >= 60) {
@@ -410,6 +415,23 @@ export function TimerView({
   const pauseRemaining = Math.max(0, PAUSE_BUDGET_SECONDS - pauseUsedSeconds);
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
+  // After returning from an urge, show whether the comeback has "banked" yet.
+  // Mirrors hasMeaningfulReturn: a return counts once you reach target OR focus
+  // for minimumReturnSeconds more — so a quick escape-then-bail never counts,
+  // and the bar is no longer invisible.
+  const returnBank = useMemo(() => {
+    const returnedUrges = pauses.filter(
+      p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number',
+    );
+    if (returnedUrges.length === 0) return null;
+    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
+    const minimumReturnSeconds = Math.min(5 * 60, Math.max(90, target * 0.2));
+    const sinceReturn = Math.max(0, elapsed - lastReturnElapsed);
+    const reachedTarget = target > 0 && elapsed >= target;
+    const banked = reachedTarget || sinceReturn >= minimumReturnSeconds;
+    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceReturn) };
+  }, [pauses, elapsed, target]);
+
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
     : 'One block. One thing. Begin.';
@@ -571,9 +593,25 @@ export function TimerView({
                 <Text className="mt-5 text-center text-2xl font-medium leading-8 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
-                <Text className="mt-3 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
-                  {subline}
-                </Text>
+                {returnBank ? (
+                  <View
+                    className={
+                      'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
+                      (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
+                    }
+                  >
+                    {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
+                    <Text className={'text-xs font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}>
+                      {returnBank.banked
+                        ? 'Return banked · the comeback counts'
+                        : `Keep going · ${formatBankRemaining(returnBank.remainingSeconds)} to bank this return`}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text className="mt-3 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
+                    {subline}
+                  </Text>
+                )}
               </View>
             </View>
           )}
