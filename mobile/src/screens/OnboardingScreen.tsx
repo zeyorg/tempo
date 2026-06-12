@@ -7,6 +7,7 @@ import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { Asset } from 'expo-asset';
 
 const EMBER = '#a33028';
 const RUST = '#c2380a';
@@ -149,6 +150,12 @@ export function Onboarding({
     () => [...ESCAPE_ROUTES].filter(r => r !== 'None').sort(() => Math.random() - 0.5),
     []
   );
+
+  // Warm every walkthrough screenshot up front so advancing through Step 4 never
+  // shows a blank or stale frame while the next image decodes.
+  useEffect(() => {
+    Asset.loadAsync([SHOT_TIMER, SHOT_URGE, SHOT_RETURNED, SHOT_LEVEL, SHOT_ANALYTICS]).catch(() => {});
+  }, []);
 
   const calculatingOpacity = useSharedValue(0);
 
@@ -755,13 +762,28 @@ function Kicker({ tag, color }: { tag: string; color: string }) {
   );
 }
 
-// Shows the ENTIRE screenshot (no crop) at a target height, sitting on its own
-// elevated card. Width is derived from the capture's real aspect so nothing is
-// distorted. The shadow lives on an outer view; the inner view clips the image
-// (iOS won't render a shadow on a view that also has overflow:hidden).
-function WholeShot({ image, height }: { image: ImageSourcePropType; height: number }) {
+// Shows the screenshot at the largest size that fits both maxHeight and
+// maxWidth, sitting on its own elevated card. Width is derived from the
+// capture's real aspect so nothing is distorted — tall phone captures fill the
+// height; wide crops (e.g. the level sheet) are bound by width instead. The
+// shadow lives on an outer view; the inner view clips the image (iOS won't
+// render a shadow on a view that also has overflow:hidden).
+function WholeShot({
+  image,
+  maxHeight,
+  maxWidth,
+}: {
+  image: ImageSourcePropType;
+  maxHeight: number;
+  maxWidth: number;
+}) {
   const aspect = imageAspect(image);
-  const width = Math.round(height * aspect);
+  let height = maxHeight;
+  let width = Math.round(height * aspect);
+  if (width > maxWidth) {
+    width = maxWidth;
+    height = Math.round(width / aspect);
+  }
   return (
     <View
       style={{
@@ -807,14 +829,16 @@ function ConceptDemo({
   onBack: () => void;
   onTeaser: () => void;
 }) {
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const total = DEMO_SCREENS.length;
   const isTeaser = index >= total;
   const screen = isTeaser ? null : DEMO_SCREENS[index];
   const canGoBack = index > 0;
 
-  // Leave room for the kicker row, the caption, and the dots below the device.
-  const shotH = Math.min(430, Math.max(300, windowHeight - 416));
+  // Size the device as large as the page allows: bound by height (leaving room
+  // for the kicker, caption, and dots) and by width (so wide crops fit).
+  const shotMaxH = Math.min(470, Math.max(320, windowHeight - 372));
+  const shotMaxW = windowWidth - 72;
 
   // Story motion: the stage slides up + fades on every beat; the caption is
   // staggered just behind it so the eye lands on the screen, then the words.
@@ -877,14 +901,14 @@ function ConceptDemo({
             <View
               style={{
                 alignItems: 'center',
-                paddingVertical: 16,
+                paddingVertical: 12,
                 borderRadius: 30,
                 backgroundColor: `${accent}14`,
                 borderWidth: 1,
                 borderColor: `${accent}24`,
               }}
             >
-              <WholeShot image={screen!.image} height={shotH} />
+              <WholeShot image={screen!.image} maxHeight={shotMaxH} maxWidth={shotMaxW} />
             </View>
 
             {/* Caption — its own zone, nothing hidden */}
