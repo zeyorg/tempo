@@ -83,7 +83,7 @@ export interface UserPreferences {
   urgeCategories?: string[];
   trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
   trainingFrequency?: '3x' | '5x' | 'daily';
-  onboardingPaywallChoice?: 'trial' | 'free';
+  onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
 }
 

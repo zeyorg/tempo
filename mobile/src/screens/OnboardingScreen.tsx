@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { AlertCircle, ArrowLeft, Bell, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
@@ -13,6 +13,9 @@ const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
+
+type PaywallPlan = 'annual' | 'monthly' | 'weekly';
+type PaywallChoice = PaywallPlan | 'free';
 
 // Static snapshots of the real app UI (deliberate captures, not live mirrors —
 // retake if the underlying screen changes).
@@ -133,13 +136,14 @@ export function Onboarding({
   onComplete: (
     trainingFrequency: '3x' | '5x' | 'daily',
     defaultRoute?: EscapeRoute,
-    paywallChoice?: 'trial' | 'free'
+    paywallChoice?: PaywallChoice
   ) => void;
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
   const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
-  const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
+  const [paywallChoice, setPaywallChoice] = useState<PaywallChoice | null>(null);
   // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the teaser.
   const [demoIndex, setDemoIndex] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -201,9 +205,9 @@ export function Onboarding({
     }, 2500);
   };
 
-  const complete = (choice: 'trial' | 'free') => {
+  const complete = (choice: PaywallChoice) => {
     setPaywallChoice(choice);
-    if (choice === 'trial') {
+    if (choice !== 'free') {
       setStep(6);
     } else {
       onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, choice);
@@ -335,7 +339,12 @@ export function Onboarding({
 
           {/* Step 5 — Paywall */}
           {step === 5 && (
-            <PaywallStep trainingFrequency={trainingFrequency} escapeRoute={escapeRoute} />
+            <PaywallStep
+              trainingFrequency={trainingFrequency}
+              escapeRoute={escapeRoute}
+              selectedPlan={selectedPlan}
+              onSelectPlan={setSelectedPlan}
+            />
           )}
 
           {/* Step 6 — Thank You / Trial Celebration */}
@@ -369,7 +378,7 @@ export function Onboarding({
         )}
         {step === 5 && (
           <View>
-            <Button onPress={() => complete('trial')} className="py-5">Start my free week</Button>
+            <Button onPress={() => complete(selectedPlan)} className="py-5">Start my free week</Button>
             <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
               7-day free trial · Cancel anytime
             </Text>
@@ -383,7 +392,7 @@ export function Onboarding({
           </View>
         )}
         {step === 6 && (
-          <Button onPress={() => onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, 'trial')}>
+          <Button onPress={() => onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, paywallChoice ?? selectedPlan)}>
             Start your first rep →
           </Button>
         )}
@@ -408,11 +417,14 @@ export function Onboarding({
 // ─── Thank You Step ────────────────────────────────────────────────────────────
 
 function ThankYouStep({ unlockedBeat }: { unlockedBeat: number }) {
+  const { width } = useWindowDimensions();
+  const headingSize = width < 360 ? 34 : 38;
+
   return (
     <View className="pt-10">
       <Text
         className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 38, lineHeight: 44, marginBottom: 8 }}
+        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: headingSize, lineHeight: headingSize + 6, marginBottom: 8 }}
       >
         Your free week{'\n'}is locked in.
       </Text>
@@ -537,27 +549,18 @@ function CalculatingOverlay({
 function PaywallStep({
   trainingFrequency,
   escapeRoute,
+  selectedPlan,
+  onSelectPlan,
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
   escapeRoute: EscapeRoute | null;
+  selectedPlan: PaywallPlan;
+  onSelectPlan: (plan: PaywallPlan) => void;
 }) {
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual' | 'lifetime'>('monthly');
   const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : null;
   const statContext = freqLabel
     ? `trainers going ${freqLabel}, by week 2`
     : 'average for Tempo trainers, by week 2';
-
-  const handlePlanSelect = (plan: 'monthly' | 'annual' | 'lifetime') => {
-    if (plan === 'lifetime') {
-      Alert.alert(
-        'Lifetime plan coming soon',
-        "We'll notify you when it's available.",
-        [{ text: 'OK', onPress: () => setSelectedPlan('annual') }],
-      );
-      return;
-    }
-    setSelectedPlan(plan);
-  };
 
   return (
     <View className="pb-2 pt-1">
@@ -569,14 +572,14 @@ function PaywallStep({
         >
           Keep training.
         </Text>
-        <AppText className="mt-2 text-center text-[15px] leading-6 text-ink-mute">
+        <AppText className="mt-1.5 text-center text-[15px] leading-5 text-ink-mute">
           See everything Tempo tracks.
         </AppText>
       </View>
 
       {/* Escape route recap */}
       {escapeRoute && (
-        <View className="mt-4 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+        <View className="mt-3 rounded-xl border border-rule bg-paper-lift px-4 py-2.5">
           <AppText className="text-sm leading-5 text-ink-mute">
             You named <Text className="font-bold text-ink">{escapeRoute}</Text> as your pull.{'\n'}
             Tempo tracks your urge patterns so you can train through it.
@@ -585,7 +588,7 @@ function PaywallStep({
       )}
 
       {/* Personalized stat */}
-      <View className="mt-4 flex-row items-center gap-3 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+      <View className="mt-3 flex-row items-center gap-3 rounded-xl border border-rule bg-paper-lift px-4 py-2.5">
         <Text
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}
@@ -599,41 +602,48 @@ function PaywallStep({
       </View>
 
       {/* Feature bullets */}
-      <View className="mt-4 gap-2.5">
+      <View className="mt-3 gap-2">
         <PaywallFeature icon={RotateCcw} iconColor={SAGE} label="Return rate analytics" detail="See your focus curve improve week over week" />
         <PaywallFeature icon={Clock3} iconColor={EMBER} label="Stamina up to 9" detail="60+ minute blocks for deep work and coding" />
         <PaywallFeature icon={Bell} iconColor={CLAY} label="Scheduled reps" detail="Tempo reminds you when it's time to train" />
       </View>
 
       {/* Plan selector */}
-      <View className="mt-5 gap-2">
-        <PlanRow
-          label="Monthly"
-          price="$6.99"
-          period="/mo"
-          badge="7-day free trial"
-          selected={selectedPlan === 'monthly'}
-          onPress={() => handlePlanSelect('monthly')}
-        />
+      <View className="mt-4 gap-2">
         <PlanRow
           label="Annual"
-          price="$3.33"
-          period="/mo"
-          badge="Save 52%"
+          price="$39.99"
+          period="/yr"
+          weeklyEquivalent="$0.77 / week"
+          weeklyEquivalentColor="text-ink-mute"
+          badge="Best Value · Save 58%"
           badgeColor={SAGE}
-          detail="$39.99 billed yearly"
+          detail="7-day free trial"
           selected={selectedPlan === 'annual'}
-          onPress={() => handlePlanSelect('annual')}
+          onPress={() => onSelectPlan('annual')}
         />
         <PlanRow
-          label="Lifetime"
-          price="$149"
-          period=" one-time"
-          badge="Coming soon"
+          label="Monthly"
+          price="$7.99"
+          period="/mo"
+          weeklyEquivalent="$1.85 / week"
+          weeklyEquivalentColor="text-ink-faint"
+          badge="Flexible"
+          detail="7-day free trial"
+          selected={selectedPlan === 'monthly'}
+          onPress={() => onSelectPlan('monthly')}
+        />
+        <PlanRow
+          label="Weekly"
+          price="$2.99"
+          period="/wk"
+          weeklyEquivalent="$2.99 / week"
+          weeklyEquivalentColor="text-ink-faint"
+          badge="Try it out"
           badgeColor={CLAY}
-          detail="Pay once, train forever"
-          selected={selectedPlan === 'lifetime'}
-          onPress={() => handlePlanSelect('lifetime')}
+          detail="7-day free trial"
+          selected={selectedPlan === 'weekly'}
+          onPress={() => onSelectPlan('weekly')}
         />
       </View>
     </View>
@@ -668,6 +678,8 @@ function PlanRow({
   label,
   price,
   period,
+  weeklyEquivalent,
+  weeklyEquivalentColor = 'text-ink-faint',
   badge,
   badgeColor,
   detail,
@@ -677,6 +689,8 @@ function PlanRow({
   label: string;
   price: string;
   period: string;
+  weeklyEquivalent?: string;
+  weeklyEquivalentColor?: string;
   badge: string;
   badgeColor?: string;
   detail?: string;
@@ -688,12 +702,12 @@ function PlanRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      className={`flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
+      className={`flex-row items-center justify-between rounded-xl border px-4 py-3 ${
         selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
       }`}
       pressScale={0.985}
     >
-      <View className="flex-row items-center gap-3">
+      <View className="min-w-0 flex-1 flex-row items-center gap-3">
         {/* Radio dot */}
         <View
           className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
@@ -702,14 +716,14 @@ function PlanRow({
         >
           {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
         </View>
-        <View>
+        <View className="min-w-0 flex-1">
           <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{label}</Text>
           {detail ? (
             <AppText className="mt-0.5 text-xs leading-4 text-ink-faint">{detail}</AppText>
           ) : null}
         </View>
       </View>
-      <View className="items-end gap-1">
+      <View className="ml-3 items-end gap-1">
         <View className="flex-row items-baseline gap-0.5">
           <Text
             className={selected ? 'text-ink' : 'text-ink-mute'}
@@ -719,10 +733,20 @@ function PlanRow({
           </Text>
           <Text className="text-xs text-ink-faint">{period}</Text>
         </View>
+        {weeklyEquivalent ? (
+          <Text
+            className={`text-[11px] leading-3 ${weeklyEquivalentColor}`}
+            style={{ fontVariant: ['tabular-nums'] }}
+            numberOfLines={1}
+          >
+            {weeklyEquivalent}
+          </Text>
+        ) : null}
         <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: badgeColor ? `${badgeColor}22` : '#c75a2c22' }}>
           <Text
-            className="text-[10px] font-bold uppercase tracking-wide"
+            className="text-[10px] font-bold tracking-wide"
             style={{ color: badgeColor ?? EMBER }}
+            numberOfLines={1}
           >
             {badge}
           </Text>
