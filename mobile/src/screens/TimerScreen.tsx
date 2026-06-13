@@ -604,7 +604,7 @@ export function TimerView({
                     <Text className={'text-xs font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}>
                       {returnBank.banked
                         ? 'Return banked · the comeback counts'
-                        : `Keep going · ${formatBankRemaining(returnBank.remainingSeconds)} to bank this return`}
+                        : `Stay focused ${formatBankRemaining(returnBank.remainingSeconds)} more · return in progress`}
                     </Text>
                   </View>
                 ) : (
@@ -715,15 +715,17 @@ export function TimerView({
                 </MotionPressable>
                 {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
                 {!isRecovery && target > 0 && !targetReached && (
-                  <MotionPressable
-                    onPress={confirmEarlyFinish}
-                    accessibilityRole="button"
-                    accessibilityLabel="I'm done early — finish the rep now"
-                    className="mt-1 min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
-                    pressScale={0.985}
-                  >
-                    <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
-                  </MotionPressable>
+                  <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
+                    <MotionPressable
+                      onPress={confirmEarlyFinish}
+                      accessibilityRole="button"
+                      accessibilityLabel="I'm done early — finish the rep now"
+                      className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                      pressScale={0.985}
+                    >
+                      <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
+                    </MotionPressable>
+                  </View>
                 )}
               </View>
             </View>

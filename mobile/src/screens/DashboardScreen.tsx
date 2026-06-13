@@ -300,7 +300,7 @@ export function Dashboard({
             onPress={() => onStartRep(quickRep)}
             accessibilityRole="button"
             accessibilityLabel={startLabel}
-            className="h-16 w-full items-center justify-center rounded-xl bg-ember px-6"
+            className="h-[72px] w-full items-center justify-center rounded-xl bg-ember px-6"
             pressScale={0.97}
           >
             <Text
