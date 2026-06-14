@@ -38,25 +38,30 @@ GIT_DIR=$(git rev-parse --git-dir 2>/dev/null)
 GIT_COMMON=$(git rev-parse --git-common-dir 2>/dev/null)
 ```
 
+**Branch off `origin/main`, not local `main`.** `git pull` aborts when local `main` has diverged from the remote (e.g. a stray local commit on `main` while another PR merged on GitHub — both sides are ahead by one). Fetch and base the branch directly on the remote so a diverged local `main` can't block you:
+```bash
+git fetch origin
+```
+
 **If already in a linked worktree** (`GIT_DIR != GIT_COMMON`): skip worktree creation, just create the branch:
 ```bash
-git switch main && git pull
-git checkout -b claude/<LOWEST-ID>-<short-slug>
+git checkout -b claude/<LOWEST-ID>-<short-slug> origin/main
 ```
 
-**If in the main checkout** (`GIT_DIR == GIT_COMMON`): create an isolated worktree so this session can run in parallel with others:
+**If in the main checkout** (`GIT_DIR == GIT_COMMON`): create an isolated worktree so this session can run in parallel with others. Anchor the path to the repo root with an **absolute** path — a relative `.worktrees/...` resolves against the shell's current dir, which on Windows often drifts into `mobile/` and creates the worktree in the wrong place:
 ```bash
-git switch main && git pull
 BRANCH="claude/<LOWEST-ID>-<short-slug>"
-WORKTREE_PATH=".worktrees/$BRANCH"
-git worktree add "$WORKTREE_PATH" -b "$BRANCH"
+WORKTREE_PATH="$(git rev-parse --show-toplevel)/.worktrees/$BRANCH"
+git worktree add "$WORKTREE_PATH" -b "$BRANCH" origin/main
 ```
 Then announce: **"Working in worktree at `.worktrees/$BRANCH`. All edits and commands run there."**
-All subsequent file reads, edits, and shell commands run from inside `$WORKTREE_PATH`.
+All subsequent file reads, edits, and shell commands use the absolute `$WORKTREE_PATH` (do not rely on a persisted `cd`).
 
-**After branching (both paths):** install dependencies:
+> **Windows cleanup caveat:** if a worktree ends up misplaced, `git worktree remove` and `rmdir` can fail with "Filename too long" on deep `node_modules`. Remove the directory with the long-path prefix: PowerShell `Remove-Item -LiteralPath "\\?\<abs-path>" -Recurse -Force`, then `git worktree prune`.
+
+**After branching (both paths):** `cd` into the worktree (absolute path) and install dependencies — do this only after confirming the worktree location, so you never `npm install` twice:
 ```bash
-cd mobile && npm install
+cd "$WORKTREE_PATH/mobile" && npm install
 ```
 
 Move each issue to **In Progress**.
@@ -70,10 +75,14 @@ Move each issue to **In Progress**.
 
 ### 4 — Verify
 ```bash
-cd mobile && npm run lint          # always
-cd mobile && npm test              # when logic/data/persistence changed
+cd "$WORKTREE_PATH/mobile" && npm run lint   # always
+cd "$WORKTREE_PATH/mobile" && npm test        # when logic/data/persistence changed
 ```
+`npm test` (`run-tests.cjs`) **aborts on the first failing test**, so one pre-existing/flaky failure masks everything after it. If a test fails, confirm it's pre-existing before assuming blame: `git stash` your change, re-run, then `git stash pop`. Note any pre-existing failure in the PR's Follow-Up section rather than fixing it here.
+
 For UI changes: `preview_start` → `preview_resize preset=mobile` → `preview_screenshot` → fix if wrong. Web preview is a sanity check only — flag anything needing native verification in How To Test for Zey to confirm on device.
+
+> **Parallel-worktree preview fallback:** if `preview_*` tools aren't available and you fall back to `npx expo start --web` + a browser MCP, expect collisions with other sessions — port 8099 may be taken (use a unique port, e.g. `8099 + ticket%100`) and a shared Chrome profile may be locked. If you can't capture a screenshot, accept "Metro bundled with no errors" as the compile check and explicitly flag visual/device verification in How To Test instead of blocking.
 
 ### 5 — PR
 ```bash
