@@ -38,16 +38,9 @@ reviews:
         If TempoLiveActivityAttributes changes, both mobile/modules/TempoLiveActivityAttributes.swift
         AND mobile/modules/TempoWidget/TempoLiveActivityAttributes.swift must be updated identically.
 
-  finishing_touches:
-    docstrings:
-      enabled: false
-
-tools:
-  github-checks:
-    enabled: true
-    checks:
-      - name: "Docstring Coverage"
-        enabled: false
+finishing_touches:
+  docstrings:
+    enabled: false
 
 chat:
   auto_reply: true
