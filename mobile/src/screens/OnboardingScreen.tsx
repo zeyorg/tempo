@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Flame, HeartCrack, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -13,6 +14,11 @@ const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
+const PAPER = '#f8f2e6';
+const PAPER_LIFT = '#fdf8f0';
+const INK = '#1e1714';
+const INK_MUTE = '#2e2622';
+const RULE = '#ddd4c4';
 
 type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 type PaywallChoice = PaywallPlan | 'free';
@@ -606,7 +612,7 @@ function PaywallStep({
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
   const { height } = useWindowDimensions();
   const compact = height < 760;
-  const showAllPlans = showWeeklyPlan;
+  const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
   const planCompact = compact;
 
   return (
@@ -961,8 +967,8 @@ function WholeShot({
         width,
         height,
         borderRadius: 24,
-        backgroundColor: '#f4efe8',
-        shadowColor: '#3a2a18',
+        backgroundColor: PAPER,
+        shadowColor: INK,
         shadowOpacity: 0.18,
         shadowRadius: 22,
         shadowOffset: { width: 0, height: 14 },
@@ -976,7 +982,7 @@ function WholeShot({
           borderRadius: 24,
           overflow: 'hidden',
           borderWidth: 1,
-          borderColor: '#e6ddcf',
+          borderColor: RULE,
         }}
       >
         <Image source={image} style={{ width, height }} resizeMode="cover" />
@@ -1004,8 +1010,8 @@ function DemoPhoneShell({
         width,
         height,
         borderRadius: 26,
-        backgroundColor: '#fbfaf7',
-        shadowColor: '#3a2a18',
+        backgroundColor: PAPER_LIFT,
+        shadowColor: INK,
         shadowOpacity: 0.18,
         shadowRadius: 22,
         shadowOffset: { width: 0, height: 14 },
@@ -1031,6 +1037,8 @@ function DemoTimerScreen({
   maxWidth: number;
   onEscape: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+
   return (
     <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
       <View className="absolute left-4 top-4 z-10">
@@ -1049,7 +1057,7 @@ function DemoTimerScreen({
             >
               29:40
             </Text>
-            <Text className="mb-5 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mb-5 text-[11px] font-bold uppercase tracking-widest text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
               Elapsed 00:20
             </Text>
           </View>
@@ -1063,17 +1071,17 @@ function DemoTimerScreen({
           </View>
         </View>
 
-        <View className="pt-4">
+        <View className="pt-4" style={{ paddingBottom: Math.max(0, insets.bottom - 8) }}>
           <View className="mb-3 flex-row items-center gap-2">
             <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
-              <Minus size={12} color="#9a918a" />
+              <Minus size={12} color={INK_MUTE} />
               <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
             </View>
             <View className="h-10 w-12 items-center justify-center rounded-xl border border-rule bg-paper-lift">
-              <Pause size={18} color="#2a2521" />
+              <Pause size={18} color={INK} />
             </View>
             <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
-              <Plus size={12} color="#9a918a" />
+              <Plus size={12} color={INK_MUTE} />
               <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
             </View>
           </View>
@@ -1086,7 +1094,7 @@ function DemoTimerScreen({
           </View>
           <View className="mt-2 border-t border-rule/40 pt-2">
             <View className="min-h-8 flex-row items-center justify-center gap-1.5">
-              <BookmarkPlus size={13} color="#9a918a" />
+              <BookmarkPlus size={13} color={INK_MUTE} />
               <Text className="text-[11px] font-medium text-ink-faint">Park a thought</Text>
             </View>
           </View>
@@ -1122,7 +1130,7 @@ function DemoUrgeSurfScreen({
   return (
     <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
       <View className="flex-1 px-4 pb-4 pt-6">
-        <View className="items-center justify-center" style={{ height: 260 }}>
+        <View className="flex-1 items-center justify-center py-2" style={{ minHeight: 188, maxHeight: 250 }}>
           <Text className="mb-3 text-[12px] font-bold uppercase tracking-[3px] text-clay">
             Urge surf
           </Text>
@@ -1206,7 +1214,7 @@ function ReturnCelebration({
     <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
       <View className="flex-1 items-center justify-center px-6">
         <View className="mb-5 h-20 w-20 items-center justify-center rounded-full bg-sage">
-          <Check size={38} color="#f8f2e6" strokeWidth={2.6} />
+          <Check size={38} color={PAPER} strokeWidth={2.6} />
         </View>
         <Text
           className="text-center text-ember"
@@ -1232,7 +1240,7 @@ function DemoProgressDots({ index }: { index: number }) {
           style={{
             width: i === index ? 18 : 7,
             height: 7,
-            backgroundColor: i <= index ? item.color : '#ddd4c4',
+            backgroundColor: i <= index ? item.color : RULE,
           }}
         />
       ))}

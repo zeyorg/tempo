@@ -9,7 +9,7 @@ Runs the full sprint merge queue from start to finish. Pauses at each PR to show
 
 ## Usage
 
-```
+```bash
 /merge-sprint              # merge all open sprint PRs
 /merge-sprint --project "Core Mechanics Sprint — June 2026"   # specific project
 ```
@@ -44,7 +44,7 @@ Apply these rules in order:
 
 Show a table before touching anything:
 
-```
+```text
 Sprint Merge Plan
 ─────────────────────────────────────────────────
  #  Issue    Title                      Risk
@@ -79,10 +79,11 @@ gh pr view <number> --json mergeable --jq '.mergeable'
 ```
 
 If `CONFLICTING`: rebase the branch automatically:
+
 ```bash
 cd .worktrees/claude/<branch-name>
 git fetch origin && git rebase origin/main
-git push --force-with-lease
+git push
 ```
 
 Tell Zey: "Rebased TEM-X against updated main — conflict resolved."
@@ -92,6 +93,7 @@ If rebase fails (genuine conflict Claude can't resolve): flag to Zey, skip this 
 ### Step 3 — Read and classify CodeRabbit comments
 
 Fetch all CodeRabbit review comments:
+
 ```bash
 gh pr view <number> --json reviews,comments --jq '[.reviews[], .comments[]] | map(select(.author.login == "coderabbitai"))'
 ```
@@ -126,6 +128,7 @@ cd mobile && npm test   # only if logic files changed
 If lint or tests fail after auto-fix: stop, flag to Zey with the error, skip auto-fix and add it to the flag list instead.
 
 Push fixes:
+
 ```bash
 git add -u && git commit -m "fix: address CodeRabbit nitpicks" && git push
 ```
@@ -134,7 +137,7 @@ git add -u && git commit -m "fix: address CodeRabbit nitpicks" && git push
 
 Always show this card, even if there are no flags:
 
-```
+```text
 ─── PR #50 · TEM-141 · sub-60s inline warning ──────────────
 Files:  TimerScreen.tsx, subSixtyWarning.test.ts
 Tests:  ✓ passing (30/30)
@@ -168,12 +171,14 @@ gh pr merge <number> --squash --subject "<PR title>" --delete-branch
 ```
 
 Confirm merge succeeded:
+
 ```bash
 git switch main && git pull
 git log --oneline -3
 ```
 
 Update Linear issue to **Done**:
+
 ```bash
 # via Linear MCP: save_issue with status Done
 ```
@@ -189,6 +194,7 @@ Then immediately loop back to Step 1 for the next PR.
 After all PRs are processed:
 
 ### Final health check
+
 ```bash
 cd mobile && npm run lint && npm test
 ```
@@ -196,6 +202,7 @@ cd mobile && npm run lint && npm test
 If anything fails: report it clearly. Do not say everything is fine if it isn't.
 
 ### Prune worktrees
+
 ```bash
 git worktree prune
 git branch --merged main | grep -E "claude/|codex/" | xargs git branch -d
@@ -203,7 +210,7 @@ git branch --merged main | grep -E "claude/|codex/" | xargs git branch -d
 
 ### Final report
 
-```
+```text
 Sprint Merge Complete
 ─────────────────────────────────────────────────
 ✓ Merged (4):
