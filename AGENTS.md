@@ -42,6 +42,7 @@ This applies to Linear issue execution, direct code requests, and any other task
 - **issue-execute** — End-to-end Linear issue execution (context → branch → implement → lint/test → PR). Use when asked to "work through", "do", "implement", or "execute" a Linear issue. Supports single issues, parent+children, and explicit lists. For parent issues, fetch every child issue and satisfy child acceptance details, not only the parent summary. Codex workflow at `.codex/skills/issue-execute/SKILL.md`; Claude workflow at `.claude/skills/issue-execute/SKILL.md`.
 - **tunnel** — Start an Expo tunnel server so the app can be tested on a real device via Expo Go. Produces an `exp://` URL. Full workflow at `.claude/skills/tunnel/SKILL.md`.
 - **reddit-feedback-to-notion** — Collect Reddit post comments/replies and sync them to Notion. Canonical skill at `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`; Claude alias at `.claude/skills/reddit-feedback-to-notion/SKILL.md`.
+- **merge-sprint** — Work through all open sprint PRs autonomously: reads CodeRabbit comments, auto-fixes nitpicks, flags real concerns to Zey for approval, squash merges in safe dependency order, cleans up worktrees. Use when asked to "merge sprint", "merge all PRs", or "run merge-sprint". Skill at `.claude/skills/merge-sprint/SKILL.md`.
 
 ## Linear And GitHub
 
