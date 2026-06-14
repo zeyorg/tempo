@@ -73,10 +73,12 @@ export function LogView({
   userState,
   onDeleteSession,
   onUpdateSession,
+  initialDayView = 0,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
   onUpdateSession: (session: SessionData) => void;
+  initialDayView?: number;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [editGoal, setEditGoal] = useState('');
@@ -86,7 +88,7 @@ export function LogView({
   const [durationFilter, setDurationFilter] = useState<LogDurationFilter>('any');
   const [effortFilter, setEffortFilter] = useState<LogEffortFilter>('any');
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
-  const [dayView, setDayView] = useState<LogDayView>(0);
+  const [dayView, setDayView] = useState<LogDayView>(initialDayView);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());

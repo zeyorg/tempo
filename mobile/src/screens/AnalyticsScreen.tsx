@@ -75,7 +75,7 @@ function getClosestAchievements(achievements: Achievement[]): Achievement[] {
   return [...unlocked.slice(-1), ...closest].slice(0, 3);
 }
 
-export function AnalyticsView({ userState, onNavigateToDashboard }: { userState: UserState; onNavigateToDashboard?: () => void }) {
+export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLog }: { userState: UserState; onNavigateToDashboard?: () => void; onNavigateToLog?: (dayOffset: number) => void }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const stages = getSkillStages(userState.sessions);
@@ -177,7 +177,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard }: { userState:
           <ConsistencyHeatmap sessions={userState.sessions} />
 
           <SectionHeader title="This week" />
-          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} />
+          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} onBarTap={onNavigateToLog} />
 
           {urgeInsights.totalUrges > 0 && (
             <>
@@ -558,10 +558,12 @@ function WeeklyGraph({
   weeklyTrend,
   totalReps,
   streak,
+  onBarTap,
 }: {
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
   totalReps: number;
   streak: number;
+  onBarTap?: (dayOffset: number) => void;
 }) {
   const maxLoad = Math.max(1, ...weeklyTrend.map(day => day.load));
   const weeklyLoad = weeklyTrend.reduce((sum, day) => sum + day.load, 0);
@@ -578,13 +580,20 @@ function WeeklyGraph({
       </View>
 
       <View className="h-32 flex-row items-end justify-between">
-        {weeklyTrend.map(day => {
+        {weeklyTrend.map((day, idx) => {
           const isActive = day.load > 0;
           const height = isActive ? 18 + clamp(day.load / maxLoad) * 80 : 8;
           const barColor = isActive && day.load === maxLoad ? ORANGE : isActive ? TEAL : '#ddd4c4';
+          const dayOffset = weeklyTrend.length - 1 - idx;
 
           return (
-            <View key={day.date.toISOString()} className="w-[34px] items-center justify-end">
+            <MotionPressable
+              key={day.date.toISOString()}
+              className="w-[34px] items-center justify-end"
+              onPress={() => onBarTap?.(dayOffset)}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${format(day.date, 'EEE MMM d')} reps`}
+            >
               <View className="h-24 w-full items-center justify-end rounded-lg bg-paper">
                 <View
                   className="w-5 rounded-t-md"
@@ -592,7 +601,7 @@ function WeeklyGraph({
                 />
               </View>
               <Text className="mt-2 text-[10px] font-bold uppercase text-ink-faint">{format(day.date, 'EEE').slice(0, 1)}</Text>
-            </View>
+            </MotionPressable>
           );
         })}
       </View>

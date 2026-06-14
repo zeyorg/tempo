@@ -129,6 +129,7 @@ function TempoApp() {
   const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
   const [autoEndTriggered, setAutoEndTriggered] = useState(false);
   const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
+  const [logInitialDayView, setLogInitialDayView] = useState(0);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -242,6 +243,12 @@ function TempoApp() {
     bgStartRef.current = null;
     setScreen('dashboard');
   }, [autoEndTriggered, activeSession]);
+
+  // Reset log day filter when user navigates away from the log tab, so returning
+  // to REPS manually always starts at today rather than a chart-tapped day.
+  useEffect(() => {
+    if (screen !== 'log') setLogInitialDayView(0);
+  }, [screen]);
 
   // Seed first challenge if user has no challenges yet
   useEffect(() => {
@@ -629,11 +636,12 @@ function TempoApp() {
           userState={userState}
           onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
           onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
+          initialDayView={logInitialDayView}
         />
       );
     }
 
-    if (screen === 'profile') return <AnalyticsView userState={userState} onNavigateToDashboard={() => setScreen('dashboard')} />;
+    if (screen === 'profile') return <AnalyticsView userState={userState} onNavigateToDashboard={() => setScreen('dashboard')} onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }} />;
     if (screen === 'settings') {
       return (
         <SettingsView
