@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Home, List, BarChart3, HeartPulse, Settings, LucideIcon } from 'lucide-react-native';
+import { Home, List, HeartPulse, User, LucideIcon } from 'lucide-react-native';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
@@ -135,8 +135,7 @@ export function BottomNav({ screen, onNavigate }: { screen: string; onNavigate: 
     { key: 'dashboard' as const, label: 'Home', icon: Home },
     { key: 'log' as const, label: 'Reps', icon: List },
     { key: 'recovery' as const, label: 'Reset', icon: HeartPulse },
-    { key: 'profile' as const, label: 'Stats', icon: BarChart3 },
-    { key: 'settings' as const, label: 'Settings', icon: Settings },
+    { key: 'profile' as const, label: 'You', icon: User },
   ];
 
   return (
