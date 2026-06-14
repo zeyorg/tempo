@@ -112,9 +112,10 @@ export function getSuggestedChallenge(userState: UserState): ChallengeDefinition
     return CHALLENGES[0];
   }
   if (!activeIds.has('return-trio') && metrics.urgesHandled > 0) return CHALLENGES[1];
-  // Deep Cut requires 10+ total reps before being suggested
+  // Deep Cut requires 10+ total reps; Return Trio requires at least one urge handled
   return CHALLENGES.find(c => {
     if (activeIds.has(c.id) || completedIds.has(c.id)) return false;
+    if (c.id === 'return-trio' && metrics.urgesHandled <= 0) return false;
     if (c.id === 'deep-cut' && metrics.totalReps < 10) return false;
     return true;
   }) || null;
