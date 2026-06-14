@@ -125,8 +125,8 @@ test('inactive app state does not start away tracking', () => {
 test('background check thresholds distinguish check-in from auto-end', () => {
   assert.strictEqual(shouldShowBackgroundCheck(19), false);
   assert.strictEqual(shouldShowBackgroundCheck(20), true);
-  assert.strictEqual(shouldAutoEndBackgroundedRep(299), false);
-  assert.strictEqual(shouldAutoEndBackgroundedRep(300), true);
+  assert.strictEqual(shouldAutoEndBackgroundedRep(1799), false);
+  assert.strictEqual(shouldAutoEndBackgroundedRep(1800), true);
 });
 
 test('background check-in does not downgrade a completed target rep', () => {
