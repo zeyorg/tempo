@@ -72,8 +72,8 @@ export function TimerView({
   onLeaveFromBackground,
 }: {
   sessionConfig: Partial<SessionData>;
-  onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[]) => void;
-  onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome, parkedThoughts?: ParkedThought[]) => void;
+  onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
+  onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome, parkedThoughts?: ParkedThought[], targetDurationMinutes?: number) => void;
   onCancel: () => void;
   startBadge?: { repNumber: number; streak: number };
   urgeCategories?: string[];
@@ -291,6 +291,7 @@ export function TimerView({
           ]
         : pauses,
       parkedThoughts,
+      targetMinutes,
     );
   };
 
@@ -388,9 +389,9 @@ export function TimerView({
     fireHaptic('complete');
     const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
     if (onLeaveEarly) {
-      onLeaveEarly(elapsed, pauses, outcome, parkedThoughts);
+      onLeaveEarly(elapsed, pauses, outcome, parkedThoughts, targetMinutes);
     } else {
-      onFinish(elapsed, pauses, parkedThoughts);
+      onFinish(elapsed, pauses, parkedThoughts, targetMinutes);
     }
   };
 

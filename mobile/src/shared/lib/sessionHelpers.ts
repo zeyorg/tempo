@@ -46,20 +46,16 @@ export function getEscapePrep(route?: EscapeRoute) {
   switch (route) {
     case 'Phone':
       return 'Put the phone across the room or face down before this rep starts.';
-    case 'Reddit/X':
-    case 'YouTube':
+    case 'Short-form content':
       return 'Close feeds and video tabs before starting. Leave only the work surface open.';
     case 'Email':
-    case 'Messages':
-      return 'Silence inboxes and messages so the rep is not negotiated midstream.';
+      return 'Silence inboxes so the rep is not negotiated midstream.';
     case 'Task switching':
       return 'Write the exact next action so switching tasks has less room to sneak in.';
     case 'Anxiety':
       return 'Shrink the task to the smallest acceptable output and start there.';
     case 'Fatigue':
       return 'Lower the target or reset first if your body is already asking for a break.';
-    case 'Zoning out':
-      return 'Make the first action visible and concrete before the timer starts.';
     case 'Other':
       return 'Name the likely escape route and remove one easy path before starting.';
     default:
@@ -136,8 +132,6 @@ export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape 
       return 'Checked phone';
     case 'Task switching':
       return 'Changed task';
-    case 'Zoning out':
-      return 'Zoned out';
     default:
       return 'Switched tab/app';
   }

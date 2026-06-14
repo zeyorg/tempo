@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { PanResponder, Pressable, ScrollView, Text, TextStyle, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { buildFocusTankBreakdown, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
@@ -15,6 +15,7 @@ export function FocusTankSheet({
   sessions: SessionData[];
   onClose: () => void;
 }) {
+  const { height: windowHeight } = useWindowDimensions();
   const breakdown = useMemo(() => buildFocusTankBreakdown(sessions), [sessions]);
   const panResponder = useRef(
     PanResponder.create({
@@ -57,8 +58,8 @@ export function FocusTankSheet({
         </View>
 
         <ScrollView
-          className="flex-1"
           showsVerticalScrollIndicator={false}
+          style={{ maxHeight: windowHeight * 0.55 }}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
         >
           {breakdown.rows.length === 0 ? (

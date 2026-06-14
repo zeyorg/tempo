@@ -17,6 +17,17 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 - Keep `mobile/src/app/AppRoot.tsx` as the coordinator for state loading, saving, screen selection, and handler wiring.
 - Keep screens under `mobile/src/screens`, shared constants in `mobile/src/shared/constants`, and reusable helper logic in `mobile/src/shared/lib`.
 
+## Design Skills — Auto-Load Rule
+
+Before starting any implementation task, assess whether the request has a design element — any change to UI layout, visual components, new screens, spacing, typography, color, animations, or anything touching `mobile/src/screens/` or `mobile/src/shared/components/`. If a design element is present, load these skills **before writing any code**:
+
+- `impeccable` — visual quality bar and design critique
+- `mobile-app-ui-design` — mobile UI patterns and component design
+- `mobile-ios-design` — iOS-specific HIG conventions
+- `design-taste-frontend` — frontend taste and polish
+
+This applies to Linear issue execution, direct code requests, and any other task with a visual output. The user must not need to manually request design skill loading — Claude detects and loads them automatically.
+
 ## Required Workflow
 
 - For any Linear issue, PR, merge, or big product idea, read `docs/agent-workflow.md` before acting.
