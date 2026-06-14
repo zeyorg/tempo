@@ -25,7 +25,7 @@ Before PR:
 - If a broad check has unrelated failures, say that plainly in the PR and include the targeted checks that passed.
 - Review the diff for unrelated changes.
 - Open a draft PR by default.
-- Link the Linear issue in the branch name, PR title, or PR body.
+- Always include the ticket number in the PR title: `feat(scope): description (TEM-123)`.
 - Follow `.github/pull_request_template.md`.
 - Include concrete `How To Test` steps the user can run before merge.
 

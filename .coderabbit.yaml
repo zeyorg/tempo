@@ -42,5 +42,12 @@ reviews:
     docstrings:
       enabled: false
 
+tools:
+  github-checks:
+    enabled: true
+    checks:
+      - name: "Docstring Coverage"
+        enabled: false
+
 chat:
   auto_reply: true

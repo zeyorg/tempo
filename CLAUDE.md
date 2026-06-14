@@ -47,6 +47,7 @@ This applies to Linear issue execution, direct code requests, and any other task
 
 - Linear team: `Tempo`.
 - Use branch names like `codex/TEM-12-short-title` or `claude/TEM-12-short-title`.
+- PR titles must include the ticket number: `feat(timer): sub-60s inline warning (TEM-141)`.
 - Keep one Linear issue to one focused PR whenever possible.
 - Open PRs as draft by default until the user verifies behavior.
 - If an issue touches shared state, storage shape, `AppRoot.tsx`, or shared types, call that out in the PR risk section.
