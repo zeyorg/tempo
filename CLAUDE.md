@@ -19,12 +19,18 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 
 ## Design Skills — Auto-Load Rule
 
-Before starting any implementation task, assess whether the request has a design element — any change to UI layout, visual components, new screens, spacing, typography, color, animations, or anything touching `mobile/src/screens/` or `mobile/src/shared/components/`. If a design element is present, load these skills **before writing any code**:
+Before starting any implementation task, assess whether the request has a design element — any change to UI layout, visual components, new screens, spacing, typography, color, animations, or anything touching `mobile/src/screens/` or `mobile/src/shared/components/`. If a design element is present, **always** load these skills **before writing any code**:
 
 - `impeccable` — visual quality bar and design critique
+- `design-taste-frontend` — frontend taste and polish
+- `ui-ux-pro-max` — broad UI/UX patterns, styles, palettes, and component guidance
 - `mobile-app-ui-design` — mobile UI patterns and component design
 - `mobile-ios-design` — iOS-specific HIG conventions
-- `design-taste-frontend` — frontend taste and polish
+
+Then, **conditionally** load these based on what the task involves:
+
+- If the task involves motion, transitions, gestures, or animation polish: `animating-react-native-expo`, `micro-interactions`, `entrance-animations`, and `fixing-motion-performance` (for jank/perf).
+- If the task involves app structure, navigation, native modules, or cross-platform architecture: `react-native-architecture` (plus `expo:building-native-ui` / `expo:expo-ui` for native UI surfaces).
 
 This applies to Linear issue execution, direct code requests, and any other task with a visual output. The user must not need to manually request design skill loading — Claude detects and loads them automatically.
 
@@ -42,6 +48,7 @@ This applies to Linear issue execution, direct code requests, and any other task
 - **issue-execute** — End-to-end Linear issue execution (context → branch → implement → lint/test → PR). Use when asked to "work through", "do", "implement", or "execute" a Linear issue. Supports single issues, parent+children, and explicit lists. For parent issues, fetch every child issue and satisfy child acceptance details, not only the parent summary. Codex workflow at `.codex/skills/issue-execute/SKILL.md`; Claude workflow at `.claude/skills/issue-execute/SKILL.md`.
 - **tunnel** — Start an Expo tunnel server so the app can be tested on a real device via Expo Go. Produces an `exp://` URL. Full workflow at `.claude/skills/tunnel/SKILL.md`.
 - **reddit-feedback-to-notion** — Collect Reddit post comments/replies and sync them to Notion. Canonical skill at `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`; Claude alias at `.claude/skills/reddit-feedback-to-notion/SKILL.md`.
+- **merge-sprint** — Work through all open sprint PRs autonomously: reads CodeRabbit comments, auto-fixes nitpicks, flags real concerns to Zey for approval, squash merges in safe dependency order, cleans up worktrees. Use when asked to "merge sprint", "merge all PRs", or "run merge-sprint". Skill at `.claude/skills/merge-sprint/SKILL.md`.
 
 ## Linear And GitHub
 

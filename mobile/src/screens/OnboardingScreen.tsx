@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { AlertCircle, ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Flame, HeartCrack, LogOut, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AlertCircle, ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Flame, HeartCrack, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
@@ -13,6 +14,11 @@ const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
+const PAPER = '#f8f2e6';
+const PAPER_LIFT = '#fdf8f0';
+const INK = '#1e1714';
+const INK_MUTE = '#2e2622';
+const RULE = '#ddd4c4';
 
 type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 type PaywallChoice = PaywallPlan | 'free';
@@ -324,7 +330,7 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 5 ? 'flex-1' : 'flex-1 justify-between'}>
-        <View className={step === 5 ? 'flex-1' : ''} style={step === 5 ? { minHeight: 0 } : undefined}>
+        <View style={step === 5 ? { minHeight: 0 } : undefined}>
           {step > 1 && step < 5 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
@@ -448,6 +454,7 @@ export function Onboarding({
             <View className="pb-4">
               <ConceptDemo
                 index={demoIndex}
+                escapeRoutes={escapeRoutes}
                 onPress={handleConceptPress}
                 onBack={handleConceptBack}
                 onTeaser={handleAnalyticsTeaser}
@@ -604,11 +611,12 @@ function PaywallStep({
 }) {
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
   const { height } = useWindowDimensions();
-  const compact = height < 780;
-  const planCompact = compact || showWeeklyPlan;
+  const compact = height < 760;
+  const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
+  const planCompact = compact;
 
   return (
-    <View className="flex-1 pb-2 pt-1" style={compact ? { marginTop: 96 } : undefined}>
+    <View className={`${compact ? 'flex-1' : ''} pb-2 pt-1`} style={compact ? { marginTop: 96 } : undefined}>
       <View className={`${compact ? 'mb-1' : 'mb-3'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
           <Image
@@ -647,7 +655,7 @@ function PaywallStep({
         >
           Train the return.
         </Text>
-        <AppText className={`${compact ? 'mt-0.5 text-[11px] leading-4' : 'mt-1 text-xs leading-5'} text-ink-mute`} numberOfLines={2}>
+        <AppText className={`${compact ? 'mt-0.5 text-[12px] leading-4' : 'mt-1.5 text-sm leading-5'} text-ink-mute`} numberOfLines={2}>
           Premium tracks the patterns your reps create.
         </AppText>
         <TrainingProfile
@@ -657,7 +665,7 @@ function PaywallStep({
         />
       </View>
 
-      <View className={`${compact ? 'mt-3 gap-2' : 'mt-4 gap-2.5'}`}>
+      <View className={`${compact ? 'mt-3 gap-2' : 'mt-5 gap-2.5'}`}>
         {PAYWALL_FEATURES.map(feature => (
           <PaywallFeature key={feature.label} compact={compact} {...feature} />
         ))}
@@ -676,15 +684,15 @@ function PaywallStep({
           onPress={() => onSelectPlan('monthly')}
           compact={planCompact}
         />
-        {!showWeeklyPlan ? (
+        {!showAllPlans ? (
           <MotionPressable
             onPress={() => setShowWeeklyPlan(true)}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
-            className={`${compact ? 'min-h-9 py-1.5' : 'min-h-10 py-2'} flex-row items-center justify-center gap-1 rounded-lg border border-rule bg-paper-lift px-3`}
+            className={`${compact ? 'min-h-9 py-1.5' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1 rounded-lg border border-rule bg-paper-lift px-3`}
             pressScale={0.985}
           >
-            <Text className="text-[13px] font-bold text-ink-mute">View all plans</Text>
+            <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
             <ChevronDown size={15} color="#6a635d" strokeWidth={2} />
           </MotionPressable>
         ) : (
@@ -731,7 +739,7 @@ function TrainingProfile({
           compact={compact}
         />
       </View>
-      <View className={`${compact ? 'mt-2' : 'mt-2.5'} flex-row items-center justify-between px-1`}>
+      <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
         <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
           This week's reps
         </Text>
@@ -764,10 +772,10 @@ function TrainingProfileCell({
 }) {
   return (
     <View className="min-w-0 flex-1 flex-row items-center gap-2">
-      <Icon size={compact ? 15 : 16} color={color} strokeWidth={1.9} />
+      <Icon size={compact ? 15 : 17} color={color} strokeWidth={1.9} />
       <View className="min-w-0 flex-1">
         <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint" numberOfLines={1}>{label}</Text>
-        <Text className="mt-0.5 text-sm font-bold" style={{ color }} numberOfLines={1}>{value}</Text>
+        <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} mt-0.5 font-bold`} style={{ color }} numberOfLines={1}>{value}</Text>
       </View>
     </View>
   );
@@ -787,16 +795,16 @@ function PaywallFeature({
   compact: boolean;
 }) {
   return (
-    <View className="flex-row items-center gap-3">
+    <View className={`${compact ? 'gap-3' : 'gap-3.5'} flex-row items-center`}>
       <View
         className={`${compact ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-lg`}
         style={{ backgroundColor: `${iconColor}14` }}
       >
-        <Icon size={compact ? 15 : 16} color={iconColor} strokeWidth={1.9} />
+        <Icon size={compact ? 15 : 17} color={iconColor} strokeWidth={1.9} />
       </View>
       <View className="min-w-0 flex-1">
-        <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink`}>{label}</Text>
-        <AppText className={`${compact ? 'text-[11px] leading-3' : 'text-xs leading-4'} mt-0.5 text-ink-mute`}>{detail}</AppText>
+        <Text className={`${compact ? 'text-[13px]' : 'text-[14.5px]'} font-bold text-ink`}>{label}</Text>
+        <AppText className={`${compact ? 'text-[11px] leading-3' : 'text-[12.5px] leading-[18px]'} mt-0.5 text-ink-mute`}>{detail}</AppText>
       </View>
     </View>
   );
@@ -818,7 +826,7 @@ function PlanRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-2' : 'py-2.5'} ${
+      className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-2' : 'py-3'} ${
         selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
       }`}
       pressScale={0.985}
@@ -832,15 +840,15 @@ function PlanRow({
           {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
         </View>
         <View className="min-w-0 flex-1">
-          <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-          <AppText className="mt-0.5 text-xs leading-4 text-ink-faint">{plan.total} {plan.cadence}</AppText>
+          <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-faint`}>{plan.total} {plan.cadence}</AppText>
         </View>
       </View>
       <View className="ml-3 items-end gap-1">
         <View className="flex-row items-baseline gap-0.5">
           <Text
             className={selected ? 'text-ink' : 'text-ink-mute'}
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 24, lineHeight: compact ? 26 : 28, fontVariant: ['tabular-nums'] }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
           >
             {plan.weekly}
           </Text>
@@ -864,7 +872,7 @@ function PlanRow({
 
 function FooterLinks() {
   return (
-    <View className="mt-4 flex-row items-center justify-center gap-2 pb-1">
+    <View className="mt-2 flex-row items-center justify-center gap-2 pb-1">
       <Text className="text-[11px] font-semibold text-ink-faint">Restore purchases</Text>
       <View className="h-1 w-1 rounded-full bg-rule" />
       <Text className="text-[11px] font-semibold text-ink-faint">Terms</Text>
@@ -939,10 +947,12 @@ function WholeShot({
   image,
   maxHeight,
   maxWidth,
+  children,
 }: {
   image: ImageSourcePropType;
   maxHeight: number;
   maxWidth: number;
+  children?: React.ReactNode;
 }) {
   const aspect = imageAspect(image);
   let height = maxHeight;
@@ -957,8 +967,8 @@ function WholeShot({
         width,
         height,
         borderRadius: 24,
-        backgroundColor: '#f4efe8',
-        shadowColor: '#3a2a18',
+        backgroundColor: PAPER,
+        shadowColor: INK,
         shadowOpacity: 0.18,
         shadowRadius: 22,
         shadowOffset: { width: 0, height: 14 },
@@ -972,11 +982,268 @@ function WholeShot({
           borderRadius: 24,
           overflow: 'hidden',
           borderWidth: 1,
-          borderColor: '#e6ddcf',
+          borderColor: RULE,
         }}
       >
         <Image source={image} style={{ width, height }} resizeMode="cover" />
+        {children}
       </View>
+    </View>
+  );
+}
+
+function DemoPhoneShell({
+  maxHeight,
+  maxWidth,
+  children,
+}: {
+  maxHeight: number;
+  maxWidth: number;
+  children: React.ReactNode;
+}) {
+  const height = Math.min(maxHeight, Math.round(maxWidth * 1.72));
+  const width = Math.min(maxWidth, Math.round(height * 0.58));
+
+  return (
+    <View
+      style={{
+        width,
+        height,
+        borderRadius: 26,
+        backgroundColor: PAPER_LIFT,
+        shadowColor: INK,
+        shadowOpacity: 0.18,
+        shadowRadius: 22,
+        shadowOffset: { width: 0, height: 14 },
+        elevation: 10,
+      }}
+    >
+      <View
+        className="overflow-hidden border border-rule bg-paper"
+        style={{ width, height, borderRadius: 26 }}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function DemoTimerScreen({
+  maxHeight,
+  maxWidth,
+  onEscape,
+}: {
+  maxHeight: number;
+  maxWidth: number;
+  onEscape: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
+      <View className="absolute left-4 top-4 z-10">
+        <View className="h-8 w-8 items-center justify-center rounded-full border border-rule bg-paper-lift">
+          <SquareIcon />
+        </View>
+      </View>
+
+      <View className="flex-1 px-4 pb-4 pt-16">
+        <View className="flex-1 items-center justify-center">
+          <View className="absolute h-[220px] w-[220px] rounded-full bg-ember/10" />
+          <View className="items-center">
+            <Text
+              className="mb-1 text-ink"
+              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 58, lineHeight: 66 }}
+            >
+              29:40
+            </Text>
+            <Text className="mb-5 text-[11px] font-bold uppercase tracking-widest text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+              Elapsed 00:20
+            </Text>
+          </View>
+          <View className="min-h-[96px] max-w-[250px] items-center justify-start">
+            <Text className="text-center text-xl font-semibold leading-7 text-ink" numberOfLines={2}>
+              Focus rep
+            </Text>
+            <Text className="mt-2 px-4 text-center text-[13px] leading-5 text-ink-mute" numberOfLines={2}>
+              One block. One thing. Begin.
+            </Text>
+          </View>
+        </View>
+
+        <View className="pt-4" style={{ paddingBottom: Math.max(0, insets.bottom - 8) }}>
+          <View className="mb-3 flex-row items-center gap-2">
+            <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
+              <Minus size={12} color={INK_MUTE} />
+              <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
+            </View>
+            <View className="h-10 w-12 items-center justify-center rounded-xl border border-rule bg-paper-lift">
+              <Pause size={18} color={INK} />
+            </View>
+            <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
+              <Plus size={12} color={INK_MUTE} />
+              <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
+            </View>
+          </View>
+          <View className="rounded-2xl border border-ember/45 bg-ember/10 p-1.5">
+            <View className="rounded-xl border border-ember/20 bg-paper-lift p-1">
+              <Button variant="danger" onPress={onEscape} className="border-ember bg-ember/10">
+                I want to escape →
+              </Button>
+            </View>
+          </View>
+          <View className="mt-2 border-t border-rule/40 pt-2">
+            <View className="min-h-8 flex-row items-center justify-center gap-1.5">
+              <BookmarkPlus size={13} color={INK_MUTE} />
+              <Text className="text-[11px] font-medium text-ink-faint">Park a thought</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    </DemoPhoneShell>
+  );
+}
+
+function SquareIcon() {
+  return <View className="h-2.5 w-2.5 rounded-[3px] border border-ink-mute" />;
+}
+
+function DemoUrgeSurfScreen({
+  maxHeight,
+  maxWidth,
+  primaryRoute,
+  mutedRoutes,
+  routeLogged,
+  showReturnNudge,
+  onLogRoute,
+  onReturn,
+}: {
+  maxHeight: number;
+  maxWidth: number;
+  primaryRoute: EscapeRoute;
+  mutedRoutes: EscapeRoute[];
+  routeLogged: boolean;
+  showReturnNudge: boolean;
+  onLogRoute: () => void;
+  onReturn: () => void;
+}) {
+  return (
+    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
+      <View className="flex-1 px-4 pb-4 pt-6">
+        <View className="flex-1 items-center justify-center py-2" style={{ minHeight: 188, maxHeight: 250 }}>
+          <Text className="mb-3 text-[12px] font-bold uppercase tracking-[3px] text-clay">
+            Urge surf
+          </Text>
+          <View className="h-[142px] w-[142px] items-center justify-center rounded-full bg-clay/10">
+            <Text
+              className={showReturnNudge ? 'text-sage' : 'text-ink'}
+              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 60 }}
+            >
+              30s
+            </Text>
+          </View>
+          <Text className="mt-3 text-[12px] font-bold uppercase tracking-[2.4px] text-ink-mute">
+            Breathe in
+          </Text>
+          <Text className="mt-2 max-w-[230px] text-center text-[14px] leading-5 text-ink-mute">
+            Notice it. Don't fight it.
+          </Text>
+        </View>
+
+        <View className="mt-1">
+          <Text className="mb-2 text-center text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+            Name the urge
+          </Text>
+          <View className="mb-2.5 rounded-2xl border border-clay/30 bg-clay/10 p-1">
+            <View className="flex-row flex-wrap justify-center gap-1.5 rounded-xl border border-clay/15 bg-paper-lift/70 p-1.5">
+              {[primaryRoute, ...mutedRoutes].map(route => {
+                const active = route === primaryRoute && routeLogged;
+                return (
+                  <MotionPressable
+                    key={route}
+                    onPress={route === primaryRoute ? onLogRoute : undefined}
+                    accessibilityRole={route === primaryRoute ? 'button' : undefined}
+                    accessibilityState={route === primaryRoute ? { selected: routeLogged } : undefined}
+                    className={
+                      'rounded-lg border px-2.5 py-1.5 ' +
+                      (route === primaryRoute
+                        ? active
+                          ? 'border-clay bg-clay/15'
+                          : 'border-clay/70 bg-paper-lift'
+                        : 'border-rule bg-paper/60 opacity-60')
+                    }
+                  >
+                    <Text
+                      className={
+                        'text-sm font-semibold ' +
+                        (route === primaryRoute ? 'text-clay' : 'text-ink-faint')
+                      }
+                    >
+                      {route}
+                    </Text>
+                  </MotionPressable>
+                );
+              })}
+            </View>
+          </View>
+          {showReturnNudge ? (
+            <View className="rounded-2xl border border-sage/35 bg-sage/10 p-1">
+              <Button variant="teal" onPress={onReturn}>
+                Return to task
+              </Button>
+            </View>
+          ) : (
+            <View className="min-h-12 items-center justify-center rounded-xl border border-rule bg-paper-lift px-4">
+              <Text className="text-sm font-medium text-ink-mute">Surf the urge first.</Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </DemoPhoneShell>
+  );
+}
+
+function ReturnCelebration({
+  maxHeight,
+  maxWidth,
+}: {
+  maxHeight: number;
+  maxWidth: number;
+}) {
+  return (
+    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
+      <View className="flex-1 items-center justify-center px-6">
+        <View className="mb-5 h-20 w-20 items-center justify-center rounded-full bg-sage">
+          <Check size={38} color={PAPER} strokeWidth={2.6} />
+        </View>
+        <Text
+          className="text-center text-ember"
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 31, lineHeight: 38 }}
+        >
+          That's a return.
+        </Text>
+        <AppText className="mt-3 text-center text-sm leading-5 text-ink-mute">
+          You felt the pull and came back to the rep.
+        </AppText>
+      </View>
+    </DemoPhoneShell>
+  );
+}
+
+function DemoProgressDots({ index }: { index: number }) {
+  return (
+    <View className="mt-4 flex-row items-center justify-center gap-2">
+      {DEMO_SCREENS.map((item, i) => (
+        <View
+          key={item.tag}
+          className="rounded-full"
+          style={{
+            width: i === index ? 18 : 7,
+            height: 7,
+            backgroundColor: i <= index ? item.color : RULE,
+          }}
+        />
+      ))}
     </View>
   );
 }
@@ -987,11 +1254,13 @@ function WholeShot({
 // cross-fades in; the caption follows a beat later.
 function ConceptDemo({
   index,
+  escapeRoutes,
   onPress,
   onBack,
   onTeaser,
 }: {
   index: number;
+  escapeRoutes: EscapeRoute[];
   onPress: () => void;
   onBack: () => void;
   onTeaser: () => void;
@@ -1001,10 +1270,19 @@ function ConceptDemo({
   const isTeaser = index >= total;
   const screen = isTeaser ? null : DEMO_SCREENS[index];
   const canGoBack = index > 0;
+  const primaryRoute = escapeRoutes[0] ?? 'Phone';
+  const mutedRoutes = useMemo(
+    () => ESCAPE_ROUTES
+      .filter(route => route !== 'None' && route !== 'Other' && route !== primaryRoute)
+      .slice(0, 2),
+    [primaryRoute]
+  );
+  const [routeLogged, setRouteLogged] = useState(false);
+  const [showReturnNudge, setShowReturnNudge] = useState(false);
 
   // Size the device as large as the page allows: bound by height (leaving room
   // for the kicker, caption, and dots) and by width (so wide crops fit).
-  const shotMaxH = Math.min(470, Math.max(320, windowHeight - 372));
+  const shotMaxH = Math.min(500, Math.max(350, windowHeight - 342));
   const shotMaxW = windowWidth - 72;
 
   // Story motion: the stage slides up + fades on every beat; the caption is
@@ -1017,10 +1295,24 @@ function ConceptDemo({
     fade.value = 0;
     slideY.value = 16;
     captionT.value = 0;
+    setRouteLogged(false);
+    setShowReturnNudge(false);
     fade.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
     slideY.value = withSpring(0, { damping: 18, stiffness: 170, mass: 0.7 });
     captionT.value = withDelay(90, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
   }, [index, fade, slideY, captionT]);
+
+  useEffect(() => {
+    if (index !== 1) return;
+    const nudge = setTimeout(() => setShowReturnNudge(true), 1200);
+    return () => clearTimeout(nudge);
+  }, [index]);
+
+  useEffect(() => {
+    if (index !== 2) return;
+    const advance = setTimeout(onPress, 2400);
+    return () => clearTimeout(advance);
+  }, [index, onPress]);
 
   const stageStyle = useAnimatedStyle(() => ({
     opacity: fade.value,
@@ -1057,6 +1349,81 @@ function ConceptDemo({
       <Animated.View style={stageStyle}>
         {isTeaser ? (
           <AnalyticsTeaser onPress={onTeaser} />
+        ) : index === 0 ? (
+          <View>
+            <View
+              style={{
+                alignItems: 'center',
+                paddingVertical: 12,
+                borderRadius: 30,
+                backgroundColor: `${accent}14`,
+                borderWidth: 1,
+                borderColor: `${accent}24`,
+              }}
+            >
+              <DemoTimerScreen
+                maxHeight={shotMaxH}
+                maxWidth={shotMaxW}
+                onEscape={onPress}
+              />
+            </View>
+            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
+              <Text
+                className="text-center text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
+              >
+                {screen!.label}
+              </Text>
+              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
+                {screen!.detail}
+              </AppText>
+            </Animated.View>
+            <DemoProgressDots index={index} />
+          </View>
+        ) : index === 1 ? (
+          <View>
+            <DemoUrgeSurfScreen
+              maxHeight={shotMaxH}
+              maxWidth={shotMaxW}
+              primaryRoute={primaryRoute}
+              mutedRoutes={mutedRoutes}
+              routeLogged={routeLogged}
+              showReturnNudge={showReturnNudge}
+              onLogRoute={() => {
+                setRouteLogged(true);
+                setShowReturnNudge(true);
+              }}
+              onReturn={onPress}
+            />
+            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
+              <Text
+                className="text-center text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
+              >
+                {screen!.label}
+              </Text>
+              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
+                Surf it for a breath, name the urge, then return to the rep.
+              </AppText>
+            </Animated.View>
+            <DemoProgressDots index={index} />
+          </View>
+        ) : index === 2 ? (
+          <View>
+            <View
+              style={{
+                alignItems: 'center',
+                paddingVertical: 12,
+                borderRadius: 30,
+                backgroundColor: `${accent}14`,
+                borderWidth: 1,
+                borderColor: `${accent}24`,
+              }}
+            >
+              <ReturnCelebration maxHeight={shotMaxH} maxWidth={shotMaxW} />
+            </View>
+            <DemoProgressDots index={index} />
+          </View>
         ) : (
           <MotionPressable
             onPress={onPress}
@@ -1092,19 +1459,7 @@ function ConceptDemo({
             </Animated.View>
 
             {/* Progress dots + a single tap affordance */}
-            <View className="mt-4 flex-row items-center justify-center gap-2">
-              {DEMO_SCREENS.map((item, i) => (
-                <View
-                  key={item.tag}
-                  className="rounded-full"
-                  style={{
-                    width: i === index ? 18 : 7,
-                    height: 7,
-                    backgroundColor: i <= index ? item.color : '#ddd4c4',
-                  }}
-                />
-              ))}
-            </View>
+            <DemoProgressDots index={index} />
             <Text className="mt-2.5 text-center text-[11px] font-bold uppercase tracking-widest text-ink-faint">
               Tap to continue
             </Text>
