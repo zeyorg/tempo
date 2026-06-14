@@ -20,6 +20,7 @@ import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modul
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 
 const PAUSE_BUDGET_SECONDS = 120;
 
@@ -389,7 +390,7 @@ export function TimerView({
   // TEM-54: replaced window.confirm with in-app sheet
   // TEM-141: first tap at <60s shows inline warning; second tap (or ≥60s) opens the sheet
   const confirmEarlyFinish = () => {
-    if (!isRecovery && elapsed < 60 && !showSubSixtyWarning) {
+    if (shouldShowSubSixtyWarning(elapsed, isRecovery, showSubSixtyWarning)) {
       setShowSubSixtyWarning(true);
     } else {
       setShowSubSixtyWarning(false);
