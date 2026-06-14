@@ -56,14 +56,19 @@ export const CHALLENGES: ChallengeDefinition[] = [
     },
   },
   {
-    id: 'phone-free-5',
-    name: 'Phone Free',
-    description: 'Complete 5 reps with phone face-down.',
-    target: 5,
-    durationDays: 14,
+    id: 'deep-cut',
+    name: 'Deep Cut',
+    description: 'Complete one rep of 45 minutes or more without escaping.',
+    target: 1,
+    durationDays: 30,
     computeProgress: (sessions, startDate) => {
-      const window = sessionsInWindow(sessions, startDate, 14);
-      return Math.min(5, window.filter(s => s.ritual?.deskCleared && getRepStatus(s) === 'completed').length);
+      const window = sessionsInWindow(sessions, startDate, 30);
+      return Math.min(1, window.filter(s =>
+        s.durationSeconds >= 45 * 60 &&
+        getRepStatus(s) === 'completed' &&
+        !s.isEmergencyUrge &&
+        s.mode !== 'Recovery'
+      ).length);
     },
   },
 ];
@@ -107,7 +112,12 @@ export function getSuggestedChallenge(userState: UserState): ChallengeDefinition
     return CHALLENGES[0];
   }
   if (!activeIds.has('return-trio') && metrics.urgesHandled > 0) return CHALLENGES[1];
-  return CHALLENGES.find(c => !activeIds.has(c.id) && !completedIds.has(c.id)) || null;
+  // Deep Cut requires 10+ total reps before being suggested
+  return CHALLENGES.find(c => {
+    if (activeIds.has(c.id) || completedIds.has(c.id)) return false;
+    if (c.id === 'deep-cut' && metrics.totalReps < 10) return false;
+    return true;
+  }) || null;
 }
 
 export function startChallenge(userState: UserState, challengeId: string): UserState {
@@ -131,7 +141,7 @@ export function syncChallengeProgress(userState: UserState): {
   for (const item of active) {
     const def = getChallengeById(item.id);
     if (!def) {
-      remaining.push(item);
+      // Drop unknown challenge IDs (e.g. removed challenges like phone-free-5)
       continue;
     }
     const progress = def.computeProgress(userState.sessions, item.startDate);
