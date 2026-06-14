@@ -20,6 +20,7 @@ import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modul
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
@@ -92,6 +93,7 @@ export function TimerView({
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
+  const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
   const route = sessionConfig.predictedEscapeRoute && sessionConfig.predictedEscapeRoute !== 'None'
@@ -365,8 +367,19 @@ export function TimerView({
     setState('leave');
   };
 
+  // TEM-141: clear sub-60s warning when rep state transitions (user resumed via urge surf, etc.)
+  useEffect(() => { setShowSubSixtyWarning(false); }, [state]);
+
   // TEM-54: replaced window.confirm with in-app sheet
-  const confirmEarlyFinish = () => setFinishEarlyVisible(true);
+  // TEM-141: first tap at <60s shows inline warning; second tap (or ≥60s) opens the sheet
+  const confirmEarlyFinish = () => {
+    if (shouldShowSubSixtyWarning(elapsed, isRecovery, showSubSixtyWarning)) {
+      setShowSubSixtyWarning(true);
+    } else {
+      setShowSubSixtyWarning(false);
+      setFinishEarlyVisible(true);
+    }
+  };
 
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
     fireHaptic('complete');
@@ -691,6 +704,7 @@ export function TimerView({
                   </Text>
                 </MotionPressable>
                 {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
+                {/* TEM-141: inline sub-60s warning on first tap when elapsed < 60 */}
                 {!isRecovery && target > 0 && !targetReached && (
                   <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
                     <MotionPressable
@@ -702,6 +716,11 @@ export function TimerView({
                     >
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
+                    {showSubSixtyWarning && (
+                      <Text className="mt-2 text-center text-xs text-clay">
+                        Under 60 s — this rep won't count toward your tally.
+                      </Text>
+                    )}
                   </View>
                 )}
               </View>

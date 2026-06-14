@@ -137,6 +137,10 @@ export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape 
   }
 }
 
+export function shouldShowSubSixtyWarning(elapsed: number, isRecovery: boolean, warningAlreadyShown: boolean): boolean {
+  return !isRecovery && elapsed < 60 && !warningAlreadyShown;
+}
+
 export function inferRepOutcome(activeSession: Partial<SessionData>, canCountAsReturned: boolean): RepOutcome {
   if (activeSession.mode === 'Recovery') return 'completed';
   const durationSeconds = activeSession.durationSeconds || 0;
