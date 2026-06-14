@@ -19,12 +19,18 @@ These instructions apply to this repository. Keep `AGENTS.md` and `CLAUDE.md` id
 
 ## Design Skills — Auto-Load Rule
 
-Before starting any implementation task, assess whether the request has a design element — any change to UI layout, visual components, new screens, spacing, typography, color, animations, or anything touching `mobile/src/screens/` or `mobile/src/shared/components/`. If a design element is present, load these skills **before writing any code**:
+Before starting any implementation task, assess whether the request has a design element — any change to UI layout, visual components, new screens, spacing, typography, color, animations, or anything touching `mobile/src/screens/` or `mobile/src/shared/components/`. If a design element is present, **always** load these skills **before writing any code**:
 
 - `impeccable` — visual quality bar and design critique
+- `design-taste-frontend` — frontend taste and polish
+- `ui-ux-pro-max` — broad UI/UX patterns, styles, palettes, and component guidance
 - `mobile-app-ui-design` — mobile UI patterns and component design
 - `mobile-ios-design` — iOS-specific HIG conventions
-- `design-taste-frontend` — frontend taste and polish
+
+Then, **conditionally** load these based on what the task involves:
+
+- If the task involves motion, transitions, gestures, or animation polish: `animating-react-native-expo`, `micro-interactions`, `entrance-animations`, and `fixing-motion-performance` (for jank/perf).
+- If the task involves app structure, navigation, native modules, or cross-platform architecture: `react-native-architecture` (plus `expo:building-native-ui` / `expo:expo-ui` for native UI surfaces).
 
 This applies to Linear issue execution, direct code requests, and any other task with a visual output. The user must not need to manually request design skill loading — Claude detects and loads them automatically.
 
