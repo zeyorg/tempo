@@ -3,7 +3,7 @@ import type { RepOutcome, SessionData } from '../types';
 import { hasMeaningfulReturn } from './trainingMetrics';
 
 export const BACKGROUND_CHECK_THRESHOLD_SECONDS = 20;
-export const BACKGROUND_AUTO_END_SECONDS = 5 * 60;
+export const BACKGROUND_AUTO_END_SECONDS = 30 * 60;
 
 export function shouldStartAwayTracking(nextState: AppStateStatus): boolean {
   return nextState === 'background';

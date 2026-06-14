@@ -21,8 +21,6 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 
-const PAUSE_BUDGET_SECONDS = 120;
-
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
   return `${Math.ceil(seconds / 60)} min`;
@@ -87,7 +85,6 @@ export function TimerView({
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [pauseUsedSeconds, setPauseUsedSeconds] = useState(0);
   const [urgeLeft, setUrgeLeft] = useState(30);
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge));
   const [targetReached, setTargetReached] = useState(false);
@@ -260,19 +257,6 @@ export function TimerView({
     }
   }, [elapsed, target, targetReached]);
 
-  // Tick pause-budget when paused.
-  useEffect(() => {
-    if (state !== 'paused') return;
-    const id = setInterval(() => setPauseUsedSeconds(v => v + 1), 1000);
-    return () => clearInterval(id);
-  }, [state]);
-
-  // Auto-resume if pause budget is exhausted.
-  useEffect(() => {
-    if (state === 'paused' && pauseUsedSeconds >= PAUSE_BUDGET_SECONDS) {
-      resumeFromPause();
-    }
-  }, [state, pauseUsedSeconds]);
 
   const finish = () => {
     fireHaptic('complete');
@@ -343,7 +327,6 @@ export function TimerView({
   };
 
   const startPause = () => {
-    if (pauseUsedSeconds >= PAUSE_BUDGET_SECONDS) return;
     setState('paused');
     setPauseStart(Date.now());
     fireHaptic('urge');
@@ -413,7 +396,6 @@ export function TimerView({
   };
 
   const insets = useSafeAreaInsets();
-  const pauseRemaining = Math.max(0, PAUSE_BUDGET_SECONDS - pauseUsedSeconds);
   const urgeReadyToReturn = state === 'urge' && urgeLeft === 0;
 
   // After returning from an urge, show whether the comeback has "banked" yet.
@@ -426,7 +408,7 @@ export function TimerView({
     );
     if (returnedUrges.length === 0) return null;
     const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
-    const minimumReturnSeconds = Math.min(5 * 60, Math.max(90, target * 0.2));
+    const minimumReturnSeconds = 180;
     const sinceReturn = Math.max(0, elapsed - lastReturnElapsed);
     const reachedTarget = target > 0 && elapsed >= target;
     const banked = reachedTarget || sinceReturn >= minimumReturnSeconds;
@@ -657,13 +639,7 @@ export function TimerView({
                   onPress={startPause}
                   accessibilityRole="button"
                   accessibilityLabel="Pause"
-                  disabled={pauseUsedSeconds >= PAUSE_BUDGET_SECONDS}
-                  className={
-                    'h-[44px] w-[56px] items-center justify-center rounded-2xl border ' +
-                    (pauseUsedSeconds >= PAUSE_BUDGET_SECONDS
-                      ? 'border-rule bg-paper-lift opacity-50'
-                      : 'border-rule bg-paper-lift')
-                  }
+                  className="h-[44px] w-[56px] items-center justify-center rounded-2xl border border-rule bg-paper-lift"
                 >
                   <Pause size={20} color="#2a2521" />
                 </MotionPressable>
@@ -795,17 +771,8 @@ export function TimerView({
 
           {state === 'paused' && (
             <View>
-              <Text className="mb-2 text-center text-xs font-bold uppercase tracking-widest text-ink-mute">
+              <Text className="mb-6 text-center text-xs font-bold uppercase tracking-widest text-ink-mute">
                 Paused
-              </Text>
-              <Text
-                className="mb-3 text-center text-3xl text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 40, paddingBottom: 4 }}
-              >
-                {formatClock(pauseRemaining)}
-              </Text>
-              <Text className="mb-4 text-center text-xs leading-5 text-ink-mute">
-                Pause budget left. The timer auto-resumes at 00:00 to keep you honest.
               </Text>
               <MotionPressable
                 onPress={resumeFromPause}
@@ -874,7 +841,7 @@ export function TimerView({
           className="bg-paper items-center justify-center px-7"
         >
           <Text className="mb-2 text-2xl font-bold text-ink text-center">
-            {"You're back."}
+            {"Did you make it back?"}
           </Text>
           <Text className="mb-10 text-sm text-ink-mute text-center">
             {`Away for ${formatAwayDuration(pendingBackgroundCheck.durationSeconds)}.`}
@@ -883,24 +850,39 @@ export function TimerView({
             <MotionPressable
               onPress={() => onDismissBackgroundCheck && onDismissBackgroundCheck()}
               accessibilityRole="button"
-              accessibilityLabel="I'm back. Keep going."
+              accessibilityLabel="Yes, I'm back"
               className="min-h-[72px] rounded-2xl border border-rule bg-paper-lift px-5 py-5 items-center justify-center w-full"
             >
               <Text className="text-[15px] font-semibold text-ink text-center leading-5">
-                {"I'm back. Keep going."}
+                {"Yes, I'm back"}
               </Text>
             </MotionPressable>
             <MotionPressable
               onPress={() => {
                 if (onLeaveFromBackground) onLeaveFromBackground();
-                triggerLeave();
+                const finalPauses = pauseStart
+                  ? [
+                      ...pauses,
+                      buildPauseBlock({
+                        type: state === 'urge' ? 'urge' : 'valid',
+                        startTime: pauseStart,
+                        elapsed,
+                        category: selectedCategory,
+                      }),
+                    ]
+                  : pauses;
+                if (onLeaveEarly) {
+                  onLeaveEarly(elapsed, finalPauses, undefined, parkedThoughts, targetMinutes);
+                } else {
+                  onFinish(elapsed, finalPauses, parkedThoughts, targetMinutes);
+                }
               }}
               accessibilityRole="button"
-              accessibilityLabel="I'm done with this rep"
+              accessibilityLabel="End the rep"
               className="min-h-[72px] rounded-2xl border border-clay bg-paper-lift px-5 py-5 items-center justify-center w-full"
             >
               <Text className="text-[15px] font-semibold text-clay text-center leading-5">
-                {"I'm done with this rep"}
+                {"End the rep"}
               </Text>
             </MotionPressable>
           </View>
