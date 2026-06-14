@@ -204,7 +204,6 @@ export function Dashboard({
                 levelLabel={`Level ${stamina.level}`}
                 isMaxLevel={stamina.isMaxLvl}
                 reachTarget={stamina.reachTarget}
-                capacityRemaining={capacityRemaining}
                 loggedToday={today.focusCount > 0}
               />
             </MotionPressable>
