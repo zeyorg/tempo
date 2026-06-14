@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .tmp-chrome-*/
 .tmp-chrome-tempo-audit*/
+.worktrees/

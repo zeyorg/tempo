@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { AlertCircle, ArrowLeft, Bell, CheckCircle2, Clock3, Flame, HeartCrack, LogOut, RotateCcw } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Flame, HeartCrack, LogOut, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { Asset } from 'expo-asset';
 
 const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
+
+type PaywallPlan = 'annual' | 'monthly' | 'weekly';
+type PaywallChoice = PaywallPlan | 'free';
 
 // Static snapshots of the real app UI (deliberate captures, not live mirrors —
 // retake if the underlying screen changes).
@@ -109,6 +112,70 @@ function Pill<T extends string>({
   );
 }
 
+function EscapeRouteRow({
+  value,
+  active,
+  onPress,
+}: {
+  value: EscapeRoute;
+  active: boolean;
+  onPress: (value: EscapeRoute) => void;
+}) {
+  return (
+    <MotionPressable
+      onPress={() => onPress(value)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={`min-h-12 flex-row items-center rounded-xl border px-3.5 ${
+        active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
+      }`}
+      pressScale={0.985}
+    >
+      <View
+        className={`mr-3 h-5 w-5 items-center justify-center rounded border ${
+          active ? 'border-ember bg-ember' : 'border-rule bg-paper'
+        }`}
+      >
+        {active ? (
+          <Check size={11} color="#fff" strokeWidth={2.8} />
+        ) : (
+          <LogOut size={11} color="#867f78" strokeWidth={1.8} />
+        )}
+      </View>
+      <Text className={`min-w-0 flex-1 text-[15px] font-bold ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={1}>
+        {value}
+      </Text>
+      {active ? <CheckCircle2 size={17} color={EMBER} strokeWidth={2.1} /> : null}
+    </MotionPressable>
+  );
+}
+
+function OtherRouteButton({
+  active,
+  onPress,
+}: {
+  active: boolean;
+  onPress: (value: EscapeRoute) => void;
+}) {
+  return (
+    <MotionPressable
+      onPress={() => onPress('Other')}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={`min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed px-3.5 ${
+        active ? 'border-ember bg-ember/10' : 'border-rule/70 bg-paper'
+      }`}
+      pressScale={0.985}
+    >
+      <Plus size={14} color={active ? EMBER : '#a09890'} strokeWidth={2.2} />
+      <Text className={`text-[14px] font-semibold ${active ? 'text-ember' : 'text-ink-mute'}`}>
+        Other
+      </Text>
+      {active ? <CheckCircle2 size={15} color={EMBER} strokeWidth={2.1} /> : null}
+    </MotionPressable>
+  );
+}
+
 const FREQ_OPTIONS: Array<{ value: '3x' | '5x' | 'daily'; label: string }> = [
   { value: '3x', label: '3× week' },
   { value: '5x', label: '5× week' },
@@ -121,33 +188,84 @@ const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
   'daily': 'daily',
 };
 
-const UNLOCKED_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'Return rate analytics', detail: 'See your focus curve improve week over week' },
-  { icon: Clock3, iconColor: EMBER, label: 'Stamina up to 9', detail: '60+ minute blocks for deep work and coding' },
-  { icon: Bell, iconColor: CLAY, label: 'Scheduled reps', detail: "Tempo reminds you when it's time to train" },
+const FREQ_SHORT_LABEL: Record<'3x' | '5x' | 'daily', string> = {
+  '3x': '3x/week',
+  '5x': '5x/week',
+  daily: 'Daily',
+};
+
+const FREQ_REP_COUNT: Record<'3x' | '5x' | 'daily', number> = {
+  '3x': 3,
+  '5x': 5,
+  daily: 7,
+};
+
+const PAYWALL_FEATURES = [
+  { icon: RotateCcw, iconColor: SAGE, label: 'Return rate', detail: 'Track how often you come back after an urge.' },
+  { icon: Target, iconColor: CLAY, label: 'Urge patterns', detail: 'See which escape routes pull you out most.' },
+  { icon: Bell, iconColor: EMBER, label: 'Scheduled reps', detail: 'Set a rep time. Show up when it matters.' },
 ] as const;
+
+const PLAN_TERMS: Record<PaywallPlan, string> = {
+  annual: '$39.99/year when purchases are enabled.',
+  monthly: '$7.99/month when purchases are enabled.',
+  weekly: '$2.99/week when purchases are enabled.',
+};
+
+const PLAN_OPTIONS: Record<PaywallPlan, {
+  label: string;
+  total: string;
+  cadence: string;
+  weekly: string;
+  badge?: string;
+  badgeColor?: string;
+}> = {
+  annual: {
+    label: 'Annual plan',
+    total: '$39.99',
+    cadence: 'per year',
+    weekly: '$0.77',
+    badge: 'Best value',
+    badgeColor: SAGE,
+  },
+  monthly: {
+    label: 'Monthly plan',
+    total: '$7.99',
+    cadence: 'per month',
+    weekly: '$1.85',
+  },
+  weekly: {
+    label: 'Weekly plan',
+    total: '$2.99',
+    cadence: 'per week',
+    weekly: '$2.99',
+  },
+};
 
 export function Onboarding({
   onComplete,
 }: {
   onComplete: (
     trainingFrequency: '3x' | '5x' | 'daily',
-    defaultRoute?: EscapeRoute,
-    paywallChoice?: 'trial' | 'free'
+    defaultRoutes?: EscapeRoute[],
+    paywallChoice?: PaywallChoice
   ) => void;
 }) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const { height: windowHeight } = useWindowDimensions();
+  const escapeCompact = windowHeight < 780;
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
-  const [escapeRoute, setEscapeRoute] = useState<EscapeRoute | null>(null);
-  const [paywallChoice, setPaywallChoice] = useState<'trial' | 'free' | null>(null);
+  const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);
+  const toggleEscapeRoute = (r: EscapeRoute) =>
+    setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
+  const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the teaser.
   const [demoIndex, setDemoIndex] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
-  const [unlockedBeat, setUnlockedBeat] = useState(0);
 
   // Shuffle escape routes once on mount for data integrity
   const shuffledEscapeRoutes = useMemo(
-    () => [...ESCAPE_ROUTES].filter(r => r !== 'None').sort(() => Math.random() - 0.5),
+    () => [...ESCAPE_ROUTES].filter(r => r !== 'None' && r !== 'Other').sort(() => Math.random() - 0.5),
     []
   );
 
@@ -159,20 +277,17 @@ export function Onboarding({
 
   const calculatingOpacity = useSharedValue(0);
 
-  const next = () => setStep(prev => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
-  const back = () => setStep(prev => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+  const next = () => setStep(prev => Math.min(prev + 1, 5) as 1 | 2 | 3 | 4 | 5);
+  const back = () => setStep(prev => Math.max(prev - 1, 1) as 1 | 2 | 3 | 4 | 5);
 
   useEffect(() => {
     if (step === 4) setDemoIndex(0);
   }, [step]);
 
   useEffect(() => {
-    if (step !== 6) return;
-    setUnlockedBeat(0);
-    const t1 = setTimeout(() => setUnlockedBeat(1), 300);
-    const t2 = setTimeout(() => setUnlockedBeat(2), 600);
-    const t3 = setTimeout(() => setUnlockedBeat(3), 900);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    if (step === 5 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      requestAnimationFrame(() => window.scrollTo(0, 0));
+    }
   }, [step]);
 
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
@@ -190,6 +305,7 @@ export function Onboarding({
   };
 
   const handleAnalyticsTeaser = () => {
+    if (isCalculating) return;
     setIsCalculating(true);
     calculatingOpacity.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) });
     setTimeout(() => {
@@ -201,39 +317,32 @@ export function Onboarding({
     }, 2500);
   };
 
-  const complete = (choice: 'trial' | 'free') => {
-    setPaywallChoice(choice);
-    if (choice === 'trial') {
-      setStep(6);
-    } else {
-      onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, choice);
-    }
+  const complete = (choice: PaywallChoice) => {
+    onComplete(trainingFrequency ?? '3x', escapeRoutes.length > 0 ? escapeRoutes : undefined, choice);
   };
 
   return (
     <Screen scroll={false}>
-      <View className="flex-1 justify-between">
-        <View>
-          {step > 1 && step < 6 && (
+      <View className={step === 5 ? 'flex-1' : 'flex-1 justify-between'}>
+        <View className={step === 5 ? 'flex-1' : ''} style={step === 5 ? { minHeight: 0 } : undefined}>
+          {step > 1 && step < 5 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
             </View>
           )}
 
           {/* Progress bar + step counter — hidden on step 1 (hook) and step 6 (thank you) */}
-          {step > 1 && step < 6 && (
+          {step > 1 && step < 5 && (
             <>
-              <View className="mb-2 flex-row items-center gap-1.5">
-                {([1, 2, 3, 4, 5] as const).map(s => (
+              <View className="mb-8 flex-row items-center gap-1.5">
+                {([1, 2, 3, 4] as const).map(s => (
                   <View
                     key={s}
                     className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
                   />
                 ))}
               </View>
-              <Text className="mb-8 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-                Step {step} of 5
-              </Text>
+
             </>
           )}
 
@@ -298,25 +407,38 @@ export function Onboarding({
           {/* Step 3 — Escape route */}
           {step === 3 && (
             <View>
-              <View className="mb-7 rounded-2xl border border-rust/30 bg-rust/10 p-6">
-                <View className="mb-5 h-14 w-14 items-center justify-center rounded-full border border-rust/30 bg-paper">
-                  <LogOut size={26} color="#c2380a" />
+              <View className={`${escapeCompact ? 'mb-2 px-3 py-2' : 'mb-3 px-4 py-3'} flex-row items-center gap-3 rounded-xl border border-rust/30 bg-rust/10`}>
+                <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
+                  <LogOut size={escapeCompact ? 18 : 21} color="#c2380a" />
                 </View>
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32, paddingBottom: 2 }}
-                >
-                  What pulls you out?
-                </Text>
-                <AppText className="mt-3 text-sm leading-6 text-ink-mute">
-                  Naming it early makes it weaker. We'll pre-fill your urge sheet with this.
-                </AppText>
+                <View className="min-w-0 flex-1">
+                  <Text
+                    className="text-ink"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: escapeCompact ? 21 : 23, lineHeight: escapeCompact ? 25 : 27, paddingBottom: 2 }}
+                  >
+                    What pulls you out?
+                  </Text>
+                  {!escapeCompact && (
+                    <AppText className="mt-1 text-[12px] leading-4 text-ink-mute">
+                      Tempo will pre-fill your urge sheet.
+                    </AppText>
+                  )}
+                </View>
               </View>
-              <Text className="mb-4 text-base font-bold text-ink">Your escape route</Text>
-              <View className="mb-4 flex-row flex-wrap gap-2.5">
+              <Text className="mb-2 text-[15px] font-bold text-ink">Your escape routes</Text>
+              <View className="mb-2 gap-1.5">
                 {shuffledEscapeRoutes.map(item => (
-                  <Pill key={item} value={item} active={escapeRoute === item} onPress={setEscapeRoute} />
+                  <EscapeRouteRow
+                    key={item}
+                    value={item}
+                    active={escapeRoutes.includes(item)}
+                    onPress={toggleEscapeRoute}
+                  />
                 ))}
+                <OtherRouteButton
+                  active={escapeRoutes.includes('Other')}
+                  onPress={toggleEscapeRoute}
+                />
               </View>
             </View>
           )}
@@ -335,13 +457,15 @@ export function Onboarding({
 
           {/* Step 5 — Paywall */}
           {step === 5 && (
-            <PaywallStep trainingFrequency={trainingFrequency} escapeRoute={escapeRoute} />
+            <PaywallStep
+              trainingFrequency={trainingFrequency}
+              escapeRoutes={escapeRoutes}
+              selectedPlan={selectedPlan}
+              onSelectPlan={setSelectedPlan}
+              onClose={() => complete('free')}
+            />
           )}
 
-          {/* Step 6 — Thank You / Trial Celebration */}
-          {step === 6 && (
-            <ThankYouStep unlockedBeat={unlockedBeat} />
-          )}
         </View>
 
         {/* CTAs per step */}
@@ -356,11 +480,11 @@ export function Onboarding({
         {step === 3 && (
           <View>
             <Button
-              disabled={!escapeRoute}
+              disabled={escapeRoutes.length === 0}
               onPress={next}
-              className={!escapeRoute ? 'opacity-40' : ''}
+              className={escapeRoutes.length === 0 ? 'opacity-40' : ''}
             >
-              That's mine
+              {escapeRoutes.length > 1 ? "Those are mine" : "That's mine"}
             </Button>
             <Button variant="ghost" onPress={next} className="mt-3">
               Skip for now
@@ -368,24 +492,14 @@ export function Onboarding({
           </View>
         )}
         {step === 5 && (
-          <View>
-            <Button onPress={() => complete('trial')} className="py-5">Start my free week</Button>
+          <View className="bg-paper pt-3">
+            <TrustRow />
+            <PaywallContinueButton onPress={() => complete(selectedPlan)} />
             <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              7-day free trial · Cancel anytime
+              {PLAN_TERMS[selectedPlan]} Subscriptions are not live yet.
             </Text>
-            <MotionPressable
-              onPress={() => complete('free')}
-              accessibilityRole="button"
-              className="mt-4 items-center py-2"
-            >
-              <Text className="text-[13px] text-ink-faint">Continue with limited access</Text>
-            </MotionPressable>
+            <FooterLinks />
           </View>
-        )}
-        {step === 6 && (
-          <Button onPress={() => onComplete(trainingFrequency ?? '3x', escapeRoute ?? undefined, 'trial')}>
-            Start your first rep →
-          </Button>
         )}
 
         {/* Calculating overlay — absolute fill, renders above step content */}
@@ -396,7 +510,7 @@ export function Onboarding({
           >
             <CalculatingOverlay
               trainingFrequency={trainingFrequency}
-              escapeRoute={escapeRoute}
+              escapeRoutes={escapeRoutes}
             />
           </Animated.View>
         )}
@@ -407,77 +521,14 @@ export function Onboarding({
 
 // ─── Thank You Step ────────────────────────────────────────────────────────────
 
-function ThankYouStep({ unlockedBeat }: { unlockedBeat: number }) {
-  return (
-    <View className="pt-10">
-      <Text
-        className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 38, lineHeight: 44, marginBottom: 8 }}
-      >
-        Your free week{'\n'}is locked in.
-      </Text>
-      <AppText className="mb-8 text-base leading-7 text-ink-mute">
-        Here's what you just unlocked.
-      </AppText>
-      <View className="gap-3">
-        {UNLOCKED_FEATURES.map((feature, index) => (
-          <ThankYouFeatureRow
-            key={feature.label}
-            feature={feature}
-            visible={unlockedBeat > index}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function ThankYouFeatureRow({
-  feature,
-  visible,
-}: {
-  feature: typeof UNLOCKED_FEATURES[number];
-  visible: boolean;
-}) {
-  const opacity = useSharedValue(0);
-  const translateY = useSharedValue(10);
-
-  useEffect(() => {
-    if (visible) {
-      opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
-      translateY.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
-    }
-  }, [visible, opacity, translateY]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  const Icon = feature.icon;
-
-  return (
-    <Animated.View style={animStyle} className="flex-row items-center gap-3">
-      <View className="h-9 w-9 items-center justify-center rounded-xl border border-rule bg-paper">
-        <Icon size={17} color={feature.iconColor} strokeWidth={1.8} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-sm font-bold text-ink">{feature.label}</Text>
-        <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">{feature.detail}</AppText>
-      </View>
-      <CheckCircle2 size={16} color={SAGE} strokeWidth={2} />
-    </Animated.View>
-  );
-}
-
 // ─── Calculating Overlay ───────────────────────────────────────────────────────
 
 function CalculatingOverlay({
   trainingFrequency,
-  escapeRoute,
+  escapeRoutes,
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
-  escapeRoute: EscapeRoute | null;
+  escapeRoutes: EscapeRoute[];
 }) {
   const item1Opacity = useSharedValue(0);
   const item1Y = useSharedValue(8);
@@ -503,7 +554,11 @@ function CalculatingOverlay({
   const dotsStyle = useAnimatedStyle(() => ({ opacity: dotsOpacity.value }));
 
   const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : '3× a week';
-  const routeLabel = escapeRoute ?? 'Your profile';
+  const routeLabel = escapeRoutes.length === 0
+    ? 'Your profile'
+    : escapeRoutes.length === 1
+    ? escapeRoutes[0]
+    : `${escapeRoutes[0]} +${escapeRoutes.length - 1}`;
 
   return (
     <View className="flex-1 items-center justify-center gap-4 px-8">
@@ -536,105 +591,183 @@ function CalculatingOverlay({
 
 function PaywallStep({
   trainingFrequency,
-  escapeRoute,
+  escapeRoutes,
+  selectedPlan,
+  onSelectPlan,
+  onClose,
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
-  escapeRoute: EscapeRoute | null;
+  escapeRoutes: EscapeRoute[];
+  selectedPlan: PaywallPlan;
+  onSelectPlan: (plan: PaywallPlan) => void;
+  onClose: () => void;
 }) {
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual' | 'lifetime'>('monthly');
-  const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : null;
-  const statContext = freqLabel
-    ? `trainers going ${freqLabel}, by week 2`
-    : 'average for Tempo trainers, by week 2';
-
-  const handlePlanSelect = (plan: 'monthly' | 'annual' | 'lifetime') => {
-    if (plan === 'lifetime') {
-      Alert.alert(
-        'Lifetime plan coming soon',
-        "We'll notify you when it's available.",
-        [{ text: 'OK', onPress: () => setSelectedPlan('annual') }],
-      );
-      return;
-    }
-    setSelectedPlan(plan);
-  };
+  const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
+  const { height } = useWindowDimensions();
+  const compact = height < 780;
+  const planCompact = compact || showWeeklyPlan;
 
   return (
-    <View className="pb-2 pt-1">
-      {/* Hero */}
-      <View className="items-center">
-        <Text
-          className="text-center text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, paddingBottom: 2 }}
+    <View className="flex-1 pb-2 pt-1" style={compact ? { marginTop: 96 } : undefined}>
+      <View className={`${compact ? 'mb-1' : 'mb-3'} flex-row items-center justify-between`}>
+        <View className="flex-row items-center">
+          <Image
+            source={require('../../tempologoV2.png')}
+            style={{ width: compact ? 40 : 46, height: compact ? 40 : 46, marginLeft: -7, marginRight: -1 }}
+            resizeMode="contain"
+          />
+          <View className="flex-row items-baseline gap-2">
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: 24, lineHeight: 30, paddingBottom: 2 }}
+            >
+              Tempo
+            </Text>
+            <Text className="rounded-full bg-ember/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest text-ember">
+              Premium
+            </Text>
+          </View>
+        </View>
+        <MotionPressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close paywall"
+          hitSlop={10}
+          className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
+          pressScale={0.96}
         >
-          Keep training.
-        </Text>
-        <AppText className="mt-2 text-center text-[15px] leading-6 text-ink-mute">
-          See everything Tempo tracks.
-        </AppText>
+          <X size={19} color="#867f78" strokeWidth={1.9} />
+        </MotionPressable>
       </View>
 
-      {/* Escape route recap */}
-      {escapeRoute && (
-        <View className="mt-4 rounded-xl border border-rule bg-paper-lift px-4 py-3">
-          <AppText className="text-sm leading-5 text-ink-mute">
-            You named <Text className="font-bold text-ink">{escapeRoute}</Text> as your pull.{'\n'}
-            Tempo tracks your urge patterns so you can train through it.
-          </AppText>
-        </View>
-      )}
-
-      {/* Personalized stat */}
-      <View className="mt-4 flex-row items-center gap-3 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+      <View className={compact ? 'mt-1' : 'mt-2'}>
         <Text
           className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 29 : 34, lineHeight: compact ? 33 : 38, paddingBottom: 2 }}
         >
-          78%
+          Train the return.
         </Text>
-        <View className="flex-1">
-          <Text className="text-sm font-bold text-ink">return rate</Text>
-          <AppText className="text-xs leading-4 text-ink-mute" numberOfLines={1}>{statContext}</AppText>
+        <AppText className={`${compact ? 'mt-0.5 text-[11px] leading-4' : 'mt-1 text-xs leading-5'} text-ink-mute`} numberOfLines={2}>
+          Premium tracks the patterns your reps create.
+        </AppText>
+        <TrainingProfile
+          escapeRoutes={escapeRoutes}
+          trainingFrequency={trainingFrequency}
+          compact={compact}
+        />
+      </View>
+
+      <View className={`${compact ? 'mt-3 gap-2' : 'mt-4 gap-2.5'}`}>
+        {PAYWALL_FEATURES.map(feature => (
+          <PaywallFeature key={feature.label} compact={compact} {...feature} />
+        ))}
+      </View>
+
+      <View className={`${planCompact ? 'mt-3 gap-2' : 'mt-5 gap-2.5'}`}>
+        <PlanRow
+          plan={PLAN_OPTIONS.annual}
+          selected={selectedPlan === 'annual'}
+          onPress={() => onSelectPlan('annual')}
+          compact={planCompact}
+        />
+        <PlanRow
+          plan={PLAN_OPTIONS.monthly}
+          selected={selectedPlan === 'monthly'}
+          onPress={() => onSelectPlan('monthly')}
+          compact={planCompact}
+        />
+        {!showWeeklyPlan ? (
+          <MotionPressable
+            onPress={() => setShowWeeklyPlan(true)}
+            accessibilityRole="button"
+            accessibilityLabel="View all plans"
+            className={`${compact ? 'min-h-9 py-1.5' : 'min-h-10 py-2'} flex-row items-center justify-center gap-1 rounded-lg border border-rule bg-paper-lift px-3`}
+            pressScale={0.985}
+          >
+            <Text className="text-[13px] font-bold text-ink-mute">View all plans</Text>
+            <ChevronDown size={15} color="#6a635d" strokeWidth={2} />
+          </MotionPressable>
+        ) : (
+          <PlanRow
+            plan={PLAN_OPTIONS.weekly}
+            selected={selectedPlan === 'weekly'}
+            onPress={() => onSelectPlan('weekly')}
+            compact={planCompact}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+function TrainingProfile({
+  escapeRoutes,
+  trainingFrequency,
+  compact,
+}: {
+  escapeRoutes: EscapeRoute[];
+  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  compact: boolean;
+}) {
+  const repCount = trainingFrequency ? FREQ_REP_COUNT[trainingFrequency] : FREQ_REP_COUNT['3x'];
+  const cadence = trainingFrequency ? FREQ_SHORT_LABEL[trainingFrequency] : FREQ_SHORT_LABEL['3x'];
+
+  return (
+    <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
+      <View className={`${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} flex-row items-center rounded-lg bg-paper-lift/70`}>
+        <TrainingProfileCell
+          icon={Target}
+          label="Pull"
+          value={escapeRoutes.length === 0 ? 'Urges' : escapeRoutes.length === 1 ? escapeRoutes[0] : `${escapeRoutes[0]} +${escapeRoutes.length - 1}`}
+          color={CLAY}
+          compact={compact}
+        />
+        <View className="mx-3 h-8 w-px bg-rule/80" />
+        <TrainingProfileCell
+          icon={RotateCcw}
+          label="Cadence"
+          value={cadence}
+          color={SAGE}
+          compact={compact}
+        />
+      </View>
+      <View className={`${compact ? 'mt-2' : 'mt-2.5'} flex-row items-center justify-between px-1`}>
+        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
+          This week's reps
+        </Text>
+        <View className="flex-row items-center gap-1.5">
+          {Array.from({ length: 7 }).map((_, index) => (
+            <View
+              key={index}
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
+            />
+          ))}
         </View>
       </View>
+    </View>
+  );
+}
 
-      {/* Feature bullets */}
-      <View className="mt-4 gap-2.5">
-        <PaywallFeature icon={RotateCcw} iconColor={SAGE} label="Return rate analytics" detail="See your focus curve improve week over week" />
-        <PaywallFeature icon={Clock3} iconColor={EMBER} label="Stamina up to 9" detail="60+ minute blocks for deep work and coding" />
-        <PaywallFeature icon={Bell} iconColor={CLAY} label="Scheduled reps" detail="Tempo reminds you when it's time to train" />
-      </View>
-
-      {/* Plan selector */}
-      <View className="mt-5 gap-2">
-        <PlanRow
-          label="Monthly"
-          price="$6.99"
-          period="/mo"
-          badge="7-day free trial"
-          selected={selectedPlan === 'monthly'}
-          onPress={() => handlePlanSelect('monthly')}
-        />
-        <PlanRow
-          label="Annual"
-          price="$3.33"
-          period="/mo"
-          badge="Save 52%"
-          badgeColor={SAGE}
-          detail="$39.99 billed yearly"
-          selected={selectedPlan === 'annual'}
-          onPress={() => handlePlanSelect('annual')}
-        />
-        <PlanRow
-          label="Lifetime"
-          price="$149"
-          period=" one-time"
-          badge="Coming soon"
-          badgeColor={CLAY}
-          detail="Pay once, train forever"
-          selected={selectedPlan === 'lifetime'}
-          onPress={() => handlePlanSelect('lifetime')}
-        />
+function TrainingProfileCell({
+  icon: Icon,
+  label,
+  value,
+  color,
+  compact,
+}: {
+  icon: typeof Clock3;
+  label: string;
+  value: string;
+  color: string;
+  compact: boolean;
+}) {
+  return (
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
+      <Icon size={compact ? 15 : 16} color={color} strokeWidth={1.9} />
+      <View className="min-w-0 flex-1">
+        <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint" numberOfLines={1}>{label}</Text>
+        <Text className="mt-0.5 text-sm font-bold" style={{ color }} numberOfLines={1}>{value}</Text>
       </View>
     </View>
   );
@@ -645,56 +778,52 @@ function PaywallFeature({
   iconColor,
   label,
   detail,
+  compact,
 }: {
   icon: typeof Clock3;
   iconColor: string;
   label: string;
   detail: string;
+  compact: boolean;
 }) {
   return (
     <View className="flex-row items-center gap-3">
-      <View className="h-9 w-9 items-center justify-center rounded-xl border border-rule bg-paper">
-        <Icon size={17} color={iconColor} strokeWidth={1.8} />
+      <View
+        className={`${compact ? 'h-7 w-7' : 'h-8 w-8'} items-center justify-center rounded-lg`}
+        style={{ backgroundColor: `${iconColor}14` }}
+      >
+        <Icon size={compact ? 15 : 16} color={iconColor} strokeWidth={1.9} />
       </View>
-      <View className="flex-1">
-        <Text className="text-sm font-bold text-ink">{label}</Text>
-        <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">{detail}</AppText>
+      <View className="min-w-0 flex-1">
+        <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink`}>{label}</Text>
+        <AppText className={`${compact ? 'text-[11px] leading-3' : 'text-xs leading-4'} mt-0.5 text-ink-mute`}>{detail}</AppText>
       </View>
     </View>
   );
 }
 
 function PlanRow({
-  label,
-  price,
-  period,
-  badge,
-  badgeColor,
-  detail,
+  plan,
   selected,
   onPress,
+  compact,
 }: {
-  label: string;
-  price: string;
-  period: string;
-  badge: string;
-  badgeColor?: string;
-  detail?: string;
+  plan: typeof PLAN_OPTIONS[PaywallPlan];
   selected: boolean;
   onPress: () => void;
+  compact: boolean;
 }) {
   return (
     <MotionPressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      className={`flex-row items-center justify-between rounded-xl border px-4 py-3.5 ${
+      className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-2' : 'py-2.5'} ${
         selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
       }`}
       pressScale={0.985}
     >
-      <View className="flex-row items-center gap-3">
-        {/* Radio dot */}
+      <View className="min-w-0 flex-1 flex-row items-center gap-3">
         <View
           className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
             selected ? 'border-ember' : 'border-rule'
@@ -702,31 +831,69 @@ function PlanRow({
         >
           {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
         </View>
-        <View>
-          <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{label}</Text>
-          {detail ? (
-            <AppText className="mt-0.5 text-xs leading-4 text-ink-faint">{detail}</AppText>
-          ) : null}
+        <View className="min-w-0 flex-1">
+          <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+          <AppText className="mt-0.5 text-xs leading-4 text-ink-faint">{plan.total} {plan.cadence}</AppText>
         </View>
       </View>
-      <View className="items-end gap-1">
+      <View className="ml-3 items-end gap-1">
         <View className="flex-row items-baseline gap-0.5">
           <Text
             className={selected ? 'text-ink' : 'text-ink-mute'}
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 24, lineHeight: compact ? 26 : 28, fontVariant: ['tabular-nums'] }}
           >
-            {price}
+            {plan.weekly}
           </Text>
-          <Text className="text-xs text-ink-faint">{period}</Text>
+          <Text className="text-xs text-ink-faint">/week</Text>
         </View>
-        <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: badgeColor ? `${badgeColor}22` : '#c75a2c22' }}>
-          <Text
-            className="text-[10px] font-bold uppercase tracking-wide"
-            style={{ color: badgeColor ?? EMBER }}
-          >
-            {badge}
-          </Text>
-        </View>
+        {plan.badge && (
+          <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: plan.badgeColor ? `${plan.badgeColor}1F` : '#d1cabf66' }}>
+            <Text
+              className="text-[10px] font-bold tracking-wide"
+              style={{ color: plan.badgeColor ?? '#6a635d' }}
+              numberOfLines={1}
+            >
+              {plan.badge}
+            </Text>
+          </View>
+        )}
+      </View>
+    </MotionPressable>
+  );
+}
+
+function FooterLinks() {
+  return (
+    <View className="mt-4 flex-row items-center justify-center gap-2 pb-1">
+      <Text className="text-[11px] font-semibold text-ink-faint">Restore purchases</Text>
+      <View className="h-1 w-1 rounded-full bg-rule" />
+      <Text className="text-[11px] font-semibold text-ink-faint">Terms</Text>
+      <View className="h-1 w-1 rounded-full bg-rule" />
+      <Text className="text-[11px] font-semibold text-ink-faint">Privacy</Text>
+    </View>
+  );
+}
+
+function TrustRow() {
+  return (
+    <View className="mb-2 flex-row items-center justify-center gap-1.5">
+      <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
+      <Text className="text-[12px] font-bold text-ink-mute">No commitment, cancel anytime</Text>
+    </View>
+  );
+}
+
+function PaywallContinueButton({ onPress }: { onPress: () => void }) {
+  return (
+    <MotionPressable
+      accessibilityRole="button"
+      onPress={onPress}
+      className="relative min-h-[60px] items-center justify-center rounded-lg bg-ember px-5 py-4"
+      pressScale={0.985}
+    >
+      <Text className="text-center text-[17px] font-bold text-paper">Continue</Text>
+      <View className="absolute right-5 h-8 w-8 items-center justify-center">
+        <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
       </View>
     </MotionPressable>
   );

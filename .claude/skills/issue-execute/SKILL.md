@@ -24,13 +24,41 @@ Fire in a single batch — do not proceed until all resolve:
 - Before editing, write a short acceptance checklist that includes every parent bullet and every child issue `Fix` / acceptance detail. Treat child issue text as authoritative when it is more specific than the parent summary.
 - If any child issue will not be implemented, stop and report exactly why before coding.
 
+**Dependency check:** For each issue, inspect its `relations` for `blockedBy` entries. If any blocking issue is not `Done`, warn the user:
+> "TEM-X is blocked by TEM-Y (status: In Progress). Proceeding will require a rebase when TEM-Y merges. Continue?"
+Wait for explicit confirmation before proceeding past this point.
+
 For **design issues** (title has `[Design]`, labels include design, or spec describes visual changes): if significant visual judgement is needed, invoke `/impeccable` or `/mobile-app-ui-design` before coding and use the output as the spec.
 
-### 2 — Branch
+### 2 — Worktree + Branch
+
+**Check for existing isolation first:**
+```bash
+GIT_DIR=$(git rev-parse --git-dir 2>/dev/null)
+GIT_COMMON=$(git rev-parse --git-common-dir 2>/dev/null)
+```
+
+**If already in a linked worktree** (`GIT_DIR != GIT_COMMON`): skip worktree creation, just create the branch:
 ```bash
 git switch main && git pull
 git checkout -b claude/<LOWEST-ID>-<short-slug>
 ```
+
+**If in the main checkout** (`GIT_DIR == GIT_COMMON`): create an isolated worktree so this session can run in parallel with others:
+```bash
+git switch main && git pull
+BRANCH="claude/<LOWEST-ID>-<short-slug>"
+WORKTREE_PATH=".worktrees/$BRANCH"
+git worktree add "$WORKTREE_PATH" -b "$BRANCH"
+```
+Then announce: **"Working in worktree at `.worktrees/$BRANCH`. All edits and commands run there."**
+All subsequent file reads, edits, and shell commands run from inside `$WORKTREE_PATH`.
+
+**After branching (both paths):** install dependencies:
+```bash
+cd mobile && npm install
+```
+
 Move each issue to **In Progress**.
 
 ### 3 — Implement
@@ -38,7 +66,7 @@ Move each issue to **In Progress**.
 - Implement stated acceptance criteria only — no opportunistic changes
 - Batch all edits to the same file into one `Edit` call
 - Check `mobile/tailwind.config.js` for design tokens before hardcoding colors
-- Use `git add -u` to stage — avoid specifying paths
+- Use `git add -u` from the worktree root to stage — avoid specifying paths
 
 ### 4 — Verify
 ```bash

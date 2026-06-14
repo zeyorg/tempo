@@ -4,7 +4,7 @@ export type EarlyEndReason = 'Task unclear' | 'Energy low' | 'Distracted' | 'Ove
 export type ReflectionTag = 'Clear goal' | 'Phone nearby' | 'Low energy' | 'Hard task' | 'Good environment' | 'Too long' | 'Good momentum';
 export type UnloggedEscape = 'No' | 'Checked phone' | 'Switched tab/app' | 'Changed task' | 'Zoned out';
 export type RepOutcome = 'completed' | 'returned' | 'failed';
-export type EscapeRoute = 'None' | 'Phone' | 'Reddit/X' | 'YouTube' | 'Email' | 'Messages' | 'Task switching' | 'Zoning out' | 'Anxiety' | 'Fatigue' | 'Other';
+export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'Fatigue' | 'Anxiety' | 'Task switching' | 'Other';
 
 export interface PauseBlock {
   type: 'urge' | 'valid' | 'background';
@@ -77,13 +77,14 @@ export interface UserPreferences {
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
   defaultEscapeRoute?: EscapeRoute;
+  defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;
   customDurations?: number[];
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];
   trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
   trainingFrequency?: '3x' | '5x' | 'daily';
-  onboardingPaywallChoice?: 'trial' | 'free';
+  onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
 }
 

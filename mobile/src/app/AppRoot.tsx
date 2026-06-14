@@ -555,13 +555,16 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(trainingFrequency, defaultRoute, paywallChoice) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoutes, paywallChoice) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
             preferences: {
               ...(prev.preferences || {}),
               trainingFrequency,
-              ...(defaultRoute ? { defaultEscapeRoute: defaultRoute } : {}),
+              ...(defaultRoutes && defaultRoutes.length > 0 ? {
+                defaultEscapeRoute: defaultRoutes[0],
+                defaultEscapeRoutes: defaultRoutes,
+              } : {}),
               ...(paywallChoice ? { onboardingPaywallChoice: paywallChoice } : {}),
             },
           }))}
@@ -651,12 +654,12 @@ function TempoApp() {
           sessionConfig={activeSession}
           startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, streak: progression.streak }}
           urgeCategories={userState.preferences?.urgeCategories}
-          onFinish={(durationSeconds, pauses, parkedThoughts) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+          onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
-          onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+          onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(targetDurationMinutes !== undefined ? { targetDurationMinutes } : {}), ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             setScreen('rate');
           }}
           onCancel={() => {
