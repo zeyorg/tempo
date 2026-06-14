@@ -1,0 +1,46 @@
+language: en-US
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false  # only review when you mark PR ready, not on every draft push
+    base_branches:
+      - main
+
+  path_instructions:
+    - path: "mobile/src/**"
+      instructions: |
+        This is a React Native / Expo app (SDK 56). Key conventions:
+        - Design tokens: paper, paper-lift, ink, ink-mute, ink-faint, rule, ember, sage, clay, rust (from tailwind.config.js)
+        - Vocabulary: rep, urge, escape route, return, reset, Focus Tank, streak — preserve these in UI and code
+        - Sub-60s reps don't count; use getTodaySummary for "Today: N reps" surfaces
+        - Any clock/countdown must use fontVariant: ['tabular-nums']
+        - Alert.prompt is iOS-only; web needs window.prompt fallback
+        - Dynamic imports required for expo-notifications and expo-audio to keep web bundle healthy
+        - useSafeAreaInsets() required for any absolute-positioned element near screen edges
+        - Native props first — check RN/Expo docs before building custom implementations
+        - Shared values in useSharedValue for Reanimated worklets; plain JS closures go stale on native
+
+    - path: "mobile/src/app/AppRoot.tsx"
+      instructions: |
+        AppRoot is the coordinator for state loading, saving, screen selection, and handler wiring.
+        Flag any changes here as high-risk in your review.
+
+    - path: "mobile/modules/**"
+      instructions: |
+        Native modules — HapticEngine (Swift/Kotlin) and LiveActivity (Swift/iOS only).
+        If TempoLiveActivityAttributes changes, both mobile/modules/TempoLiveActivityAttributes.swift
+        AND mobile/modules/TempoWidget/TempoLiveActivityAttributes.swift must be updated identically.
+
+  finishing_touches:
+    docstrings:
+      enabled: false
+
+chat:
+  auto_reply: true
