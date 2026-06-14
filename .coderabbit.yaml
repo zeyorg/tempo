@@ -9,7 +9,7 @@ reviews:
   collapse_walkthrough: false
   auto_review:
     enabled: true
-    drafts: false  # only review when you mark PR ready, not on every draft push
+    drafts: true
     base_branches:
       - main
 
