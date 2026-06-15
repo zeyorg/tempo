@@ -1152,7 +1152,6 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const peak = peakLabel(insights.peakHour);
   const maxHour = Math.max(1, ...insights.hourBuckets.map(b => b.count));
   const routeConfident = insights.totalUrges >= URGE_CONFIDENCE_THRESHOLD;
-  const timingConfident = insights.firstUrgeDataPoints >= URGE_CONFIDENCE_THRESHOLD;
 
   return (
     <View className="mb-5">
@@ -1199,38 +1198,6 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
           )}
         </Card>
       )}
-
-      {/* When urges hit */}
-      <View className="mb-3 flex-row gap-3">
-        {insights.averageFirstUrgeMinute !== null && (
-          <Card className="flex-1">
-            <StatLabel>Focus fuse</StatLabel>
-            {timingConfident ? (
-              <>
-                <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                  Min {insights.averageFirstUrgeMinute}
-                </Text>
-                <Text className="mt-1 text-xs text-ink-mute">How long you hold before the first urge.</Text>
-              </>
-            ) : (
-              <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                Your fuse length shows up after {URGE_CONFIDENCE_THRESHOLD} reps with urges.
-              </Text>
-            )}
-          </Card>
-        )}
-        {insights.returnRate !== null && (
-          <Card className="flex-1">
-            <StatLabel>Return rate</StatLabel>
-            <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round(insights.returnRate * 100)}%
-            </Text>
-            <Text className="mt-1 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {insights.returnsCount}/{insights.attemptsCount} times
-            </Text>
-          </Card>
-        )}
-      </View>
 
       {/* Hour-of-day pattern */}
       {peak && (
