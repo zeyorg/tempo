@@ -618,23 +618,28 @@ function HeroSummary({
               <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
                 return{returns === 1 ? '' : 's'} after an urge
               </Text>
-              <AppText className="mt-2 text-sm leading-5 text-ink-mute">
-                {returnRateReady
-                  ? `${returnedChances} of ${returnAttempts} comeback chances became returns.`
-                  : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
-              </AppText>
+              {!returnRateReady && (
+                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+                  Return rate needs {Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance{MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.
+                </AppText>
+              )}
             </View>
             {returnRateReady && (
-              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={124} strokeWidth={13} sweep={180}>
-                <View className="items-center" style={{ transform: [{ translateY: -1 }] }}>
-                  <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
-                    {Math.round((returnRate || 0) * 100)}%
-                  </Text>
-                  <Text className="text-[10px] font-bold tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                    {returnedChances}/{returnAttempts}
-                  </Text>
-                </View>
-              </ProgressArc>
+              <View className="items-center" style={{ width: 132 }}>
+                <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={124} strokeWidth={13} sweep={180}>
+                  <View className="items-center" style={{ transform: [{ translateY: -1 }] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
+                      {Math.round((returnRate || 0) * 100)}%
+                    </Text>
+                    <Text className="text-[10px] font-bold tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+                      {returnedChances}/{returnAttempts}
+                    </Text>
+                  </View>
+                </ProgressArc>
+                <Text className="-mt-5 text-center text-[11px] leading-4 text-ink-mute">
+                  comeback chances became returns
+                </Text>
+              </View>
             )}
           </View>
         </>
