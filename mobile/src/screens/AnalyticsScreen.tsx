@@ -141,7 +141,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
         topRouteCount={urgeInsights.topRoute?.count || 0}
         totalUrges={urgeInsights.totalUrges}
         repsToday={today.focusCount}
-        streak={progression.streak}
         urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
       />
 
@@ -160,7 +159,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
       <LifetimeTotalsStrip totals={lifetime} />
 
       {/* Training load: the 7-day rhythm; bars tap through to REPS */}
-      <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
+      <WeeklyGraph weeklyTrend={weeklyTrend} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
 
       {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
       <MotionPressable
@@ -283,32 +282,52 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   );
 }
 
-// Profile identity row: avatar placeholder + "You" + the live stamina level label,
-// with a settings gear top-right. Modeled on the Yazio / Strava / Duolingo "You"
-// header (gear top-right, identity left), kept in paper/ink. The full gear→Settings
-// push lives in TEM-146; here it opens Settings directly.
+// One identity stat, rendered as a soft pill chip (icon + value). Carries the
+// header's "who am I in training" metadata with more presence than a thin caption,
+// matching the inline-stat treatment in the Yazio / Duolingo "You" references.
+function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: string; tint: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5 rounded-full bg-paper-lift py-1.5 pl-2.5 pr-3">
+      <Icon size={13} color={tint} strokeWidth={2.1} />
+      <Text className="text-[12px] font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+// Profile identity block: a filled avatar + "You" + inline stat chips (level,
+// trained range, streak), with a settings gear top-right, closed by a hairline rule
+// so the identity reads as its own zone before the stats narrative begins. Modeled
+// on the Yazio / Duolingo "You" header (identity left, gear top-right, inline
+// stats), kept in paper/ink. The full gear→Settings push lives in TEM-146; here it
+// opens Settings directly.
 function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level: number; targetMinutes: number; streak: number; onOpenSettings?: () => void }) {
   return (
-    <View className="mb-6 flex-row items-center">
-      <View className="mr-3.5 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper-lift">
-        <User size={26} color="#6a635d" strokeWidth={1.8} />
+    <View className="mb-6">
+      <View className="flex-row items-center">
+        <View className="mr-3.5 h-[60px] w-[60px] items-center justify-center rounded-full border border-sage/30 bg-sage/15">
+          <User size={28} color={TEAL} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+          <Text className="mt-0.5 text-[12px] uppercase tracking-[1.5px] text-ink-faint">Training profile</Text>
+        </View>
+        <MotionPressable
+          onPress={onOpenSettings}
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          className="h-11 w-11 items-center justify-center rounded-full"
+          pressScale={0.92}
+        >
+          <Settings size={22} color="#6a635d" strokeWidth={1.9} />
+        </MotionPressable>
       </View>
-      <View className="flex-1">
-        <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28 }}>You</Text>
-        <Text className="mt-0.5 text-[13px] leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          Level {level} · {targetMinutes}-min target{streak > 0 ? ` · ${streak}d streak` : ''}
-        </Text>
+      <View className="mt-4 flex-row flex-wrap gap-2">
+        <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
+        <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
+        {streak > 0 && <IdentityChip icon={Flame} value={`${streak}d streak`} tint={ORANGE} />}
       </View>
-      <MotionPressable
-        onPress={onOpenSettings}
-        accessibilityRole="button"
-        accessibilityLabel="Open settings"
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        className="h-11 w-11 items-center justify-center rounded-full"
-        pressScale={0.92}
-      >
-        <Settings size={22} color="#6a635d" strokeWidth={1.9} />
-      </MotionPressable>
+      <View className="mt-5 h-px bg-rule" />
     </View>
   );
 }
@@ -523,7 +542,6 @@ function HeroSummary({
   topRouteCount,
   totalUrges,
   repsToday,
-  streak,
   urgesHandled,
 }: {
   returns: number;
@@ -535,7 +553,6 @@ function HeroSummary({
   topRouteCount: number;
   totalUrges: number;
   repsToday: number;
-  streak: number;
   urgesHandled: number;
 }) {
   const [showFuseInfo, setShowFuseInfo] = useState(false);
@@ -545,6 +562,7 @@ function HeroSummary({
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
     <View className="mb-6">
+      <Text className="mb-2.5 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
           <View className="flex-row items-end gap-2.5">
@@ -553,7 +571,7 @@ function HeroSummary({
             </View>
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
             >
               {returns}
             </Text>
@@ -563,7 +581,7 @@ function HeroSummary({
           </View>
           <AppText className="mt-2 text-sm leading-5 text-ink-mute">
             {returnRateReady
-              ? `${Math.round((returnRate || 0) * 100)}% return rate across ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}. Keep training the return.`
+              ? `${Math.round((returnRate || 0) * 100)}% return rate over ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}.`
               : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
           </AppText>
         </>
@@ -578,20 +596,7 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-4 flex-row items-center rounded-lg border border-clay/25 bg-clay/10 px-3.5 py-2.5">
-        <View className="mr-3 h-9 w-9 items-center justify-center rounded-lg bg-paper-lift">
-          <Flame size={18} color={CLAY} strokeWidth={2} />
-        </View>
-        <View className="flex-1">
-          <Text className="text-[11px] font-bold uppercase tracking-wide text-clay">Current streak</Text>
-          <Text className="mt-0.5 text-sm leading-5 text-ink-mute">
-            <Text className="font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{streak}d</Text>
-            {' '}showing up. Every return keeps the chain alive.
-          </Text>
-        </View>
-      </View>
-
-      <View className="mt-4 flex-row gap-2.5">
+      <View className="mt-5 flex-row gap-2.5">
         <SnapshotCard
           icon={Route}
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
@@ -841,14 +846,10 @@ function LoadLegendDot({ color, label }: { color: string; label: string }) {
 
 function WeeklyGraph({
   weeklyTrend,
-  totalReps,
-  streak,
   dailyCapacity,
   onBarTap,
 }: {
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
-  totalReps: number;
-  streak: number;
   dailyCapacity: number;
   onBarTap?: (dayOffset: number) => void;
 }) {
@@ -858,14 +859,14 @@ function WeeklyGraph({
   return (
     <Card className="mb-5 p-4">
       <View className="mb-4">
-        <View>
+        <View className="flex-row items-baseline justify-between">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
+          <Text className="text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            {Math.round(weeklyLoad)} this week
+          </Text>
         </View>
-        <Text className="mt-1 text-[13px] leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          {totalReps} total reps · {streak}d streak · {Math.round(weeklyLoad)} load this week
-        </Text>
-        <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-          Each bar is that day's drain against a full Focus Tank ({Math.round(capacity)} pts).
+        <Text className="mt-1 text-[12px] leading-4 text-ink-faint">
+          Each bar is the day's drain on a full Focus Tank.
         </Text>
       </View>
 
