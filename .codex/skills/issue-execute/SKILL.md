@@ -27,9 +27,10 @@ Fire in a single batch — do not proceed until all resolve:
 For **design issues** (title has `[Design]`, labels include design, or spec describes visual changes): if significant visual judgement is needed, invoke `/impeccable` or `/mobile-app-ui-design` before coding and use the output as the spec.
 
 ### 2 — Branch
+Base the branch on `origin/main`, not local `main`: `git pull` aborts when local `main` has diverged from the remote (a stray local commit while another PR merged on GitHub — both sides ahead by one), so fetch and branch off the remote directly.
 ```bash
-git switch main && git pull
-git checkout -b claude/<LOWEST-ID>-<short-slug>
+git fetch origin
+git checkout -b claude/<LOWEST-ID>-<short-slug> origin/main
 ```
 Move each issue to **In Progress**.
 
@@ -45,7 +46,11 @@ Move each issue to **In Progress**.
 cd mobile && npm run lint          # always
 cd mobile && npm test              # when logic/data/persistence changed
 ```
+`npm test` (`run-tests.cjs`) **aborts on the first failing test**, so one pre-existing/flaky failure masks everything after it. If a test fails, confirm it's pre-existing before assuming blame: `git stash` your change, re-run, then `git stash pop`. Note any pre-existing failure in the PR's Follow-Up section rather than fixing it here.
+
 For UI changes: `preview_start` → `preview_resize preset=mobile` → `preview_screenshot` → fix if wrong. Web preview is a sanity check only — flag anything needing native verification in How To Test for Zey to confirm on device.
+
+> **Parallel-session preview fallback:** if `preview_*` tools aren't available and you fall back to `npx expo start --web` + a browser MCP, expect collisions — port 8099 may be taken (use a unique port, e.g. `8099 + ticket%100`) and a shared Chrome profile may be locked. If you can't capture a screenshot, accept "Metro bundled with no errors" as the compile check and flag visual/device verification in How To Test instead of blocking.
 
 ### 5 — PR
 ```bash
