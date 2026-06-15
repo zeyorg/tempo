@@ -311,16 +311,18 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
           <Text className="mt-0.5 text-[12px] uppercase tracking-[1.5px] text-ink-faint">Training profile</Text>
         </View>
-        <MotionPressable
-          onPress={onOpenSettings}
-          accessibilityRole="button"
-          accessibilityLabel="Open settings"
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          className="h-11 w-11 items-center justify-center rounded-full"
-          pressScale={0.92}
-        >
-          <Settings size={22} color="#6a635d" strokeWidth={1.9} />
-        </MotionPressable>
+        {onOpenSettings && (
+          <MotionPressable
+            onPress={onOpenSettings}
+            accessibilityRole="button"
+            accessibilityLabel="Open settings"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            className="h-11 w-11 items-center justify-center rounded-full"
+            pressScale={0.92}
+          >
+            <Settings size={22} color="#6a635d" strokeWidth={1.9} />
+          </MotionPressable>
+        )}
       </View>
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
