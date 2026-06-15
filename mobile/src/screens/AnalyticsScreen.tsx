@@ -611,16 +611,18 @@ function HeroSummary({
               </Text>
               <AppText className="mt-2 text-sm leading-5 text-ink-mute">
                 {returnRateReady
-                  ? `${Math.round((returnRate || 0) * 100)}% return rate over ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}.`
+                  ? `${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'} logged.`
                   : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
               </AppText>
             </View>
             {returnRateReady && (
-              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={14} sweep={180}>
-                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
-                  {Math.round((returnRate || 0) * 100)}%
-                </Text>
-                <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Return</Text>
+              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={124} strokeWidth={13} sweep={180}>
+                <View className="items-center" style={{ transform: [{ translateY: 8 }] }}>
+                  <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
+                    {Math.round((returnRate || 0) * 100)}%
+                  </Text>
+                  <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Return</Text>
+                </View>
               </ProgressArc>
             )}
           </View>
