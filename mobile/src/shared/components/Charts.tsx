@@ -148,3 +148,67 @@ export function ProgressArc({
     </Animated.View>
   );
 }
+
+export function SegmentedProgressArc({
+  total,
+  filled,
+  size = 124,
+  strokeWidth = 15,
+  color,
+  trackColor = RULE,
+  children,
+  sweep = 260,
+  gapDegrees = 7,
+}: {
+  total: number;
+  filled: number;
+  size?: number;
+  strokeWidth?: number;
+  color: string;
+  trackColor?: string;
+  children?: ReactNode;
+  sweep?: number;
+  gapDegrees?: number;
+}) {
+  const chartStyle = useChartEntrance(40);
+  const segmentCount = Math.max(1, Math.round(total));
+  const filledCount = Math.max(0, Math.min(segmentCount, Math.round(filled)));
+  const radius = size / 2 - 4;
+  const innerRadius = radius - strokeWidth;
+  const halfSweep = (sweep * Math.PI / 180) / 2;
+  const startAngle = -halfSweep;
+  const endAngle = halfSweep;
+  const gap = gapDegrees * Math.PI / 180;
+  const segmentSweep = (endAngle - startAngle - gap * (segmentCount - 1)) / segmentCount;
+  const path = d3Arc()
+    .innerRadius(innerRadius)
+    .outerRadius(radius)
+    .cornerRadius(strokeWidth / 2);
+  const segments = Array.from({ length: segmentCount }, (_, index) => {
+    const segmentStart = startAngle + index * (segmentSweep + gap);
+    const segmentEnd = segmentStart + segmentSweep;
+    return {
+      key: index,
+      d: path({ innerRadius, outerRadius: radius, startAngle: segmentStart, endAngle: segmentEnd }) || '',
+      fill: index < filledCount ? color : trackColor,
+      opacity: index < filledCount ? 1 : 0.55,
+    };
+  });
+
+  return (
+    <Animated.View style={[{ width: size, height: size }, chartStyle]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <G transform={`translate(${size / 2}, ${size / 2})`}>
+          {segments.map(segment => (
+            <Path key={segment.key} d={segment.d} fill={segment.fill} opacity={segment.opacity} />
+          ))}
+        </G>
+      </Svg>
+      {children && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {children}
+        </View>
+      )}
+    </Animated.View>
+  );
+}
