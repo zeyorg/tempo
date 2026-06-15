@@ -7,13 +7,17 @@ import {
   BadgeCheck,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
+  Clock,
   Dumbbell,
   Flame,
+  Gauge,
   HeartPulse,
   Lock,
   LucideIcon,
   Route,
   RotateCcw,
+  Settings,
   ShieldCheck,
   Minus,
   Sparkles,
@@ -21,19 +25,22 @@ import {
   TrendingDown,
   TrendingUp,
   Trophy,
+  User,
   Info,
 } from 'lucide-react-native';
 import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
-import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
+import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
+import { getAchievements, getSkillStages, getWeeklySnapshot, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
-import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getStaminaTracking } from '../shared/lib/stamina';
-import { getFocusRepMetrics } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getLifetimeTotals } from '../shared/lib/trainingMetrics';
+import { getPersonalRecords, PersonalRecord } from '../shared/lib/personalBests';
+import { buildFocusTankBreakdown } from '../shared/lib/focusTankBreakdown';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getActiveChallengeViews, ActiveChallengeView } from '../shared/lib/challenges';
 import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
@@ -78,7 +85,7 @@ function getClosestAchievements(achievements: Achievement[]): Achievement[] {
   return [...unlocked.slice(-1), ...closest].slice(0, 3);
 }
 
-export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLog }: { userState: UserState; onNavigateToDashboard?: () => void; onNavigateToLog?: (dayOffset: number) => void }) {
+export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLog, onOpenSettings }: { userState: UserState; onNavigateToDashboard?: () => void; onNavigateToLog?: (dayOffset: number) => void; onOpenSettings?: () => void }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const stages = getSkillStages(userState.sessions);
@@ -90,6 +97,10 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   const today = getTodaySummary(userState.sessions);
   const challengeViews = getActiveChallengeViews(userState);
   const urgeInsights = getUrgeInsights(userState.sessions);
+  const lifetime = getLifetimeTotals(userState.sessions);
+  const records = getPersonalRecords(userState.sessions);
+  const focusTank = buildFocusTankBreakdown(userState.sessions);
+  const weeklySnapshot = getWeeklySnapshot(userState.sessions);
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
 
@@ -97,19 +108,18 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
+  const [levelSheetOpen, setLevelSheetOpen] = useState(false);
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
   const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const closestBadges = getClosestAchievements(achievements);
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
+  const trainingFrequency = userState.preferences?.trainingFrequency;
 
   if (isEmpty) {
     return (
       <Screen>
-        <View className="mb-5">
-          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
-          <AppText className="text-ink-mute">Train your attention</AppText>
-        </View>
+        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} streak={progression.streak} onOpenSettings={onOpenSettings} />
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
@@ -118,12 +128,9 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   return (
     <>
     <Screen>
-      <View className="mb-4">
-        <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
-        <AppText className="mt-0.5 text-sm text-ink-mute">Train your attention</AppText>
-      </View>
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} streak={progression.streak} onOpenSettings={onOpenSettings} />
 
-      {/* Hero: lead with the comeback, the win that defines the product */}
+      {/* Hero: lead with the comeback, the win that defines the product (+ streak + snapshots) */}
       <HeroSummary
         returns={metrics.successfulReturns}
         returnRate={urgeInsights.returnRate}
@@ -134,19 +141,26 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
         topRouteCount={urgeInsights.topRoute?.count || 0}
         totalUrges={urgeInsights.totalUrges}
         repsToday={today.focusCount}
-        streak={progression.streak}
         urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
       />
-      {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
 
-      {/* Trend: the core motivator — am I getting stronger week over week */}
-      {progressTrend.hasData && (
-        <>
-          <SectionHeader title="Your progress" />
-          <Text className="-mt-1 mb-2 text-xs text-ink-faint">Compared with last week</Text>
-          <ProgressTrendCard trend={progressTrend} />
-        </>
-      )}
+      {/* Stamina + Focus Tank: level and target visible on first paint; tap opens the level sheet */}
+      <StaminaCard stamina={stamina} focusTankPercent={focusTank.remainingPercent} onPress={() => setLevelSheetOpen(true)} />
+
+      {/* Clean / Returned / Escaped: the product's core rep taxonomy */}
+      <RepStatusDistribution
+        clean={metrics.completedReps}
+        returned={metrics.returnedReps}
+        escaped={metrics.failedReps}
+        total={metrics.totalReps}
+      />
+
+      {/* Lifetime totals: the career line */}
+      <LifetimeTotalsStrip totals={lifetime} />
+
+      {/* Training load: the 7-day rhythm; bars tap through to REPS */}
+      <WeeklyGraph weeklyTrend={weeklyTrend} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
+
       {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
@@ -164,8 +178,22 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
       {showBreakdown && (
         <View>
-          {/* Records: wins and what's close */}
+          {/* Trend: am I getting stronger week over week */}
+          {progressTrend.hasData && (
+            <>
+              <SectionHeader title="Your progress" />
+              <Text className="-mt-1 mb-2 text-xs text-ink-faint">Compared with last week</Text>
+              <ProgressTrendCard trend={progressTrend} />
+            </>
+          )}
+
+          {/* Records: wins, bests, and what's close */}
           <SectionHeader title="Records" />
+          {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
+          {records.length > 0 && <RecordsCard records={records} />}
+          {trainingFrequency && (
+            <CommitmentCard frequency={trainingFrequency} repsThisWeek={weeklySnapshot.focusReps} />
+          )}
           {challengeViews.length > 0 && (
             <Card className="mb-4 border-rule">
               <StatLabel>Active challenge</StatLabel>
@@ -184,9 +212,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
           <SectionHeader title="Consistency" />
           <ConsistencyHeatmap sessions={userState.sessions} />
 
-          <SectionHeader title="This week" />
-          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
-
           {urgeInsights.totalUrges > 0 && (
             <>
               <SectionHeader title="Your urges" />
@@ -204,18 +229,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
               </Card>
             </View>
           )}
-
-          <Card className="mb-5">
-            <StatLabel>Target duration</StatLabel>
-            <Text className="text-2xl font-bold text-ink">{formatDurationLabel(stamina.currentDurationTarget)}</Text>
-            <View className="mt-3 flex-row items-center justify-between">
-              <Text className="text-xs text-ink-mute">Toward {formatDurationLabel(stamina.reachTarget)}</Text>
-              <Text className="text-xs font-bold text-ink-mute">{stamina.completionsHit}/{stamina.completionsRequired}</Text>
-            </View>
-            <View className="mt-2">
-              <ProgressBar value={stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1} color={TEAL} />
-            </View>
-          </Card>
 
           {showSkillPath && (
             <View className="mb-4">
@@ -248,6 +261,13 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
     </Screen>
+    <LevelProgressionSheet
+      visible={levelSheetOpen}
+      onClose={() => setLevelSheetOpen(false)}
+      currentLevel={stamina.level}
+      completionsHit={stamina.completionsHit}
+      completionsRequired={stamina.completionsRequired}
+    />
     {tankDay !== null && tankDayOffset !== null && (
       <FocusTankSheet
         visible
@@ -259,6 +279,254 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
       />
     )}
     </>
+  );
+}
+
+// One identity stat, rendered as a soft pill chip (icon + value). Carries the
+// header's "who am I in training" metadata with more presence than a thin caption,
+// matching the inline-stat treatment in the Yazio / Duolingo "You" references.
+function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: string; tint: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5 rounded-full bg-paper-lift py-1.5 pl-2.5 pr-3">
+      <Icon size={13} color={tint} strokeWidth={2.1} />
+      <Text className="text-[12px] font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+// Profile identity block: a filled avatar + "You" + inline stat chips (level,
+// trained range, streak), with a settings gear top-right, closed by a hairline rule
+// so the identity reads as its own zone before the stats narrative begins. Modeled
+// on the Yazio / Duolingo "You" header (identity left, gear top-right, inline
+// stats), kept in paper/ink. The full gear→Settings push lives in TEM-146; here it
+// opens Settings directly.
+function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level: number; targetMinutes: number; streak: number; onOpenSettings?: () => void }) {
+  return (
+    <View className="mb-6">
+      <View className="flex-row items-center">
+        <View className="mr-3.5 h-[60px] w-[60px] items-center justify-center rounded-full border border-sage/30 bg-sage/15">
+          <User size={28} color={TEAL} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+          <Text className="mt-0.5 text-[12px] uppercase tracking-[1.5px] text-ink-faint">Training profile</Text>
+        </View>
+        {onOpenSettings && (
+          <MotionPressable
+            onPress={onOpenSettings}
+            accessibilityRole="button"
+            accessibilityLabel="Open settings"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            className="h-11 w-11 items-center justify-center rounded-full"
+            pressScale={0.92}
+          >
+            <Settings size={22} color="#6a635d" strokeWidth={1.9} />
+          </MotionPressable>
+        )}
+      </View>
+      <View className="mt-4 flex-row flex-wrap gap-2">
+        <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
+        <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
+        {streak > 0 && <IdentityChip icon={Flame} value={`${streak}d streak`} tint={ORANGE} />}
+      </View>
+      <View className="mt-5 h-px bg-rule" />
+    </View>
+  );
+}
+
+// Stamina / Focus Tank: the "where am I in training" card. Level + target read on
+// first paint (no tap needed); a ring-free progress bar shows reps toward the next
+// level, and the Focus Tank's remaining daily capacity sits alongside. Tapping opens
+// the existing level progression sheet.
+function StaminaCard({
+  stamina,
+  focusTankPercent,
+  onPress,
+}: {
+  stamina: ReturnType<typeof getStaminaTracking>;
+  focusTankPercent: number;
+  onPress: () => void;
+}) {
+  const toNext = stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1;
+  const tankFill = clamp(focusTankPercent / 100);
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
+      className="mb-5 rounded-lg bg-paper-lift p-4"
+      pressScale={0.99}
+    >
+      <View className="flex-row items-center">
+        <View className="mr-3 h-10 w-10 items-center justify-center rounded-lg bg-sage/15">
+          <Gauge size={20} color={TEAL} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1">
+          <View className="flex-row items-baseline gap-2">
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] }}>
+              Level {stamina.level}
+            </Text>
+            <Text className="text-[15px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {stamina.currentDurationTarget}-min target
+            </Text>
+          </View>
+          <Text className="mt-0.5 text-xs text-ink-mute">Stamina, the rep length you can hold.</Text>
+        </View>
+        <ChevronRight size={18} color="#a8a39d" />
+      </View>
+
+      <View className="mt-4 flex-row gap-3">
+        <View className="flex-1">
+          <View className="mb-1.5 flex-row items-center justify-between">
+            <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+              {stamina.isMaxLvl ? 'Peak range' : 'To next level'}
+            </Text>
+            <Text className="text-[11px] font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {stamina.isMaxLvl ? 'Maxed' : `${stamina.completionsHit}/${stamina.completionsRequired}`}
+            </Text>
+          </View>
+          <ProgressBar value={toNext} color={TEAL} track="bg-paper" />
+        </View>
+        <View className="flex-1">
+          <View className="mb-1.5 flex-row items-center justify-between">
+            <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+            <Text className="text-[11px] font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round(focusTankPercent)}% left
+            </Text>
+          </View>
+          <ProgressBar value={tankFill} color={ORANGE} track="bg-paper" />
+        </View>
+      </View>
+    </MotionPressable>
+  );
+}
+
+// Clean / Returned / Escaped — Tempo's core rep taxonomy, drawn as a single
+// segmented bar plus a ranked read-out of exact counts. TEM-155 turns this into a
+// donut; here it stays a calm distribution.
+function RepStatusDistribution({ clean, returned, escaped, total }: { clean: number; returned: number; escaped: number; total: number }) {
+  // Three distinct tones so the split reads at a glance: sage win, ember comeback,
+  // muted slate for the urge that got away (ember vs rust were too close to tell apart).
+  const rows = [
+    { label: 'Clean', value: clean, color: TEAL, hint: 'Held the whole rep, no urge.' },
+    { label: 'Returned', value: returned, color: ORANGE, hint: 'Came back after an urge.' },
+    { label: 'Escaped', value: escaped, color: SLATE, hint: 'The urge won this one.' },
+  ];
+  const denom = Math.max(1, total);
+  return (
+    <Card className="mb-5">
+      <View className="mb-3 flex-row items-center justify-between">
+        <StatLabel className="mb-0">How reps end</StatLabel>
+        <Text className="text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          {total} rep{total === 1 ? '' : 's'}
+        </Text>
+      </View>
+      <View className="mb-3 h-2.5 flex-row overflow-hidden rounded-full bg-paper">
+        {rows.map(row => row.value > 0 ? (
+          <View key={row.label} style={{ width: `${(row.value / denom) * 100}%`, backgroundColor: row.color }} />
+        ) : null)}
+      </View>
+      <View className="gap-2.5">
+        {rows.map(row => (
+          <View key={row.label} className="flex-row items-center">
+            <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: row.color }} />
+            <Text className="ml-2 text-sm font-semibold text-ink">{row.label}</Text>
+            <Text className="ml-2 flex-1 text-[11px] leading-4 text-ink-faint" numberOfLines={1}>{row.hint}</Text>
+            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{row.value}</Text>
+            <Text className="ml-2 w-9 text-right text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round((row.value / denom) * 100)}%
+            </Text>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+}
+
+// Lifetime career totals, three plain figures separated by hairlines (no nested
+// cards): total reps, total focus time, longest streak.
+function LifetimeTotalsStrip({ totals }: { totals: ReturnType<typeof getLifetimeTotals> }) {
+  const hours = Math.floor(totals.totalFocusSeconds / 3600);
+  const minutes = Math.round((totals.totalFocusSeconds % 3600) / 60);
+  const focusLabel = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  const cells = [
+    { icon: Dumbbell, value: String(totals.totalReps), label: 'Total reps' },
+    { icon: Clock, value: focusLabel, label: 'Focus time' },
+    { icon: Flame, value: `${totals.longestStreak}d`, label: 'Longest streak' },
+  ];
+  return (
+    <View className="mb-5 flex-row rounded-lg bg-paper-lift px-2 py-4">
+      {cells.map((cell, i) => {
+        const Icon = cell.icon;
+        return (
+          <View key={cell.label} className={`flex-1 items-center px-1 ${i === 0 ? '' : 'border-l border-rule'}`}>
+            <Icon size={15} color="#a8a39d" strokeWidth={2} />
+            <Text className="mt-1.5 text-lg font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontVariant: ['tabular-nums'] }}>
+              {cell.value}
+            </Text>
+            <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">{cell.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const RECORD_ICONS: Record<PersonalRecord['kind'], LucideIcon> = {
+  range: Trophy,
+  fuse: HeartPulse,
+  clean: BadgeCheck,
+  returns: Flame,
+};
+
+// Personal records: ranked label / value rows from getPersonalRecords.
+function RecordsCard({ records }: { records: PersonalRecord[] }) {
+  return (
+    <Card className="mb-4">
+      <StatLabel>Personal records</StatLabel>
+      {records.map((record, i) => {
+        const Icon = RECORD_ICONS[record.kind];
+        return (
+          <View key={record.kind} className={`flex-row items-center py-2.5 ${i === records.length - 1 ? '' : 'border-b border-rule'}`}>
+            <View className="mr-3 h-8 w-8 items-center justify-center rounded-lg bg-paper">
+              <Icon size={15} color={ORANGE} strokeWidth={1.9} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-ink">{record.label}</Text>
+              <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint" numberOfLines={1}>{record.caption}</Text>
+            </View>
+            <Text className="text-base font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{record.value}</Text>
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
+const FREQUENCY_TARGETS: Record<'3x' | '5x' | 'daily', number> = {
+  '3x': 3,
+  '5x': 5,
+  daily: 7,
+};
+
+// Commitment vs consistency: the weekly target the user set against reps actually
+// logged this week.
+function CommitmentCard({ frequency, repsThisWeek }: { frequency: '3x' | '5x' | 'daily'; repsThisWeek: number }) {
+  const target = FREQUENCY_TARGETS[frequency];
+  const met = repsThisWeek >= target;
+  return (
+    <Card className="mb-4">
+      <View className="mb-2 flex-row items-center justify-between">
+        <StatLabel className="mb-0">This week's commitment</StatLabel>
+        <Text className="text-xs font-bold" style={{ color: met ? TEAL : '#6a635d', fontVariant: ['tabular-nums'] }}>
+          {repsThisWeek}/{target} reps
+        </Text>
+      </View>
+      <ProgressBar value={clamp(target > 0 ? repsThisWeek / target : 1)} color={met ? TEAL : ORANGE} track="bg-paper" />
+      <Text className="mt-2 text-xs leading-4 text-ink-mute">
+        {met ? 'Goal met. The habit is holding.' : `${target - repsThisWeek} more to hit your ${frequency === 'daily' ? 'daily' : frequency} goal.`}
+      </Text>
+    </Card>
   );
 }
 
@@ -276,7 +544,6 @@ function HeroSummary({
   topRouteCount,
   totalUrges,
   repsToday,
-  streak,
   urgesHandled,
 }: {
   returns: number;
@@ -288,7 +555,6 @@ function HeroSummary({
   topRouteCount: number;
   totalUrges: number;
   repsToday: number;
-  streak: number;
   urgesHandled: number;
 }) {
   const [showFuseInfo, setShowFuseInfo] = useState(false);
@@ -298,6 +564,7 @@ function HeroSummary({
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
     <View className="mb-6">
+      <Text className="mb-2.5 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
           <View className="flex-row items-end gap-2.5">
@@ -306,7 +573,7 @@ function HeroSummary({
             </View>
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
             >
               {returns}
             </Text>
@@ -316,7 +583,7 @@ function HeroSummary({
           </View>
           <AppText className="mt-2 text-sm leading-5 text-ink-mute">
             {returnRateReady
-              ? `${Math.round((returnRate || 0) * 100)}% return rate across ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}. Keep training the return.`
+              ? `${Math.round((returnRate || 0) * 100)}% return rate over ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}.`
               : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
           </AppText>
         </>
@@ -331,20 +598,7 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-4 flex-row items-center rounded-lg border border-clay/25 bg-clay/10 px-3.5 py-2.5">
-        <View className="mr-3 h-9 w-9 items-center justify-center rounded-lg bg-paper-lift">
-          <Flame size={18} color={CLAY} strokeWidth={2} />
-        </View>
-        <View className="flex-1">
-          <Text className="text-[11px] font-bold uppercase tracking-wide text-clay">Current streak</Text>
-          <Text className="mt-0.5 text-sm leading-5 text-ink-mute">
-            <Text className="font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{streak}d</Text>
-            {' '}showing up. Every return keeps the chain alive.
-          </Text>
-        </View>
-      </View>
-
-      <View className="mt-4 flex-row gap-2.5">
+      <View className="mt-5 flex-row gap-2.5">
         <SnapshotCard
           icon={Route}
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
@@ -594,14 +848,10 @@ function LoadLegendDot({ color, label }: { color: string; label: string }) {
 
 function WeeklyGraph({
   weeklyTrend,
-  totalReps,
-  streak,
   dailyCapacity,
   onBarTap,
 }: {
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
-  totalReps: number;
-  streak: number;
   dailyCapacity: number;
   onBarTap?: (dayOffset: number) => void;
 }) {
@@ -611,14 +861,14 @@ function WeeklyGraph({
   return (
     <Card className="mb-5 p-4">
       <View className="mb-4">
-        <View>
+        <View className="flex-row items-baseline justify-between">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
+          <Text className="text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            {Math.round(weeklyLoad)} this week
+          </Text>
         </View>
-        <Text className="mt-1 text-[13px] leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          {totalReps} total reps · {streak}d streak · {Math.round(weeklyLoad)} load this week
-        </Text>
-        <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-          Each bar is that day's drain against a full Focus Tank ({Math.round(capacity)} pts).
+        <Text className="mt-1 text-[12px] leading-4 text-ink-faint">
+          Each bar is the day's drain on a full Focus Tank.
         </Text>
       </View>
 
@@ -904,7 +1154,6 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const peak = peakLabel(insights.peakHour);
   const maxHour = Math.max(1, ...insights.hourBuckets.map(b => b.count));
   const routeConfident = insights.totalUrges >= URGE_CONFIDENCE_THRESHOLD;
-  const timingConfident = insights.firstUrgeDataPoints >= URGE_CONFIDENCE_THRESHOLD;
 
   return (
     <View className="mb-5">
@@ -951,38 +1200,6 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
           )}
         </Card>
       )}
-
-      {/* When urges hit */}
-      <View className="mb-3 flex-row gap-3">
-        {insights.averageFirstUrgeMinute !== null && (
-          <Card className="flex-1">
-            <StatLabel>Focus fuse</StatLabel>
-            {timingConfident ? (
-              <>
-                <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                  Min {insights.averageFirstUrgeMinute}
-                </Text>
-                <Text className="mt-1 text-xs text-ink-mute">How long you hold before the first urge.</Text>
-              </>
-            ) : (
-              <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                Your fuse length shows up after {URGE_CONFIDENCE_THRESHOLD} reps with urges.
-              </Text>
-            )}
-          </Card>
-        )}
-        {insights.returnRate !== null && (
-          <Card className="flex-1">
-            <StatLabel>Return rate</StatLabel>
-            <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round(insights.returnRate * 100)}%
-            </Text>
-            <Text className="mt-1 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {insights.returnsCount}/{insights.attemptsCount} times
-            </Text>
-          </Card>
-        )}
-      </View>
 
       {/* Hour-of-day pattern */}
       {peak && (

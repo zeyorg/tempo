@@ -766,6 +766,7 @@ function TempoApp() {
             userState={userState}
             onNavigateToDashboard={() => setScreen('dashboard')}
             onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
+            onOpenSettings={() => setScreen('settings')}
           />
         </View>
       )}

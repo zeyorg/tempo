@@ -40,6 +40,57 @@ function dayKey(timestamp: number): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
+export interface PersonalRecord {
+  kind: PersonalBestKind;
+  /** Short record name, e.g. "Longest fuse". */
+  label: string;
+  /** The record value, formatted for display, e.g. "Min 9" or "42m". */
+  value: string;
+  /** One supporting clause. */
+  caption: string;
+}
+
+/**
+ * Current personal records snapshot for the YOU screen, in order of how hard-won
+ * each milestone is: trained range, longest fuse, longest clean rep, best
+ * comeback day. Only records with real data are returned, so empty / low-data
+ * accounts render nothing rather than zeros.
+ */
+export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
+  const focus = sessions.filter(isCountableFocusRep);
+  if (focus.length === 0) return [];
+
+  const records: PersonalRecord[] = [];
+
+  const range = getStaminaTracking(sessions).currentDurationTarget;
+  if (range > 0) {
+    records.push({ kind: 'range', label: 'Trained range', value: `${range}m`, caption: 'Your current target rep length.' });
+  }
+
+  const fuses = focus.map(getFirstUrgeMinute).filter((value): value is number => value !== null);
+  if (fuses.length > 0) {
+    records.push({ kind: 'fuse', label: 'Longest fuse', value: `Min ${Math.max(...fuses)}`, caption: 'Longest you held before the first urge.' });
+  }
+
+  const longestClean = focus.filter(isCleanRep).reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
+  if (longestClean > 0) {
+    records.push({ kind: 'clean', label: 'Longest clean rep', value: `${longestClean}m`, caption: 'Full rep, no urge, no escape.' });
+  }
+
+  const returnsByDay = focus.reduce<Record<string, number>>((acc, s) => {
+    if (getRepStatus(s) !== 'returned') return acc;
+    const key = dayKey(s.startTime);
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const bestReturnDay = Math.max(0, ...Object.values(returnsByDay));
+  if (bestReturnDay > 0) {
+    records.push({ kind: 'returns', label: 'Best comeback day', value: String(bestReturnDay), caption: 'Most returns after an urge in one day.' });
+  }
+
+  return records;
+}
+
 /**
  * Detect the single most meaningful personal best that `newSession` just set,
  * given everything that came before it. Returns null when the rep ties or trails

@@ -163,6 +163,41 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
   };
 }
 
+export interface LifetimeTotals {
+  totalReps: number;
+  totalFocusSeconds: number;
+  longestStreak: number;
+}
+
+// Local day index (days since epoch in the device's timezone) for streak math.
+function localDayIndex(timestamp: number): number {
+  const d = new Date(timestamp);
+  return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
+}
+
+// Lifetime career totals for the YOU screen's totals strip. Longest streak is the
+// longest run of consecutive calendar days with at least one countable focus rep.
+export function getLifetimeTotals(sessions: SessionData[]): LifetimeTotals {
+  const focusSessions = sessions.filter(isCountableFocusRep);
+  const totalFocusSeconds = focusSessions.reduce((sum, session) => sum + (session.durationSeconds || 0), 0);
+
+  const activeDays = [...new Set(focusSessions.map(session => localDayIndex(session.startTime)))].sort((a, b) => a - b);
+  let longestStreak = 0;
+  let run = 0;
+  let previous: number | null = null;
+  for (const day of activeDays) {
+    run = previous !== null && day === previous + 1 ? run + 1 : 1;
+    if (run > longestStreak) longestStreak = run;
+    previous = day;
+  }
+
+  return {
+    totalReps: focusSessions.length,
+    totalFocusSeconds,
+    longestStreak,
+  };
+}
+
 export function getReviewDisclosure(metrics: ReturnType<typeof getFocusRepMetrics>): ReviewDisclosure {
   const liveFocusReps = metrics.liveFocusReps ?? metrics.totalReps;
   const level: ReviewDisclosureLevel = liveFocusReps >= 5 ? 'full' : liveFocusReps >= 3 ? 'partial' : 'simple';

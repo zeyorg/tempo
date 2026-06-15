@@ -1,4 +1,4 @@
-import { detectPersonalBest } from '../src/shared/lib/personalBests';
+import { detectPersonalBest, getPersonalRecords } from '../src/shared/lib/personalBests';
 import { SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -76,4 +76,21 @@ test('a second comeback in one day sets a returns personal best', () => {
   const fresh = returned(sameDay(1));
   const pb = detectPersonalBest(prior, fresh);
   assert.ok(pb && pb.kind === 'returns', `expected returns PR, got ${pb?.kind ?? 'null'}`);
+});
+
+test('getPersonalRecords returns nothing for an account with no countable reps', () => {
+  assert.deepStrictEqual(getPersonalRecords([]), []);
+});
+
+test('getPersonalRecords surfaces range, fuse and clean records with real values', () => {
+  const sessions = [
+    baseSession({ outcome: 'completed', durationSeconds: 15 * 60, targetDurationMinutes: 15 }),
+    baseSession({ outcome: 'completed', durationSeconds: 18 * 60, targetDurationMinutes: 15, pauses: [urgeAtMinute(7)] }),
+  ];
+  const records = getPersonalRecords(sessions);
+  const byKind = Object.fromEntries(records.map(r => [r.kind, r.value]));
+  assert.ok('range' in byKind, 'expected a range record');
+  assert.strictEqual(byKind.fuse, 'Min 7');
+  assert.strictEqual(byKind.clean, '15m');
+  assert.ok(records.length >= 3, `expected range, fuse, and clean records; got ${records.length}`);
 });
