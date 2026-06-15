@@ -13,6 +13,10 @@ reviews:
     base_branches:
       - main
 
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+
   path_instructions:
     - path: "mobile/src/**"
       instructions: |
