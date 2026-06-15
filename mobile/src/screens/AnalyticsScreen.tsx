@@ -586,6 +586,7 @@ function HeroSummary({
   const [showFuseInfo, setShowFuseInfo] = useState(false);
   const hasReturns = returns > 0;
   const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
+  const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
@@ -611,17 +612,19 @@ function HeroSummary({
               </Text>
               <AppText className="mt-2 text-sm leading-5 text-ink-mute">
                 {returnRateReady
-                  ? `${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'} logged.`
+                  ? `${returnedChances} of ${returnAttempts} comeback chances became returns.`
                   : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
               </AppText>
             </View>
             {returnRateReady && (
               <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={124} strokeWidth={13} sweep={180}>
-                <View className="items-center" style={{ transform: [{ translateY: 8 }] }}>
+                <View className="items-center" style={{ transform: [{ translateY: -1 }] }}>
                   <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
                     {Math.round((returnRate || 0) * 100)}%
                   </Text>
-                  <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Return</Text>
+                  <Text className="text-[10px] font-bold tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+                    {returnedChances}/{returnAttempts}
+                  </Text>
                 </View>
               </ProgressArc>
             )}
