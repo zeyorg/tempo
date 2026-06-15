@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { format } from 'date-fns';
+import { format, startOfDay, subDays } from 'date-fns';
 import {
   Award,
   BadgeCheck,
@@ -25,8 +25,10 @@ import {
 } from 'lucide-react-native';
 import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
+import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
+import { getDailyCapacityPoints } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
@@ -44,6 +46,7 @@ const ORANGE = '#c75a2c';
 const TEAL = '#5c8567';
 const SLATE = '#a8a39d';
 const CLAY = '#a37a4f';
+const RUST = '#b04a2a';
 
 const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
@@ -82,6 +85,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   const achievements = getAchievements(userState.sessions);
   const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
   const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
+  const dailyCapacity = getDailyCapacityPoints(userState.sessions);
   const progressTrend = getProgressTrend(userState.sessions);
   const today = getTodaySummary(userState.sessions);
   const challengeViews = getActiveChallengeViews(userState);
@@ -93,6 +97,9 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
+  // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
+  const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
+  const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const closestBadges = getClosestAchievements(achievements);
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
 
@@ -109,6 +116,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   }
 
   return (
+    <>
     <Screen>
       <View className="mb-4">
         <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>What you've trained</Text>
@@ -177,7 +185,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
           <ConsistencyHeatmap sessions={userState.sessions} />
 
           <SectionHeader title="This week" />
-          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} onBarTap={onNavigateToLog} />
+          <WeeklyGraph weeklyTrend={weeklyTrend} totalReps={metrics.totalReps} streak={progression.streak} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
 
           {urgeInsights.totalUrges > 0 && (
             <>
@@ -240,6 +248,17 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
     </Screen>
+    {tankDay !== null && tankDayOffset !== null && (
+      <FocusTankSheet
+        visible
+        sessions={userState.sessions}
+        dayStart={tankDay.getTime()}
+        title={`${format(tankDay, 'EEE, MMM d')} · Focus Load`}
+        onSeeReps={() => { const off = tankDayOffset; setTankDayOffset(null); onNavigateToLog?.(off); }}
+        onClose={() => setTankDayOffset(null)}
+      />
+    )}
+    </>
   );
 }
 
@@ -554,18 +573,39 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
   );
 }
 
+// Bars read against a full Focus Tank: how much of that day's capacity the
+// training drained. Colour bands the drain so heavy days stand out on their own
+// terms, not just relative to the week's busiest day.
+function loadBandColor(ratio: number, isActive: boolean): string {
+  if (!isActive) return '#ddd4c4';
+  if (ratio > 0.85) return RUST;
+  if (ratio >= 0.5) return CLAY;
+  return TEAL;
+}
+
+function LoadLegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <View className="flex-row items-center gap-1">
+      <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: color }} />
+      <Text className="text-[10px] font-semibold uppercase tracking-wide text-ink-mute">{label}</Text>
+    </View>
+  );
+}
+
 function WeeklyGraph({
   weeklyTrend,
   totalReps,
   streak,
+  dailyCapacity,
   onBarTap,
 }: {
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
   totalReps: number;
   streak: number;
+  dailyCapacity: number;
   onBarTap?: (dayOffset: number) => void;
 }) {
-  const maxLoad = Math.max(1, ...weeklyTrend.map(day => day.load));
+  const capacity = Math.max(1, dailyCapacity);
   const weeklyLoad = weeklyTrend.reduce((sum, day) => sum + day.load, 0);
 
   return (
@@ -575,15 +615,19 @@ function WeeklyGraph({
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
         </View>
         <Text className="mt-1 text-[13px] leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          {totalReps} total reps, {streak}d streak, {Math.round(weeklyLoad)} load
+          {totalReps} total reps · {streak}d streak · {Math.round(weeklyLoad)} load this week
+        </Text>
+        <Text className="mt-0.5 text-[11px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+          Each bar is that day's drain against a full Focus Tank ({Math.round(capacity)} pts).
         </Text>
       </View>
 
       <View className="h-32 flex-row items-end justify-between">
         {weeklyTrend.map((day, idx) => {
           const isActive = day.load > 0;
-          const height = isActive ? 18 + clamp(day.load / maxLoad) * 80 : 8;
-          const barColor = isActive && day.load === maxLoad ? ORANGE : isActive ? TEAL : '#ddd4c4';
+          const ratio = clamp(day.load / capacity);
+          const height = isActive ? 14 + ratio * 80 : 8;
+          const barColor = loadBandColor(ratio, isActive);
           const dayOffset = weeklyTrend.length - 1 - idx;
 
           return (
@@ -592,18 +636,24 @@ function WeeklyGraph({
               className="w-[34px] items-center justify-end"
               onPress={() => onBarTap?.(dayOffset)}
               accessibilityRole="button"
-              accessibilityLabel={`View ${format(day.date, 'EEE MMM d')} reps`}
+              accessibilityLabel={`${format(day.date, 'EEE MMM d')}: ${Math.round(day.load)} load, ${Math.round(ratio * 100)}% of a full tank`}
             >
               <View className="h-24 w-full items-center justify-end rounded-lg bg-paper">
                 <View
                   className="w-5 rounded-t-md"
-                  style={{ height, backgroundColor: barColor, opacity: isActive ? 0.9 : 0.65 }}
+                  style={{ height, backgroundColor: barColor, opacity: isActive ? 0.92 : 0.65 }}
                 />
               </View>
               <Text className="mt-2 text-[10px] font-bold uppercase text-ink-faint">{format(day.date, 'EEE').slice(0, 1)}</Text>
             </MotionPressable>
           );
         })}
+      </View>
+
+      <View className="mt-3 flex-row items-center justify-end gap-3">
+        <LoadLegendDot color={TEAL} label="Light" />
+        <LoadLegendDot color={CLAY} label="Solid" />
+        <LoadLegendDot color={RUST} label="Heavy" />
       </View>
     </Card>
   );
