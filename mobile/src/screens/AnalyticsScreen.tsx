@@ -358,7 +358,7 @@ function StaminaCard({
       pressScale={0.99}
     >
       <View>
-        <View className="flex-row gap-4">
+        <View className="flex-row items-center gap-4">
           <SegmentedProgressArc
             total={Math.max(1, stamina.completionsRequired)}
             filled={stamina.completionsHit}
@@ -387,7 +387,7 @@ function StaminaCard({
             </View>
           </View>
         </View>
-        <View className="mt-4 border-t border-rule pt-3">
+        <View className="mt-2 pt-1">
           <View className="mb-1.5 flex-row items-center justify-between gap-2">
             <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
             <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
@@ -602,8 +602,8 @@ function HeroSummary({
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
-    <View className="mb-6">
-      <Text className="mb-2.5 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
+    <View className="mb-5">
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
           <View className="flex-row items-center gap-4">
@@ -629,9 +629,9 @@ function HeroSummary({
               )}
             </View>
             {returnRateReady && (
-              <View className="items-center" style={{ width: 132 }}>
-                <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={124} strokeWidth={13} sweep={180}>
-                  <View className="items-center" style={{ transform: [{ translateY: -1 }] }}>
+              <View className="items-center" style={{ width: 118 }}>
+                <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={12} sweep={180}>
+                  <View className="items-center" style={{ transform: [{ translateY: -2 }] }}>
                     <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
                       {Math.round((returnRate || 0) * 100)}%
                     </Text>
@@ -640,8 +640,8 @@ function HeroSummary({
                     </Text>
                   </View>
                 </ProgressArc>
-                <Text className="-mt-5 text-center text-[11px] leading-4 text-ink-mute">
-                  comeback chances became returns
+                <Text className="-mt-7 text-center text-[10px] leading-3 text-ink-mute">
+                  chances returned
                 </Text>
               </View>
             )}
@@ -658,7 +658,7 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-5 flex-row gap-2.5">
+      <View className="mt-4 flex-row gap-2.5">
         <SnapshotCard
           icon={Route}
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
