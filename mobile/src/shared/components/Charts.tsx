@@ -158,7 +158,7 @@ export function SegmentedProgressArc({
   trackColor = RULE,
   children,
   sweep = 260,
-  gapDegrees = 7,
+  gapDegrees = 4,
 }: {
   total: number;
   filled: number;

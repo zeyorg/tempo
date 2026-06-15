@@ -348,6 +348,7 @@ function StaminaCard({
   onPress: () => void;
 }) {
   const focusTankFill = clamp(focusTank.remainingPercent / 100);
+  const focusTankColor = focusTank.remainingPercent >= 60 ? TEAL : focusTank.remainingPercent >= 30 ? CLAY : RUST;
   return (
     <MotionPressable
       onPress={onPress}
@@ -356,49 +357,52 @@ function StaminaCard({
       className="mb-5 rounded-lg bg-paper-lift p-4"
       pressScale={0.99}
     >
-      <View className="flex-row gap-4">
-        <SegmentedProgressArc
-          total={Math.max(1, stamina.completionsRequired)}
-          filled={stamina.completionsHit}
-          color={TEAL}
-          trackColor="#ddd4c9"
-          size={118}
-          strokeWidth={16}
-        >
-          <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Level</Text>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}>
-            {stamina.level}
-          </Text>
-        </SegmentedProgressArc>
-        <View className="flex-1">
-          <View className="mb-4 flex-row items-start justify-between gap-2">
-            <View className="flex-1">
-              <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
-                {stamina.currentDurationTarget}-min range
-              </Text>
-              <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                Target stays visible. Tap for the full level path.
-              </Text>
+      <View>
+        <View className="flex-row gap-4">
+          <SegmentedProgressArc
+            total={Math.max(1, stamina.completionsRequired)}
+            filled={stamina.completionsHit}
+            color={TEAL}
+            trackColor="#ddd4c9"
+            size={112}
+            strokeWidth={14}
+            gapDegrees={4}
+          >
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Level</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}>
+              {stamina.level}
+            </Text>
+          </SegmentedProgressArc>
+          <View className="flex-1">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1">
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
+                  {stamina.currentDurationTarget}-min range
+                </Text>
+                <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                  Target stays visible. Tap for the full level path.
+                </Text>
+              </View>
+              <ChevronRight size={17} color="#867f78" />
             </View>
-            <ChevronRight size={17} color="#867f78" />
           </View>
-          <View>
-            <View className="mb-1.5 flex-row items-center justify-between gap-2">
-              <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
-              <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                {Math.round(focusTank.remainingPercent)}% left
-              </Text>
-            </View>
-            <View className="h-2.5 overflow-hidden rounded-full bg-paper">
-              <View
-                className="h-full rounded-full"
-                style={{ width: `${Math.round(focusTankFill * 100)}%`, backgroundColor: ORANGE }}
-              />
-            </View>
-            <Text className="mt-1.5 text-[11px] leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round(focusTank.capacityPoints - focusTank.usedPoints)}/{Math.round(focusTank.capacityPoints)} pts left
+        </View>
+        <View className="mt-4 border-t border-rule pt-3">
+          <View className="mb-1.5 flex-row items-center justify-between gap-2">
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round(focusTank.remainingPercent)}% left
             </Text>
           </View>
+          <View className="h-2.5 overflow-hidden rounded-full bg-paper">
+            <View
+              className="h-full rounded-full"
+              style={{ width: `${Math.round(focusTankFill * 100)}%`, backgroundColor: focusTankColor }}
+            />
+          </View>
+          <Text className="mt-1.5 text-[11px] leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            {Math.round(focusTank.capacityPoints - focusTank.usedPoints)}/{Math.round(focusTank.capacityPoints)} pts left
+          </Text>
         </View>
       </View>
     </MotionPressable>
