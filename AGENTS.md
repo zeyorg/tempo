@@ -45,7 +45,7 @@ This applies to Linear issue execution, direct code requests, and any other task
 
 ## Project Agent Skills
 
-- **issue-execute** — End-to-end Linear issue execution (context → branch → implement → lint/test → PR). Use when asked to "work through", "do", "implement", or "execute" a Linear issue. Supports single issues, parent+children, and explicit lists. For parent issues, fetch every child issue and satisfy child acceptance details, not only the parent summary. Codex workflow at `.codex/skills/issue-execute/SKILL.md`; Claude workflow at `.claude/skills/issue-execute/SKILL.md`.
+- **issue-execute** — End-to-end Linear issue execution (context → branch → implement → lint/test → PR). Use when asked to "work through", "do", "implement", or "execute" a Linear issue. Supports single issues, parent+children, and explicit lists. For parent issues, fetch every child issue and satisfy child acceptance details, not only the parent summary. Codex workflow at `.agents/skills/issue-execute/SKILL.md`; Claude workflow at `.claude/skills/issue-execute/SKILL.md`.
 - **tunnel** — Start an Expo tunnel server so the app can be tested on a real device via Expo Go. Produces an `exp://` URL. Full workflow at `.claude/skills/tunnel/SKILL.md`.
 - **reddit-feedback-to-notion** — Collect Reddit post comments/replies and sync them to Notion. Canonical skill at `docs/agent-skills/reddit-feedback-to-notion/SKILL.md`; Claude alias at `.claude/skills/reddit-feedback-to-notion/SKILL.md`.
 - **merge-sprint** — Work through all open sprint PRs autonomously: reads CodeRabbit comments, auto-fixes nitpicks, flags real concerns to Zey for approval, squash merges in safe dependency order, cleans up worktrees. Use when asked to "merge sprint", "merge all PRs", or "run merge-sprint". Skill at `.claude/skills/merge-sprint/SKILL.md`.
@@ -70,14 +70,14 @@ This applies to Linear issue execution, direct code requests, and any other task
 
 ## Visual / UI Verification
 
-The Claude Code **VS Code extension has no built-in preview** — the `preview_*` / `Claude_Preview` tools are Claude **Desktop-app only**. To see or test the running UI here, drive the **web build** with a browser MCP. Two are configured, both run isolated so parallel worktrees don't collide:
+For Codex Desktop, prefer the Codex in-app Browser/preview first when checking local web UI. For Claude, use `preview_*` / `Claude_Preview` first only in Claude Desktop sessions that expose it; the Claude Code **VS Code extension has no built-in preview**. When an in-app preview is unavailable or insufficient, drive the **web build** with browser MCP fallback tools:
 
-- **Playwright MCP** — the default for *driving and verifying behavior*: navigate, tap, fill, assert text/state, capture before/after screenshots. Use it to confirm flows (tab switches, opening the Focus Tank sheet, deep-link targets) and to catch regressions.
 - **Chrome DevTools MCP** — for *inspecting and debugging* a rendered page: console errors, network, performance, DOM. Reach for it when something looks wrong and you need ground truth.
+- **Playwright MCP** — for *driving and verifying behavior* when the in-app preview is unavailable/insufficient: navigate, tap, fill, assert text/state, capture before/after screenshots. Use it to confirm flows (tab switches, opening the Focus Tank sheet, deep-link targets) and to catch regressions.
 
 Default loop:
 1. `npx expo start --web --port <PORT>` from `mobile/` — pick a unique port per session (8099 is the default but is often taken by another worktree; e.g. `8099 + ticket % 100`). Wait for `Web Bundled`.
-2. Open `http://localhost:<PORT>` in the browser MCP, set the viewport to **375×812** (mobile), then interact / screenshot / assert.
+2. Open `http://localhost:<PORT>` in Codex's in-app Browser/preview first when in Codex; otherwise use the available Claude preview or browser MCP fallback. Set the viewport to **375×812** (mobile), then interact / screenshot / assert.
 3. Prefer the accessibility **snapshot** over a raw screenshot to locate elements (cheaper, more reliable); screenshot to *show* state.
 
 Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptics, Live Activity, real gestures) — not for routine visual checks, which the web build covers faster.
