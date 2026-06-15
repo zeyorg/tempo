@@ -47,6 +47,8 @@ import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/he
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
 import { ScheduledRep, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { DonutChart, ProgressArc } from '../shared/components/Charts';
+import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
 const ORANGE = '#c75a2c';
@@ -145,7 +147,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
       />
 
       {/* Stamina + Focus Tank: level and target visible on first paint; tap opens the level sheet */}
-      <StaminaCard stamina={stamina} focusTankPercent={focusTank.remainingPercent} onPress={() => setLevelSheetOpen(true)} />
+      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} />
 
       {/* Clean / Returned / Escaped: the product's core rep taxonomy */}
       <RepStatusDistribution
@@ -302,7 +304,7 @@ function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: st
 // opens Settings directly.
 function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level: number; targetMinutes: number; streak: number; onOpenSettings?: () => void }) {
   return (
-    <View className="mb-6">
+    <View className="mb-6 pt-3">
       <View className="flex-row items-center">
         <View className="mr-3.5 h-[60px] w-[60px] items-center justify-center rounded-full border border-sage/30 bg-sage/15">
           <User size={28} color={TEAL} strokeWidth={1.9} />
@@ -334,21 +336,19 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
   );
 }
 
-// Stamina / Focus Tank: the "where am I in training" card. Level + target read on
-// first paint (no tap needed); a ring-free progress bar shows reps toward the next
-// level, and the Focus Tank's remaining daily capacity sits alongside. Tapping opens
-// the existing level progression sheet.
+// Stamina / Focus Tank: level + target read on first paint; the arc shows reps
+// toward the next level and the Focus Tank's remaining daily capacity sits alongside.
 function StaminaCard({
   stamina,
-  focusTankPercent,
+  focusTank,
   onPress,
 }: {
   stamina: ReturnType<typeof getStaminaTracking>;
-  focusTankPercent: number;
+  focusTank: ReturnType<typeof buildFocusTankBreakdown>;
   onPress: () => void;
 }) {
   const toNext = stamina.completionsRequired > 0 ? stamina.completionsHit / stamina.completionsRequired : 1;
-  const tankFill = clamp(focusTankPercent / 100);
+  const repsLeft = Math.max(0, stamina.completionsRequired - stamina.completionsHit);
   return (
     <MotionPressable
       onPress={onPress}
@@ -357,47 +357,76 @@ function StaminaCard({
       className="mb-5 rounded-lg bg-paper-lift p-4"
       pressScale={0.99}
     >
-      <View className="flex-row items-center">
-        <View className="mr-3 h-10 w-10 items-center justify-center rounded-lg bg-sage/15">
-          <Gauge size={20} color={TEAL} strokeWidth={1.9} />
-        </View>
+      <View className="flex-row gap-4">
+        <ProgressArc value={clamp(toNext)} color={TEAL} trackColor="#ddd4c9" size={118} strokeWidth={16}>
+          <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Level</Text>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}>
+            {stamina.level}
+          </Text>
+        </ProgressArc>
         <View className="flex-1">
-          <View className="flex-row items-baseline gap-2">
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] }}>
-              Level {stamina.level}
-            </Text>
-            <Text className="text-[15px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {stamina.currentDurationTarget}-min target
-            </Text>
+          <View className="mb-3 flex-row items-start justify-between gap-2">
+            <View className="flex-1">
+              <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
+                {stamina.currentDurationTarget}-min range
+              </Text>
+              <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                Target stays visible. Tap for the full level path.
+              </Text>
+            </View>
+            <ChevronRight size={17} color="#867f78" />
           </View>
-          <Text className="mt-0.5 text-xs text-ink-mute">Stamina, the rep length you can hold.</Text>
-        </View>
-        <ChevronRight size={18} color="#a8a39d" />
-      </View>
-
-      <View className="mt-4 flex-row gap-3">
-        <View className="flex-1">
-          <View className="mb-1.5 flex-row items-center justify-between">
-            <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
-              {stamina.isMaxLvl ? 'Peak range' : 'To next level'}
-            </Text>
-            <Text className="text-[11px] font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {stamina.isMaxLvl ? 'Maxed' : `${stamina.completionsHit}/${stamina.completionsRequired}`}
-            </Text>
-          </View>
-          <ProgressBar value={toNext} color={TEAL} track="bg-paper" />
-        </View>
-        <View className="flex-1">
-          <View className="mb-1.5 flex-row items-center justify-between">
-            <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
-            <Text className="text-[11px] font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round(focusTankPercent)}% left
-            </Text>
-          </View>
-          <ProgressBar value={tankFill} color={ORANGE} track="bg-paper" />
+          <ContributorRow label={stamina.isMaxLvl ? 'Peak range' : 'Next range'} value={stamina.isMaxLvl ? 'Maxed' : `${stamina.completionsHit}/${stamina.completionsRequired} reps`} detail={stamina.isMaxLvl ? 'Highest range unlocked' : repsLeft === 0 ? 'Ready to advance' : `${repsLeft} to go`} color={TEAL} />
+          <ContributorRow label="Focus Tank" value={`${Math.round(focusTank.remainingPercent)}% left`} detail={`${Math.round(focusTank.usedPoints)}/${Math.round(focusTank.capacityPoints)} pts used`} color={ORANGE} last />
         </View>
       </View>
     </MotionPressable>
+  );
+}
+
+function ContributorRow({ label, value, detail, color, last }: { label: string; value: string; detail: string; color: string; last?: boolean }) {
+  return (
+    <View className={`flex-row items-center py-2 ${last ? '' : 'border-b border-rule'}`}>
+      <View className="mr-2.5 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
+      <View className="flex-1">
+        <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
+        <Text className="mt-0.5 text-[11px] leading-4 text-ink-mute">{detail}</Text>
+      </View>
+      <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+type ColoredChartSlice = ChartSliceDatum & { color: string };
+
+function withChartColors<T extends ChartSliceDatum>(slices: T[], colors: Record<string, string>): ColoredChartSlice[] {
+  return slices.map((slice, index) => ({
+    ...slice,
+    color: colors[slice.key] || [ORANGE, TEAL, CLAY, RUST, SLATE][index % 5],
+  }));
+}
+
+function ChartRankRow({ row }: { row: ColoredChartSlice }) {
+  return (
+    <View className="flex-row items-center">
+      <View style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: row.color }} />
+      <View className="ml-2 flex-1">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{row.label}</Text>
+          <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{row.value}</Text>
+        </View>
+        <View className="mt-0.5 flex-row items-center justify-between gap-2">
+          {row.hint ? (
+            <Text className="flex-1 text-[11px] leading-4 text-ink-faint" numberOfLines={1}>{row.hint}</Text>
+          ) : (
+            <View className="flex-1" />
+          )}
+          <Text className="w-10 text-right text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            {Math.round(row.share * 100)}%
+          </Text>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -405,14 +434,12 @@ function StaminaCard({
 // segmented bar plus a ranked read-out of exact counts. TEM-155 turns this into a
 // donut; here it stays a calm distribution.
 function RepStatusDistribution({ clean, returned, escaped, total }: { clean: number; returned: number; escaped: number; total: number }) {
-  // Three distinct tones so the split reads at a glance: sage win, ember comeback,
-  // muted slate for the urge that got away (ember vs rust were too close to tell apart).
-  const rows = [
-    { label: 'Clean', value: clean, color: TEAL, hint: 'Held the whole rep, no urge.' },
-    { label: 'Returned', value: returned, color: ORANGE, hint: 'Came back after an urge.' },
-    { label: 'Escaped', value: escaped, color: SLATE, hint: 'The urge won this one.' },
-  ];
-  const denom = Math.max(1, total);
+  const { slices } = buildRepStatusChartData({ clean, returned, escaped });
+  const rows = withChartColors(slices, {
+    clean: TEAL,
+    returned: ORANGE,
+    escaped: SLATE,
+  });
   return (
     <Card className="mb-5">
       <View className="mb-3 flex-row items-center justify-between">
@@ -421,23 +448,22 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
           {total} rep{total === 1 ? '' : 's'}
         </Text>
       </View>
-      <View className="mb-3 h-2.5 flex-row overflow-hidden rounded-full bg-paper">
-        {rows.map(row => row.value > 0 ? (
-          <View key={row.label} style={{ width: `${(row.value / denom) * 100}%`, backgroundColor: row.color }} />
-        ) : null)}
-      </View>
-      <View className="gap-2.5">
-        {rows.map(row => (
-          <View key={row.label} className="flex-row items-center">
-            <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: row.color }} />
-            <Text className="ml-2 text-sm font-semibold text-ink">{row.label}</Text>
-            <Text className="ml-2 flex-1 text-[11px] leading-4 text-ink-faint" numberOfLines={1}>{row.hint}</Text>
-            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{row.value}</Text>
-            <Text className="ml-2 w-9 text-right text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round((row.value / denom) * 100)}%
+      <View className="flex-row items-center gap-4">
+        {total > 0 ? (
+          <DonutChart slices={rows.map(row => ({ key: row.key, value: row.value, color: row.color }))}>
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Total</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, fontVariant: ['tabular-nums'] }}>
+              {total}
             </Text>
+          </DonutChart>
+        ) : (
+          <View className="h-[116px] w-[116px] items-center justify-center rounded-full bg-paper">
+            <Text className="text-xs font-semibold text-ink-faint">No reps yet</Text>
           </View>
-        ))}
+        )}
+        <View className="flex-1 gap-2.5">
+          {rows.map(row => <ChartRankRow key={row.key} row={row} />)}
+        </View>
       </View>
     </Card>
   );
@@ -567,25 +593,37 @@ function HeroSummary({
       <Text className="mb-2.5 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
-          <View className="flex-row items-end gap-2.5">
-            <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
-              <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+          <View className="flex-row items-center gap-4">
+            <View className="flex-1">
+              <View className="flex-row items-end gap-2.5">
+                <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+                  <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+                </View>
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
+                >
+                  {returns}
+                </Text>
+              </View>
+              <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
+                return{returns === 1 ? '' : 's'} after an urge
+              </Text>
+              <AppText className="mt-2 text-sm leading-5 text-ink-mute">
+                {returnRateReady
+                  ? `${Math.round((returnRate || 0) * 100)}% return rate over ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}.`
+                  : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
+              </AppText>
             </View>
-            <Text
-              className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
-            >
-              {returns}
-            </Text>
-            <Text className="mb-2 text-[15px] leading-5 text-ink-mute">
-              return{returns === 1 ? '' : 's'} after an urge
-            </Text>
+            {returnRateReady && (
+              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={14}>
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
+                  {Math.round((returnRate || 0) * 100)}%
+                </Text>
+                <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Return</Text>
+              </ProgressArc>
+            )}
           </View>
-          <AppText className="mt-2 text-sm leading-5 text-ink-mute">
-            {returnRateReady
-              ? `${Math.round((returnRate || 0) * 100)}% return rate over ${returnAttempts} comeback chance${returnAttempts === 1 ? '' : 's'}.`
-              : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
-          </AppText>
         </>
       ) : (
         <>
@@ -1144,6 +1182,7 @@ function ProgressEmptyState({ onNavigateToDashboard }: { onNavigateToDashboard?:
 const URGE_CONFIDENCE_THRESHOLD = 5;
 
 function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
+  const [selectedHour, setSelectedHour] = useState<number | null>(insights.peakHour);
   const peakLabel = (h: number | null) => {
     if (h === null) return null;
     const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -1154,6 +1193,18 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const peak = peakLabel(insights.peakHour);
   const maxHour = Math.max(1, ...insights.hourBuckets.map(b => b.count));
   const routeConfident = insights.totalUrges >= URGE_CONFIDENCE_THRESHOLD;
+  const routeRows = withChartColors(
+    buildShareChartData(insights.routeShares, item => item.route, item => item.route).slice(0, 5),
+    {},
+  );
+  const categoryRows = withChartColors(
+    buildShareChartData(insights.categoryShares, item => item.category, item => item.category).slice(0, 5),
+    { [insights.categoryShares[0]?.category || '']: CLAY },
+  );
+  const showRouteDonut = canShowShareDonut(insights.totalUrges, insights.routeShares.length, URGE_CONFIDENCE_THRESHOLD);
+  const showCategoryDonut = canShowShareDonut(insights.totalUrges, insights.categoryShares.length, URGE_CONFIDENCE_THRESHOLD);
+  const selectedBucket = selectedHour === null ? null : insights.hourBuckets.find(bucket => bucket.hour === selectedHour) || null;
+  const selectedLabel = peakLabel(selectedBucket?.hour ?? null);
 
   return (
     <View className="mb-5">
@@ -1168,11 +1219,26 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
           </View>
           {routeConfident ? (
             <>
-              <View className="mb-3 flex-row items-baseline gap-2">
-                <Text className="text-2xl font-bold text-ink">{insights.topRoute.route}</Text>
-                <Text className="text-base font-bold text-ember" style={{ fontVariant: ['tabular-nums'] }}>
-                  {Math.round(insights.topRoute.share * 100)}%
-                </Text>
+              <View className="mb-3 flex-row items-center gap-4">
+                {showRouteDonut && (
+                  <DonutChart
+                    size={108}
+                    innerRadius={31}
+                    outerRadius={49}
+                    slices={routeRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
+                  >
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 25, fontVariant: ['tabular-nums'] }}>
+                      {Math.round(insights.topRoute.share * 100)}%
+                    </Text>
+                    <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">Top</Text>
+                  </DonutChart>
+                )}
+                <View className="flex-1">
+                  <Text className="text-2xl font-bold text-ink" numberOfLines={2}>{insights.topRoute.route}</Text>
+                  <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                    Your main leak in the last logged urges.
+                  </Text>
+                </View>
               </View>
               <View className="gap-1.5">
                 {insights.routeShares.slice(0, 4).map(item => (
@@ -1208,21 +1274,29 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
             <StatLabel className="mb-0">When urges hit</StatLabel>
             <Text className="text-xs font-semibold text-ember">Peak {peak}</Text>
           </View>
-          <View className="h-16 flex-row items-end gap-[2px]">
+          <View className="h-20 flex-row items-end gap-[2px] rounded-lg bg-paper px-2 pb-2 pt-3">
             {insights.hourBuckets.map(b => {
-              const h = b.count === 0 ? 4 : 6 + (b.count / maxHour) * 50;
+              const h = b.count === 0 ? 5 : 8 + (b.count / maxHour) * 58;
               const isPeak = b.count === maxHour && b.count > 0;
+              const isSelected = selectedHour === b.hour;
               return (
-                <View key={b.hour} className="flex-1 items-center justify-end">
+                <MotionPressable
+                  key={b.hour}
+                  className="flex-1 items-center justify-end"
+                  onPress={() => setSelectedHour(b.hour)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${peakLabel(b.hour)}: ${b.count} urge${b.count === 1 ? '' : 's'}`}
+                  pressScale={0.95}
+                >
                   <View
                     style={{
                       width: '100%',
                       height: h,
-                      borderRadius: 2,
-                      backgroundColor: b.count === 0 ? '#ede7df' : isPeak ? '#c75a2c' : 'rgba(199,90,44,0.45)',
+                      borderRadius: 4,
+                      backgroundColor: b.count === 0 ? '#e8e1d8' : isSelected ? '#c75a2c' : isPeak ? 'rgba(199,90,44,0.72)' : 'rgba(199,90,44,0.36)',
                     }}
                   />
-                </View>
+                </MotionPressable>
               );
             })}
           </View>
@@ -1233,6 +1307,16 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
             <Text className="text-[9px] text-ink-faint">6p</Text>
             <Text className="text-[9px] text-ink-faint">11p</Text>
           </View>
+          {selectedBucket && selectedLabel && (
+            <View className="mt-3 rounded-lg border border-rule bg-paper px-3 py-2">
+              <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                {selectedLabel}: {selectedBucket.count} urge{selectedBucket.count === 1 ? '' : 's'}
+              </Text>
+              <Text className="mt-0.5 text-[11px] leading-4 text-ink-mute">
+                {selectedBucket.count > 0 ? 'This is where the pattern clusters.' : 'No logged urges in this hour.'}
+              </Text>
+            </View>
+          )}
         </Card>
       )}
 
@@ -1266,6 +1350,27 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
         <Card>
           <StatLabel className="mb-0">What's pulling you</StatLabel>
           <Text className="mb-3 text-xs text-ink-faint">Urge triggers you labeled mid-surf.</Text>
+          {showCategoryDonut && (
+            <View className="mb-3 flex-row items-center gap-4">
+              <DonutChart
+                size={104}
+                innerRadius={30}
+                outerRadius={47}
+                slices={categoryRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
+              >
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 25, fontVariant: ['tabular-nums'] }}>
+                  {insights.totalUrges}
+                </Text>
+                <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">Urges</Text>
+              </DonutChart>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{categoryRows[0]?.label || 'Patterns'}</Text>
+                <Text className="mt-1 text-xs leading-4 text-ink-mute">
+                  Biggest trigger label in your current mix.
+                </Text>
+              </View>
+            </View>
+          )}
           {insights.categoryShares.slice(0, 5).map((item, i) => (
             <View key={item.category} className={`py-2 ${i < Math.min(4, insights.categoryShares.length - 1) ? 'border-b border-rule' : ''}`}>
               <View className="mb-1 flex-row justify-between">
