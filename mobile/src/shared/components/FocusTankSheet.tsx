@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { PanResponder, Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
-import { buildFocusTankBreakdown, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
+import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
 
 const TABULAR_NUMS: TextStyle = { fontVariant: ['tabular-nums'] };
@@ -10,13 +10,25 @@ export function FocusTankSheet({
   visible,
   sessions,
   onClose,
+  dayStart,
+  title,
+  onSeeReps,
 }: {
   visible: boolean;
   sessions: SessionData[];
   onClose: () => void;
+  // When set, the sheet shows that past day's tank instead of today's.
+  dayStart?: number;
+  title?: string;
+  onSeeReps?: () => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
-  const breakdown = useMemo(() => buildFocusTankBreakdown(sessions), [sessions]);
+  const breakdown = useMemo(
+    () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart) : buildFocusTankBreakdown(sessions)),
+    [sessions, dayStart],
+  );
+  const headerTitle = title ?? "Today's Focus Load";
+  const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
@@ -50,7 +62,7 @@ export function FocusTankSheet({
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
-            Today's Focus Load
+            {headerTitle}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
             {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
@@ -63,7 +75,7 @@ export function FocusTankSheet({
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
         >
           {breakdown.rows.length === 0 ? (
-            <Text className="py-12 text-center text-sm text-ink-faint">No reps logged yet today.</Text>
+            <Text className="py-12 text-center text-sm text-ink-faint">{emptyText}</Text>
           ) : (
             <View className="gap-3">
               {breakdown.rows.map(row => <FocusLoadRow key={row.id} row={row} />)}
@@ -76,11 +88,21 @@ export function FocusTankSheet({
             <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity</Text>
             <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
           </Text>
+          {onSeeReps && (
+            <Pressable
+              onPress={onSeeReps}
+              accessibilityRole="button"
+              accessibilityLabel="See that day's reps"
+              className="mt-4 min-h-[52px] items-center justify-center rounded-xl border border-rule bg-paper-lift"
+            >
+              <Text className="text-base font-bold text-ink">See that day's reps</Text>
+            </Pressable>
+          )}
           <Pressable
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="Done"
-            className="mt-4 min-h-[52px] items-center justify-center rounded-xl bg-ember"
+            className={`${onSeeReps ? 'mt-3' : 'mt-4'} min-h-[52px] items-center justify-center rounded-xl bg-ember`}
           >
             <Text className="text-base text-paper" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Done</Text>
           </Pressable>

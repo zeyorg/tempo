@@ -24,15 +24,30 @@ export function getLoadFactor(mode: SessionMode, depth: 'Deep' | 'Shallow'): num
   return LOAD_FACTORS[mode];
 }
 
+// Single source of truth for "does this session move the Focus Tank?". Recovery
+// always counts (it restores). Otherwise emergency urges and sub-60s reps do not
+// count — matching the app-wide rule (see CLAUDE.md) and the tank breakdown rows,
+// so the Focus Tank, its breakdown, and the training-load chart never disagree.
+export function isCountableLoadSession(session: SessionData): boolean {
+  if (session.mode === 'Recovery') return true;
+  return !session.isEmergencyUrge && (session.durationSeconds || 0) >= 60;
+}
+
+// Capacity as it stood at the start of a given day — only work earned *before*
+// that day counts, since capacity upgrades land the next day. Used for both the
+// live tank (today) and historical days in the training-load drill-down.
+export function getDailyCapacityPointsAsOf(sessions: SessionData[], dayStart: number) {
+  const earnedBefore = sessions.filter(session => session.startTime < dayStart);
+  const stamina = getStaminaTracking(earnedBefore);
+  // Stamina level 1 starts at 120 abstract load points.
+  // Each trained range unlock adds +24 points, capping at 240.
+  return Math.min(DAILY_CAPACITY_POINTS, 120 + ((stamina.level - 1) * 24));
+}
+
 export function getDailyCapacityPoints(sessions: SessionData[]) {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const earnedBeforeToday = sessions.filter(session => session.startTime < startOfToday);
-  const stamina = getStaminaTracking(earnedBeforeToday);
-  // Stamina level 1 starts at 120 abstract load points.
-  // Each trained range unlock adds +24 points, capping at 240.
-  // Capacity upgrades start the next day so work done today cannot refill today's tank.
-  return Math.min(DAILY_CAPACITY_POINTS, 120 + ((stamina.level - 1) * 24));
+  return getDailyCapacityPointsAsOf(sessions, startOfToday);
 }
 
 export function getWeeklyCapacityPoints(sessions: SessionData[]) {

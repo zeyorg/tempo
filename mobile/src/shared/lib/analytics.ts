@@ -1,5 +1,5 @@
 import { SessionData } from '../types';
-import { calculateNetLoad } from './load';
+import { calculateNetLoad, isCountableLoadSession } from './load';
 import { subDays, startOfDay, isSameDay } from 'date-fns';
 
 export interface DailyLoad {
@@ -15,9 +15,10 @@ export function getWeeklyLoadTrend(sessions: SessionData[]): DailyLoad[] {
   for (let i = 6; i >= 0; i--) {
     const targetDate = subDays(today, i);
     
-    // Find all sessions that occurred on this day
-    const daySessions = sessions.filter(session => 
-      isSameDay(new Date(session.startTime), targetDate)
+    // Find the countable load sessions that occurred on this day. Excludes sub-60s
+    // reps and emergency urges so the bars match the Focus Tank's own drain math.
+    const daySessions = sessions.filter(session =>
+      isSameDay(new Date(session.startTime), targetDate) && isCountableLoadSession(session)
     );
 
     const dayLoad = calculateNetLoad(daySessions);

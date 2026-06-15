@@ -1,6 +1,8 @@
 import { getModeLabel } from '../constants/session';
 import { SessionData } from '../types';
-import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor } from './load';
+import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession } from './load';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type FocusTankBreakdownRow =
   | {
@@ -36,11 +38,7 @@ export function getStartOfToday(now = Date.now()): number {
 export function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): SessionData[] {
   const startOfToday = getStartOfToday(now);
   return sessions
-    .filter(session => {
-      if (session.startTime < startOfToday) return false;
-      if (session.mode === 'Recovery') return true;
-      return !session.isEmergencyUrge && (session.durationSeconds || 0) >= 60;
-    })
+    .filter(session => session.startTime >= startOfToday && isCountableLoadSession(session))
     .sort((a, b) => a.startTime - b.startTime);
 }
 
@@ -55,11 +53,10 @@ function roundDisplayPoints(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now()): FocusTankBreakdown {
-  const todaySessions = getTodayFocusLoadSessions(sessions, now);
+function buildBreakdownRows(daySessions: SessionData[]): FocusTankBreakdownRow[] {
   let repNumber = 0;
 
-  const rows = todaySessions.map((session): FocusTankBreakdownRow => {
+  return daySessions.map((session): FocusTankBreakdownRow => {
     const minutes = (session.durationSeconds || 0) / 60;
     const total = calculateSessionLoad(session);
 
@@ -90,11 +87,39 @@ export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now(
       totalCost: roundDisplayPoints(total),
     };
   });
+}
 
+export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now()): FocusTankBreakdown {
   return {
-    rows,
+    rows: buildBreakdownRows(getTodayFocusLoadSessions(sessions, now)),
     usedPoints: roundDisplayPoints(calculateDailyLoad(sessions)),
     capacityPoints: roundDisplayPoints(getDailyCapacityPoints(sessions)),
     remainingPercent: getDailyCapacityRemaining(sessions),
+  };
+}
+
+// Countable load sessions that fall on the single day starting at `dayStart`.
+export function getFocusLoadSessionsForDay(sessions: SessionData[], dayStart: number): SessionData[] {
+  const dayEnd = dayStart + DAY_MS;
+  return sessions
+    .filter(session => session.startTime >= dayStart && session.startTime < dayEnd && isCountableLoadSession(session))
+    .sort((a, b) => a.startTime - b.startTime);
+}
+
+// Focus Tank breakdown for an arbitrary past day (the training-load bar drill-down).
+// Used points, capacity, and remaining are all scoped to that day's tank.
+export function buildFocusTankBreakdownForDay(sessions: SessionData[], dayStart: number): FocusTankBreakdown {
+  const daySessions = getFocusLoadSessionsForDay(sessions, dayStart);
+  const usedPoints = roundDisplayPoints(calculateNetLoad(daySessions));
+  const capacityPoints = roundDisplayPoints(getDailyCapacityPointsAsOf(sessions, dayStart));
+  const remainingPercent = capacityPoints > 0
+    ? Math.round((Math.max(0, Math.min(capacityPoints, capacityPoints - usedPoints)) / capacityPoints) * 100)
+    : 0;
+
+  return {
+    rows: buildBreakdownRows(daySessions),
+    usedPoints,
+    capacityPoints,
+    remainingPercent,
   };
 }
