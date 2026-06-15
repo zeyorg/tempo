@@ -622,11 +622,11 @@ function HeroSummary({
               <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
                 return{returns === 1 ? '' : 's'} after an urge
               </Text>
-              {!returnRateReady && (
-                <AppText className="mt-2 text-sm leading-5 text-ink-mute">
-                  Return rate needs {Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance{MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.
-                </AppText>
-              )}
+              <AppText className="mt-2 max-w-[180px] text-sm leading-5 text-ink-mute">
+                {returnRateReady
+                  ? 'Most urges are turning into a comeback.'
+                  : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
+              </AppText>
             </View>
             {returnRateReady && (
               <View className="items-center" style={{ width: 118 }}>
