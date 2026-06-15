@@ -616,7 +616,7 @@ function HeroSummary({
               </AppText>
             </View>
             {returnRateReady && (
-              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={14}>
+              <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={14} sweep={180}>
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
                   {Math.round((returnRate || 0) * 100)}%
                 </Text>
