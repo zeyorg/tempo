@@ -641,7 +641,8 @@ function TempoApp() {
       );
     }
 
-    if (screen === 'profile') return <AnalyticsView userState={userState} onNavigateToDashboard={() => setScreen('dashboard')} onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }} />;
+    // 'profile' (the YOU tab) is mounted persistently below so its scroll position
+    // and expanded breakdown survive a REPS round-trip (e.g. training-load bar tap).
     if (screen === 'settings') {
       return (
         <SettingsView
@@ -755,7 +756,20 @@ function TempoApp() {
           />
         </View>
       )}
-      {screen !== 'dashboard' && content}
+      {/* YOU/analytics stays mounted (like Dashboard) so scroll + expanded breakdown survive a REPS round-trip */}
+      {isDashboardReady && (
+        <View
+          pointerEvents={screen === 'profile' ? 'auto' : 'none'}
+          style={{ flex: screen === 'profile' ? 1 : 0, opacity: screen === 'profile' ? 1 : 0, overflow: 'hidden' }}
+        >
+          <AnalyticsView
+            userState={userState}
+            onNavigateToDashboard={() => setScreen('dashboard')}
+            onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
+          />
+        </View>
+      )}
+      {screen !== 'dashboard' && screen !== 'profile' && content}
       {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={setScreen} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
