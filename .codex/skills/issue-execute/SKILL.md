@@ -48,9 +48,7 @@ cd mobile && npm test              # when logic/data/persistence changed
 ```
 `npm test` (`run-tests.cjs`) **aborts on the first failing test**, so one pre-existing/flaky failure masks everything after it. If a test fails, confirm it's pre-existing before assuming blame: `git stash` your change, re-run, then `git stash pop`. Note any pre-existing failure in the PR's Follow-Up section rather than fixing it here.
 
-For UI changes: `preview_start` → `preview_resize preset=mobile` → `preview_screenshot` → fix if wrong. Web preview is a sanity check only — flag anything needing native verification in How To Test for Zey to confirm on device.
-
-> **Parallel-session preview fallback:** if `preview_*` tools aren't available and you fall back to `npx expo start --web` + a browser MCP, expect collisions — port 8099 may be taken (use a unique port, e.g. `8099 + ticket%100`) and a shared Chrome profile may be locked. If you can't capture a screenshot, accept "Metro bundled with no errors" as the compile check and flag visual/device verification in How To Test instead of blocking.
+For UI changes, verify visually by driving the web build with a browser MCP — see **AGENTS.md → Visual / UI Verification**. Start `npx expo start --web --port <unique>` (8099 is often taken by another worktree; use `8099 + ticket%100`), open it at a 375×812 viewport, then use **Playwright MCP** to interact/assert or **Chrome DevTools MCP** to inspect. The `preview_*` / `Claude_Preview` tools are Claude Desktop-app only and absent in the VS Code extension — don't rely on them here. If the browser MCP can't open (e.g. a locked Chrome profile), accept "Metro bundled with no errors" as the compile check and flag visual/device verification in How To Test instead of blocking. Web preview is a sanity check only; flag native-only behavior for Zey to confirm on device.
 
 ### 5 — PR
 ```bash
