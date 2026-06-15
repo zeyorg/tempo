@@ -68,6 +68,20 @@ This applies to Linear issue execution, direct code requests, and any other task
 - Tests: `npm test` from `mobile/`.
 - iOS dev build (EAS): `npm run build:dev:ios` from `mobile/`. Requires Apple Developer account.
 
+## Visual / UI Verification
+
+The Claude Code **VS Code extension has no built-in preview** — the `preview_*` / `Claude_Preview` tools are Claude **Desktop-app only**. To see or test the running UI here, drive the **web build** with a browser MCP. Two are configured, both run isolated so parallel worktrees don't collide:
+
+- **Playwright MCP** — the default for *driving and verifying behavior*: navigate, tap, fill, assert text/state, capture before/after screenshots. Use it to confirm flows (tab switches, opening the Focus Tank sheet, deep-link targets) and to catch regressions.
+- **Chrome DevTools MCP** — for *inspecting and debugging* a rendered page: console errors, network, performance, DOM. Reach for it when something looks wrong and you need ground truth.
+
+Default loop:
+1. `npx expo start --web --port <PORT>` from `mobile/` — pick a unique port per session (8099 is the default but is often taken by another worktree; e.g. `8099 + ticket % 100`). Wait for `Web Bundled`.
+2. Open `http://localhost:<PORT>` in the browser MCP, set the viewport to **375×812** (mobile), then interact / screenshot / assert.
+3. Prefer the accessibility **snapshot** over a raw screenshot to locate elements (cheaper, more reliable); screenshot to *show* state.
+
+Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptics, Live Activity, real gestures) — not for routine visual checks, which the web build covers faster.
+
 ## Native Modules
 
 The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/` and are compiled via Expo SDK 56 inline modules.
