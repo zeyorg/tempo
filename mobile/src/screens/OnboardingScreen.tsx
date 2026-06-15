@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,9 @@ import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { trackPaywallEvent } from '../shared/lib/paywallAnalytics';
+import { useReducedMotionPreference } from '../shared/lib/motion';
 import { Asset } from 'expo-asset';
 
 const EMBER = '#a33028';
@@ -19,9 +22,6 @@ const PAPER_LIFT = '#fdf8f0';
 const INK = '#1e1714';
 const INK_MUTE = '#2e2622';
 const RULE = '#ddd4c4';
-
-type PaywallPlan = 'annual' | 'monthly' | 'weekly';
-type PaywallChoice = PaywallPlan | 'free';
 
 // Static snapshots of the real app UI (deliberate captures, not live mirrors —
 // retake if the underlying screen changes).
@@ -207,46 +207,10 @@ const FREQ_REP_COUNT: Record<'3x' | '5x' | 'daily', number> = {
 };
 
 const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'Return rate', detail: 'Track how often you come back after an urge.' },
-  { icon: Target, iconColor: CLAY, label: 'Urge patterns', detail: 'See which escape routes pull you out most.' },
-  { icon: Bell, iconColor: EMBER, label: 'Scheduled reps', detail: 'Set a rep time. Show up when it matters.' },
+  { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.' },
+  { icon: Target, iconColor: CLAY, label: 'Spot your urge pattern', detail: 'See which escape routes pull you out most.' },
+  { icon: Bell, iconColor: EMBER, label: 'Get reminded for reps', detail: 'Keep the next rep visible before the day drifts.' },
 ] as const;
-
-const PLAN_TERMS: Record<PaywallPlan, string> = {
-  annual: '$39.99/year when purchases are enabled.',
-  monthly: '$7.99/month when purchases are enabled.',
-  weekly: '$2.99/week when purchases are enabled.',
-};
-
-const PLAN_OPTIONS: Record<PaywallPlan, {
-  label: string;
-  total: string;
-  cadence: string;
-  weekly: string;
-  badge?: string;
-  badgeColor?: string;
-}> = {
-  annual: {
-    label: 'Annual plan',
-    total: '$39.99',
-    cadence: 'per year',
-    weekly: '$0.77',
-    badge: 'Best value',
-    badgeColor: SAGE,
-  },
-  monthly: {
-    label: 'Monthly plan',
-    total: '$7.99',
-    cadence: 'per month',
-    weekly: '$1.85',
-  },
-  weekly: {
-    label: 'Weekly plan',
-    total: '$2.99',
-    cadence: 'per week',
-    weekly: '$2.99',
-  },
-};
 
 export function Onboarding({
   onComplete,
@@ -265,9 +229,11 @@ export function Onboarding({
   const toggleEscapeRoute = (r: EscapeRoute) =>
     setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
+  const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
   // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the teaser.
   const [demoIndex, setDemoIndex] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
+  const didTrackPaywallView = useRef(false);
 
   // Shuffle escape routes once on mount for data integrity
   const shuffledEscapeRoutes = useMemo(
@@ -295,6 +261,20 @@ export function Onboarding({
       requestAnimationFrame(() => window.scrollTo(0, 0));
     }
   }, [step]);
+
+  useEffect(() => {
+    if (step !== 5 || didTrackPaywallView.current) return;
+    didTrackPaywallView.current = true;
+    trackPaywallEvent('paywall_viewed', {
+      selectedPlan,
+      visiblePlans: ['annual', 'monthly'],
+    });
+  }, [selectedPlan, step]);
+
+  useEffect(() => {
+    if (!showTrialConfirmation) return;
+    trackPaywallEvent('paywall_trial_confirmation_viewed', { selectedPlan, source: 'trial_confirmation' });
+  }, [selectedPlan, showTrialConfirmation]);
 
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
     opacity: calculatingOpacity.value,
@@ -325,6 +305,43 @@ export function Onboarding({
 
   const complete = (choice: PaywallChoice) => {
     onComplete(trainingFrequency ?? '3x', escapeRoutes.length > 0 ? escapeRoutes : undefined, choice);
+  };
+
+  const handleSelectPlan = (plan: PaywallPlan) => {
+    setSelectedPlan(plan);
+    trackPaywallEvent('paywall_plan_selected', { selectedPlan: plan });
+  };
+
+  const handleViewAllPlans = () => {
+    trackPaywallEvent('paywall_view_all_plans_tapped', {
+      selectedPlan,
+      visiblePlans: ['annual', 'monthly', 'weekly'],
+    });
+  };
+
+  const handlePaywallContinue = () => {
+    trackPaywallEvent('paywall_continue_tapped', { selectedPlan });
+    setShowTrialConfirmation(true);
+  };
+
+  const handleClosePaywall = () => {
+    trackPaywallEvent('paywall_closed_free_path', { selectedPlan, source: 'paywall' });
+    complete('free');
+  };
+
+  const handleDismissTrialConfirmation = () => {
+    trackPaywallEvent('paywall_trial_confirmation_dismissed', { selectedPlan, source: 'trial_confirmation' });
+    complete('free');
+  };
+
+  const handleBackFromTrialConfirmation = () => {
+    trackPaywallEvent('paywall_trial_confirmation_backed_out', { selectedPlan, source: 'trial_confirmation' });
+    setShowTrialConfirmation(false);
+  };
+
+  const handleAcceptTrialConfirmation = () => {
+    trackPaywallEvent('paywall_trial_confirmation_accepted', { selectedPlan, source: 'trial_confirmation' });
+    complete(selectedPlan);
   };
 
   return (
@@ -463,13 +480,21 @@ export function Onboarding({
           )}
 
           {/* Step 5 — Paywall */}
-          {step === 5 && (
+          {step === 5 && !showTrialConfirmation && (
             <PaywallStep
               trainingFrequency={trainingFrequency}
               escapeRoutes={escapeRoutes}
               selectedPlan={selectedPlan}
-              onSelectPlan={setSelectedPlan}
-              onClose={() => complete('free')}
+              onSelectPlan={handleSelectPlan}
+              onViewAllPlans={handleViewAllPlans}
+              onClose={handleClosePaywall}
+            />
+          )}
+          {step === 5 && showTrialConfirmation && (
+            <TrialConfirmationStep
+              selectedPlan={selectedPlan}
+              onBack={handleBackFromTrialConfirmation}
+              onClose={handleDismissTrialConfirmation}
             />
           )}
 
@@ -498,12 +523,21 @@ export function Onboarding({
             </Button>
           </View>
         )}
-        {step === 5 && (
-          <View className="bg-paper pt-3">
-            <TrustRow />
-            <PaywallContinueButton onPress={() => complete(selectedPlan)} />
+        {step === 5 && !showTrialConfirmation && (
+          <View className="bg-paper pt-1">
+            <TrustRow selectedPlan={selectedPlan} />
+            <PaywallContinueButton onPress={handlePaywallContinue} />
             <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              {PLAN_TERMS[selectedPlan]} Subscriptions are not live yet.
+              {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
+            </Text>
+            <FooterLinks />
+          </View>
+        )}
+        {step === 5 && showTrialConfirmation && (
+          <View className="bg-paper pt-1">
+            <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
+            <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+              {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
             </Text>
             <FooterLinks />
           </View>
@@ -601,22 +635,31 @@ function PaywallStep({
   escapeRoutes,
   selectedPlan,
   onSelectPlan,
+  onViewAllPlans,
   onClose,
 }: {
   trainingFrequency: '3x' | '5x' | 'daily' | null;
   escapeRoutes: EscapeRoute[];
   selectedPlan: PaywallPlan;
   onSelectPlan: (plan: PaywallPlan) => void;
+  onViewAllPlans: () => void;
   onClose: () => void;
 }) {
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
   const { height } = useWindowDimensions();
-  const compact = height < 760;
+  const reduceMotion = useReducedMotionPreference();
+  const compact = height < 820;
   const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
   const planCompact = compact;
+  const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
+
+  const revealWeeklyPlan = () => {
+    setShowWeeklyPlan(true);
+    onViewAllPlans();
+  };
 
   return (
-    <View className={`${compact ? 'flex-1' : ''} pb-2 pt-1`} style={compact ? { marginTop: 96 } : undefined}>
+    <View className={`${compact ? 'flex-1' : ''} pb-1 pt-1`}>
       <View className={`${compact ? 'mb-1' : 'mb-3'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
           <Image
@@ -672,21 +715,19 @@ function PaywallStep({
       </View>
 
       <View className={`${planCompact ? 'mt-3 gap-2' : 'mt-5 gap-2.5'}`}>
-        <PlanRow
-          plan={PLAN_OPTIONS.annual}
-          selected={selectedPlan === 'annual'}
-          onPress={() => onSelectPlan('annual')}
-          compact={planCompact}
-        />
-        <PlanRow
-          plan={PLAN_OPTIONS.monthly}
-          selected={selectedPlan === 'monthly'}
-          onPress={() => onSelectPlan('monthly')}
-          compact={planCompact}
-        />
+        {visiblePlans.map((planId, index) => (
+          <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
+            <PlanRow
+              plan={PAYWALL_PLAN_OPTIONS[planId]}
+              selected={selectedPlan === planId}
+              onPress={() => onSelectPlan(planId)}
+              compact={planCompact}
+            />
+          </PaywallEntrance>
+        ))}
         {!showAllPlans ? (
           <MotionPressable
-            onPress={() => setShowWeeklyPlan(true)}
+            onPress={revealWeeklyPlan}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
             className={`${compact ? 'min-h-9 py-1.5' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1 rounded-lg border border-rule bg-paper-lift px-3`}
@@ -695,14 +736,132 @@ function PaywallStep({
             <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
             <ChevronDown size={15} color="#6a635d" strokeWidth={2} />
           </MotionPressable>
-        ) : (
-          <PlanRow
-            plan={PLAN_OPTIONS.weekly}
-            selected={selectedPlan === 'weekly'}
-            onPress={() => onSelectPlan('weekly')}
-            compact={planCompact}
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function TrialConfirmationStep({
+  selectedPlan,
+  onBack,
+  onClose,
+}: {
+  selectedPlan: PaywallPlan;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const { height } = useWindowDimensions();
+  const compact = height < 760;
+  const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
+  const reminderDate = formatPaywallDate(getReminderDate());
+  const billingDate = formatPaywallDate(getBillingDate());
+
+  const beats = [
+    {
+      icon: Check,
+      label: 'Today',
+      title: 'Start training',
+      detail: PAYWALL_TRIAL.accessLabel,
+      color: SAGE,
+    },
+    {
+      icon: Bell,
+      label: `Day ${PAYWALL_TRIAL.reminderDay}`,
+      title: 'Reminder',
+      detail: `Tempo reminds you on ${reminderDate}, ${PAYWALL_TRIAL.reminderTiming}.`,
+      color: CLAY,
+    },
+    {
+      icon: Clock3,
+      label: `Day ${PAYWALL_TRIAL.trialDays}`,
+      title: 'Billing',
+      detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews at ${plan.billing}.`,
+      color: EMBER,
+    },
+  ] as const;
+
+  return (
+    <View className={`${compact ? 'pt-1' : 'pt-2'}`}>
+      <View className={`${compact ? 'mb-3' : 'mb-5'} flex-row items-center justify-between`}>
+        <IconButton icon={ArrowLeft} label="Back to plans" onPress={onBack} />
+        <MotionPressable
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close trial confirmation"
+          hitSlop={10}
+          className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
+          pressScale={0.96}
+        >
+          <X size={19} color="#867f78" strokeWidth={1.9} />
+        </MotionPressable>
+      </View>
+
+      <Text
+        className="text-ink"
+        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 29 : 34, lineHeight: compact ? 33 : 38, paddingBottom: 2 }}
+      >
+        How your trial works.
+      </Text>
+      <AppText className={`${compact ? 'mt-1 text-[12px] leading-4' : 'mt-2 text-sm leading-5'} text-ink-mute`}>
+        Review the trial, reminder, and billing details before the final tap.
+      </AppText>
+
+      <View className={`${compact ? 'mt-5' : 'mt-7'} rounded-xl border border-rule bg-paper-lift px-4 ${compact ? 'py-4' : 'py-5'}`}>
+        {beats.map((beat, index) => (
+          <TrialTimelineBeat
+            key={beat.label}
+            beat={beat}
+            isLast={index === beats.length - 1}
+            compact={compact}
           />
-        )}
+        ))}
+      </View>
+
+      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-3.5'} rounded-lg bg-sage/10`}>
+        <View className="flex-row items-center gap-2">
+          <ShieldCheck size={16} color={SAGE} strokeWidth={2} />
+          <Text className="text-[13px] font-bold text-sage">No charge today</Text>
+        </View>
+        <AppText className="mt-1.5 text-[12px] leading-4 text-ink-mute">
+          {plan.finePrint}. Purchase wiring is not live yet, so this records your intended plan for onboarding.
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+function TrialTimelineBeat({
+  beat,
+  isLast,
+  compact,
+}: {
+  beat: {
+    icon: typeof Check;
+    label: string;
+    title: string;
+    detail: string;
+    color: string;
+  };
+  isLast: boolean;
+  compact: boolean;
+}) {
+  const Icon = beat.icon;
+
+  return (
+    <View className="flex-row">
+      <View className="items-center">
+        <View className={`${compact ? 'h-8 w-8' : 'h-9 w-9'} items-center justify-center rounded-full`} style={{ backgroundColor: `${beat.color}1F` }}>
+          <Icon size={compact ? 15 : 17} color={beat.color} strokeWidth={2.2} />
+        </View>
+        {!isLast ? <View className={`${compact ? 'h-9' : 'h-11'} w-px bg-rule`} /> : null}
+      </View>
+      <View className={`${isLast ? '' : compact ? 'pb-3' : 'pb-4'} min-w-0 flex-1 pl-3`}>
+        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">{beat.label}</Text>
+        <Text className={`${compact ? 'text-[14px]' : 'text-[15px]'} mt-0.5 font-bold text-ink`}>{beat.title}</Text>
+        <AppText className={`${compact ? 'text-[12px] leading-4' : 'text-[13px] leading-[18px]'} mt-0.5 text-ink-mute`}>
+          {beat.detail}
+        </AppText>
       </View>
     </View>
   );
@@ -781,6 +940,38 @@ function TrainingProfileCell({
   );
 }
 
+function PaywallEntrance({
+  children,
+  index,
+  reduceMotion,
+}: {
+  children: React.ReactNode;
+  index: number;
+  reduceMotion: boolean;
+}) {
+  const opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const translateY = useSharedValue(reduceMotion ? 0 : 16);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.value = 1;
+      translateY.value = 0;
+      return;
+    }
+
+    const delay = index * 80;
+    opacity.value = withDelay(delay, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    translateY.value = withDelay(delay, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [index, opacity, reduceMotion, translateY]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 function PaywallFeature({
   icon: Icon,
   iconColor,
@@ -816,7 +1007,7 @@ function PlanRow({
   onPress,
   compact,
 }: {
-  plan: typeof PLAN_OPTIONS[PaywallPlan];
+  plan: PaywallPlanOption;
   selected: boolean;
   onPress: () => void;
   compact: boolean;
@@ -841,7 +1032,7 @@ function PlanRow({
         </View>
         <View className="min-w-0 flex-1">
           <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-faint`}>{plan.total} {plan.cadence}</AppText>
+          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-faint`}>{plan.billing}</AppText>
         </View>
       </View>
       <View className="ml-3 items-end gap-1">
@@ -850,9 +1041,9 @@ function PlanRow({
             className={selected ? 'text-ink' : 'text-ink-mute'}
             style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
           >
-            {plan.weekly}
+            {plan.primaryPrice}
           </Text>
-          <Text className="text-xs text-ink-faint">/week</Text>
+          <Text className="text-xs text-ink-faint">{plan.primaryCadence}</Text>
         </View>
         {plan.badge && (
           <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: plan.badgeColor ? `${plan.badgeColor}1F` : '#d1cabf66' }}>
@@ -872,38 +1063,65 @@ function PlanRow({
 
 function FooterLinks() {
   return (
-    <View className="mt-2 flex-row items-center justify-center gap-2 pb-1">
-      <Text className="text-[11px] font-semibold text-ink-faint">Restore purchases</Text>
+    <View className="mt-1 flex-row items-center justify-center gap-2">
+      <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[11px] font-semibold text-ink-faint">Terms</Text>
+      <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[11px] font-semibold text-ink-faint">Privacy</Text>
+      <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
     </View>
   );
 }
 
-function TrustRow() {
-  return (
-    <View className="mb-2 flex-row items-center justify-center gap-1.5">
-      <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-      <Text className="text-[12px] font-bold text-ink-mute">No commitment, cancel anytime</Text>
-    </View>
-  );
-}
+function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
+  const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
 
-function PaywallContinueButton({ onPress }: { onPress: () => void }) {
   return (
-    <MotionPressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="relative min-h-[60px] items-center justify-center rounded-lg bg-ember px-5 py-4"
-      pressScale={0.985}
-    >
-      <Text className="text-center text-[17px] font-bold text-paper">Continue</Text>
-      <View className="absolute right-5 h-8 w-8 items-center justify-center">
-        <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
+    <View className="mb-2 items-center gap-1">
+      <View className="flex-row items-center justify-center gap-1.5">
+        <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
+        <Text className="text-[12px] font-bold text-ink-mute">No charge today · reminder before billing</Text>
       </View>
-    </MotionPressable>
+      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected · {plan.finePrint}</Text>
+    </View>
+  );
+}
+
+function PaywallContinueButton({ label = 'Continue', onPress }: { label?: string; onPress: () => void }) {
+  const reduceMotion = useReducedMotionPreference();
+  const opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const translateY = useSharedValue(reduceMotion ? 0 : 10);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.value = 1;
+      translateY.value = 0;
+      return;
+    }
+
+    opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    translateY.value = withDelay(260, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+  }, [opacity, reduceMotion, translateY]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return (
+    <Animated.View style={style}>
+      <MotionPressable
+        accessibilityRole="button"
+        onPress={onPress}
+        className="relative min-h-[60px] items-center justify-center rounded-lg bg-ember px-5 py-4"
+        pressScale={0.985}
+      >
+        <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
+        <View className="absolute right-5 h-8 w-8 items-center justify-center">
+          <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
+        </View>
+      </MotionPressable>
+    </Animated.View>
   );
 }
 
