@@ -387,22 +387,25 @@ function StaminaCard({
             </View>
           </View>
         </View>
-        <View className="mt-2 pt-1">
-          <View className="mb-1.5 flex-row items-center justify-between gap-2">
+        <View className="mt-3 border-t border-rule pt-3">
+          <View className="mb-2 flex-row items-baseline justify-between gap-2">
             <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
-            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round(focusTank.remainingPercent)}% left
+            <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round(focusTank.capacityPoints - focusTank.usedPoints)}/{Math.round(focusTank.capacityPoints)} pts
             </Text>
           </View>
-          <View className="h-2.5 overflow-hidden rounded-full bg-paper">
+          <View className="h-3 overflow-hidden rounded-full bg-rule">
             <View
               className="h-full rounded-full"
               style={{ width: `${Math.round(focusTankFill * 100)}%`, backgroundColor: focusTankColor }}
             />
           </View>
-          <Text className="mt-1.5 text-[11px] leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            {Math.round(focusTank.capacityPoints - focusTank.usedPoints)}/{Math.round(focusTank.capacityPoints)} pts left
-          </Text>
+          <View className="mt-1.5 flex-row items-center justify-between gap-2">
+            <Text className="text-[11px] leading-4 text-ink-mute">Daily capacity</Text>
+            <Text className="text-[11px] font-bold leading-4" style={{ color: focusTankColor, fontVariant: ['tabular-nums'] }}>
+              {Math.round(focusTank.remainingPercent)}% left
+            </Text>
+          </View>
         </View>
       </View>
     </MotionPressable>
