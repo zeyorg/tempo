@@ -189,6 +189,17 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
             </>
           )}
 
+          {/* Consistency: the calm, positive pattern view */}
+          <SectionHeader title="Consistency" />
+          <ConsistencyHeatmap sessions={userState.sessions} />
+
+          {urgeInsights.totalUrges > 0 && (
+            <>
+              <SectionHeader title="Your urges" />
+              <UrgeInsightsCard insights={urgeInsights} />
+            </>
+          )}
+
           {/* Records: wins, bests, and what's close */}
           <SectionHeader title="Records" />
           {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
@@ -209,17 +220,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
               <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
             ))}
           </View>
-
-          {/* Consistency: the calm, positive pattern view */}
-          <SectionHeader title="Consistency" />
-          <ConsistencyHeatmap sessions={userState.sessions} />
-
-          {urgeInsights.totalUrges > 0 && (
-            <>
-              <SectionHeader title="Your urges" />
-              <UrgeInsightsCard insights={urgeInsights} />
-            </>
-          )}
 
           {!!userState.preferences?.scheduledReps?.length && (
             <View className="mb-5">
