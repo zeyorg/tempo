@@ -607,35 +607,48 @@ function HeroSummary({
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
-          <View>
-            <View className="flex-row items-end gap-2.5">
-              <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
-                <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+          <View className="rounded-lg border border-rule bg-paper-lift p-3.5">
+            <View className="flex-row items-start">
+              <View className="flex-1">
+                <View className="flex-row items-end gap-2.5">
+                  <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+                    <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+                  </View>
+                  <Text
+                    className="text-ink"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+                  >
+                    {returns}
+                  </Text>
+                </View>
+                <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
+                  returned rep{returns === 1 ? '' : 's'}
+                </Text>
               </View>
-              <Text
-                className="text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
-              >
-                {returns}
-              </Text>
+
+              {returnRateReady && (
+                <View className="ml-3 items-end border-l border-rule pl-3">
+                  <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 31, lineHeight: 35, fontVariant: ['tabular-nums'] }}>
+                    {returnRatePercent}%
+                  </Text>
+                  <Text className="mt-1 text-right text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                    return rate
+                  </Text>
+                </View>
+              )}
             </View>
-            <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
-              returned rep{returns === 1 ? '' : 's'}
-            </Text>
-            <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+
+            <AppText className="mt-2 text-sm leading-5 text-ink-mute">
               {returnRateReady
                 ? 'Reps saved after an urge.'
                 : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
             </AppText>
 
             {returnRateReady && (
-              <View className="mt-4">
+              <View className="mt-3">
                 <View className="mb-2 flex-row items-baseline justify-between gap-3">
                   <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-                    {returnedChances} of {returnAttempts} urge recoveries
-                  </Text>
-                  <Text className="text-[15px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                    {returnRatePercent}%
+                    {returnedChances} of {returnAttempts} comeback chances
                   </Text>
                 </View>
                 <View className="h-2 overflow-hidden rounded-full bg-rule">
