@@ -606,7 +606,7 @@ function HeroSummary({
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
-          <View className="flex-row items-center gap-4">
+          <View className="flex-row items-start gap-3.5">
             <View className="flex-1">
               <View className="flex-row items-end gap-2.5">
                 <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
@@ -620,17 +620,17 @@ function HeroSummary({
                 </Text>
               </View>
               <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
-                return{returns === 1 ? '' : 's'} after an urge
+                returned rep{returns === 1 ? '' : 's'}
               </Text>
-              <AppText className="mt-2 max-w-[180px] text-sm leading-5 text-ink-mute">
+              <AppText className="mt-1.5 max-w-[170px] text-sm leading-5 text-ink-mute">
                 {returnRateReady
-                  ? 'Most urges are turning into a comeback.'
+                  ? 'Reps saved after an urge.'
                   : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
               </AppText>
             </View>
             {returnRateReady && (
-              <View className="items-center" style={{ width: 118 }}>
-                <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={112} strokeWidth={12} sweep={180}>
+              <View className="items-center pt-1" style={{ width: 112 }}>
+                <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={106} strokeWidth={12} sweep={180}>
                   <View className="items-center" style={{ transform: [{ translateY: -2 }] }}>
                     <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 23, lineHeight: 27, fontVariant: ['tabular-nums'] }}>
                       {Math.round((returnRate || 0) * 100)}%
@@ -640,8 +640,8 @@ function HeroSummary({
                     </Text>
                   </View>
                 </ProgressArc>
-                <Text className="-mt-7 text-center text-[10px] leading-3 text-ink-mute">
-                  chances returned
+                <Text className="-mt-8 text-center text-[10px] leading-3 text-ink-mute">
+                  urge recoveries
                 </Text>
               </View>
             )}
