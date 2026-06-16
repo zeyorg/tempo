@@ -47,7 +47,7 @@ import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/he
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
 import { ScheduledRep, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { DonutChart, ProgressArc, SegmentedProgressArc } from '../shared/components/Charts';
+import { DonutChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
@@ -599,6 +599,7 @@ function HeroSummary({
   const hasReturns = returns > 0;
   const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
   const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
+  const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
   const focusFuseReady = averageFirstUrgeMinute !== null && firstUrgeDataPoints >= MIN_PATTERN_URGES;
   const routeReady = !!topRoute && totalUrges >= MIN_PATTERN_URGES;
   return (
@@ -606,46 +607,42 @@ function HeroSummary({
       <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
       {hasReturns ? (
         <>
-          <View className="flex-row items-start gap-2.5">
-            <View className="flex-1">
-              <View className="flex-row items-end gap-2.5">
-                <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
-                  <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
-                </View>
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
-                >
-                  {returns}
-                </Text>
+          <View>
+            <View className="flex-row items-end gap-2.5">
+              <View className="mb-1.5 h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+                <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
               </View>
-              <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
-                returned rep{returns === 1 ? '' : 's'}
+              <Text
+                className="text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 48, lineHeight: 52, fontVariant: ['tabular-nums'] }}
+              >
+                {returns}
               </Text>
-              <AppText className="mt-1.5 max-w-[170px] text-sm leading-5 text-ink-mute">
-                {returnRateReady
-                  ? 'Reps saved after an urge.'
-                  : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
-              </AppText>
             </View>
+            <Text className="mt-1 text-[15px] leading-5 text-ink-mute">
+              returned rep{returns === 1 ? '' : 's'}
+            </Text>
+            <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+              {returnRateReady
+                ? 'Reps saved after an urge.'
+                : `Return rate needs ${Math.max(0, MIN_RETURN_RATE_ATTEMPTS - returnAttempts)} more comeback chance${MIN_RETURN_RATE_ATTEMPTS - returnAttempts === 1 ? '' : 's'}.`}
+            </AppText>
+
             {returnRateReady && (
-              <View className="items-center" style={{ width: 148 }}>
-                <View style={{ height: 100, overflow: 'hidden' }}>
-                  <ProgressArc value={returnRate || 0} color={ORANGE} trackColor="#ece5dc" size={146} strokeWidth={14} sweep={180}>
-                    <View className="items-center" style={{ transform: [{ translateY: -8 }] }}>
-                      <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}>
-                        {Math.round((returnRate || 0) * 100)}%
-                      </Text>
-                    </View>
-                  </ProgressArc>
+              <View className="mt-4">
+                <View className="mb-2 flex-row items-baseline justify-between gap-3">
+                  <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                    {returnedChances} of {returnAttempts} urge recoveries
+                  </Text>
+                  <Text className="text-[15px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                    {returnRatePercent}%
+                  </Text>
                 </View>
-                <View className="-mt-4 items-center">
-                  <Text className="text-[13px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                    {returnedChances} of {returnAttempts}
-                  </Text>
-                  <Text className="mt-1 text-center text-xs leading-4 text-ink-mute">
-                    urge recoveries
-                  </Text>
+                <View className="h-2 overflow-hidden rounded-full bg-rule">
+                  <View
+                    className="h-full rounded-full"
+                    style={{ width: `${returnRatePercent}%`, backgroundColor: ORANGE }}
+                  />
                 </View>
               </View>
             )}
