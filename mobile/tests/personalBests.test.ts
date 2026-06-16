@@ -90,7 +90,7 @@ test('getPersonalRecords surfaces range, fuse and clean records with real values
   const records = getPersonalRecords(sessions);
   const byKind = Object.fromEntries(records.map(r => [r.kind, r.value]));
   assert.ok('range' in byKind, 'expected a range record');
-  assert.strictEqual(byKind.fuse, 'Min 7');
+  assert.strictEqual(byKind.fuse, '7m');
   assert.strictEqual(byKind.clean, '15m');
   assert.ok(records.length >= 3, `expected range, fuse, and clean records; got ${records.length}`);
 });

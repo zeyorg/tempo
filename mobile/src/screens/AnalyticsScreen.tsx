@@ -521,15 +521,12 @@ function RecordsCard({ records }: { records: PersonalRecord[] }) {
       {records.map((record, i) => {
         const Icon = RECORD_ICONS[record.kind];
         return (
-          <View key={record.kind} className={`flex-row items-center py-2.5 ${i === records.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View key={record.kind} className={`flex-row items-center py-3 ${i === records.length - 1 ? '' : 'border-b border-rule'}`}>
             <View className="mr-3 h-8 w-8 items-center justify-center rounded-lg bg-paper">
               <Icon size={15} color={ORANGE} strokeWidth={1.9} />
             </View>
-            <View className="flex-1">
-              <Text className="text-sm font-semibold text-ink">{record.label}</Text>
-              <Text className="mt-0.5 text-xs leading-4 text-ink-faint" numberOfLines={1}>{record.caption}</Text>
-            </View>
-            <Text className="text-base font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{record.value}</Text>
+            <Text className="flex-1 text-sm font-semibold text-ink" numberOfLines={1}>{record.label}</Text>
+            <Text className="ml-3 text-base font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{record.value}</Text>
           </View>
         );
       })}
@@ -770,7 +767,7 @@ function MilestoneSpotlight({ achievement }: { achievement: Achievement }) {
 function formatTrendValue(m: TrendMetric): string {
   if (m.current === null) return '—';
   if (m.key === 'returnRate') return `${Math.round(m.current * 100)}%`;
-  if (m.key === 'fuse') return `Min ${m.current}`;
+  if (m.key === 'fuse') return `${m.current}m`;
   return `${m.current}m`;
 }
 
@@ -926,11 +923,11 @@ function WeeklyGraph({
         <View className="flex-row items-baseline justify-between">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
           <Text className="text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            {Math.round(weeklyLoad)} this week
+            {Math.round(weeklyLoad)} pts used
           </Text>
         </View>
         <Text className="mt-1 text-[12px] leading-4 text-ink-faint">
-          Each bar is the day's drain on a full Focus Tank.
+          Tap a bar to open that day's reps.
         </Text>
       </View>
 
@@ -1260,7 +1257,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                 <View className="flex-1">
                   <Text className="text-2xl font-bold text-ink" numberOfLines={2}>{insights.topRoute.route}</Text>
                   <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                    Your main leak in the last logged urges.
+                    Most common escape route.
                   </Text>
                 </View>
               </View>
@@ -1347,8 +1344,8 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
       {/* Route × outcome */}
       {insights.routeOutcomes.length > 0 && (
         <Card className="mb-3">
-          <StatLabel className="mb-0">Once you escape</StatLabel>
-          <Text className="mb-3 text-xs text-ink-faint">How sessions ended after escaping to each route.</Text>
+          <StatLabel className="mb-0">After each route</StatLabel>
+          <Text className="mb-3 text-xs text-ink-faint">Return rate after each escape route.</Text>
           {insights.routeOutcomes.slice(0, 5).map((row, i) => {
             const ratio = row.total > 0 ? row.returned / row.total : 0;
             return (
@@ -1372,8 +1369,8 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
       {/* Category breakdown */}
       {insights.categoryShares.length > 0 && (
         <Card>
-          <StatLabel className="mb-0">What's pulling you</StatLabel>
-          <Text className="mb-3 text-xs text-ink-faint">Urge triggers you labeled mid-surf.</Text>
+          <StatLabel className="mb-0">Urge triggers</StatLabel>
+          <Text className="mb-3 text-xs text-ink-faint">Labels used while logging urges.</Text>
           {showCategoryDonut && (
             <View className="mb-3 flex-row items-center gap-4">
               <DonutChart
@@ -1390,7 +1387,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{categoryRows[0]?.label || 'Patterns'}</Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                  Biggest trigger label in your current mix.
+                  Most common urge label.
                 </Text>
               </View>
             </View>

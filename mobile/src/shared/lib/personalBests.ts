@@ -44,10 +44,8 @@ export interface PersonalRecord {
   kind: PersonalBestKind;
   /** Short record name, e.g. "Longest fuse". */
   label: string;
-  /** The record value, formatted for display, e.g. "Min 9" or "42m". */
+  /** The record value, formatted for display, e.g. "9m" or "42m". */
   value: string;
-  /** One supporting clause. */
-  caption: string;
 }
 
 /**
@@ -64,17 +62,17 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
 
   const range = getStaminaTracking(sessions).currentDurationTarget;
   if (range > 0) {
-    records.push({ kind: 'range', label: 'Trained range', value: `${range}m`, caption: 'Your current target rep length.' });
+    records.push({ kind: 'range', label: 'Trained range', value: `${range}m` });
   }
 
   const fuses = focus.map(getFirstUrgeMinute).filter((value): value is number => value !== null);
   if (fuses.length > 0) {
-    records.push({ kind: 'fuse', label: 'Longest fuse', value: `Min ${Math.max(...fuses)}`, caption: 'Longest you held before the first urge.' });
+    records.push({ kind: 'fuse', label: 'Longest fuse', value: `${Math.max(...fuses)}m` });
   }
 
   const longestClean = focus.filter(isCleanRep).reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
   if (longestClean > 0) {
-    records.push({ kind: 'clean', label: 'Longest clean rep', value: `${longestClean}m`, caption: 'Full rep, no urge, no escape.' });
+    records.push({ kind: 'clean', label: 'Longest clean rep', value: `${longestClean}m` });
   }
 
   const returnsByDay = focus.reduce<Record<string, number>>((acc, s) => {
@@ -85,7 +83,7 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
   }, {});
   const bestReturnDay = Math.max(0, ...Object.values(returnsByDay));
   if (bestReturnDay > 0) {
-    records.push({ kind: 'returns', label: 'Best comeback day', value: String(bestReturnDay), caption: 'Most returns after an urge in one day.' });
+    records.push({ kind: 'returns', label: 'Best comeback day', value: String(bestReturnDay) });
   }
 
   return records;
