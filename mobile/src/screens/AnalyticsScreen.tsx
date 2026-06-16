@@ -430,13 +430,8 @@ function ChartRankRow({ row }: { row: ColoredChartSlice }) {
           <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{row.label}</Text>
           <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{row.value}</Text>
         </View>
-        <View className="mt-0.5 flex-row items-center justify-between gap-2">
-          {row.hint ? (
-            <Text className="flex-1 text-xs leading-4 text-ink-faint" numberOfLines={1}>{row.hint}</Text>
-          ) : (
-            <View className="flex-1" />
-          )}
-          <Text className="w-10 text-right text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+        <View className="mt-0.5 flex-row justify-end">
+          <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
             {Math.round(row.share * 100)}%
           </Text>
         </View>
