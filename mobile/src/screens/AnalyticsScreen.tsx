@@ -77,16 +77,6 @@ function ProgressBar({ value, color = ORANGE, track = 'bg-paper-lift' }: { value
   );
 }
 
-function getClosestAchievements(achievements: Achievement[]): Achievement[] {
-  const unlocked = achievements.filter(achievement => achievement.unlocked);
-  const closest = achievements
-    .filter(achievement => !achievement.unlocked)
-    .sort((a, b) => (b.progress / b.target) - (a.progress / a.target))
-    .slice(0, 3);
-
-  return [...unlocked.slice(-1), ...closest].slice(0, 3);
-}
-
 export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLog, onOpenSettings }: { userState: UserState; onNavigateToDashboard?: () => void; onNavigateToLog?: (dayOffset: number) => void; onOpenSettings?: () => void }) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
@@ -114,7 +104,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
   const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
-  const closestBadges = getClosestAchievements(achievements);
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
 
@@ -193,6 +182,17 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
           <SectionHeader title="Consistency" />
           <ConsistencyHeatmap sessions={userState.sessions} />
 
+          {!!userState.preferences?.scheduledReps?.length && (
+            <View className="mb-5">
+              <StatLabel>Scheduled reps</StatLabel>
+              <Card>
+                {userState.preferences!.scheduledReps!.map((rep, i) => (
+                  <ScheduledRepRow key={rep.id} rep={rep} last={i === userState.preferences!.scheduledReps!.length - 1} />
+                ))}
+              </Card>
+            </View>
+          )}
+
           {urgeInsights.totalUrges > 0 && (
             <>
               <SectionHeader title="Your urges" />
@@ -215,20 +215,22 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
               ))}
             </Card>
           )}
-          <View className="mb-5 rounded-lg bg-paper-lift px-4">
-            {closestBadges.map((achievement, index, list) => (
-              <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-            ))}
-          </View>
-
-          {!!userState.preferences?.scheduledReps?.length && (
-            <View className="mb-5">
-              <StatLabel>Scheduled reps</StatLabel>
-              <Card>
-                {userState.preferences!.scheduledReps!.map((rep, i) => (
-                  <ScheduledRepRow key={rep.id} rep={rep} last={i === userState.preferences!.scheduledReps!.length - 1} />
-                ))}
-              </Card>
+          <MotionPressable
+            onPress={() => setShowAllBadges(prev => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showAllBadges }}
+            accessibilityLabel={showAllBadges ? 'Hide all training records' : `See all ${achievements.length} training records`}
+            className="mb-4 min-h-[44px] flex-row items-center justify-between rounded-lg border border-rule bg-paper-lift px-4 py-3"
+            pressScale={0.99}
+          >
+            <Text className="text-sm font-semibold text-ink">All training records</Text>
+            <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Hide' : `See all ${achievements.length}`}</Text>
+          </MotionPressable>
+          {showAllBadges && (
+            <View className="mb-5 rounded-lg bg-paper-lift px-4">
+              {achievements.map((achievement, index, list) => (
+                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
+              ))}
             </View>
           )}
 
@@ -244,20 +246,6 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
               </View>
             </View>
           )}
-
-          <View className="pb-2">
-            <View className="mb-2 flex-row items-center justify-between">
-              <StatLabel>All training records</StatLabel>
-              <MotionPressable onPress={() => setShowAllBadges(prev => !prev)} accessibilityRole="button" accessibilityLabel={showAllBadges ? 'Show fewer badges' : `See all ${achievements.length} badges`} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} className="min-h-[44px] items-center justify-center px-1">
-                <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Show fewer' : `See all ${achievements.length}`}</Text>
-              </MotionPressable>
-            </View>
-            <View className="rounded-lg bg-paper-lift px-4">
-              {(showAllBadges ? achievements : closestBadges).map((achievement, index, list) => (
-                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-              ))}
-            </View>
-          </View>
         </View>
       )}
 
