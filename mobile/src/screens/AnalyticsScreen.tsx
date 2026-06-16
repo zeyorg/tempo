@@ -424,13 +424,11 @@ function withChartColors<T extends ChartSliceDatum>(slices: T[], colors: Record<
 function ChartRankRow({ row }: { row: ColoredChartSlice }) {
   return (
     <View className="flex-row items-center">
-      <View style={{ width: 9, height: 9, borderRadius: 999, backgroundColor: row.color }} />
-      <View className="ml-2 flex-1">
-        <View className="flex-row items-center justify-between gap-2">
-          <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{row.label}</Text>
+      <View style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: row.color }} />
+      <View className="ml-2 flex-1 flex-row items-baseline justify-between gap-2">
+        <Text className="flex-1 text-sm font-semibold text-ink" numberOfLines={1}>{row.label}</Text>
+        <View className="flex-row items-baseline gap-1.5">
           <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{row.value}</Text>
-        </View>
-        <View className="mt-0.5 flex-row justify-end">
           <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
             {Math.round(row.share * 100)}%
           </Text>
@@ -471,7 +469,7 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
             <Text className="text-xs font-semibold text-ink-faint">No reps yet</Text>
           </View>
         )}
-        <View className="flex-1 gap-2.5">
+        <View className="flex-1 gap-4">
           {rows.map(row => <ChartRankRow key={row.key} row={row} />)}
         </View>
       </View>
