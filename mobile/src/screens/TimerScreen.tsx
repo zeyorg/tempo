@@ -85,6 +85,10 @@ export function TimerView({
   onLeaveFromBackground?: () => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
+  const categoryRows = (() => {
+    const mid = Math.ceil(effectiveCategories.length / 2);
+    return [effectiveCategories.slice(0, mid), effectiveCategories.slice(mid)].filter(r => r.length > 0);
+  })();
   const [elapsed, setElapsed] = useState(0);
   const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
@@ -683,10 +687,10 @@ export function TimerView({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape — start an urge surf"
-                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-rule bg-paper-lift px-4 py-3"
+                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-center text-sm font-semibold text-ink-mute">I want to escape</Text>
+                  <Text className="text-center text-sm font-semibold text-ember">I want to escape</Text>
                 </MotionPressable>
               )}
 
@@ -736,31 +740,36 @@ export function TimerView({
                 <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
-                <View className="flex-row flex-wrap justify-center gap-2">
-                  {effectiveCategories.map(cat => {
-                    const active = selectedCategory === cat;
-                    return (
-                      <MotionPressable
-                        key={cat}
-                        onPress={() => setSelectedCategory(active ? null : cat)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        className={
-                          'rounded-lg border px-3 py-2 ' +
-                          (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper/60')
-                        }
-                      >
-                        <Text
-                          className={
-                            'text-sm font-semibold ' +
-                            (active ? 'text-clay' : 'text-ink-faint')
-                          }
-                        >
-                          {cat}
-                        </Text>
-                      </MotionPressable>
-                    );
-                  })}
+                <View className="gap-2">
+                  {categoryRows.map((row, rowIdx) => (
+                    <View key={rowIdx} className="flex-row gap-2">
+                      {row.map(cat => {
+                        const active = selectedCategory === cat;
+                        return (
+                          <MotionPressable
+                            key={cat}
+                            onPress={() => setSelectedCategory(active ? null : cat)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={{ flex: 1 }}
+                            className={
+                              'items-center rounded-lg border px-3 py-2 ' +
+                              (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper/60')
+                            }
+                          >
+                            <Text
+                              className={
+                                'text-sm font-semibold ' +
+                                (active ? 'text-clay' : 'text-ink-faint')
+                              }
+                            >
+                              {cat}
+                            </Text>
+                          </MotionPressable>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </View>
               </View>
               {/* Show Return to task only when surf completes; skip button during countdown so it doesn't look like an action to tap */}
