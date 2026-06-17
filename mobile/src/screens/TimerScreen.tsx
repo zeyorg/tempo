@@ -5,6 +5,7 @@ import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lu
 import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   Easing,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -22,6 +23,8 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
@@ -103,11 +106,7 @@ export function TimerView({
 
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
-  const breath = useSharedValue(1);
-  const ringHaloStyle = useAnimatedStyle(() => ({
-    opacity: 0.46 - (breath.value - 1) * 2.7,
-    transform: [{ scale: breath.value }],
-  }));
+  const haloPhase = useSharedValue(0);
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
   const introStyle = useAnimatedStyle(() => ({
@@ -125,18 +124,17 @@ export function TimerView({
   const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
   const prevUrgePhaseRef = useRef(-1);
 
-  // Looping breath drives the main timer halo. The progress stroke stays stable.
   useEffect(() => {
     if (state === 'running' && !introVisible) {
-      breath.value = withRepeat(
-        withTiming(1.14, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+      haloPhase.value = withRepeat(
+        withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
     } else {
-      breath.value = withTiming(1, { duration: 240 });
+      haloPhase.value = withTiming(0, { duration: 400 });
     }
-  }, [state, introVisible, breath]);
+  }, [state, introVisible, haloPhase]);
 
   useEffect(() => {
     if (!introVisible) return;
@@ -571,7 +569,7 @@ export function TimerView({
                   elapsed={elapsed}
                   targetSeconds={target}
                   isRecovery={isRecovery}
-                  haloStyle={ringHaloStyle}
+                  haloPhase={haloPhase}
                 />
                 {target > 0 ? (
                   <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
@@ -587,7 +585,7 @@ export function TimerView({
                   </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start' }}>
+              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
                 <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
@@ -920,24 +918,44 @@ function TimerProgressRing({
   elapsed,
   targetSeconds,
   isRecovery,
-  haloStyle,
+  haloPhase,
 }: {
   elapsed: number;
   targetSeconds: number;
   isRecovery: boolean;
-  haloStyle: any;
+  haloPhase: any;
 }) {
   const size = 300;
   const stroke = 9;
-  const radius = (size - stroke) / 2;
+  const radius = (size - stroke) / 2;       // 145.5 — center-line of track ring
   const circumference = 2 * Math.PI * radius;
   const hasTarget = targetSeconds > 0;
   const progress = hasTarget ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
   const accent = isRecovery ? '#5c8567' : '#a33028';
   const track = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.14)';
-  const halo = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.15)';
+  const haloColor = isRecovery ? '#5c8567' : '#a33028';
   const indeterminateArc = circumference * 0.24;
   const showStartMarker = hasTarget && progress < 0.015;
+
+  // Halo ring: inner edge is always pinned to the outer edge of the track stroke.
+  // trackOuterEdge = radius + stroke/2 = 145.5 + 4.5 = 150
+  // As haloPhase goes 0→1→0 (breathing), strokeWidth grows 3→11→3 px and
+  // the ring's center-line steps outward to keep the inner edge fixed.
+  const ripplePad = 24;
+  const svgSize = size + ripplePad * 2;      // 348
+  const cx = svgSize / 2;
+  const cy = svgSize / 2;
+  const trackOuterEdge = radius + stroke / 2; // 150
+
+  const haloProps = useAnimatedProps(() => {
+    const sw = 3 + haloPhase.value * 8;                      // 3px → 11px
+    const outerEdge = trackOuterEdge + haloPhase.value * 11;  // outer edge: 150 → 161
+    return {
+      r: outerEdge - sw / 2,   // phase=0: outer edge=150, sits fully inside track (invisible under it)
+      strokeWidth: sw,          // phase=1: inner edge=150, track outer edge, fully emerged
+      opacity: haloPhase.value * 0.08,                        // 0 → 0.08 (peak is ~half the track's 0.14 — always clearly lighter)
+    };
+  });
 
   return (
     <View
@@ -945,37 +963,34 @@ function TimerProgressRing({
       pointerEvents="none"
       style={{
         position: 'absolute',
-        width: size,
-        height: size,
-        alignItems: 'center',
-        justifyContent: 'center',
+        width: svgSize,
+        height: svgSize,
+        top: -ripplePad,
+        left: -ripplePad,
       }}
     >
-      <Animated.View
-        style={[
-          haloStyle,
-          {
-            position: 'absolute',
-            width: size - 26,
-            height: size - 26,
-            borderRadius: (size - 26) / 2,
-            borderWidth: 22,
-            borderColor: halo,
-          },
-        ]}
-      />
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Svg width={svgSize} height={svgSize} viewBox={`0 0 ${svgSize} ${svgSize}`}>
+        {/* Halo ring — thick, connected to track outer edge, breathes outward */}
+        <AnimatedCircle
+          cx={cx}
+          cy={cy}
+          stroke={haloColor}
+          fill="none"
+          animatedProps={haloProps}
+        />
+        {/* Track ring */}
         <Circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={cx}
+          cy={cy}
           r={radius}
           stroke={track}
           strokeWidth={stroke}
           fill="none"
         />
+        {/* Progress arc */}
         <Circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={cx}
+          cy={cy}
           r={radius}
           stroke={accent}
           strokeWidth={stroke}
@@ -985,13 +1000,13 @@ function TimerProgressRing({
           strokeDashoffset={hasTarget ? circumference * (1 - progress) : circumference * 0.18}
           opacity={hasTarget ? 0.94 : 0.58}
           rotation="-90"
-          originX={size / 2}
-          originY={size / 2}
+          originX={cx}
+          originY={cy}
         />
         {showStartMarker && (
           <Circle
-            cx={size / 2}
-            cy={(size / 2) - radius}
+            cx={cx}
+            cy={cy - radius}
             r={stroke * 0.46}
             fill={accent}
             opacity={0.72}
