@@ -104,8 +104,9 @@ export function TimerView({
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
   const breath = useSharedValue(1);
-  const ringBreathStyle = useAnimatedStyle(() => ({
-    opacity: 0.74 + (breath.value - 1) * 0.74,
+  const ringHaloStyle = useAnimatedStyle(() => ({
+    opacity: 0.24 - (breath.value - 1) * 1.85,
+    transform: [{ scale: breath.value }],
   }));
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
@@ -124,11 +125,11 @@ export function TimerView({
   const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
   const prevUrgePhaseRef = useRef(-1);
 
-  // Looping breath drives the main timer ring's ambient pulse.
+  // Looping breath drives the main timer halo. The progress stroke stays stable.
   useEffect(() => {
     if (state === 'running' && !introVisible) {
       breath.value = withRepeat(
-        withTiming(1.18, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.075, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
@@ -564,13 +565,13 @@ export function TimerView({
               </Animated.Text>
             </>
           ) : (
-            <View style={{ width: '100%', minHeight: 390, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: '100%', minHeight: 376, alignItems: 'center', justifyContent: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
                   targetSeconds={target}
                   isRecovery={isRecovery}
-                  breathStyle={ringBreathStyle}
+                  haloStyle={ringHaloStyle}
                 />
                 {target > 0 ? (
                   <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
@@ -586,11 +587,11 @@ export function TimerView({
                   </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 104, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start' }}>
-                <Text className="mt-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start' }}>
+                <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
-                <Text className="mt-3 text-center text-2xl font-medium leading-8 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {returnBank ? (
@@ -608,7 +609,7 @@ export function TimerView({
                     </Text>
                   </View>
                 ) : (
-                  <Text className="mt-3 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
+                  <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
                     {subline}
                   </Text>
                 )}
@@ -919,12 +920,12 @@ function TimerProgressRing({
   elapsed,
   targetSeconds,
   isRecovery,
-  breathStyle,
+  haloStyle,
 }: {
   elapsed: number;
   targetSeconds: number;
   isRecovery: boolean;
-  breathStyle: any;
+  haloStyle: any;
 }) {
   const size = 300;
   const stroke = 9;
@@ -933,24 +934,36 @@ function TimerProgressRing({
   const hasTarget = targetSeconds > 0;
   const progress = hasTarget ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
   const accent = isRecovery ? '#5c8567' : '#a33028';
-  const track = isRecovery ? 'rgba(92,133,103,0.14)' : 'rgba(163,48,40,0.12)';
+  const track = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.14)';
+  const halo = isRecovery ? 'rgba(92,133,103,0.11)' : 'rgba(163,48,40,0.1)';
   const indeterminateArc = circumference * 0.24;
+  const showStartMarker = hasTarget && progress < 0.015;
 
   return (
-    <Animated.View
+    <View
       testID="timer-progress-ring"
       pointerEvents="none"
-      style={[
-        breathStyle,
-        {
-          position: 'absolute',
-          width: size,
-          height: size,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-      ]}
+      style={{
+        position: 'absolute',
+        width: size,
+        height: size,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
+      <Animated.View
+        style={[
+          haloStyle,
+          {
+            position: 'absolute',
+            width: size - 14,
+            height: size - 14,
+            borderRadius: (size - 14) / 2,
+            borderWidth: 14,
+            borderColor: halo,
+          },
+        ]}
+      />
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <Circle
           cx={size / 2}
@@ -975,8 +988,17 @@ function TimerProgressRing({
           originX={size / 2}
           originY={size / 2}
         />
+        {showStartMarker && (
+          <Circle
+            cx={size / 2}
+            cy={(size / 2) - radius}
+            r={stroke * 0.46}
+            fill={accent}
+            opacity={0.72}
+          />
+        )}
       </Svg>
-    </Animated.View>
+    </View>
   );
 }
 
