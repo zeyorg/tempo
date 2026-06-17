@@ -67,7 +67,7 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
 
   const fuses = focus.map(getFirstUrgeMinute).filter((value): value is number => value !== null);
   if (fuses.length > 0) {
-    records.push({ kind: 'fuse', label: 'Longest fuse', value: `${Math.max(...fuses)}m` });
+    records.push({ kind: 'fuse', label: 'Longest first urge', value: `${Math.max(...fuses)}m` });
   }
 
   const longestClean = focus.filter(isCleanRep).reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
@@ -95,7 +95,7 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
  * prior bests, so the celebration only crowns genuine milestones.
  *
  * Priority is by how hard-won the milestone is: a new trained range first, then a
- * longer fuse, then a longer clean rep, then a new daily return record.
+ * longer first urge, then a longer clean rep, then a new daily return record.
  */
 export function detectPersonalBest(
   priorSessions: SessionData[],
@@ -116,7 +116,7 @@ export function detectPersonalBest(
 
   const priorFocus = priorSessions.filter(isCountableFocusRep);
 
-  // 2. Longest fuse — held attention longer than ever before the first urge.
+  // 2. Longest first urge — held attention longer than ever before the first urge.
   const newFuse = getFirstUrgeMinute(newSession);
   if (newFuse !== null) {
     const priorFuses = priorFocus
@@ -125,7 +125,7 @@ export function detectPersonalBest(
     if (priorFuses.length > 0 && newFuse > Math.max(...priorFuses)) {
       return {
         kind: 'fuse',
-        label: 'Longest fuse yet',
+        label: 'Longest first urge yet',
         detail: `You held off the first urge until minute ${newFuse}.`,
       };
     }

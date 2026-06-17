@@ -299,7 +299,7 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
         </View>
         <View className="flex-1">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
-          <Text className="mt-0.5 text-[12px] uppercase tracking-[1.5px] text-ink-faint">Training profile</Text>
+          <Text className="mt-0.5 text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Training Profile</Text>
         </View>
         {onOpenSettings && (
           <MotionPressable
@@ -689,7 +689,7 @@ function HeroSummary({
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
           label="Top route"
           detail={routeReady ? `${topRouteCount} of ${totalUrges} urges` : 'Needs five routes'}
-          color={CLAY}
+          color={EMBER}
         />
         <SnapshotCard
           icon={HeartPulse}
@@ -748,7 +748,7 @@ function SnapshotCard({
             onPress={onInfoPress}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={infoVisible ? 'Hide Focus Fuse explanation' : 'Learn what Focus Fuse means'}
+            accessibilityLabel={infoVisible ? 'Hide First Urge explanation' : 'Learn what First Urge means'}
             className="h-6 w-6 items-center justify-center"
           >
             <Info size={13} color={TEAL} />
@@ -958,7 +958,7 @@ function WeeklyGraph({
                   style={{ height, backgroundColor: barColor, opacity: isActive ? 0.92 : 0.65 }}
                 />
               </View>
-              <Text className="mt-2 text-[11px] font-bold uppercase text-ink-faint">{format(day.date, 'EEE').slice(0, 1)}</Text>
+              <Text className="mt-2 text-[11px] font-bold uppercase text-ink-faint">{format(day.date, 'EEE')}</Text>
             </MotionPressable>
           );
         })}
@@ -974,17 +974,20 @@ function WeeklyGraph({
 }
 
 function ChallengeRow({ view }: { view: ActiveChallengeView }) {
-  const ratio = Math.max(0, Math.min(1, view.ratio));
-  const width = `${Math.round(ratio * 100)}%` as `${number}%`;
   return (
     <View className="mt-2">
-      <View className="mb-1 flex-row justify-between">
+      <View className="mb-1 flex-row items-center justify-between">
         <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{view.definition.name}</Text>
-        <Text className="text-xs text-ink-mute">{view.progress}/{view.target}</Text>
+        <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{view.progress}/{view.target}</Text>
       </View>
-      <Text className="mb-2 text-xs leading-5 text-ink-faint" numberOfLines={2}>{view.definition.description}</Text>
-      <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
-        <View className="h-full rounded-full" style={{ width, backgroundColor: '#5c8567' }} />
+      <Text className="mb-2.5 text-xs leading-5 text-ink-faint" numberOfLines={2}>{view.definition.description}</Text>
+      <View className="flex-row gap-1">
+        {Array.from({ length: view.target }).map((_, i) => (
+          <View
+            key={i}
+            className={`h-1.5 flex-1 rounded-full ${i < view.progress ? 'bg-sage' : 'bg-rule'}`}
+          />
+        ))}
       </View>
     </View>
   );
@@ -1042,7 +1045,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
     <Card className="mb-5">
       <View className="mb-3 flex-row items-center justify-between">
         <StatLabel className="mb-0">Consistency · 14 weeks</StatLabel>
-        <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
           {totalActiveDays}d · {totalMinutes}m
         </Text>
       </View>
@@ -1222,7 +1225,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const routeRows = withChartColors(
     buildShareChartData(insights.routeShares, item => item.route, item => item.route).slice(0, 5),
     {},
-    [EMBER, SLATE, '#c2685a', '#d4a09a', '#a8a39d'],
+    [EMBER, RUST, 'rgba(163,48,40,0.45)', 'rgba(163,48,40,0.28)', 'rgba(163,48,40,0.18)'],
   );
   const categoryRows = withChartColors(
     buildShareChartData(insights.categoryShares, item => item.category, item => item.category).slice(0, 5),
@@ -1272,7 +1275,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                   <MetricBarRow
                     key={item.route}
                     label={item.route}
-                    detail={`${item.count} urge${item.count === 1 ? '' : 's'}, ${Math.round(item.share * 100)}%`}
+                    detail={`${item.count} urge${item.count === 1 ? '' : 's'} · ${Math.round(item.share * 100)}%`}
                     value={item.share}
                     color={EMBER}
                     last={index === list.length - 1}
@@ -1322,20 +1325,24 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
             })}
           </View>
           <View className="mt-1 flex-row justify-between">
-            <Text className="text-[11px] text-ink-faint">12a</Text>
-            <Text className="text-[11px] text-ink-faint">6a</Text>
-            <Text className="text-[11px] text-ink-faint">12p</Text>
-            <Text className="text-[11px] text-ink-faint">6p</Text>
-            <Text className="text-[11px] text-ink-faint">11p</Text>
+            <Text className="text-[11px] text-ink-faint">12am</Text>
+            <Text className="text-[11px] text-ink-faint">6am</Text>
+            <Text className="text-[11px] text-ink-faint">12pm</Text>
+            <Text className="text-[11px] text-ink-faint">6pm</Text>
+            <Text className="text-[11px] text-ink-faint">11pm</Text>
           </View>
           {selectedBucket && selectedLabel && (
-            <View className="mt-3 rounded-lg border border-rule bg-paper px-3 py-2">
-              <Text className="text-xs font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                {selectedLabel}: {selectedBucket.count} urge{selectedBucket.count === 1 ? '' : 's'}
-              </Text>
-              <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
-                {selectedBucket.count > 0 ? 'This is where the pattern clusters.' : 'No logged urges in this hour.'}
-              </Text>
+            <View className="mt-3 flex-row overflow-hidden rounded-lg border border-rule" style={{ backgroundColor: 'rgba(163,48,40,0.04)' }}>
+              <View style={{ width: 3, backgroundColor: EMBER }} />
+              <View className="flex-1 px-3 py-2">
+                <Text className="text-xs font-bold" style={{ fontVariant: ['tabular-nums'] }}>
+                  <Text style={{ color: EMBER }}>{selectedLabel}</Text>
+                  <Text className="text-ink">{' · '}{selectedBucket.count} urge{selectedBucket.count === 1 ? '' : 's'}</Text>
+                </Text>
+                <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
+                  {selectedBucket.count > 0 ? 'Your peak distraction window.' : 'No logged urges this hour.'}
+                </Text>
+              </View>
             </View>
           )}
         </Card>
@@ -1388,7 +1395,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
             <MetricBarRow
               key={item.category}
               label={item.category}
-              detail={`${item.count} urge${item.count === 1 ? '' : 's'}, ${Math.round(item.share * 100)}%`}
+              detail={`${item.count} urge${item.count === 1 ? '' : 's'} · ${Math.round(item.share * 100)}%`}
               value={item.share}
               color={CLAY}
               last={i === list.length - 1}
