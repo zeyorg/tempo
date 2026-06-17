@@ -519,27 +519,27 @@ export function TimerView({
           ) : state === 'urge' ? (
             <>
               <Text
-                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 32, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
+                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Return moment' : 'Urge surf'}
               </Text>
 
-              {/* Fixed-size container reserves space for the orb's 1.18 scale (280 -> ~330) */}
-              <View style={{ width: 340, height: 340, alignItems: 'center', justifyContent: 'center' }}>
+              {/* Fixed-size container reserves space for the orb's 1.18 scale (220 -> ~260) */}
+              <View style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
                 <Animated.View
                   style={[
                     urgeBreathStyle,
-                    { width: 280, height: 280, borderRadius: 140, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
+                    { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
                   ]}
                 >
                   <Text
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
-                      fontSize: 88,
+                      fontSize: 72,
                       fontWeight: '300',
-                      lineHeight: 96,
+                      lineHeight: 80,
                       color: urgeLeft === 0 ? '#5c8567' : '#2a2521',
                     }}
                   >
@@ -549,13 +549,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 28, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 20, textAlign: 'center', fontSize: 18, lineHeight: 26, color: '#6a635d' }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d' }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -736,13 +736,13 @@ export function TimerView({
 
           {state === 'urge' && (
             <View>
-              <View className="mb-4">
+              <View className="mb-4" style={{ paddingTop: 4 }}>
                 <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
                 <View className="gap-2">
                   {categoryRows.map((row, rowIdx) => (
-                    <View key={rowIdx} className="flex-row gap-2">
+                    <View key={rowIdx} className="flex-row justify-center gap-2">
                       {row.map(cat => {
                         const active = selectedCategory === cat;
                         return (
@@ -751,9 +751,8 @@ export function TimerView({
                             onPress={() => setSelectedCategory(active ? null : cat)}
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
-                            style={{ flex: 1 }}
                             className={
-                              'items-center rounded-lg border px-3 py-2 ' +
+                              'items-center rounded-lg border px-4 py-2 ' +
                               (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper/60')
                             }
                           >
