@@ -495,7 +495,7 @@ function TempoApp() {
     });
   };
 
-  const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery', 'settings'];
+  const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery'];
 
   const handleUpdatePreferences = (next: UserPreferences) => {
     setUserState(prev => ({ ...prev, preferences: next }));
@@ -650,6 +650,7 @@ function TempoApp() {
           onUpdatePreferences={handleUpdatePreferences}
           onExportData={handleExportData}
           onClearData={handleClearData}
+          onBack={() => setScreen('profile')}
         />
       );
     }

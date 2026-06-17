@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { CalendarDays, Download, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
-import { AppText, Button, Card, Screen, StatLabel, TextField } from '../components';
+import { ArrowLeft, CalendarDays, Download, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
 import { createId } from '../id';
@@ -95,11 +95,13 @@ export function SettingsView({
   onUpdatePreferences,
   onExportData,
   onClearData,
+  onBack,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
   onExportData: () => void;
   onClearData: () => void;
+  onBack?: () => void;
 }) {
   const prefs = userState.preferences || {};
   const [draft, setDraft] = useState<ScheduledRep>({
@@ -189,6 +191,11 @@ export function SettingsView({
   return (
     <View className="flex-1">
       <Screen>
+      {onBack && (
+        <View className="mb-4">
+          <IconButton icon={ArrowLeft} label="Back to You" onPress={onBack} />
+        </View>
+      )}
       <View className="mb-5">
         <Text className="text-3xl font-semibold text-ink">How you train</Text>
         <AppText className="text-ink-mute">Tune Tempo to fit your actual day.</AppText>
