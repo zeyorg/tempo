@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
+import Svg, { Circle } from 'react-native-svg';
 import Animated, {
+  AnimatedStyle,
   Easing,
+  SharedValue,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -21,6 +25,8 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
@@ -81,6 +87,10 @@ export function TimerView({
   onLeaveFromBackground?: () => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
+  const categoryRows = (() => {
+    const mid = Math.ceil(effectiveCategories.length / 2);
+    return [effectiveCategories.slice(0, mid), effectiveCategories.slice(mid)].filter(r => r.length > 0);
+  })();
   const [elapsed, setElapsed] = useState(0);
   const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
@@ -102,11 +112,7 @@ export function TimerView({
 
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
-  const breath = useSharedValue(1);
-  const breathStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: breath.value }],
-    opacity: 0.55 + (breath.value - 1) * 1.5,
-  }));
+  const haloPhase = useSharedValue(0);
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
   const introStyle = useAnimatedStyle(() => ({
@@ -124,18 +130,17 @@ export function TimerView({
   const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
   const prevUrgePhaseRef = useRef(-1);
 
-  // Looping breath whenever the timer is running.
   useEffect(() => {
     if (state === 'running' && !introVisible) {
-      breath.value = withRepeat(
-        withTiming(1.22, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+      haloPhase.value = withRepeat(
+        withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
     } else {
-      breath.value = withTiming(1, { duration: 240 });
+      haloPhase.value = withTiming(0, { duration: 400 });
     }
-  }, [state, introVisible, breath]);
+  }, [state, introVisible, haloPhase]);
 
   useEffect(() => {
     if (!introVisible) return;
@@ -430,8 +435,13 @@ export function TimerView({
 
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
-    : 'One block. One thing. Begin.';
+    : elapsed === 0 ? 'One block. One thing. Begin.' : 'Stay in it.';
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
+  const timerRemaining = target - elapsed;
+  const timerPastTarget = target > 0 && timerRemaining < 0;
+  const timerMeta = target > 0
+    ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
+    : isRecovery ? 'Reset time' : 'Rep time';
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -511,27 +521,27 @@ export function TimerView({
           ) : state === 'urge' ? (
             <>
               <Text
-                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 32, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
+                style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Return moment' : 'Urge surf'}
               </Text>
 
-              {/* Fixed-size container reserves space for the orb's 1.18 scale (280 -> ~330) */}
-              <View style={{ width: 340, height: 340, alignItems: 'center', justifyContent: 'center' }}>
+              {/* Fixed-size container reserves space for the orb's 1.18 scale (220 -> ~260) */}
+              <View style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
                 <Animated.View
                   style={[
                     urgeBreathStyle,
-                    { width: 280, height: 280, borderRadius: 140, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
+                    { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
                   ]}
                 >
                   <Text
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
-                      fontSize: 88,
+                      fontSize: 72,
                       fontWeight: '300',
-                      lineHeight: 96,
+                      lineHeight: 80,
                       color: urgeLeft === 0 ? '#5c8567' : '#2a2521',
                     }}
                   >
@@ -541,13 +551,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 28, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 20, textAlign: 'center', fontSize: 18, lineHeight: 26, color: '#6a635d' }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -559,34 +569,33 @@ export function TimerView({
               </Animated.Text>
             </>
           ) : (
-            <View style={{ width: '100%', minHeight: 390, alignItems: 'center', justifyContent: 'center' }}>
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  breathStyle,
-                  { position: 'absolute', width: 300, height: 300, borderRadius: 150, backgroundColor: isRecovery ? 'rgba(92,133,103,0.10)' : 'rgba(199,90,44,0.08)' },
-                ]}
-              />
-              <View style={{ minHeight: 152, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: '100%', alignItems: 'center' }}>
+              <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+                <TimerProgressRing
+                  elapsed={elapsed}
+                  targetSeconds={target}
+                  isRecovery={isRecovery}
+                  haloPhase={haloPhase}
+                />
                 {target > 0 ? (
-                  <CountdownDisplay remaining={target - elapsed} elapsed={elapsed} isRecovery={isRecovery} pulseStyle={pulseStyle} />
+                  <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
                 ) : (
-                  <>
-                    <StatLabel>{isRecovery ? 'Reset time' : 'Rep time'}</StatLabel>
-                    <Animated.View style={pulseStyle}>
-                      <Text
-                        style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
-                        className="mb-2 text-ink"
-                        numberOfLines={1}
-                      >
-                        {formatClock(elapsed)}
-                      </Text>
-                    </Animated.View>
-                  </>
+                  <Animated.View style={pulseStyle}>
+                    <Text
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
+                      className="text-ink"
+                      numberOfLines={1}
+                    >
+                      {formatClock(elapsed)}
+                    </Text>
+                  </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 104, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start' }}>
-                <Text className="mt-5 text-center text-2xl font-medium leading-8 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
+                <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                  {timerMeta}
+                </Text>
+                <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {returnBank ? (
@@ -604,7 +613,7 @@ export function TimerView({
                     </Text>
                   </View>
                 ) : (
-                  <Text className="mt-3 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
+                  <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
                     {subline}
                   </Text>
                 )}
@@ -652,7 +661,7 @@ export function TimerView({
                   onPress={startPause}
                   accessibilityRole="button"
                   accessibilityLabel="Pause"
-                  className="h-[44px] w-[56px] items-center justify-center rounded-2xl border border-rule bg-paper-lift"
+                  className="h-[44px] flex-1 items-center justify-center rounded-2xl border border-rule bg-paper-lift"
                 >
                   <Pause size={20} color="#2a2521" />
                 </MotionPressable>
@@ -680,10 +689,10 @@ export function TimerView({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape — start an urge surf"
-                  className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3"
+                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-center text-base font-semibold text-ember">I want to escape</Text>
+                  <Text className="text-center text-sm font-semibold text-ember">I want to escape</Text>
                 </MotionPressable>
               )}
 
@@ -729,35 +738,39 @@ export function TimerView({
 
           {state === 'urge' && (
             <View>
-              <View className="mb-4">
+              <View className="mb-4" style={{ paddingTop: 4 }}>
                 <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
-                <View className="flex-row flex-wrap justify-center gap-2">
-                  {effectiveCategories.map(cat => {
-                    const active = selectedCategory === cat;
-                    return (
-                      <MotionPressable
-                        key={cat}
-                        onPress={() => setSelectedCategory(active ? null : cat)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        className={
-                          'rounded-lg border px-3 py-2 ' +
-                          (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper/60')
-                        }
-                      >
-                        <Text
-                          className={
-                            'text-sm font-semibold ' +
-                            (active ? 'text-clay' : 'text-ink-faint')
-                          }
-                        >
-                          {cat}
-                        </Text>
-                      </MotionPressable>
-                    );
-                  })}
+                <View className="gap-2">
+                  {categoryRows.map((row, rowIdx) => (
+                    <View key={rowIdx} className="flex-row justify-center gap-2">
+                      {row.map(cat => {
+                        const active = selectedCategory === cat;
+                        return (
+                          <MotionPressable
+                            key={cat}
+                            onPress={() => setSelectedCategory(active ? null : cat)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            className={
+                              'items-center rounded-lg border px-4 py-2 ' +
+                              (active ? 'border-clay bg-clay/15' : 'border-rule bg-paper/60')
+                            }
+                          >
+                            <Text
+                              className={
+                                'text-sm font-semibold ' +
+                                (active ? 'text-clay' : 'text-ink-faint')
+                              }
+                            >
+                              {cat}
+                            </Text>
+                          </MotionPressable>
+                        );
+                      })}
+                    </View>
+                  ))}
                 </View>
               </View>
               {/* Show Return to task only when surf completes; skip button during countdown so it doesn't look like an action to tap */}
@@ -911,16 +924,115 @@ export function TimerView({
   );
 }
 
+function TimerProgressRing({
+  elapsed,
+  targetSeconds,
+  isRecovery,
+  haloPhase,
+}: {
+  elapsed: number;
+  targetSeconds: number;
+  isRecovery: boolean;
+  haloPhase: SharedValue<number>;
+}) {
+  const size = 300;
+  const stroke = 9;
+  const radius = (size - stroke) / 2;       // 145.5 — center-line of track ring
+  const circumference = 2 * Math.PI * radius;
+  const hasTarget = targetSeconds > 0;
+  const progress = hasTarget ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
+  const accent = isRecovery ? '#5c8567' : '#a33028';
+  const track = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.14)';
+  const haloColor = isRecovery ? '#5c8567' : '#a33028';
+  const indeterminateArc = circumference * 0.24;
+  const showStartMarker = hasTarget && progress < 0.015;
+
+  // Halo ring: inner edge is always pinned to the outer edge of the track stroke.
+  // trackOuterEdge = radius + stroke/2 = 145.5 + 4.5 = 150
+  // As haloPhase goes 0→1→0 (breathing), strokeWidth grows 3→11→3 px and
+  // the ring's center-line steps outward to keep the inner edge fixed.
+  const ripplePad = 24;
+  const svgSize = size + ripplePad * 2;      // 348
+  const cx = svgSize / 2;
+  const cy = svgSize / 2;
+  const trackOuterEdge = radius + stroke / 2; // 150
+
+  const haloProps = useAnimatedProps(() => {
+    const sw = 3 + haloPhase.value * 8;                      // 3px → 11px
+    const outerEdge = trackOuterEdge + haloPhase.value * 11;  // outer edge: 150 → 161
+    return {
+      r: outerEdge - sw / 2,   // phase=0: outer edge=150, sits fully inside track (invisible under it)
+      strokeWidth: sw,          // phase=1: inner edge=150, track outer edge, fully emerged
+      opacity: haloPhase.value * 0.08,                        // 0 → 0.08 (peak is ~half the track's 0.14 — always clearly lighter)
+    };
+  });
+
+  return (
+    <View
+      testID="timer-progress-ring"
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        width: svgSize,
+        height: svgSize,
+        top: -ripplePad,
+        left: -ripplePad,
+      }}
+    >
+      <Svg width={svgSize} height={svgSize} viewBox={`0 0 ${svgSize} ${svgSize}`}>
+        {/* Halo ring — thick, connected to track outer edge, breathes outward */}
+        <AnimatedCircle
+          cx={cx}
+          cy={cy}
+          stroke={haloColor}
+          fill="none"
+          animatedProps={haloProps}
+        />
+        {/* Track ring */}
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          stroke={track}
+          strokeWidth={stroke}
+          fill="none"
+        />
+        {/* Progress arc */}
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          stroke={accent}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={hasTarget ? `${circumference} ${circumference}` : `${indeterminateArc} ${circumference}`}
+          strokeDashoffset={hasTarget ? circumference * (1 - progress) : circumference * 0.18}
+          opacity={hasTarget ? 0.94 : 0.58}
+          rotation="-90"
+          originX={cx}
+          originY={cy}
+        />
+        {showStartMarker && (
+          <Circle
+            cx={cx}
+            cy={cy - radius}
+            r={stroke * 0.46}
+            fill={accent}
+            opacity={0.72}
+          />
+        )}
+      </Svg>
+    </View>
+  );
+}
+
 function CountdownDisplay({
   remaining,
-  elapsed,
-  isRecovery,
   pulseStyle,
 }: {
   remaining: number;
-  elapsed: number;
-  isRecovery: boolean;
-  pulseStyle: any;
+  pulseStyle: AnimatedStyle<ViewStyle>;
 }) {
   const past = remaining < 0;
   const overSec = Math.abs(remaining);
@@ -930,25 +1042,14 @@ function CountdownDisplay({
 
   return (
     <>
-      {/* TEM-60: only show label when it adds information; omit "Time left" */}
-      {(past || isRecovery) && (
-        <Text className="mb-4 text-xs font-bold uppercase tracking-widest text-ink-faint">
-          {past ? (isRecovery ? 'Reset complete' : 'Target hit') : 'Reset in'}
-        </Text>
-      )}
       <Animated.View style={pulseStyle}>
         <Text
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? '#4a7c59' : '#2a2521' }}
-          className="mb-3"
           numberOfLines={1}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}
         </Text>
       </Animated.View>
-      {past && <Text className="mb-2 text-sm font-semibold text-sage">past target</Text>}
-      <AppText className="text-sm text-ink-mute">
-        <Text style={{ fontVariant: ['tabular-nums'] }}>Elapsed {formatClock(elapsed)}</Text>
-      </AppText>
     </>
   );
 }
