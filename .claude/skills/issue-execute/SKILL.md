@@ -64,6 +64,40 @@ All subsequent file reads, edits, and shell commands use the absolute `$WORKTREE
 cd "$WORKTREE_PATH/mobile" && npm install
 ```
 
+**Preview setup (worktrees only):** After `npm install`, wire the worktree's web server into Claude's in-app preview so `preview_*` tools work for this session. Pick a port using `8099 + (ticket_number % 100)` to avoid collisions. Update the root `.claude/launch.json` to point at the worktree, then register it:
+
+```bash
+# 1. Overwrite .claude/launch.json at the repo root
+TICKET=137   # replace with actual ticket number
+PORT=$((8099 + TICKET % 100))
+SLUG="${BRANCH#*/}"   # strip "claude/" or "codex/" prefix
+cat > "$(git rev-parse --show-toplevel)/.claude/launch.json" <<JSON
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "${SLUG}",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "${PORT}"],
+      "cwd": ".worktrees/${BRANCH}/mobile",
+      "port": ${PORT},
+      "autoPort": true
+    }
+  ]
+}
+JSON
+
+# 2. Start the Expo web server (background)
+cd "$WORKTREE_PATH/mobile" && npx expo start --web --port $PORT &
+# Wait for bundler
+sleep 15
+
+# 3. Register with preview system so preview_* tools resolve to this worktree
+```
+After writing `launch.json`, call `preview_start "<slug>"` (the `name` from the config) to register the server. From that point, `preview_screenshot`, `preview_snapshot`, `preview_click`, etc. all target this worktree's build — no more "wrong branch" screenshots.
+
+> **Why this matters:** `preview_*` tools require a registered `serverId`. A Bash-started Expo server has no serverId until `preview_start` is called. Without this step, preview tools silently target a stale main-branch server, producing misleading screenshots.
+
 Move each issue to **In Progress**.
 
 ### 3 — Implement
@@ -80,7 +114,7 @@ cd "$WORKTREE_PATH/mobile" && npm test        # when logic/data/persistence chan
 ```
 `npm test` (`run-tests.cjs`) **aborts on the first failing test**, so one pre-existing/flaky failure masks everything after it. If a test fails, confirm it's pre-existing before assuming blame: `git stash` your change, re-run, then `git stash pop`. Note any pre-existing failure in the PR's Follow-Up section rather than fixing it here.
 
-For UI changes, verify visually by driving the web build — see **CLAUDE.md → Visual / UI Verification**. Start `npx expo start --web --port <unique>` (8099 is often taken by another worktree; use `8099 + ticket%100`), open it at a 375×812 viewport, then use Claude's in-app preview first only when the current Claude surface exposes `preview_*` / `Claude_Preview`. Otherwise use **Chrome DevTools MCP** for console/network/DOM inspection, then **Playwright MCP** or a direct Playwright script for flow-driving/assertions. If no browser surface can open, accept "Metro bundled with no errors" as the compile check and flag visual/device verification in How To Test instead of blocking. Web preview is a sanity check only; flag native-only behavior for Zey to confirm on device.
+For UI changes, verify visually by driving the web build. If the worktree preview setup (above) was completed, use `preview_screenshot` / `preview_snapshot` / `preview_click` — these are the fastest path and they target the correct branch. Otherwise write a Playwright script under `mobile/tests/verify-<feature>.spec.ts`, set viewport to 375×812, drive the flow, and save a screenshot. **Never use `mcp__playwright__*` MCP tools** (blocked) and do not use Chrome DevTools MCP for screenshots — only for DOM/console/network debugging when something is broken. If Metro bundled with no errors and the UI can't be exercised headlessly (native gestures, Gesture Handler), note it in How To Test and flag for device verification.
 
 ### 5 — PR
 ```bash

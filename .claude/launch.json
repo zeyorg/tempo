@@ -2,11 +2,11 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "tempo-web",
+      "name": "TEM-146-you-gear-settings-push",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8156"],
-      "cwd": ".worktrees/codex/TEM-155-you-screen-chart-redesign/mobile",
-      "port": 8156,
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8145"],
+      "cwd": ".worktrees/claude/TEM-146-you-gear-settings-push/mobile",
+      "port": 8145,
       "autoPort": true
     }
   ]

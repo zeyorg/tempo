@@ -211,7 +211,7 @@ function TempoApp() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
-  // Auto-end rep when backgrounded for >5 minutes
+  // Auto-end rep when backgrounded for >30 minutes
   useEffect(() => {
     if (!autoEndTriggered) return;
     setAutoEndTriggered(false);
