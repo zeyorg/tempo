@@ -70,15 +70,24 @@ This applies to Linear issue execution, direct code requests, and any other task
 
 ## Visual / UI Verification
 
-For Codex Desktop, prefer the Codex in-app Browser/preview first when checking local web UI. For Claude, use `preview_*` / `Claude_Preview` first only in Claude Desktop sessions that expose it; the Claude Code **VS Code extension has no built-in preview**. When an in-app preview is unavailable or insufficient, drive the **web build** with browser MCP fallback tools:
+Use the **Playwright CLI** (`@playwright/test` is installed in `mobile/`) for all UI verification. **Never use `mcp__playwright__*` MCP tools** — they are blocked by a PreToolUse hook. Do **not** use Chrome DevTools MCP for routine verification either. Write a self-contained script and run it with one Bash call.
 
-- **Chrome DevTools MCP** — for *inspecting and debugging* a rendered page: console errors, network, performance, DOM. Reach for it when something looks wrong and you need ground truth.
-- **Playwright MCP** — for *driving and verifying behavior* when the in-app preview is unavailable/insufficient: navigate, tap, fill, assert text/state, capture before/after screenshots. Use it to confirm flows (tab switches, opening the Focus Tank sheet, deep-link targets) and to catch regressions.
+**Tool priority:**
+1. **Codex in-app Browser/preview** — use first when in Codex Desktop.
+2. **Playwright CLI** — default for Claude (VS Code extension has no built-in preview). `@playwright/test` is installed **globally** (`playwright --version` works from any directory, including worktrees). Write a script under `mobile/tests/` (or inline as a temp file) and run it via `playwright` or `npx playwright`. One Bash call, one result. Do NOT fall back to Chrome DevTools MCP just because Playwright isn't in the local `node_modules` — use the global install.
+3. **Chrome DevTools MCP** — only for one-off DOM/console/network *debugging* when something is broken and you need ground truth. Not for screenshots or flow verification.
 
-Default loop:
-1. `npx expo start --web --port <PORT>` from `mobile/` — pick a unique port per session (8099 is the default but is often taken by another worktree; e.g. `8099 + ticket % 100`). Wait for `Web Bundled`.
-2. Open `http://localhost:<PORT>` in Codex's in-app Browser/preview first when in Codex; otherwise use the available Claude preview or browser MCP fallback. Set the viewport to **375×812** (mobile), then interact / screenshot / assert.
-3. Prefer the accessibility **snapshot** over a raw screenshot to locate elements (cheaper, more reliable); screenshot to *show* state.
+**Default verification loop (Claude):**
+1. `npx expo start --web --port <PORT>` from `mobile/` — pick a unique port per session (8099 is default; use `8099 + ticket % 100` in worktrees). Wait for `Web Bundled`.
+2. Write a Playwright script that: sets viewport to **375×812**, navigates to `http://localhost:<PORT>`, drives the flow (click tabs, assert text/state), and saves a screenshot.
+3. Run it: `npx playwright script.ts --headed=false` (or `npx playwright test mobile/tests/verify-<feature>.spec.ts`).
+4. Attach the screenshot output as proof.
+
+**Script conventions:**
+- Save reusable verification scripts to `mobile/tests/verify-<feature>.spec.ts`.
+- Temp one-off scripts: write inline to a `.ts` file, run, then delete.
+- Always set `{ viewport: { width: 375, height: 812 } }` on launch.
+- Use `page.locator` + `expect` assertions — don't just screenshot blindly.
 
 Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptics, Live Activity, real gestures) — not for routine visual checks, which the web build covers faster.
 

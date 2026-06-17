@@ -1,0 +1,31 @@
+- generic [ref=e11]:
+  - button "Back" [ref=e20] [cursor=pointer]:
+    - img [ref=e21]
+  - generic [ref=e109]:
+    - generic [ref=e113]: The rep · 1 of 5
+    - generic [ref=e115]:
+      - generic [ref=e122]:
+        - generic [ref=e123]:
+          - generic [ref=e125]:
+            - generic [ref=e126]: 29:40
+            - generic [ref=e127]: Elapsed 00:20
+          - generic [ref=e128]:
+            - generic [ref=e129]: Focus rep
+            - generic [ref=e130]: One block. One thing. Begin.
+        - generic [ref=e131]:
+          - generic [ref=e132]:
+            - generic [ref=e133]:
+              - img [ref=e134]
+              - generic [ref=e135]: 1 min
+            - img [ref=e137]
+            - generic [ref=e140]:
+              - img [ref=e141]
+              - generic [ref=e142]: 1 min
+          - button "I want to escape →" [ref=e145] [cursor=pointer]:
+            - generic [ref=e146]: I want to escape →
+          - generic [ref=e148]:
+            - img [ref=e149]
+            - generic [ref=e151]: Park a thought
+      - generic [ref=e152]:
+        - generic [ref=e153]: A rep begins.
+        - generic [ref=e154]: One block, one task. The clock runs while you hold your focus.

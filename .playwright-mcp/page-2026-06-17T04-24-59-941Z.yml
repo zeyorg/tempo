@@ -1,0 +1,16 @@
+- generic [ref=e2]:
+  - generic [ref=e9]:
+    - tab "Home" [ref=e10] [cursor=pointer]:
+      - img [ref=e12]
+      - generic [ref=e15]: Home
+    - tab "Reps" [ref=e16] [cursor=pointer]:
+      - img [ref=e18]
+      - generic [ref=e19]: Reps
+    - tab "Reset" [ref=e20] [cursor=pointer]:
+      - img [ref=e22]
+      - generic [ref=e25]: Reset
+    - tab "You" [ref=e26] [cursor=pointer]:
+      - img [ref=e28]
+      - generic [ref=e31]: You
+  - generic:
+    - img

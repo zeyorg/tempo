@@ -4,9 +4,9 @@
     {
       "name": "tempo-web",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8099"],
-      "cwd": "mobile",
-      "port": 8099,
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8156"],
+      "cwd": ".worktrees/codex/TEM-155-you-screen-chart-redesign/mobile",
+      "port": 8156,
       "autoPort": true
     }
   ]

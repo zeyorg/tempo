@@ -1,0 +1,233 @@
+- generic [ref=e7]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - generic: Tempo
+              - generic:
+                - generic:
+                  - button "10-day streak":
+                    - img
+                    - generic: "10"
+                - button "Emergency urge, open urge surf":
+                  - img
+            - generic:
+              - generic:
+                - button "Level 3 stamina ring. Tap to view level progression.":
+                  - generic:
+                    - img
+                    - generic:
+                      - generic: Level 3 · Builder
+                      - generic: "30"
+                      - generic: min target
+                      - generic:
+                        - generic: 0/3 reps toward 45m
+              - generic:
+                - button "View today's focus load breakdown.":
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - generic: Focus tank
+                          - button "Learn how the Focus Tank is calculated":
+                            - img
+                        - generic: Ready to push
+                      - generic:
+                        - generic: 95%
+                        - generic: · 160 of 168 pts
+              - generic:
+                - generic:
+                  - generic:
+                    - generic: Next rep
+                    - generic: Rep 2 today
+                    - generic: "Likely escape route: Short-form content"
+                  - generic:
+                    - generic: 30m
+                    - generic: Moderate
+              - button "Start Rep":
+                - generic: Start Rep
+                - generic: 30m · Moderate
+              - generic: Quick Rep is carrying forward your latest useful setup at your current trained range.
+              - generic:
+                - generic: At least two recent focus reps broke down. Reset.
+                - generic:
+                  - button "Plan session":
+                    - generic: Plan session
+                  - button "Start Reset":
+                    - generic: Start Reset
+              - button "Open Stats for challenge Return Trio.":
+                - generic:
+                  - generic: Challenge
+                  - generic:
+                    - generic: Return Trio
+                    - generic: 0/3
+                  - generic: Return after an urge 3 times this week.
+              - generic:
+                - text: "1"
+                - generic: rep ·
+                - text: "0"
+                - generic: returns ·
+                - text: "3"
+                - generic: urges
+              - generic:
+                - generic: 10m focused today
+                - generic: "Last: Reset 15m, about 2 hours ago"
+            - generic:
+              - button "Close Day":
+                - img
+                - generic: Close Day
+  - generic [ref=e133]:
+    - generic [ref=e134]:
+      - generic [ref=e135]:
+        - img [ref=e137]
+        - generic [ref=e140]:
+          - generic [ref=e141]: You
+          - generic [ref=e142]: Training profile
+        - button "Open settings" [ref=e143] [cursor=pointer]:
+          - img [ref=e144]
+      - generic [ref=e147]:
+        - generic [ref=e148]:
+          - img [ref=e149]
+          - generic [ref=e152]: Level 3
+        - generic [ref=e153]:
+          - img [ref=e154]
+          - generic [ref=e158]: 30m range
+        - generic [ref=e159]:
+          - img [ref=e160]
+          - generic [ref=e162]: 10d streak
+    - generic [ref=e164]:
+      - generic [ref=e165]: The return loop
+      - generic [ref=e166]:
+        - generic [ref=e167]:
+          - img [ref=e169]
+          - generic [ref=e172]: "9"
+          - generic [ref=e173]:
+            - generic [ref=e174]: returned reps
+            - generic [ref=e175]: Reps saved after an urge.
+        - generic [ref=e176]:
+          - generic [ref=e177]:
+            - generic [ref=e178]: Return rate
+            - generic [ref=e179]: 85%
+          - generic [ref=e180]: 17 of 20 comeback chances became returns
+      - generic [ref=e183]:
+        - generic [ref=e184]:
+          - img [ref=e187]
+          - generic [ref=e191]: Phone
+          - generic [ref=e192]: Top route
+          - generic [ref=e193]: 7 of 11 urges
+        - generic [ref=e194]:
+          - generic [ref=e195]:
+            - img [ref=e197]
+            - button "Learn what Focus Fuse means" [ref=e200] [cursor=pointer]:
+              - img [ref=e201]
+          - generic [ref=e203]: 6m
+          - generic [ref=e204]: Avg first urge
+          - generic [ref=e205]: 19 timed urges
+        - generic [ref=e206]:
+          - img [ref=e209]
+          - generic [ref=e215]: "1"
+          - generic [ref=e216]: Today
+          - generic [ref=e217]: 20 handled
+    - button "Level 3, 30 minute target. Open level progression." [ref=e218] [cursor=pointer]:
+      - generic [ref=e219]:
+        - generic [ref=e220]:
+          - generic [ref=e221]:
+            - img [ref=e222]
+            - generic:
+              - generic: Level
+              - generic: "3"
+          - generic [ref=e228]:
+            - generic [ref=e229]:
+              - generic [ref=e230]: 30-min range
+              - generic [ref=e231]: Target stays visible. Tap for the full level path.
+            - img [ref=e232]
+        - generic [ref=e234]:
+          - generic [ref=e235]:
+            - generic [ref=e236]: Focus Tank
+            - generic [ref=e237]: 95% left
+          - generic [ref=e240]: 160 of 168 daily capacity
+    - generic [ref=e241]:
+      - generic [ref=e242]:
+        - generic [ref=e243]: How reps end
+        - generic [ref=e244]: 43 reps
+      - generic [ref=e245]:
+        - generic [ref=e246]:
+          - img [ref=e247]
+          - generic:
+            - generic: Total
+            - generic: "43"
+        - generic [ref=e253]:
+          - generic [ref=e256]:
+            - generic [ref=e257]: Clean
+            - generic [ref=e258]:
+              - generic [ref=e259]: "24"
+              - generic [ref=e260]: 56%
+          - generic [ref=e263]:
+            - generic [ref=e264]: Returned
+            - generic [ref=e265]:
+              - generic [ref=e266]: "9"
+              - generic [ref=e267]: 21%
+          - generic [ref=e270]:
+            - generic [ref=e271]: Escaped
+            - generic [ref=e272]:
+              - generic [ref=e273]: "10"
+              - generic [ref=e274]: 23%
+    - generic [ref=e275]:
+      - generic [ref=e276]:
+        - img [ref=e277]
+        - generic [ref=e283]: "43"
+        - generic [ref=e284]: Total reps
+      - generic [ref=e285]:
+        - img [ref=e286]
+        - generic [ref=e289]: 10h 44m
+        - generic [ref=e290]: Focus time
+      - generic [ref=e291]:
+        - img [ref=e292]
+        - generic [ref=e294]: 10d
+        - generic [ref=e295]: Longest streak
+    - generic [ref=e296]:
+      - generic [ref=e297]:
+        - generic [ref=e298]:
+          - generic [ref=e299]: Training load
+          - generic [ref=e300]: 193 tank load
+        - generic [ref=e301]: Tap a bar to open that day's reps.
+      - generic [ref=e302]:
+        - 'button "Thu Jun 11: 38 load, 23% of a full tank" [ref=e303] [cursor=pointer]':
+          - generic [ref=e306]: T
+        - 'button "Fri Jun 12: 45 load, 27% of a full tank" [ref=e307] [cursor=pointer]':
+          - generic [ref=e310]: F
+        - 'button "Sat Jun 13: 25 load, 15% of a full tank" [ref=e311] [cursor=pointer]':
+          - generic [ref=e314]: S
+        - 'button "Sun Jun 14: 38 load, 22% of a full tank" [ref=e315] [cursor=pointer]':
+          - generic [ref=e318]: S
+        - 'button "Mon Jun 15: 16 load, 10% of a full tank" [ref=e319] [cursor=pointer]':
+          - generic [ref=e322]: M
+        - 'button "Tue Jun 16: 23 load, 14% of a full tank" [ref=e323] [cursor=pointer]':
+          - generic [ref=e326]: T
+        - 'button "Wed Jun 17: 8 load, 5% of a full tank" [ref=e327] [cursor=pointer]':
+          - generic [ref=e330]: W
+      - generic [ref=e331]:
+        - generic [ref=e334]: Light
+        - generic [ref=e337]: Solid
+        - generic [ref=e340]: Heavy
+    - button "Show deeper stats" [ref=e341] [cursor=pointer]:
+      - generic [ref=e342]: Show deeper stats
+      - img [ref=e344]
+  - generic [ref=e107]:
+    - tab "Home" [ref=e108] [cursor=pointer]:
+      - img [ref=e110]
+      - generic [ref=e113]: Home
+    - tab "Reps" [ref=e114] [cursor=pointer]:
+      - img [ref=e116]
+      - generic [ref=e117]: Reps
+    - tab "Reset" [ref=e118] [cursor=pointer]:
+      - img [ref=e120]
+      - generic [ref=e123]: Reset
+    - tab "You" [active] [ref=e124] [cursor=pointer]:
+      - img [ref=e126]
+      - generic [ref=e129]: You

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__playwright__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Use Playwright CLI (npx playwright via Bash from mobile/) instead of Playwright MCP tools' && exit 2",
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,566 @@
+- generic [ref=e7]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - generic: Tempo
+              - generic:
+                - generic:
+                  - button "10-day streak":
+                    - img
+                    - generic: "10"
+                - button "Emergency urge, open urge surf":
+                  - img
+            - generic:
+              - generic:
+                - button "Level 3 stamina ring. Tap to view level progression.":
+                  - generic:
+                    - img
+                    - generic:
+                      - generic: Level 3 · Builder
+                      - generic: "30"
+                      - generic: min target
+                      - generic:
+                        - generic: 0/3 reps toward 45m
+              - generic:
+                - button "View today's focus load breakdown.":
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - generic: Focus tank
+                          - button "Learn how the Focus Tank is calculated":
+                            - img
+                        - generic: Ready to push
+                      - generic:
+                        - generic: 95%
+                        - generic: · 160 of 168 pts
+              - generic:
+                - generic:
+                  - generic:
+                    - generic: Next rep
+                    - generic: Rep 2 today
+                    - generic: "Likely escape route: Short-form content"
+                  - generic:
+                    - generic: 30m
+                    - generic: Moderate
+              - button "Start Rep":
+                - generic: Start Rep
+                - generic: 30m · Moderate
+              - generic: Quick Rep is carrying forward your latest useful setup at your current trained range.
+              - generic:
+                - generic: At least two recent focus reps broke down. Reset.
+                - generic:
+                  - button "Plan session":
+                    - generic: Plan session
+                  - button "Start Reset":
+                    - generic: Start Reset
+              - button "Open Stats for challenge Return Trio.":
+                - generic:
+                  - generic: Challenge
+                  - generic:
+                    - generic: Return Trio
+                    - generic: 0/3
+                  - generic: Return after an urge 3 times this week.
+              - generic:
+                - text: "1"
+                - generic: rep ·
+                - text: "0"
+                - generic: returns ·
+                - text: "3"
+                - generic: urges
+              - generic:
+                - generic: 10m focused today
+                - generic: "Last: Reset 15m, about 2 hours ago"
+            - generic:
+              - button "Close Day":
+                - img
+                - generic: Close Day
+  - generic [ref=e133]:
+    - generic [ref=e134]:
+      - generic [ref=e135]:
+        - img [ref=e137]
+        - generic [ref=e140]:
+          - generic [ref=e141]: You
+          - generic [ref=e142]: Training profile
+        - button "Open settings" [ref=e143] [cursor=pointer]:
+          - img [ref=e144]
+      - generic [ref=e147]:
+        - generic [ref=e148]:
+          - img [ref=e149]
+          - generic [ref=e152]: Level 3
+        - generic [ref=e153]:
+          - img [ref=e154]
+          - generic [ref=e158]: 30m range
+        - generic [ref=e159]:
+          - img [ref=e160]
+          - generic [ref=e162]: 10d streak
+    - generic [ref=e164]:
+      - generic [ref=e165]: The return loop
+      - generic [ref=e166]:
+        - generic [ref=e167]:
+          - img [ref=e169]
+          - generic [ref=e172]: "9"
+          - generic [ref=e173]:
+            - generic [ref=e174]: returned reps
+            - generic [ref=e175]: Reps saved after an urge.
+        - generic [ref=e176]:
+          - generic [ref=e177]:
+            - generic [ref=e178]: Return rate
+            - generic [ref=e179]: 85%
+          - generic [ref=e180]: 17 of 20 comeback chances became returns
+      - generic [ref=e183]:
+        - generic [ref=e184]:
+          - img [ref=e187]
+          - generic [ref=e191]: Phone
+          - generic [ref=e192]: Top route
+          - generic [ref=e193]: 7 of 11 urges
+        - generic [ref=e194]:
+          - generic [ref=e195]:
+            - img [ref=e197]
+            - button "Learn what Focus Fuse means" [ref=e200] [cursor=pointer]:
+              - img [ref=e201]
+          - generic [ref=e203]: 6m
+          - generic [ref=e204]: Avg first urge
+          - generic [ref=e205]: 19 timed urges
+        - generic [ref=e206]:
+          - img [ref=e209]
+          - generic [ref=e215]: "1"
+          - generic [ref=e216]: Today
+          - generic [ref=e217]: 20 handled
+    - button "Level 3, 30 minute target. Open level progression." [ref=e218] [cursor=pointer]:
+      - generic [ref=e219]:
+        - generic [ref=e220]:
+          - generic [ref=e221]:
+            - img [ref=e222]
+            - generic:
+              - generic: Level
+              - generic: "3"
+          - generic [ref=e228]:
+            - generic [ref=e229]:
+              - generic [ref=e230]: 30-min range
+              - generic [ref=e231]: Target stays visible. Tap for the full level path.
+            - img [ref=e232]
+        - generic [ref=e234]:
+          - generic [ref=e235]:
+            - generic [ref=e236]: Focus Tank
+            - generic [ref=e237]: 95% left
+          - generic [ref=e240]: 160 of 168 daily capacity
+    - generic [ref=e241]:
+      - generic [ref=e242]:
+        - generic [ref=e243]: How reps end
+        - generic [ref=e244]: 43 reps
+      - generic [ref=e245]:
+        - generic [ref=e246]:
+          - img [ref=e247]
+          - generic:
+            - generic: Total
+            - generic: "43"
+        - generic [ref=e253]:
+          - generic [ref=e256]:
+            - generic [ref=e257]: Clean
+            - generic [ref=e258]:
+              - generic [ref=e259]: "24"
+              - generic [ref=e260]: 56%
+          - generic [ref=e263]:
+            - generic [ref=e264]: Returned
+            - generic [ref=e265]:
+              - generic [ref=e266]: "9"
+              - generic [ref=e267]: 21%
+          - generic [ref=e270]:
+            - generic [ref=e271]: Escaped
+            - generic [ref=e272]:
+              - generic [ref=e273]: "10"
+              - generic [ref=e274]: 23%
+    - generic [ref=e275]:
+      - generic [ref=e276]:
+        - img [ref=e277]
+        - generic [ref=e283]: "43"
+        - generic [ref=e284]: Total reps
+      - generic [ref=e285]:
+        - img [ref=e286]
+        - generic [ref=e289]: 10h 44m
+        - generic [ref=e290]: Focus time
+      - generic [ref=e291]:
+        - img [ref=e292]
+        - generic [ref=e294]: 10d
+        - generic [ref=e295]: Longest streak
+    - generic [ref=e296]:
+      - generic [ref=e297]:
+        - generic [ref=e298]:
+          - generic [ref=e299]: Training load
+          - generic [ref=e300]: 193 tank load
+        - generic [ref=e301]: Tap a bar to open that day's reps.
+      - generic [ref=e302]:
+        - 'button "Thu Jun 11: 38 load, 23% of a full tank" [ref=e303] [cursor=pointer]':
+          - generic [ref=e306]: T
+        - 'button "Fri Jun 12: 45 load, 27% of a full tank" [ref=e307] [cursor=pointer]':
+          - generic [ref=e310]: F
+        - 'button "Sat Jun 13: 25 load, 15% of a full tank" [ref=e311] [cursor=pointer]':
+          - generic [ref=e314]: S
+        - 'button "Sun Jun 14: 38 load, 22% of a full tank" [ref=e315] [cursor=pointer]':
+          - generic [ref=e318]: S
+        - 'button "Mon Jun 15: 16 load, 10% of a full tank" [ref=e319] [cursor=pointer]':
+          - generic [ref=e322]: M
+        - 'button "Tue Jun 16: 23 load, 14% of a full tank" [ref=e323] [cursor=pointer]':
+          - generic [ref=e326]: T
+        - 'button "Wed Jun 17: 8 load, 5% of a full tank" [ref=e327] [cursor=pointer]':
+          - generic [ref=e330]: W
+      - generic [ref=e331]:
+        - generic [ref=e334]: Light
+        - generic [ref=e337]: Solid
+        - generic [ref=e340]: Heavy
+    - button "Hide deeper stats" [active] [ref=e346] [cursor=pointer]:
+      - generic [ref=e342]: Hide deeper stats
+      - img [ref=e344]
+    - generic [ref=e347]:
+      - generic [ref=e348]: Your progress
+      - generic [ref=e349]: Compared with last week
+      - generic [ref=e350]:
+        - generic [ref=e351]:
+          - generic [ref=e352]:
+            - generic [ref=e353]:
+              - generic [ref=e354]: Focus Fuse
+              - generic [ref=e355]: Try a shorter next rep.
+            - generic [ref=e356]:
+              - generic [ref=e357]: 6m
+              - generic [ref=e359]:
+                - img [ref=e360]
+                - generic [ref=e363]: −1m
+          - generic "Six week trend" [ref=e364]:
+            - generic [ref=e372]:
+              - generic [ref=e373]: 3m
+              - generic [ref=e374]: 8m
+        - generic [ref=e375]:
+          - generic [ref=e376]:
+            - generic [ref=e377]:
+              - generic [ref=e378]: Return Rate
+              - generic [ref=e379]: Returning more often.
+            - generic [ref=e380]:
+              - generic [ref=e381]: 100%
+              - generic [ref=e383]:
+                - img [ref=e384]
+                - generic [ref=e387]: +33pt
+          - generic "Six week trend" [ref=e388]:
+            - generic [ref=e396]:
+              - generic [ref=e397]: 50%
+              - generic [ref=e398]: 100%
+        - generic [ref=e399]:
+          - generic [ref=e400]:
+            - generic [ref=e401]:
+              - generic [ref=e402]: Focus Time
+              - generic [ref=e403]: More time in reps.
+            - generic [ref=e404]:
+              - generic [ref=e405]: 195m
+              - generic [ref=e407]:
+                - img [ref=e408]
+                - generic [ref=e411]: +77m
+          - generic "Six week trend" [ref=e412]:
+            - generic [ref=e420]:
+              - generic [ref=e421]: 42m
+              - generic [ref=e422]: 195m
+      - generic [ref=e423]: Consistency
+      - generic [ref=e424]:
+        - generic [ref=e425]:
+          - generic [ref=e426]: Consistency · 14 weeks
+          - generic [ref=e427]: 37d · 644m
+        - generic [ref=e428]:
+          - generic [ref=e429]:
+            - 'generic "2026-03-08: 0 reps, 0m" [ref=e430]'
+            - 'generic "2026-03-09: 0 reps, 0m" [ref=e431]'
+            - 'generic "2026-03-10: 0 reps, 0m" [ref=e432]'
+            - 'generic "2026-03-11: 0 reps, 0m" [ref=e433]'
+            - 'generic "2026-03-12: 0 reps, 0m" [ref=e434]'
+            - 'generic "2026-03-13: 0 reps, 0m" [ref=e435]'
+            - 'generic "2026-03-14: 0 reps, 0m" [ref=e436]'
+          - generic [ref=e437]:
+            - 'generic "2026-03-15: 0 reps, 0m" [ref=e438]'
+            - 'generic "2026-03-16: 0 reps, 0m" [ref=e439]'
+            - 'generic "2026-03-17: 0 reps, 0m" [ref=e440]'
+            - 'generic "2026-03-18: 0 reps, 0m" [ref=e441]'
+            - 'generic "2026-03-19: 0 reps, 0m" [ref=e442]'
+            - 'generic "2026-03-20: 0 reps, 0m" [ref=e443]'
+            - 'generic "2026-03-21: 0 reps, 0m" [ref=e444]'
+          - generic [ref=e445]:
+            - 'generic "2026-03-22: 0 reps, 0m" [ref=e446]'
+            - 'generic "2026-03-23: 0 reps, 0m" [ref=e447]'
+            - 'generic "2026-03-24: 0 reps, 0m" [ref=e448]'
+            - 'generic "2026-03-25: 0 reps, 0m" [ref=e449]'
+            - 'generic "2026-03-26: 0 reps, 0m" [ref=e450]'
+            - 'generic "2026-03-27: 0 reps, 0m" [ref=e451]'
+            - 'generic "2026-03-28: 0 reps, 0m" [ref=e452]'
+          - generic [ref=e453]:
+            - 'generic "2026-03-29: 0 reps, 0m" [ref=e454]'
+            - 'generic "2026-03-30: 0 reps, 0m" [ref=e455]'
+            - 'generic "2026-03-31: 0 reps, 0m" [ref=e456]'
+            - 'generic "2026-04-01: 0 reps, 0m" [ref=e457]'
+            - 'generic "2026-04-02: 0 reps, 0m" [ref=e458]'
+            - 'generic "2026-04-03: 0 reps, 0m" [ref=e459]'
+            - 'generic "2026-04-04: 0 reps, 0m" [ref=e460]'
+          - generic [ref=e461]:
+            - 'generic "2026-04-05: 0 reps, 0m" [ref=e462]'
+            - 'generic "2026-04-06: 0 reps, 0m" [ref=e463]'
+            - 'generic "2026-04-07: 0 reps, 0m" [ref=e464]'
+            - 'generic "2026-04-08: 0 reps, 0m" [ref=e465]'
+            - 'generic "2026-04-09: 0 reps, 0m" [ref=e466]'
+            - 'generic "2026-04-10: 0 reps, 0m" [ref=e467]'
+            - 'generic "2026-04-11: 0 reps, 0m" [ref=e468]'
+          - generic [ref=e469]:
+            - 'generic "2026-04-12: 0 reps, 0m" [ref=e470]'
+            - 'generic "2026-04-13: 0 reps, 0m" [ref=e471]'
+            - 'generic "2026-04-14: 0 reps, 0m" [ref=e472]'
+            - 'generic "2026-04-15: 0 reps, 0m" [ref=e473]'
+            - 'generic "2026-04-16: 0 reps, 0m" [ref=e474]'
+            - 'generic "2026-04-17: 0 reps, 0m" [ref=e475]'
+            - 'generic "2026-04-18: 0 reps, 0m" [ref=e476]'
+          - generic [ref=e477]:
+            - 'generic "2026-04-19: 0 reps, 0m" [ref=e478]'
+            - 'generic "2026-04-20: 0 reps, 0m" [ref=e479]'
+            - 'generic "2026-04-21: 0 reps, 0m" [ref=e480]'
+            - 'generic "2026-04-22: 0 reps, 0m" [ref=e481]'
+            - 'generic "2026-04-23: 0 reps, 0m" [ref=e482]'
+            - 'generic "2026-04-24: 0 reps, 0m" [ref=e483]'
+            - 'generic "2026-04-25: 0 reps, 0m" [ref=e484]'
+          - generic [ref=e485]:
+            - 'generic "2026-04-26: 0 reps, 0m" [ref=e486]'
+            - 'generic "2026-04-27: 0 reps, 0m" [ref=e487]'
+            - 'generic "2026-04-28: 0 reps, 0m" [ref=e488]'
+            - 'generic "2026-04-29: 0 reps, 0m" [ref=e489]'
+            - 'generic "2026-04-30: 0 reps, 0m" [ref=e490]'
+            - 'generic "2026-05-01: 0 reps, 0m" [ref=e491]'
+            - 'generic "2026-05-02: 0 reps, 0m" [ref=e492]'
+          - generic [ref=e493]:
+            - 'generic "2026-05-03: 0 reps, 0m" [ref=e494]'
+            - 'generic "2026-05-04: 0 reps, 0m" [ref=e495]'
+            - 'generic "2026-05-05: 0 reps, 0m" [ref=e496]'
+            - 'generic "2026-05-06: 1 reps, 5m" [ref=e497]'
+            - 'generic "2026-05-07: 1 reps, 8m" [ref=e498]'
+            - 'generic "2026-05-08: 1 reps, 10m" [ref=e499]'
+            - 'generic "2026-05-09: 0 reps, 0m" [ref=e500]'
+          - generic [ref=e501]:
+            - 'generic "2026-05-10: 1 reps, 4m" [ref=e502]'
+            - 'generic "2026-05-11: 1 reps, 10m" [ref=e503]'
+            - 'generic "2026-05-12: 0 reps, 0m" [ref=e504]'
+            - 'generic "2026-05-13: 1 reps, 10m" [ref=e505]'
+            - 'generic "2026-05-14: 1 reps, 7m" [ref=e506]'
+            - 'generic "2026-05-15: 1 reps, 12m" [ref=e507]'
+            - 'generic "2026-05-16: 1 reps, 15m" [ref=e508]'
+          - generic [ref=e509]:
+            - 'generic "2026-05-17: 1 reps, 10m" [ref=e510]'
+            - 'generic "2026-05-18: 0 reps, 0m" [ref=e511]'
+            - 'generic "2026-05-19: 1 reps, 15m" [ref=e512]'
+            - 'generic "2026-05-20: 1 reps, 15m" [ref=e513]'
+            - 'generic "2026-05-21: 1 reps, 15m" [ref=e514]'
+            - 'generic "2026-05-22: 1 reps, 15m" [ref=e515]'
+            - 'generic "2026-05-23: 1 reps, 18m" [ref=e516]'
+          - generic [ref=e517]:
+            - 'generic "2026-05-24: 1 reps, 20m" [ref=e518]'
+            - 'generic "2026-05-25: 0 reps, 0m" [ref=e519]'
+            - 'generic "2026-05-26: 1 reps, 17m" [ref=e520]'
+            - 'generic "2026-05-27: 1 reps, 20m" [ref=e521]'
+            - 'generic "2026-05-28: 1 reps, 20m" [ref=e522]'
+            - 'generic "2026-05-29: 1 reps, 20m" [ref=e523]'
+            - 'generic "2026-05-30: 0 reps, 0m" [ref=e524]'
+          - generic [ref=e525]:
+            - 'generic "2026-05-31: 1 reps, 20m" [ref=e526]'
+            - 'generic "2026-06-01: 1 reps, 15m" [ref=e527]'
+            - 'generic "2026-06-02: 1 reps, 20m" [ref=e528]'
+            - 'generic "2026-06-03: 1 reps, 10m" [ref=e529]'
+            - 'generic "2026-06-04: 1 reps, 10m" [ref=e530]'
+            - 'generic "2026-06-05: 2 reps, 23m" [ref=e531]'
+            - 'generic "2026-06-06: 1 reps, 12m" [ref=e532]'
+          - generic [ref=e533]:
+            - 'generic "2026-06-07: 0 reps, 0m" [ref=e534]'
+            - 'generic "2026-06-08: 2 reps, 35m" [ref=e535]'
+            - 'generic "2026-06-09: 1 reps, 18m" [ref=e536]'
+            - 'generic "2026-06-10: 1 reps, 20m" [ref=e537]'
+            - 'generic "2026-06-11: 2 reps, 35m" [ref=e538]'
+            - 'generic "2026-06-12: 2 reps, 45m" [ref=e539]'
+            - 'generic "2026-06-13: 1 reps, 25m" [ref=e540]'
+          - generic [ref=e541]:
+            - 'generic "2026-06-14: 1 reps, 25m" [ref=e542]'
+            - 'generic "2026-06-15: 2 reps, 22m" [ref=e543]'
+            - 'generic "2026-06-16: 2 reps, 33m" [ref=e544]'
+            - 'generic "2026-06-17: 1 reps, 10m" [ref=e545]'
+        - generic [ref=e549]:
+          - generic [ref=e550]: Less
+          - generic [ref=e556]: More
+      - generic [ref=e557]: Your urges
+      - generic [ref=e558]:
+        - generic [ref=e559]:
+          - generic [ref=e560]:
+            - generic [ref=e561]: Top escape route
+            - generic [ref=e562]: 11 urges total
+          - generic [ref=e563]:
+            - generic [ref=e564]:
+              - img [ref=e565]
+              - generic:
+                - generic: 64%
+                - generic: Top
+            - generic [ref=e571]:
+              - generic [ref=e572]: Phone
+              - generic [ref=e573]: Most common escape route.
+          - generic [ref=e574]:
+            - generic [ref=e576]:
+              - generic [ref=e577]: Phone
+              - generic [ref=e578]: 7 urges, 64%
+            - generic [ref=e582]:
+              - generic [ref=e583]: Short-form content
+              - generic [ref=e584]: 3 urges, 27%
+            - generic [ref=e588]:
+              - generic [ref=e589]: Task switching
+              - generic [ref=e590]: 1 urge, 9%
+        - generic [ref=e593]:
+          - generic [ref=e594]:
+            - generic [ref=e595]: When urges hit
+            - generic [ref=e596]: Peak 10 AM
+          - generic [ref=e597]:
+            - 'button "12 AM: 0 urges" [ref=e598] [cursor=pointer]'
+            - 'button "1 AM: 0 urges" [ref=e600] [cursor=pointer]'
+            - 'button "2 AM: 0 urges" [ref=e602] [cursor=pointer]'
+            - 'button "3 AM: 0 urges" [ref=e604] [cursor=pointer]'
+            - 'button "4 AM: 0 urges" [ref=e606] [cursor=pointer]'
+            - 'button "5 AM: 0 urges" [ref=e608] [cursor=pointer]'
+            - 'button "6 AM: 0 urges" [ref=e610] [cursor=pointer]'
+            - 'button "7 AM: 0 urges" [ref=e612] [cursor=pointer]'
+            - 'button "8 AM: 0 urges" [ref=e614] [cursor=pointer]'
+            - 'button "9 AM: 3 urges" [ref=e616] [cursor=pointer]'
+            - 'button "10 AM: 8 urges" [ref=e618] [cursor=pointer]'
+            - 'button "11 AM: 3 urges" [ref=e620] [cursor=pointer]'
+            - 'button "12 PM: 0 urges" [ref=e622] [cursor=pointer]'
+            - 'button "1 PM: 1 urge" [ref=e624] [cursor=pointer]'
+            - 'button "2 PM: 3 urges" [ref=e626] [cursor=pointer]'
+            - 'button "3 PM: 2 urges" [ref=e628] [cursor=pointer]'
+            - 'button "4 PM: 0 urges" [ref=e630] [cursor=pointer]'
+            - 'button "5 PM: 0 urges" [ref=e632] [cursor=pointer]'
+            - 'button "6 PM: 0 urges" [ref=e634] [cursor=pointer]'
+            - 'button "7 PM: 0 urges" [ref=e636] [cursor=pointer]'
+            - 'button "8 PM: 0 urges" [ref=e638] [cursor=pointer]'
+            - 'button "9 PM: 0 urges" [ref=e640] [cursor=pointer]'
+            - 'button "10 PM: 0 urges" [ref=e642] [cursor=pointer]'
+            - 'button "11 PM: 0 urges" [ref=e644] [cursor=pointer]'
+          - generic [ref=e646]:
+            - generic [ref=e647]: 12a
+            - generic [ref=e648]: 6a
+            - generic [ref=e649]: 12p
+            - generic [ref=e650]: 6p
+            - generic [ref=e651]: 11p
+          - generic [ref=e652]:
+            - generic [ref=e653]: "10 AM: 8 urges"
+            - generic [ref=e654]: This is where the pattern clusters.
+        - generic [ref=e655]:
+          - generic [ref=e656]: After each route
+          - generic [ref=e657]: Return rate after each escape route.
+          - generic [ref=e659]:
+            - generic [ref=e660]: Phone
+            - generic [ref=e661]: 1 of 7 returned
+          - generic [ref=e665]:
+            - generic [ref=e666]: Short-form content
+            - generic [ref=e667]: 0 of 3 returned
+          - generic [ref=e670]:
+            - generic [ref=e671]: Task switching
+            - generic [ref=e672]: 0 of 1 returned
+      - generic [ref=e674]: Records
+      - generic [ref=e676]:
+        - img [ref=e678]
+        - generic [ref=e680]:
+          - generic [ref=e681]: Latest milestone
+          - generic [ref=e682]: Comeback Rep
+          - generic [ref=e683]: Followed a failed rep with a completed or returned rep.
+      - generic [ref=e684]:
+        - generic [ref=e685]: Personal records
+        - generic [ref=e686]:
+          - img [ref=e688]
+          - generic [ref=e694]: Trained range
+          - generic [ref=e695]: 30m
+        - generic [ref=e696]:
+          - img [ref=e698]
+          - generic [ref=e701]: Longest fuse
+          - generic [ref=e702]: 11m
+        - generic [ref=e703]:
+          - img [ref=e705]
+          - generic [ref=e708]: Longest clean rep
+          - generic [ref=e709]: 25m
+        - generic [ref=e710]:
+          - img [ref=e712]
+          - generic [ref=e714]: Best comeback day
+          - generic [ref=e715]: "1"
+      - generic [ref=e716]:
+        - generic [ref=e717]: Active challenge
+        - generic [ref=e718]:
+          - generic [ref=e719]:
+            - generic [ref=e720]: Return Trio
+            - generic [ref=e721]: 0/3
+          - generic [ref=e722]: Return after an urge 3 times this week.
+      - button "See all 10 training records" [ref=e724] [cursor=pointer]:
+        - generic [ref=e725]: All training records
+        - generic [ref=e726]: See all 10
+      - generic [ref=e727]:
+        - generic [ref=e728]: Skill Path
+        - generic [ref=e729]:
+          - button "awareness" [ref=e730] [cursor=pointer]:
+            - generic [ref=e732]:
+              - img [ref=e734]
+              - generic [ref=e737]:
+                - generic [ref=e738]:
+                  - generic [ref=e739]: 1. Awareness
+                  - generic [ref=e740]: Trained
+                - generic [ref=e741]: Catch the moment attention starts negotiating.
+          - button "delay" [ref=e745] [cursor=pointer]:
+            - generic [ref=e747]:
+              - img [ref=e749]
+              - generic [ref=e752]:
+                - generic [ref=e753]:
+                  - generic [ref=e754]: 2. Delay
+                  - generic [ref=e755]: Trained
+                - generic [ref=e756]: Put 30 seconds between urge and action.
+          - button "return" [ref=e760] [cursor=pointer]:
+            - generic [ref=e762]:
+              - img [ref=e764]
+              - generic [ref=e767]:
+                - generic [ref=e768]:
+                  - generic [ref=e769]: 3. Return
+                  - generic [ref=e770]: Trained
+                - generic [ref=e771]: Resume after discomfort and keep working.
+          - button "friction" [ref=e775] [cursor=pointer]:
+            - generic [ref=e777]:
+              - img [ref=e779]
+              - generic [ref=e783]:
+                - generic [ref=e784]:
+                  - generic [ref=e785]: 4. Friction
+                  - generic [ref=e786]: Current
+                - generic [ref=e787]: Name the escape route and make it harder.
+          - button "endurance" [ref=e791] [cursor=pointer]:
+            - generic [ref=e793]:
+              - img [ref=e795]
+              - generic [ref=e798]:
+                - generic [ref=e799]:
+                  - generic [ref=e800]: 5. Endurance
+                  - generic [ref=e801]: Trained
+                - generic [ref=e802]: Build longer clean reps without rushing range.
+          - button "recovery" [ref=e806] [cursor=pointer]:
+            - generic [ref=e808]:
+              - img [ref=e810]
+              - generic [ref=e813]:
+                - generic [ref=e814]:
+                  - generic [ref=e815]: 6. Recovery
+                  - generic [ref=e816]: Trained
+                - generic [ref=e817]: Use reset reps before attention gets brittle.
+  - generic [ref=e107]:
+    - tab "Home" [ref=e108] [cursor=pointer]:
+      - img [ref=e110]
+      - generic [ref=e113]: Home
+    - tab "Reps" [ref=e114] [cursor=pointer]:
+      - img [ref=e116]
+      - generic [ref=e117]: Reps
+    - tab "Reset" [ref=e118] [cursor=pointer]:
+      - img [ref=e120]
+      - generic [ref=e123]: Reset
+    - tab "You" [ref=e124] [cursor=pointer]:
+      - img [ref=e126]
+      - generic [ref=e129]: You

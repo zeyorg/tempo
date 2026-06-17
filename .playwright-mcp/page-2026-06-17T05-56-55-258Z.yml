@@ -1,0 +1,39 @@
+- generic [ref=e10]:
+  - generic [ref=e11]:
+    - button "Back" [ref=e20] [cursor=pointer]:
+      - img [ref=e21]
+    - generic [ref=e48]:
+      - generic [ref=e49]:
+        - img [ref=e51]
+        - generic [ref=e54]:
+          - generic [ref=e55]: What pulls you out?
+          - generic [ref=e56]: Tempo will pre-fill your urge sheet.
+      - generic [ref=e57]: Your escape routes
+      - generic [ref=e58]:
+        - button "Short-form content" [active] [ref=e59] [cursor=pointer]:
+          - img [ref=e102]
+          - generic [ref=e64]: Short-form content
+          - img [ref=e104]
+        - button "Email" [ref=e65] [cursor=pointer]:
+          - img [ref=e67]
+          - generic [ref=e70]: Email
+        - button "Phone" [ref=e71] [cursor=pointer]:
+          - img [ref=e73]
+          - generic [ref=e76]: Phone
+        - button "Anxiety" [ref=e77] [cursor=pointer]:
+          - img [ref=e79]
+          - generic [ref=e82]: Anxiety
+        - button "Fatigue" [ref=e83] [cursor=pointer]:
+          - img [ref=e85]
+          - generic [ref=e88]: Fatigue
+        - button "Task switching" [ref=e89] [cursor=pointer]:
+          - img [ref=e91]
+          - generic [ref=e94]: Task switching
+        - button "Other" [ref=e95] [cursor=pointer]:
+          - img [ref=e96]
+          - generic [ref=e97]: Other
+  - generic [ref=e98]:
+    - button "That's mine" [ref=e107] [cursor=pointer]:
+      - generic [ref=e99]: That's mine
+    - button "Skip for now" [ref=e100] [cursor=pointer]:
+      - generic [ref=e101]: Skip for now
