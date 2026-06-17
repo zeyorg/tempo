@@ -310,7 +310,7 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
             className="h-11 w-11 items-center justify-center rounded-full"
             pressScale={0.92}
           >
-            <Settings size={22} color="#6a635d" strokeWidth={1.9} />
+            <Settings size={22} color="#2e2622" strokeWidth={1.9} />
           </MotionPressable>
         )}
       </View>
