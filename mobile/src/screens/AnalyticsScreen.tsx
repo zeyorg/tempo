@@ -56,6 +56,7 @@ const TEAL = '#5c8567';
 const SLATE = '#a8a39d';
 const CLAY = '#a37a4f';
 const RUST = '#c2380a';
+const INK_MUTE = '#2e2622';
 
 const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
@@ -310,7 +311,7 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
             className="h-11 w-11 items-center justify-center rounded-full"
             pressScale={0.92}
           >
-            <Settings size={22} color="#2e2622" strokeWidth={1.9} />
+            <Settings size={22} color={INK_MUTE} strokeWidth={1.9} />
           </MotionPressable>
         )}
       </View>
