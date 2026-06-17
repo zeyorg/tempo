@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, {
+  AnimatedStyle,
   Easing,
+  SharedValue,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -931,7 +933,7 @@ function TimerProgressRing({
   elapsed: number;
   targetSeconds: number;
   isRecovery: boolean;
-  haloPhase: any;
+  haloPhase: SharedValue<number>;
 }) {
   const size = 300;
   const stroke = 9;
@@ -1030,7 +1032,7 @@ function CountdownDisplay({
   pulseStyle,
 }: {
   remaining: number;
-  pulseStyle: any;
+  pulseStyle: AnimatedStyle<ViewStyle>;
 }) {
   const past = remaining < 0;
   const overSec = Math.abs(remaining);
