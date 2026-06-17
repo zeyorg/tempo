@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,6 @@ import { EscapeRoute } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
-import { trackPaywallEvent } from '../shared/lib/paywallAnalytics';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import { Asset } from 'expo-asset';
 
@@ -233,8 +232,6 @@ export function Onboarding({
   // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the teaser.
   const [demoIndex, setDemoIndex] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
-  const didTrackPaywallView = useRef(false);
-
   // Shuffle escape routes once on mount for data integrity
   const shuffledEscapeRoutes = useMemo(
     () => [...ESCAPE_ROUTES].filter(r => r !== 'None' && r !== 'Other').sort(() => Math.random() - 0.5),
@@ -261,20 +258,6 @@ export function Onboarding({
       requestAnimationFrame(() => window.scrollTo(0, 0));
     }
   }, [step]);
-
-  useEffect(() => {
-    if (step !== 5 || didTrackPaywallView.current) return;
-    didTrackPaywallView.current = true;
-    trackPaywallEvent('paywall_viewed', {
-      selectedPlan,
-      visiblePlans: ['annual', 'monthly'],
-    });
-  }, [selectedPlan, step]);
-
-  useEffect(() => {
-    if (!showTrialConfirmation) return;
-    trackPaywallEvent('paywall_trial_confirmation_viewed', { selectedPlan, source: 'trial_confirmation' });
-  }, [selectedPlan, showTrialConfirmation]);
 
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
     opacity: calculatingOpacity.value,
@@ -309,38 +292,27 @@ export function Onboarding({
 
   const handleSelectPlan = (plan: PaywallPlan) => {
     setSelectedPlan(plan);
-    trackPaywallEvent('paywall_plan_selected', { selectedPlan: plan });
   };
 
-  const handleViewAllPlans = () => {
-    trackPaywallEvent('paywall_view_all_plans_tapped', {
-      selectedPlan,
-      visiblePlans: ['annual', 'monthly', 'weekly'],
-    });
-  };
+  const handleViewAllPlans = () => {};
 
   const handlePaywallContinue = () => {
-    trackPaywallEvent('paywall_continue_tapped', { selectedPlan });
     setShowTrialConfirmation(true);
   };
 
   const handleClosePaywall = () => {
-    trackPaywallEvent('paywall_closed_free_path', { selectedPlan, source: 'paywall' });
     complete('free');
   };
 
   const handleDismissTrialConfirmation = () => {
-    trackPaywallEvent('paywall_trial_confirmation_dismissed', { selectedPlan, source: 'trial_confirmation' });
     complete('free');
   };
 
   const handleBackFromTrialConfirmation = () => {
-    trackPaywallEvent('paywall_trial_confirmation_backed_out', { selectedPlan, source: 'trial_confirmation' });
     setShowTrialConfirmation(false);
   };
 
   const handleAcceptTrialConfirmation = () => {
-    trackPaywallEvent('paywall_trial_confirmation_accepted', { selectedPlan, source: 'trial_confirmation' });
     complete(selectedPlan);
   };
 
@@ -1050,12 +1022,8 @@ function PlanRow({
           <Text className="text-xs text-ink-faint">{plan.primaryCadence}</Text>
         </View>
         {plan.badge && (
-          <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: plan.badgeColor ? `${plan.badgeColor}1F` : '#d1cabf66' }}>
-            <Text
-              className="text-[10px] font-bold tracking-wide"
-              style={{ color: plan.badgeColor ?? '#6a635d' }}
-              numberOfLines={1}
-            >
+          <View className="rounded-full px-2 py-0.5 bg-sage/10">
+            <Text className="text-[10px] font-bold tracking-wide text-sage" numberOfLines={1}>
               {plan.badge}
             </Text>
           </View>

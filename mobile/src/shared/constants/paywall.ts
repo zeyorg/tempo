@@ -9,7 +9,6 @@ export type PaywallPlanOption = {
   primaryCadence: string;
   finePrint: string;
   badge?: string;
-  badgeColor?: string;
 };
 
 export const PAYWALL_TRIAL = {
@@ -28,7 +27,6 @@ export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
     primaryCadence: '/week',
     finePrint: '$39.99/year after trial',
     badge: 'Best value',
-    badgeColor: '#5c8567',
   },
   monthly: {
     id: 'monthly',
