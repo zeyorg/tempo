@@ -1194,7 +1194,7 @@ function ProgressEmptyState({ onNavigateToDashboard }: { onNavigateToDashboard?:
           <Text className="mt-1 text-xs text-ink-faint">Clean / Returned / Escaped will shape this once those labels exist.</Text>
         </View>
         <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Focus fuse</StatLabel>
+          <StatLabel>First Urge</StatLabel>
           <Text className="text-xl font-semibold text-ink-mute">Needs timed urges</Text>
           <Text className="mt-1 text-xs text-ink-faint">First-urge timing stays quiet until it has enough reps.</Text>
         </View>
@@ -1306,7 +1306,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
               return (
                 <MotionPressable
                   key={b.hour}
-                  className="flex-1 items-center justify-end"
+                  className="h-full flex-1 items-center justify-end"
                   onPress={() => setSelectedHour(b.hour)}
                   accessibilityRole="button"
                   accessibilityLabel={`${peakLabel(b.hour)}: ${b.count} urge${b.count === 1 ? '' : 's'}`}
@@ -1340,7 +1340,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                   <Text className="text-ink">{' · '}{selectedBucket.count} urge{selectedBucket.count === 1 ? '' : 's'}</Text>
                 </Text>
                 <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
-                  {selectedBucket.count > 0 ? 'Your peak distraction window.' : 'No logged urges this hour.'}
+                  {selectedBucket.count === 0 ? 'No logged urges this hour.' : selectedBucket.count === maxHour ? 'Your peak distraction window.' : 'Urges logged this hour.'}
                 </Text>
               </View>
             </View>

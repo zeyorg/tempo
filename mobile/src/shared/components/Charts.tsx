@@ -5,6 +5,7 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
@@ -25,10 +26,10 @@ function useChartEntrance(delay = 0) {
 
   useEffect(() => {
     entrance.value = 0;
-    entrance.value = withTiming(1, {
-      duration: 420 + delay,
+    entrance.value = withDelay(delay, withTiming(1, {
+      duration: 420,
       easing: easeOut,
-    });
+    }));
   }, [delay, entrance]);
 
   return useAnimatedStyle(() => ({
