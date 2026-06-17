@@ -9,3 +9,12 @@ coverage/
 .tmp-chrome-*/
 .tmp-chrome-tempo-audit*/
 .worktrees/
+
+# Agent verification artifacts
+*.png
+*.jpg
+*.jpeg
+.playwright-mcp/
+.tmp/
+.backups/
+mobile-tempo-repair/
