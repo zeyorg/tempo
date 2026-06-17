@@ -29,7 +29,7 @@ const TRACK_INSET = 14;
 const TRACK_TOUCH_WIDTH = 44;
 
 export function Card({ children, className = '' }: { children: React.ReactNode; className?: string; key?: React.Key }) {
-  return <View className={`rounded-lg bg-paper-lift p-5 ${className}`}>{children}</View>;
+  return <View className={`rounded-lg border border-rule bg-paper-lift p-5 ${className}`}>{children}</View>;
 }
 
 export function StatLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -177,11 +177,6 @@ function BottomNavItem({
     });
   }, [active, progress, reduceMotion]);
 
-  const indicatorStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ scaleX: 0.55 + progress.value * 0.45 }],
-  }));
-
   const iconStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -progress.value * 1.5 }, { scale: 1 + progress.value * 0.04 }],
   }));
@@ -196,20 +191,8 @@ function BottomNavItem({
       className="min-h-[52px] flex-1 items-center px-2 pt-1.5 pb-2"
       pressScale={motion.press.subtleScale}
     >
-      <Animated.View
-        style={[
-          {
-            marginBottom: 6,
-            height: 3,
-            width: 28,
-            borderRadius: 999,
-            backgroundColor: '#c75a2c',
-          },
-          indicatorStyle,
-        ]}
-      />
       <Animated.View style={iconStyle}>
-        <Icon size={22} color={active ? '#c75a2c' : '#867f78'} />
+        <Icon size={22} color={active ? '#a33028' : '#867f78'} />
       </Animated.View>
       <Text className={`mt-1 text-[10px] font-bold uppercase tracking-wide ${active ? 'text-ember' : 'text-ink-faint'}`}>
         {item.label}

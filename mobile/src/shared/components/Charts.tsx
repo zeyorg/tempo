@@ -1,0 +1,215 @@
+import React, { ReactNode, useEffect, useMemo } from 'react';
+import { View } from 'react-native';
+import Svg, { G, Path } from 'react-native-svg';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
+
+const PAPER = '#f7f4f0';
+const RULE = '#d1cabf';
+
+export type DonutChartSlice = {
+  key: string;
+  value: number;
+  color: string;
+};
+
+const easeOut = Easing.out(Easing.cubic);
+
+function useChartEntrance(delay = 0) {
+  const entrance = useSharedValue(0);
+
+  useEffect(() => {
+    entrance.value = 0;
+    entrance.value = withDelay(delay, withTiming(1, {
+      duration: 420,
+      easing: easeOut,
+    }));
+  }, [delay, entrance]);
+
+  return useAnimatedStyle(() => ({
+    opacity: entrance.value,
+    transform: [{ scale: 0.96 + entrance.value * 0.04 }],
+  }));
+}
+
+export function DonutChart({
+  slices,
+  size = 116,
+  innerRadius = 34,
+  outerRadius = 52,
+  padAngle = 0.035,
+  children,
+}: {
+  slices: DonutChartSlice[];
+  size?: number;
+  innerRadius?: number;
+  outerRadius?: number;
+  padAngle?: number;
+  children?: ReactNode;
+}) {
+  const chartStyle = useChartEntrance();
+  const visibleSlices = slices.filter(slice => slice.value > 0);
+  const arcs = useMemo(() => {
+    const pie = d3Pie<DonutChartSlice>()
+      .value(slice => slice.value)
+      .sort(null)
+      .padAngle(padAngle);
+    const path = d3Arc<PieArcDatum<DonutChartSlice>>()
+      .innerRadius(innerRadius)
+      .outerRadius(outerRadius)
+      .cornerRadius(5);
+
+    return pie(visibleSlices).map(slice => ({
+      key: slice.data.key,
+      color: slice.data.color,
+      d: path(slice) || '',
+    }));
+  }, [innerRadius, outerRadius, padAngle, visibleSlices]);
+
+  return (
+    <Animated.View style={[{ width: size, height: size }, chartStyle]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <G transform={`translate(${size / 2}, ${size / 2})`}>
+          <Path
+            d={d3Arc()({
+              innerRadius,
+              outerRadius,
+              startAngle: 0,
+              endAngle: Math.PI * 2,
+            }) || ''}
+            fill={PAPER}
+          />
+          {arcs.map(slice => (
+            <Path key={slice.key} d={slice.d} fill={slice.color} />
+          ))}
+        </G>
+      </Svg>
+      {children && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {children}
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+export function ProgressArc({
+  value,
+  size = 124,
+  strokeWidth = 15,
+  color,
+  trackColor = RULE,
+  children,
+  sweep = 260,
+}: {
+  value: number;
+  size?: number;
+  strokeWidth?: number;
+  color: string;
+  trackColor?: string;
+  children?: ReactNode;
+  sweep?: number;
+}) {
+  const chartStyle = useChartEntrance(40);
+  const clamped = Math.max(0, Math.min(1, value));
+  const radius = size / 2 - 4;
+  const innerRadius = radius - strokeWidth;
+  const halfSweep = (sweep * Math.PI / 180) / 2;
+  const startAngle = -halfSweep;
+  const endAngle = halfSweep;
+  const progressEndAngle = startAngle + (endAngle - startAngle) * clamped;
+  const path = d3Arc()
+    .innerRadius(innerRadius)
+    .outerRadius(radius)
+    .cornerRadius(strokeWidth / 2);
+  const track = path({ innerRadius, outerRadius: radius, startAngle, endAngle }) || '';
+  const progress = clamped > 0.01
+    ? path({ innerRadius, outerRadius: radius, startAngle, endAngle: progressEndAngle }) || ''
+    : '';
+
+  return (
+    <Animated.View style={[{ width: size, height: size }, chartStyle]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <G transform={`translate(${size / 2}, ${size / 2})`}>
+          <Path d={track} fill={trackColor} opacity={0.55} />
+          {!!progress && <Path d={progress} fill={color} />}
+        </G>
+      </Svg>
+      {children && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {children}
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+export function SegmentedProgressArc({
+  total,
+  filled,
+  size = 124,
+  strokeWidth = 15,
+  color,
+  trackColor = RULE,
+  children,
+  sweep = 260,
+  gapDegrees = 4,
+}: {
+  total: number;
+  filled: number;
+  size?: number;
+  strokeWidth?: number;
+  color: string;
+  trackColor?: string;
+  children?: ReactNode;
+  sweep?: number;
+  gapDegrees?: number;
+}) {
+  const chartStyle = useChartEntrance(40);
+  const segmentCount = Math.max(1, Math.round(total));
+  const filledCount = Math.max(0, Math.min(segmentCount, Math.round(filled)));
+  const radius = size / 2 - 4;
+  const innerRadius = radius - strokeWidth;
+  const halfSweep = (sweep * Math.PI / 180) / 2;
+  const startAngle = -halfSweep;
+  const endAngle = halfSweep;
+  const gap = gapDegrees * Math.PI / 180;
+  const segmentSweep = (endAngle - startAngle - gap * (segmentCount - 1)) / segmentCount;
+  const path = d3Arc()
+    .innerRadius(innerRadius)
+    .outerRadius(radius)
+    .cornerRadius(strokeWidth / 2);
+  const segments = Array.from({ length: segmentCount }, (_, index) => {
+    const segmentStart = startAngle + index * (segmentSweep + gap);
+    const segmentEnd = segmentStart + segmentSweep;
+    return {
+      key: index,
+      d: path({ innerRadius, outerRadius: radius, startAngle: segmentStart, endAngle: segmentEnd }) || '',
+      fill: index < filledCount ? color : trackColor,
+      opacity: index < filledCount ? 1 : 0.55,
+    };
+  });
+
+  return (
+    <Animated.View style={[{ width: size, height: size }, chartStyle]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <G transform={`translate(${size / 2}, ${size / 2})`}>
+          {segments.map(segment => (
+            <Path key={segment.key} d={segment.d} fill={segment.fill} opacity={segment.opacity} />
+          ))}
+        </G>
+      </Svg>
+      {children && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {children}
+        </View>
+      )}
+    </Animated.View>
+  );
+}

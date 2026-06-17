@@ -41,6 +41,8 @@ test('a later first urge than ever sets a fuse personal best', () => {
   const fresh = baseSession({ pauses: [urgeAtMinute(9)] });
   const pb = detectPersonalBest(prior, fresh);
   assert.ok(pb && pb.kind === 'fuse', `expected fuse PR, got ${pb?.kind ?? 'null'}`);
+  assert.strictEqual(pb.label, 'Longest first urge yet');
+  assert.strictEqual(pb.detail, 'You held off the first urge until minute 9.');
 });
 
 test('matching the previous best fuse is not a personal best', () => {
@@ -88,9 +90,10 @@ test('getPersonalRecords surfaces range, fuse and clean records with real values
     baseSession({ outcome: 'completed', durationSeconds: 18 * 60, targetDurationMinutes: 15, pauses: [urgeAtMinute(7)] }),
   ];
   const records = getPersonalRecords(sessions);
-  const byKind = Object.fromEntries(records.map(r => [r.kind, r.value]));
+  const byKind = Object.fromEntries(records.map(r => [r.kind, r]));
   assert.ok('range' in byKind, 'expected a range record');
-  assert.strictEqual(byKind.fuse, 'Min 7');
-  assert.strictEqual(byKind.clean, '15m');
+  assert.strictEqual(byKind.fuse?.label, 'Longest first urge');
+  assert.strictEqual(byKind.fuse?.value, '7m');
+  assert.strictEqual(byKind.clean?.value, '15m');
   assert.ok(records.length >= 3, `expected range, fuse, and clean records; got ${records.length}`);
 });

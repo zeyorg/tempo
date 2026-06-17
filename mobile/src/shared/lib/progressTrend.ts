@@ -156,9 +156,9 @@ export function getProgressTrend(sessions: SessionData[]): ProgressTrend {
   const returnAttempts = buckets[last].attempts + buckets[prev].attempts;
 
   const all: TrendMetric[] = [
-    build('fuse', 'Focus fuse', fuseSeries, 0.5, fuseDataPoints >= 3),
-    build('returnRate', 'Return rate', returnSeries, 0.05, returnAttempts >= 3),
-    build('minutes', 'Focused time', minutesSeries, 5, true),
+    build('fuse', 'First Urge', fuseSeries, 0.5, fuseDataPoints >= 3),
+    build('returnRate', 'Return Rate', returnSeries, 0.05, returnAttempts >= 3),
+    build('minutes', 'Focus Time', minutesSeries, 5, true),
   ];
 
   // Drop metrics with no signal at all across the whole span.
