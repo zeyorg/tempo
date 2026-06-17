@@ -429,12 +429,12 @@ export function TimerView({
 
   const subline = isRecovery
     ? 'Breathe in. Breathe out. Nothing else.'
-    : 'One block. One thing. Begin.';
+    : elapsed === 0 ? 'One block. One thing. Begin.' : 'Stay in it.';
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
   const timerRemaining = target - elapsed;
   const timerPastTarget = target > 0 && timerRemaining < 0;
   const timerMeta = target > 0
-    ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : 'Elapsed'} ${formatClock(elapsed)}`
+    ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
 
   return (
@@ -563,7 +563,7 @@ export function TimerView({
               </Animated.Text>
             </>
           ) : (
-            <View style={{ width: '100%', minHeight: 376, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: '100%', alignItems: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
@@ -655,7 +655,7 @@ export function TimerView({
                   onPress={startPause}
                   accessibilityRole="button"
                   accessibilityLabel="Pause"
-                  className="h-[44px] w-[56px] items-center justify-center rounded-2xl border border-rule bg-paper-lift"
+                  className="h-[44px] flex-1 items-center justify-center rounded-2xl border border-rule bg-paper-lift"
                 >
                   <Pause size={20} color="#2a2521" />
                 </MotionPressable>
@@ -683,10 +683,10 @@ export function TimerView({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape — start an urge surf"
-                  className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl border border-ember/30 bg-ember/10 px-4 py-3"
+                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-rule bg-paper-lift px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-center text-base font-semibold text-ember">I want to escape</Text>
+                  <Text className="text-center text-sm font-semibold text-ink-mute">I want to escape</Text>
                 </MotionPressable>
               )}
 
