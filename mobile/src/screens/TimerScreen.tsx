@@ -105,7 +105,7 @@ export function TimerView({
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
   const breath = useSharedValue(1);
   const ringHaloStyle = useAnimatedStyle(() => ({
-    opacity: 0.24 - (breath.value - 1) * 1.85,
+    opacity: 0.46 - (breath.value - 1) * 2.7,
     transform: [{ scale: breath.value }],
   }));
   const introOpacity = useSharedValue(0);
@@ -129,7 +129,7 @@ export function TimerView({
   useEffect(() => {
     if (state === 'running' && !introVisible) {
       breath.value = withRepeat(
-        withTiming(1.075, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.14, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
@@ -935,7 +935,7 @@ function TimerProgressRing({
   const progress = hasTarget ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
   const accent = isRecovery ? '#5c8567' : '#a33028';
   const track = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.14)';
-  const halo = isRecovery ? 'rgba(92,133,103,0.11)' : 'rgba(163,48,40,0.1)';
+  const halo = isRecovery ? 'rgba(92,133,103,0.16)' : 'rgba(163,48,40,0.15)';
   const indeterminateArc = circumference * 0.24;
   const showStartMarker = hasTarget && progress < 0.015;
 
@@ -956,10 +956,10 @@ function TimerProgressRing({
           haloStyle,
           {
             position: 'absolute',
-            width: size - 14,
-            height: size - 14,
-            borderRadius: (size - 14) / 2,
-            borderWidth: 14,
+            width: size - 26,
+            height: size - 26,
+            borderRadius: (size - 26) / 2,
+            borderWidth: 22,
             borderColor: halo,
           },
         ]}
