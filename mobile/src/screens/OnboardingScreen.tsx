@@ -701,6 +701,9 @@ function PaywallStep({
         <AppText className={`${compact ? 'mt-0.5 text-[12px] leading-4' : 'mt-1.5 text-sm leading-5'} text-ink-mute`} numberOfLines={2}>
           Premium tracks the patterns your reps create.
         </AppText>
+        <View className={`${compact ? 'mt-1.5' : 'mt-2'} self-start flex-row items-center gap-1 rounded-full bg-sage/10 px-2.5 py-1`}>
+          <Text className="text-[11px] font-bold uppercase tracking-wide text-sage">7-day free trial</Text>
+        </View>
         <TrainingProfile
           escapeRoutes={escapeRoutes}
           trainingFrequency={trainingFrequency}
@@ -857,8 +860,9 @@ function TrialTimelineBeat({
         {!isLast ? <View className={`${compact ? 'h-9' : 'h-11'} w-px bg-rule`} /> : null}
       </View>
       <View className={`${isLast ? '' : compact ? 'pb-3' : 'pb-4'} min-w-0 flex-1 pl-3`}>
-        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">{beat.label}</Text>
-        <Text className={`${compact ? 'text-[14px]' : 'text-[15px]'} mt-0.5 font-bold text-ink`}>{beat.title}</Text>
+        <Text className={`${compact ? 'text-[15px] leading-5' : 'text-[16px] leading-6'} text-ink`}>
+          <Text className="font-bold">{beat.label}:</Text> <Text className="font-semibold">{beat.title}</Text>
+        </Text>
         <AppText className={`${compact ? 'text-[12px] leading-4' : 'text-[13px] leading-[18px]'} mt-0.5 text-ink-mute`}>
           {beat.detail}
         </AppText>
@@ -1080,7 +1084,7 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
     <View className="mb-2 items-center gap-1">
       <View className="flex-row items-center justify-center gap-1.5">
         <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-        <Text className="text-[12px] font-bold text-ink-mute">No charge today · reminder before billing</Text>
+        <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
       <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected · {plan.finePrint}</Text>
     </View>
@@ -1424,13 +1428,21 @@ function DemoUrgeSurfScreen({
 function ReturnCelebration({
   maxHeight,
   maxWidth,
+  onPress,
 }: {
   maxHeight: number;
   maxWidth: number;
+  onPress: () => void;
 }) {
   return (
     <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
-      <View className="flex-1 items-center justify-center px-6">
+      <MotionPressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Continue after returning to the rep"
+        className="flex-1 items-center justify-center px-6"
+        pressScale={0.985}
+      >
         <View className="mb-5 h-20 w-20 items-center justify-center rounded-full bg-sage">
           <Check size={38} color={PAPER} strokeWidth={2.6} />
         </View>
@@ -1443,7 +1455,10 @@ function ReturnCelebration({
         <AppText className="mt-3 text-center text-sm leading-5 text-ink-mute">
           You felt the pull and came back to the rep.
         </AppText>
-      </View>
+        <View className="mt-6 rounded-full border border-sage/25 bg-sage/10 px-4 py-2">
+          <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Tap to continue</Text>
+        </View>
+      </MotionPressable>
     </DemoPhoneShell>
   );
 }
@@ -1502,6 +1517,7 @@ function ConceptDemo({
   // for the kicker, caption, and dots) and by width (so wide crops fit).
   const shotMaxH = Math.min(500, Math.max(350, windowHeight - 342));
   const shotMaxW = windowWidth - 72;
+  const centeredDemoStageHeight = shotMaxH + 92;
 
   // Story motion: the stage slides up + fades on every beat; the caption is
   // staggered just behind it so the eye lands on the screen, then the words.
@@ -1525,12 +1541,6 @@ function ConceptDemo({
     const nudge = setTimeout(() => setShowReturnNudge(true), 1200);
     return () => clearTimeout(nudge);
   }, [index]);
-
-  useEffect(() => {
-    if (index !== 2) return;
-    const advance = setTimeout(onPress, 2400);
-    return () => clearTimeout(advance);
-  }, [index, onPress]);
 
   const stageStyle = useAnimatedStyle(() => ({
     opacity: fade.value,
@@ -1599,7 +1609,7 @@ function ConceptDemo({
             <DemoProgressDots index={index} />
           </View>
         ) : index === 1 ? (
-          <View>
+          <View style={{ minHeight: centeredDemoStageHeight, alignItems: 'center', justifyContent: 'center' }}>
             <DemoUrgeSurfScreen
               maxHeight={shotMaxH}
               maxWidth={shotMaxW}
@@ -1627,7 +1637,7 @@ function ConceptDemo({
             <DemoProgressDots index={index} />
           </View>
         ) : index === 2 ? (
-          <View>
+          <View style={{ minHeight: centeredDemoStageHeight, alignItems: 'center', justifyContent: 'center' }}>
             <View
               style={{
                 alignItems: 'center',
@@ -1638,7 +1648,7 @@ function ConceptDemo({
                 borderColor: `${accent}24`,
               }}
             >
-              <ReturnCelebration maxHeight={shotMaxH} maxWidth={shotMaxW} />
+              <ReturnCelebration maxHeight={shotMaxH} maxWidth={shotMaxW} onPress={onPress} />
             </View>
             <DemoProgressDots index={index} />
           </View>
