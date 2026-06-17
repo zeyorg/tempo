@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
+import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -103,9 +104,8 @@ export function TimerView({
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
   const breath = useSharedValue(1);
-  const breathStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: breath.value }],
-    opacity: 0.55 + (breath.value - 1) * 1.5,
+  const ringBreathStyle = useAnimatedStyle(() => ({
+    opacity: 0.74 + (breath.value - 1) * 0.74,
   }));
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
@@ -124,11 +124,11 @@ export function TimerView({
   const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
   const prevUrgePhaseRef = useRef(-1);
 
-  // Looping breath whenever the timer is running.
+  // Looping breath drives the main timer ring's ambient pulse.
   useEffect(() => {
     if (state === 'running' && !introVisible) {
       breath.value = withRepeat(
-        withTiming(1.22, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.18, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
@@ -432,6 +432,11 @@ export function TimerView({
     ? 'Breathe in. Breathe out. Nothing else.'
     : 'One block. One thing. Begin.';
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
+  const timerRemaining = target - elapsed;
+  const timerPastTarget = target > 0 && timerRemaining < 0;
+  const timerMeta = target > 0
+    ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : 'Elapsed'} ${formatClock(elapsed)}`
+    : isRecovery ? 'Reset time' : 'Rep time';
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -560,33 +565,32 @@ export function TimerView({
             </>
           ) : (
             <View style={{ width: '100%', minHeight: 390, alignItems: 'center', justifyContent: 'center' }}>
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  breathStyle,
-                  { position: 'absolute', width: 300, height: 300, borderRadius: 150, backgroundColor: isRecovery ? 'rgba(92,133,103,0.10)' : 'rgba(199,90,44,0.08)' },
-                ]}
-              />
-              <View style={{ minHeight: 152, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+                <TimerProgressRing
+                  elapsed={elapsed}
+                  targetSeconds={target}
+                  isRecovery={isRecovery}
+                  breathStyle={ringBreathStyle}
+                />
                 {target > 0 ? (
-                  <CountdownDisplay remaining={target - elapsed} elapsed={elapsed} isRecovery={isRecovery} pulseStyle={pulseStyle} />
+                  <CountdownDisplay remaining={timerRemaining} pulseStyle={pulseStyle} />
                 ) : (
-                  <>
-                    <StatLabel>{isRecovery ? 'Reset time' : 'Rep time'}</StatLabel>
-                    <Animated.View style={pulseStyle}>
-                      <Text
-                        style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
-                        className="mb-2 text-ink"
-                        numberOfLines={1}
-                      >
-                        {formatClock(elapsed)}
-                      </Text>
-                    </Animated.View>
-                  </>
+                  <Animated.View style={pulseStyle}>
+                    <Text
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
+                      className="text-ink"
+                      numberOfLines={1}
+                    >
+                      {formatClock(elapsed)}
+                    </Text>
+                  </Animated.View>
                 )}
               </View>
               <View style={{ minHeight: 104, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start' }}>
-                <Text className="mt-5 text-center text-2xl font-medium leading-8 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className="mt-4 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                  {timerMeta}
+                </Text>
+                <Text className="mt-3 text-center text-2xl font-medium leading-8 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {returnBank ? (
@@ -911,15 +915,76 @@ export function TimerView({
   );
 }
 
+function TimerProgressRing({
+  elapsed,
+  targetSeconds,
+  isRecovery,
+  breathStyle,
+}: {
+  elapsed: number;
+  targetSeconds: number;
+  isRecovery: boolean;
+  breathStyle: any;
+}) {
+  const size = 300;
+  const stroke = 9;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const hasTarget = targetSeconds > 0;
+  const progress = hasTarget ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
+  const accent = isRecovery ? '#5c8567' : '#a33028';
+  const track = isRecovery ? 'rgba(92,133,103,0.14)' : 'rgba(163,48,40,0.12)';
+  const indeterminateArc = circumference * 0.24;
+
+  return (
+    <Animated.View
+      testID="timer-progress-ring"
+      pointerEvents="none"
+      style={[
+        breathStyle,
+        {
+          position: 'absolute',
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+      ]}
+    >
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={track}
+          strokeWidth={stroke}
+          fill="none"
+        />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={accent}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={hasTarget ? `${circumference} ${circumference}` : `${indeterminateArc} ${circumference}`}
+          strokeDashoffset={hasTarget ? circumference * (1 - progress) : circumference * 0.18}
+          opacity={hasTarget ? 0.94 : 0.58}
+          rotation="-90"
+          originX={size / 2}
+          originY={size / 2}
+        />
+      </Svg>
+    </Animated.View>
+  );
+}
+
 function CountdownDisplay({
   remaining,
-  elapsed,
-  isRecovery,
   pulseStyle,
 }: {
   remaining: number;
-  elapsed: number;
-  isRecovery: boolean;
   pulseStyle: any;
 }) {
   const past = remaining < 0;
@@ -930,25 +995,14 @@ function CountdownDisplay({
 
   return (
     <>
-      {/* TEM-60: only show label when it adds information; omit "Time left" */}
-      {(past || isRecovery) && (
-        <Text className="mb-4 text-xs font-bold uppercase tracking-widest text-ink-faint">
-          {past ? (isRecovery ? 'Reset complete' : 'Target hit') : 'Reset in'}
-        </Text>
-      )}
       <Animated.View style={pulseStyle}>
         <Text
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? '#4a7c59' : '#2a2521' }}
-          className="mb-3"
           numberOfLines={1}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}
         </Text>
       </Animated.View>
-      {past && <Text className="mb-2 text-sm font-semibold text-sage">past target</Text>}
-      <AppText className="text-sm text-ink-mute">
-        <Text style={{ fontVariant: ['tabular-nums'] }}>Elapsed {formatClock(elapsed)}</Text>
-      </AppText>
     </>
   );
 }
