@@ -7,12 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "tempo",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f4f0"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -38,7 +32,15 @@
       "./plugins/withLiveActivity",
       "expo-audio",
       "expo-notifications",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f4f0"
+        }
+      ]
     ],
     "extra": {
       "eas": {

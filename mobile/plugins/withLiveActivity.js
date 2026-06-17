@@ -11,12 +11,12 @@
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
 
-const { withXcodeProject, withInfoPlist } = require('@expo/config-plugins');
+const { withXcodeProject, withInfoPlist } = require('expo/config-plugins');
 const path = require('path');
 const fs = require('fs');
 
 const WIDGET_TARGET = 'TempoWidget';
-const DEPLOYMENT_TARGET = '16.2';
+const DEPLOYMENT_TARGET = '16.4';
 
 // ─── Step 1: Info.plist ───────────────────────────────────────────────────────
 

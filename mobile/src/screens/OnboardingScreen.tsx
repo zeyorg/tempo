@@ -518,7 +518,7 @@ export function Onboarding({
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
           <Animated.View
-            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: '#f7f4f0' }, calculatingOverlayStyle]}
+            style={[StyleSheet.absoluteFill, { zIndex: 50, backgroundColor: '#f7f4f0' }, calculatingOverlayStyle]}
             pointerEvents="none"
           >
             <CalculatingOverlay
