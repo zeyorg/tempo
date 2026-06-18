@@ -61,9 +61,7 @@ export function Dashboard({
   onEmergencyClick,
   onResumeTomorrowsTask,
   onDismissTomorrowsTask,
-  onSeedTestData,
-  onClearTestData,
-  onResetOnboarding,
+  onOpenDevTools,
   onOpenChallenge,
   autoEndMessage,
   onDismissAutoEndMessage,
@@ -81,9 +79,7 @@ export function Dashboard({
   onEmergencyClick: () => void;
   onResumeTomorrowsTask: () => void;
   onDismissTomorrowsTask: () => void;
-  onSeedTestData: () => void;
-  onClearTestData: () => void;
-  onResetOnboarding: () => void;
+  onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
   autoEndMessage?: string | null;
   onDismissAutoEndMessage?: () => void;
@@ -123,7 +119,6 @@ export function Dashboard({
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
   const startLabel = 'Start Rep';
-  const [devOpen, setDevOpen] = useState(false);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
@@ -140,7 +135,7 @@ export function Dashboard({
               const next = devTapCount + 1;
               if (next >= 5) {
                 setDevTapCount(0);
-                setDevOpen(prev => !prev);
+                onOpenDevTools();
               } else {
                 setDevTapCount(next);
                 devTapTimer.current = setTimeout(() => setDevTapCount(0), 1500);
@@ -441,17 +436,6 @@ export function Dashboard({
           </MotionPressable>
         </View>
         {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
-
-        {ENABLE_DEV_TEST_CONTROLS && devOpen && (
-          <View className="mt-4 rounded-lg border border-rule bg-paper-lift p-3">
-            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">Dev tools</Text>
-            <View className="flex-row gap-3">
-              <Button variant="secondary" onPress={onSeedTestData} className="flex-1">Seed</Button>
-              <Button variant="danger" onPress={onClearTestData} className="flex-1">Clear</Button>
-              <Button variant="danger" onPress={onResetOnboarding} className="flex-1">Onboard</Button>
-            </View>
-          </View>
-        )}
       </Screen>
       <LevelProgressionSheet
         visible={showLevelSheet}

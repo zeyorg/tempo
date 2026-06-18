@@ -3,6 +3,17 @@ const path = require('path');
 const assert = require('assert');
 const ts = require('typescript');
 
+// Stub native-only Expo modules so logic that transitively uses them (e.g. createId
+// via expo-crypto) is testable under plain Node.
+const Module = require('module');
+const originalLoad = Module._load;
+Module._load = function patchedLoad(request, parent, isMain) {
+  if (request === 'expo-crypto') {
+    return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
 require.extensions['.ts'] = function loadTs(module, filename) {
   const source = fs.readFileSync(filename, 'utf8');
   const output = ts.transpileModule(source, {

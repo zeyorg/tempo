@@ -1,0 +1,153 @@
+import { createId } from '../../id';
+import { PauseBlock, SessionData, SessionMode, SessionRating, UserState } from '../types';
+import { STAMINA_LEVELS } from './stamina';
+
+// Maps the dev-facing outcome vocabulary to the RepOutcome stored on a session.
+export type DevOutcome = 'clean' | 'returned' | 'escaped';
+
+const OUTCOME_TO_REP: Record<DevOutcome, SessionData['outcome']> = {
+  clean: 'completed',
+  returned: 'returned',
+  escaped: 'failed',
+};
+
+export interface SeedRepOpts {
+  count: number;
+  durationMinutes: number;
+  outcome: DevOutcome;
+  urges: number;
+  mode?: SessionMode;
+  depth?: 'Deep' | 'Shallow';
+  daysAgo?: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Anchor a session to a believable hour on a past (or current) day so seeded reps
+// never collide and always read as "today" when daysAgo is 0.
+function at(daysAgo: number, hour: number, minute = 0): number {
+  const date = new Date(Date.now() - daysAgo * DAY_MS);
+  date.setHours(hour, minute, 0, 0);
+  return date.getTime();
+}
+
+function ratingFor(outcome: DevOutcome, mode: SessionMode): SessionRating {
+  return {
+    focus: outcome === 'escaped' ? 'Poor' : outcome === 'returned' ? 'Okay' : 'Strong',
+    energyAfter: mode === 'Recovery' ? 'Energized' : outcome === 'escaped' ? 'Drained' : 'Stable',
+    distraction: outcome === 'escaped' ? 'High' : 'Low',
+  };
+}
+
+// Build `urges` urge pause blocks spread evenly across the rep. Every urge returns
+// to focus except, for an escaped rep, the final one (that's the escape).
+function buildUrges(repStart: number, durationSeconds: number, urges: number, outcome: DevOutcome): PauseBlock[] {
+  const blocks: PauseBlock[] = [];
+  for (let u = 1; u <= urges; u++) {
+    const pausedAt = Math.max(1, Math.floor((durationSeconds * u) / (urges + 1)));
+    const isEscapeUrge = outcome === 'escaped' && u === urges;
+    const returnedAt = Math.min(durationSeconds, pausedAt + 30);
+    blocks.push({
+      type: 'urge',
+      startTime: repStart + pausedAt * 1000,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: pausedAt,
+      category: 'Phone',
+      ...(isEscapeUrge ? {} : { returnedToFocusAtElapsedSeconds: returnedAt }),
+    });
+  }
+  return blocks;
+}
+
+/**
+ * Build `count` synthetic reps matching the requested shape. Escaped reps end early
+ * (~40% of target) so they read as failed and earn no level credit; clean/returned
+ * reps run the full target. Reps are staggered across the day so they never share a
+ * timestamp.
+ */
+export function buildSeededReps(opts: SeedRepOpts): SessionData[] {
+  const mode: SessionMode = opts.mode ?? 'Moderate';
+  const depth = opts.depth ?? 'Deep';
+  const daysAgo = opts.daysAgo ?? 0;
+  const targetSeconds = Math.max(60, Math.round(opts.durationMinutes * 60));
+  const durationSeconds = opts.outcome === 'escaped' ? Math.max(60, Math.floor(targetSeconds * 0.4)) : targetSeconds;
+
+  const reps: SessionData[] = [];
+  for (let i = 0; i < opts.count; i++) {
+    const startTime = at(daysAgo, 8 + (i % 12), (i % 2) * 30);
+    reps.push({
+      id: createId(),
+      type: 'Focus',
+      mode,
+      depth,
+      startTime,
+      endTime: startTime + durationSeconds * 1000,
+      durationSeconds,
+      targetDurationMinutes: opts.durationMinutes,
+      goal: `Dev ${opts.outcome} rep`,
+      outcome: OUTCOME_TO_REP[opts.outcome],
+      rating: ratingFor(opts.outcome, mode),
+      predictedEscapeRoute: 'Phone',
+      actualEscapeRoute: opts.outcome === 'escaped' ? 'Phone' : 'None',
+      unloggedEscape: opts.outcome === 'escaped' ? 'Checked phone' : 'No',
+      ...(opts.outcome === 'escaped' ? { earlyEndReason: 'Distracted' as const } : {}),
+      pauses: buildUrges(startTime, durationSeconds, opts.urges, opts.outcome),
+    });
+  }
+  return reps;
+}
+
+// Single-rep convenience for the "log one rep now" control.
+export function buildLoggedRep(opts: Omit<SeedRepOpts, 'count'>): SessionData {
+  return buildSeededReps({ ...opts, count: 1 })[0];
+}
+
+export function appendReps(state: UserState, reps: SessionData[]): UserState {
+  return { ...state, sessions: [...state.sessions, ...reps] };
+}
+
+/**
+ * Rebuild a deterministic rep history whose derived stamina level equals `targetLevel`.
+ * Walks the ladder: for every level below the target it emits exactly that tier's
+ * `completionsRequired` clean, completed, Deep reps at the tier's duration target.
+ * Each tier's reps satisfy its requirement and level the user up with zero progress
+ * into the next, landing precisely on `targetLevel`. Existing sessions are wiped;
+ * preferences and onboarding state are preserved.
+ */
+export function buildStateAtLevel(base: UserState, targetLevel: number): UserState {
+  const clamped = Math.max(1, Math.min(STAMINA_LEVELS.length, Math.round(targetLevel)));
+
+  const sessions: SessionData[] = [];
+  let globalIndex = 0;
+  for (let lvl = 0; lvl < clamped - 1; lvl++) {
+    const tier = STAMINA_LEVELS[lvl];
+    for (let r = 0; r < tier.completionsRequired; r++) {
+      const daysAgo = Math.max(1, 60 - globalIndex);
+      const startTime = at(daysAgo, 9 + (globalIndex % 8), (globalIndex % 2) * 20);
+      const durationSeconds = tier.durationTarget * 60;
+      sessions.push({
+        id: createId(),
+        type: 'Focus',
+        mode: 'Moderate',
+        depth: 'Deep',
+        startTime,
+        endTime: startTime + durationSeconds * 1000,
+        durationSeconds,
+        targetDurationMinutes: tier.durationTarget,
+        goal: `Dev level ${lvl + 1} rep`,
+        outcome: 'completed',
+        rating: ratingFor('clean', 'Moderate'),
+        actualEscapeRoute: 'None',
+        unloggedEscape: 'No',
+        pauses: [],
+      });
+      globalIndex++;
+    }
+  }
+
+  return {
+    ...base,
+    onboardingComplete: base.onboardingComplete ?? true,
+    sessions,
+  };
+}
