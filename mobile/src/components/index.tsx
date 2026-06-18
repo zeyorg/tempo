@@ -188,11 +188,19 @@ function BottomNavItem({
       accessibilityState={{ selected: active }}
       accessibilityLabel={item.label}
       hitSlop={6}
-      className="min-h-[52px] flex-1 items-center px-2 pt-1.5 pb-2"
+      className="min-h-[52px] flex-1 items-center px-2 pt-1 pb-2"
       pressScale={motion.press.subtleScale}
     >
-      <Animated.View style={iconStyle}>
-        <Icon size={22} color={active ? '#a33028' : '#867f78'} />
+      <Animated.View
+        className={`h-7 min-w-10 items-center justify-center rounded-full ${active ? 'bg-ember/10' : 'bg-transparent'}`}
+        style={iconStyle}
+      >
+        <Icon
+          size={22}
+          color={active ? '#a33028' : '#867f78'}
+          fill={active ? '#a33028' : 'transparent'}
+          strokeWidth={active ? 2.2 : 1.8}
+        />
       </Animated.View>
       <Text className={`mt-1 text-[10px] font-bold uppercase tracking-wide ${active ? 'text-ember' : 'text-ink-faint'}`}>
         {item.label}

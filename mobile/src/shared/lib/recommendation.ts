@@ -66,14 +66,7 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const hasRecentPhone = recentTags.includes('Phone nearby');
   const recentFocusSessions = recentCountableFocusSessions.slice(-5);
   const recentFailures = recentFocusSessions.filter(session => getRepStatus(session) === 'failed').length;
-  const recentEscapeRoutes = recentFocusSessions
-    .map(session => session.actualEscapeRoute)
-    .filter(route => route && route !== 'None');
-  const hasRepeatedEscapeRoute = recentEscapeRoutes.some(route =>
-    recentEscapeRoutes.filter(item => item === route).length >= 2
-  );
-
-  if (capacity < 20 || hasRecentLowEnergy || recentFailures >= 2 || hasRepeatedEscapeRoute) {
+  if (capacity < 30 || hasRecentLowEnergy || recentFailures >= 2) {
     return {
       kind: 'recovery',
       goal: 'Take a short recovery reset.',
@@ -81,20 +74,16 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
       mode: 'Recovery',
       depth: 'Shallow',
       durationMinutes: 15,
-      reason: capacity < 20
-        ? 'Your attention looks low. Reset before another rep.'
+      reason: capacity < 30
+        ? 'Your tank is running low. A reset sets up a better next rep.'
         : recentFailures >= 2
           ? 'A few reps broke down recently. Reset before adding more pressure.'
-          : hasRepeatedEscapeRoute
-            ? 'The same escape pattern keeps showing up. Reset, then remove that trigger.'
-            : 'Recent low-energy signals suggest a reset before more focus work.',
-      why: capacity < 20
+          : 'Recent low-energy signals suggest a reset before more focus work.',
+      why: capacity < 30
         ? 'Tempo is recommending recovery because today\'s focus load has used most of your available attention.'
         : recentFailures >= 2
           ? 'Tempo is recommending recovery because at least two of your recent focus reps broke down.'
-          : hasRepeatedEscapeRoute
-            ? 'Tempo is recommending recovery because the same escape route has repeated in recent reps.'
-            : 'Tempo is recommending recovery because your recent notes include low-energy signals.',
+          : 'Tempo is recommending recovery because your recent notes include low-energy signals.',
     };
   }
 

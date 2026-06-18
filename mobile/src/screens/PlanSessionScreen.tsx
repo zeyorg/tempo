@@ -197,34 +197,34 @@ export function PlanSession({
           const isTrainingTarget = !stamina.isMaxLvl && item === stamina.currentDurationTarget;
           const isActive = duration === item;
           return (
-            <MotionPressable
-              key={item}
-              onPress={() => setDuration(item)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isActive }}
-              className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
-            >
-              <Text
-                className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
-                style={{ fontVariant: ['tabular-nums'] }}
+            <View key={item} style={{ alignItems: 'center' }}>
+              <MotionPressable
+                onPress={() => setDuration(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
               >
-                {item}m
-              </Text>
-              {isTrainingTarget && (
                 <Text
-                  style={{
-                    fontSize: 8,
-                    fontWeight: '700',
-                    letterSpacing: 0.6,
-                    textTransform: 'uppercase',
-                    color: isActive ? '#f8f2e6' : '#5c8567',
-                    marginTop: 2,
-                  }}
+                  className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
+                  style={{ fontVariant: ['tabular-nums'] }}
                 >
-                  target
+                  {item}m
                 </Text>
-              )}
-            </MotionPressable>
+              </MotionPressable>
+              <View style={{ height: 6 }}>
+                {isTrainingTarget && (
+                  <View
+                    style={{
+                      marginTop: 2,
+                      width: 28,
+                      height: 3,
+                      borderRadius: 2,
+                      backgroundColor: isActive ? '#a33028' : '#5c8567',
+                    }}
+                  />
+                )}
+              </View>
+            </View>
           );
         })}
         <MotionPressable

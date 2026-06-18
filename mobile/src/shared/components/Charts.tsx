@@ -184,7 +184,7 @@ export function SegmentedProgressArc({
   const path = d3Arc()
     .innerRadius(innerRadius)
     .outerRadius(radius)
-    .cornerRadius(strokeWidth / 2);
+    .cornerRadius(Math.max(3, Math.round(strokeWidth * 0.28)));
   const segments = Array.from({ length: segmentCount }, (_, index) => {
     const segmentStart = startAngle + index * (segmentSweep + gap);
     const segmentEnd = segmentStart + segmentSweep;
