@@ -24,6 +24,9 @@ export function FocusTankSheet({
   onSeeReps?: () => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
+  // Fixed sheet height so the body scrolls instead of the sheet growing with content.
+  // Capped in px so the web preview's unbounded shell can't blow it up.
+  const panelHeight = Math.min(Math.round(windowHeight * 0.85), 760);
   const breakdown = useMemo(
     () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart) : buildFocusTankBreakdown(sessions)),
     [sessions, dayStart],
@@ -36,8 +39,16 @@ export function FocusTankSheet({
       visible={visible}
       onClose={onClose}
       accessibilityLabel="Close focus load sheet"
-      sheetClassName="max-h-[86%] overflow-hidden rounded-t-[24px] bg-paper"
-      sheetStyle={{ width: '100%', maxWidth: 430, alignSelf: 'center' }}
+      sheetStyle={{
+        width: '100%',
+        maxWidth: 430,
+        alignSelf: 'center',
+        height: panelHeight,
+        backgroundColor: '#f8f2e6',
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        overflow: 'hidden',
+      }}
       grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
@@ -51,8 +62,9 @@ export function FocusTankSheet({
       }
     >
         <ScrollView
-          showsVerticalScrollIndicator={false}
-          style={{ maxHeight: windowHeight * 0.55 }}
+          showsVerticalScrollIndicator={true}
+          indicatorStyle="black"
+          style={{ flex: 1 }}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
         >
           {breakdown.rows.length === 0 ? (
