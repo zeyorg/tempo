@@ -24,9 +24,10 @@ export function FocusTankSheet({
   onSeeReps?: () => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
-  // Fixed sheet height so the body scrolls instead of the sheet growing with content.
-  // Capped in px so the web preview's unbounded shell can't blow it up.
-  const panelHeight = Math.min(Math.round(windowHeight * 0.85), 760);
+  // Sheet hugs its content but is capped so it never grows unbounded; the body
+  // ScrollView scrolls once content exceeds the cap. Pixel cap (not %) so the web
+  // preview's unbounded shell can't blow it up.
+  const panelMaxHeight = Math.min(Math.round(windowHeight * 0.85), 760);
   const breakdown = useMemo(
     () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart) : buildFocusTankBreakdown(sessions)),
     [sessions, dayStart],
@@ -43,7 +44,7 @@ export function FocusTankSheet({
         width: '100%',
         maxWidth: 430,
         alignSelf: 'center',
-        height: panelHeight,
+        maxHeight: panelMaxHeight,
         backgroundColor: '#f8f2e6',
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,

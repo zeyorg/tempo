@@ -1,12 +1,14 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, G } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+import { arc as d3Arc } from 'd3-shape';
 import { DISPLAY_FONT } from '../lib/fonts';
 
 const SIZE = 260;
 const STROKE = 14;
 const RADIUS = (SIZE - STROKE) / 2;
-const CIRC = 2 * Math.PI * RADIUS;
+const SEGMENT_GAP = 8;
+const SEGMENT_CORNER_RADIUS = 4;
 
 export interface StaminaRingProps {
   durationMinutes: number;
@@ -33,21 +35,27 @@ export function StaminaRing(props: StaminaRingProps) {
   } = props;
 
   const wholeRequired = Math.max(1, completionsRequired);
-  // For segmented look: 4–8 visible arcs
-  const gapDeg = wholeRequired <= 1 ? 0 : Math.min(8, 28 / wholeRequired);
-  const totalGap = gapDeg * wholeRequired;
-  const segDeg = (360 - totalGap) / wholeRequired;
+  // Keep segment gaps visibly consistent as rep requirements increase.
+  const gapRad = wholeRequired <= 1 ? 0 : SEGMENT_GAP / RADIUS;
+  const totalGap = gapRad * wholeRequired;
+  const segRad = ((Math.PI * 2) - totalGap) / wholeRequired;
+  const segmentPath = d3Arc()
+    .innerRadius(RADIUS - STROKE / 2)
+    .outerRadius(RADIUS + STROKE / 2)
+    .cornerRadius(SEGMENT_CORNER_RADIUS);
 
-  const segments: Array<{ angle: number; fill: number }> = [];
+  const segments: Array<{ startAngle: number; endAngle: number; fillEndAngle: number; fill: number }> = [];
   for (let i = 0; i < wholeRequired; i += 1) {
-    const fill = i < completionsHit ? 1 : 0;
-    segments.push({ angle: i * (segDeg + gapDeg) - 90 + gapDeg / 2, fill });
+    const fill = Math.max(0, Math.min(1, completionsHit - i));
+    const startAngle = i * (segRad + gapRad) + gapRad / 2;
+    const endAngle = startAngle + segRad;
+    segments.push({ startAngle, endAngle, fillEndAngle: startAngle + segRad * fill, fill });
   }
 
   return (
     <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={SIZE} height={SIZE}>
-        {/* Inner sage ring — static full circle */}
+        {/* Inner sage ring - static full circle */}
         <Circle
           cx={SIZE / 2}
           cy={SIZE / 2}
@@ -58,43 +66,44 @@ export function StaminaRing(props: StaminaRingProps) {
           opacity={0.85}
         />
 
+        {isMaxLevel ? (
+          <Circle
+            cx={SIZE / 2}
+            cy={SIZE / 2}
+            r={RADIUS}
+            stroke="#a33028"
+            strokeWidth={STROKE}
+            fill="transparent"
+            strokeLinecap="round"
+            opacity={0.9}
+          />
+        ) : null}
+
         {/* Stamina segments */}
-        {segments.map((seg, idx) => {
-          const arcLen = (segDeg / 360) * CIRC;
-          const fillLen = arcLen * seg.fill;
-          const baseDash = `${arcLen} ${CIRC}`;
-          const fillDash = `${fillLen} ${CIRC}`;
-          return (
-            <G key={idx} rotation={seg.angle} originX={SIZE / 2} originY={SIZE / 2}>
-              {/* Inactive base segment */}
-              <Circle
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                stroke="#d1cabf"
-                strokeWidth={STROKE}
-                fill="transparent"
-                strokeDasharray={baseDash}
-                strokeLinecap="round"
-                strokeDashoffset={0}
-              />
-              {/* Filled portion */}
-              {seg.fill > 0 && (
-                <Circle
-                  cx={SIZE / 2}
-                  cy={SIZE / 2}
-                  r={RADIUS}
-                  stroke="#a33028"
-                  strokeWidth={STROKE}
-                  fill="transparent"
-                  strokeDasharray={fillDash}
-                  strokeLinecap="round"
-                  strokeDashoffset={0}
-                />
-              )}
-            </G>
-          );
-        })}
+        <G transform={`translate(${SIZE / 2}, ${SIZE / 2})`}>
+          {!isMaxLevel && segments.map((seg, idx) => {
+            const basePath = segmentPath({
+              innerRadius: RADIUS - STROKE / 2,
+              outerRadius: RADIUS + STROKE / 2,
+              startAngle: seg.startAngle,
+              endAngle: seg.endAngle,
+            }) || '';
+            const fillPath = seg.fill > 0
+              ? segmentPath({
+                  innerRadius: RADIUS - STROKE / 2,
+                  outerRadius: RADIUS + STROKE / 2,
+                  startAngle: seg.startAngle,
+                  endAngle: seg.fillEndAngle,
+                }) || ''
+              : '';
+            return (
+              <React.Fragment key={idx}>
+                <Path d={basePath} fill="#d1cabf" />
+                {!!fillPath && <Path d={fillPath} fill="#a33028" />}
+              </React.Fragment>
+            );
+          })}
+        </G>
       </Svg>
 
       {/* Center content (absolutely positioned over the SVG) */}
@@ -103,7 +112,7 @@ export function StaminaRing(props: StaminaRingProps) {
           className="text-[10px] font-bold uppercase tracking-widest text-ink-faint"
           style={{ fontVariant: ['tabular-nums'] }}
         >
-          Level {level} · {LEVEL_COPY[level - 1] ?? 'Starter'}
+          Level {level} - {LEVEL_COPY[level - 1] ?? 'Starter'}
         </Text>
         <Text
           className="text-center font-light text-ink"
@@ -120,9 +129,9 @@ export function StaminaRing(props: StaminaRingProps) {
           {durationMinutes}
         </Text>
         <Text className="-mt-1 text-sm font-semibold uppercase tracking-wider text-ink-mute">min target</Text>
-        <View className="mt-3 items-center">
+        <View className="mt-2 items-center" style={{ maxWidth: 156 }}>
           {isMaxLevel ? (
-            <Text className="text-xs font-bold uppercase tracking-wide text-sage">Top tier — keep training</Text>
+            <Text className="text-[11px] font-bold uppercase tracking-wide text-sage">Top tier, keep training</Text>
           ) : (
             <Text className="text-[10px] font-normal tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
               {completionsHit}/{completionsRequired} reps toward {reachTarget}m
