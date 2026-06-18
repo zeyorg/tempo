@@ -34,12 +34,14 @@ import {
   UserState,
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
+import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
   AppScreen,
   buildDevEmptyState,
   buildDevThreeDayState,
   Dashboard,
+  DevToolsView,
   escapeRouteToUnloggedEscape,
   fireHaptic,
   LastSavedReward,
@@ -654,6 +656,29 @@ function TempoApp() {
         />
       );
     }
+    if (screen === 'devtools') {
+      return (
+        <DevToolsView
+          userState={userState}
+          onSeedReps={(opts: SeedRepOpts) => setUserState(prev => appendReps(prev, buildSeededReps(opts)))}
+          onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => appendReps(prev, [buildLoggedRep(opts)]))}
+          onSetLevel={(level: number) => setUserState(prev => buildStateAtLevel(prev, level))}
+          onSeedThreeDay={() => setUserState(prev => buildDevThreeDayState(prev))}
+          onClearData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+          onResetOnboarding={() => setUserState(prev => ({
+            ...prev,
+            onboardingComplete: false,
+            preferences: {
+              ...(prev.preferences || {}),
+              pushPermissionAsked: false,
+              notificationsAsked: false,
+              notificationsEnabled: false,
+            },
+          }))}
+          onBack={() => setScreen('dashboard')}
+        />
+      );
+    }
     if (screen === 'recovery') return <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />;
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
@@ -721,18 +746,7 @@ function TempoApp() {
             onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
             onResumeTomorrowsTask={handleResumeTomorrowsTask}
             onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-            onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
-            onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
-            onResetOnboarding={() => setUserState(prev => ({
-              ...prev,
-              onboardingComplete: false,
-              preferences: {
-                ...(prev.preferences || {}),
-                pushPermissionAsked: false,
-                notificationsAsked: false,
-                notificationsEnabled: false,
-              },
-            }))}
+            onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
             onOpenChallenge={() => setScreen('profile')}
             autoEndMessage={autoEndMessage}
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}

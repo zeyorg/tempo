@@ -12,7 +12,8 @@ export type AppScreen =
   | 'timer'
   | 'rate'
   | 'shutdown'
-  | 'settings';
+  | 'settings'
+  | 'devtools';
 
 export type LastSavedReward = {
   outcome: RepOutcome | 'recovery';
