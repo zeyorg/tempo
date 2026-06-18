@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Check, Zap } from 'lucide-react-native';
 import { STAMINA_LEVELS } from '../lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DraggableSheet } from './DraggableSheet';
 
 const LEVEL_NAMES = ['Starter', 'Warm-up', 'Builder', 'Steady', 'Focused', 'Deep Work', 'Expert', 'Elite', 'Peak'];
 
@@ -84,47 +85,21 @@ export function LevelProgressionSheet({
   completionsHit: number;
   completionsRequired: number;
 }) {
-  if (!visible) return null;
-
   return (
-    <View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        zIndex: 100,
-        justifyContent: 'flex-end',
+    <DraggableSheet
+      visible={visible}
+      onClose={onClose}
+      accessibilityLabel="Close level progression sheet"
+      backdropColor="rgba(20,14,10,0.48)"
+      sheetStyle={{
+        backgroundColor: '#f8f2e6',
+        borderTopLeftRadius: 26,
+        borderTopRightRadius: 26,
+        height: '88%',
+        overflow: 'hidden',
       }}
-    >
-      {/* Backdrop */}
-      <Pressable
-        onPress={onClose}
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(20,14,10,0.48)',
-        }}
-      />
-      {/* Sheet */}
-      <View
-        style={{
-          backgroundColor: '#f8f2e6',
-          borderTopLeftRadius: 26,
-          borderTopRightRadius: 26,
-          height: '88%',
-          overflow: 'hidden',
-        }}
-      >
-          {/* Drag handle */}
-          <View style={{ alignItems: 'center', paddingTop: 14, paddingBottom: 2 }}>
-            <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: '#ddd4c4' }} />
-          </View>
-
+      grip={
+        <>
           {/* Header */}
           <View style={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 16 }}>
             <Text
@@ -156,7 +131,9 @@ export function LevelProgressionSheet({
 
           {/* Divider */}
           <View style={{ height: 1, backgroundColor: '#ddd4c4', marginHorizontal: 24, marginBottom: 20 }} />
-
+        </>
+      }
+    >
           <ScrollView
             style={{ flex: 1 }}
             showsVerticalScrollIndicator={false}
@@ -433,7 +410,6 @@ export function LevelProgressionSheet({
               </Text>
             </Pressable>
           </View>
-        </View>
-    </View>
+    </DraggableSheet>
   );
 }
