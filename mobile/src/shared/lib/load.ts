@@ -1,4 +1,5 @@
 import { SessionData, SessionMode } from '../types';
+import { getStartOfToday } from './dateTime';
 import { getStaminaTracking } from './stamina';
 
 // Daily Deep Work Capacity
@@ -45,9 +46,7 @@ export function getDailyCapacityPointsAsOf(sessions: SessionData[], dayStart: nu
 }
 
 export function getDailyCapacityPoints(sessions: SessionData[]) {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  return getDailyCapacityPointsAsOf(sessions, startOfToday);
+  return getDailyCapacityPointsAsOf(sessions, getStartOfToday());
 }
 
 /**
@@ -109,10 +108,7 @@ export function calculateWeeklyLoadScore(sessions: SessionData[]): number {
  * Calculates the absolute load points accumulated today.
  */
 export function calculateDailyLoad(sessions: SessionData[]): number {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  
-  const todaySessions = sessions.filter(s => s.startTime >= startOfToday);
+  const todaySessions = sessions.filter(s => s.startTime >= getStartOfToday());
   return calculateNetLoad(todaySessions);
 }
 

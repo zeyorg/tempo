@@ -237,7 +237,6 @@ export function Dashboard({
                   completionsHit={stamina.completionsHit}
                   completionsRequired={stamina.completionsRequired}
                   level={stamina.level}
-                  levelLabel={`Level ${stamina.level}`}
                   isMaxLevel={stamina.isMaxLvl}
                   reachTarget={stamina.reachTarget}
                   loggedToday={today.focusCount > 0}

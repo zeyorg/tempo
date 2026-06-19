@@ -13,7 +13,6 @@ export interface StaminaRingProps {
   completionsHit: number; // partial allowed
   completionsRequired: number;
   level: number;
-  levelLabel: string;
   isMaxLevel: boolean;
   reachTarget: number;
   loggedToday: boolean;

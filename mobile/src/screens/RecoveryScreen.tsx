@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
 import { formatDuration } from '../shared/lib/format';
+import { getStartOfToday } from '../shared/lib/dateTime';
 import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -38,9 +39,7 @@ export function RecoveryView({
   const tankPreview = useMemo(() => {
     const capacityPts = Math.round(getDailyCapacityPoints(userState.sessions));
     const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const todayLoadSessions = userState.sessions.filter(session => session.startTime >= startOfToday.getTime());
+    const todayLoadSessions = userState.sessions.filter(session => session.startTime >= getStartOfToday());
     const positiveLoad = todayLoadSessions.reduce((sum, session) => {
       const load = calculateSessionLoad(session);
       return load > 0 ? sum + load : sum;

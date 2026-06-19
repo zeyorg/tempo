@@ -73,29 +73,6 @@ export function CompletionReward({ kind }: { kind: 'complete' | 'return' }) {
   return <AppText className="text-sage">{kind === 'return' ? 'Return saved.' : 'Rep saved.'}</AppText>;
 }
 
-export function OutcomeButton({
-  title,
-  body,
-  selected,
-  disabled = false,
-  onPress,
-}: {
-  title: string;
-  body: string;
-  icon: React.ComponentType<{ size?: number; color?: string }>;
-  selected: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-  tone: 'orange' | 'teal';
-}) {
-  return (
-    <MotionPressable disabled={disabled} onPress={onPress} className={'mb-3 rounded-lg border p-4 ' + (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift')}>
-      <Text className="font-bold text-ink">{title}</Text>
-      <Text className="mt-1 text-sm text-ink-faint">{body}</Text>
-    </MotionPressable>
-  );
-}
-
 export function LogStat({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: string }) {
   return (
     <View className="flex-1 rounded-lg border border-rule p-3">

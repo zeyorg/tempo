@@ -1,5 +1,6 @@
 import { getModeLabel } from '../constants/session';
 import { SessionData } from '../types';
+import { getStartOfToday } from './dateTime';
 import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession } from './load';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,10 +31,7 @@ export interface FocusTankBreakdown {
   remainingPercent: number;
 }
 
-export function getStartOfToday(now = Date.now()): number {
-  const date = new Date(now);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
+export { getStartOfToday } from './dateTime';
 
 export function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): SessionData[] {
   const startOfToday = getStartOfToday(now);
