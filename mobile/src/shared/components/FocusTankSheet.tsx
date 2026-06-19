@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import { Info } from 'lucide-react-native';
+import { FocusTankInfoModal } from './FocusTankInfoModal';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
@@ -23,6 +25,7 @@ export function FocusTankSheet({
   title?: string;
   onSeeReps?: () => void;
 }) {
+  const [showInfo, setShowInfo] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   // Sheet hugs its content but is capped so it never grows unbounded; the body
   // ScrollView scrolls once content exceeds the cap. Pixel cap (not %) so the web
@@ -36,6 +39,8 @@ export function FocusTankSheet({
   const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';
 
   return (
+    <>
+    <FocusTankInfoModal visible={showInfo} onClose={() => setShowInfo(false)} />
     <DraggableSheet
       visible={visible}
       onClose={onClose}
@@ -52,7 +57,17 @@ export function FocusTankSheet({
       }}
       grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
-          <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+          <View className="mb-1.5 flex-row items-center gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+            <Pressable
+              onPress={() => setShowInfo(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Learn how the Focus Tank is calculated"
+              hitSlop={8}
+            >
+              <Info size={11} color="#5c8567" />
+            </Pressable>
+          </View>
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
             {headerTitle}
           </Text>
@@ -102,6 +117,7 @@ export function FocusTankSheet({
           </Pressable>
         </View>
     </DraggableSheet>
+    </>
   );
 }
 

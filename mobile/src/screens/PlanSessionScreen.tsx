@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves,
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
-import { getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
+import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
@@ -62,17 +62,9 @@ function getFocusRecommendation(userState: UserState, initialRecommendation?: Se
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
     return initialRecommendation;
   }
-
-  const stamina = getStaminaTracking(userState.sessions);
-  return {
-    kind: 'focus',
-    goal: '',
-    type: 'Focus',
-    mode: stamina.currentDurationTarget >= 25 ? 'Moderate' : 'Light',
-    depth: 'Deep',
-    durationMinutes: stamina.currentDurationTarget,
-    reason: 'Set up a clean rep before the timer starts.',
-  };
+  // Recovery was recommended but user chose to plan a focus rep — use the same
+  // pattern-based algorithm as Quick Rep so duration/mode stay consistent.
+  return { ...getQuickRepDefaults(userState), goal: '' };
 }
 
 export function PlanSession({

@@ -138,10 +138,7 @@ function TempoApp() {
 
   useEffect(() => {
     loadUserState().then(saved => {
-      // On web (preview only), always seed so Stats/Analytics are populated.
-      // On native, only seed when there's no existing data.
-      const needsSeed = Platform.OS === 'web';
-      setUserState(needsSeed ? buildDevThreeDayState(saved || EMPTY_STATE) : (saved || EMPTY_STATE));
+      setUserState(saved || EMPTY_STATE);
       setLoading(false);
     });
   }, []);

@@ -1,18 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
-import { FocusTankInfoModal } from '../shared/components/FocusTankInfoModal';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { formatDistanceToNow } from 'date-fns';
-import { ChevronRight, Flame, Info, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
+import { ChevronRight, Flame, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
-import { getRepStatus } from '../shared/lib/trainingMetrics';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getModeLabel } from '../shared/constants/session';
@@ -23,7 +20,7 @@ import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
-const DASHBOARD_RING_SIZE = 220;
+const DASHBOARD_RING_SIZE = 236;
 
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
@@ -141,11 +138,10 @@ export function Dashboard({
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
   const dailyCap = getDailyCapacityPoints(userState.sessions);
   const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
-  const tankState = capacityRemaining >= 60 ? 'Ready to push' : capacityRemaining >= 30 ? 'Moderate load today' : 'Recovery recommended';
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
-  const { todayFocusMinutes, todayUrges, lastRep } = getDashboardTodayStats(userState.sessions);
+  const { todayUrges } = getDashboardTodayStats(userState.sessions);
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
   const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
     ? quickRep.predictedEscapeRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
@@ -168,7 +164,6 @@ export function Dashboard({
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
-  const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
 
   return (
@@ -262,25 +257,12 @@ export function Dashboard({
             >
               <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
-                  <View>
-                    <View className="flex-row items-center gap-1">
-                      <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">
-                        Focus tank
-                      </Text>
-                      <Pressable
-                        onPress={() => setShowFocusTankInfo(true)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Learn how the Focus Tank is calculated"
-                        hitSlop={8}
-                      >
-                        <Info size={11} color="#5c8567" />
-                      </Pressable>
-                    </View>
-                    <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
-                  </View>
-                  <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink">
+                    Focus tank
+                  </Text>
+                  <Text className="font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                     <Text className="text-sm">{capacityRemaining}%</Text>
-                    <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+                    <Text className="text-[11px] font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
                   </Text>
                 </View>
               </View>
@@ -355,15 +337,6 @@ export function Dashboard({
                 <SlidersHorizontal size={15} color="#2a2521" />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
-
-              <Pressable
-                onPress={() => onStartRep(quickRep)}
-                accessibilityRole="button"
-                accessibilityLabel="Start rep anyway, ignoring recovery recommendation"
-                className="mt-2 w-full items-center py-2"
-              >
-                <Text className="text-xs text-ink-faint">Start rep anyway</Text>
-              </Pressable>
             </>
           ) : (
             <>
@@ -464,15 +437,6 @@ export function Dashboard({
             </View>
           )}
 
-          {today.focusCount > 0 && lastRep && (
-            <View className="mb-4 w-full items-center">
-              <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                {todayFocusMinutes}m focused today
-              </Text>
-              <LastRepLine session={lastRep} />
-            </View>
-          )}
-
           {showTomorrow && tomorrow && (
             <Card className="mb-6 w-full border-rule bg-paper-lift">
               <AppText className="mb-2 text-xs uppercase tracking-widest text-ink-mute">Yesterday you committed to</AppText>
@@ -512,10 +476,6 @@ export function Dashboard({
         visible={showFocusTankSheet}
         sessions={userState.sessions}
         onClose={() => setShowFocusTankSheet(false)}
-      />
-      <FocusTankInfoModal
-        visible={showFocusTankInfo}
-        onClose={() => setShowFocusTankInfo(false)}
       />
     </View>
   );
@@ -591,19 +551,6 @@ function DashboardChallengeCard({
         </View>
       </View>
     </MotionPressable>
-  );
-}
-
-function LastRepLine({ session }: { session: SessionData }) {
-  const status = getRepStatus(session);
-  const label = status === 'completed' ? 'Clean' : status === 'returned' ? 'Returned' : status === 'recovery' ? 'Reset' : 'Logged';
-  const color = status === 'failed' ? 'text-rust' : status === 'returned' ? 'text-clay' : 'text-sage';
-  const minutes = Math.max(1, Math.round((session.durationSeconds || 0) / 60));
-  const ago = formatDistanceToNow(session.startTime, { addSuffix: true });
-  return (
-    <Text className="mt-1 text-xs text-ink-faint">
-      Last: <Text className={`font-semibold ${color}`}>{label}</Text> {minutes}m, {ago}
-    </Text>
   );
 }
 

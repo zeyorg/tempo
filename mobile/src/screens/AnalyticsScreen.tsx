@@ -102,6 +102,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
   const [levelSheetOpen, setLevelSheetOpen] = useState(false);
+  const [focusTankSheetOpen, setFocusTankSheetOpen] = useState(false);
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
   const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
@@ -137,7 +138,7 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
       />
 
       {/* Stamina + Focus Tank: level and target visible on first paint; tap opens the level sheet */}
-      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} />
+      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
 
       {/* Clean / Returned / Escaped: the product's core rep taxonomy */}
       <RepStatusDistribution
@@ -259,6 +260,11 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
       completionsHit={stamina.completionsHit}
       completionsRequired={stamina.completionsRequired}
     />
+    <FocusTankSheet
+      visible={focusTankSheetOpen}
+      sessions={userState.sessions}
+      onClose={() => setFocusTankSheetOpen(false)}
+    />
     {tankDay !== null && tankDayOffset !== null && (
       <FocusTankSheet
         visible
@@ -331,22 +337,24 @@ function StaminaCard({
   stamina,
   focusTank,
   onPress,
+  onFocusTankPress,
 }: {
   stamina: ReturnType<typeof getStaminaTracking>;
   focusTank: ReturnType<typeof buildFocusTankBreakdown>;
   onPress: () => void;
+  onFocusTankPress: () => void;
 }) {
   const focusTankFill = clamp(focusTank.remainingPercent / 100);
   const focusTankColor = focusTank.remainingPercent >= 60 ? TEAL : focusTank.remainingPercent >= 30 ? CLAY : RUST;
   return (
-    <MotionPressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
-      className="mb-5 rounded-lg border border-rule bg-paper-lift p-4"
-      pressScale={0.99}
-    >
-      <View>
+    <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
+      <MotionPressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
+        pressScale={0.99}
+        className="p-4 pb-3"
+      >
         <View className="flex-row items-center gap-4">
           <SegmentedProgressArc
             total={Math.max(1, stamina.completionsRequired)}
@@ -376,25 +384,31 @@ function StaminaCard({
             </View>
           </View>
         </View>
-        <View className="mt-3 border-t border-rule pt-3">
-          <View className="mb-2 flex-row items-baseline justify-between gap-2">
-            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
-            <Text className="text-sm font-bold leading-5" style={{ color: focusTankColor, fontVariant: ['tabular-nums'] }}>
-              {Math.round(focusTank.remainingPercent)}% left
-            </Text>
-          </View>
-          <View className="h-3 overflow-hidden rounded-full bg-rule">
-            <View
-              className="h-full rounded-full"
-              style={{ width: `${Math.round(focusTankFill * 100)}%`, backgroundColor: focusTankColor }}
-            />
-          </View>
-          <Text className="mt-1.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            {Math.round(focusTank.capacityPoints - focusTank.usedPoints)} of {Math.round(focusTank.capacityPoints)} daily capacity
+      </MotionPressable>
+      <MotionPressable
+        onPress={onFocusTankPress}
+        accessibilityRole="button"
+        accessibilityLabel="Open Focus Tank breakdown."
+        pressScale={0.99}
+        className="border-t border-rule px-4 pb-4 pt-3"
+      >
+        <View className="mb-2 flex-row items-baseline justify-between gap-2">
+          <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+          <Text className="text-sm font-bold leading-5" style={{ color: focusTankColor, fontVariant: ['tabular-nums'] }}>
+            {Math.round(focusTank.remainingPercent)}% left
           </Text>
         </View>
-      </View>
-    </MotionPressable>
+        <View className="h-3 overflow-hidden rounded-full bg-rule">
+          <View
+            className="h-full rounded-full"
+            style={{ width: `${Math.round(focusTankFill * 100)}%`, backgroundColor: focusTankColor }}
+          />
+        </View>
+        <Text className="mt-1.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          {Math.round(focusTank.capacityPoints - focusTank.usedPoints)} of {Math.round(focusTank.capacityPoints)} daily capacity
+        </Text>
+      </MotionPressable>
+    </View>
   );
 }
 
