@@ -1,4 +1,5 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
+import { buildLoggedRep } from '../src/shared/lib/devTools';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
@@ -191,7 +192,7 @@ test('quick rep stays a focus rep even when recovery is recommended', () => {
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(heavySessions).currentDurationTarget);
 });
 
-test('quick rep reuses the latest useful setup at the current stamina target', () => {
+test('quick rep uses stamina target duration when history is thin, Light mode for short sessions', () => {
   const sessions = [
     session({ id: 'older', goal: 'Older goal', type: 'Focus', mode: 'Light', depth: 'Shallow', targetDurationMinutes: 15 }),
     session({ id: 'latest', goal: 'Draft the intro', type: 'Focus', mode: 'Moderate', depth: 'Deep', targetDurationMinutes: 15 }),
@@ -207,7 +208,8 @@ test('quick rep reuses the latest useful setup at the current stamina target', (
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
   assert.strictEqual(quickRep.type, 'Focus');
-  assert.strictEqual(quickRep.mode, 'Moderate');
+  // < 3 sessions → falls back to stamina target (15m); 15m < 25m threshold → Light by duration ceiling rule.
+  assert.strictEqual(quickRep.mode, 'Light');
   assert.strictEqual(quickRep.depth, 'Deep');
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(sessions).currentDurationTarget);
   assert.strictEqual(quickRep.predictedEscapeRoute, 'YouTube');
@@ -315,4 +317,16 @@ test('emergency urges recovery and manual logs do not unlock review analytics', 
   assert.strictEqual(disclosure.level, 'simple');
   assert.strictEqual(disclosure.showPatternHints, false);
   assert.strictEqual(disclosure.showFullAnalytics, false);
+});
+
+test('buildLoggedRep stamps endTime at current time, not 8am anchor', () => {
+  const before = Date.now();
+  const rep = buildLoggedRep({ durationMinutes: 30, outcome: 'clean', urges: 0, mode: 'Moderate', depth: 'Deep' });
+  const after = Date.now();
+
+  // endTime must be within the current call window, not at some past 8am anchor
+  assert.ok(rep.endTime >= before, 'endTime should be >= before');
+  assert.ok(rep.endTime <= after, 'endTime should be <= after');
+  // startTime should be durationSeconds before endTime
+  assert.strictEqual(rep.endTime - rep.startTime, rep.durationSeconds * 1000);
 });

@@ -98,8 +98,12 @@ export function buildSeededReps(opts: SeedRepOpts): SessionData[] {
 }
 
 // Single-rep convenience for the "log one rep now" control.
+// Stamps the rep as ending right now so it appears at the top of the log,
+// regardless of what time the seeded-rep anchor hour (8am) would have placed it.
 export function buildLoggedRep(opts: Omit<SeedRepOpts, 'count'>): SessionData {
-  return buildSeededReps({ ...opts, count: 1 })[0];
+  const rep = buildSeededReps({ ...opts, count: 1 })[0];
+  const now = Date.now();
+  return { ...rep, startTime: now - rep.durationSeconds * 1000, endTime: now };
 }
 
 export function appendReps(state: UserState, reps: SessionData[]): UserState {
