@@ -1,19 +1,7 @@
 import { test, expect, chromium, Page } from '@playwright/test';
+import { STORAGE } from './helpers';
 
 const APP_URL = 'http://localhost:8099';
-const STORAGE = JSON.stringify({
-  version: 1,
-  state: {
-    sessions: [],
-    shutdownNotes: [],
-    onboardingComplete: true,
-    preferences: {
-      pushPermissionAsked: true,
-      notificationsAsked: true,
-      notificationsEnabled: false,
-    },
-  },
-});
 
 const LEVELS = [
   { level: 1, target: 15, required: 2 },
@@ -46,7 +34,7 @@ test('stamina ring keeps segment gaps consistent across levels', async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
   await context.addInitScript(state => {
-    localStorage.setItem('tempo_user_state', state);
+    localStorage.setItem('tempo_user_state', JSON.stringify(state));
   }, STORAGE);
   const page = await context.newPage();
 

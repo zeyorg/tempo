@@ -126,7 +126,9 @@ function computeSuggestedMode(
   // 1. Override conditions → Light
   if (hasNegativeSignals || acwr > 1.3) return 'Light';
 
-  // 2. Duration ceiling (intensity-duration inverse relationship)
+  // 2. Duration bands: very short (<25m) or very long (≥60m) → Light.
+  //    Short reps don't sustain the cognitive load Moderate/Intense requires;
+  //    long reps risk overextension and should be run light until proven.
   if (duration >= 60 || duration < 25) return 'Light';
 
   // 3. Hard-easy alternation: never follow a hard or moderate session with another.
@@ -220,8 +222,9 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
 
   const recentMedian = getRecentMedianDuration(sessions);
   const acwr = getACWR(sessions);
+  const lastCountable = recentCountable[recentCountable.length - 1];
   const overestimatedLast =
-    latest?.earlyEndReason === 'Overestimated duration' || latest?.earlyEndReason === 'Energy low';
+    lastCountable?.earlyEndReason === 'Overestimated duration' || lastCountable?.earlyEndReason === 'Energy low';
   const lowCapacity = capacity < 50;
 
   // Negative signals influence duration and mode (below the recovery threshold).

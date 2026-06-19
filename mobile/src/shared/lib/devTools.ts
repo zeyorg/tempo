@@ -96,12 +96,17 @@ export function buildSeededReps(opts: SeedRepOpts): SessionData[] {
   const mode: SessionMode = opts.mode ?? 'Moderate';
   const depth = opts.depth ?? 'Deep';
   const daysAgo = opts.daysAgo ?? 0;
+  // Enforce at least one urge block for returned reps so status derivation
+  // sees a real urge and classifies the rep as 'returned', not 'completed'.
+  const urges = opts.outcome === 'returned' ? Math.max(1, opts.urges) : opts.urges;
   const targetSeconds = Math.max(60, Math.round(opts.durationMinutes * 60));
   const durationSeconds = opts.outcome === 'escaped' ? Math.max(60, Math.floor(targetSeconds * 0.4)) : targetSeconds;
 
   const reps: SessionData[] = [];
   for (let i = 0; i < opts.count; i++) {
-    const startTime = at(daysAgo, 8 + (i % 12), (i % 2) * 30);
+    // Spread across days once the 12-slot hour window fills to avoid timestamp collisions.
+    const dayOffset = daysAgo + Math.floor(i / 12);
+    const startTime = at(dayOffset, 8 + (i % 12), (i % 2) * 30);
     reps.push({
       id: createId(),
       type: 'Focus',
@@ -118,7 +123,7 @@ export function buildSeededReps(opts: SeedRepOpts): SessionData[] {
       actualEscapeRoute: opts.outcome === 'escaped' ? 'Phone' : 'None',
       unloggedEscape: opts.outcome === 'escaped' ? 'Checked phone' : 'No',
       ...(opts.outcome === 'escaped' ? { earlyEndReason: 'Distracted' as const } : {}),
-      pauses: buildUrges(startTime, durationSeconds, opts.urges, opts.outcome),
+      pauses: buildUrges(startTime, durationSeconds, urges, opts.outcome),
     });
   }
   return reps;

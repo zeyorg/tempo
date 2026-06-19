@@ -29,7 +29,7 @@ import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
-const ENABLE_DEV_TIMER_CONTROLS = true;
+const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
 type DevTimerOutcome = 'clean' | 'returned' | 'escaped';
 
 function formatBankRemaining(seconds: number): string {

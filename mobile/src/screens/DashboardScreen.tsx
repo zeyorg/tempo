@@ -73,10 +73,10 @@ function getDashboardTodayStats(sessions: SessionData[]) {
   const todayFocusMinutes = todaysSessions
     .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
     .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
-  const todayUrges = todaysSessions.reduce(
-    (sum, session) => sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0) + (session.isEmergencyUrge ? 1 : 0),
-    0,
-  );
+  const todayUrges = todaysSessions.reduce((sum, session) => {
+    if (session.isEmergencyUrge) return sum + 1;
+    return sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0);
+  }, 0);
   const lastRep = [...todaysSessions]
     .filter(session => !session.isEmergencyUrge)
     .sort((a, b) => b.startTime - a.startTime)[0];

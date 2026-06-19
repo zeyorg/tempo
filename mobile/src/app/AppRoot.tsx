@@ -657,10 +657,10 @@ function TempoApp() {
       return (
         <DevToolsView
           userState={userState}
-          onSeedReps={(opts: SeedRepOpts) => setUserState(prev => appendReps(prev, buildSeededReps(opts)))}
-          onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => appendReps(prev, [buildLoggedRep(opts)]))}
-          onSetLevel={(level: number) => setUserState(prev => buildStateAtLevel(prev, level))}
-          onSeedThreeDay={() => setUserState(prev => buildDevThreeDayState(prev))}
+          onSeedReps={(opts: SeedRepOpts) => setUserState(prev => syncChallengeProgress(appendReps(prev, buildSeededReps(opts))).state)}
+          onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => syncChallengeProgress(appendReps(prev, [buildLoggedRep(opts)])).state)}
+          onSetLevel={(level: number) => setUserState(prev => syncChallengeProgress(buildStateAtLevel(prev, level)).state)}
+          onSeedThreeDay={() => setUserState(prev => syncChallengeProgress(buildDevThreeDayState(prev)).state)}
           onClearData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
           onResetOnboarding={() => setUserState(prev => ({
             ...prev,

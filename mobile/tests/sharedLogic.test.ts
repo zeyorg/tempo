@@ -3,6 +3,7 @@ import { buildLoggedRep } from '../src/shared/lib/devTools';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { SessionData, UserState } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -317,6 +318,18 @@ test('emergency urges recovery and manual logs do not unlock review analytics', 
   assert.strictEqual(disclosure.level, 'simple');
   assert.strictEqual(disclosure.showPatternHints, false);
   assert.strictEqual(disclosure.showFullAnalytics, false);
+});
+
+test('getStartOfToday returns midnight of the given timestamp', () => {
+  const noon = new Date('2024-03-15T12:30:00').getTime();
+  const midnight = getStartOfToday(noon);
+  const d = new Date(midnight);
+  assert.strictEqual(d.getFullYear(), 2024);
+  assert.strictEqual(d.getMonth(), 2); // 0-indexed
+  assert.strictEqual(d.getDate(), 15);
+  assert.strictEqual(d.getHours(), 0);
+  assert.strictEqual(d.getMinutes(), 0);
+  assert.strictEqual(d.getSeconds(), 0);
 });
 
 test('buildLoggedRep stamps endTime at current time, not 8am anchor', () => {
