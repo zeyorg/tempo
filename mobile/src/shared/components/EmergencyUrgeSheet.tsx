@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute } from '../types';
 import { MotionPressable } from './MotionPressable';
+import { DraggableSheet } from './DraggableSheet';
 import { DISPLAY_FONT } from '../lib/fonts';
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
@@ -49,19 +50,21 @@ export function EmergencyUrgeSheet({
 
   const breathStyle = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
 
-  if (!visible) return null;
-
   const canSave = Boolean(route);
   const elapsed = 30 - seconds;
   const surfReady = seconds === 0;
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
+    <DraggableSheet
+      visible={visible}
+      onClose={onCancel}
+      fullDrag
+      pointerEventsBoxNone
+      zIndex={80}
+      backdropColor="rgba(247,244,240,0.8)"
+      accessibilityLabel="Dismiss emergency urge sheet"
+      sheetClassName="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-8"
     >
-      <Pressable onPress={onCancel} className="flex-1 bg-paper/80" />
-      <View className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-8 pt-5">
         <View className="mb-3 flex-row items-center justify-between">
           <Text className="text-lg font-bold text-ink">Emergency urge</Text>
           <MotionPressable onPress={onCancel} className="rounded-lg border border-rule px-3 py-1" accessibilityRole="button">
@@ -108,7 +111,6 @@ export function EmergencyUrgeSheet({
             {surfReady ? 'Save the win' : `Save urge${elapsed > 0 ? ` · ${elapsed}s` : ''}`}
           </Text>
         </MotionPressable>
-      </View>
-    </View>
+    </DraggableSheet>
   );
 }

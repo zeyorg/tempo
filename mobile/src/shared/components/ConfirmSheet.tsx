@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { MotionPressable } from './MotionPressable';
+import { DraggableSheet } from './DraggableSheet';
 
 export function ConfirmSheet({
   visible,
@@ -21,20 +22,17 @@ export function ConfirmSheet({
   onCancel: () => void;
   destructive?: boolean;
 }) {
-  if (!visible) return null;
-
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
+    <DraggableSheet
+      visible={visible}
+      onClose={onCancel}
+      fullDrag
+      pointerEventsBoxNone
+      zIndex={80}
+      backdropColor="rgba(247,244,240,0.85)"
+      accessibilityLabel="Dismiss"
+      sheetClassName="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9"
     >
-      <Pressable
-        onPress={onCancel}
-        style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
-        accessibilityRole="button"
-        accessibilityLabel="Dismiss"
-      />
-      <View className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5">
         <Text className="mb-1 text-lg font-bold text-ink">{title}</Text>
         {description ? (
           <Text className="mb-5 text-sm leading-5 text-ink-mute">{description}</Text>
@@ -57,7 +55,6 @@ export function ConfirmSheet({
         >
           <Text className="text-base font-semibold text-ink-mute">{cancelLabel}</Text>
         </MotionPressable>
-      </View>
-    </View>
+    </DraggableSheet>
   );
 }

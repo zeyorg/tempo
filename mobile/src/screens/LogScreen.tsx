@@ -193,15 +193,73 @@ export function LogView({
         </View>
 
         <Card className="rounded-2xl border-rule bg-paper-lift">
-          <StatLabel>Signals</StatLabel>
-          {selected.isManual && <AppText className="mb-2">Source: Manual history log</AppText>}
-          <AppText className="mb-2">Mode: {getModeLabel(selected.mode)}</AppText>
-          {selected.earlyEndReason && <AppText className="mb-2">Failure: {selected.earlyEndReason}</AppText>}
-          {selected.predictedEscapeRoute && <AppText className="mb-2">Predicted escape: {selected.predictedEscapeRoute}</AppText>}
-          {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && <AppText className="mb-2">Actual escape: {selected.actualEscapeRoute}</AppText>}
-          {selected.unloggedEscape && selected.unloggedEscape !== 'No' && <AppText className="mb-2">Unlogged escape: {selected.unloggedEscape}</AppText>}
-          {!!selected.reflectionTags?.length && <AppText className="mb-2">Tags: {selected.reflectionTags.join(', ')}</AppText>}
-          {!!selected.reflectionNote && <AppText>{selected.reflectionNote}</AppText>}
+          <StatLabel className="mb-4">Signals</StatLabel>
+
+          <View className="gap-3">
+            {selected.isManual && (
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs text-ink-faint">Source</Text>
+                <Text className="text-xs text-ink-mute">Manual log</Text>
+              </View>
+            )}
+            <View className="flex-row items-center justify-between">
+              <Text className="text-xs text-ink-faint">Mode</Text>
+              <View className="rounded-full border border-rule bg-paper px-2.5 py-0.5">
+                <Text className="text-xs font-medium text-ink">{getModeLabel(selected.mode)}</Text>
+              </View>
+            </View>
+            {selected.earlyEndReason && (
+              <View className="flex-row items-center justify-between">
+                <Text className="text-xs text-ink-faint">Stopped because</Text>
+                <Text className="text-xs text-ink-mute">{selected.earlyEndReason}</Text>
+              </View>
+            )}
+          </View>
+
+          {(selected.predictedEscapeRoute || (selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None') || (selected.unloggedEscape && selected.unloggedEscape !== 'No')) && (
+            <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
+              <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
+              <View className="gap-2.5">
+                {selected.predictedEscapeRoute && (
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-xs text-ink-faint">Predicted</Text>
+                    <Text className="text-xs text-ink-mute">{selected.predictedEscapeRoute}</Text>
+                  </View>
+                )}
+                {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && (
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-xs text-ink-faint">Route</Text>
+                    <Text className="text-xs font-medium text-ink">{selected.actualEscapeRoute}</Text>
+                  </View>
+                )}
+                {selected.unloggedEscape && selected.unloggedEscape !== 'No' && (
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-xs text-ink-faint">Behavior</Text>
+                    <Text className="text-xs text-ink-mute">{selected.unloggedEscape}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {!!selected.reflectionTags?.length && (
+            <View className="mt-4">
+              <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Conditions</Text>
+              <View className="flex-row flex-wrap gap-1.5">
+                {selected.reflectionTags.map(tag => (
+                  <View key={tag} className="rounded-full border border-rule bg-paper px-2.5 py-1">
+                    <Text className="text-[11px] text-ink-mute">{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {!!selected.reflectionNote && (
+            <View className="mt-4 border-t border-rule pt-3">
+              <Text className="text-sm leading-5 text-ink-mute">{selected.reflectionNote}</Text>
+            </View>
+          )}
         </Card>
 
         {selected.parkedThoughts && selected.parkedThoughts.length > 0 && (

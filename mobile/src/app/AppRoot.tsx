@@ -34,12 +34,14 @@ import {
   UserState,
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
+import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
   AppScreen,
   buildDevEmptyState,
   buildDevThreeDayState,
   Dashboard,
+  DevToolsView,
   escapeRouteToUnloggedEscape,
   fireHaptic,
   LastSavedReward,
@@ -54,7 +56,7 @@ import {
   ShutdownRitual,
   TimerView,
   todayKey,
-} from '../screens';
+} from '../screens/AppScreens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
@@ -136,10 +138,7 @@ function TempoApp() {
 
   useEffect(() => {
     loadUserState().then(saved => {
-      // On web (preview only), always seed so Stats/Analytics are populated.
-      // On native, only seed when there's no existing data.
-      const needsSeed = Platform.OS === 'web';
-      setUserState(needsSeed ? buildDevThreeDayState(saved || EMPTY_STATE) : (saved || EMPTY_STATE));
+      setUserState(saved || EMPTY_STATE);
       setLoading(false);
     });
   }, []);
@@ -654,6 +653,29 @@ function TempoApp() {
         />
       );
     }
+    if (screen === 'devtools') {
+      return (
+        <DevToolsView
+          userState={userState}
+          onSeedReps={(opts: SeedRepOpts) => setUserState(prev => syncChallengeProgress(appendReps(prev, buildSeededReps(opts))).state)}
+          onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => syncChallengeProgress(appendReps(prev, [buildLoggedRep(opts)])).state)}
+          onSetLevel={(level: number) => setUserState(prev => syncChallengeProgress(buildStateAtLevel(prev, level)).state)}
+          onSeedThreeDay={() => setUserState(prev => syncChallengeProgress(buildDevThreeDayState(prev)).state)}
+          onClearData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+          onResetOnboarding={() => setUserState(prev => ({
+            ...prev,
+            onboardingComplete: false,
+            preferences: {
+              ...(prev.preferences || {}),
+              pushPermissionAsked: false,
+              notificationsAsked: false,
+              notificationsEnabled: false,
+            },
+          }))}
+          onBack={() => setScreen('dashboard')}
+        />
+      );
+    }
     if (screen === 'recovery') return <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />;
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
@@ -721,18 +743,7 @@ function TempoApp() {
             onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
             onResumeTomorrowsTask={handleResumeTomorrowsTask}
             onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-            onSeedTestData={() => setUserState(prev => buildDevThreeDayState(prev))}
-            onClearTestData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
-            onResetOnboarding={() => setUserState(prev => ({
-              ...prev,
-              onboardingComplete: false,
-              preferences: {
-                ...(prev.preferences || {}),
-                pushPermissionAsked: false,
-                notificationsAsked: false,
-                notificationsEnabled: false,
-              },
-            }))}
+            onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
             onOpenChallenge={() => setScreen('profile')}
             autoEndMessage={autoEndMessage}
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}

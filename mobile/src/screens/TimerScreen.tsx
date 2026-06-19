@@ -28,6 +28,10 @@ import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
+// Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
+const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
+type DevTimerOutcome = 'clean' | 'returned' | 'escaped';
+
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
   return `${Math.ceil(seconds / 60)} min`;
@@ -104,6 +108,8 @@ export function TimerView({
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
+  const [devUrges, setDevUrges] = useState(2);
+  const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
   const route = sessionConfig.predictedEscapeRoute && sessionConfig.predictedEscapeRoute !== 'None'
@@ -284,6 +290,34 @@ export function TimerView({
       parkedThoughts,
       targetMinutes,
     );
+  };
+
+  // Dev-only: synthesize an ended rep with N urges and a chosen outcome, then route it
+  // through the normal completion/rating path (escaped uses the leave-early failure path).
+  const devFinish = (outcome: DevTimerOutcome) => {
+    const targetSeconds = target > 0 ? target : 25 * 60;
+    const syntheticElapsed = outcome === 'escaped' ? Math.max(60, Math.floor(targetSeconds * 0.4)) : targetSeconds;
+    const now = Date.now();
+    const urgeBlocks: PauseBlock[] = [];
+    for (let u = 1; u <= devUrges; u++) {
+      const pausedAt = Math.max(1, Math.floor((syntheticElapsed * u) / (devUrges + 1)));
+      const isEscapeUrge = outcome === 'escaped' && u === devUrges;
+      urgeBlocks.push({
+        type: 'urge',
+        startTime: now - (syntheticElapsed - pausedAt) * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: pausedAt,
+        category: 'Phone',
+        ...(isEscapeUrge ? {} : { returnedToFocusAtElapsedSeconds: Math.min(syntheticElapsed, pausedAt + 30) }),
+      });
+    }
+    const allPauses = [...pauses, ...urgeBlocks];
+    fireHaptic('complete');
+    if (outcome === 'escaped' && onLeaveEarly) {
+      onLeaveEarly(syntheticElapsed, allPauses, 'failed', parkedThoughts, targetMinutes);
+    } else {
+      onFinish(syntheticElapsed, allPauses, parkedThoughts, targetMinutes);
+    }
   };
 
   const parkThought = () => {
@@ -733,6 +767,59 @@ export function TimerView({
                   </View>
                 )}
               </View>
+
+              {ENABLE_DEV_TIMER_CONTROLS && (
+                <View className="mt-4 rounded-xl border border-dashed border-rule/70 bg-paper-lift p-3">
+                  <Text className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
+                  <View className="mb-2 flex-row gap-2">
+                    {(['clean', 'returned', 'escaped'] as DevTimerOutcome[]).map(o => {
+                      const active = devOutcome === o;
+                      return (
+                        <MotionPressable
+                          key={o}
+                          onPress={() => setDevOutcome(o)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          className={'flex-1 items-center rounded-lg border py-1.5 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper')}
+                        >
+                          <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>
+                            {o === 'clean' ? 'Clean' : o === 'returned' ? 'Returned' : 'Escaped'}
+                          </Text>
+                        </MotionPressable>
+                      );
+                    })}
+                  </View>
+                  <View className="flex-row items-center gap-3">
+                    <MotionPressable
+                      onPress={() => setDevUrges(v => Math.max(0, v - 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Fewer urges"
+                      className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                    >
+                      <Minus size={14} color="#2a2521" />
+                    </MotionPressable>
+                    <Text className="min-w-[64px] text-center text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                      {devUrges} urge{devUrges === 1 ? '' : 's'}
+                    </Text>
+                    <MotionPressable
+                      onPress={() => setDevUrges(v => Math.min(10, v + 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="More urges"
+                      className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                    >
+                      <Plus size={14} color="#2a2521" />
+                    </MotionPressable>
+                    <MotionPressable
+                      onPress={() => devFinish(devOutcome)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dev finish rep now"
+                      className="flex-1 items-center justify-center rounded-lg bg-sage py-2"
+                    >
+                      <Text className="text-xs font-bold text-paper">Finish now</Text>
+                    </MotionPressable>
+                  </View>
+                </View>
+              )}
             </View>
           )}
 

@@ -1,8 +1,11 @@
-import React, { useMemo, useRef } from 'react';
-import { PanResponder, Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import { Info } from 'lucide-react-native';
+import { FocusTankInfoModal } from './FocusTankInfoModal';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
+import { DraggableSheet } from './DraggableSheet';
 
 const TABULAR_NUMS: TextStyle = { fontVariant: ['tabular-nums'] };
 
@@ -22,45 +25,49 @@ export function FocusTankSheet({
   title?: string;
   onSeeReps?: () => void;
 }) {
+  const [showInfo, setShowInfo] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
+  // Sheet hugs its content but is capped so it never grows unbounded; the body
+  // ScrollView scrolls once content exceeds the cap. Pixel cap (not %) so the web
+  // preview's unbounded shell can't blow it up.
+  const panelMaxHeight = Math.min(Math.round(windowHeight * 0.85), 760);
   const breakdown = useMemo(
     () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart) : buildFocusTankBreakdown(sessions)),
     [sessions, dayStart],
   );
   const headerTitle = title ?? "Today's Focus Load";
   const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
-      onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > 48) onClose();
-      },
-    })
-  ).current;
-
-  if (!visible) return null;
 
   return (
-    <View
-      className="justify-end"
-      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 100 }}
-    >
-      <Pressable
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close focus load sheet"
-        className="absolute inset-0 bg-ink/50"
-      />
-      <View
-        className="max-h-[86%] overflow-hidden rounded-t-[24px] bg-paper"
-        style={{ width: '100%', maxWidth: 430, alignSelf: 'center' }}
-      >
-        <View {...panResponder.panHandlers} className="items-center pb-2 pt-3">
-          <View className="h-1 w-10 rounded-full bg-rule" />
-        </View>
-
+    <>
+    <FocusTankInfoModal visible={showInfo} onClose={() => setShowInfo(false)} />
+    <DraggableSheet
+      visible={visible}
+      onClose={onClose}
+      accessibilityLabel="Close focus load sheet"
+      sheetStyle={{
+        width: '100%',
+        maxWidth: 430,
+        alignSelf: 'center',
+        maxHeight: panelMaxHeight,
+        backgroundColor: '#f8f2e6',
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        overflow: 'hidden',
+      }}
+      grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
-          <Text className="mb-1.5 text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+          <View className="mb-1.5 flex-row items-center gap-1.5">
+            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+            <Pressable
+              onPress={() => setShowInfo(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Learn how the Focus Tank is calculated"
+              hitSlop={8}
+            >
+              <Info size={11} color="#5c8567" />
+            </Pressable>
+          </View>
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
             {headerTitle}
           </Text>
@@ -68,10 +75,12 @@ export function FocusTankSheet({
             {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
           </Text>
         </View>
-
+      }
+    >
         <ScrollView
-          showsVerticalScrollIndicator={false}
-          style={{ maxHeight: windowHeight * 0.55 }}
+          showsVerticalScrollIndicator={true}
+          indicatorStyle="black"
+          style={{ flex: 1 }}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 20 }}
         >
           {breakdown.rows.length === 0 ? (
@@ -107,8 +116,8 @@ export function FocusTankSheet({
             <Text className="text-base text-paper" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Done</Text>
           </Pressable>
         </View>
-      </View>
-    </View>
+    </DraggableSheet>
+    </>
   );
 }
 

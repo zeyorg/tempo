@@ -10,8 +10,6 @@ interface StoredUserStateV1 {
   state: UserState;
 }
 
-type StoredUserState = StoredUserStateV1;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -24,7 +22,7 @@ function isUserState(value: unknown): value is UserState {
   );
 }
 
-function isStoredUserState(value: unknown): value is StoredUserState {
+function isStoredUserState(value: unknown): value is StoredUserStateV1 {
   return (
     isRecord(value) &&
     value.version === STORAGE_VERSION &&
@@ -44,7 +42,7 @@ function parseUserState(saved: string): UserState | null {
 }
 
 function serializeUserState(state: UserState): string {
-  return JSON.stringify({ version: STORAGE_VERSION, state } satisfies StoredUserState);
+  return JSON.stringify({ version: STORAGE_VERSION, state } satisfies StoredUserStateV1);
 }
 
 export async function loadUserState(): Promise<UserState | null> {

@@ -1,0 +1,173 @@
+import React, { useEffect, useState } from 'react';
+import { Pressable, useWindowDimensions, View, ViewStyle } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { motion } from '../lib/motion';
+import {
+  DEFAULT_DISMISS_DISTANCE,
+  DEFAULT_DISMISS_VELOCITY,
+  resolveSheetDragOffset,
+  shouldDismissSheet,
+} from '../lib/sheetGesture';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export interface DraggableSheetProps {
+  visible: boolean;
+  /** Called once the sheet should be considered dismissed (drag past threshold, flick, or backdrop tap). */
+  onClose: () => void;
+  /**
+   * Header content rendered inside the drag zone, directly under the grab handle.
+   * Grabbing here (or the handle) drags the sheet. Leave the scrolling body in `children`.
+   */
+  grip?: React.ReactNode;
+  /** Body rendered below the drag zone. Not draggable, so an inner ScrollView keeps working. */
+  children?: React.ReactNode;
+  /** Make the entire sheet draggable. Use for short sheets with no scroll region. */
+  fullDrag?: boolean;
+  showHandle?: boolean;
+  handleClassName?: string;
+  sheetClassName?: string;
+  sheetStyle?: ViewStyle;
+  backdropColor?: string;
+  backdropClassName?: string;
+  zIndex?: number;
+  /** How far (px) the sheet must be dragged down to dismiss on release. */
+  dismissDistance?: number;
+  /** Downward flick velocity (px/s) that dismisses regardless of distance. */
+  dismissVelocity?: number;
+  accessibilityLabel?: string;
+  /** Let touches pass through the overlay outside the sheet (small sheets that sit over live UI). */
+  pointerEventsBoxNone?: boolean;
+}
+
+export function DraggableSheet({
+  visible,
+  onClose,
+  grip,
+  children,
+  fullDrag = false,
+  showHandle = true,
+  handleClassName = 'bg-rule',
+  sheetClassName,
+  sheetStyle,
+  backdropColor = 'rgba(20,14,10,0.5)',
+  backdropClassName,
+  zIndex = 100,
+  dismissDistance = DEFAULT_DISMISS_DISTANCE,
+  dismissVelocity = DEFAULT_DISMISS_VELOCITY,
+  accessibilityLabel = 'Close sheet',
+  pointerEventsBoxNone = false,
+}: DraggableSheetProps) {
+  const { height: windowHeight } = useWindowDimensions();
+  const [rendered, setRendered] = useState(visible);
+  const translateY = useSharedValue(windowHeight);
+  const sheetHeight = useSharedValue(windowHeight);
+
+  useEffect(() => {
+    if (visible) {
+      setRendered(true);
+      translateY.value = withTiming(0, {
+        duration: motion.duration.standard,
+        easing: motion.easing.out,
+      });
+    } else if (rendered) {
+      translateY.value = withTiming(
+        sheetHeight.value || windowHeight,
+        { duration: motion.duration.standard, easing: motion.easing.inOut },
+        finished => {
+          if (finished) runOnJS(setRendered)(false);
+        },
+      );
+    }
+    // Drive enter/exit purely off `visible`; `rendered` is read as the latest closure value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const pan = Gesture.Pan()
+    .activeOffsetY([-15, 15])
+    .failOffsetX([-24, 24])
+    .onUpdate(event => {
+      translateY.value = resolveSheetDragOffset(event.translationY);
+    })
+    .onEnd(event => {
+      if (shouldDismissSheet(event.translationY, event.velocityY, dismissDistance, dismissVelocity)) {
+        translateY.value = withTiming(
+          sheetHeight.value || windowHeight,
+          { duration: motion.duration.exit, easing: motion.easing.inOut },
+          finished => {
+            if (finished) runOnJS(onClose)();
+          },
+        );
+      } else {
+        translateY.value = withSpring(0, { damping: 20, stiffness: 220, mass: 0.6 });
+      }
+    });
+
+  const sheetAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const backdropAnimStyle = useAnimatedStyle(() => {
+    const progress = sheetHeight.value > 0 ? translateY.value / sheetHeight.value : 0;
+    return { opacity: interpolate(progress, [0, 1], [1, 0], Extrapolation.CLAMP) };
+  });
+
+  if (!rendered) return null;
+
+  const Handle = showHandle ? (
+    <View className="items-center pb-2 pt-3">
+      <View className={`h-1 w-10 rounded-full ${handleClassName}`} />
+    </View>
+  ) : null;
+
+  return (
+    <View
+      pointerEvents={pointerEventsBoxNone ? 'box-none' : 'auto'}
+      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex, justifyContent: 'flex-end' }}
+    >
+      <AnimatedPressable
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: backdropColor }, backdropAnimStyle]}
+        className={backdropClassName}
+      />
+      <Animated.View
+        onLayout={event => {
+          sheetHeight.value = event.nativeEvent.layout.height;
+        }}
+        style={[sheetAnimStyle, sheetStyle]}
+        className={sheetClassName}
+      >
+        {fullDrag ? (
+          <GestureDetector gesture={pan}>
+            <View>
+              {Handle}
+              {grip}
+              {children}
+            </View>
+          </GestureDetector>
+        ) : (
+          <>
+            <GestureDetector gesture={pan}>
+              <View>
+                {Handle}
+                {grip}
+              </View>
+            </GestureDetector>
+            {children}
+          </>
+        )}
+      </Animated.View>
+    </View>
+  );
+}

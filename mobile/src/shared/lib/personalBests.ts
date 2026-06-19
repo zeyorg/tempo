@@ -1,11 +1,11 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
 import {
-  MIN_COUNTABLE_FOCUS_REP_SECONDS,
   getFirstUrgeMinute,
   getRepStatus,
   getUrgeCount,
   getValidPauseCount,
+  isCountableFocusRep,
 } from './trainingMetrics';
 
 export type PersonalBestKind = 'range' | 'fuse' | 'clean' | 'returns';
@@ -16,14 +16,6 @@ export interface PersonalBest {
   label: string;
   /** One supporting clause, e.g. "First urge held off until minute 9." */
   detail: string;
-}
-
-function isCountableFocusRep(session: SessionData): boolean {
-  return (
-    !session.isEmergencyUrge &&
-    session.mode !== 'Recovery' &&
-    session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS
-  );
 }
 
 function isCleanRep(session: SessionData): boolean {

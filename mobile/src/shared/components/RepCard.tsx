@@ -62,15 +62,7 @@ export function RepCard({
     >
       {/* Header strip — datestamp + status */}
       <View className="flex-row items-center justify-between border-b border-rule bg-paper px-5 py-3">
-        <View className="flex-row items-baseline gap-2">
-          <Text
-            className="text-base font-bold uppercase tracking-wider text-ink"
-            style={{ fontVariant: ['tabular-nums'] }}
-          >
-            {day}
-          </Text>
-          <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{time}</Text>
-        </View>
+        <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{time}</Text>
         <Text className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${pill.className}`}>
           {pill.label}
         </Text>

@@ -1,19 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
-import { FocusTankInfoModal } from '../shared/components/FocusTankInfoModal';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { formatDistanceToNow } from 'date-fns';
-import { Flame, Info, LifeBuoy, Moon } from 'lucide-react-native';
+import { ChevronRight, Flame, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
-import { getRepStatus } from '../shared/lib/trainingMetrics';
-import { getActiveChallengeViews } from '../shared/lib/challenges';
+import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
@@ -23,6 +20,52 @@ import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
+const DASHBOARD_RING_SIZE = 236;
+
+const dashboardStyles = StyleSheet.create({
+  ringDepth: {
+    shadowColor: '#2a1a18',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    elevation: 2,
+  },
+  focusTrack: {
+    borderBottomWidth: 2,
+    borderBottomColor: 'rgba(92, 133, 103, 0.22)',
+  },
+  focusFill: {
+    borderBottomWidth: 2,
+    borderBottomColor: 'rgba(30, 23, 20, 0.12)',
+  },
+  primaryButtonShadow: {
+    backgroundColor: '#8c2824',
+    borderRadius: 13,
+    paddingBottom: 5,
+    shadowColor: '#8c2824',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  challengeCard: {
+    shadowColor: '#a37a4f',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  resetButtonShadow: {
+    backgroundColor: '#4f7259',
+    borderRadius: 13,
+    paddingBottom: 5,
+    shadowColor: '#3d5c47',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+});
 
 function getDashboardTodayStats(sessions: SessionData[]) {
   const todayKey = todayKeyLocal();
@@ -30,10 +73,10 @@ function getDashboardTodayStats(sessions: SessionData[]) {
   const todayFocusMinutes = todaysSessions
     .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
     .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
-  const todayUrges = todaysSessions.reduce(
-    (sum, session) => sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0) + (session.isEmergencyUrge ? 1 : 0),
-    0,
-  );
+  const todayUrges = todaysSessions.reduce((sum, session) => {
+    if (session.isEmergencyUrge) return sum + 1;
+    return sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0);
+  }, 0);
   const lastRep = [...todaysSessions]
     .filter(session => !session.isEmergencyUrge)
     .sort((a, b) => b.startTime - a.startTime)[0];
@@ -61,9 +104,7 @@ export function Dashboard({
   onEmergencyClick,
   onResumeTomorrowsTask,
   onDismissTomorrowsTask,
-  onSeedTestData,
-  onClearTestData,
-  onResetOnboarding,
+  onOpenDevTools,
   onOpenChallenge,
   autoEndMessage,
   onDismissAutoEndMessage,
@@ -81,9 +122,7 @@ export function Dashboard({
   onEmergencyClick: () => void;
   onResumeTomorrowsTask: () => void;
   onDismissTomorrowsTask: () => void;
-  onSeedTestData: () => void;
-  onClearTestData: () => void;
-  onResetOnboarding: () => void;
+  onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
   autoEndMessage?: string | null;
   onDismissAutoEndMessage?: () => void;
@@ -99,11 +138,10 @@ export function Dashboard({
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
   const dailyCap = getDailyCapacityPoints(userState.sessions);
   const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
-  const tankState = capacityRemaining >= 60 ? 'Ready to push' : capacityRemaining >= 30 ? 'Moderate load today' : 'Recovery recommended';
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
-  const { todayFocusMinutes, todayUrges, lastRep } = getDashboardTodayStats(userState.sessions);
+  const { todayUrges } = getDashboardTodayStats(userState.sessions);
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
   const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
     ? quickRep.predictedEscapeRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
@@ -123,24 +161,22 @@ export function Dashboard({
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
   const startLabel = 'Start Rep';
-  const [devOpen, setDevOpen] = useState(false);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
-  const [showFocusTankInfo, setShowFocusTankInfo] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
 
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <View className="mb-4 flex-row items-center justify-between">
+        <View className="mb-3 flex-row items-center justify-between">
           <Pressable onPress={() => {
               if (!ENABLE_DEV_TEST_CONTROLS) return;
               if (devTapTimer.current) clearTimeout(devTapTimer.current);
               const next = devTapCount + 1;
               if (next >= 5) {
                 setDevTapCount(0);
-                setDevOpen(prev => !prev);
+                onOpenDevTools();
               } else {
                 setDevTapCount(next);
                 devTapTimer.current = setTimeout(() => setDevTapCount(0), 1500);
@@ -149,28 +185,15 @@ export function Dashboard({
             <View className="flex-row items-center">
               <Image
                 source={require('../../tempologoV2.png')}
-                style={{
-                  width: Platform.OS === 'web' ? 62 : 68,
-                  height: Platform.OS === 'web' ? 62 : 68,
-                  marginLeft: Platform.OS === 'web' ? -6 : -8,
-                  marginRight: Platform.OS === 'web' ? 1 : -2,
-                }}
+                style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2 }}
                 resizeMode="contain"
               />
-              <View>
-                <Text
-                  className="text-ink"
-                  style={{
-                    fontFamily: DISPLAY_FONT,
-                    fontWeight: '500',
-                    fontSize: Platform.OS === 'web' ? 22 : 24,
-                    lineHeight: Platform.OS === 'web' ? 27 : 30,
-                    paddingBottom: 2,
-                  }}
-                >
-                  Tempo
-                </Text>
-              </View>
+              <Text
+                className="text-ink"
+                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: 24, lineHeight: 30, paddingBottom: 2 }}
+              >
+                Tempo
+              </Text>
             </View>
           </Pressable>
           <View className="flex-row items-center gap-3">
@@ -180,15 +203,15 @@ export function Dashboard({
               accessibilityRole="button"
               accessibilityLabel="Emergency urge, open urge surf"
               hitSlop={6}
-              className="rounded-full border border-rust/40 bg-rust/10 p-3"
+              className="h-11 w-11 items-center justify-center rounded-full border border-rust/30 bg-rust/10"
             >
-              <LifeBuoy size={20} color="#c2380a" />
+              <LifeBuoy size={19} color="#c2380a" />
             </MotionPressable>
           </View>
         </View>
 
         <View className="pb-4">
-          <View className="mb-4 items-center">
+          <View className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -196,20 +219,34 @@ export function Dashboard({
               pressScale={0.98}
               className="items-center justify-center"
             >
-              <StaminaRing
-                durationMinutes={stamina.currentDurationTarget}
-                completionsHit={stamina.completionsHit}
-                completionsRequired={stamina.completionsRequired}
-                level={stamina.level}
-                levelLabel={`Level ${stamina.level}`}
-                isMaxLevel={stamina.isMaxLvl}
-                reachTarget={stamina.reachTarget}
-                loggedToday={today.focusCount > 0}
-              />
+              <View
+                style={[
+                  {
+                    width: DASHBOARD_RING_SIZE,
+                    height: DASHBOARD_RING_SIZE,
+                    borderRadius: DASHBOARD_RING_SIZE / 2,
+                    backgroundColor: '#f8f2e6',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  },
+                  dashboardStyles.ringDepth,
+                ]}
+              >
+                <StaminaRing
+                  durationMinutes={stamina.currentDurationTarget}
+                  completionsHit={stamina.completionsHit}
+                  completionsRequired={stamina.completionsRequired}
+                  level={stamina.level}
+                  isMaxLevel={stamina.isMaxLvl}
+                  reachTarget={stamina.reachTarget}
+                  loggedToday={today.focusCount > 0}
+                  size={DASHBOARD_RING_SIZE}
+                />
+              </View>
             </MotionPressable>
           </View>
 
-          <View className="mb-2 w-full">
+          <View className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -217,39 +254,29 @@ export function Dashboard({
               accessibilityLabel="View today's focus load breakdown."
               pressScale={0.99}
             >
-              <View className="pb-1.5 pt-1">
+              <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
-                  <View>
-                    <View className="flex-row items-center gap-1">
-                      <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">
-                        Focus tank
-                      </Text>
-                      <Pressable
-                        onPress={() => setShowFocusTankInfo(true)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Learn how the Focus Tank is calculated"
-                        hitSlop={8}
-                      >
-                        <Info size={11} color="#5c8567" />
-                      </Pressable>
-                    </View>
-                    <Text className="mt-0.5 text-xs text-sage">{tankState}</Text>
-                  </View>
-                  <Text className="font-semibold text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink">
+                    Focus tank
+                  </Text>
+                  <Text className="font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                     <Text className="text-sm">{capacityRemaining}%</Text>
-                    <Text className="text-[11px] font-normal text-sage/70"> · {ptsRemaining} of {dailyCap} pts</Text>
+                    <Text className="text-[11px] font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
                   </Text>
                 </View>
               </View>
-              <View className="pb-1.5">
-                <View className="h-[5px] w-full overflow-hidden rounded-full bg-rule">
+              <View className="pb-1">
+                <View className="h-[7px] w-full overflow-hidden rounded-full bg-rule" style={dashboardStyles.focusTrack}>
                   <View
-                    style={{
-                      width: `${capacityRemaining}%`,
-                      height: 5,
-                      borderRadius: 999,
-                      backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
-                    }}
+                    style={[
+                      {
+                        width: `${capacityRemaining}%`,
+                        height: 7,
+                        borderRadius: 999,
+                        backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                      },
+                      dashboardStyles.focusFill,
+                    ]}
                   />
                 </View>
               </View>
@@ -270,71 +297,111 @@ export function Dashboard({
             </View>
           )}
 
-          <View className="mb-4 border-y border-rule/70 py-3">
-            <View className="flex-row items-start justify-between gap-4">
-              <View className="flex-1">
-                <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
-                <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
-                <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                  {likelyEscapeRoute
-                    ? `Likely escape route: ${likelyEscapeRoute}`
-                    : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
-                </Text>
+          {recoveryActionLine ? (
+            <>
+              <View className="mb-3 border-y border-rule/70 py-3">
+                <View className="flex-1">
+                  <Text className="text-[12px] font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
+                  <Text className="mt-1 text-base font-semibold leading-5 text-ink-mute">{recoveryActionLine}</Text>
+                </View>
               </View>
-              <View className="items-end">
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+
+              <View style={dashboardStyles.resetButtonShadow}>
+                <MotionPressable
+                  onPress={onRecoveryClick}
+                  accessibilityRole="button"
+                  accessibilityLabel="Start a recovery reset"
+                  className="h-[68px] w-full items-center justify-center rounded-xl bg-sage px-6"
+                  pressScale={0.985}
                 >
-                  {quickRep.durationMinutes}m
-                </Text>
-                <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-                  {getModeLabel(quickRep.mode)}
-                </Text>
+                  <Text
+                    className="text-center text-paper"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                  >
+                    Start Reset
+                  </Text>
+                  <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
+                    Clear the pressure
+                  </Text>
+                </MotionPressable>
               </View>
-            </View>
-          </View>
 
-          <MotionPressable
-            onPress={() => onStartRep(quickRep)}
-            accessibilityRole="button"
-            accessibilityLabel={startLabel}
-            className="h-[72px] w-full items-center justify-center rounded-xl bg-ember px-6"
-            pressScale={0.97}
-          >
-            <Text
-              className="text-center text-paper"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.3, paddingBottom: 2 }}
-            >
-              {startLabel}
-            </Text>
-            <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/70">
-              {quickRep.durationMinutes}m · {getModeLabel(quickRep.mode)}
-            </Text>
-          </MotionPressable>
+              <MotionPressable
+                onPress={onCustomizeRep}
+                accessibilityRole="button"
+                accessibilityLabel="Plan session"
+                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
+                pressScale={0.985}
+              >
+                <SlidersHorizontal size={15} color="#2a2521" />
+                <Text className="text-sm font-bold text-ink">Plan session</Text>
+              </MotionPressable>
+            </>
+          ) : (
+            <>
+              <View className="mb-3 border-y border-rule/70 py-3">
+                <View className="flex-row items-start justify-between gap-4">
+                  <View className="flex-1">
+                    <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
+                    <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
+                    <Text className="mt-1 text-sm leading-5 text-ink-mute">
+                      {likelyEscapeRoute
+                        ? `Likely escape route: ${likelyEscapeRoute}`
+                        : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
+                    </Text>
+                  </View>
+                  <View className="items-end">
+                    <Text
+                      className="text-ink"
+                      style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+                    >
+                      {quickRep.durationMinutes}m
+                    </Text>
+                    <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+                      {getModeLabel(quickRep.mode)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
 
-          <Text numberOfLines={2} className="mt-3 text-center text-xs leading-4 text-ink-faint">
-            {actionReasonLine}
-          </Text>
+              <View style={dashboardStyles.primaryButtonShadow}>
+                <MotionPressable
+                  onPress={() => onStartRep(quickRep)}
+                  accessibilityRole="button"
+                  accessibilityLabel={startLabel}
+                  className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
+                  pressScale={0.985}
+                >
+                  <Text
+                    className="text-center text-paper"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                  >
+                    {startLabel}
+                  </Text>
+                  <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
+                    {quickRep.durationMinutes}m - {getModeLabel(quickRep.mode)}
+                  </Text>
+                </MotionPressable>
+              </View>
 
-          {!recoveryActionLine && (
-            <Button onPress={onCustomizeRep} variant="secondary" className="mt-3 w-full">Plan session</Button>
+              <MotionPressable
+                onPress={onCustomizeRep}
+                accessibilityRole="button"
+                accessibilityLabel="Plan session"
+                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
+                pressScale={0.985}
+              >
+                <SlidersHorizontal size={15} color="#2a2521" />
+                <Text className="text-sm font-bold text-ink">Plan session</Text>
+              </MotionPressable>
+            </>
           )}
 
-          {recoveryActionLine && (
-            <View className="mt-3 rounded-lg border border-clay/30 bg-clay/10 px-3 py-3">
-              <Text className="mb-2 text-center text-xs leading-4 text-clay">
-                {recoveryActionLine}
-              </Text>
-              <View className="flex-row gap-2">
-                <Button onPress={onCustomizeRep} variant="secondary" className="flex-1">
-                  Plan session
-                </Button>
-                <Button onPress={onRecoveryClick} variant="teal" className="flex-1">
-                  Start Reset
-                </Button>
-              </View>
-            </View>
+          {activeChallenge && (
+            <DashboardChallengeCard
+              challenge={activeChallenge}
+              onOpenChallenge={onOpenChallenge}
+            />
           )}
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
@@ -344,36 +411,7 @@ export function Dashboard({
             />
           )}
 
-          {activeChallenge && (
-            <MotionPressable
-              onPress={() => onOpenChallenge?.()}
-              accessibilityRole="button"
-              accessibilityLabel={`Open Stats for challenge ${activeChallenge.definition.name}.`}
-              className="mt-3 w-full rounded-lg border border-rule bg-paper-lift px-3 py-2.5"
-              pressScale={0.99}
-            >
-              <View className="gap-1.5">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-sm font-semibold text-ink">{activeChallenge.definition.name}</Text>
-                  <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                    {activeChallenge.progress}/{activeChallenge.target}
-                  </Text>
-                </View>
-                <Text className="text-xs leading-4 text-ink-mute">{activeChallenge.definition.description}</Text>
-                <View className="mt-0.5 flex-row gap-1">
-                  {Array.from({ length: activeChallenge.target }).map((_, i) => (
-                    <View
-                      key={i}
-                      className={`h-1.5 flex-1 rounded-full ${i < activeChallenge.progress ? 'bg-sage' : 'bg-rule'}`}
-                    />
-                  ))}
-                </View>
-              </View>
-            </MotionPressable>
-          )}
-
-          <Text className="mb-3 mt-2 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="mb-2 mt-2 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
             <Text className="text-ink">{today.focusCount}</Text>
             <Text className="text-ink-mute"> {today.focusCount === 1 ? 'rep' : 'reps'} · </Text>
             <Text className="text-ink">{today.returned}</Text>
@@ -398,15 +436,6 @@ export function Dashboard({
             </View>
           )}
 
-          {today.focusCount > 0 && lastRep && (
-            <View className="mb-4 w-full items-center">
-              <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-                {todayFocusMinutes}m focused today
-              </Text>
-              <LastRepLine session={lastRep} />
-            </View>
-          )}
-
           {showTomorrow && tomorrow && (
             <Card className="mb-6 w-full border-rule bg-paper-lift">
               <AppText className="mb-2 text-xs uppercase tracking-widest text-ink-mute">Yesterday you committed to</AppText>
@@ -418,13 +447,6 @@ export function Dashboard({
             </Card>
           )}
 
-          {progression.streak === 0 && progression.brokenStreak >= 2 && (
-            <View className="mb-4 w-full rounded-lg border border-clay/25 bg-clay/10 px-3 py-2.5">
-              <Text className="text-center text-xs leading-5 text-clay">
-                You showed up {progression.brokenStreak} days straight. Every finish line is a starting line. Start again.
-              </Text>
-            </View>
-          )}
 
         </View>
 
@@ -441,17 +463,6 @@ export function Dashboard({
           </MotionPressable>
         </View>
         {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
-
-        {ENABLE_DEV_TEST_CONTROLS && devOpen && (
-          <View className="mt-4 rounded-lg border border-rule bg-paper-lift p-3">
-            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">Dev tools</Text>
-            <View className="flex-row gap-3">
-              <Button variant="secondary" onPress={onSeedTestData} className="flex-1">Seed</Button>
-              <Button variant="danger" onPress={onClearTestData} className="flex-1">Clear</Button>
-              <Button variant="danger" onPress={onResetOnboarding} className="flex-1">Onboard</Button>
-            </View>
-          </View>
-        )}
       </Screen>
       <LevelProgressionSheet
         visible={showLevelSheet}
@@ -464,10 +475,6 @@ export function Dashboard({
         visible={showFocusTankSheet}
         sessions={userState.sessions}
         onClose={() => setShowFocusTankSheet(false)}
-      />
-      <FocusTankInfoModal
-        visible={showFocusTankInfo}
-        onClose={() => setShowFocusTankInfo(false)}
       />
     </View>
   );
@@ -502,16 +509,47 @@ function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void 
   );
 }
 
-function LastRepLine({ session }: { session: SessionData }) {
-  const status = getRepStatus(session);
-  const label = status === 'completed' ? 'Clean' : status === 'returned' ? 'Returned' : status === 'recovery' ? 'Reset' : 'Logged';
-  const color = status === 'failed' ? 'text-rust' : status === 'returned' ? 'text-clay' : 'text-sage';
-  const minutes = Math.max(1, Math.round((session.durationSeconds || 0) / 60));
-  const ago = formatDistanceToNow(session.startTime, { addSuffix: true });
+function DashboardChallengeCard({
+  challenge,
+  onOpenChallenge,
+}: {
+  challenge: ActiveChallengeView;
+  onOpenChallenge?: () => void;
+}) {
   return (
-    <Text className="mt-1 text-xs text-ink-faint">
-      Last: <Text className={`font-semibold ${color}`}>{label}</Text> {minutes}m, {ago}
-    </Text>
+    <MotionPressable
+      onPress={() => onOpenChallenge?.()}
+      accessibilityRole="button"
+      accessibilityLabel={`Open Stats for challenge ${challenge.definition.name}.`}
+      className="mt-3 w-full rounded-xl border border-rule bg-paper-lift px-3 py-2"
+      pressScale={0.99}
+      style={dashboardStyles.challengeCard}
+    >
+      <View className="gap-1.5">
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
+            <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold leading-5 text-ink">
+              {challenge.definition.name}
+            </Text>
+          </View>
+          <View className="flex-row items-center gap-1">
+            <Text className="text-xs font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+              {challenge.progress}/{challenge.target}
+            </Text>
+            <ChevronRight size={14} color="#867f78" />
+          </View>
+        </View>
+        <View className="flex-row gap-1.5">
+          {Array.from({ length: challenge.target }).map((_, i) => (
+            <View
+              key={i}
+              className={`h-1.5 flex-1 rounded-full ${i < challenge.progress ? 'bg-sage' : 'bg-rule'}`}
+            />
+          ))}
+        </View>
+      </View>
+    </MotionPressable>
   );
 }
 

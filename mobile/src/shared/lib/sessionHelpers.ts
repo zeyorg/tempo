@@ -63,16 +63,7 @@ export function getEscapePrep(route?: EscapeRoute) {
   }
 }
 
-export function getTrainingSkill(metrics: ReturnType<typeof getFocusRepMetrics>) {
-  if (metrics.totalReps === 0) return 'Baseline';
-  if (metrics.urgesHandled === 0) return 'Awareness';
-  if (metrics.successfulReturns === 0) return 'Delay';
-  if (metrics.mainEscapeRoute) return 'Environment';
-  if (metrics.completedReps >= 3 && metrics.failedReps <= 1) return 'Endurance';
-  return 'Return';
-}
-
-export function getRouteAdvice(route: string | null) {
+function getRouteAdvice(route: string | null) {
   return route ? getEscapePrep(route as EscapeRoute) : 'Keep the setup simple and repeatable.';
 }
 

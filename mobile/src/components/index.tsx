@@ -2,7 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Home, List, HeartPulse, User, LucideIcon } from 'lucide-react-native';
+import { Home, List, User, LucideIcon } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
@@ -130,11 +131,37 @@ export function TextField({
 
 export type NavScreen = 'dashboard' | 'log' | 'recovery' | 'profile' | 'settings';
 
+function HeartPulseNavIcon({ size = 22, color = '#867f78', fill = 'transparent', strokeWidth = 1.8 }: {
+  size?: number; color?: string; fill?: string; strokeWidth?: number;
+}) {
+  const active = !!fill && fill !== 'transparent' && fill !== 'none';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+        fill={active ? '#a33028' : 'none'}
+        stroke={active ? '#a33028' : color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"
+        fill="none"
+        stroke={active ? '#f8f2e6' : color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function BottomNav({ screen, onNavigate }: { screen: string; onNavigate: (screen: NavScreen) => void }) {
   const items = [
     { key: 'dashboard' as const, label: 'Home', icon: Home },
     { key: 'log' as const, label: 'Reps', icon: List },
-    { key: 'recovery' as const, label: 'Reset', icon: HeartPulse },
+    { key: 'recovery' as const, label: 'Reset', icon: HeartPulseNavIcon as unknown as LucideIcon },
     { key: 'profile' as const, label: 'You', icon: User },
   ];
 
@@ -188,11 +215,19 @@ function BottomNavItem({
       accessibilityState={{ selected: active }}
       accessibilityLabel={item.label}
       hitSlop={6}
-      className="min-h-[52px] flex-1 items-center px-2 pt-1.5 pb-2"
+      className="min-h-[52px] flex-1 items-center px-2 pt-1 pb-2"
       pressScale={motion.press.subtleScale}
     >
-      <Animated.View style={iconStyle}>
-        <Icon size={22} color={active ? '#a33028' : '#867f78'} />
+      <Animated.View
+        className={`h-7 min-w-10 items-center justify-center rounded-full ${active ? 'bg-ember/10' : 'bg-transparent'}`}
+        style={iconStyle}
+      >
+        <Icon
+          size={22}
+          color={active ? '#a33028' : '#867f78'}
+          fill={active ? '#a33028' : 'transparent'}
+          strokeWidth={active ? 2.2 : 1.8}
+        />
       </Animated.View>
       <Text className={`mt-1 text-[10px] font-bold uppercase tracking-wide ${active ? 'text-ember' : 'text-ink-faint'}`}>
         {item.label}

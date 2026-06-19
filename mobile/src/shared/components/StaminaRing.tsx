@@ -1,22 +1,22 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, G } from 'react-native-svg';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+import { arc as d3Arc } from 'd3-shape';
 import { DISPLAY_FONT } from '../lib/fonts';
 
-const SIZE = 260;
-const STROKE = 14;
-const RADIUS = (SIZE - STROKE) / 2;
-const CIRC = 2 * Math.PI * RADIUS;
+const DEFAULT_SIZE = 260;
+const SEGMENT_GAP = 8;
+const SEGMENT_CORNER_RADIUS = 4;
 
 export interface StaminaRingProps {
   durationMinutes: number;
   completionsHit: number; // partial allowed
   completionsRequired: number;
   level: number;
-  levelLabel: string;
   isMaxLevel: boolean;
   reachTarget: number;
   loggedToday: boolean;
+  size?: number;
 }
 
 const LEVEL_COPY = ['Starter', 'Warm-up', 'Builder', 'Steady', 'Focused', 'Deep Work', 'Expert', 'Elite', 'Peak'];
@@ -30,88 +30,107 @@ export function StaminaRing(props: StaminaRingProps) {
     isMaxLevel,
     reachTarget,
     loggedToday,
+    size = DEFAULT_SIZE,
   } = props;
 
+  const stroke = Math.max(11, Math.round(size * 0.054));
+  const radius = (size - stroke) / 2;
+  const innerRingInset = Math.round(size * 0.054);
+  const innerRingStroke = Math.max(2, Math.round(size * 0.012));
+  const segmentCornerRadius = Math.max(3, Math.round(size * 0.015));
+  const labelSize = Math.max(9, Math.round(size * 0.038));
+  const numberSize = Math.round(size * 0.246);
+  const numberLineHeight = Math.round(numberSize * 1.12);
+  const unitSize = Math.max(12, Math.round(size * 0.054));
+  const progressSize = Math.max(9, Math.round(size * 0.038));
+  const progressMaxWidth = Math.round(size * 0.6);
   const wholeRequired = Math.max(1, completionsRequired);
-  // For segmented look: 4–8 visible arcs
-  const gapDeg = wholeRequired <= 1 ? 0 : Math.min(8, 28 / wholeRequired);
-  const totalGap = gapDeg * wholeRequired;
-  const segDeg = (360 - totalGap) / wholeRequired;
+  // Keep segment gaps visibly consistent as rep requirements increase.
+  const gapRad = wholeRequired <= 1 ? 0 : SEGMENT_GAP / radius;
+  const totalGap = gapRad * wholeRequired;
+  const segRad = ((Math.PI * 2) - totalGap) / wholeRequired;
+  const segmentPath = d3Arc()
+    .innerRadius(radius - stroke / 2)
+    .outerRadius(radius + stroke / 2)
+    .cornerRadius(segmentCornerRadius);
 
-  const segments: Array<{ angle: number; fill: number }> = [];
+  const segments: Array<{ startAngle: number; endAngle: number; fillEndAngle: number; fill: number }> = [];
   for (let i = 0; i < wholeRequired; i += 1) {
-    const fill = i < completionsHit ? 1 : 0;
-    segments.push({ angle: i * (segDeg + gapDeg) - 90 + gapDeg / 2, fill });
+    const fill = Math.max(0, Math.min(1, completionsHit - i));
+    const startAngle = i * (segRad + gapRad) + gapRad / 2;
+    const endAngle = startAngle + segRad;
+    segments.push({ startAngle, endAngle, fillEndAngle: startAngle + segRad * fill, fill });
   }
 
   return (
-    <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={SIZE} height={SIZE}>
-        {/* Inner sage ring — static full circle */}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size}>
+        {/* Inner sage ring - static full circle */}
         <Circle
-          cx={SIZE / 2}
-          cy={SIZE / 2}
-          r={RADIUS - 14}
+          cx={size / 2}
+          cy={size / 2}
+          r={radius - innerRingInset}
           stroke="#5c8567"
-          strokeWidth={3}
+          strokeWidth={innerRingStroke}
           fill="transparent"
           opacity={0.85}
         />
 
+        {isMaxLevel ? (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke="#a33028"
+            strokeWidth={stroke}
+            fill="transparent"
+            strokeLinecap="round"
+            opacity={0.9}
+          />
+        ) : null}
+
         {/* Stamina segments */}
-        {segments.map((seg, idx) => {
-          const arcLen = (segDeg / 360) * CIRC;
-          const fillLen = arcLen * seg.fill;
-          const baseDash = `${arcLen} ${CIRC}`;
-          const fillDash = `${fillLen} ${CIRC}`;
-          return (
-            <G key={idx} rotation={seg.angle} originX={SIZE / 2} originY={SIZE / 2}>
-              {/* Inactive base segment */}
-              <Circle
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={RADIUS}
-                stroke="#d1cabf"
-                strokeWidth={STROKE}
-                fill="transparent"
-                strokeDasharray={baseDash}
-                strokeLinecap="round"
-                strokeDashoffset={0}
-              />
-              {/* Filled portion */}
-              {seg.fill > 0 && (
-                <Circle
-                  cx={SIZE / 2}
-                  cy={SIZE / 2}
-                  r={RADIUS}
-                  stroke="#a33028"
-                  strokeWidth={STROKE}
-                  fill="transparent"
-                  strokeDasharray={fillDash}
-                  strokeLinecap="round"
-                  strokeDashoffset={0}
-                />
-              )}
-            </G>
-          );
-        })}
+        <G transform={`translate(${size / 2}, ${size / 2})`}>
+          {!isMaxLevel && segments.map((seg, idx) => {
+            const basePath = segmentPath({
+              innerRadius: radius - stroke / 2,
+              outerRadius: radius + stroke / 2,
+              startAngle: seg.startAngle,
+              endAngle: seg.endAngle,
+            }) || '';
+            const fillPath = seg.fill > 0
+              ? segmentPath({
+                  innerRadius: radius - stroke / 2,
+                  outerRadius: radius + stroke / 2,
+                  startAngle: seg.startAngle,
+                  endAngle: seg.fillEndAngle,
+                }) || ''
+              : '';
+            return (
+              <React.Fragment key={idx}>
+                <Path d={basePath} fill="#d1cabf" />
+                {!!fillPath && <Path d={fillPath} fill="#a33028" />}
+              </React.Fragment>
+            );
+          })}
+        </G>
       </Svg>
 
       {/* Center content (absolutely positioned over the SVG) */}
       <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
         <Text
           className="text-[10px] font-bold uppercase tracking-widest text-ink-faint"
-          style={{ fontVariant: ['tabular-nums'] }}
+          style={{ fontSize: labelSize, fontVariant: ['tabular-nums'] }}
         >
-          Level {level} · {LEVEL_COPY[level - 1] ?? 'Starter'}
+          Level {level} - {LEVEL_COPY[level - 1] ?? 'Starter'}
         </Text>
         <Text
           className="text-center font-light text-ink"
           style={{
             fontFamily: DISPLAY_FONT,
-            fontSize: 64,
-            lineHeight: 72,
-            paddingBottom: 4,
+            fontSize: numberSize,
+            lineHeight: numberLineHeight,
+            paddingBottom: Math.max(2, Math.round(size * 0.015)),
             opacity: loggedToday ? 1 : 0.82,
             fontVariant: ['tabular-nums'],
           }}
@@ -119,12 +138,12 @@ export function StaminaRing(props: StaminaRingProps) {
         >
           {durationMinutes}
         </Text>
-        <Text className="-mt-1 text-sm font-semibold uppercase tracking-wider text-ink-mute">min target</Text>
-        <View className="mt-3 items-center">
+        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>min target</Text>
+        <View className="mt-2 items-center" style={{ maxWidth: progressMaxWidth }}>
           {isMaxLevel ? (
-            <Text className="text-xs font-bold uppercase tracking-wide text-sage">Top tier — keep training</Text>
+            <Text className="font-bold uppercase tracking-wide text-sage" style={{ fontSize: progressSize }}>Top tier, keep training</Text>
           ) : (
-            <Text className="text-[10px] font-normal tracking-wide text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text className="font-normal tracking-wide text-ink-faint" style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
               {completionsHit}/{completionsRequired} reps toward {reachTarget}m
             </Text>
           )}
