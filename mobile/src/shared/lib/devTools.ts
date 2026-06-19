@@ -23,6 +23,33 @@ export interface SeedRepOpts {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const REP_GOALS = [
+  'Deep work on product design',
+  'Writing session — first draft',
+  'Study block — computer science',
+  'Code review and refactoring',
+  'Reading research papers',
+  'Finish the quarterly report',
+  'UI design explorations',
+  'Lecture notes and review',
+  'Email inbox — zero it out',
+  'Work through the backlog',
+  'Thesis outline and structure',
+  'Learn new framework concepts',
+  'Marketing copy first pass',
+  'Problem set — linear algebra',
+  'Architecture planning doc',
+  'Client proposal draft',
+  'Grinding through the to-do list',
+  'Essay draft — introduction',
+  'Sprint planning and tickets',
+  'Focus on the hard problem first',
+];
+
+function pickGoal(index: number): string {
+  return REP_GOALS[index % REP_GOALS.length];
+}
+
 // Anchor a session to a believable hour on a past (or current) day so seeded reps
 // never collide and always read as "today" when daysAgo is 0.
 function at(daysAgo: number, hour: number, minute = 0): number {
@@ -84,7 +111,7 @@ export function buildSeededReps(opts: SeedRepOpts): SessionData[] {
       endTime: startTime + durationSeconds * 1000,
       durationSeconds,
       targetDurationMinutes: opts.durationMinutes,
-      goal: `Dev ${opts.outcome} rep`,
+      goal: pickGoal(i),
       outcome: OUTCOME_TO_REP[opts.outcome],
       rating: ratingFor(opts.outcome, mode),
       predictedEscapeRoute: 'Phone',
@@ -138,7 +165,7 @@ export function buildStateAtLevel(base: UserState, targetLevel: number): UserSta
         endTime: startTime + durationSeconds * 1000,
         durationSeconds,
         targetDurationMinutes: tier.durationTarget,
-        goal: `Dev level ${lvl + 1} rep`,
+        goal: pickGoal(globalIndex),
         outcome: 'completed',
         rating: ratingFor('clean', 'Moderate'),
         actualEscapeRoute: 'None',
