@@ -50,10 +50,6 @@ export function getDailyCapacityPoints(sessions: SessionData[]) {
   return getDailyCapacityPointsAsOf(sessions, startOfToday);
 }
 
-export function getWeeklyCapacityPoints(sessions: SessionData[]) {
-  return WEEKLY_CAPACITY_POINTS;
-}
-
 /**
  * Calculates the physiological/cognitive "Strain" of a single session.
  * Volume (duration) x Intensity (modifiers based on ratings).
@@ -102,7 +98,7 @@ export function calculateWeeklyLoadScore(sessions: SessionData[]): number {
   const recentSessions = sessions.filter(s => s.startTime > sevenDaysAgo);
   
   const rawWeeklyLoad = calculateNetLoad(recentSessions);
-  const weeklyCap = getWeeklyCapacityPoints(sessions);
+  const weeklyCap = WEEKLY_CAPACITY_POINTS;
   
   const score = Math.round((rawWeeklyLoad / weeklyCap) * 100);
   

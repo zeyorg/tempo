@@ -56,7 +56,7 @@ import {
   ShutdownRitual,
   TimerView,
   todayKey,
-} from '../screens';
+} from '../screens/AppScreens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';

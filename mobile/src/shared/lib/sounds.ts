@@ -1,14 +1,12 @@
 import { Platform } from 'react-native';
 
-type SoundKey = 'repComplete';
-
-const ASSET_MAP: Record<SoundKey, any> = {
+const ASSET_MAP = {
   repComplete: require('../../../assets/sounds/rep-complete.mp3'),
-};
+} as const;
 
 // expo-audio loaded dynamically to keep the web bundle clean
 let cachedModule: any = null;
-const cachedPlayers: Partial<Record<SoundKey, any>> = {};
+const cachedPlayers: Partial<Record<keyof typeof ASSET_MAP, any>> = {};
 
 async function getExpoAudio() {
   if (cachedModule !== null) return cachedModule || null;
@@ -20,7 +18,7 @@ async function getExpoAudio() {
   return cachedModule || null;
 }
 
-function getPlayer(key: SoundKey, expoAudio: any) {
+function getPlayer(key: keyof typeof ASSET_MAP, expoAudio: any) {
   if (!cachedPlayers[key]) {
     const player = expoAudio.createAudioPlayer(ASSET_MAP[key]);
     player.volume = 0.7;
@@ -29,7 +27,7 @@ function getPlayer(key: SoundKey, expoAudio: any) {
   return cachedPlayers[key];
 }
 
-export async function playSound(key: SoundKey, enabled: boolean) {
+export async function playSound(key: keyof typeof ASSET_MAP, enabled: boolean) {
   if (!enabled || Platform.OS === 'web') return;
   try {
     const expoAudio = await getExpoAudio();
