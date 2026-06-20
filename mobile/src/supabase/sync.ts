@@ -29,10 +29,20 @@ export async function pullState(): Promise<UserState | null> {
   const userId = await ensureSession();
   if (!userId) return null;
 
-  const [{ data: profile }, { data: sessionRows }] = await Promise.all([
+  const [
+    { data: profile, error: profileError },
+    { data: sessionRows, error: sessionsError },
+  ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase.from('sessions').select('*').eq('user_id', userId),
   ]);
+
+  // Treat a read error as "unknown", not "empty cloud". Returning null here keeps
+  // hasPulledOnce false so pushState's destructive delete-reconcile stays gated.
+  if (profileError || sessionsError) {
+    console.warn('[tempo] cloud pull failed:', profileError?.message ?? sessionsError?.message);
+    return null;
+  }
 
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession = profile ? profileToState(profile as ProfileRow) : {};
