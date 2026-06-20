@@ -34,6 +34,7 @@ import {
   UserState,
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
+import { useCloudSync } from '../supabase/useCloudSync';
 import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
@@ -146,6 +147,9 @@ function TempoApp() {
   useEffect(() => {
     if (!loading) saveUserState(userState);
   }, [loading, userState]);
+
+  // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
+  useCloudSync(userState, setUserState, loading);
 
   useEffect(() => {
     if (!loading && !userState.onboardingComplete) {
