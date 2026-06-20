@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { UserState } from '../shared/types';
 import { isSupabaseConfigured } from './client';
 import { pullState, pushState } from './sync';
@@ -19,6 +20,9 @@ export function useCloudSync(
 ) {
   const pulledRef = useRef(false);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Latest state, so the foreground listener pushes current data, not a stale closure.
+  const stateRef = useRef(userState);
+  stateRef.current = userState;
 
   // Pull + merge once, after the local state has loaded.
   useEffect(() => {
@@ -44,4 +48,18 @@ export function useCloudSync(
       if (pushTimer.current) clearTimeout(pushTimer.current);
     };
   }, [userState, loading]);
+
+  // Push once when the app returns to the foreground — catches reps made offline
+  // that never triggered a debounced push (push only fires on state change).
+  useEffect(() => {
+    if (loading || !isSupabaseConfigured) return;
+    const sub = AppState.addEventListener('change', status => {
+      if (status === 'active') {
+        pushState(stateRef.current).catch(err =>
+          console.warn('[tempo] foreground push failed:', err?.message ?? err)
+        );
+      }
+    });
+    return () => sub.remove();
+  }, [loading]);
 }

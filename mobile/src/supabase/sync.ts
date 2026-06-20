@@ -19,6 +19,11 @@ export async function ensureSession(): Promise<string | null> {
   return anon.user?.id ?? null;
 }
 
+// Whether a pull has succeeded this session. Delete-reconciliation in pushState
+// is gated behind this so a fresh/offline device can't wipe the cloud before it
+// has seen what's there.
+let hasPulledOnce = false;
+
 /** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
 export async function pullState(): Promise<UserState | null> {
   const userId = await ensureSession();
@@ -31,6 +36,7 @@ export async function pullState(): Promise<UserState | null> {
 
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession = profile ? profileToState(profile as ProfileRow) : {};
+  hasPulledOnce = true;
   return {
     ...base,
     ...nonSession,
@@ -56,5 +62,18 @@ export async function pushState(state: UserState): Promise<void> {
     const rows = state.sessions.map(s => ({ ...sessionToRow(s), user_id: userId }));
     const { error } = await supabase.from('sessions').upsert(rows, { onConflict: 'user_id,id' });
     if (error) console.warn('[tempo] sessions push failed:', error.message);
+  }
+
+  // Reconcile deletes: remove cloud rows the user has deleted locally (replace
+  // semantics). Gated behind a successful pull so an offline/fresh device can't
+  // wipe the cloud before it has seen it. ids are UUIDs, safe to quote inline.
+  // ponytail: correct while one anon user == one device. When account-linking
+  // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
+  if (hasPulledOnce) {
+    const ids = state.sessions.map(s => s.id);
+    let del = supabase.from('sessions').delete().eq('user_id', userId);
+    if (ids.length > 0) del = del.not('id', 'in', `(${ids.map(id => `"${id}"`).join(',')})`);
+    const { error } = await del;
+    if (error) console.warn('[tempo] session delete-reconcile failed:', error.message);
   }
 }
