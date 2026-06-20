@@ -34,7 +34,7 @@ import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import { getAchievements, getSkillStages, getWeeklySnapshot, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
-import { getDailyCapacityPoints } from '../shared/lib/load';
+import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { getStaminaTracking } from '../shared/lib/stamina';
@@ -238,11 +238,11 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
 
           {showSkillPath && (
             <View className="mb-4">
-              <StatLabel>Skill Path</StatLabel>
+              <StatLabel>Skills</StatLabel>
               <View className="rounded-lg border border-rule bg-paper-lift px-4">
                 {stages.map((stage, index) => (
                   <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
-                    <SkillRecord stage={stage} index={index + 1} last={index === stages.length - 1} />
+                    <SkillRecord stage={stage} last={index === stages.length - 1} />
                   </MotionPressable>
                 ))}
               </View>
@@ -346,6 +346,10 @@ function StaminaCard({
 }) {
   const focusTankFill = clamp(focusTank.remainingPercent / 100);
   const focusTankColor = focusTank.remainingPercent >= 60 ? TEAL : focusTank.remainingPercent >= 30 ? CLAY : RUST;
+  // Today's tank size is set by the level you started the day at. If you've since
+  // leveled up, the bigger tank kicks in tomorrow — surface that as a reward, not a mismatch.
+  const nextResetCapacity = capacityForLevel(stamina.level);
+  const tankGrowsTomorrow = nextResetCapacity > focusTank.capacityPoints;
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
@@ -405,8 +409,13 @@ function StaminaCard({
           />
         </View>
         <Text className="mt-1.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          {Math.round(focusTank.capacityPoints - focusTank.usedPoints)} of {Math.round(focusTank.capacityPoints)} daily capacity
+          {Math.max(0, Math.round(focusTank.capacityPoints - focusTank.usedPoints))} of {Math.round(focusTank.capacityPoints)} daily capacity
         </Text>
+        {tankGrowsTomorrow && (
+          <Text className="mt-0.5 text-[11px] leading-4 text-sage" style={{ fontVariant: ['tabular-nums'] }}>
+            {nextResetCapacity} pts after tomorrow's reset
+          </Text>
+        )}
       </MotionPressable>
     </View>
   );
@@ -780,7 +789,7 @@ function SnapshotCard({
         {value}
       </Text>
       <Text className="mt-1 text-xs font-semibold text-ink-faint">{label}</Text>
-      <Text className="mt-1 text-[11px] leading-4 text-ink-faint" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+      <Text className="mt-1 text-[11px] leading-4 text-ink-faint" numberOfLines={2} style={{ fontVariant: ['tabular-nums'] }}>
         {detail}
       </Text>
     </View>
@@ -1008,8 +1017,8 @@ function ChallengeRow({ view }: { view: ActiveChallengeView }) {
   );
 }
 
-function SkillRecord({ stage, index, last }: { stage: SkillStage; index: number; last: boolean }) {
-  const status = stage.current ? 'Current' : stage.unlocked ? 'Trained' : 'Locked';
+function SkillRecord({ stage, last }: { stage: SkillStage; last: boolean }) {
+  const status = stage.current ? 'Current' : stage.unlocked ? 'Trained' : 'Not yet';
   const progressColor = stage.current ? EMBER : stage.unlocked ? TEAL : SLATE;
   const StatusIcon = stage.current ? Target : stage.unlocked ? CheckCircle2 : Lock;
 
@@ -1022,7 +1031,7 @@ function SkillRecord({ stage, index, last }: { stage: SkillStage; index: number;
         <View className="flex-1">
           <View className="flex-row items-center justify-between gap-3">
             <Text className="flex-1 font-semibold text-ink" numberOfLines={1}>
-              {index}. {stage.title}
+              {stage.title}
             </Text>
             <Text className={`text-[11px] font-bold uppercase tracking-wide ${stage.current ? 'text-ember' : stage.unlocked ? 'text-sage' : 'text-ink-faint'}`}>
               {status}

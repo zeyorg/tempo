@@ -37,12 +37,16 @@ export function isCountableLoadSession(session: SessionData): boolean {
 // Capacity as it stood at the start of a given day — only work earned *before*
 // that day counts, since capacity upgrades land the next day. Used for both the
 // live tank (today) and historical days in the training-load drill-down.
+// Daily Focus Tank capacity unlocked at a given stamina level.
+// Level 1 starts at 120 abstract load points; each trained range unlock adds +24, capping at 240.
+export function capacityForLevel(level: number) {
+  return Math.min(DAILY_CAPACITY_POINTS, 120 + ((level - 1) * 24));
+}
+
 export function getDailyCapacityPointsAsOf(sessions: SessionData[], dayStart: number) {
   const earnedBefore = sessions.filter(session => session.startTime < dayStart);
   const stamina = getStaminaTracking(earnedBefore);
-  // Stamina level 1 starts at 120 abstract load points.
-  // Each trained range unlock adds +24 points, capping at 240.
-  return Math.min(DAILY_CAPACITY_POINTS, 120 + ((stamina.level - 1) * 24));
+  return capacityForLevel(stamina.level);
 }
 
 export function getDailyCapacityPoints(sessions: SessionData[]) {
