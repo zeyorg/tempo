@@ -7,7 +7,7 @@ import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
-import { getStaminaTracking } from '../shared/lib/stamina';
+import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
@@ -59,6 +59,8 @@ import {
   todayKey,
 } from '../screens/AppScreens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
+import { LevelUpCelebration } from '../shared/components/LevelUpCelebration';
+import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 
@@ -127,6 +129,9 @@ function TempoApp() {
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string } } | null>(null);
+  const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
+  const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
+  const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
   const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
@@ -387,10 +392,11 @@ function TempoApp() {
       if (!stats.subMinute && savedSession.depth === 'Deep' && savedSession.mode !== 'Recovery') {
         const prevStamina = getStaminaTracking(userState.sessions);
         const nextStamina = getStaminaTracking([...userState.sessions, savedSession]);
-        if (nextStamina.level > prevStamina.level) {
-          // Level up — fire extra haptic and show level-up label
-          setTimeout(() => fireHaptic('return'), 480);
-          staminaLabel = `Level ${nextStamina.level} unlocked · ${nextStamina.currentDurationTarget}m target`;
+        const levelUpPayload = buildLevelUpPayload(prevStamina, nextStamina);
+        if (levelUpPayload) {
+          // Level up — queue the dedicated celebration to play after the rep celebration dismisses.
+          // Haptics fire from LevelUpCelebration on mount; no inline label (the screen carries the win).
+          setLevelUp(levelUpPayload);
         } else if (
           !savedSession.isManual &&
           (savedSession.targetDurationMinutes || 0) >= prevStamina.currentDurationTarget &&
@@ -755,6 +761,7 @@ function TempoApp() {
             onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
             onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
             onOpenChallenge={() => setScreen('profile')}
+            openLadderSignal={openLadderSignal}
             autoEndMessage={autoEndMessage}
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}
             showPostRecoveryNudge={showPostRecoveryNudge}
@@ -811,6 +818,25 @@ function TempoApp() {
           const wasRecovery = celebration?.outcome === 'recovery';
           setCelebration(null);
           if (wasRecovery) setShowPostRecoveryNudge(true);
+          else if (levelUp) setLevelUpPhase('glow');
+        }}
+      />
+      <LevelUpCelebration
+        visible={levelUpPhase === 'glow'}
+        payload={levelUp}
+        onDone={() => setLevelUpPhase('milestone')}
+      />
+      <LevelUpSheet
+        visible={levelUpPhase === 'milestone'}
+        payload={levelUp}
+        onClose={() => {
+          setLevelUpPhase('none');
+          setLevelUp(null);
+        }}
+        onSeePath={() => {
+          setLevelUpPhase('none');
+          setLevelUp(null);
+          setOpenLadderSignal(s => s + 1);
         }}
       />
     </View>
