@@ -230,9 +230,9 @@ export function PlanSession({
                     {item}m
                   </Text>
                 </MotionPressable>
-                {isRecommended && (
+                {isRecommended && !isActive && (
                   <View
-                    style={{ position: 'absolute', top: -4, left: '50%', marginLeft: -3, width: 6, height: 6, borderRadius: 3, backgroundColor: isActive ? '#f0c4b4' : '#a37a4f' }}
+                    style={{ position: 'absolute', top: -4, left: '50%', marginLeft: -3, width: 6, height: 6, borderRadius: 3, backgroundColor: '#a37a4f' }}
                   />
                 )}
                 {isNew && (
