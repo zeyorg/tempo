@@ -143,6 +143,7 @@ export function PlanSession({
   const drainFrac = totalPts > 0 ? drainCapped / totalPts : 0;
   const currentPct = Math.round((currentPts / totalPts) * 100);
   const afterPct = Math.round((remainingAfterPts / totalPts) * 100);
+  const tankEmpty      = currentPct <= 0; // already drained before this rep
   const tankOverdraw   = afterPct < 20;
   const tankShowWarn   = !tankOverdraw && (current.stop === 'Deep' || afterPct < 40);
 
@@ -340,7 +341,7 @@ export function PlanSession({
           </Text>
           {tankOverdraw && (
             <Text className="text-[10px] font-bold uppercase tracking-wide text-rust">
-              Tank near empty
+              {tankEmpty ? 'Tank empty' : 'Tank near empty'}
             </Text>
           )}
           {tankShowWarn && (
