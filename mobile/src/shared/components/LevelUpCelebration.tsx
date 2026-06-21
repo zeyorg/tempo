@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   interpolate,
@@ -173,6 +174,7 @@ export function LevelUpCelebration({
   onDone: () => void;
 }) {
   const reduceMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
   const [canTap, setCanTap] = useState(false);
 
   const fade = useSharedValue(0);
@@ -272,7 +274,7 @@ export function LevelUpCelebration({
         onPress={handlePress}
         accessibilityRole="button"
         accessibilityLabel={`Level ${payload.nextLevel} reached, ${payload.nextName}. ${subtitle}.`}
-        style={{ flex: 1, paddingHorizontal: 24 }}
+        style={{ flex: 1, paddingHorizontal: 24, paddingTop: insets.top }}
       >
         {/* Top half: medallion sits on the vertical centre line */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end' }}>
@@ -349,7 +351,7 @@ export function LevelUpCelebration({
         </View>
 
         <Animated.Text
-          style={[{ position: 'absolute', bottom: 46, alignSelf: 'center', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#9a8a7a' }, fStyle]}
+          style={[{ position: 'absolute', bottom: insets.bottom + 24, alignSelf: 'center', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#9a8a7a' }, fStyle]}
         >
           Tap to continue
         </Animated.Text>

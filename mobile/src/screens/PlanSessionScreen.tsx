@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -118,9 +118,14 @@ export function PlanSession({
     const seen = userState.preferences?.seenLadderLevel ?? stamina.level;
     return new Set(STAMINA_LEVELS.filter(l => l.level > seen && l.level <= stamina.level).map(l => l.durationTarget));
   });
+  const ladderSeenRef = useRef(false);
   useEffect(() => {
-    if ((userState.preferences?.seenLadderLevel ?? -1) < stamina.level) onLadderSeen?.(stamina.level);
-  }, []); // mark seen once per open
+    if (ladderSeenRef.current) return;
+    if ((userState.preferences?.seenLadderLevel ?? -1) < stamina.level) {
+      ladderSeenRef.current = true;
+      onLadderSeen?.(stamina.level);
+    }
+  }, [userState.preferences?.seenLadderLevel, stamina.level, onLadderSeen]);
   const [manual, setManual] = useState(false);
   const [route, setRoute] = useState<EscapeRoute>(
     defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',

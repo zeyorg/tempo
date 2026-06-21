@@ -190,7 +190,9 @@ const DURATION_ANCHORS = [5, 10];
 // De-duplicated and sorted ascending. (Custom durations are unioned in by the screen.)
 export function getDurationLadder(stamina: ReturnType<typeof getStaminaTracking>): number[] {
   const unlocked = STAMINA_LEVELS.filter(l => l.level <= stamina.level).map(l => l.durationTarget);
-  const nextRung = stamina.isMaxLvl ? [] : [STAMINA_LEVELS[stamina.level].durationTarget];
+  // Look up the next level by value, not array index, so the ladder is robust to reordering.
+  const nextLevel = STAMINA_LEVELS.find(l => l.level === stamina.level + 1);
+  const nextRung = nextLevel ? [nextLevel.durationTarget] : [];
   return Array.from(new Set([...DURATION_ANCHORS, ...unlocked, ...nextRung])).sort((a, b) => a - b);
 }
 

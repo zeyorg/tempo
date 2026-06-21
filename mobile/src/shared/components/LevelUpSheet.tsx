@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { LevelUpPayload } from '../lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
@@ -37,6 +38,7 @@ export function LevelUpSheet({
   onClose: () => void;
   onSeePath: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
     <DraggableSheet
       visible={visible}
@@ -52,7 +54,7 @@ export function LevelUpSheet({
       }}
     >
       {payload && (
-        <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 28 }}>
+        <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: Math.max(28, insets.bottom + 12) }}>
           <Text
             style={{
               fontSize: 11,
@@ -143,6 +145,8 @@ export function LevelUpSheet({
               onClose();
               onSeePath();
             }}
+            accessibilityRole="button"
+            accessibilityLabel="See your path — open the Stamina Ladder"
             style={{
               minHeight: 54,
               alignItems: 'center',

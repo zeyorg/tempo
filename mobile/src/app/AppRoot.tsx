@@ -615,10 +615,14 @@ function TempoApp() {
           }}
           onCancel={() => setScreen('dashboard')}
           onLadderSeen={lvl =>
-            setUserState(prev => ({
-              ...prev,
-              preferences: { ...(prev.preferences || {}), seenLadderLevel: lvl },
-            }))
+            setUserState(prev => {
+              const preferences = prev.preferences || {};
+              // Monotonic: never lower the seen level (e.g. after a demotion) or chips re-flag as NEW.
+              return {
+                ...prev,
+                preferences: { ...preferences, seenLadderLevel: Math.max(preferences.seenLadderLevel ?? 0, lvl) },
+              };
+            })
           }
         />
       );
