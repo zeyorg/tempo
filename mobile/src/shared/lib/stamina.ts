@@ -146,3 +146,26 @@ export function getStaminaTracking(sessions: SessionData[]) {
     demotionThreshold: DEMOTION_WINDOW,
   };
 }
+
+// Short on-ramps always available regardless of level (quick / low-energy / warmup reps).
+const DURATION_ANCHORS = [5, 10];
+
+// Cumulative duration ladder for the Plan-rep menu:
+//   [5, 10] anchors + every stamina rung unlocked so far + the next rung you're climbing to.
+// Grows by one rung each level-up and never removes an option — leveling up *unlocks* a length.
+// De-duplicated and sorted ascending. (Custom durations are unioned in by the screen.)
+export function getDurationLadder(stamina: ReturnType<typeof getStaminaTracking>): number[] {
+  const unlocked = STAMINA_LEVELS.filter(l => l.level <= stamina.level).map(l => l.durationTarget);
+  const nextRung = stamina.isMaxLvl ? [] : [STAMINA_LEVELS[stamina.level].durationTarget];
+  return Array.from(new Set([...DURATION_ANCHORS, ...unlocked, ...nextRung])).sort((a, b) => a - b);
+}
+
+// Nearest ladder value to a recommendation — used to highlight/pre-select a chip
+// without inserting a transient value that would make the chip set fluctuate.
+export function snapToLadder(minutes: number, ladder: number[]): number {
+  if (ladder.length === 0) return minutes;
+  return ladder.reduce(
+    (best, v) => (Math.abs(v - minutes) < Math.abs(best - minutes) ? v : best),
+    ladder[0],
+  );
+}

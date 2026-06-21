@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -6,7 +6,7 @@ import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
-import { getStaminaTracking } from '../shared/lib/stamina';
+import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -72,6 +72,7 @@ export function PlanSession({
   initialRecommendation,
   onStart,
   onCancel,
+  onLadderSeen,
 }: {
   userState: UserState;
   initialRecommendation?: SessionRecommendation;
@@ -86,6 +87,7 @@ export function PlanSession({
     predictedEscapeRoute?: EscapeRoute,
   ) => void;
   onCancel: () => void;
+  onLadderSeen?: (level: number) => void;
 }) {
   const defaults = useMemo(
     () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
@@ -96,14 +98,29 @@ export function PlanSession({
   const [editingGoal, setEditingGoal] = useState(true);
   const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
 
-  const standardDurations = [5, 10, 15, 25, 45, 60];
-  const initialDuration = defaults.durationMinutes;
-  const isCustomInitial = !standardDurations.includes(initialDuration);
-  const [duration, setDuration] = useState(initialDuration);
-  const [customDurations, setCustomDurations] = useState<number[]>(() => {
-    const seeded = userState.preferences?.customDurations || [];
-    return isCustomInitial && !seeded.includes(initialDuration) ? [...seeded, initialDuration] : seeded;
+  // Duration chips: a cumulative ladder that grows with your stamina level (never fluctuates with the
+  // recommendation), unioned with any custom durations the user has added.
+  const ladder = useMemo(() => getDurationLadder(stamina), [stamina]);
+  const [customDurations, setCustomDurations] = useState<number[]>(() => userState.preferences?.customDurations || []);
+  const allDurations = useMemo(
+    () => Array.from(new Set([...ladder, ...customDurations])).sort((a, b) => a - b),
+    [ladder, customDurations],
+  );
+  // The recommendation is a highlight only — snapped to the nearest existing chip, never inserted.
+  const recommendedDuration = useMemo(
+    () => snapToLadder(defaults.durationMinutes, allDurations),
+    [defaults.durationMinutes, allDurations],
+  );
+  const [duration, setDuration] = useState(recommendedDuration);
+
+  // One-time "new" highlight on the duration(s) unlocked since the user last opened this menu.
+  const [newlyUnlocked] = useState<Set<number>>(() => {
+    const seen = userState.preferences?.seenLadderLevel ?? stamina.level;
+    return new Set(STAMINA_LEVELS.filter(l => l.level > seen && l.level <= stamina.level).map(l => l.durationTarget));
   });
+  useEffect(() => {
+    if ((userState.preferences?.seenLadderLevel ?? -1) < stamina.level) onLadderSeen?.(stamina.level);
+  }, []); // mark seen once per open
   const [manual, setManual] = useState(false);
   const [route, setRoute] = useState<EscapeRoute>(
     defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',
@@ -143,7 +160,7 @@ export function PlanSession({
     const apply = (n: number) => {
       const minutes = Math.min(180, Math.max(1, Math.round(n)));
       setDuration(minutes);
-      if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
+      if (!ladder.includes(minutes) && !customDurations.includes(minutes)) {
         setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
       }
     };
@@ -185,24 +202,45 @@ export function PlanSession({
 
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
-        {Array.from(new Set([...standardDurations, ...customDurations])).sort((a, b) => a - b).map(item => {
+        {allDurations.map(item => {
           const isTrainingTarget = !stamina.isMaxLvl && item === stamina.currentDurationTarget;
           const isActive = duration === item;
+          const isRecommended = item === recommendedDuration;
+          const isNew = newlyUnlocked.has(item);
           return (
             <View key={item} style={{ alignItems: 'center' }}>
-              <MotionPressable
-                onPress={() => setDuration(item)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isActive }}
-                className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
-              >
-                <Text
-                  className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
-                  style={{ fontVariant: ['tabular-nums'] }}
+              <View style={{ position: 'relative' }}>
+                <MotionPressable
+                  onPress={() => setDuration(item)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  accessibilityLabel={
+                    `${item} minutes` +
+                    (isTrainingTarget ? ', your level target' : '') +
+                    (isRecommended ? ', recommended' : '') +
+                    (isNew ? ', newly unlocked' : '')
+                  }
+                  className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
+                  style={isNew && !isActive ? { borderColor: '#a37a4f', borderStyle: 'dashed' } : undefined}
                 >
-                  {item}m
-                </Text>
-              </MotionPressable>
+                  <Text
+                    className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
+                    style={{ fontVariant: ['tabular-nums'] }}
+                  >
+                    {item}m
+                  </Text>
+                </MotionPressable>
+                {isRecommended && (
+                  <View
+                    style={{ position: 'absolute', top: -4, left: '50%', marginLeft: -3, width: 6, height: 6, borderRadius: 3, backgroundColor: isActive ? '#f0c4b4' : '#a37a4f' }}
+                  />
+                )}
+                {isNew && (
+                  <View style={{ position: 'absolute', top: -7, right: -7, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
+                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#3a2410', letterSpacing: 0.4 }}>NEW</Text>
+                  </View>
+                )}
+              </View>
               <View style={{ height: 6 }}>
                 {isTrainingTarget && (
                   <View

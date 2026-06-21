@@ -608,6 +608,12 @@ function TempoApp() {
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute);
           }}
           onCancel={() => setScreen('dashboard')}
+          onLadderSeen={lvl =>
+            setUserState(prev => ({
+              ...prev,
+              preferences: { ...(prev.preferences || {}), seenLadderLevel: lvl },
+            }))
+          }
         />
       );
     }
