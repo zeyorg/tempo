@@ -20,6 +20,40 @@ export const STAMINA_LEVELS: StaminaLevelInfo[] = [
   { level: 9, durationTarget: 150, completionsRequired: 0 }, // peak — no advancement
 ];
 
+// Display names per level, indexed by level - 1. Shared with the Stamina Ladder UI.
+export const LEVEL_NAMES = ['Starter', 'Warm-up', 'Builder', 'Steady', 'Focused', 'Deep Work', 'Expert', 'Elite', 'Peak'];
+
+export function getLevelName(level: number): string {
+  return LEVEL_NAMES[level - 1] ?? 'Starter';
+}
+
+export interface LevelUpPayload {
+  prevLevel: number;
+  nextLevel: number;
+  prevName: string;
+  nextName: string;
+  newTarget: number; // the new level's duration target in minutes
+  nextCompletionsRequired: number; // pips toward the climb beyond the new level
+  isMax: boolean;
+}
+
+// Compares stamina before/after a saved rep. Returns a payload only on an actual level increase.
+export function buildLevelUpPayload(
+  prev: ReturnType<typeof getStaminaTracking>,
+  next: ReturnType<typeof getStaminaTracking>,
+): LevelUpPayload | null {
+  if (next.level <= prev.level) return null;
+  return {
+    prevLevel: prev.level,
+    nextLevel: next.level,
+    prevName: getLevelName(prev.level),
+    nextName: getLevelName(next.level),
+    newTarget: next.currentDurationTarget,
+    nextCompletionsRequired: next.completionsRequired,
+    isMax: next.isMaxLvl,
+  };
+}
+
 // Rolling window demotion: look at the last DEMOTION_WINDOW at-level live attempts.
 // Each attempt scores: completed=1.0, returned=0.5, failed=0.
 // If the sum drops below DEMOTION_MIN_CLEAN, ease back one tier.
