@@ -106,6 +106,7 @@ export function Dashboard({
   onDismissTomorrowsTask,
   onOpenDevTools,
   onOpenChallenge,
+  openLadderSignal,
   autoEndMessage,
   onDismissAutoEndMessage,
   showPostRecoveryNudge,
@@ -124,6 +125,7 @@ export function Dashboard({
   onDismissTomorrowsTask: () => void;
   onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
+  openLadderSignal?: number;
   autoEndMessage?: string | null;
   onDismissAutoEndMessage?: () => void;
   showPostRecoveryNudge?: boolean;
@@ -165,6 +167,11 @@ export function Dashboard({
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
+
+  // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
+  useEffect(() => {
+    if (openLadderSignal) setShowLevelSheet(true);
+  }, [openLadderSignal]);
 
   return (
     <View style={{ flex: 1 }}>

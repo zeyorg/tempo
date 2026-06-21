@@ -1,11 +1,9 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Check, Zap } from 'lucide-react-native';
-import { STAMINA_LEVELS } from '../lib/stamina';
+import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
-
-const LEVEL_NAMES = ['Starter', 'Warm-up', 'Builder', 'Steady', 'Focused', 'Deep Work', 'Expert', 'Elite', 'Peak'];
 
 interface LevelNodeProps {
   isPast: boolean;

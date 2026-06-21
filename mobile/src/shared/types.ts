@@ -80,6 +80,7 @@ export interface UserPreferences {
   defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;
   customDurations?: number[];
+  seenLadderLevel?: number; // highest stamina level whose unlocked duration the user has seen in Plan-rep
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];
   trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
