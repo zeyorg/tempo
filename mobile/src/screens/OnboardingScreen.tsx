@@ -12,6 +12,7 @@ import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, Payw
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import { Asset } from 'expo-asset';
 import RNSlider from '@react-native-community/slider';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 
 const EMBER = '#a33028';
@@ -232,26 +233,6 @@ function fmtFreqShort(days: number): string {
   return days === 7 ? 'Daily' : `${days}×/wk`;
 }
 
-function parseTime(t: string): number {
-  const [h, m] = t.split(':').map(Number);
-  return h * 60 + (m || 0);
-}
-
-function minutesToTimeStr(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-}
-
-function formatTimeDisplay(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  const period = h < 12 ? 'AM' : 'PM';
-  const displayH = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return m > 0
-    ? `${displayH}:${m.toString().padStart(2, '0')} ${period}`
-    : `${displayH} ${period}`;
-}
 
 const GOAL_OPTIONS = [
   { value: 'deep_work', label: 'Deep work', detail: 'Long stretches on a single task' },
@@ -1418,27 +1399,26 @@ function TrainingTimeSlider({
   value: string | undefined;
   onChange: (v: string) => void;
 }) {
-  const minutes = value ? parseTime(value) : 540;
-  const display = formatTimeDisplay(minutes);
+  const date = new Date();
+  if (value) {
+    const [h, m] = value.split(':').map(Number);
+    date.setHours(h, m, 0, 0);
+  } else {
+    date.setHours(9, 0, 0, 0);
+  }
   return (
-    <View>
-      <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-[13px] text-ink-mute">5 AM</Text>
-        <Text className="text-[17px] font-bold text-ember">{display}</Text>
-        <Text className="text-[13px] text-ink-mute">11 PM</Text>
-      </View>
-      <RNSlider
-        minimumValue={300}
-        maximumValue={1380}
-        step={30}
-        value={minutes}
-        onValueChange={(v) => onChange(minutesToTimeStr(Math.round(v / 30) * 30))}
-        minimumTrackTintColor={EMBER}
-        maximumTrackTintColor={RULE}
-        thumbTintColor={EMBER}
-        style={{ marginHorizontal: -8 }}
-      />
-    </View>
+    <DateTimePicker
+      value={date}
+      mode="time"
+      display="spinner"
+      minuteInterval={15}
+      onChange={(_, d) => {
+        if (!d) return;
+        const h = d.getHours().toString().padStart(2, '0');
+        const m = d.getMinutes().toString().padStart(2, '0');
+        onChange(`${h}:${m}`);
+      }}
+    />
   );
 }
 
