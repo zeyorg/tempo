@@ -408,7 +408,6 @@ export function Onboarding({
               <AppText className="text-base leading-7 text-ink-mute">
                 {'Tempo counts the comeback,\nnot the clock.'}
               </AppText>
-              <Text className="mt-6 text-sm text-ink-faint">~2 min · ends with your first rep.</Text>
             </View>
           )}
 
