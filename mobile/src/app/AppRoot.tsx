@@ -583,7 +583,7 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
             preferences: {
@@ -597,6 +597,7 @@ function TempoApp() {
               ...(trainingTime ? { trainingTime } : {}),
               ...(focusGoal ? { focusGoal } : {}),
               ...(focusArchetypeLabel ? { focusArchetype: focusArchetypeLabel } : {}),
+              ...(hasCompletedWarmup ? { hasCompletedWarmup: true } : {}),
             },
           }))}
         />
