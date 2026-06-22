@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, ImageSourcePropType, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, ImageSourcePropType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
@@ -542,24 +542,35 @@ export function Onboarding({
             />
           )}
 
-          {/* Step 7 — Paywall */}
+          {/* Step 7 — Paywall (scrollable) */}
           {step === 7 && !showTrialConfirmation && (
-            <PaywallStep
-              trainingFrequency={trainingFrequency}
-              escapeRoutes={escapeRoutes}
-              archetypeLabel={archetypeResult.label}
-              selectedPlan={selectedPlan}
-              onSelectPlan={handleSelectPlan}
-              onViewAllPlans={handleViewAllPlans}
-              onClose={handleClosePaywall}
-            />
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 8 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <PaywallStep
+                trainingFrequency={trainingFrequency}
+                escapeRoutes={escapeRoutes}
+                archetypeLabel={archetypeResult.label}
+                selectedPlan={selectedPlan}
+                onSelectPlan={handleSelectPlan}
+                onViewAllPlans={handleViewAllPlans}
+                onClose={handleClosePaywall}
+              />
+            </ScrollView>
           )}
           {step === 7 && showTrialConfirmation && (
-            <TrialConfirmationStep
-              selectedPlan={selectedPlan}
-              onBack={handleBackFromTrialConfirmation}
-              onClose={handleDismissTrialConfirmation}
-            />
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 8 }}
+            >
+              <TrialConfirmationStep
+                selectedPlan={selectedPlan}
+                onBack={handleBackFromTrialConfirmation}
+                onClose={handleDismissTrialConfirmation}
+              />
+            </ScrollView>
           )}
 
         </View>
@@ -972,12 +983,13 @@ function PaywallStep({
         </View>
       </View>
 
-      {/* Training profile */}
+      {/* Training profile — archetype already in headline, skip the row */}
       <TrainingProfile
         escapeRoutes={escapeRoutes}
         trainingFrequency={trainingFrequency}
         archetypeLabel={archetypeLabel}
         compact={compact}
+        showArchetype={false}
       />
 
       {/* What you unlock */}
@@ -1154,11 +1166,13 @@ function TrainingProfile({
   trainingFrequency,
   archetypeLabel,
   compact,
+  showArchetype = true,
 }: {
   escapeRoutes: EscapeRoute[];
   trainingFrequency: number | null;
   archetypeLabel: FocusArchetypeLabel | null;
   compact: boolean;
+  showArchetype?: boolean;
 }) {
   const repCount = trainingFrequency ?? 3;
   const cadence = fmtFreqShort(trainingFrequency ?? 3);
@@ -1166,7 +1180,7 @@ function TrainingProfile({
   return (
     <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
       <View className={`${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} rounded-lg bg-paper-lift/70`}>
-        {archetypeLabel && (
+        {showArchetype && archetypeLabel && (
           <>
             <TrainingProfileCell
               icon={Target}
