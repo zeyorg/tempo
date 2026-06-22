@@ -23,7 +23,8 @@ const MIND_ROUTES: EscapeRoute[] = ['Fatigue', 'Anxiety'];
 const WORK_ROUTES: EscapeRoute[] = ['Email', 'Task switching'];
 
 export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput): ArchetypeResult {
-  const weeklyReps = Math.max(1, Math.min(7, frequency ?? 3));
+  const normalizedFrequency = typeof frequency === 'number' && Number.isFinite(frequency) ? Math.round(frequency) : 3;
+  const weeklyReps = Math.max(1, Math.min(7, normalizedFrequency));
   const routes = escapeRoutes ?? [];
 
   const quickCount = routes.filter(r => QUICK_ROUTES.includes(r as EscapeRoute)).length;

@@ -372,7 +372,7 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        <View style={step === 7 ? { minHeight: 0 } : step === 6 ? { flex: 1 } : undefined}>
+        <View style={step === 7 ? { flex: 1, minHeight: 0 } : step === 6 ? { flex: 1 } : undefined}>
           {step > 1 && step < 6 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
@@ -1201,7 +1201,7 @@ function TrainingProfile({
   showArchetype?: boolean;
 }) {
   const repCount = trainingFrequency ?? 3;
-  const cadence = fmtFreqShort(trainingFrequency ?? 3);
+  const cadence = fmtFreqShort(repCount);
 
   return (
     <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
@@ -1236,22 +1236,20 @@ function TrainingProfile({
           />
         </View>
       </View>
-      {showArchetype && (
-        <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
-          <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
-            This week's reps
-          </Text>
-          <View className="flex-row items-center gap-1.5">
-            {Array.from({ length: 7 }).map((_, index) => (
-              <View
-                key={index}
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
-              />
-            ))}
-          </View>
+      <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
+        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
+          This week's reps
+        </Text>
+        <View className="flex-row items-center gap-1.5">
+          {Array.from({ length: 7 }).map((_, index) => (
+            <View
+              key={index}
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
+            />
+          ))}
         </View>
-      )}
+      </View>
     </View>
   );
 }
