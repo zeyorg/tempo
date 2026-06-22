@@ -11,6 +11,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import { Asset } from 'expo-asset';
+import RNSlider from '@react-native-community/slider';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 
 const EMBER = '#a33028';
@@ -223,37 +224,34 @@ function GoalOptionRow({
   );
 }
 
-const FREQ_OPTIONS: Array<{ value: '3x' | '5x' | 'daily'; label: string }> = [
-  { value: '3x', label: '3× week' },
-  { value: '5x', label: '5× week' },
-  { value: 'daily', label: 'Daily' },
-];
+function fmtFreq(days: number): string {
+  return days === 7 ? 'daily' : `${days}× a week`;
+}
 
-const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
-  '3x': '3× a week',
-  '5x': '5× a week',
-  'daily': 'daily',
-};
+function fmtFreqShort(days: number): string {
+  return days === 7 ? 'Daily' : `${days}×/wk`;
+}
 
-const FREQ_SHORT_LABEL: Record<'3x' | '5x' | 'daily', string> = {
-  '3x': '3x/week',
-  '5x': '5x/week',
-  daily: 'Daily',
-};
+function parseTime(t: string): number {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + (m || 0);
+}
 
-const FREQ_REP_COUNT: Record<'3x' | '5x' | 'daily', number> = {
-  '3x': 3,
-  '5x': 5,
-  daily: 7,
-};
+function minutesToTimeStr(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+}
 
-const TIME_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '07:00', label: '7am' },
-  { value: '09:00', label: '9am' },
-  { value: '12:00', label: 'Noon' },
-  { value: '17:00', label: '5pm' },
-  { value: '20:00', label: '8pm' },
-];
+function formatTimeDisplay(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const period = h < 12 ? 'AM' : 'PM';
+  const displayH = h === 0 ? 12 : h > 12 ? h - 12 : h;
+  return m > 0
+    ? `${displayH}:${m.toString().padStart(2, '0')} ${period}`
+    : `${displayH} ${period}`;
+}
 
 const GOAL_OPTIONS = [
   { value: 'deep_work', label: 'Deep work', detail: 'Long stretches on a single task' },
@@ -273,7 +271,7 @@ export function Onboarding({
   onComplete,
 }: {
   onComplete: (
-    trainingFrequency: '3x' | '5x' | 'daily',
+    trainingFrequency: number,
     defaultRoutes?: EscapeRoute[],
     paywallChoice?: PaywallChoice,
     trainingTime?: string,
@@ -284,7 +282,7 @@ export function Onboarding({
   const { height: windowHeight } = useWindowDimensions();
   const escapeCompact = windowHeight < 780;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
-  const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
+  const [trainingFrequency, setTrainingFrequency] = useState<number | null>(null);
   const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
   const [focusGoal, setFocusGoal] = useState<string | undefined>(undefined);
   const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);
@@ -354,7 +352,7 @@ export function Onboarding({
   };
 
   const complete = (choice: PaywallChoice) => {
-    onComplete(trainingFrequency ?? '3x', escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal, archetypeResult.label);
+    onComplete(trainingFrequency ?? 3, escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal, archetypeResult.label);
   };
 
   const handleSelectPlan = (plan: PaywallPlan) => {
@@ -471,39 +469,23 @@ export function Onboarding({
                   {'A muscle grows\non a schedule.'}
                 </Text>
                 <AppText className="text-base leading-7 text-ink-mute">
-                  How often will you train?
+                  Pick your training rhythm.
                 </AppText>
               </View>
 
-              <View className="mb-8 flex-row gap-3">
-                {FREQ_OPTIONS.map(({ value, label }) => (
-                  <Pill
-                    key={value}
-                    value={value}
-                    label={label}
-                    active={trainingFrequency === value}
-                    onPress={setTrainingFrequency}
-                  />
-                ))}
-              </View>
+              <Text className="mb-1.5 text-base font-bold text-ink">How often will you train?</Text>
+              <AppText className="mb-4 text-sm leading-6 text-ink-mute">
+                We'll use this to set your rep targets.
+              </AppText>
+              <FrequencySlider value={trainingFrequency} onChange={setTrainingFrequency} />
 
-              <View className="mb-6 h-px bg-rule" />
+              <View className="mt-8 mb-6 h-px bg-rule" />
 
               <Text className="mb-1.5 text-base font-bold text-ink">When do you usually start?</Text>
               <AppText className="mb-4 text-sm leading-6 text-ink-mute">
-                Used for your training reminder. Defaults to 9am.
+                For your training reminder. Optional.
               </AppText>
-              <View className="flex-row flex-wrap gap-2">
-                {TIME_OPTIONS.map(({ value, label }) => (
-                  <Pill
-                    key={value}
-                    value={value}
-                    label={label}
-                    active={trainingTime === value}
-                    onPress={setTrainingTime}
-                  />
-                ))}
-              </View>
+              <TrainingTimeSlider value={trainingTime} onChange={setTrainingTime} />
             </View>
           )}
 
@@ -680,7 +662,7 @@ function CalculatingOverlay({
   trainingFrequency,
   escapeRoutes,
 }: {
-  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  trainingFrequency: number | null;
   escapeRoutes: EscapeRoute[];
 }) {
   const item1Opacity = useSharedValue(0);
@@ -706,7 +688,7 @@ function CalculatingOverlay({
   const item2Style = useAnimatedStyle(() => ({ opacity: item2Opacity.value, transform: [{ translateY: item2Y.value }] }));
   const dotsStyle = useAnimatedStyle(() => ({ opacity: dotsOpacity.value }));
 
-  const freqLabel = trainingFrequency ? FREQ_LABEL[trainingFrequency] : '3× a week';
+  const freqLabel = trainingFrequency ? fmtFreq(trainingFrequency) : '3× a week';
   const routeLabel = escapeRoutes.length === 0
     ? 'Your profile'
     : escapeRoutes.length === 1
@@ -749,13 +731,13 @@ function FocusBaselineReveal({
   escapeRoutes,
 }: {
   archetypeResult: focusArchetype.ArchetypeResult;
-  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  trainingFrequency: number | null;
   focusGoal: string | undefined;
   escapeRoutes: EscapeRoute[];
 }) {
   const [showCalc, setShowCalc] = useState(false);
-  const freq = trainingFrequency ?? '3x';
-  const freqDisplay = FREQ_LABEL[freq];
+  const freq = trainingFrequency ?? 3;
+  const freqDisplay = fmtFreq(freq);
   const returns = archetypeResult.projectedReturns;
   const goalLabel = GOAL_OPTIONS.find(g => g.value === focusGoal)?.label ?? null;
 
@@ -917,7 +899,7 @@ function PaywallStep({
   onViewAllPlans,
   onClose,
 }: {
-  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  trainingFrequency: number | null;
   escapeRoutes: EscapeRoute[];
   archetypeLabel: FocusArchetypeLabel | null;
   selectedPlan: PaywallPlan;
@@ -1160,12 +1142,12 @@ function TrainingProfile({
   compact,
 }: {
   escapeRoutes: EscapeRoute[];
-  trainingFrequency: '3x' | '5x' | 'daily' | null;
+  trainingFrequency: number | null;
   archetypeLabel: FocusArchetypeLabel | null;
   compact: boolean;
 }) {
-  const repCount = trainingFrequency ? FREQ_REP_COUNT[trainingFrequency] : FREQ_REP_COUNT['3x'];
-  const cadence = trainingFrequency ? FREQ_SHORT_LABEL[trainingFrequency] : FREQ_SHORT_LABEL['3x'];
+  const repCount = trainingFrequency ?? 3;
+  const cadence = fmtFreqShort(trainingFrequency ?? 3);
 
   return (
     <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
@@ -1381,6 +1363,81 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
         <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
       <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected · {plan.finePrint}</Text>
+    </View>
+  );
+}
+
+// ─── Rhythm Screen Controls ───────────────────────────────────────────────────
+
+function FrequencySlider({
+  value,
+  onChange,
+}: {
+  value: number | null;
+  onChange: (v: number) => void;
+}) {
+  const days = value ?? 3;
+  const label = days === 7 ? 'Daily' : `${days}× / week`;
+  return (
+    <View>
+      <View className="mb-2 flex-row items-center justify-between">
+        <Text className="text-[13px] text-ink-mute">1× / week</Text>
+        <Text className="text-[17px] font-bold text-ember">{label}</Text>
+        <Text className="text-[13px] text-ink-mute">Daily</Text>
+      </View>
+      <RNSlider
+        minimumValue={1}
+        maximumValue={7}
+        step={1}
+        value={days}
+        onValueChange={(v) => onChange(Math.round(v))}
+        minimumTrackTintColor={EMBER}
+        maximumTrackTintColor={RULE}
+        thumbTintColor={EMBER}
+        style={{ marginHorizontal: -8 }}
+      />
+      <View className="mt-1 flex-row justify-between px-1">
+        {[1, 2, 3, 4, 5, 6, 7].map(d => (
+          <Text
+            key={d}
+            className="text-[10px]"
+            style={{ color: days === d ? EMBER : '#b8a898', fontWeight: days === d ? '700' : '400' }}
+          >
+            {d}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function TrainingTimeSlider({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (v: string) => void;
+}) {
+  const minutes = value ? parseTime(value) : 540;
+  const display = formatTimeDisplay(minutes);
+  return (
+    <View>
+      <View className="mb-2 flex-row items-center justify-between">
+        <Text className="text-[13px] text-ink-mute">5 AM</Text>
+        <Text className="text-[17px] font-bold text-ember">{display}</Text>
+        <Text className="text-[13px] text-ink-mute">11 PM</Text>
+      </View>
+      <RNSlider
+        minimumValue={300}
+        maximumValue={1380}
+        step={30}
+        value={minutes}
+        onValueChange={(v) => onChange(minutesToTimeStr(Math.round(v / 30) * 30))}
+        minimumTrackTintColor={EMBER}
+        maximumTrackTintColor={RULE}
+        thumbTintColor={EMBER}
+        style={{ marginHorizontal: -8 }}
+      />
     </View>
   );
 }

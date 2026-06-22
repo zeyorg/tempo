@@ -584,17 +584,12 @@ function RecordsCard({ records }: { records: PersonalRecord[] }) {
   );
 }
 
-const FREQUENCY_TARGETS: Record<'3x' | '5x' | 'daily', number> = {
-  '3x': 3,
-  '5x': 5,
-  daily: 7,
-};
-
 // Commitment vs consistency: the weekly target the user set against reps actually
 // logged this week.
-function CommitmentCard({ frequency, repsThisWeek }: { frequency: '3x' | '5x' | 'daily'; repsThisWeek: number }) {
-  const target = FREQUENCY_TARGETS[frequency];
+function CommitmentCard({ frequency, repsThisWeek }: { frequency: number; repsThisWeek: number }) {
+  const target = frequency;
   const met = repsThisWeek >= target;
+  const freqLabel = target === 7 ? 'daily' : `${target}×/week`;
   return (
     <Card className="mb-4">
       <View className="mb-2 flex-row items-center justify-between">
@@ -605,7 +600,7 @@ function CommitmentCard({ frequency, repsThisWeek }: { frequency: '3x' | '5x' | 
       </View>
       <ProgressBar value={clamp(target > 0 ? repsThisWeek / target : 1)} color={met ? TEAL : EMBER} track="bg-paper" />
       <Text className="mt-2 text-xs leading-4 text-ink-mute">
-        {met ? 'Goal met. The habit is holding.' : `${target - repsThisWeek} more to hit your ${frequency === 'daily' ? 'daily' : frequency} goal.`}
+        {met ? 'Goal met. The habit is holding.' : `${target - repsThisWeek} more to hit your ${freqLabel} goal.`}
       </Text>
     </Card>
   );
