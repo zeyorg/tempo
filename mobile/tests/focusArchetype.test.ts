@@ -1,7 +1,5 @@
 import { compute } from '../src/shared/lib/focusArchetype';
-
-declare const test: (name: string, fn: () => void) => void;
-declare const assert: typeof import('assert');
+import { test, assert } from './test-shim';
 
 test('Phone + Short-form routes → Quick-Slip with non-trivial projectedReturns', () => {
   const result = compute({ frequency: 'daily', focusGoal: 'deep work', escapeRoutes: ['Phone', 'Short-form content'] });

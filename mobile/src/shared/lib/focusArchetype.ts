@@ -1,9 +1,9 @@
-import { EscapeRoute } from '../types';
+import { EscapeRoute, FocusArchetypeLabel } from '../types';
 
-export type ArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
+export type { FocusArchetypeLabel as ArchetypeLabel };
 
 export interface ArchetypeResult {
-  label: ArchetypeLabel;
+  label: FocusArchetypeLabel;
   baselineScore: number; // 0–100, derived from inputs
   projectedReturns: number; // returns expected over 30 days at this frequency
   blurb: string; // one derived fact using Tempo vocabulary
@@ -44,7 +44,7 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
   const projectedReturns = Math.round(weeklyReps * 4 * 0.8); // 4 weeks × return rate
 
   // Archetype: deterministic mapping
-  let label: ArchetypeLabel;
+  let label: FocusArchetypeLabel;
   let blurb: string;
 
   if (quickCount >= 1 && quickCount >= mindCount && quickCount >= workCount) {
