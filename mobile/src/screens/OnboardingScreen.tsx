@@ -379,10 +379,10 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Progress dots — shown on question/value screens (steps 2–5), hidden on reveal + paywall */}
-          {step > 1 && step < 6 && (
+          {/* Progress dots — goal through reveal (steps 2–6); absent on hook, paywall, trial-confirm */}
+          {step >= 2 && step <= 6 && (
             <View className="mb-8 flex-row items-center gap-1.5">
-              {([2, 3, 4, 5] as const).map(s => (
+              {([2, 3, 4, 5, 6] as const).map(s => (
                 <View
                   key={s}
                   className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
@@ -408,6 +408,7 @@ export function Onboarding({
               <AppText className="text-base leading-7 text-ink-mute">
                 {'Tempo counts the comeback,\nnot the clock.'}
               </AppText>
+              <Text className="mt-6 text-sm text-ink-faint">~2 min · ends with your first rep.</Text>
             </View>
           )}
 

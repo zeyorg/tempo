@@ -11,7 +11,7 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, shouldPromptForNotifications } from '../shared/lib/notifications';
+import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
 import {
   BACKGROUND_AUTO_END_SECONDS,
@@ -59,6 +59,7 @@ import {
   todayKey,
 } from '../screens/AppScreens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
+import { NotificationPrimer } from '../shared/components/NotificationPrimer';
 import { LevelUpCelebration } from '../shared/components/LevelUpCelebration';
 import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
@@ -138,6 +139,8 @@ function TempoApp() {
   const [autoEndTriggered, setAutoEndTriggered] = useState(false);
   const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
+  const [notifPrimerPending, setNotifPrimerPending] = useState(false);
+  const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -160,15 +163,10 @@ function TempoApp() {
     if (!loading && !userState.onboardingComplete) {
       setScreen('onboarding');
     } else if (screen === 'onboarding' && userState.onboardingComplete) {
-      if (!userState.preferences?.pushPermissionAsked) {
-        setScreen('push-permission');
-      } else {
-        setScreen('dashboard');
-      }
-    } else if (screen === 'push-permission' && userState.preferences?.pushPermissionAsked) {
+      // v4: skip push-permission screen — notification primer fires post-first-rep (TEM-111)
       setScreen('dashboard');
     }
-  }, [loading, userState.onboardingComplete, screen, userState.preferences?.pushPermissionAsked]);
+  }, [loading, userState.onboardingComplete, screen]);
 
   // AppState listener: detect true backgrounding during an active rep.
   // iOS can emit transient "inactive" states while the app is still visible.
@@ -366,6 +364,14 @@ function TempoApp() {
       if (nextStreak > prevStreak) {
         setTimeout(() => fireHaptic('return'), 220);
       }
+      // Detect first qualifying rep (≥60s, not emergency, not recovery, hasFirstRealReturn not yet set)
+      const isFirstQualifyingRep =
+        !userState.preferences?.hasFirstRealReturn &&
+        userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60).length === 0 &&
+        !savedSession.isEmergencyUrge &&
+        savedSession.mode !== 'Recovery' &&
+        (savedSession.durationSeconds || 0) >= 60;
+
       setLastSavedReward(buildLastSavedReward(savedSession, status));
       setUserState(prev => {
         const withSession: UserState = { ...prev, sessions: [...prev.sessions, savedSession] };
@@ -376,6 +382,9 @@ function TempoApp() {
             playSound('repComplete', prev.preferences?.soundEnabled !== false);
             setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
           }, 2500);
+        }
+        if (isFirstQualifyingRep) {
+          return { ...synced, preferences: { ...(synced.preferences || {}), hasFirstRealReturn: true } };
         }
         return synced;
       });
@@ -421,17 +430,20 @@ function TempoApp() {
       });
       playSound('repComplete', userState.preferences?.soundEnabled !== false);
 
-      // Prompt for notifications after the 3rd rep
-      const updated: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
-      if (shouldPromptForNotifications(updated)) {
-        requestNotificationPermission().then(granted => {
-          setUserState(prev => ({
-            ...prev,
-            preferences: { ...(prev.preferences || {}), notificationsAsked: true, notificationsEnabled: granted },
-          }));
-          if (granted) {
-            const stamina = getStaminaTracking(updated.sessions);
+      // Post-first-rep notification primer (TEM-111): queue after celebration dismisses
+      if (isFirstQualifyingRep) {
+        const updatedSessions = [...userState.sessions, savedSession];
+        checkNotificationPermissionGranted().then(alreadyGranted => {
+          if (alreadyGranted) {
+            // Already granted — schedule silently, no primer needed
+            const stamina = getStaminaTracking(updatedSessions);
             scheduleDailyReminders(stamina.currentDurationTarget);
+            setUserState(prev => ({
+              ...prev,
+              preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
+            }));
+          } else if (!userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
+            setNotifPrimerPending(true);
           }
         });
       }
@@ -698,6 +710,7 @@ function TempoApp() {
               focusArchetype: undefined,
               hasCompletedWarmup: undefined,
               hasFirstRealReturn: undefined,
+              notificationsDeferred: undefined,
             },
           }))}
           onBack={() => setScreen('dashboard')}
@@ -829,8 +842,14 @@ function TempoApp() {
         onDismiss={() => {
           const wasRecovery = celebration?.outcome === 'recovery';
           setCelebration(null);
-          if (wasRecovery) setShowPostRecoveryNudge(true);
-          else if (levelUp) setLevelUpPhase('glow');
+          if (notifPrimerPending) {
+            setShowNotificationPrimer(true);
+            setNotifPrimerPending(false);
+          } else if (wasRecovery) {
+            setShowPostRecoveryNudge(true);
+          } else if (levelUp) {
+            setLevelUpPhase('glow');
+          }
         }}
       />
       <LevelUpCelebration
@@ -849,6 +868,30 @@ function TempoApp() {
           setLevelUpPhase('none');
           setLevelUp(null);
           setOpenLadderSignal(s => s + 1);
+        }}
+      />
+      <NotificationPrimer
+        visible={showNotificationPrimer}
+        trainingTime={userState.preferences?.trainingTime}
+        onEnable={() => {
+          setShowNotificationPrimer(false);
+          requestNotificationPermission().then(granted => {
+            setUserState(prev => ({
+              ...prev,
+              preferences: { ...(prev.preferences || {}), notificationsEnabled: granted, notificationsDeferred: !granted },
+            }));
+            if (granted) {
+              const stamina = getStaminaTracking(userState.sessions);
+              scheduleDailyReminders(stamina.currentDurationTarget);
+            }
+          });
+        }}
+        onDismiss={() => {
+          setShowNotificationPrimer(false);
+          setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), notificationsDeferred: true },
+          }));
         }}
       />
     </View>

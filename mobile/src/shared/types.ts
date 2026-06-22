@@ -88,6 +88,7 @@ export interface UserPreferences {
   trainingFrequency?: number; // 1-7 days per week
   onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
+  notificationsDeferred?: boolean; // "Not now" on the post-first-rep primer; iOS slot not burned
   // v4 onboarding fields
   trainingTime?: string; // e.g. "09:00", from Screen 2 — used for reminder copy + scheduling
   focusGoal?: string; // the "why" answer (chip value), from Screen 2
