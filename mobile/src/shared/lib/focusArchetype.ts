@@ -10,13 +10,10 @@ export interface ArchetypeResult {
 }
 
 interface ArchetypeInput {
-  frequency?: '3x' | '5x' | 'daily' | null;
+  frequency?: number | null; // 1-7 days per week
   focusGoal?: string | null;
   escapeRoutes?: EscapeRoute[] | null;
 }
-
-// Weekly rep counts per frequency
-const WEEKLY_REPS: Record<'3x' | '5x' | 'daily', number> = { '3x': 3, '5x': 5, daily: 7 };
 
 // Digital routes → short, impulsive exits
 const QUICK_ROUTES: EscapeRoute[] = ['Phone', 'Short-form content'];
@@ -26,16 +23,16 @@ const MIND_ROUTES: EscapeRoute[] = ['Fatigue', 'Anxiety'];
 const WORK_ROUTES: EscapeRoute[] = ['Email', 'Task switching'];
 
 export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput): ArchetypeResult {
-  const freq = frequency ?? '3x';
+  const normalizedFrequency = typeof frequency === 'number' && Number.isFinite(frequency) ? Math.round(frequency) : 3;
+  const weeklyReps = Math.max(1, Math.min(7, normalizedFrequency));
   const routes = escapeRoutes ?? [];
-  const weeklyReps = WEEKLY_REPS[freq];
 
   const quickCount = routes.filter(r => QUICK_ROUTES.includes(r as EscapeRoute)).length;
   const mindCount = routes.filter(r => MIND_ROUTES.includes(r as EscapeRoute)).length;
   const workCount = routes.filter(r => WORK_ROUTES.includes(r as EscapeRoute)).length;
 
-  // baselineScore: frequency and having a clear goal both lift the score
-  const freqBonus = { '3x': 30, '5x': 50, daily: 65 }[freq];
+  // freqBonus: 30 at 1×/week, 65 at daily — linear across 1-7
+  const freqBonus = Math.round(((weeklyReps - 1) / 6) * 35) + 30;
   const goalBonus = focusGoal ? 15 : 0;
   const routePenalty = Math.min(quickCount * 5 + mindCount * 7 + workCount * 3, 20);
   const baselineScore = Math.min(100, Math.max(0, freqBonus + goalBonus - routePenalty));

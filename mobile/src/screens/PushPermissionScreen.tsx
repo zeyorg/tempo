@@ -8,11 +8,6 @@ import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
 const EMBER = '#a33028';
 
-const FREQ_LABEL: Record<'3x' | '5x' | 'daily', string> = {
-  '3x': '3× a week',
-  '5x': '5× a week',
-  'daily': 'daily',
-};
 
 type NotificationPermissionResult = {
   granted: boolean;
@@ -66,7 +61,7 @@ export function PushPermissionScreen({
   trainingFrequency,
 }: {
   onDone: (didRequest: boolean, granted?: boolean) => void;
-  trainingFrequency?: '3x' | '5x' | 'daily';
+  trainingFrequency?: number;
 }) {
   const [requesting, setRequesting] = useState(false);
 
@@ -78,11 +73,12 @@ export function PushPermissionScreen({
     transform: [{ translateY: tipTranslateY.value }],
   }));
 
+  const freqStr = trainingFrequency === 7 ? 'daily' : `${trainingFrequency}× a week`;
   const headline = trainingFrequency
-    ? `You set ${FREQ_LABEL[trainingFrequency]}.\nWe'll hold you to it.`
+    ? `You set ${freqStr}.\nWe'll hold you to it.`
     : 'Stay on your\ntraining schedule.';
 
-  const repDuration = trainingFrequency === 'daily' ? '10-min' : '5-min';
+  const repDuration = trainingFrequency === 7 ? '10-min' : '5-min';
 
   const handleRequest = async () => {
     if (requesting) return;
