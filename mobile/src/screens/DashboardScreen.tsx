@@ -658,25 +658,23 @@ function FirstRunBanner({
               </Text>
             </Pressable>
           ))}
-          <Pressable
-            onPress={openCustomDuration}
-            accessibilityRole="button"
-            accessibilityLabel="Custom duration"
-            className={`flex-1 items-center justify-center rounded-lg border border-dashed py-2 ${
-              !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
-                ? 'border-ember bg-ember/15'
-                : 'border-rule bg-paper-lift'
-            }`}
-          >
-            <Text className={`text-sm font-semibold ${
-              !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
-                ? 'text-ember'
-                : 'text-ink-mute'
-            }`}>
-              {!FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number]) ? `${duration}m` : 'Custom…'}
-            </Text>
-          </Pressable>
         </View>
+        <Pressable
+          onPress={openCustomDuration}
+          accessibilityRole="button"
+          accessibilityLabel="Custom duration"
+          className="mt-2 items-center py-1"
+        >
+          <Text className={`text-sm font-semibold ${
+            !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+              ? 'text-ember'
+              : 'text-ink-faint'
+          }`}>
+            {!FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+              ? `Custom: ${duration}m`
+              : 'Custom duration…'}
+          </Text>
+        </Pressable>
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
