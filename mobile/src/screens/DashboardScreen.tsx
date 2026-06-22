@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -601,6 +601,25 @@ function FirstRunBanner({
   const routeLine = escapeRoute && escapeRoute !== 'None'
     ? `You said ${escapeRoute.toLowerCase()} pulls you — let's see you return.`
     : 'Your focus muscle grows here.';
+
+  const openCustomDuration = () => {
+    const apply = (n: number) => {
+      const minutes = Math.min(180, Math.max(1, Math.round(n)));
+      onChangeDuration(minutes);
+    };
+    if (Alert.prompt) {
+      Alert.prompt('Custom duration', 'Minutes (1–180)',
+        [{ text: 'Cancel', style: 'cancel' }, { text: 'Use', onPress: (v?: string) => { const n = Number(v); if (Number.isFinite(n) && n >= 1) apply(n); } }],
+        'plain-text', String(duration), 'numeric');
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const v = window.prompt('Custom duration in minutes (1–180)', String(duration));
+      if (v == null) return;
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 1) apply(n);
+    }
+  };
   return (
     <View>
       <View className="mb-3 border-y border-rule/70 py-3">
@@ -639,6 +658,24 @@ function FirstRunBanner({
               </Text>
             </Pressable>
           ))}
+          <Pressable
+            onPress={openCustomDuration}
+            accessibilityRole="button"
+            accessibilityLabel="Custom duration"
+            className={`flex-1 items-center justify-center rounded-lg border border-dashed py-2 ${
+              !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+                ? 'border-ember bg-ember/15'
+                : 'border-rule bg-paper-lift'
+            }`}
+          >
+            <Text className={`text-sm font-semibold ${
+              !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+                ? 'text-ember'
+                : 'text-ink-mute'
+            }`}>
+              {!FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number]) ? `${duration}m` : 'Custom…'}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
