@@ -242,10 +242,10 @@ const GOAL_OPTIONS = [
 ] as const;
 
 const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.' },
-  { icon: Target, iconColor: CLAY, label: 'Spot your urge pattern', detail: 'See which escape routes pull you out most.' },
-  { icon: Bell, iconColor: EMBER, label: 'Get reminded for reps', detail: 'Keep the next rep visible before the day drifts.' },
-] as const;
+  { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.', primary: true },
+  { icon: Target, iconColor: CLAY, label: 'Spot your urge pattern', detail: 'See which escape routes pull you out most.', primary: false },
+  { icon: Clock3, iconColor: EMBER, label: 'Schedule your reps', detail: 'Plan when you train so the rep is ready before the day drifts.', primary: false },
+];
 
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=ConceptDemo, 6=BaselineReveal, 7=Paywall
 export function Onboarding({
@@ -560,7 +560,7 @@ export function Onboarding({
               />
               <View className="mt-3">
                 <TrustRow selectedPlan={selectedPlan} />
-                <PaywallContinueButton onPress={handlePaywallContinue} />
+                <PaywallContinueButton label="Start 7-day free trial" onPress={handlePaywallContinue} />
                 <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
                   {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
                 </Text>
@@ -985,25 +985,19 @@ function PaywallStep({
         </View>
       </View>
 
-      {/* Training profile — archetype already in headline, skip the row */}
-      <TrainingProfile
-        escapeRoutes={escapeRoutes}
-        trainingFrequency={trainingFrequency}
-        archetypeLabel={archetypeLabel}
-        compact={compact}
-        showArchetype={false}
-      />
-
-      {/* What you unlock */}
-      <View className={`${compact ? 'mt-4' : 'mt-5'}`}>
-        <View className="mb-3 flex-row items-center gap-2">
-          <View className="h-px flex-1 bg-rule" />
-          <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">What you unlock</Text>
-          <View className="h-px flex-1 bg-rule" />
-        </View>
-        <View className={compact ? 'gap-3' : 'gap-4'}>
-          {PAYWALL_FEATURES.map(feature => (
-            <PaywallFeature key={feature.label} compact={compact} {...feature} />
+      {/* What you unlock — generous gap from trial banner acts as section break */}
+      <View className={`${compact ? 'mt-6' : 'mt-7'}`}>
+        <Text className={`${compact ? 'mb-3' : 'mb-4'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
+          What you unlock
+        </Text>
+        <View className={compact ? 'gap-0' : 'gap-0'}>
+          {PAYWALL_FEATURES.map((feature, index) => (
+            <PaywallFeature
+              key={feature.label}
+              compact={compact}
+              showDivider={index === 0}
+              {...feature}
+            />
           ))}
         </View>
       </View>
@@ -1294,25 +1288,50 @@ function PaywallFeature({
   label,
   detail,
   compact,
+  primary = false,
+  showDivider = false,
 }: {
   icon: typeof Clock3;
   iconColor: string;
   label: string;
   detail: string;
   compact: boolean;
+  primary?: boolean;
+  showDivider?: boolean;
 }) {
   return (
-    <View className={`${compact ? 'gap-3' : 'gap-3.5'} flex-row items-start`}>
-      <View
-        className={`${compact ? 'h-8 w-8' : 'h-9 w-9'} mt-0.5 items-center justify-center rounded-xl`}
-        style={{ backgroundColor: `${iconColor}14` }}
-      >
-        <Icon size={compact ? 15 : 17} color={iconColor} strokeWidth={1.9} />
+    <View>
+      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-4' : 'gap-3.5 pb-5') : (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4')}`}>
+        <View
+          className={`mt-0.5 items-center justify-center rounded-xl ${
+            primary
+              ? compact ? 'h-10 w-10' : 'h-11 w-11'
+              : compact ? 'h-8 w-8' : 'h-9 w-9'
+          }`}
+          style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
+        >
+          <Icon
+            size={primary ? (compact ? 18 : 20) : (compact ? 15 : 17)}
+            color={iconColor}
+            strokeWidth={1.9}
+          />
+        </View>
+        <View className="min-w-0 flex-1">
+          <Text
+            className="font-bold text-ink"
+            style={{ fontSize: primary ? (compact ? 15 : 16) : (compact ? 13.5 : 14.5) }}
+          >
+            {label}
+          </Text>
+          <AppText
+            className="mt-1 text-ink-mute"
+            style={{ fontSize: primary ? (compact ? 12.5 : 13.5) : (compact ? 11.5 : 12.5), lineHeight: primary ? 18 : 16 }}
+          >
+            {detail}
+          </AppText>
+        </View>
       </View>
-      <View className="min-w-0 flex-1">
-        <Text className={`${compact ? 'text-[13.5px]' : 'text-[15px]'} font-bold text-ink`}>{label}</Text>
-        <AppText className={`${compact ? 'text-[11.5px] leading-[15px]' : 'text-[13px] leading-[18px]'} mt-1 text-ink-mute`}>{detail}</AppText>
-      </View>
+      {showDivider && <View className="mb-4 h-px bg-rule/50" />}
     </View>
   );
 }
