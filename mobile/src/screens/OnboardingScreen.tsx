@@ -542,11 +542,11 @@ export function Onboarding({
             />
           )}
 
-          {/* Step 7 — Paywall (scrollable) */}
+          {/* Step 7 — Paywall (scrollable, CTAs scroll with content) */}
           {step === 7 && !showTrialConfirmation && (
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 8 }}
+              contentContainerStyle={{ paddingBottom: 24 }}
               keyboardShouldPersistTaps="handled"
             >
               <PaywallStep
@@ -558,18 +558,33 @@ export function Onboarding({
                 onViewAllPlans={handleViewAllPlans}
                 onClose={handleClosePaywall}
               />
+              <View className="mt-3">
+                <TrustRow selectedPlan={selectedPlan} />
+                <PaywallContinueButton onPress={handlePaywallContinue} />
+                <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+                  {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
+                </Text>
+                <FooterLinks />
+              </View>
             </ScrollView>
           )}
           {step === 7 && showTrialConfirmation && (
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 8 }}
+              contentContainerStyle={{ paddingBottom: 24 }}
             >
               <TrialConfirmationStep
                 selectedPlan={selectedPlan}
                 onBack={handleBackFromTrialConfirmation}
                 onClose={handleDismissTrialConfirmation}
               />
+              <View className="mt-4">
+                <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
+                <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+                  {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
+                </Text>
+                <FooterLinks />
+              </View>
             </ScrollView>
           )}
 
@@ -611,25 +626,7 @@ export function Onboarding({
         {step === 6 && (
           <Button onPress={next}>Continue →</Button>
         )}
-        {step === 7 && !showTrialConfirmation && (
-          <View className="bg-paper pt-1">
-            <TrustRow selectedPlan={selectedPlan} />
-            <PaywallContinueButton onPress={handlePaywallContinue} />
-            <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
-            </Text>
-            <FooterLinks />
-          </View>
-        )}
-        {step === 7 && showTrialConfirmation && (
-          <View className="bg-paper pt-1">
-            <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
-            <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-              {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
-            </Text>
-            <FooterLinks />
-          </View>
-        )}
+        {/* Step 7 CTAs are now inside the ScrollView above */}
 
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
@@ -874,16 +871,21 @@ function RepEndRow({
     <View className="flex-row items-start gap-3">
       <View
         className="mt-0.5 rounded-md px-2 py-0.5"
-        style={{ backgroundColor: empty ? `${RULE}40` : `${color}18` }}
+        style={{ backgroundColor: `${color}${empty ? '18' : '22'}` }}
       >
         <Text
           className="text-[11px] font-bold"
-          style={{ color: empty ? '#867f78' : color, minWidth: 58, textAlign: 'center' }}
+          style={{ color, opacity: empty ? 0.55 : 1, minWidth: 58, textAlign: 'center' }}
         >
           {label}
         </Text>
       </View>
-      <AppText className="min-w-0 flex-1 pt-0.5 text-[12.5px] leading-[18px] text-ink-mute">{detail}</AppText>
+      <AppText
+        className="min-w-0 flex-1 pt-0.5 text-[12.5px] leading-[18px]"
+        style={{ color: '#6a635d', opacity: empty ? 0.7 : 1 }}
+      >
+        {detail}
+      </AppText>
     </View>
   );
 }
@@ -1210,20 +1212,22 @@ function TrainingProfile({
           />
         </View>
       </View>
-      <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
-        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
-          This week's reps
-        </Text>
-        <View className="flex-row items-center gap-1.5">
-          {Array.from({ length: 7 }).map((_, index) => (
-            <View
-              key={index}
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
-            />
-          ))}
+      {showArchetype && (
+        <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
+          <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
+            This week's reps
+          </Text>
+          <View className="flex-row items-center gap-1.5">
+            {Array.from({ length: 7 }).map((_, index) => (
+              <View
+                key={index}
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
+              />
+            ))}
+          </View>
         </View>
-      </View>
+      )}
     </View>
   );
 }
