@@ -41,6 +41,8 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
   const projectedReturns = Math.round(weeklyReps * 4 * 0.8); // 4 weeks × return rate
 
   // Archetype: deterministic mapping
+  // "Other" carries no signal — only named routes drive the label.
+  const hasNamedRoutes = quickCount + mindCount + workCount > 0;
   let label: FocusArchetypeLabel;
   let blurb: string;
 
@@ -55,7 +57,10 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
     blurb = 'Your escapes tend to feel productive — email and task switches are the hardest urges to catch.';
   } else {
     label = 'Scattered-Starter';
-    blurb = 'Your urge pattern is still forming — a few reps will reveal your signature drift.';
+    // "Other only" or no named routes — don't treat this as a failure state
+    blurb = hasNamedRoutes
+      ? 'Your urge pattern is still forming — a few reps will reveal your signature drift.'
+      : 'Your escape is personal. Tempo will learn your drift pattern from your first few reps.';
   }
 
   return { label, baselineScore, projectedReturns, blurb };

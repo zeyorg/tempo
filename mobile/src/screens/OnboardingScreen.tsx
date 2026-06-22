@@ -502,7 +502,10 @@ export function Onboarding({
                   </View>
                 </View>
               </View>
-              <Text className="mb-2 text-[15px] font-bold text-ink">Your escape routes</Text>
+              <View className="mb-2 flex-row items-baseline justify-between">
+                <Text className="text-[15px] font-bold text-ink">Your escape routes</Text>
+                <Text className="text-[11px] font-semibold text-ink-faint">Select all that apply</Text>
+              </View>
               <View className="mb-2 gap-1.5">
                 {shuffledEscapeRoutes.map(item => (
                   <EscapeRouteRow
