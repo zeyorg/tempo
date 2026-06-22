@@ -961,9 +961,10 @@ function PaywallStep({
     onViewAllPlans();
   };
 
-  const headline = archetypeLabel
-    ? `You're a ${archetypeLabel}.\nPremium shows every return you train.`
-    : `Train the return.\nPremium tracks the patterns your reps create.`;
+  const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
+  const headlineSub = archetypeLabel
+    ? `Premium shows every return you train.`
+    : `Premium tracks the patterns your reps create.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1 pt-2`}>
@@ -1005,7 +1006,13 @@ function PaywallStep({
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 24 : 30, lineHeight: compact ? 29 : 36, paddingBottom: 2 }}
         >
-          {headline}
+          {headlineMain}
+        </Text>
+        <Text
+          className="mt-1 text-ink-mute"
+          style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}
+        >
+          {headlineSub}
         </Text>
         {/* Trial banner */}
         <View className={`${compact ? 'mt-2.5' : 'mt-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-2.5`}>
