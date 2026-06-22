@@ -241,12 +241,6 @@ const GOAL_OPTIONS = [
   { value: 'build_habit', label: 'Build a habit', detail: 'Make focus training automatic' },
 ] as const;
 
-const ARCHETYPE_COACH: Record<FocusArchetypeLabel, string> = {
-  'Quick-Slip': 'Phone pulls hardest in the first 6 minutes. Name the urge when it arrives; the return starts the moment you catch it.',
-  'Mind-Wanderer': 'Your drift is quiet and internal. When focus softens, check in: fatigue or anxiety usually started it before you noticed.',
-  'Steady-Climber': 'Email and task switches feel productive, which makes them the hardest to catch. If you switched mid-rep, that counts.',
-  'Scattered-Starter': 'Your pattern is still forming. Name urges as they come; after a few reps your signature drift will show itself.',
-};
 
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.', primary: true },
@@ -767,12 +761,6 @@ function FocusBaselineReveal({
           </View>
         )}
 
-        {/* Personalized coach note */}
-        <View className="mt-3 rounded-xl border border-sage/20 bg-sage/6 px-4 py-3">
-          <AppText className="text-[12.5px] leading-[18px] text-ink-mute">
-            {ARCHETYPE_COACH[archetypeResult.label]}
-          </AppText>
-        </View>
       </View>
 
       {/* Projection — stat + descriptor */}
