@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Image, ImageSourcePropType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
@@ -241,10 +241,17 @@ const GOAL_OPTIONS = [
   { value: 'build_habit', label: 'Build a habit', detail: 'Make focus training automatic' },
 ] as const;
 
+const ARCHETYPE_COACH: Record<FocusArchetypeLabel, string> = {
+  'Quick-Slip': 'Phone pulls hardest in the first 6 minutes. Name the urge when it arrives; the return starts the moment you catch it.',
+  'Mind-Wanderer': 'Your drift is quiet and internal. When focus softens, check in: fatigue or anxiety usually started it before you noticed.',
+  'Steady-Climber': 'Email and task switches feel productive, which makes them the hardest to catch. If you switched mid-rep, that counts.',
+  'Scattered-Starter': 'Your pattern is still forming. Name urges as they come; after a few reps your signature drift will show itself.',
+};
+
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.', primary: true },
   { icon: Target, iconColor: CLAY, label: 'Spot your urge pattern', detail: 'See which escape routes pull you out most.', primary: false },
-  { icon: Clock3, iconColor: EMBER, label: 'Schedule your reps', detail: 'Plan when you train so the rep is ready before the day drifts.', primary: false },
+  { icon: TrendingUp, iconColor: EMBER, label: 'Level up your stamina', detail: 'Each rep deepens your Focus Tank. Track your level as your capacity grows.', primary: false },
 ];
 
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=ConceptDemo, 6=BaselineReveal, 7=Paywall
@@ -365,7 +372,7 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        <View style={step === 7 ? { minHeight: 0 } : undefined}>
+        <View style={step === 7 ? { minHeight: 0 } : step === 6 ? { flex: 1 } : undefined}>
           {step > 1 && step < 6 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
@@ -534,12 +541,14 @@ export function Onboarding({
 
           {/* Step 6 — Focus Baseline reveal */}
           {step === 6 && (
-            <FocusBaselineReveal
-              archetypeResult={archetypeResult}
-              trainingFrequency={trainingFrequency}
-              focusGoal={focusGoal}
-              escapeRoutes={escapeRoutes}
-            />
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+              <FocusBaselineReveal
+                archetypeResult={archetypeResult}
+                trainingFrequency={trainingFrequency}
+                focusGoal={focusGoal}
+                escapeRoutes={escapeRoutes}
+              />
+            </ScrollView>
           )}
 
           {/* Step 7 — Paywall (scrollable, CTAs scroll with content) */}
@@ -746,6 +755,24 @@ function FocusBaselineReveal({
         <AppText className="mt-3 text-[14px] leading-[21px] text-ink-mute">
           {archetypeResult.blurb}
         </AppText>
+
+        {/* Escape route chips */}
+        {escapeRoutes.length > 0 && (
+          <View className="mt-3 flex-row flex-wrap gap-1.5">
+            {escapeRoutes.map(route => (
+              <View key={route} className="rounded-md border border-rule bg-paper-lift px-2.5 py-1">
+                <Text className="text-[11px] font-semibold text-ink-mute">{route}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Personalized coach note */}
+        <View className="mt-3 rounded-xl border border-sage/20 bg-sage/6 px-4 py-3">
+          <AppText className="text-[12.5px] leading-[18px] text-ink-mute">
+            {ARCHETYPE_COACH[archetypeResult.label]}
+          </AppText>
+        </View>
       </View>
 
       {/* Projection — stat + descriptor */}
@@ -764,6 +791,9 @@ function FocusBaselineReveal({
         </Text>
         <AppText className="mt-1.5 text-[12px] leading-4 text-ink-faint">
           A target, not a promise. You earn each one.
+        </AppText>
+        <AppText className="mt-1 text-[11px] leading-[15px] text-ink-faint">
+          Roughly {Math.round(returns / 4)} per week on your schedule.
         </AppText>
       </View>
 
