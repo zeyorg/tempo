@@ -1,0 +1,137 @@
+import React, { useEffect } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { Bell } from 'lucide-react-native';
+import { DISPLAY_FONT } from '../lib/fonts';
+
+function fmtTrainingTime(t?: string): string {
+  if (!t) return '9:00 AM';
+  const [hStr, mStr] = t.split(':');
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+export function NotificationPrimer({
+  visible,
+  trainingTime,
+  onEnable,
+  onDismiss,
+}: {
+  visible: boolean;
+  trainingTime?: string;
+  onEnable: () => void;
+  onDismiss: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const fade = useSharedValue(0);
+  const scale = useSharedValue(0.4);
+  const lineA = useSharedValue(0);
+  const lineB = useSharedValue(0);
+
+  useEffect(() => {
+    if (!visible) {
+      fade.value = 0;
+      scale.value = 0.4;
+      lineA.value = 0;
+      lineB.value = 0;
+      return;
+    }
+    fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+    scale.value = withSpring(1, { damping: 9, stiffness: 140 });
+    lineA.value = withDelay(320, withTiming(1, { duration: 240 }));
+    lineB.value = withDelay(480, withTiming(1, { duration: 240 }));
+  }, [visible, fade, scale, lineA, lineB]);
+
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const a = useAnimatedStyle(() => ({ opacity: lineA.value, transform: [{ translateY: (1 - lineA.value) * 8 }] }));
+  const b = useAnimatedStyle(() => ({ opacity: lineB.value, transform: [{ translateY: (1 - lineB.value) * 8 }] }));
+
+  if (!visible) return null;
+
+  const timeLabel = fmtTrainingTime(trainingTime);
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        { position: 'absolute', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, zIndex: 110 },
+        backdropStyle,
+      ]}
+    >
+      <Pressable onPress={onDismiss} className="flex-1 items-center justify-center bg-paper/95 px-6">
+        <Animated.View
+          style={[
+            {
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 20,
+              height: 80,
+              width: 80,
+              borderRadius: 999,
+              borderWidth: 2,
+              borderColor: '#5c8567',
+              backgroundColor: 'rgba(92, 133, 103, 0.12)',
+            },
+            iconStyle,
+          ]}
+        >
+          <Bell size={38} color="#5c8567" strokeWidth={1.8} />
+        </Animated.View>
+
+        <Text className="mb-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+          FIRST REP COMPLETE
+        </Text>
+        <Text
+          className="mb-4 text-center text-3xl font-bold text-ink"
+          style={{ fontFamily: DISPLAY_FONT, lineHeight: 38, paddingBottom: 4 }}
+        >
+          Same time tomorrow?
+        </Text>
+
+        <Animated.View style={[{ marginBottom: 32, maxWidth: 300, alignItems: 'center' }, a]}>
+          <Text className="text-center text-base leading-7 text-ink-mute">
+            {"We'll nudge you at "}
+            <Text className="font-semibold text-ink">{timeLabel}</Text>
+            {' so your streak holds.'}
+          </Text>
+        </Animated.View>
+
+        <Animated.View style={[{ width: '100%', gap: 10 }, b]}>
+          <Pressable
+            onPress={onEnable}
+            accessibilityRole="button"
+            accessibilityLabel="Enable reminders"
+            className="h-[60px] w-full items-center justify-center rounded-xl bg-sage px-6"
+          >
+            <Text
+              className="text-center text-paper"
+              style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24, letterSpacing: 0.1 }}
+            >
+              Enable reminders
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={onDismiss}
+            accessibilityRole="button"
+            accessibilityLabel="Not now"
+            className="h-[48px] w-full items-center justify-center"
+          >
+            <Text className="text-sm font-semibold text-ink-faint">Not now</Text>
+          </Pressable>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}

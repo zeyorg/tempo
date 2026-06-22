@@ -118,6 +118,18 @@ export async function cancelAllReminders(): Promise<void> {
   try { await N.cancelAllScheduledNotificationsAsync(); } catch { /* noop */ }
 }
 
+export async function checkNotificationPermissionGranted(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const N = await getNotifs();
+  if (!N) return false;
+  try {
+    const settings = await N.getPermissionsAsync();
+    return settings.status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 export function shouldPromptForNotifications(userState: UserState): boolean {
   if (userState.preferences?.notificationsAsked) return false;
   const focusReps = userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60).length;

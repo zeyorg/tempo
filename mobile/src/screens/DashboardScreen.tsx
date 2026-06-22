@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -144,6 +144,14 @@ export function Dashboard({
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
 
   const { todayUrges } = getDashboardTodayStats(userState.sessions);
+
+  // First-run state: onboarding done, no sessions yet, first real return not yet earned.
+  const isFirstRun = userState.onboardingComplete &&
+    userState.sessions.length === 0 &&
+    !userState.preferences?.hasFirstRealReturn;
+  const [dismissedFirstRun, setDismissedFirstRun] = useState(false);
+  const [firstRunDuration, setFirstRunDuration] = useState(5);
+  const showFirstRun = isFirstRun && !dismissedFirstRun;
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
   const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
     ? quickRep.predictedEscapeRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
@@ -218,6 +226,8 @@ export function Dashboard({
         </View>
 
         <View className="pb-4">
+          {/* Ring + tank + stats dim when first-run banner is active */}
+          <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
           <View className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
@@ -303,8 +313,19 @@ export function Dashboard({
               </Pressable>
             </View>
           )}
+          </View>{/* end dimming wrapper */}
 
-          {recoveryActionLine ? (
+          {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
+          {showFirstRun ? (
+            <FirstRunBanner
+              duration={firstRunDuration}
+              escapeRoute={userState.preferences?.defaultEscapeRoute}
+              quickRep={quickRep}
+              onChangeDuration={setFirstRunDuration}
+              onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration })}
+              onDismiss={() => setDismissedFirstRun(true)}
+            />
+          ) : recoveryActionLine ? (
             <>
               <View className="mb-3 border-y border-rule/70 py-3">
                 <View className="flex-1">
@@ -557,6 +578,135 @@ function DashboardChallengeCard({
         </View>
       </View>
     </MotionPressable>
+  );
+}
+
+const FIRST_RUN_DURATIONS = [3, 5, 10, 15] as const;
+
+function FirstRunBanner({
+  duration,
+  escapeRoute,
+  quickRep,
+  onChangeDuration,
+  onStart,
+  onDismiss,
+}: {
+  duration: number;
+  escapeRoute?: string;
+  quickRep: ReturnType<typeof getQuickRepDefaults>;
+  onChangeDuration: (d: number) => void;
+  onStart: () => void;
+  onDismiss: () => void;
+}) {
+  const routeLine = escapeRoute && escapeRoute !== 'None'
+    ? `You said ${escapeRoute.toLowerCase()} pulls you — let's see you return.`
+    : 'Your focus muscle grows here.';
+
+  const openCustomDuration = () => {
+    const apply = (n: number) => {
+      const minutes = Math.min(180, Math.max(1, Math.round(n)));
+      onChangeDuration(minutes);
+    };
+    if (Alert.prompt) {
+      Alert.prompt('Custom duration', 'Minutes (1–180)',
+        [{ text: 'Cancel', style: 'cancel' }, { text: 'Use', onPress: (v?: string) => { const n = Number(v); if (Number.isFinite(n) && n >= 1) apply(n); } }],
+        'plain-text', String(duration), 'numeric');
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const v = window.prompt('Custom duration in minutes (1–180)', String(duration));
+      if (v == null) return;
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 1) apply(n);
+    }
+  };
+  return (
+    <View>
+      <View className="mb-3 border-y border-rule/70 py-3">
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-1">
+            <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
+            <Text className="mt-1 text-base font-semibold text-ink">Start here.</Text>
+            <Text className="mt-1 text-sm leading-5 text-ink-mute">{routeLine}</Text>
+          </View>
+          <View className="items-end">
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+            >
+              {duration}m
+            </Text>
+            <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+              {getModeLabel(quickRep.mode)}
+            </Text>
+          </View>
+        </View>
+        {/* Simple inline duration picker */}
+        <View className="mt-3 flex-row gap-2">
+          {FIRST_RUN_DURATIONS.map(d => (
+            <Pressable
+              key={d}
+              onPress={() => onChangeDuration(d)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: d === duration }}
+              className={`flex-1 items-center justify-center rounded-lg border py-2 ${
+                d === duration ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift'
+              }`}
+            >
+              <Text className={`text-sm font-semibold ${d === duration ? 'text-ember' : 'text-ink-mute'}`}>
+                {d}m
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
+        {Platform.OS !== 'android' && <Pressable
+          onPress={openCustomDuration}
+          accessibilityRole="button"
+          accessibilityLabel="Custom duration"
+          className="mt-2 items-center py-1"
+        >
+          <Text className={`text-sm font-semibold ${
+            !FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+              ? 'text-ember'
+              : 'text-ink-faint'
+          }`}>
+            {!FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
+              ? `Custom: ${duration}m`
+              : 'Custom duration…'}
+          </Text>
+        </Pressable>}
+      </View>
+
+      <View style={dashboardStyles.primaryButtonShadow}>
+        <MotionPressable
+          onPress={onStart}
+          accessibilityRole="button"
+          accessibilityLabel="Start your first rep"
+          className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
+          pressScale={0.985}
+        >
+          <Text
+            className="text-center text-paper"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+          >
+            Start your first rep
+          </Text>
+          <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
+            {duration}m · {getModeLabel(quickRep.mode)}
+          </Text>
+        </MotionPressable>
+      </View>
+
+      <Pressable
+        onPress={onDismiss}
+        accessibilityRole="button"
+        accessibilityLabel="Skip for now"
+        className="mt-3 h-11 w-full items-center justify-center"
+      >
+        <Text className="text-sm font-semibold text-ink-faint">Skip for now</Text>
+      </Pressable>
+    </View>
   );
 }
 

@@ -241,12 +241,6 @@ const GOAL_OPTIONS = [
   { value: 'build_habit', label: 'Build a habit', detail: 'Make focus training automatic' },
 ] as const;
 
-const ARCHETYPE_COACH: Record<FocusArchetypeLabel, string> = {
-  'Quick-Slip': 'Phone pulls hardest in the first 6 minutes. Name the urge when it arrives; the return starts the moment you catch it.',
-  'Mind-Wanderer': 'Your drift is quiet and internal. When focus softens, check in: fatigue or anxiety usually started it before you noticed.',
-  'Steady-Climber': 'Email and task switches feel productive, which makes them the hardest to catch. If you switched mid-rep, that counts.',
-  'Scattered-Starter': 'Your pattern is still forming. Name urges as they come; after a few reps your signature drift will show itself.',
-};
 
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.', primary: true },
@@ -379,10 +373,10 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Progress dots — shown on question/value screens (steps 2–5), hidden on reveal + paywall */}
-          {step > 1 && step < 6 && (
-            <View className="mb-8 flex-row items-center gap-1.5">
-              {([2, 3, 4, 5] as const).map(s => (
+          {/* Progress dots — goal through reveal (steps 2–6); absent on hook, paywall, trial-confirm */}
+          {step >= 2 && step <= 6 && (
+            <View testID="progress-dots" className="mb-8 flex-row items-center gap-1.5">
+              {([2, 3, 4, 5, 6] as const).map(s => (
                 <View
                   key={s}
                   className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
@@ -508,7 +502,10 @@ export function Onboarding({
                   </View>
                 </View>
               </View>
-              <Text className="mb-2 text-[15px] font-bold text-ink">Your escape routes</Text>
+              <View className="mb-2 flex-row items-baseline justify-between">
+                <Text className="text-[15px] font-bold text-ink">Your escape routes</Text>
+                <Text className="text-[11px] font-semibold text-ink-faint">Select all that apply</Text>
+              </View>
               <View className="mb-2 gap-1.5">
                 {shuffledEscapeRoutes.map(item => (
                   <EscapeRouteRow
@@ -767,12 +764,6 @@ function FocusBaselineReveal({
           </View>
         )}
 
-        {/* Personalized coach note */}
-        <View className="mt-3 rounded-xl border border-sage/20 bg-sage/6 px-4 py-3">
-          <AppText className="text-[12.5px] leading-[18px] text-ink-mute">
-            {ARCHETYPE_COACH[archetypeResult.label]}
-          </AppText>
-        </View>
       </View>
 
       {/* Projection — stat + descriptor */}
@@ -961,9 +952,10 @@ function PaywallStep({
     onViewAllPlans();
   };
 
-  const headline = archetypeLabel
-    ? `You're a ${archetypeLabel}.\nPremium shows every return you train.`
-    : `Train the return.\nPremium tracks the patterns your reps create.`;
+  const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
+  const headlineSub = archetypeLabel
+    ? `Premium shows every return you train.`
+    : `Premium tracks the patterns your reps create.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1 pt-2`}>
@@ -1005,7 +997,13 @@ function PaywallStep({
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 24 : 30, lineHeight: compact ? 29 : 36, paddingBottom: 2 }}
         >
-          {headline}
+          {headlineMain}
+        </Text>
+        <Text
+          className="mt-1 text-ink-mute"
+          style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}
+        >
+          {headlineSub}
         </Text>
         {/* Trial banner */}
         <View className={`${compact ? 'mt-2.5' : 'mt-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-2.5`}>
