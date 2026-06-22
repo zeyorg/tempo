@@ -217,13 +217,17 @@ export function Onboarding({
   onComplete: (
     trainingFrequency: '3x' | '5x' | 'daily',
     defaultRoutes?: EscapeRoute[],
-    paywallChoice?: PaywallChoice
+    paywallChoice?: PaywallChoice,
+    trainingTime?: string,
+    focusGoal?: string
   ) => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const escapeCompact = windowHeight < 780;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<'3x' | '5x' | 'daily' | null>(null);
+  const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
+  const [focusGoal, setFocusGoal] = useState<string | undefined>(undefined);
   const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);
   const toggleEscapeRoute = (r: EscapeRoute) =>
     setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
@@ -287,7 +291,7 @@ export function Onboarding({
   };
 
   const complete = (choice: PaywallChoice) => {
-    onComplete(trainingFrequency ?? '3x', escapeRoutes.length > 0 ? escapeRoutes : undefined, choice);
+    onComplete(trainingFrequency ?? '3x', escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal);
   };
 
   const handleSelectPlan = (plan: PaywallPlan) => {

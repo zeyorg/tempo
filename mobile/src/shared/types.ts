@@ -87,6 +87,12 @@ export interface UserPreferences {
   trainingFrequency?: '3x' | '5x' | 'daily';
   onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
+  // v4 onboarding fields
+  trainingTime?: string; // e.g. "09:00", from Screen 2 — used for reminder copy + scheduling
+  focusGoal?: string; // the "why" answer (chip value), from Screen 2
+  focusArchetype?: string; // cached derived label from focusArchetype.ts (recomputable)
+  hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
+  hasFirstRealReturn?: boolean; // set after first real-rep return; gates streak-#1 confetti + notification primer
 }
 
 export interface ScheduledRep {
