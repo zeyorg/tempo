@@ -5,6 +5,7 @@ export type ReflectionTag = 'Clear goal' | 'Phone nearby' | 'Low energy' | 'Hard
 export type UnloggedEscape = 'No' | 'Checked phone' | 'Switched tab/app' | 'Changed task' | 'Zoned out';
 export type RepOutcome = 'completed' | 'returned' | 'failed';
 export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'Fatigue' | 'Anxiety' | 'Task switching' | 'Other';
+export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
   type: 'urge' | 'valid' | 'background';
@@ -87,6 +88,12 @@ export interface UserPreferences {
   trainingFrequency?: '3x' | '5x' | 'daily';
   onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
+  // v4 onboarding fields
+  trainingTime?: string; // e.g. "09:00", from Screen 2 — used for reminder copy + scheduling
+  focusGoal?: string; // the "why" answer (chip value), from Screen 2
+  focusArchetype?: FocusArchetypeLabel; // cached derived label from focusArchetype.ts (recomputable)
+  hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
+  hasFirstRealReturn?: boolean; // set after first real-rep return; gates streak-#1 confetti + notification primer
 }
 
 export interface ScheduledRep {

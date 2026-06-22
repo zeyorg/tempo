@@ -571,7 +571,7 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(trainingFrequency, defaultRoutes, paywallChoice) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
             preferences: {
@@ -582,6 +582,8 @@ function TempoApp() {
                 defaultEscapeRoutes: defaultRoutes,
               } : {}),
               ...(paywallChoice ? { onboardingPaywallChoice: paywallChoice } : {}),
+              ...(trainingTime ? { trainingTime } : {}),
+              ...(focusGoal ? { focusGoal } : {}),
             },
           }))}
         />
@@ -690,6 +692,11 @@ function TempoApp() {
               pushPermissionAsked: false,
               notificationsAsked: false,
               notificationsEnabled: false,
+              trainingTime: undefined,
+              focusGoal: undefined,
+              focusArchetype: undefined,
+              hasCompletedWarmup: undefined,
+              hasFirstRealReturn: undefined,
             },
           }))}
           onBack={() => setScreen('dashboard')}
