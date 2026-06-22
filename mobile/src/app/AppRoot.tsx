@@ -442,7 +442,7 @@ function TempoApp() {
               ...prev,
               preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
             }));
-          } else if (!userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
+          } else if (Platform.OS !== 'web' && !userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
             setNotifPrimerPending(true);
           }
         });

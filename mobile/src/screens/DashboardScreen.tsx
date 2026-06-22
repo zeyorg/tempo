@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -659,7 +659,8 @@ function FirstRunBanner({
             </Pressable>
           ))}
         </View>
-        <Pressable
+        {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
+        {Platform.OS !== 'android' && <Pressable
           onPress={openCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
@@ -674,7 +675,7 @@ function FirstRunBanner({
               ? `Custom: ${duration}m`
               : 'Custom duration…'}
           </Text>
-        </Pressable>
+        </Pressable>}
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>

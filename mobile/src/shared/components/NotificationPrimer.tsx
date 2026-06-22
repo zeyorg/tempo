@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -32,6 +33,7 @@ export function NotificationPrimer({
   onEnable: () => void;
   onDismiss: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.4);
   const lineA = useSharedValue(0);
@@ -64,7 +66,7 @@ export function NotificationPrimer({
     <Animated.View
       pointerEvents="box-none"
       style={[
-        { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 110 },
+        { position: 'absolute', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, zIndex: 110 },
         backdropStyle,
       ]}
     >

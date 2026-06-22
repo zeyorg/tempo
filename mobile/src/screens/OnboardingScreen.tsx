@@ -375,7 +375,7 @@ export function Onboarding({
 
           {/* Progress dots — goal through reveal (steps 2–6); absent on hook, paywall, trial-confirm */}
           {step >= 2 && step <= 6 && (
-            <View className="mb-8 flex-row items-center gap-1.5">
+            <View testID="progress-dots" className="mb-8 flex-row items-center gap-1.5">
               {([2, 3, 4, 5, 6] as const).map(s => (
                 <View
                   key={s}
