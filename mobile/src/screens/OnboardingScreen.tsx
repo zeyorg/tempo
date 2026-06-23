@@ -896,14 +896,14 @@ function PaywallStep({
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
             resizeMode="contain"
           />
-          <View className="gap-0.5">
+          <View className="flex-row items-center gap-2">
             <Text
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, paddingBottom: 1 }}
             >
               Tempo
             </Text>
-            <View className="self-start rounded-full bg-ember px-2.5 py-1">
+            <View className="rounded-full bg-ember px-2.5 py-1">
               <Text className="text-[10px] font-bold uppercase tracking-widest text-paper">Premium</Text>
             </View>
           </View>
