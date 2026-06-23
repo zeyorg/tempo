@@ -1496,14 +1496,15 @@ function PaywallContinueButton({ label = 'Continue', onPress }: { label?: string
 // matching the real loop. If the real timer is restyled, mirror it here — a quick
 // side-by-side at 375×812 catches drift.
 
-const GUIDED_REP_TARGET = 30;            // rep countdown length (s)
-const GUIDED_URGE_AT_ELAPSED = 10;       // scripted urge fires here (~10s in)
+const GUIDED_REP_TARGET = 30;            // rep countdown length (s); the clock is a prop, not a gate
+const GUIDED_URGE_AT_ELAPSED = 4;        // urge interrupts a few seconds in (no "wait it out")
 const GUIDED_SURF_SECONDS = 15;          // breathing surf countdown length (s)
-const GUIDED_SURF_AUTORESOLVE_MS = 20000; // no dead end: resolve if never tapped
-const GUIDED_INTRO_MS = 2400;            // "first rep together" intro hold
-const GUIDED_RETURN_HOLD_MS = 1700;      // quiet ack hold before advancing
 
-type GuidedPhase = 'intro' | 'running' | 'urge' | 'returned';
+// Tutorial reframe (TEM-167): the rep is user-driven, taught by doing not watching. The
+// user starts the rep, taps "I want to escape" when the urge interrupts, taps "I'm back"
+// to return, then taps "Continue". Nothing advances on a timer except the urge arriving;
+// there is no auto-resolve and no auto-advance, so the user performs the real loop.
+type GuidedPhase = 'intro' | 'running' | 'urge' | 'surf' | 'returned';
 
 const GuidedAnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -1539,6 +1540,22 @@ function GuidedRep({
     transform: [{ translateY: (1 - enter.value) * 8 }],
   }));
 
+  // Urge interruption: the calm rep destabilizes (dim + a single shake) and a banner drops in.
+  const repDim = useSharedValue(1);
+  const repDimStyle = useAnimatedStyle(() => ({ opacity: repDim.value }));
+  const ringShake = useSharedValue(0);
+  const ringShakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: ringShake.value }] }));
+  const banner = useSharedValue(0);
+  const bannerStyle = useAnimatedStyle(() => ({
+    opacity: banner.value,
+    transform: [{ translateY: (1 - banner.value) * -12 }],
+  }));
+  // Pulses that say "tap me" without a popup: escape button (urge) and "I'm back" (surf ready).
+  const escapePulse = useSharedValue(1);
+  const escapePulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: escapePulse.value }] }));
+  const backPulse = useSharedValue(1);
+  const backPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: backPulse.value }] }));
+
   const resolve = React.useCallback(() => {
     if (resolvedRef.current) return;
     resolvedRef.current = true;
@@ -1546,6 +1563,10 @@ function GuidedRep({
     urgeBreath.value = withTiming(1, { duration: 300 });
     setPhase('returned');
   }, [urgeBreath]);
+
+  // User starts the rep (fixes the old "it just jumps in"); user taps escape to enter the surf.
+  const startRep = React.useCallback(() => setPhase('running'), []);
+  const startSurf = React.useCallback(() => setPhase('surf'), []);
 
   // Entrance fade for the two static beats (intro + ack).
   useEffect(() => {
@@ -1556,13 +1577,6 @@ function GuidedRep({
     enter.value = 0;
     enter.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
   }, [phase, reduceMotion, enter]);
-
-  // Intro → running.
-  useEffect(() => {
-    if (phase !== 'intro') return;
-    const id = setTimeout(() => setPhase('running'), GUIDED_INTRO_MS);
-    return () => clearTimeout(id);
-  }, [phase]);
 
   // Halo breathes while the rep runs; static under reduced motion.
   useEffect(() => {
@@ -1584,7 +1598,8 @@ function GuidedRep({
     return () => clearInterval(id);
   }, [phase]);
 
-  // Scripted urge fires ~10s in.
+  // The urge interrupts a few seconds in. This is the one beat that is not a tap: urges
+  // arrive on their own. The user's job is to react (tap escape).
   useEffect(() => {
     if (phase === 'running' && elapsed >= GUIDED_URGE_AT_ELAPSED) {
       fireHaptic('urge');
@@ -1592,9 +1607,41 @@ function GuidedRep({
     }
   }, [phase, elapsed]);
 
-  // Surf: countdown + breathing orb + breath-label cadence + auto-resolve.
+  // Urge interruption choreography: dim the rep, shake the ring once, drop the banner in,
+  // pulse the escape button so the user knows to act. All degrade under reduced motion.
   useEffect(() => {
     if (phase !== 'urge') return;
+    if (reduceMotion) {
+      repDim.value = 0.4;
+      banner.value = 1;
+      return;
+    }
+    repDim.value = withTiming(0.4, { duration: 320, easing: Easing.out(Easing.cubic) });
+    ringShake.value = withSequence(
+      withTiming(-8, { duration: 60 }),
+      withTiming(8, { duration: 70 }),
+      withTiming(-5, { duration: 60 }),
+      withTiming(4, { duration: 50 }),
+      withTiming(0, { duration: 60 }),
+    );
+    banner.value = withDelay(120, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) }));
+    escapePulse.value = withDelay(
+      420,
+      withRepeat(
+        withSequence(
+          withTiming(1.04, { duration: 620, easing: Easing.inOut(Easing.quad) }),
+          withTiming(1.0, { duration: 620, easing: Easing.inOut(Easing.quad) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [phase, reduceMotion, repDim, ringShake, banner, escapePulse]);
+
+  // Surf: countdown + breathing orb + breath-label cadence. No auto-resolve: the user must
+  // tap "I'm back" to close the loop (that tap is the whole lesson).
+  useEffect(() => {
+    if (phase !== 'surf') return;
     setSurfLeft(GUIDED_SURF_SECONDS);
     setBreathPhase('in');
     if (!reduceMotion) {
@@ -1617,20 +1664,29 @@ function GuidedRep({
       }
       setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
     }, 4000);
-    const auto = setTimeout(resolve, GUIDED_SURF_AUTORESOLVE_MS);
     return () => {
       clearInterval(tick);
       clearInterval(breathId);
-      clearTimeout(auto);
     };
-  }, [phase, reduceMotion, resolve, urgeBreath, breathLabelOpacity]);
+  }, [phase, reduceMotion, urgeBreath, breathLabelOpacity]);
 
-  // Quiet ack → advance.
+  // Once the surf has run its course, gently pulse "I'm back" so the user knows to return.
   useEffect(() => {
-    if (phase !== 'returned') return;
-    const id = setTimeout(onComplete, GUIDED_RETURN_HOLD_MS);
-    return () => clearTimeout(id);
-  }, [phase, onComplete]);
+    if (phase !== 'surf' || surfLeft > 0 || reduceMotion) return;
+    backPulse.value = withRepeat(
+      withSequence(
+        withTiming(1.035, { duration: 700, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.0, { duration: 700, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      false,
+    );
+    return () => {
+      backPulse.value = withTiming(1, { duration: 200 });
+    };
+  }, [phase, surfLeft, reduceMotion, backPulse]);
+
+  // No auto-advance from the ack: the user taps "Continue" so the takeaway can land.
 
   const remaining = GUIDED_REP_TARGET - elapsed;
   const surfReady = surfLeft === 0;
@@ -1647,8 +1703,11 @@ function GuidedRep({
             {"Let's do your first\nrep together."}
           </Text>
           <AppText className="mt-3 max-w-[300px] text-center text-[15px] leading-6 text-ink-mute">
-            No streak, no pressure. Just feel the loop once.
+            Takes about 20 seconds. We'll throw one distraction at you so you can practice coming back.
           </AppText>
+          <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
+            <Button onPress={startRep}>Start my first rep</Button>
+          </View>
         </Animated.View>
       )}
 
@@ -1671,10 +1730,10 @@ function GuidedRep({
                 Rep time
               </Text>
               <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2}>
-                Focus rep
+                You're in a rep
               </Text>
               <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
-                One block. One thing. Begin.
+                Focus on one thing. We'll interrupt you in a moment.
               </Text>
             </View>
           </View>
@@ -1682,6 +1741,54 @@ function GuidedRep({
       )}
 
       {phase === 'urge' && (
+        <View style={{ flex: 1 }}>
+          {/* Diegetic interruption: the urge itself dropping in, not a tutorial popup. */}
+          <Animated.View style={[bannerStyle, { paddingTop: 4 }]}>
+            <View className="flex-row items-center justify-center gap-2">
+              <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
+              <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
+            </View>
+            <Text className="mt-2 text-center text-[19px] font-medium leading-7 text-ink">
+              The pull to {primaryRoute}.
+            </Text>
+          </Animated.View>
+
+          {/* The calm rep, now dimmed and shaken: it destabilizes but does not vanish. */}
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Animated.View
+              style={[ringShakeStyle, repDimStyle, { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }]}
+            >
+              <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
+              <Text
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                numberOfLines={1}
+              >
+                {formatClock(Math.max(0, remaining))}
+              </Text>
+            </Animated.View>
+          </View>
+
+          {/* The teachable move: recognize the pull, choose to surf it. Matches the live timer's button. */}
+          <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+            <Text className="mb-3 text-center text-sm leading-6 text-ink-mute">
+              Press this when you feel the pull.
+            </Text>
+            <Animated.View style={escapePulseStyle}>
+              <MotionPressable
+                onPress={startSurf}
+                accessibilityRole="button"
+                accessibilityLabel="I want to escape — start an urge surf"
+                className="min-h-[52px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
+                pressScale={0.985}
+              >
+                <Text className="text-center text-sm font-semibold text-ember">I want to escape</Text>
+              </MotionPressable>
+            </Animated.View>
+          </View>
+        </View>
+      )}
+
+      {phase === 'surf' && (
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Text
@@ -1713,14 +1820,14 @@ function GuidedRep({
             >
               {surfReady ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
             </Animated.Text>
-            <Text style={{ maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }}>
+            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }}>
               {surfLeft > 10
-                ? "Notice it. Don't fight it."
+                ? 'Urge surf: breathe with the circle and ride it out.'
                 : surfLeft > 4
                   ? "Urges peak and pass. You're through the hard part."
                   : surfLeft > 0
                     ? 'Almost gone. Let it break.'
-                    : "The comeback is the rep. Tap when you're back."}
+                    : "Tap I'm back to return to your rep."}
             </Text>
           </View>
 
@@ -1733,9 +1840,11 @@ function GuidedRep({
                 <Text className="text-sm font-semibold text-clay">{primaryRoute}</Text>
               </View>
             </View>
-            <Button variant="teal" onPress={resolve}>
-              I'm back
-            </Button>
+            <Animated.View style={backPulseStyle}>
+              <Button variant="teal" onPress={resolve}>
+                I'm back
+              </Button>
+            </Animated.View>
           </View>
         </View>
       )}
@@ -1754,6 +1863,9 @@ function GuidedRep({
           <AppText className="mt-3 max-w-[300px] text-center text-[14px] leading-5 text-ink-mute">
             That's the loop. We'll count the real one when you start training.
           </AppText>
+          <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
+            <Button onPress={onComplete}>Continue</Button>
+          </View>
         </Animated.View>
       )}
     </View>
