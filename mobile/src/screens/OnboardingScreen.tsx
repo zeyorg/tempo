@@ -892,7 +892,7 @@ function PaywallStep({
         <View className="flex-row items-center">
           <Image
             source={require('../../tempologoV2.png')}
-            style={{ width: compact ? 42 : 48, height: compact ? 42 : 48, marginLeft: -7, marginRight: -2 }}
+            style={{ width: compact ? 54 : 60, height: compact ? 54 : 60, marginLeft: -7, marginRight: -2 }}
             resizeMode="contain"
           />
           <View className="gap-0.5">
@@ -1901,7 +1901,7 @@ function GuidedRep({
           <View className="mt-5 max-w-[320px] flex-row items-start gap-2.5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
             <TrendingUp size={18} color={EMBER} strokeWidth={2} />
             <AppText className="min-w-0 flex-1 text-[13px] leading-[19px] text-ink-mute">
-              Clean returns like that fill your Focus Tank. Stack them up and your level rises: longer reps, fewer urges.
+              Every rep you finish, or come back to, levels you up. Higher levels unlock longer reps.
             </AppText>
           </View>
           <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
