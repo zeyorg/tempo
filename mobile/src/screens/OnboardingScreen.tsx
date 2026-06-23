@@ -1755,10 +1755,13 @@ function GuidedRep({
 
       {phase === 'urge' && (
         <View style={{ flex: 1 }}>
-          {/* Warning flash: the urge flooding the screen. Diegetic, behind the content, never tappable. */}
+          {/* Warning flash: the urge flooding the WHOLE screen. It must bleed past Screen's padding
+              and the safe areas, otherwise it's a sharp-cornered rectangle floating in the paper and
+              reads as a glitch. Generous negative insets cover any device; pointerEvents none, so the
+              overflow is harmless. */}
           <Animated.View
             pointerEvents="none"
-            style={[flashStyle, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: EMBER }]}
+            style={[flashStyle, { position: 'absolute', top: -400, left: -120, right: -120, bottom: -400, backgroundColor: EMBER }]}
           />
           {/* Banner + dimmed rep grouped and centered so they read as one beat — no orphaned text
               up top, no dead gap. The copy names what's happening: a distraction pulling you off. */}
