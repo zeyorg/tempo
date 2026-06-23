@@ -1760,19 +1760,23 @@ function GuidedRep({
             pointerEvents="none"
             style={[flashStyle, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: EMBER }]}
           />
-          {/* Diegetic interruption: the urge itself dropping in, not a tutorial popup. */}
-          <Animated.View style={[bannerStyle, { paddingTop: 4 }]}>
-            <View className="flex-row items-center justify-center gap-2">
-              <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
-              <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
-            </View>
-            <Text className="mt-2 text-center text-[19px] font-medium leading-7 text-ink">
-              The pull to {primaryRoute}.
-            </Text>
-          </Animated.View>
+          {/* Banner + dimmed rep grouped and centered so they read as one beat — no orphaned text
+              up top, no dead gap. The copy names what's happening: a distraction pulling you off. */}
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+            <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26 }]}>
+              <View className="flex-row items-center justify-center gap-2">
+                <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
+                <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
+              </View>
+              <Text className="mt-2 max-w-[300px] text-center text-[20px] font-semibold leading-7 text-ink">
+                A distraction is pulling you off your rep.
+              </Text>
+              <Text className="mt-1.5 text-center text-[14px] leading-5 text-ink-mute">
+                Right now it's {primaryRoute}.
+              </Text>
+            </Animated.View>
 
-          {/* The calm rep, now dimmed and shaken: it destabilizes but does not vanish. */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            {/* The calm rep, now dimmed and jolted: it destabilizes but does not vanish. */}
             <Animated.View
               style={[ringJoltStyle, repDimStyle, { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }]}
             >
