@@ -1322,7 +1322,7 @@ function PlanRow({
         </View>
         <View className="min-w-0 flex-1">
           <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-faint`}>{plan.billing}</AppText>
+          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</AppText>
         </View>
       </View>
       <View className="ml-3 items-end gap-1">
