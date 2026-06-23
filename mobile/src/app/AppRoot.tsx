@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
+import { Asset } from 'expo-asset';
 import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
@@ -146,7 +147,13 @@ function TempoApp() {
 
 
   useEffect(() => {
-    loadUserState().then(saved => {
+    // Warm the logo asset alongside state load so it's cached before any screen
+    // paints — otherwise the PNG is fetched from Metro on first render and pops in
+    // ~1s late. .catch keeps a failed preload (offline) from blocking startup.
+    Promise.all([
+      loadUserState(),
+      Asset.loadAsync(require('../../tempologoV2.png')).catch(() => {}),
+    ]).then(([saved]) => {
       setUserState(saved || EMPTY_STATE);
       setLoading(false);
     });

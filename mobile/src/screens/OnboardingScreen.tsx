@@ -892,7 +892,7 @@ function PaywallStep({
         <View className="flex-row items-center">
           <Image
             source={require('../../tempologoV2.png')}
-            style={{ width: compact ? 54 : 60, height: compact ? 54 : 60, marginLeft: -7, marginRight: -2 }}
+            style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
             resizeMode="contain"
           />
           <View className="gap-0.5">
