@@ -482,6 +482,7 @@ export function Onboarding({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: 24 }}
               keyboardShouldPersistTaps="handled"
+              style={{ marginTop: -16 }} // ponytail: trim Screen's pt-8 for the paywall without touching the shared Screen
             >
               <PaywallStep
                 trainingFrequency={trainingFrequency}
@@ -886,7 +887,7 @@ function PaywallStep({
     : `Premium tracks the patterns your reps create.`;
 
   return (
-    <View className={`${compact ? 'flex-1' : ''} pb-1 pt-2`}>
+    <View className={`${compact ? 'flex-1' : ''} pb-1`}>
       {/* Header — logo + close */}
       <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
@@ -902,8 +903,8 @@ function PaywallStep({
             >
               Tempo
             </Text>
-            <View className="self-start rounded-full bg-ember/12 px-2 py-0.5">
-              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
+            <View className="self-start rounded-full bg-ember px-2.5 py-1">
+              <Text className="text-[10px] font-bold uppercase tracking-widest text-paper">Premium</Text>
             </View>
           </View>
         </View>
