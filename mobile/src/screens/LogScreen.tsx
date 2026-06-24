@@ -29,7 +29,11 @@ import {
   groupLogSessionsByDay,
 } from '../shared/lib/logFilters';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { ReflectionTag, SessionData, UserState } from '../shared/types';
+import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from '../shared/lib/categories';
+import { isPremiumUser } from '../shared/lib/premium';
+import { PaywallPlan } from '../shared/constants/paywall';
+import { ReflectionTag, RepCategory, SessionData, UserState } from '../shared/types';
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
@@ -74,11 +78,13 @@ export function LogView({
   onDeleteSession,
   onUpdateSession,
   initialDayView = 0,
+  onUpgrade,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
   onUpdateSession: (session: SessionData) => void;
   initialDayView?: number;
+  onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [editGoal, setEditGoal] = useState('');
@@ -88,8 +94,16 @@ export function LogView({
   const [durationFilter, setDurationFilter] = useState<LogDurationFilter>('any');
   const [effortFilter, setEffortFilter] = useState<LogEffortFilter>('any');
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [dayView, setDayView] = useState<LogDayView>(initialDayView);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const categories = useMemo(() => ensureRepCategories(userState), [userState]);
+  const premium = isPremiumUser(userState.preferences);
+  const categoryMatcher = useMemo(
+    () => (session: SessionData, filter: string | null) => matchesCategoryFilter(session, categories, filter),
+    [categories],
+  );
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
 
@@ -97,15 +111,15 @@ export function LogView({
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
 
   const activeFilterCount = useMemo(() =>
-    [filter !== 'all', outcomeFilter !== 'any', durationFilter !== 'any', effortFilter !== 'any', tagFilter.length > 0]
+    [filter !== 'all', outcomeFilter !== 'any', durationFilter !== 'any', effortFilter !== 'any', tagFilter.length > 0, Boolean(categoryFilter)]
       .filter(Boolean).length,
-    [filter, outcomeFilter, durationFilter, effortFilter, tagFilter],
+    [filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter],
   );
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
   const daySections = useMemo(
-    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter),
-    [userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter],
+    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher),
+    [userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher],
   );
   const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
 
@@ -115,6 +129,7 @@ export function LogView({
     setDurationFilter('any');
     setEffortFilter('any');
     setTagFilter([]);
+    setCategoryFilter(null);
     setDayView(0);
   };
 
@@ -330,7 +345,7 @@ export function LogView({
                   <DaySectionHeader label={section.label} count={section.sessions.length} />
                   {section.sessions.map(session => (
                     <View key={session.id} className="mb-4">
-                      <RepCard session={session} onPress={() => setSelected(session)} />
+                      <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
                     </View>
                   ))}
                 </View>
@@ -362,6 +377,21 @@ export function LogView({
         onEffortChange={setEffortFilter}
         tagFilter={tagFilter}
         onTagChange={toggleTag}
+        categoryFilter={categoryFilter}
+        onCategoryChange={setCategoryFilter}
+        categories={categories}
+        premium={premium}
+        onLockedCategoryPress={() => setPaywallOpen(true)}
+      />
+      <UpgradePaywallSheet
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        onSelectPlan={plan => {
+          setPaywallOpen(false);
+          onUpgrade?.(plan);
+        }}
+        title="Filter reps by category"
+        subtitle="Premium lets you slice your log by project and see where focus holds."
       />
     </Screen>
   );
@@ -382,6 +412,11 @@ function FilterSheet({
   onEffortChange,
   tagFilter,
   onTagChange,
+  categoryFilter,
+  onCategoryChange,
+  categories,
+  premium,
+  onLockedCategoryPress,
 }: {
   visible: boolean;
   activeCount: number;
@@ -397,6 +432,11 @@ function FilterSheet({
   onEffortChange: (filter: LogEffortFilter) => void;
   tagFilter: ReflectionTag[];
   onTagChange: (tag: ReflectionTag) => void;
+  categoryFilter: string | null;
+  onCategoryChange: (value: string | null) => void;
+  categories: RepCategory[];
+  premium: boolean;
+  onLockedCategoryPress: () => void;
 }) {
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
@@ -428,6 +468,13 @@ function FilterSheet({
           <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
           <LogEffortFilterBar value={effortFilter} onChange={onEffortChange} />
           <LogTagFilterBar value={tagFilter} onChange={onTagChange} />
+          <LogCategoryFilterBar
+            value={categoryFilter}
+            onChange={onCategoryChange}
+            categories={categories}
+            premium={premium}
+            onLockedPress={onLockedCategoryPress}
+          />
 
           <View className="mt-2 flex-row gap-3">
             <Button variant="secondary" onPress={onClear} className="flex-1">Clear filters</Button>
@@ -836,6 +883,88 @@ function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange
         })}
       </View>
     </View>
+  );
+}
+
+function LogCategoryFilterBar({
+  value,
+  onChange,
+  categories,
+  premium,
+  onLockedPress,
+}: {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  categories: RepCategory[];
+  premium: boolean;
+  onLockedPress: () => void;
+}) {
+  if (!premium) {
+    return (
+      <View className="mb-3">
+        <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+        <MotionPressable
+          onPress={onLockedPress}
+          accessibilityRole="button"
+          accessibilityLabel="Unlock category filter with Premium"
+          className="min-h-10 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-3 py-2"
+        >
+          <Text className="text-sm font-semibold text-ink-mute">Filter by project</Text>
+          <Text className="text-xs font-bold uppercase tracking-wide text-ember">Premium</Text>
+        </MotionPressable>
+      </View>
+    );
+  }
+
+  return (
+    <View className="mb-3">
+      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+      <View className="flex-row flex-wrap gap-2">
+        <CategoryFilterChip label="Any" active={!value} onPress={() => onChange(null)} />
+        {categories.map(category => (
+          <CategoryFilterChip
+            key={category.id}
+            label={category.name}
+            color={category.color}
+            active={value === category.name}
+            onPress={() => onChange(value === category.name ? null : category.name)}
+          />
+        ))}
+        <CategoryFilterChip
+          label={UNCATEGORISED_LABEL}
+          active={value === UNCATEGORISED_LABEL}
+          onPress={() => onChange(value === UNCATEGORISED_LABEL ? null : UNCATEGORISED_LABEL)}
+        />
+      </View>
+    </View>
+  );
+}
+
+function CategoryFilterChip({
+  label,
+  color,
+  active,
+  onPress,
+}: {
+  label: string;
+  color?: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={label}
+      className={
+        'min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
+        (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
+      }
+    >
+      {color && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />}
+      <Text className={`text-[11px] font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
+    </MotionPressable>
   );
 }
 

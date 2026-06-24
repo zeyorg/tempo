@@ -65,6 +65,9 @@ import { LevelUpCelebration } from '../shared/components/LevelUpCelebration';
 import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
+import { createDefaultCategories } from '../shared/constants/categories';
+import { ensureRepCategories } from '../shared/lib/categories';
+import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
@@ -140,6 +143,7 @@ function TempoApp() {
   const [autoEndTriggered, setAutoEndTriggered] = useState(false);
   const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
+  const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const bgStartRef = useRef<number | null>(null);
@@ -154,7 +158,9 @@ function TempoApp() {
       loadUserState(),
       Asset.loadAsync(require('../../tempologoV2.png')).catch(() => {}),
     ]).then(([saved]) => {
-      setUserState(saved || EMPTY_STATE);
+      const base = saved || EMPTY_STATE;
+      const repCategories = base.repCategories ?? createDefaultCategories();
+      setUserState({ ...base, repCategories });
       setLoading(false);
     });
   }, []);
@@ -285,6 +291,7 @@ function TempoApp() {
     ritual?: RitualState,
     predictedEscapeRoute?: EscapeRoute,
     skipRitual?: boolean,
+    category?: string,
   ) => {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
@@ -302,6 +309,7 @@ function TempoApp() {
       ritual,
       predictedEscapeRoute,
       pauses: [],
+      ...(category ? { category } : {}),
       ...(isManual ? { durationSeconds: (manualDurationMins || 0) * 60, endTime: now } : {}),
     };
     if (isManual || skipRitual) {
@@ -632,11 +640,19 @@ function TempoApp() {
       return (
         <PlanSession
           userState={userState}
-          onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, predictedEscapeRoute) => {
+          onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, predictedEscapeRoute, category) => {
             setLastSavedReward(undefined);
-            handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute);
+            handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute, false, category);
           }}
           onCancel={() => setScreen('dashboard')}
+          onManageCategories={() => {
+            setCategoryReturnScreen('customize');
+            setScreen('categoryManagement');
+          }}
+          onUpgrade={plan => setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+          }))}
           onLadderSeen={lvl =>
             setUserState(prev => {
               const preferences = prev.preferences || {};
@@ -679,6 +695,10 @@ function TempoApp() {
           onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
           onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
           initialDayView={logInitialDayView}
+          onUpgrade={plan => setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+          }))}
         />
       );
     }
@@ -692,7 +712,24 @@ function TempoApp() {
           onUpdatePreferences={handleUpdatePreferences}
           onExportData={handleExportData}
           onClearData={handleClearData}
+          onManageCategories={() => {
+            setCategoryReturnScreen('settings');
+            setScreen('categoryManagement');
+          }}
+          onUpgrade={plan => setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+          }))}
           onBack={() => setScreen('profile')}
+        />
+      );
+    }
+    if (screen === 'categoryManagement') {
+      return (
+        <CategoryManagementView
+          categories={ensureRepCategories(userState)}
+          onSave={categories => setUserState(prev => ({ ...prev, repCategories: categories }))}
+          onBack={() => setScreen(categoryReturnScreen)}
         />
       );
     }
@@ -829,6 +866,10 @@ function TempoApp() {
             onNavigateToDashboard={() => setScreen('dashboard')}
             onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
             onOpenSettings={() => setScreen('settings')}
+            onUpgrade={plan => setUserState(prev => ({
+              ...prev,
+              preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+            }))}
           />
         </View>
       )}

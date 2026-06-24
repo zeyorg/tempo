@@ -190,14 +190,18 @@ export function filterLogSessions(
   durationFilter: LogDurationFilter = 'any',
   effortFilter: LogEffortFilter = 'any',
   tagFilter: ReflectionTag[] = [],
+  categoryFilter: string | null = null,
+  categoryMatcher?: (session: SessionData, categoryFilter: string | null) => boolean,
 ): SessionData[] {
+  const matchesCategory = categoryMatcher ?? (() => true);
   return getLoggableSessions(sessions).filter(
     session =>
       matchesLogFilter(session, filter) &&
       matchesOutcomeFilter(session, outcomeFilter) &&
       matchesDurationFilter(session, durationFilter) &&
       matchesEffortFilter(session, effortFilter) &&
-      matchesTagFilter(session, tagFilter),
+      matchesTagFilter(session, tagFilter) &&
+      matchesCategory(session, categoryFilter),
   );
 }
 
@@ -257,8 +261,10 @@ export function filterLogSessionsForDay(
   durationFilter: LogDurationFilter = 'any',
   effortFilter: LogEffortFilter = 'any',
   tagFilter: ReflectionTag[] = [],
+  categoryFilter: string | null = null,
+  categoryMatcher?: (session: SessionData, categoryFilter: string | null) => boolean,
 ): SessionData[] {
-  return filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter).filter(
+  return filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher).filter(
     session => todayKeyFromTime(session.startTime) === dayKey,
   );
 }
@@ -276,8 +282,10 @@ export function groupLogSessionsByDay(
   durationFilter: LogDurationFilter = 'any',
   effortFilter: LogEffortFilter = 'any',
   tagFilter: ReflectionTag[] = [],
+  categoryFilter: string | null = null,
+  categoryMatcher?: (session: SessionData, categoryFilter: string | null) => boolean,
 ): LogDaySection[] {
-  const filtered = filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter);
+  const filtered = filterLogSessions(sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher);
   return logDayKeys(now).map(dayKey => ({
     dayKey,
     label: dayLabelForKey(dayKey, now),

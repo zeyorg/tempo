@@ -10,6 +10,10 @@ import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } f
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
+import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { ensureRepCategories } from '../shared/lib/categories';
+import { PaywallPlan } from '../shared/constants/paywall';
 
 // Single focus scale shown to the user. Each stop maps to the internal
 // (mode, depth) pair the rest of the app stores and scores against:
@@ -73,6 +77,8 @@ export function PlanSession({
   onStart,
   onCancel,
   onLadderSeen,
+  onManageCategories,
+  onUpgrade,
 }: {
   userState: UserState;
   initialRecommendation?: SessionRecommendation;
@@ -85,9 +91,12 @@ export function PlanSession({
     isManual?: boolean,
     manualDurationMins?: number,
     predictedEscapeRoute?: EscapeRoute,
+    category?: string,
   ) => void;
   onCancel: () => void;
   onLadderSeen?: (level: number) => void;
+  onManageCategories?: () => void;
+  onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const defaults = useMemo(
     () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
@@ -130,7 +139,10 @@ export function PlanSession({
   const [route, setRoute] = useState<EscapeRoute>(
     defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',
   );
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const categories = useMemo(() => ensureRepCategories(userState), [userState]);
 
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
@@ -402,10 +414,29 @@ export function PlanSession({
         )}
       </View>
 
+      <CategoryPickerSection
+        categories={categories}
+        selectedName={selectedCategory}
+        onSelect={setSelectedCategory}
+        preferences={userState.preferences}
+        onManage={() => onManageCategories?.()}
+        onLockedPress={() => setPaywallOpen(true)}
+      />
+
       <View className="flex-row gap-3">
         <Button
           disabled={!canStart}
-          onPress={() => onStart(goal.trim(), defaults.type, current.mode, current.depth, duration, manual, manual ? duration : undefined, route)}
+          onPress={() => onStart(
+            goal.trim(),
+            defaults.type,
+            current.mode,
+            current.depth,
+            duration,
+            manual,
+            manual ? duration : undefined,
+            route,
+            selectedCategory ?? undefined,
+          )}
           className="flex-1"
         >
           {manual ? 'Log rep' : 'Start Rep'}
@@ -435,6 +466,15 @@ export function PlanSession({
           {route === 'None' && <View className="mb-5" />}
         </View>
       )}
+
+      <UpgradePaywallSheet
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        onSelectPlan={plan => {
+          setPaywallOpen(false);
+          onUpgrade?.(plan);
+        }}
+      />
     </Screen>
   );
 }
