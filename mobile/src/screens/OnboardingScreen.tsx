@@ -896,15 +896,16 @@ function PaywallStep({
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
             resizeMode="contain"
           />
-          <View className="flex-row items-center gap-2">
+          <View className="flex-row items-baseline gap-2">
             <Text
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, paddingBottom: 1 }}
             >
               Tempo
             </Text>
-            <View className="rounded-full bg-ember px-2.5 py-1">
-              <Text className="text-[10px] font-bold uppercase tracking-widest text-paper">Premium</Text>
+            {/* Outline tag, baseline-aligned to the wordmark — supports the mark instead of competing with the red logo */}
+            <View className="rounded-full border border-ember/70 px-2 py-0.5">
+              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
             </View>
           </View>
         </View>
