@@ -1368,7 +1368,7 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
         <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
         <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
-      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected · {plan.finePrint}</Text>
+      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
     </View>
   );
 }
