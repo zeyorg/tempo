@@ -4,7 +4,7 @@ import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTimin
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
-import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
+import { EscapeRoute, ScheduledRep, SessionMode, UserPreferences, UserState } from '../shared/types';
 import { createId } from '../id';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -12,8 +12,22 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
+import { ensureRepCategories } from '../shared/lib/categories';
 
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
+
+const SCHEDULED_INTENSITY_STOPS: {
+  stop: ScheduledIntensity;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+}[] = [
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
+];
 
 function SettingsLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <StatLabel className={`text-xs text-ink-mute ${className}`}>{children}</StatLabel>;
@@ -113,6 +127,7 @@ export function SettingsView({
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule'>('categories');
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -125,8 +140,14 @@ export function SettingsView({
   const [showAdd, setShowAdd] = useState(false);
   const [customRoute, setCustomRoute] = useState(prefs.customDefaultEscapeRoute || '');
   const [savedVisible, setSavedVisible] = useState(false);
+  const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const scheduledReps = prefs.scheduledReps || [];
+  const categories = ensureRepCategories(userState);
+  const activeSelectedCategory = selectedCategory && categories.some(category => category.name === selectedCategory)
+    ? selectedCategory
+    : null;
 
   const showSaved = () => setSavedVisible(true);
 
@@ -181,10 +202,19 @@ export function SettingsView({
       Alert.alert('Pick at least one day', 'A schedule needs a day to fire on.');
       return;
     }
-    const next: ScheduledRep = { ...draft, id: createId() };
+    const intensity = SCHEDULED_INTENSITY_STOPS.find(item => item.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
+    const next: ScheduledRep = {
+      ...draft,
+      id: createId(),
+      mode: intensity.mode,
+      depth: intensity.depth,
+      category: activeSelectedCategory || undefined,
+    };
     updatePref({ scheduledReps: [...scheduledReps, next] });
     setShowAdd(false);
     setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
+    setScheduledStop('Moderate');
+    setSelectedCategory(null);
   };
 
   const removeRep = (id: string) => {
@@ -213,7 +243,14 @@ export function SettingsView({
       <SettingsLabel>Rep categories</SettingsLabel>
       <Card className="mb-5">
         <MotionPressable
-          onPress={() => (premium ? onManageCategories?.() : setPaywallOpen(true))}
+          onPress={() => {
+            if (premium) {
+              onManageCategories?.();
+            } else {
+              setPaywallContext('categories');
+              setPaywallOpen(true);
+            }
+          }}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Manage rep categories' : 'Rep categories, Premium feature'}
           className="flex-row items-center justify-between py-1"
@@ -325,7 +362,7 @@ export function SettingsView({
       <SettingsLabel>Scheduled reps</SettingsLabel>
       <Card className="mb-3">
         {scheduledReps.length === 0 && (
-          <Text className="mb-3 text-sm text-ink-mute">No reminders yet. Add one to nudge yourself at the same time each day.</Text>
+          <Text className="mb-3 text-sm text-ink-mute">No scheduled reps yet. Add one to plan the exact rep before it starts.</Text>
         )}
         {scheduledReps.map((rep, idx) => {
           const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
@@ -370,6 +407,16 @@ export function SettingsView({
         })}
         {showAdd ? (
           <View className="mt-3 rounded-xl border border-rule bg-paper p-3">
+            <SettingsLabel>Name</SettingsLabel>
+            <View className="mb-4">
+              <TextField
+                value={draft.label || ''}
+                onChangeText={value => setDraft(prev => ({ ...prev, label: value }))}
+                placeholder="What are you working on?"
+                multiline
+              />
+            </View>
+
             <SettingsLabel>Time</SettingsLabel>
             <View className="mb-4 flex-row items-center justify-center gap-3">
               <MotionPressable
@@ -451,6 +498,36 @@ export function SettingsView({
               ))}
             </View>
 
+            <SettingsLabel>Depth mode</SettingsLabel>
+            <View className="mb-4 flex-row gap-1.5">
+              {SCHEDULED_INTENSITY_STOPS.map(item => {
+                const active = scheduledStop === item.stop;
+                return (
+                  <MotionPressable
+                    key={item.stop}
+                    onPress={() => setScheduledStop(item.stop)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                  >
+                    <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
+                  </MotionPressable>
+                );
+              })}
+            </View>
+
+            <CategoryPickerSection
+              categories={categories}
+              selectedName={activeSelectedCategory}
+              onSelect={setSelectedCategory}
+              preferences={userState.preferences}
+              onManage={() => onManageCategories?.()}
+              onLockedPress={() => {
+                setPaywallContext('categories');
+                setPaywallOpen(true);
+              }}
+            />
+
             <View className="flex-row gap-3">
               <Button variant="teal" onPress={addRep} className="flex-1">Add</Button>
               <Button variant="secondary" onPress={() => setShowAdd(false)} className="flex-1">Cancel</Button>
@@ -458,12 +535,20 @@ export function SettingsView({
           </View>
         ) : (
           <MotionPressable
-            onPress={() => setShowAdd(true)}
+            onPress={() => {
+              if (premium) {
+                setShowAdd(true);
+              } else {
+                setPaywallContext('schedule');
+                setPaywallOpen(true);
+              }
+            }}
             accessibilityRole="button"
+            accessibilityLabel={premium ? 'Add scheduled rep' : 'Scheduled reps, Premium feature'}
             className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
           >
-            <Plus size={16} color="#2a2521" />
-            <Text className="text-sm font-bold text-ink">Add reminder</Text>
+            {premium ? <Plus size={16} color="#2a2521" /> : <Lock size={16} color="#6a635d" />}
+            <Text className="text-sm font-bold text-ink">{premium ? 'Add scheduled rep' : 'Premium · schedule a rep'}</Text>
           </MotionPressable>
         )}
       </Card>
@@ -527,6 +612,8 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
+        title={paywallContext === 'schedule' ? 'Unlock scheduled reps' : undefined}
+        subtitle={paywallContext === 'schedule' ? 'Plan a specific rep with duration, depth mode, category, and start time.' : undefined}
       />
     </View>
   );

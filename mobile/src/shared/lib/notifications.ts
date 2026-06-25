@@ -34,11 +34,37 @@ export async function requestNotificationPermission(): Promise<boolean> {
   }
 }
 
-function nextOccurrence(hour: number, minute = 0): Date {
-  const date = new Date();
-  date.setHours(hour, minute, 0, 0);
-  if (date.getTime() < Date.now()) date.setDate(date.getDate() + 1);
-  return date;
+function dailyReminderRequests(trainedRange: number) {
+  return [
+    {
+      content: {
+        title: 'Start your first rep',
+        body: `Your trained range is ${trainedRange}m. One rep keeps the streak.`,
+      },
+      trigger: { hour: 9, minute: 0, repeats: true },
+    },
+    {
+      content: {
+        title: 'No rep yet?',
+        body: 'A short rep now is better than a long one tomorrow.',
+      },
+      trigger: { hour: 15, minute: 0, repeats: true },
+    },
+    {
+      content: {
+        title: 'Close today before sleep',
+        body: "What's tomorrow's first task?",
+      },
+      trigger: { hour: 21, minute: 0, repeats: true },
+    },
+    {
+      content: {
+        title: 'Weekly recap',
+        body: 'See your strongest skill of the week.',
+      },
+      trigger: { weekday: 1, hour: 19, minute: 0, repeats: true },
+    },
+  ];
 }
 
 export async function scheduleDailyReminders(trainedRange: number): Promise<void> {
@@ -47,62 +73,46 @@ export async function scheduleDailyReminders(trainedRange: number): Promise<void
   if (!N) return;
   try {
     await N.cancelAllScheduledNotificationsAsync();
-
-    // Morning nudge 9am
-    await N.scheduleNotificationAsync({
-      content: {
-        title: 'Start your first rep',
-        body: `Your trained range is ${trainedRange}m. One rep keeps the streak.`,
-      },
-      trigger: { hour: 9, minute: 0, repeats: true },
-    });
-
-    // Afternoon check 3pm
-    await N.scheduleNotificationAsync({
-      content: {
-        title: 'No rep yet?',
-        body: 'A short rep now is better than a long one tomorrow.',
-      },
-      trigger: { hour: 15, minute: 0, repeats: true },
-    });
-
-    // Pre-bed 9pm
-    await N.scheduleNotificationAsync({
-      content: {
-        title: 'Close today before sleep',
-        body: "What's tomorrow's first task?",
-      },
-      trigger: { hour: 21, minute: 0, repeats: true },
-    });
-
-    // Weekly Sunday 7pm recap (placeholder body — UI fills in)
-    await N.scheduleNotificationAsync({
-      content: {
-        title: 'Weekly recap',
-        body: 'See your strongest skill of the week.',
-      },
-      trigger: { weekday: 1, hour: 19, minute: 0, repeats: true }, // Sunday in expo-notifications
-    });
+    for (const request of dailyReminderRequests(trainedRange)) {
+      await N.scheduleNotificationAsync(request);
+    }
   } catch {
     // ignored
   }
 }
 
-export async function scheduleRepReminders(reps: ScheduledRep[]): Promise<void> {
+function scheduledRepModeLabel(rep: ScheduledRep): string {
+  if (rep.depth === 'Shallow') return 'Shallow';
+  if (rep.mode === 'Intense') return 'Deep Work';
+  return rep.mode || 'Moderate';
+}
+
+export function getScheduledRepNotificationContent(rep: ScheduledRep): { title: string; body: string } {
+  const mode = scheduledRepModeLabel(rep);
+  const base = `${rep.durationMinutes}-min ${mode} rep`;
+  const name = rep.label?.trim() || rep.category;
+  return {
+    title: name ? `${name}: ${base}` : base,
+    body: `Your ${base} starts now. Return before the escape route wins.`,
+  };
+}
+
+export async function scheduleRepReminders(reps: ScheduledRep[], trainedRange?: number): Promise<void> {
   if (Platform.OS === 'web') return;
   const N = await getNotifs();
   if (!N) return;
   try {
     await N.cancelAllScheduledNotificationsAsync();
+    if (trainedRange) {
+      for (const request of dailyReminderRequests(trainedRange)) {
+        await N.scheduleNotificationAsync(request);
+      }
+    }
     for (const rep of reps) {
       if (!rep.enabled) continue;
       for (const day of rep.daysOfWeek) {
-        // expo-notifications weekday is 1=Sun..7=Sat
         await N.scheduleNotificationAsync({
-          content: {
-            title: rep.label ? `Time: ${rep.label}` : 'Time to train focus',
-            body: `${rep.durationMinutes}m rep — start now while it's small.`,
-          },
+          content: getScheduledRepNotificationContent(rep),
           trigger: { weekday: day + 1, hour: rep.hour, minute: rep.minute, repeats: true },
         });
       }

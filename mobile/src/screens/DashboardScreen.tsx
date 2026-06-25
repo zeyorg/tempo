@@ -3,7 +3,7 @@ import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { ChevronRight, Flame, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
+import { CalendarDays, ChevronRight, Flame, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
@@ -15,12 +15,13 @@ import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad }
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { SessionData, UserState } from '../shared/types';
+import { ScheduledRep, SessionData, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
 const DASHBOARD_RING_SIZE = 236;
+const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
@@ -91,6 +92,40 @@ function getRecoveryActionReason(recommendation: SessionRecommendation) {
   if (why.includes('same escape route')) return 'The same escape route repeated recently. Reset, then remove the trigger.';
   if (why.includes('low-energy')) return 'Recent notes show low energy. Reset before another rep.';
   return recommendation.reason;
+}
+
+function getScheduledRepMode(rep: ScheduledRep) {
+  if (rep.depth === 'Shallow') return 'Shallow';
+  if (rep.mode === 'Intense') return 'Deep Work';
+  return rep.mode || 'Moderate';
+}
+
+function formatScheduledRepTime(rep: ScheduledRep) {
+  const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
+  return `${hour12}:${String(rep.minute).padStart(2, '0')} ${rep.hour < 12 ? 'AM' : 'PM'}`;
+}
+
+function formatScheduledRepDays(rep: ScheduledRep) {
+  if (rep.daysOfWeek.length === 7) return 'Every day';
+  if (rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(day => day >= 1 && day <= 5)) return 'Weekdays';
+  return rep.daysOfWeek.map(day => DAY_LABELS[day]).join(' / ');
+}
+
+function sortScheduledReps(reps: ScheduledRep[]) {
+  const now = new Date();
+  const currentDay = now.getDay();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  return [...reps].sort((a, b) => nextRepOffset(a, currentDay, currentMinutes) - nextRepOffset(b, currentDay, currentMinutes));
+}
+
+function nextRepOffset(rep: ScheduledRep, currentDay: number, currentMinutes: number) {
+  if (rep.daysOfWeek.length === 0) return Number.MAX_SAFE_INTEGER;
+  const repMinutes = rep.hour * 60 + rep.minute;
+  return Math.min(...rep.daysOfWeek.map(day => {
+    const dayOffset = (day - currentDay + 7) % 7;
+    const minuteOffset = repMinutes - currentMinutes;
+    return dayOffset === 0 && minuteOffset <= 0 ? minuteOffset + 7 * 24 * 60 : dayOffset * 24 * 60 + minuteOffset;
+  }));
 }
 
 export function Dashboard({
@@ -170,6 +205,7 @@ export function Dashboard({
       : `Rep ${today.focusCount + 1} today`;
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
+  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled)).slice(0, 2);
   const startLabel = 'Start Rep';
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -432,6 +468,10 @@ export function Dashboard({
             />
           )}
 
+          {upcomingScheduledReps.length > 0 && (
+            <ScheduledRepPreview reps={upcomingScheduledReps} />
+          )}
+
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
             <PostRecoveryNudge
               onStart={onStartPostRecoveryRep}
@@ -505,6 +545,35 @@ export function Dashboard({
         onClose={() => setShowFocusTankSheet(false)}
       />
     </View>
+  );
+}
+
+function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
+  return (
+    <Card className="mb-4 border-rule bg-paper-lift">
+      <View className="mb-3 flex-row items-center gap-2">
+        <View className="h-8 w-8 items-center justify-center rounded-lg border border-rule bg-paper">
+          <CalendarDays size={15} color="#5c8567" />
+        </View>
+        <View className="flex-1">
+          <Text className="text-sm font-bold text-ink">Scheduled reps</Text>
+          <Text className="text-xs text-ink-mute">Next planned focus blocks</Text>
+        </View>
+      </View>
+      {reps.map((rep, idx) => (
+        <View key={rep.id} className={`py-2 ${idx === reps.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">
+                {rep.durationMinutes}m / {getScheduledRepMode(rep)} / {formatScheduledRepDays(rep)}
+              </Text>
+            </View>
+            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 

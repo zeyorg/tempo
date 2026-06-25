@@ -111,6 +111,9 @@ export interface ScheduledRep {
   minute: number;
   daysOfWeek: number[]; // 0=Sunday..6=Saturday
   durationMinutes: number;
+  mode?: SessionMode;
+  depth?: 'Deep' | 'Shallow';
+  category?: string;
   label?: string;
   enabled: boolean;
 }

@@ -546,7 +546,7 @@ function TempoApp() {
           }));
           return;
         }
-        scheduleRepReminders(next.scheduledReps || []);
+        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
       });
     } else {
       cancelAllReminders();

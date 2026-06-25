@@ -11,6 +11,9 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-crypto') {
     return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
   }
+  if (request === 'react-native') {
+    return { Platform: { OS: 'ios' } };
+  }
   return originalLoad.call(this, request, parent, isMain);
 };
 
