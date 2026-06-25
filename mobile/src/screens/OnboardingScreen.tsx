@@ -174,9 +174,9 @@ const GOAL_OPTIONS = [
 
 
 const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'See your return rate', detail: 'Verify how often urges turn into returns.', primary: true },
-  { icon: Target, iconColor: CLAY, label: 'Spot your urge pattern', detail: 'See which escape routes pull you out most.', primary: false },
-  { icon: TrendingUp, iconColor: EMBER, label: 'Level up your stamina', detail: 'Each rep deepens your Focus Tank. Track your level as your capacity grows.', primary: false },
+  { icon: RotateCcw, iconColor: SAGE, label: 'See if you are actually improving', detail: 'Return rate, urge timing, and how your consistency builds week over week.', primary: true },
+  { icon: TrendingUp, iconColor: EMBER, label: 'Train all the way to 150 minutes', detail: 'Unlock levels 5 to 9 on the stamina ladder. Each rep earns the next rung.', primary: false },
+  { icon: Target, iconColor: CLAY, label: 'Find out when and why you escape', detail: 'Peak urge hours, your hardest routes, and which ones you actually come back from.', primary: false },
 ];
 
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=GuidedRep, 6=BaselineReveal, 7=Paywall
@@ -218,6 +218,24 @@ export function Onboarding({
   // only when enabled; when off, step 4 routes straight to the reveal (one fewer dot).
   const progressSteps = GUIDED_REP_ENABLED ? ([2, 3, 4, 5, 6] as const) : ([2, 3, 4, 6] as const);
 
+  // Light entrance on the value screens (2-4) so the flow feels alive, not just the
+  // welcome. Immersive/result steps (1,5,6,7) own their own motion. ponytail: one shared
+  // driver re-fired on step change beats wrapping every screen.
+  const reduceMotion = useReducedMotionPreference();
+  const stepEnter = useSharedValue(1);
+  const stepEnterStyle = useAnimatedStyle(() => ({
+    opacity: stepEnter.value,
+    transform: [{ translateY: (1 - stepEnter.value) * 10 }],
+  }));
+  useEffect(() => {
+    if (reduceMotion || step < 2 || step > 4) {
+      stepEnter.value = 1;
+      return;
+    }
+    stepEnter.value = 0;
+    stepEnter.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
+  }, [step, reduceMotion, stepEnter]);
+
   const calculatingOpacity = useSharedValue(0);
 
   // Derive archetype from current inputs (recomputed whenever inputs change).
@@ -251,11 +269,11 @@ export function Onboarding({
     setIsCalculating(true);
     calculatingOpacity.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) });
     setTimeout(() => {
+      // Advance to the reveal *under* the still-opaque overlay, then fade the overlay out so it
+      // uncovers the archetype. Fading first would briefly re-expose the "You came back" screen.
+      next();
       calculatingOpacity.value = withTiming(0, { duration: 300, easing: Easing.out(Easing.cubic) });
-      setTimeout(() => {
-        setIsCalculating(false);
-        next();
-      }, 300);
+      setTimeout(() => setIsCalculating(false), 300);
     }, 1500);
   };
 
@@ -298,7 +316,12 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        <View style={step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 ? { flex: 1 } : undefined}>
+        <Animated.View
+          style={[
+            step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 1 ? { flex: 1 } : undefined,
+            step >= 2 && step <= 4 ? stepEnterStyle : undefined,
+          ]}
+        >
           {/* Back on the value screens only; the guided rep (5) is immersive, no chrome */}
           {step > 1 && step <= 4 && (
             <View className="mb-2">
@@ -318,25 +341,8 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 1 — Hook */}
-          {step === 1 && (
-            <View className="pt-10">
-              <Image
-                source={require('../../tempologoV2.png')}
-                style={{ width: 80, height: 80, marginLeft: -8, marginBottom: 44 }}
-                resizeMode="contain"
-              />
-              <Text
-                className="text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 44, lineHeight: 52, marginBottom: 20 }}
-              >
-                {'Focus is a muscle.\nTrain it like one.'}
-              </Text>
-              <AppText className="text-base leading-7 text-ink-mute">
-                {'Tempo counts the comeback,\nnot the clock.'}
-              </AppText>
-            </View>
-          )}
+          {/* Step 1 — Hook (breathing ring hero; the ring reappears in the guided rep) */}
+          {step === 1 && <WelcomeHero reduceMotion={reduceMotion} />}
 
           {/* Step 2 — Goal ("Why are you training focus?") */}
           {step === 2 && (
@@ -523,11 +529,13 @@ export function Onboarding({
             </ScrollView>
           )}
 
-        </View>
+        </Animated.View>
 
         {/* CTAs per step */}
         {step === 1 && (
-          <Button onPress={next}>Let's go →</Button>
+          // Shared prominent CTA — same ember button + ChevronRight as the paywall, so the
+          // welcome's first impression matches the close.
+          <PaywallContinueButton label="Let's go" onPress={next} />
         )}
         {step === 2 && (
           <View>
@@ -733,13 +741,16 @@ function FocusBaselineReveal({
           <View className="min-w-0 flex-1">
             <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
             <Text className="mt-0.5 text-[15px] font-bold text-ink">Level 1</Text>
+            <AppText className="mt-0.5 text-[11px] leading-[15px] text-ink-mute">
+              Your daily focus budget. Reps spend it, rest refills it.
+            </AppText>
           </View>
-          {/* Tank bar — full at start (untrained) */}
+          {/* Tank bar — full at the start of each day */}
           <View className="items-end gap-1">
-            <View className="h-2 w-28 overflow-hidden rounded-full bg-paper">
+            <View className="h-2 w-24 overflow-hidden rounded-full bg-paper">
               <View className="h-full w-full rounded-full bg-ember/25" />
             </View>
-            <Text className="text-[10px] text-ink-faint">full · untrained</Text>
+            <Text className="text-[10px] text-ink-mute">full to start</Text>
           </View>
         </View>
 
@@ -1304,47 +1315,51 @@ function PlanRow({
   compact: boolean;
 }) {
   return (
-    <MotionPressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-3.5'} ${
-        selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
-      }`}
-      pressScale={0.985}
-    >
-      <View className="min-w-0 flex-1 flex-row items-center gap-3">
-        <View
-          className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
-            selected ? 'border-ember' : 'border-rule'
-          }`}
-        >
-          {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</AppText>
-        </View>
-      </View>
-      <View className="ml-3 items-end gap-1">
-        <View className="flex-row items-baseline gap-0.5">
-          <Text
-            className={selected ? 'text-ink' : 'text-ink-mute'}
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
+    <View style={plan.badge ? { marginTop: 10, overflow: 'visible' } : undefined}>
+      <MotionPressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-3.5'} ${
+          selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
+        }`}
+        pressScale={0.985}
+      >
+        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+          <View
+            className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
+              selected ? 'border-ember' : 'border-rule'
+            }`}
           >
-            {plan.primaryPrice}
-          </Text>
-          <Text className="text-xs text-ink-faint">{plan.primaryCadence}</Text>
+            {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+            <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</AppText>
+          </View>
         </View>
-        {plan.badge && (
-          <View className="rounded-full px-2 py-0.5 bg-sage/10">
-            <Text className="text-[10px] font-bold tracking-wide text-sage" numberOfLines={1}>
+        <View className="ml-3 items-end">
+          <View className="flex-row items-baseline gap-0.5">
+            <Text
+              className={selected ? 'text-ink' : 'text-ink-mute'}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
+            >
+              {plan.primaryPrice}
+            </Text>
+            <Text className="text-xs text-ink-faint">{plan.primaryCadence}</Text>
+          </View>
+        </View>
+      </MotionPressable>
+      {plan.badge && (
+        <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
+          <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
+            <Text className="text-[10px] font-medium tracking-wide text-sage" numberOfLines={1}>
               {plan.badge}
             </Text>
           </View>
-        )}
-      </View>
-    </MotionPressable>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -1583,6 +1598,21 @@ function GuidedRep({
     enter.value = 0;
     enter.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
   }, [phase, reduceMotion, enter]);
+
+  // Hold the "You came back" Continue button back ~1.3s so the takeaway gets read, not skipped.
+  // ctaReady also gates the tap so an invisible button can't be clicked through on web.
+  const [ctaReady, setCtaReady] = useState(reduceMotion);
+  const ctaReveal = useSharedValue(reduceMotion ? 1 : 0);
+  const ctaRevealStyle = useAnimatedStyle(() => ({
+    opacity: ctaReveal.value,
+    transform: [{ translateY: (1 - ctaReveal.value) * 8 }],
+  }));
+  useEffect(() => {
+    if (phase !== 'returned' || reduceMotion) return;
+    ctaReveal.value = withDelay(1300, withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) }));
+    const id = setTimeout(() => setCtaReady(true), 1300);
+    return () => clearTimeout(id);
+  }, [phase, reduceMotion, ctaReveal]);
 
   // Halo breathes while the rep runs; static under reduced motion.
   useEffect(() => {
@@ -1907,9 +1937,12 @@ function GuidedRep({
               Every rep you finish, or come back to, levels you up. Higher levels unlock longer reps.
             </AppText>
           </View>
-          <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
+          <Animated.View
+            style={[ctaRevealStyle, { width: '100%', maxWidth: 320, marginTop: 28 }]}
+            pointerEvents={ctaReady ? 'auto' : 'none'}
+          >
             <Button onPress={onComplete}>Continue</Button>
-          </View>
+          </Animated.View>
         </Animated.View>
       )}
     </View>
@@ -1980,6 +2013,149 @@ function GuidedProgressRing({
           <Circle cx={cx} cy={cy - radius} r={stroke * 0.46} fill={accent} opacity={0.72} />
         )}
       </Svg>
+    </View>
+  );
+}
+
+// Welcome hero ring: same ember mark as the timer/guided rep so the welcome previews the
+// product. The arc draws on once, then a faint halo breathes forever. Layered low-opacity
+// fills fake the ambient glow (gradients flash during RN streaming/diffs).
+function WelcomeRing({ reduceMotion, size }: { reduceMotion: boolean; size: number }) {
+  const stroke = 8;
+  // The glow is contained INSIDE the svg box (in-flow, footprint = svgSize). An earlier
+  // version let the glowing svg overflow absolutely, which react-native-web counted into the
+  // ancestor height and pushed the CTA off-screen. Keeping it in-flow makes layout predictable.
+  const glowPad = 30;
+  const svgSize = size + glowPad * 2;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const target = 0.32; // a partial ring reads as "in progress", not full/empty
+  const progress = useSharedValue(reduceMotion ? target : 0);
+  const halo = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.value = target;
+      return;
+    }
+    progress.value = withDelay(450, withTiming(target, { duration: 1100, easing: Easing.out(Easing.cubic) }));
+    halo.value = withDelay(
+      1500,
+      withRepeat(withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.quad) }), -1, true),
+    );
+  }, [reduceMotion, progress, halo]);
+
+  const cx = svgSize / 2;
+  const cy = svgSize / 2;
+  const trackOuterEdge = radius + stroke / 2;
+
+  const arcProps = useAnimatedProps(() => ({ strokeDashoffset: circumference * (1 - progress.value) }));
+  const haloProps = useAnimatedProps(() => {
+    const sw = 3 + halo.value * 7;
+    const outerEdge = trackOuterEdge + halo.value * 9;
+    return { r: outerEdge - sw / 2, strokeWidth: sw, opacity: halo.value * 0.09 };
+  });
+
+  return (
+    <View pointerEvents="none" style={{ width: svgSize, height: svgSize }}>
+      <Svg width={svgSize} height={svgSize} viewBox={`0 0 ${svgSize} ${svgSize}`}>
+        <Circle cx={cx} cy={cy} r={radius + 26} fill={EMBER} opacity={0.025} />
+        <Circle cx={cx} cy={cy} r={radius + 16} fill={EMBER} opacity={0.035} />
+        <Circle cx={cx} cy={cy} r={radius + 7} fill={EMBER} opacity={0.045} />
+        <GuidedAnimatedCircle cx={cx} cy={cy} stroke={EMBER} fill="none" animatedProps={haloProps} />
+        <Circle cx={cx} cy={cy} r={radius} stroke="rgba(163,48,40,0.14)" strokeWidth={stroke} fill="none" />
+        <GuidedAnimatedCircle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          stroke={EMBER}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          animatedProps={arcProps}
+          opacity={0.94}
+          rotation="-90"
+          originX={cx}
+          originY={cy}
+        />
+      </Svg>
+    </View>
+  );
+}
+
+// Step 1 welcome. Logo+wordmark lockup (matches the paywall lockup), breathing ring filling
+// the center, headline + subcopy below. Staged entrance; static under reduced motion.
+function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
+  const { height } = useWindowDimensions();
+  const compact = height < 740;
+  const ringSize = compact ? 150 : 184;
+  const logoSize = compact ? 78 : 94;
+  const ringBox = ringSize + 60; // WelcomeRing's svg footprint (glowPad 30 each side)
+
+  const brand = useSharedValue(0);
+  const headline = useSharedValue(0);
+  const sub = useSharedValue(0);
+  const brandStyle = useAnimatedStyle(() => ({
+    opacity: brand.value,
+    transform: [{ translateY: (1 - brand.value) * 10 }],
+  }));
+  const headlineStyle = useAnimatedStyle(() => ({
+    opacity: headline.value,
+    transform: [{ translateY: (1 - headline.value) * 12 }],
+  }));
+  const subStyle = useAnimatedStyle(() => ({ opacity: sub.value }));
+
+  useEffect(() => {
+    if (reduceMotion) {
+      brand.value = 1;
+      headline.value = 1;
+      sub.value = 1;
+      return;
+    }
+    const ease = Easing.out(Easing.cubic);
+    brand.value = withDelay(100, withTiming(1, { duration: 500, easing: ease }));
+    headline.value = withDelay(750, withTiming(1, { duration: 600, easing: ease }));
+    sub.value = withDelay(1050, withTiming(1, { duration: 600, easing: ease }));
+  }, [reduceMotion, brand, headline, sub]);
+
+  // Variant B: the logo lives INSIDE the ring (one brand unit, no second floating circle),
+  // captioned by the wordmark, then the headline. Content-sized + top-anchored — NOT flex:1,
+  // which would grow into Expo web's unbounded app root and push the CTA off short screens.
+  return (
+    // flex:1 + center so the hero sits in the optical middle and the slack is shared top/bottom,
+    // not dumped above the CTA. ponytail: the CTA is a sibling pinned by the parent; centering here
+    // does not push it off. (Known web-harness quirk at 667px viewport only — correct on device.)
+    <View className="flex-1 items-center justify-center">
+      {/* Explicit-size box so the logo centers over the ring on web (an abspos child without
+          insets is not a flex item, so it would otherwise anchor top-left). Ring fills via an
+          inset-0 overlay; the logo is the in-flow flex child the box centers. */}
+      <Animated.View style={[brandStyle, { width: ringBox, height: ringBox, alignItems: 'center', justifyContent: 'center' }]}>
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
+        </View>
+        <Image
+          source={require('../../tempologoV2.png')}
+          style={{ width: logoSize, height: logoSize }}
+          resizeMode="contain"
+        />
+      </Animated.View>
+
+      <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>
+        <Animated.View style={headlineStyle} className="items-center">
+          <Text
+            className="text-center text-ink"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 28 : 34, lineHeight: compact ? 34 : 41 }}
+          >
+            {'Focus is a muscle.\nTrain it like one.'}
+          </Text>
+        </Animated.View>
+        <Animated.View style={subStyle} className="items-center">
+          <AppText className="mt-4 text-center text-[15px] leading-[21px] text-ink-mute">
+            {'Tempo counts the comeback,\nnot the clock.'}
+          </AppText>
+        </Animated.View>
+      </View>
     </View>
   );
 }
