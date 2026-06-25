@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -127,6 +128,7 @@ export function SettingsView({
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
+  const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule'>('categories');
   const [draft, setDraft] = useState<ScheduledRep>({
@@ -426,197 +428,175 @@ export function SettingsView({
             </View>
           );
         })}
-        {showAdd ? (
-          <View className="mt-3 rounded-xl border border-rule bg-paper p-3">
-            <SettingsLabel>Name</SettingsLabel>
-            <View className="mb-4">
-              <TextField
-                value={draft.label || ''}
-                onChangeText={value => setDraft(prev => ({ ...prev, label: value }))}
-                placeholder="What are you working on?"
-                multiline
-              />
+        <MotionPressable
+          onPress={() => {
+            if (premium) {
+              setShowAdd(true);
+            } else {
+              setPaywallContext('schedule');
+              setPaywallOpen(true);
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={premium ? 'Add scheduled rep' : 'Scheduled reps, Premium feature'}
+          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
+        >
+          {premium ? <Plus size={16} color="#2a2521" /> : <Lock size={16} color="#6a635d" />}
+          <Text className="text-sm font-bold text-ink">{premium ? 'Add scheduled rep' : 'Premium · schedule a rep'}</Text>
+        </MotionPressable>
+
+        <Modal
+          visible={showAdd}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setShowAdd(false)}
+        >
+          <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
+            <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
+              <MotionPressable onPress={() => setShowAdd(false)} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
+                <ArrowLeft size={20} color="#2a2521" />
+              </MotionPressable>
+              <Text className="text-base font-bold text-ink">Add scheduled rep</Text>
             </View>
 
-            <SettingsLabel>Time</SettingsLabel>
-            {Platform.OS === 'web' ? (
-              <View className="mb-4 flex-row items-center justify-center gap-3">
-                <MotionPressable
-                  onPress={() => adjustTime(-1, 0)}
-                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                  accessibilityRole="button"
-                >
-                  <Text className="text-lg text-ink">−h</Text>
-                </MotionPressable>
-                <Text
-                  className="text-2xl font-bold text-ink"
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
-                >
-                  {String(draft.hour).padStart(2, '0')}:{String(draft.minute).padStart(2, '0')}
-                </Text>
-                <MotionPressable
-                  onPress={() => adjustTime(1, 0)}
-                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                  accessibilityRole="button"
-                >
-                  <Text className="text-lg text-ink">+h</Text>
-                </MotionPressable>
-                <MotionPressable
-                  onPress={() => adjustTime(0, -5)}
-                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                  accessibilityRole="button"
-                >
-                  <Text className="text-lg text-ink">−5</Text>
-                </MotionPressable>
-                <MotionPressable
-                  onPress={() => adjustTime(0, 5)}
-                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                  accessibilityRole="button"
-                >
-                  <Text className="text-lg text-ink">+5</Text>
+            <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
+              <SettingsLabel>Name</SettingsLabel>
+              <View className="mb-5">
+                <TextField
+                  value={draft.label || ''}
+                  onChangeText={value => setDraft(prev => ({ ...prev, label: value }))}
+                  placeholder="What are you working on?"
+                  multiline
+                />
+              </View>
+
+              <SettingsLabel>Time</SettingsLabel>
+              {Platform.OS === 'web' ? (
+                <View className="mb-5 flex-row items-center justify-center gap-3">
+                  <MotionPressable onPress={() => adjustTime(-1, 0)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                    <Text className="text-lg text-ink">−h</Text>
+                  </MotionPressable>
+                  <Text className="text-2xl font-bold text-ink" style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}>
+                    {String(draft.hour).padStart(2, '0')}:{String(draft.minute).padStart(2, '0')}
+                  </Text>
+                  <MotionPressable onPress={() => adjustTime(1, 0)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                    <Text className="text-lg text-ink">+h</Text>
+                  </MotionPressable>
+                  <MotionPressable onPress={() => adjustTime(0, -5)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                    <Text className="text-lg text-ink">−5</Text>
+                  </MotionPressable>
+                  <MotionPressable onPress={() => adjustTime(0, 5)} className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift" accessibilityRole="button">
+                    <Text className="text-lg text-ink">+5</Text>
+                  </MotionPressable>
+                </View>
+              ) : (
+                <DateTimePicker
+                  value={(() => { const d = new Date(); d.setHours(draft.hour, draft.minute, 0, 0); return d; })()}
+                  mode="time"
+                  display="spinner"
+                  minuteInterval={5}
+                  onChange={(_, d) => {
+                    if (!d) return;
+                    setDraft(prev => ({ ...prev, hour: d.getHours(), minute: d.getMinutes() }));
+                  }}
+                />
+              )}
+
+              <SettingsLabel>Days</SettingsLabel>
+              <View className="mb-5 flex-row gap-1.5">
+                {DAY_LABELS.map((label, day) => (
+                  <MotionPressable
+                    key={day}
+                    onPress={() => toggleDay(day)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
+                    className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                  >
+                    <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
+                  </MotionPressable>
+                ))}
+              </View>
+
+              <SettingsLabel>Duration</SettingsLabel>
+              <View className="mb-5 flex-row flex-wrap gap-2">
+                {[10, 15, 25, 45, 60].map(item => (
+                  <MotionPressable
+                    key={item}
+                    onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: draft.durationMinutes === item }}
+                    className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}
+                  >
+                    <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>
+                      {item}m
+                    </Text>
+                  </MotionPressable>
+                ))}
+                {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
+                  <View className="rounded-lg border border-ember bg-ember px-3 py-2">
+                    <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{draft.durationMinutes}m</Text>
+                  </View>
+                )}
+                <MotionPressable onPress={openCustomDuration} accessibilityRole="button" className="rounded-lg border border-rule bg-paper-lift px-3 py-2">
+                  <Text className="font-semibold text-ink-mute">Custom…</Text>
                 </MotionPressable>
               </View>
-            ) : (
-              <DateTimePicker
-                value={(() => { const d = new Date(); d.setHours(draft.hour, draft.minute, 0, 0); return d; })()}
-                mode="time"
-                display="spinner"
-                minuteInterval={5}
-                onChange={(_, d) => {
-                  if (!d) return;
-                  setDraft(prev => ({ ...prev, hour: d.getHours(), minute: d.getMinutes() }));
+
+              <SettingsLabel>Escape route</SettingsLabel>
+              <View className="mb-5 flex-row flex-wrap gap-1.5">
+                {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => {
+                  const active = draftEscapeRoute === route;
+                  return (
+                    <MotionPressable
+                      key={route}
+                      onPress={() => setDraftEscapeRoute(route)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                    >
+                      <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
+                    </MotionPressable>
+                  );
+                })}
+              </View>
+
+              <SettingsLabel>Depth mode</SettingsLabel>
+              <View className="mb-5 flex-row gap-1.5">
+                {SCHEDULED_INTENSITY_STOPS.map(item => {
+                  const active = scheduledStop === item.stop;
+                  return (
+                    <MotionPressable
+                      key={item.stop}
+                      onPress={() => setScheduledStop(item.stop)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                    >
+                      <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
+                    </MotionPressable>
+                  );
+                })}
+              </View>
+
+              <CategoryPickerSection
+                categories={categories}
+                selectedName={activeSelectedCategory}
+                onSelect={setSelectedCategory}
+                preferences={userState.preferences}
+                onManage={() => onManageCategories?.()}
+                onLockedPress={() => {
+                  setPaywallContext('categories');
+                  setPaywallOpen(true);
                 }}
               />
-            )}
 
-            <SettingsLabel>Days</SettingsLabel>
-            <View className="mb-4 flex-row gap-1.5">
-              {DAY_LABELS.map((label, day) => (
-                <MotionPressable
-                  key={day}
-                  onPress={() => toggleDay(day)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
-                  className={
-                    'flex-1 items-center rounded-lg border py-2 ' +
-                    (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
-                  }
-                >
-                  <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>
-                    {label}
-                  </Text>
-                </MotionPressable>
-              ))}
-            </View>
-
-            <SettingsLabel>Duration</SettingsLabel>
-            <View className="mb-4 flex-row flex-wrap gap-2">
-              {[10, 15, 25, 45, 60].map(item => (
-                <MotionPressable
-                  key={item}
-                  onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: draft.durationMinutes === item }}
-                  className={
-                    'rounded-lg border px-3 py-2 ' +
-                    (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')
-                  }
-                >
-                  <Text
-                    className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
-                    style={{ fontVariant: ['tabular-nums'] }}
-                  >
-                    {item}m
-                  </Text>
-                </MotionPressable>
-              ))}
-              {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
-                <View className="rounded-lg border border-ember bg-ember px-3 py-2">
-                  <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>
-                    {draft.durationMinutes}m
-                  </Text>
-                </View>
-              )}
-              <MotionPressable
-                onPress={openCustomDuration}
-                accessibilityRole="button"
-                className="rounded-lg border border-rule bg-paper-lift px-3 py-2"
-              >
-                <Text className="font-semibold text-ink-mute">Custom…</Text>
-              </MotionPressable>
-            </View>
-
-            <SettingsLabel>Escape route</SettingsLabel>
-            <View className="mb-4 flex-row flex-wrap gap-1.5">
-              {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => {
-                const active = draftEscapeRoute === route;
-                return (
-                  <MotionPressable
-                    key={route}
-                    onPress={() => setDraftEscapeRoute(route)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
-                  >
-                    <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
-                  </MotionPressable>
-                );
-              })}
-            </View>
-
-            <SettingsLabel>Depth mode</SettingsLabel>
-            <View className="mb-4 flex-row gap-1.5">
-              {SCHEDULED_INTENSITY_STOPS.map(item => {
-                const active = scheduledStop === item.stop;
-                return (
-                  <MotionPressable
-                    key={item.stop}
-                    onPress={() => setScheduledStop(item.stop)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
-                  >
-                    <Text className={'text-xs font-bold ' + (active ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
-                  </MotionPressable>
-                );
-              })}
-            </View>
-
-            <CategoryPickerSection
-              categories={categories}
-              selectedName={activeSelectedCategory}
-              onSelect={setSelectedCategory}
-              preferences={userState.preferences}
-              onManage={() => onManageCategories?.()}
-              onLockedPress={() => {
-                setPaywallContext('categories');
-                setPaywallOpen(true);
-              }}
-            />
-
-            <View className="flex-row gap-3">
-              <Button variant="teal" onPress={addRep} className="flex-1">Add</Button>
-              <Button variant="secondary" onPress={() => setShowAdd(false)} className="flex-1">Cancel</Button>
-            </View>
+              <View className="mt-2 flex-row gap-3">
+                <Button variant="teal" onPress={addRep} className="flex-1">Add</Button>
+                <Button variant="secondary" onPress={() => setShowAdd(false)} className="flex-1">Cancel</Button>
+              </View>
+            </ScrollView>
           </View>
-        ) : (
-          <MotionPressable
-            onPress={() => {
-              if (premium) {
-                setShowAdd(true);
-              } else {
-                setPaywallContext('schedule');
-                setPaywallOpen(true);
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={premium ? 'Add scheduled rep' : 'Scheduled reps, Premium feature'}
-            className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
-          >
-            {premium ? <Plus size={16} color="#2a2521" /> : <Lock size={16} color="#6a635d" />}
-            <Text className="text-sm font-bold text-ink">{premium ? 'Add scheduled rep' : 'Premium · schedule a rep'}</Text>
-          </MotionPressable>
-        )}
+        </Modal>
       </Card>
       {Platform.OS === 'web' && (
         <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
