@@ -668,6 +668,18 @@ function TempoApp() {
               };
             })
           }
+          onScheduleRep={rep =>
+            setUserState(prev => {
+              const preferences = prev.preferences || {};
+              return {
+                ...prev,
+                preferences: {
+                  ...preferences,
+                  scheduledReps: [...(preferences.scheduledReps || []), rep],
+                },
+              };
+            })
+          }
         />
       );
     }

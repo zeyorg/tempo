@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, SessionMode, UserPreferences, UserState } from '../shared/types';
@@ -260,9 +261,9 @@ export function SettingsView({
               {premium ? <FolderKanban size={16} color="#a33028" /> : <Lock size={16} color="#6a635d" />}
             </View>
             <View className="flex-1">
-              <Text className="text-sm font-semibold text-ink">Projects & categories</Text>
+              <Text className="text-sm font-semibold text-ink">Categories</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
-                {premium ? 'Tag reps and see return rate by category.' : 'Premium · tag reps to projects'}
+                {premium ? 'Tag reps and see return rate by category.' : 'Premium · tag reps by category'}
               </Text>
             </View>
           </View>
@@ -374,10 +375,15 @@ export function SettingsView({
               : rep.daysOfWeek.map(d => DAY_LABELS[d]).join(' · ');
           return (
             <View key={rep.id} className={`py-3 ${idx === scheduledReps.length - 1 ? '' : 'border-b border-rule'}`}>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-base font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-                  {hour12}:{String(rep.minute).padStart(2, '0')} {ampm}
-                </Text>
+              <View className="flex-row items-center justify-between gap-3">
+                <View className="flex-1">
+                  <Text className="text-sm font-bold text-ink">
+                    {rep.label?.trim() || rep.category || 'Focus rep'}
+                  </Text>
+                  <Text className="mt-0.5 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                    {hour12}:{String(rep.minute).padStart(2, '0')} {ampm} · {rep.durationMinutes}m · {days}
+                  </Text>
+                </View>
                 <View className="flex-row items-center gap-3">
                   <MotionPressable onPress={() => toggleRepEnabled(rep.id)} accessibilityRole="switch" accessibilityState={{ checked: rep.enabled }}>
                     <View className={'h-6 w-10 rounded-full p-0.5 ' + (rep.enabled ? 'bg-sage' : 'bg-rule')}>
@@ -385,23 +391,15 @@ export function SettingsView({
                     </View>
                   </MotionPressable>
                   <MotionPressable
-                    onPress={() => {
-                      Alert.alert('Delete reminder?', 'You can always add it back.', [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Delete', style: 'destructive', onPress: () => removeRep(rep.id) },
-                      ]);
-                    }}
+                    onPress={() => removeRep(rep.id)}
                     accessibilityRole="button"
-                    accessibilityLabel="Delete reminder"
+                    accessibilityLabel="Delete scheduled rep"
                     className="h-8 w-8 items-center justify-center"
                   >
                     <Trash2 size={16} color="#b04a2a" />
                   </MotionPressable>
                 </View>
               </View>
-              <Text className="mt-1 text-xs text-ink-mute">
-                {rep.label ? `${rep.label} · ` : ''}{rep.durationMinutes}m · {days}
-              </Text>
             </View>
           );
         })}
@@ -418,42 +416,55 @@ export function SettingsView({
             </View>
 
             <SettingsLabel>Time</SettingsLabel>
-            <View className="mb-4 flex-row items-center justify-center gap-3">
-              <MotionPressable
-                onPress={() => adjustTime(-1, 0)}
-                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                accessibilityRole="button"
-              >
-                <Text className="text-lg text-ink">−h</Text>
-              </MotionPressable>
-              <Text
-                className="text-2xl font-bold text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
-              >
-                {String(draft.hour).padStart(2, '0')}:{String(draft.minute).padStart(2, '0')}
-              </Text>
-              <MotionPressable
-                onPress={() => adjustTime(1, 0)}
-                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                accessibilityRole="button"
-              >
-                <Text className="text-lg text-ink">+h</Text>
-              </MotionPressable>
-              <MotionPressable
-                onPress={() => adjustTime(0, -5)}
-                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                accessibilityRole="button"
-              >
-                <Text className="text-lg text-ink">−5</Text>
-              </MotionPressable>
-              <MotionPressable
-                onPress={() => adjustTime(0, 5)}
-                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
-                accessibilityRole="button"
-              >
-                <Text className="text-lg text-ink">+5</Text>
-              </MotionPressable>
-            </View>
+            {Platform.OS === 'web' ? (
+              <View className="mb-4 flex-row items-center justify-center gap-3">
+                <MotionPressable
+                  onPress={() => adjustTime(-1, 0)}
+                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-lg text-ink">−h</Text>
+                </MotionPressable>
+                <Text
+                  className="text-2xl font-bold text-ink"
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
+                >
+                  {String(draft.hour).padStart(2, '0')}:{String(draft.minute).padStart(2, '0')}
+                </Text>
+                <MotionPressable
+                  onPress={() => adjustTime(1, 0)}
+                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-lg text-ink">+h</Text>
+                </MotionPressable>
+                <MotionPressable
+                  onPress={() => adjustTime(0, -5)}
+                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-lg text-ink">−5</Text>
+                </MotionPressable>
+                <MotionPressable
+                  onPress={() => adjustTime(0, 5)}
+                  className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-lg text-ink">+5</Text>
+                </MotionPressable>
+              </View>
+            ) : (
+              <DateTimePicker
+                value={(() => { const d = new Date(); d.setHours(draft.hour, draft.minute, 0, 0); return d; })()}
+                mode="time"
+                display="spinner"
+                minuteInterval={5}
+                onChange={(_, d) => {
+                  if (!d) return;
+                  setDraft(prev => ({ ...prev, hour: d.getHours(), minute: d.getMinutes() }));
+                }}
+              />
+            )}
 
             <SettingsLabel>Days</SettingsLabel>
             <View className="mb-4 flex-row gap-1.5">

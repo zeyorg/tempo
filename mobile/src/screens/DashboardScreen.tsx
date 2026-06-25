@@ -469,7 +469,9 @@ export function Dashboard({
           )}
 
           {upcomingScheduledReps.length > 0 && (
-            <ScheduledRepPreview reps={upcomingScheduledReps} />
+            <View className="mt-3">
+              <ScheduledRepPreview reps={upcomingScheduledReps} />
+            </View>
           )}
 
           {showPostRecoveryNudge && onStartPostRecoveryRep && (
