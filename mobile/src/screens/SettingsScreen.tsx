@@ -256,7 +256,7 @@ export function SettingsView({
           accessibilityLabel={premium ? 'Manage rep categories' : 'Rep categories, Premium feature'}
           className="flex-row items-center justify-between py-1"
         >
-          <View className="flex-row items-center gap-3">
+          <View className="flex-1 flex-row items-center gap-3">
             <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
               {premium ? <FolderKanban size={16} color="#a33028" /> : <Lock size={16} color="#6a635d" />}
             </View>
