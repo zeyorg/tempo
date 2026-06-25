@@ -857,6 +857,18 @@ function TempoApp() {
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}
             showPostRecoveryNudge={showPostRecoveryNudge}
             onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
+            onSaveScheduledRep={rep =>
+              setUserState(prev => {
+                const prefs = prev.preferences || {};
+                return {
+                  ...prev,
+                  preferences: {
+                    ...prefs,
+                    scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
+                  },
+                };
+              })
+            }
             onStartPostRecoveryRep={(durationMinutes: number) => {
               setShowPostRecoveryNudge(false);
               setLastSavedReward(undefined);

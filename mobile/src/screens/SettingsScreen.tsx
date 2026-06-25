@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -142,6 +142,7 @@ export function SettingsView({
     enabled: true,
   });
   const [showAdd, setShowAdd] = useState(false);
+  const [editingRepId, setEditingRepId] = useState<string | null>(null);
   const [customRoute, setCustomRoute] = useState(prefs.customDefaultEscapeRoute || '');
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
@@ -202,26 +203,45 @@ export function SettingsView({
     });
   };
 
+  const resetDraftState = () => {
+    setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
+    setScheduledStop('Moderate');
+    setSelectedCategory(null);
+    setDraftEscapeRoute('None');
+    setEditingRepId(null);
+  };
+
+  const openEdit = (rep: ScheduledRep) => {
+    setDraft({ ...rep });
+    const intensity = SCHEDULED_INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth) || SCHEDULED_INTENSITY_STOPS[2];
+    setScheduledStop(intensity.stop);
+    setSelectedCategory(rep.category || null);
+    setDraftEscapeRoute(rep.escapeRoute || 'None');
+    setEditingRepId(rep.id);
+    setShowAdd(true);
+  };
+
   const addRep = () => {
     if (draft.daysOfWeek.length === 0) {
       Alert.alert('Pick at least one day', 'A schedule needs a day to fire on.');
       return;
     }
     const intensity = SCHEDULED_INTENSITY_STOPS.find(item => item.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
-    const next: ScheduledRep = {
+    const saved: ScheduledRep = {
       ...draft,
-      id: createId(),
+      id: editingRepId || createId(),
       mode: intensity.mode,
       depth: intensity.depth,
       category: activeSelectedCategory || undefined,
       escapeRoute: draftEscapeRoute !== 'None' ? draftEscapeRoute : undefined,
     };
-    updatePref({ scheduledReps: [...scheduledReps, next] });
+    updatePref({
+      scheduledReps: editingRepId
+        ? scheduledReps.map(r => r.id === editingRepId ? saved : r)
+        : [...scheduledReps, saved],
+    });
     setShowAdd(false);
-    setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
-    setScheduledStop('Moderate');
-    setSelectedCategory(null);
-    setDraftEscapeRoute('None');
+    resetDraftState();
   };
 
   const draftIntensity = SCHEDULED_INTENSITY_STOPS.find(s => s.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
@@ -424,6 +444,14 @@ export function SettingsView({
                     </View>
                   </MotionPressable>
                   <MotionPressable
+                    onPress={() => openEdit(rep)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit scheduled rep"
+                    className="h-8 w-8 items-center justify-center"
+                  >
+                    <Pencil size={16} color="#6a635d" />
+                  </MotionPressable>
+                  <MotionPressable
                     onPress={() => removeRep(rep.id)}
                     accessibilityRole="button"
                     accessibilityLabel="Delete scheduled rep"
@@ -457,14 +485,14 @@ export function SettingsView({
           visible={showAdd}
           animationType="slide"
           presentationStyle="pageSheet"
-          onRequestClose={() => setShowAdd(false)}
+          onRequestClose={() => { setShowAdd(false); resetDraftState(); }}
         >
           <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
             <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
-              <MotionPressable onPress={() => setShowAdd(false)} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
+              <MotionPressable onPress={() => { setShowAdd(false); resetDraftState(); }} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
                 <ArrowLeft size={20} color="#2a2521" />
               </MotionPressable>
-              <Text className="text-base font-bold text-ink">Add scheduled rep</Text>
+              <Text className="text-base font-bold text-ink">{editingRepId ? 'Edit scheduled rep' : 'Add scheduled rep'}</Text>
             </View>
 
             <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
@@ -602,8 +630,8 @@ export function SettingsView({
               />
 
               <View className="mt-2 flex-row gap-3">
-                <Button variant="teal" onPress={addRep} className="flex-1">Add</Button>
-                <Button variant="secondary" onPress={() => setShowAdd(false)} className="flex-1">Cancel</Button>
+                <Button variant="teal" onPress={addRep} className="flex-1">{editingRepId ? 'Save' : 'Add'}</Button>
+                <Button variant="secondary" onPress={() => { setShowAdd(false); resetDraftState(); }} className="flex-1">Cancel</Button>
               </View>
             </ScrollView>
           </View>

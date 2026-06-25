@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Image, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { CalendarDays, ChevronRight, Flame, LifeBuoy, Moon, SlidersHorizontal } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, Flame, LifeBuoy, Moon, Pencil, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
@@ -12,10 +14,10 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
-import { getModeLabel } from '../shared/constants/session';
+import { ESCAPE_ROUTES, getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { ScheduledRep, SessionData, UserState } from '../shared/types';
+import { EscapeRoute, ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
@@ -161,6 +163,7 @@ export function Dashboard({
   showPostRecoveryNudge,
   onDismissPostRecoveryNudge,
   onStartPostRecoveryRep,
+  onSaveScheduledRep,
 }: {
   userState: UserState;
   lastSavedReward?: LastSavedReward;
@@ -180,6 +183,7 @@ export function Dashboard({
   showPostRecoveryNudge?: boolean;
   onDismissPostRecoveryNudge?: () => void;
   onStartPostRecoveryRep?: (durationMinutes: number) => void;
+  onSaveScheduledRep?: (rep: ScheduledRep) => void;
 }) {
   const recommended = getRecommendedSession(userState);
   const quickRep = getQuickRepDefaults(userState);
@@ -239,6 +243,7 @@ export function Dashboard({
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
+  const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
@@ -511,7 +516,10 @@ export function Dashboard({
 
           {upcomingScheduledReps.length > 0 && (
             <View className="mt-3">
-              <ScheduledRepPreview reps={upcomingScheduledReps} />
+              <ScheduledRepPreview
+                reps={upcomingScheduledReps}
+                onEdit={onSaveScheduledRep ? rep => setEditingRep(rep) : undefined}
+              />
             </View>
           )}
 
@@ -587,11 +595,18 @@ export function Dashboard({
         sessions={userState.sessions}
         onClose={() => setShowFocusTankSheet(false)}
       />
+      {editingRep && onSaveScheduledRep && (
+        <ScheduledRepEditModal
+          rep={editingRep}
+          onSave={rep => { onSaveScheduledRep(rep); setEditingRep(null); }}
+          onClose={() => setEditingRep(null)}
+        />
+      )}
     </View>
   );
 }
 
-function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
+function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: (rep: ScheduledRep) => void }) {
   const now = new Date();
   const today = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
@@ -628,7 +643,14 @@ function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
                 </Text>
               </View>
               <View className="items-end gap-1">
-                <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
+                  {onEdit && (
+                    <MotionPressable onPress={() => onEdit(rep)} accessibilityRole="button" accessibilityLabel="Edit scheduled rep" className="h-7 w-7 items-center justify-center">
+                      <Pencil size={14} color="#6a635d" />
+                    </MotionPressable>
+                  )}
+                </View>
                 {status === 'now' && (
                   <View className="rounded-full bg-ember/15 px-2 py-0.5">
                     <Text className="text-[10px] font-bold uppercase tracking-wide text-ember">Now</Text>
@@ -645,6 +667,123 @@ function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
         );
       })}
     </Card>
+  );
+}
+
+type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
+const INTENSITY_STOPS: { stop: ScheduledIntensity; mode: SessionMode; depth: 'Deep' | 'Shallow' }[] = [
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
+];
+const EDIT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [draft, setDraft] = useState<ScheduledRep>({ ...rep });
+  const [stop, setStop] = useState<ScheduledIntensity>(
+    INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth)?.stop ?? 'Moderate'
+  );
+  const [escapeRoute, setEscapeRoute] = useState<EscapeRoute>(rep.escapeRoute ?? 'None');
+
+  const save = () => {
+    const intensity = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
+    onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: escapeRoute !== 'None' ? escapeRoute : undefined });
+  };
+
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
+        <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
+          <MotionPressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
+            <ArrowLeft size={20} color="#2a2521" />
+          </MotionPressable>
+          <Text className="text-base font-bold text-ink">Edit scheduled rep</Text>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
+          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">Name</Text>
+          <View className="mb-5 rounded-xl border border-rule bg-paper-lift px-3 py-2">
+            <TextInput
+              value={draft.label ?? ''}
+              onChangeText={v => setDraft(prev => ({ ...prev, label: v }))}
+              placeholder="What are you working on?"
+              placeholderTextColor="#a09890"
+              className="text-sm text-ink"
+              style={{ minHeight: 36 }}
+            />
+          </View>
+
+          <Text className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">Time</Text>
+          {Platform.OS === 'web' ? (
+            <Text className="mb-5 text-sm text-ink-mute">Time editing available on iOS</Text>
+          ) : (
+            <DateTimePicker
+              value={(() => { const d = new Date(); d.setHours(draft.hour, draft.minute, 0, 0); return d; })()}
+              mode="time" display="spinner" minuteInterval={5}
+              onChange={(_, d) => { if (!d) return; setDraft(prev => ({ ...prev, hour: d.getHours(), minute: d.getMinutes() })); }}
+            />
+          )}
+
+          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Days</Text>
+          <View className="mb-5 flex-row gap-1.5">
+            {EDIT_DAY_LABELS.map((label, day) => (
+              <MotionPressable
+                key={day}
+                onPress={() => setDraft(prev => ({
+                  ...prev,
+                  daysOfWeek: prev.daysOfWeek.includes(day) ? prev.daysOfWeek.filter(d => d !== day) : [...prev.daysOfWeek, day].sort(),
+                }))}
+                accessibilityRole="button"
+                className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+              >
+                <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
+              </MotionPressable>
+            ))}
+          </View>
+
+          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Duration</Text>
+          <View className="mb-5 flex-row flex-wrap gap-2">
+            {[10, 15, 25, 45, 60].map(item => (
+              <MotionPressable key={item} onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
+                className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}>
+                <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>{item}m</Text>
+              </MotionPressable>
+            ))}
+            {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
+              <View className="rounded-lg border border-ember bg-ember px-3 py-2">
+                <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{draft.durationMinutes}m</Text>
+              </View>
+            )}
+          </View>
+
+          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Escape route</Text>
+          <View className="mb-5 flex-row flex-wrap gap-1.5">
+            {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => (
+              <MotionPressable key={route} onPress={() => setEscapeRoute(route)}
+                className={'rounded-lg border px-3 py-2 ' + (escapeRoute === route ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
+                <Text className={'text-xs font-semibold ' + (escapeRoute === route ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
+              </MotionPressable>
+            ))}
+          </View>
+
+          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Depth mode</Text>
+          <View className="mb-5 flex-row gap-1.5">
+            {INTENSITY_STOPS.map(item => (
+              <MotionPressable key={item.stop} onPress={() => setStop(item.stop)}
+                className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (stop === item.stop ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
+                <Text className={'text-xs font-bold ' + (stop === item.stop ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
+              </MotionPressable>
+            ))}
+          </View>
+
+          <View className="mt-2 flex-row gap-3">
+            <Button variant="teal" onPress={save} className="flex-1">Save</Button>
+            <Button variant="secondary" onPress={onClose} className="flex-1">Cancel</Button>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
