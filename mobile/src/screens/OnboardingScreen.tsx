@@ -1683,9 +1683,12 @@ function GuidedRep({
     };
   }, [phase, reduceMotion, urgeBreath, breathLabelOpacity]);
 
+  // Gate the return: locked for one breath so the surf is felt, not instantly skipped.
+  const canReturn = surfLeft <= GUIDED_SURF_SECONDS - GUIDED_SURF_MIN_DWELL;
+
   // Once the return is unlocked (one breath in), gently pulse "I'm back" so the user knows to act.
   useEffect(() => {
-    if (phase !== 'surf' || surfLeft > GUIDED_SURF_SECONDS - GUIDED_SURF_MIN_DWELL || reduceMotion) return;
+    if (phase !== 'surf' || !canReturn || reduceMotion) return;
     backPulse.value = withRepeat(
       withSequence(
         withTiming(1.035, { duration: 700, easing: Easing.inOut(Easing.quad) }),
@@ -1697,14 +1700,12 @@ function GuidedRep({
     return () => {
       backPulse.value = withTiming(1, { duration: 200 });
     };
-  }, [phase, surfLeft, reduceMotion, backPulse]);
+  }, [phase, canReturn, reduceMotion, backPulse]);
 
   // No auto-advance from the ack: the user taps "Continue" so the takeaway can land.
 
   const remaining = GUIDED_REP_TARGET - elapsed;
   const surfReady = surfLeft === 0;
-  // Gate the return: locked for one breath so the surf is felt, not instantly skipped.
-  const canReturn = surfLeft <= GUIDED_SURF_SECONDS - GUIDED_SURF_MIN_DWELL;
 
   return (
     <View style={{ flex: 1 }}>
