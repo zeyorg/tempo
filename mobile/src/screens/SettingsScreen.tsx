@@ -143,6 +143,7 @@ export function SettingsView({
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [draftEscapeRoute, setDraftEscapeRoute] = useState<EscapeRoute>('None');
 
   const scheduledReps = prefs.scheduledReps || [];
   const categories = ensureRepCategories(userState);
@@ -210,12 +211,34 @@ export function SettingsView({
       mode: intensity.mode,
       depth: intensity.depth,
       category: activeSelectedCategory || undefined,
+      escapeRoute: draftEscapeRoute !== 'None' ? draftEscapeRoute : undefined,
     };
     updatePref({ scheduledReps: [...scheduledReps, next] });
     setShowAdd(false);
     setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
     setScheduledStop('Moderate');
     setSelectedCategory(null);
+    setDraftEscapeRoute('None');
+  };
+
+  const openCustomDuration = () => {
+    const apply = (n: number) => {
+      const minutes = Math.min(180, Math.max(1, Math.round(n)));
+      setDraft(prev => ({ ...prev, durationMinutes: minutes }));
+    };
+    if ((Alert as any).prompt) {
+      (Alert as any).prompt('Custom duration', 'Minutes (1–180)', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Use', onPress: (v?: string) => { const n = Number(v); if (Number.isFinite(n) && n >= 1) apply(n); } },
+      ], 'plain-text', String(draft.durationMinutes), 'numeric');
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      const v = window.prompt('Custom duration in minutes (1–180)', String(draft.durationMinutes));
+      if (v == null) return;
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 1) apply(n);
+    }
   };
 
   const removeRep = (id: string) => {
@@ -507,6 +530,38 @@ export function SettingsView({
                   </Text>
                 </MotionPressable>
               ))}
+              {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
+                <View className="rounded-lg border border-ember bg-ember px-3 py-2">
+                  <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>
+                    {draft.durationMinutes}m
+                  </Text>
+                </View>
+              )}
+              <MotionPressable
+                onPress={openCustomDuration}
+                accessibilityRole="button"
+                className="rounded-lg border border-rule bg-paper-lift px-3 py-2"
+              >
+                <Text className="font-semibold text-ink-mute">Custom…</Text>
+              </MotionPressable>
+            </View>
+
+            <SettingsLabel>Escape route</SettingsLabel>
+            <View className="mb-4 flex-row flex-wrap gap-1.5">
+              {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => {
+                const active = draftEscapeRoute === route;
+                return (
+                  <MotionPressable
+                    key={route}
+                    onPress={() => setDraftEscapeRoute(route)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+                  >
+                    <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
+                  </MotionPressable>
+                );
+              })}
             </View>
 
             <SettingsLabel>Depth mode</SettingsLabel>

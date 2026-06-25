@@ -190,6 +190,7 @@ export function PlanSession({
       mode: current.mode,
       depth: current.depth,
       category: activeSelectedCategory || undefined,
+      escapeRoute: route !== 'None' ? route : undefined,
       enabled: true,
     };
     onScheduleRep?.(rep);

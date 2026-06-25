@@ -115,6 +115,7 @@ export interface ScheduledRep {
   depth?: 'Deep' | 'Shallow';
   category?: string;
   label?: string;
+  escapeRoute?: EscapeRoute;
   enabled: boolean;
 }
 
