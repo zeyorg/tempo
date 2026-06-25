@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
@@ -123,7 +123,7 @@ export function SettingsView({
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
-  onExportData: () => void;
+  onExportData: (format: 'csv' | 'json') => void;
   onClearData: () => void;
   onBack?: () => void;
   onManageCategories?: () => void;
@@ -133,7 +133,8 @@ export function SettingsView({
   const premium = isPremiumUser(prefs);
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule'>('categories');
+  const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
+  const [exportLoading, setExportLoading] = useState(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -632,16 +633,65 @@ export function SettingsView({
 
       <SettingsLabel>Your data</SettingsLabel>
       <Card className="mb-5">
-        <MotionPressable onPress={onExportData} accessibilityRole="button" className="flex-row items-center justify-between py-3">
+        <MotionPressable
+          onPress={() => {
+            if (!premium) {
+              setPaywallContext('export');
+              setPaywallOpen(true);
+              return;
+            }
+            if (Platform.OS === 'web') {
+              // Web: show simple picker via window.confirm since Alert.prompt is iOS-only
+              const useCSV = (globalThis as any)?.confirm?.('Export as CSV?\n\nPress OK for CSV, Cancel for JSON.');
+              const format = useCSV ? 'csv' : 'json';
+              setExportLoading(true);
+              Promise.resolve(onExportData(format)).finally(() => setExportLoading(false));
+            } else {
+              Alert.alert(
+                'Export rep history',
+                'Choose a format',
+                [
+                  {
+                    text: 'CSV',
+                    onPress: () => {
+                      setExportLoading(true);
+                      Promise.resolve(onExportData('csv')).finally(() => setExportLoading(false));
+                    },
+                  },
+                  {
+                    text: 'JSON',
+                    onPress: () => {
+                      setExportLoading(true);
+                      Promise.resolve(onExportData('json')).finally(() => setExportLoading(false));
+                    },
+                  },
+                  { text: 'Cancel', style: 'cancel' },
+                ],
+              );
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={premium ? 'Export rep history' : 'Export rep history — premium only'}
+          className="flex-row items-center justify-between py-3"
+        >
           <View className="flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-              <Download size={16} color="#2a2521" />
+            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-rule/60 bg-paper-lift/60'}`}>
+              {exportLoading ? (
+                <ActivityIndicator size="small" color="#a37a4f" />
+              ) : premium ? (
+                <Download size={16} color="#2a2521" />
+              ) : (
+                <Lock size={16} color="#b9a99a" />
+              )}
             </View>
             <View>
-              <Text className="text-sm font-semibold text-ink">Export my data</Text>
-              <Text className="mt-0.5 text-xs text-ink-mute">All reps, urges, notes — as JSON.</Text>
+              <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink-mute'}`}>Export rep history</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">
+                {premium ? 'Download your reps as CSV or JSON.' : 'Premium — tap to unlock.'}
+              </Text>
             </View>
           </View>
+          {!premium && <Lock size={14} color="#b9a99a" />}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable
@@ -680,8 +730,20 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
-        title={paywallContext === 'schedule' ? 'Unlock scheduled reps' : undefined}
-        subtitle={paywallContext === 'schedule' ? 'Plan a specific rep with duration, depth mode, category, and start time.' : undefined}
+        title={
+          paywallContext === 'schedule'
+            ? 'Unlock scheduled reps'
+            : paywallContext === 'export'
+              ? 'Unlock data export'
+              : undefined
+        }
+        subtitle={
+          paywallContext === 'schedule'
+            ? 'Plan a specific rep with duration, depth mode, category, and start time.'
+            : paywallContext === 'export'
+              ? 'Export your full rep history as CSV or JSON — your data, your way.'
+              : undefined
+        }
       />
     </View>
   );

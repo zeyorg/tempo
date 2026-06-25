@@ -14,6 +14,7 @@ import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progressi
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
+import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import {
   BACKGROUND_AUTO_END_SECONDS,
   shouldShowBackgroundCheck,
@@ -554,25 +555,35 @@ function TempoApp() {
     }
   };
 
-  const handleExportData = async () => {
-    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), state: userState }, null, 2);
+  const handleExportData = async (format: 'csv' | 'json') => {
+    const sessions = userState.sessions;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const isCSV = format === 'csv';
+    const payload = isCSV ? serializeToCSV(sessions) : serializeToJSON(sessions);
+    const mimeType = isCSV ? 'text/csv' : 'application/json';
+    const fileName = isCSV
+      ? `tempo-reps-${dateStamp}.csv`
+      : `tempo-reps-${dateStamp}.json`;
     try {
       if (Platform.OS === 'web') {
         const win = globalThis as any;
         if (win?.document && win?.URL) {
-          const blob = new (win.Blob as any)([payload], { type: 'application/json' });
+          const blob = new (win.Blob as any)([payload], { type: mimeType });
           const url = win.URL.createObjectURL(blob);
           const a = win.document.createElement('a');
           a.href = url;
-          a.download = `tempo-export-${new Date().toISOString().slice(0, 10)}.json`;
+          a.download = fileName;
           win.document.body.appendChild(a);
           a.click();
           win.document.body.removeChild(a);
           win.URL.revokeObjectURL(url);
           return;
         }
+        // Web but no DOM (unlikely) — show message
+        Alert.alert('Export', 'Open this app in a browser to download your data.');
+        return;
       }
-      await Share.share({ message: payload, title: 'Tempo export' });
+      await Share.share({ message: payload, title: `Tempo rep history (${format.toUpperCase()})` });
     } catch {
       Alert.alert('Export failed', 'Could not export data. Please try again.');
     }
