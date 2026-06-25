@@ -1,16 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, ImageSourcePropType, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Bell, BookmarkPlus, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Minus, Pause, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
-import { ESCAPE_ROUTES } from '../shared/constants/session';
+import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { formatClock } from '../shared/lib/dateTime';
+import { fireHaptic } from '../shared/lib/haptics';
 import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
-import { Asset } from 'expo-asset';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
@@ -19,78 +21,7 @@ const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
-const PAPER = '#f8f2e6';
-const PAPER_LIFT = '#fdf8f0';
-const INK = '#1e1714';
-const INK_MUTE = '#2e2622';
 const RULE = '#ddd4c4';
-
-// Static snapshots of the real app UI (deliberate captures, not live mirrors —
-// retake if the underlying screen changes).
-const SHOT_TIMER = require('../../assets/onboarding/timer-rep.png');
-const SHOT_URGE = require('../../assets/onboarding/urge-sheet.png');
-const SHOT_RETURNED = require('../../assets/onboarding/returned.png');
-const SHOT_LEVEL = require('../../assets/onboarding/level-progression.png');
-const SHOT_ANALYTICS = require('../../assets/onboarding/analytics.png');
-
-// One tap-through screen of the step-5 walkthrough.
-type DemoScreen = {
-  phase: 'loop' | 'reward';
-  tag: string;
-  label: string;
-  detail: string;
-  color: string;
-  image: ImageSourcePropType;
-  accessibilityLabel: string;
-};
-
-const DEMO_SCREENS: DemoScreen[] = [
-  {
-    phase: 'loop',
-    tag: 'The rep',
-    label: 'A rep begins.',
-    detail: 'One block, one task. The clock runs while you hold your focus.',
-    color: EMBER,
-    image: SHOT_TIMER,
-    accessibilityLabel: 'A rep begins. Tap anywhere for the next step.',
-  },
-  {
-    phase: 'loop',
-    tag: 'The urge',
-    label: 'Something pulls you.',
-    detail: 'A tab, a thought, the phone. Tempo calls it an urge — and helps you surf it.',
-    color: RUST,
-    image: SHOT_URGE,
-    accessibilityLabel: 'Something pulls you. Tap anywhere for the next step.',
-  },
-  {
-    phase: 'loop',
-    tag: 'The return',
-    label: 'The return is the rep.',
-    detail: 'You come back to the task — and that comeback is exactly what Tempo counts.',
-    color: SAGE,
-    image: SHOT_RETURNED,
-    accessibilityLabel: 'The return is the rep. Tap anywhere to see what it builds.',
-  },
-  {
-    phase: 'reward',
-    tag: 'Levels',
-    label: 'Reps build levels.',
-    detail: 'Every rep at your target nudges you up the stamina ladder.',
-    color: CLAY,
-    image: SHOT_LEVEL,
-    accessibilityLabel: 'Reps build levels. Tap anywhere to continue.',
-  },
-  {
-    phase: 'reward',
-    tag: 'Progress',
-    label: 'Your return rate climbs.',
-    detail: 'Watch your comeback rate grow, week over week.',
-    color: SAGE,
-    image: SHOT_ANALYTICS,
-    accessibilityLabel: 'Your return rate climbs. Tap anywhere to continue.',
-  },
-];
 
 function Pill<T extends string>({
   value,
@@ -248,7 +179,8 @@ const PAYWALL_FEATURES = [
   { icon: TrendingUp, iconColor: EMBER, label: 'Level up your stamina', detail: 'Each rep deepens your Focus Tank. Track your level as your capacity grows.', primary: false },
 ];
 
-// Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=ConceptDemo, 6=BaselineReveal, 7=Paywall
+// Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=GuidedRep, 6=BaselineReveal, 7=Paywall
+// Step 5 (guided rep) is gated by GUIDED_REP_ENABLED — when off, step 4 skips to step 6.
 export function Onboarding({
   onComplete,
 }: {
@@ -258,7 +190,8 @@ export function Onboarding({
     paywallChoice?: PaywallChoice,
     trainingTime?: string,
     focusGoal?: string,
-    focusArchetypeLabel?: FocusArchetypeLabel
+    focusArchetypeLabel?: FocusArchetypeLabel,
+    hasCompletedWarmup?: boolean
   ) => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
@@ -272,8 +205,8 @@ export function Onboarding({
     setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
-  // 0..DEMO_SCREENS.length-1 = a walkthrough screen; === length = the baseline CTA.
-  const [demoIndex, setDemoIndex] = useState(0);
+  // Set true once the guided rep (step 5) finishes; persisted as hasCompletedWarmup.
+  const [warmupCompleted, setWarmupCompleted] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
   // Shuffle escape routes once on mount for data integrity.
   const shuffledEscapeRoutes = useMemo(
@@ -281,11 +214,9 @@ export function Onboarding({
     []
   );
 
-  // Warm every walkthrough screenshot up front so advancing through Step 5 never
-  // shows a blank or stale frame while the next image decodes.
-  useEffect(() => {
-    Asset.loadAsync([SHOT_TIMER, SHOT_URGE, SHOT_RETURNED, SHOT_LEVEL, SHOT_ANALYTICS]).catch(() => {});
-  }, []);
+  // Progress dots cover the value/reveal screens. The guided rep gets its own dot
+  // only when enabled; when off, step 4 routes straight to the reveal (one fewer dot).
+  const progressSteps = GUIDED_REP_ENABLED ? ([2, 3, 4, 5, 6] as const) : ([2, 3, 4, 6] as const);
 
   const calculatingOpacity = useSharedValue(0);
 
@@ -295,12 +226,15 @@ export function Onboarding({
     [trainingFrequency, focusGoal, escapeRoutes]
   );
 
-  const next = () => setStep(prev => Math.min(prev + 1, 7) as 1 | 2 | 3 | 4 | 5 | 6 | 7);
-  const back = () => setStep(prev => Math.max(prev - 1, 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7);
-
-  useEffect(() => {
-    if (step === 5) setDemoIndex(0);
-  }, [step]);
+  const next = () => setStep(prev => {
+    // Skip the guided rep when the flag is off: escape routes (4) → reveal (6).
+    if (prev === 4 && !GUIDED_REP_ENABLED) return 6;
+    return Math.min(prev + 1, 7) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  });
+  const back = () => setStep(prev => {
+    if (prev === 6 && !GUIDED_REP_ENABLED) return 4;
+    return Math.max(prev - 1, 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  });
 
   useEffect(() => {
     if (step === 7 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -311,14 +245,6 @@ export function Onboarding({
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
     opacity: calculatingOpacity.value,
   }));
-
-  const handleConceptPress = () => {
-    setDemoIndex(i => Math.min(i + 1, DEMO_SCREENS.length));
-  };
-
-  const handleConceptBack = () => {
-    setDemoIndex(i => Math.max(0, i - 1));
-  };
 
   const handleBaselineCTA = () => {
     if (isCalculating) return;
@@ -333,8 +259,14 @@ export function Onboarding({
     }, 1500);
   };
 
+  // Guided rep resolved → record the warm-up, then run the calculating beat → reveal.
+  const handleGuidedRepComplete = () => {
+    setWarmupCompleted(true);
+    handleBaselineCTA();
+  };
+
   const complete = (choice: PaywallChoice) => {
-    onComplete(trainingFrequency ?? 3, escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal, archetypeResult.label);
+    onComplete(trainingFrequency ?? 3, escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal, archetypeResult.label, warmupCompleted || undefined);
   };
 
   const handleSelectPlan = (plan: PaywallPlan) => {
@@ -366,17 +298,18 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        <View style={step === 7 ? { flex: 1, minHeight: 0 } : step === 6 ? { flex: 1 } : undefined}>
-          {step > 1 && step < 6 && (
+        <View style={step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 ? { flex: 1 } : undefined}>
+          {/* Back on the value screens only; the guided rep (5) is immersive, no chrome */}
+          {step > 1 && step <= 4 && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
             </View>
           )}
 
-          {/* Progress dots — goal through reveal (steps 2–6); absent on hook, paywall, trial-confirm */}
-          {step >= 2 && step <= 6 && (
+          {/* Progress dots — value screens + reveal; absent on hook, immersive guided rep, paywall */}
+          {step >= 2 && step <= 6 && step !== 5 && (
             <View testID="progress-dots" className="mb-8 flex-row items-center gap-1.5">
-              {([2, 3, 4, 5, 6] as const).map(s => (
+              {progressSteps.map(s => (
                 <View
                   key={s}
                   className={`h-1.5 flex-1 rounded-full ${s < step ? 'bg-ember/40' : s === step ? 'bg-ember' : 'bg-rule'}`}
@@ -523,17 +456,12 @@ export function Onboarding({
             </View>
           )}
 
-          {/* Step 5 — Concept walkthrough (one screen per tap) */}
+          {/* Step 5 — Guided rep (full-screen, immersive; scripted urge → return) */}
           {step === 5 && (
-            <View className="pb-4">
-              <ConceptDemo
-                index={demoIndex}
-                escapeRoutes={escapeRoutes}
-                onPress={handleConceptPress}
-                onBack={handleConceptBack}
-                onBaselineCTA={handleBaselineCTA}
-              />
-            </View>
+            <GuidedRep
+              escapeRoutes={escapeRoutes}
+              onComplete={handleGuidedRepComplete}
+            />
           )}
 
           {/* Step 6 — Focus Baseline reveal */}
@@ -554,6 +482,7 @@ export function Onboarding({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: 24 }}
               keyboardShouldPersistTaps="handled"
+              style={{ marginTop: -16 }} // ponytail: trim Screen's pt-8 for the paywall without touching the shared Screen
             >
               <PaywallStep
                 trainingFrequency={trainingFrequency}
@@ -958,23 +887,24 @@ function PaywallStep({
     : `Premium tracks the patterns your reps create.`;
 
   return (
-    <View className={`${compact ? 'flex-1' : ''} pb-1 pt-2`}>
+    <View className={`${compact ? 'flex-1' : ''} pb-1`}>
       {/* Header — logo + close */}
       <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
           <Image
             source={require('../../tempologoV2.png')}
-            style={{ width: compact ? 42 : 48, height: compact ? 42 : 48, marginLeft: -7, marginRight: -2 }}
+            style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
             resizeMode="contain"
           />
-          <View className="gap-0.5">
+          <View className="flex-row items-baseline gap-2">
             <Text
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, paddingBottom: 1 }}
             >
               Tempo
             </Text>
-            <View className="self-start rounded-full bg-ember/12 px-2 py-0.5">
+            {/* Outline tag, baseline-aligned to the wordmark — supports the mark instead of competing with the red logo */}
+            <View className="rounded-full border border-ember/70 px-2 py-0.5">
               <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
             </View>
           </View>
@@ -1393,7 +1323,7 @@ function PlanRow({
         </View>
         <View className="min-w-0 flex-1">
           <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-faint`}>{plan.billing}</AppText>
+          <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</AppText>
         </View>
       </View>
       <View className="ml-3 items-end gap-1">
@@ -1439,7 +1369,7 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
         <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
         <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
-      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected · {plan.finePrint}</Text>
+      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
     </View>
   );
 }
@@ -1556,578 +1486,500 @@ function PaywallContinueButton({ label = 'Continue', onPress }: { label?: string
   );
 }
 
-// ─── Concept Demo ──────────────────────────────────────────────────────────────
 
-function imageAspect(image: ImageSourcePropType): number {
-  const anyImage = image as { width?: number; height?: number };
-  let width = anyImage?.width;
-  let height = anyImage?.height;
-  if ((!width || !height) && typeof Image.resolveAssetSource === 'function') {
-    const src = Image.resolveAssetSource(image as number);
-    width = src?.width;
-    height = src?.height;
-  }
-  return width && height ? width / height : 375 / 812;
-}
+// ─── Guided Rep (Step 5) ───────────────────────────────────────────────────────
+//
+// ponytail: this is a deliberate *visual copy* of TimerScreen.tsx — the progress
+// ring + breathing halo + tabular-nums countdown, and the inline urge surf
+// (TimerScreen state === 'urge': breathing orb + escape route + countdown copy).
+// It is stripped to pure presentation, driven by LOCAL STATE ONLY: no SessionData,
+// no saveSession, no Live Activity, no getTodaySummary, and no 'complete'/'return'
+// haptics. Only 'urge' (on the scripted urge) and 'surfComplete' (on return) fire,
+// matching the real loop. If the real timer is restyled, mirror it here — a quick
+// side-by-side at 375×812 catches drift.
 
-function Kicker({ tag, color }: { tag: string; color: string }) {
-  return (
-    <View className="flex-row items-center gap-2">
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
-      <Text className="text-[11px] font-bold uppercase tracking-widest" style={{ color }}>
-        {tag}
-      </Text>
-    </View>
-  );
-}
+const GUIDED_REP_TARGET = 30;            // rep countdown length (s); the clock is a prop, not a gate
+const GUIDED_URGE_AT_ELAPSED = 4;        // urge interrupts a few seconds in (no "wait it out")
+const GUIDED_SURF_SECONDS = 15;          // breathing surf countdown length (s)
+const GUIDED_SURF_MIN_DWELL = 4;         // "I'm back" stays locked for one breath so the surf is felt, not skipped
 
-function WholeShot({
-  image,
-  maxHeight,
-  maxWidth,
-  children,
-}: {
-  image: ImageSourcePropType;
-  maxHeight: number;
-  maxWidth: number;
-  children?: React.ReactNode;
-}) {
-  const aspect = imageAspect(image);
-  let height = maxHeight;
-  let width = Math.round(height * aspect);
-  if (width > maxWidth) {
-    width = maxWidth;
-    height = Math.round(width / aspect);
-  }
-  return (
-    <View
-      style={{
-        width,
-        height,
-        borderRadius: 24,
-        backgroundColor: PAPER,
-        shadowColor: INK,
-        shadowOpacity: 0.18,
-        shadowRadius: 22,
-        shadowOffset: { width: 0, height: 14 },
-        elevation: 10,
-      }}
-    >
-      <View
-        style={{
-          width,
-          height,
-          borderRadius: 24,
-          overflow: 'hidden',
-          borderWidth: 1,
-          borderColor: RULE,
-        }}
-      >
-        <Image source={image} style={{ width, height }} resizeMode="cover" />
-        {children}
-      </View>
-    </View>
-  );
-}
+// Tutorial reframe (TEM-167): the rep is user-driven, taught by doing not watching. The
+// user starts the rep, taps "I want to escape" when the urge interrupts, taps "I'm back"
+// to return, then taps "Continue". Nothing advances on a timer except the urge arriving;
+// there is no auto-resolve and no auto-advance, so the user performs the real loop.
+type GuidedPhase = 'intro' | 'running' | 'urge' | 'surf' | 'returned';
 
-function DemoPhoneShell({
-  maxHeight,
-  maxWidth,
-  children,
-}: {
-  maxHeight: number;
-  maxWidth: number;
-  children: React.ReactNode;
-}) {
-  const height = Math.min(maxHeight, Math.round(maxWidth * 1.72));
-  const width = Math.min(maxWidth, Math.round(height * 0.58));
+const GuidedAnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-  return (
-    <View
-      style={{
-        width,
-        height,
-        borderRadius: 26,
-        backgroundColor: PAPER_LIFT,
-        shadowColor: INK,
-        shadowOpacity: 0.18,
-        shadowRadius: 22,
-        shadowOffset: { width: 0, height: 14 },
-        elevation: 10,
-      }}
-    >
-      <View
-        className="overflow-hidden border border-rule bg-paper"
-        style={{ width, height, borderRadius: 26 }}
-      >
-        {children}
-      </View>
-    </View>
-  );
-}
-
-function DemoTimerScreen({
-  maxHeight,
-  maxWidth,
-  onEscape,
-}: {
-  maxHeight: number;
-  maxWidth: number;
-  onEscape: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-
-  return (
-    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
-      <View className="absolute left-4 top-4 z-10">
-        <View className="h-8 w-8 items-center justify-center rounded-full border border-rule bg-paper-lift">
-          <SquareIcon />
-        </View>
-      </View>
-
-      <View className="flex-1 px-4 pb-4 pt-16">
-        <View className="flex-1 items-center justify-center">
-          <View className="absolute h-[220px] w-[220px] rounded-full bg-ember/10" />
-          <View className="items-center">
-            <Text
-              className="mb-1 text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 58, lineHeight: 66 }}
-            >
-              29:40
-            </Text>
-            <Text className="mb-5 text-[11px] font-bold uppercase tracking-widest text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-              Elapsed 00:20
-            </Text>
-          </View>
-          <View className="min-h-[96px] max-w-[250px] items-center justify-start">
-            <Text className="text-center text-xl font-semibold leading-7 text-ink" numberOfLines={2}>
-              Focus rep
-            </Text>
-            <Text className="mt-2 px-4 text-center text-[13px] leading-5 text-ink-mute" numberOfLines={2}>
-              One block. One thing. Begin.
-            </Text>
-          </View>
-        </View>
-
-        <View className="pt-4" style={{ paddingBottom: Math.max(0, insets.bottom - 8) }}>
-          <View className="mb-3 flex-row items-center gap-2">
-            <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
-              <Minus size={12} color={INK_MUTE} />
-              <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
-            </View>
-            <View className="h-10 w-12 items-center justify-center rounded-xl border border-rule bg-paper-lift">
-              <Pause size={18} color={INK} />
-            </View>
-            <View className="min-h-10 flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper">
-              <Plus size={12} color={INK_MUTE} />
-              <Text className="text-[11px] font-medium tracking-wide text-ink-mute">1 min</Text>
-            </View>
-          </View>
-          <View className="rounded-2xl border border-ember/45 bg-ember/10 p-1.5">
-            <View className="rounded-xl border border-ember/20 bg-paper-lift p-1">
-              <Button variant="danger" onPress={onEscape} className="border-ember bg-ember/10">
-                I want to escape →
-              </Button>
-            </View>
-          </View>
-          <View className="mt-2 border-t border-rule/40 pt-2">
-            <View className="min-h-8 flex-row items-center justify-center gap-1.5">
-              <BookmarkPlus size={13} color={INK_MUTE} />
-              <Text className="text-[11px] font-medium text-ink-faint">Park a thought</Text>
-            </View>
-          </View>
-        </View>
-      </View>
-    </DemoPhoneShell>
-  );
-}
-
-function SquareIcon() {
-  return <View className="h-2.5 w-2.5 rounded-[3px] border border-ink-mute" />;
-}
-
-function DemoUrgeSurfScreen({
-  maxHeight,
-  maxWidth,
-  primaryRoute,
-  mutedRoutes,
-  routeLogged,
-  showReturnNudge,
-  onLogRoute,
-  onReturn,
-}: {
-  maxHeight: number;
-  maxWidth: number;
-  primaryRoute: EscapeRoute;
-  mutedRoutes: EscapeRoute[];
-  routeLogged: boolean;
-  showReturnNudge: boolean;
-  onLogRoute: () => void;
-  onReturn: () => void;
-}) {
-  return (
-    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
-      <View className="flex-1 px-4 pb-4 pt-6">
-        <View className="flex-1 items-center justify-center py-2" style={{ minHeight: 188, maxHeight: 250 }}>
-          <Text className="mb-3 text-[12px] font-bold uppercase tracking-[3px] text-clay">
-            Urge surf
-          </Text>
-          <View className="h-[142px] w-[142px] items-center justify-center rounded-full bg-clay/10">
-            <Text
-              className={showReturnNudge ? 'text-sage' : 'text-ink'}
-              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 52, lineHeight: 60 }}
-            >
-              30s
-            </Text>
-          </View>
-          <Text className="mt-3 text-[12px] font-bold uppercase tracking-[2.4px] text-ink-mute">
-            Breathe in
-          </Text>
-          <Text className="mt-2 max-w-[230px] text-center text-[14px] leading-5 text-ink-mute">
-            Notice it. Don't fight it.
-          </Text>
-        </View>
-
-        <View className="mt-1">
-          <Text className="mb-2 text-center text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-            Name the urge
-          </Text>
-          <View className="mb-2.5 rounded-2xl border border-clay/30 bg-clay/10 p-1">
-            <View className="flex-row flex-wrap justify-center gap-1.5 rounded-xl border border-clay/15 bg-paper-lift/70 p-1.5">
-              {[primaryRoute, ...mutedRoutes].map(route => {
-                const active = route === primaryRoute && routeLogged;
-                return (
-                  <MotionPressable
-                    key={route}
-                    onPress={route === primaryRoute ? onLogRoute : undefined}
-                    accessibilityRole={route === primaryRoute ? 'button' : undefined}
-                    accessibilityState={route === primaryRoute ? { selected: routeLogged } : undefined}
-                    className={
-                      'rounded-lg border px-2.5 py-1.5 ' +
-                      (route === primaryRoute
-                        ? active
-                          ? 'border-clay bg-clay/15'
-                          : 'border-clay/70 bg-paper-lift'
-                        : 'border-rule bg-paper/60 opacity-60')
-                    }
-                  >
-                    <Text
-                      className={
-                        'text-sm font-semibold ' +
-                        (route === primaryRoute ? 'text-clay' : 'text-ink-faint')
-                      }
-                    >
-                      {route}
-                    </Text>
-                  </MotionPressable>
-                );
-              })}
-            </View>
-          </View>
-          {showReturnNudge ? (
-            <View className="rounded-2xl border border-sage/35 bg-sage/10 p-1">
-              <Button variant="teal" onPress={onReturn}>
-                Return to task
-              </Button>
-            </View>
-          ) : (
-            <View className="min-h-12 items-center justify-center rounded-xl border border-rule bg-paper-lift px-4">
-              <Text className="text-sm font-medium text-ink-mute">Surf the urge first.</Text>
-            </View>
-          )}
-        </View>
-      </View>
-    </DemoPhoneShell>
-  );
-}
-
-function ReturnCelebration({
-  maxHeight,
-  maxWidth,
-  onPress,
-}: {
-  maxHeight: number;
-  maxWidth: number;
-  onPress: () => void;
-}) {
-  return (
-    <DemoPhoneShell maxHeight={maxHeight} maxWidth={maxWidth}>
-      <MotionPressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel="Continue after returning to the rep"
-        className="flex-1 items-center justify-center px-6"
-        pressScale={0.985}
-      >
-        <View className="mb-5 h-20 w-20 items-center justify-center rounded-full bg-sage">
-          <Check size={38} color={PAPER} strokeWidth={2.6} />
-        </View>
-        <Text
-          className="text-center text-ember"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 31, lineHeight: 38 }}
-        >
-          That's a return.
-        </Text>
-        <AppText className="mt-3 text-center text-sm leading-5 text-ink-mute">
-          You felt the pull and came back to the rep.
-        </AppText>
-        <View className="mt-6 rounded-full border border-sage/25 bg-sage/10 px-4 py-2">
-          <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Tap to continue</Text>
-        </View>
-      </MotionPressable>
-    </DemoPhoneShell>
-  );
-}
-
-function DemoProgressDots({ index }: { index: number }) {
-  return (
-    <View className="mt-4 flex-row items-center justify-center gap-2">
-      {DEMO_SCREENS.map((item, i) => (
-        <View
-          key={item.tag}
-          className="rounded-full"
-          style={{
-            width: i === index ? 18 : 7,
-            height: 7,
-            backgroundColor: i <= index ? item.color : RULE,
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
-function ConceptDemo({
-  index,
+function GuidedRep({
   escapeRoutes,
-  onPress,
-  onBack,
-  onBaselineCTA,
+  onComplete,
 }: {
-  index: number;
   escapeRoutes: EscapeRoute[];
-  onPress: () => void;
-  onBack: () => void;
-  onBaselineCTA: () => void;
+  onComplete: () => void;
 }) {
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-  const total = DEMO_SCREENS.length;
-  const isCTA = index >= total;
-  const screen = isCTA ? null : DEMO_SCREENS[index];
-  const canGoBack = index > 0;
-  const primaryRoute = escapeRoutes[0] ?? 'Phone';
-  const mutedRoutes = useMemo(
-    () => ESCAPE_ROUTES
-      .filter(route => route !== 'None' && route !== 'Other' && route !== primaryRoute)
-      .slice(0, 2),
-    [primaryRoute]
-  );
-  const [routeLogged, setRouteLogged] = useState(false);
-  const [showReturnNudge, setShowReturnNudge] = useState(false);
+  const reduceMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
+  const [phase, setPhase] = useState<GuidedPhase>('intro');
+  const [elapsed, setElapsed] = useState(0);
+  const [surfLeft, setSurfLeft] = useState(GUIDED_SURF_SECONDS);
+  const [breathPhase, setBreathPhase] = useState<'in' | 'out'>('in');
+  const resolvedRef = useRef(false);
 
-  const shotMaxH = Math.min(500, Math.max(350, windowHeight - 342));
-  const shotMaxW = windowWidth - 72;
-  const centeredDemoStageHeight = shotMaxH + 92;
+  // The user's top escape route names the scripted urge; "your phone" if none.
+  const primaryRoute = escapeRoutes[0] ?? 'your phone';
 
-  const fade = useSharedValue(0);
-  const slideY = useSharedValue(16);
-  const captionT = useSharedValue(0);
-
-  useEffect(() => {
-    fade.value = 0;
-    slideY.value = 16;
-    captionT.value = 0;
-    setRouteLogged(false);
-    setShowReturnNudge(false);
-    fade.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
-    slideY.value = withSpring(0, { damping: 18, stiffness: 170, mass: 0.7 });
-    captionT.value = withDelay(90, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
-  }, [index, fade, slideY, captionT]);
-
-  useEffect(() => {
-    if (index !== 1) return;
-    const nudge = setTimeout(() => setShowReturnNudge(true), 1200);
-    return () => clearTimeout(nudge);
-  }, [index]);
-
-  const stageStyle = useAnimatedStyle(() => ({
-    opacity: fade.value,
-    transform: [{ translateY: slideY.value }],
-  }));
-  const captionStyle = useAnimatedStyle(() => ({
-    opacity: captionT.value,
-    transform: [{ translateY: (1 - captionT.value) * 8 }],
+  // Shared values — same drivers as the real timer.
+  const haloPhase = useSharedValue(0);
+  const pulse = useSharedValue(1);
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  const urgeBreath = useSharedValue(1);
+  const urgeBreathStyle = useAnimatedStyle(() => ({ transform: [{ scale: urgeBreath.value }] }));
+  const breathLabelOpacity = useSharedValue(1);
+  const breathLabelStyle = useAnimatedStyle(() => ({ opacity: breathLabelOpacity.value }));
+  const enter = useSharedValue(0);
+  const enterStyle = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * 8 }],
   }));
 
-  const accent = isCTA ? EMBER : screen!.color;
-  const kickerTag = isCTA ? 'Your baseline' : `${screen!.tag} · ${index + 1} of ${total}`;
+  // Urge interruption: the calm rep takes a hit (dim + a single scale jolt), a warning
+  // flash floods the screen, and a banner drops in. A jolt reads as impact; a shake read as a bug.
+  const repDim = useSharedValue(1);
+  const repDimStyle = useAnimatedStyle(() => ({ opacity: repDim.value }));
+  const ringJolt = useSharedValue(1);
+  const ringJoltStyle = useAnimatedStyle(() => ({ transform: [{ scale: ringJolt.value }] }));
+  const flash = useSharedValue(0);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
+  const banner = useSharedValue(0);
+  const bannerStyle = useAnimatedStyle(() => ({
+    opacity: banner.value,
+    transform: [{ translateY: (1 - banner.value) * -12 }],
+  }));
+  // Pulses that say "tap me" without a popup: escape button (urge) and "I'm back" (surf ready).
+  const escapePulse = useSharedValue(1);
+  const escapePulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: escapePulse.value }] }));
+  const backPulse = useSharedValue(1);
+  const backPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: backPulse.value }] }));
+
+  const resolve = React.useCallback(() => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
+    fireHaptic('surfComplete'); // explicitly NOT 'complete'/'return'
+    urgeBreath.value = withTiming(1, { duration: 300 });
+    setPhase('returned');
+  }, [urgeBreath]);
+
+  // User starts the rep (fixes the old "it just jumps in"); user taps escape to enter the surf.
+  const startRep = React.useCallback(() => setPhase('running'), []);
+  const startSurf = React.useCallback(() => setPhase('surf'), []);
+
+  // Entrance fade for the two static beats (intro + ack).
+  useEffect(() => {
+    if (reduceMotion) {
+      enter.value = 1;
+      return;
+    }
+    enter.value = 0;
+    enter.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
+  }, [phase, reduceMotion, enter]);
+
+  // Halo breathes while the rep runs; static under reduced motion.
+  useEffect(() => {
+    if (phase === 'running' && !reduceMotion) {
+      haloPhase.value = withRepeat(
+        withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        -1,
+        true,
+      );
+    } else {
+      haloPhase.value = withTiming(0, { duration: 400 });
+    }
+  }, [phase, reduceMotion, haloPhase]);
+
+  // Rep clock.
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const id = setInterval(() => setElapsed(v => v + 1), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  // The urge interrupts a few seconds in. This is the one beat that is not a tap: urges
+  // arrive on their own. The user's job is to react (tap escape).
+  useEffect(() => {
+    if (phase === 'running' && elapsed >= GUIDED_URGE_AT_ELAPSED) {
+      fireHaptic('urge');
+      setPhase('urge');
+    }
+  }, [phase, elapsed]);
+
+  // Urge interruption choreography, staggered so the beat lands as "oh — that's the urge —
+  // I press this": the rep takes the hit (jolt + dim), the screen flashes a warning that settles
+  // to a faint tint, then the banner drops, then the escape button pulses. A strong custom
+  // ease-out gives it punch; all movement degrades to a static tint under reduced motion.
+  useEffect(() => {
+    if (phase !== 'urge') return;
+    const easeOut = Easing.bezier(0.23, 1, 0.32, 1);
+    if (reduceMotion) {
+      repDim.value = 0.4;
+      banner.value = 1;
+      flash.value = 0.08; // gentle persistent tint, no flash motion
+      return;
+    }
+    // The rep takes the hit: one decisive scale punch, not a jitter.
+    ringJolt.value = withSequence(
+      withTiming(0.94, { duration: 90, easing: easeOut }),
+      withTiming(1.0, { duration: 260, easing: easeOut }),
+    );
+    repDim.value = withTiming(0.4, { duration: 340, easing: easeOut });
+    // The urge floods in, then settles to a faint tint that stays for the beat.
+    flash.value = withSequence(
+      withTiming(0.22, { duration: 140, easing: easeOut }),
+      withTiming(0.08, { duration: 420, easing: easeOut }),
+    );
+    banner.value = withDelay(140, withTiming(1, { duration: 320, easing: easeOut }));
+    escapePulse.value = withDelay(
+      480,
+      withRepeat(
+        withSequence(
+          withTiming(1.05, { duration: 640, easing: Easing.inOut(Easing.quad) }),
+          withTiming(1.0, { duration: 640, easing: Easing.inOut(Easing.quad) }),
+        ),
+        -1,
+        false,
+      ),
+    );
+  }, [phase, reduceMotion, repDim, ringJolt, flash, banner, escapePulse]);
+
+  // Surf: countdown + breathing orb + breath-label cadence. No auto-resolve: the user must
+  // tap "I'm back" to close the loop (that tap is the whole lesson).
+  useEffect(() => {
+    if (phase !== 'surf') return;
+    setSurfLeft(GUIDED_SURF_SECONDS);
+    setBreathPhase('in');
+    if (!reduceMotion) {
+      urgeBreath.value = withRepeat(
+        withSequence(
+          withTiming(1.18, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
+          withTiming(1.0, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
+        ),
+        -1,
+        false,
+      );
+    }
+    const tick = setInterval(() => setSurfLeft(v => Math.max(0, v - 1)), 1000);
+    const breathId = setInterval(() => {
+      if (!reduceMotion) {
+        breathLabelOpacity.value = withSequence(
+          withTiming(0, { duration: 150 }),
+          withTiming(1, { duration: 150 }),
+        );
+      }
+      setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
+    }, 4000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(breathId);
+    };
+  }, [phase, reduceMotion, urgeBreath, breathLabelOpacity]);
+
+  // Gate the return: locked for one breath so the surf is felt, not instantly skipped.
+  const canReturn = surfLeft <= GUIDED_SURF_SECONDS - GUIDED_SURF_MIN_DWELL;
+
+  // Once the return is unlocked (one breath in), gently pulse "I'm back" so the user knows to act.
+  useEffect(() => {
+    if (phase !== 'surf' || !canReturn || reduceMotion) return;
+    backPulse.value = withRepeat(
+      withSequence(
+        withTiming(1.035, { duration: 700, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1.0, { duration: 700, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1,
+      false,
+    );
+    return () => {
+      backPulse.value = withTiming(1, { duration: 200 });
+    };
+  }, [phase, canReturn, reduceMotion, backPulse]);
+
+  // No auto-advance from the ack: the user taps "Continue" so the takeaway can land.
+
+  const remaining = GUIDED_REP_TARGET - elapsed;
+  const surfReady = surfLeft === 0;
 
   return (
-    <View>
-      <View className="mb-3 flex-row items-center justify-between" style={{ height: 28 }}>
-        <Kicker tag={kickerTag} color={accent} />
-        {canGoBack ? (
-          <MotionPressable
-            onPress={onBack}
-            accessibilityRole="button"
-            accessibilityLabel="Back to the previous step"
-            hitSlop={10}
-            className="flex-row items-center gap-1 rounded-full border border-rule bg-paper-lift px-2.5 py-1"
+    <View style={{ flex: 1 }}>
+      {phase === 'intro' && (
+        <Animated.View style={[enterStyle, { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }]}>
+          <Text className="mb-3 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
+          <Text
+            className="text-center text-ink"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, paddingBottom: 2 }}
           >
-            <ArrowLeft size={13} color="#6a635d" />
-            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Back</Text>
-          </MotionPressable>
-        ) : null}
-      </View>
+            {"Let's do your first\nrep together."}
+          </Text>
+          <AppText className="mt-3 max-w-[300px] text-center text-[15px] leading-6 text-ink-mute">
+            Takes about 20 seconds. We'll throw one distraction at you so you can practice coming back.
+          </AppText>
+          <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
+            <Button onPress={startRep}>Start my first rep</Button>
+          </View>
+        </Animated.View>
+      )}
 
-      <Animated.View style={stageStyle}>
-        {isCTA ? (
-          <BaselineCTA onPress={onBaselineCTA} />
-        ) : index === 0 ? (
-          <View>
-            <View
-              style={{
-                alignItems: 'center',
-                paddingVertical: 12,
-                borderRadius: 30,
-                backgroundColor: `${accent}14`,
-                borderWidth: 1,
-                borderColor: `${accent}24`,
-              }}
-            >
-              <DemoTimerScreen
-                maxHeight={shotMaxH}
-                maxWidth={shotMaxW}
-                onEscape={onPress}
-              />
+      {phase === 'running' && (
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
+              <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
+              <Animated.View style={pulseStyle}>
+                <Text
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                  numberOfLines={1}
+                >
+                  {formatClock(Math.max(0, remaining))}
+                </Text>
+              </Animated.View>
             </View>
-            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
-              <Text
-                className="text-center text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
-              >
-                {screen!.label}
+            <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
+              <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                Rep time
               </Text>
-              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
-                {screen!.detail}
-              </AppText>
-            </Animated.View>
-            <DemoProgressDots index={index} />
-          </View>
-        ) : index === 1 ? (
-          <View style={{ minHeight: centeredDemoStageHeight, alignItems: 'center', justifyContent: 'center' }}>
-            <DemoUrgeSurfScreen
-              maxHeight={shotMaxH}
-              maxWidth={shotMaxW}
-              primaryRoute={primaryRoute}
-              mutedRoutes={mutedRoutes}
-              routeLogged={routeLogged}
-              showReturnNudge={showReturnNudge}
-              onLogRoute={() => {
-                setRouteLogged(true);
-                setShowReturnNudge(true);
-              }}
-              onReturn={onPress}
-            />
-            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
-              <Text
-                className="text-center text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
-              >
-                {screen!.label}
+              <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2}>
+                You're in a rep
               </Text>
-              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
-                Surf it for a breath, name the urge, then return to the rep.
-              </AppText>
-            </Animated.View>
-            <DemoProgressDots index={index} />
-          </View>
-        ) : index === 2 ? (
-          <View style={{ minHeight: centeredDemoStageHeight, alignItems: 'center', justifyContent: 'center' }}>
-            <View
-              style={{
-                alignItems: 'center',
-                paddingVertical: 12,
-                borderRadius: 30,
-                backgroundColor: `${accent}14`,
-                borderWidth: 1,
-                borderColor: `${accent}24`,
-              }}
-            >
-              <ReturnCelebration maxHeight={shotMaxH} maxWidth={shotMaxW} onPress={onPress} />
+              <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
+                Focus on one thing. We'll interrupt you in a moment.
+              </Text>
             </View>
-            <DemoProgressDots index={index} />
           </View>
-        ) : (
-          <MotionPressable
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel={screen!.accessibilityLabel}
-            pressScale={0.99}
-          >
-            <View
-              style={{
-                alignItems: 'center',
-                paddingVertical: 12,
-                borderRadius: 30,
-                backgroundColor: `${accent}14`,
-                borderWidth: 1,
-                borderColor: `${accent}24`,
-              }}
-            >
-              <WholeShot image={screen!.image} maxHeight={shotMaxH} maxWidth={shotMaxW} />
-            </View>
+        </View>
+      )}
 
-            <Animated.View style={[captionStyle, { marginTop: 16, paddingHorizontal: 6 }]}>
-              <Text
-                className="text-center text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 25, lineHeight: 30 }}
-              >
-                {screen!.label}
+      {phase === 'urge' && (
+        <View style={{ flex: 1 }}>
+          {/* Warning flash: the urge flooding the WHOLE screen. It must bleed past Screen's padding
+              and the safe areas, otherwise it's a sharp-cornered rectangle floating in the paper and
+              reads as a glitch. Generous negative insets cover any device; pointerEvents none, so the
+              overflow is harmless. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[flashStyle, { position: 'absolute', top: -400, left: -120, right: -120, bottom: -400, backgroundColor: EMBER }]}
+          />
+          {/* Banner + dimmed rep grouped and centered so they read as one beat — no orphaned text
+              up top, no dead gap. The copy names what's happening: a distraction pulling you off. */}
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+            <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26 }]}>
+              <View className="flex-row items-center justify-center gap-2">
+                <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
+                <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
+              </View>
+              <Text className="mt-2 max-w-[300px] text-center text-[20px] font-semibold leading-7 text-ink">
+                A distraction is pulling you off your rep.
               </Text>
-              <AppText className="mx-auto mt-1.5 max-w-[300px] text-center text-[13.5px] leading-5 text-ink-mute">
-                {screen!.detail}
-              </AppText>
+              <Text className="mt-1.5 text-center text-[14px] leading-5 text-ink-mute">
+                Right now it's {primaryRoute}.
+              </Text>
             </Animated.View>
 
-            <DemoProgressDots index={index} />
-            <Text className="mt-2.5 text-center text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-              Tap to continue
+            {/* The calm rep, now dimmed and jolted: it destabilizes but does not vanish. */}
+            <Animated.View
+              style={[ringJoltStyle, repDimStyle, { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }]}
+            >
+              <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
+              <Text
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                numberOfLines={1}
+              >
+                {formatClock(Math.max(0, remaining))}
+              </Text>
+            </Animated.View>
+          </View>
+
+          {/* The teachable move: recognize the pull, choose to surf it. In the tutorial this is the
+              focal point, so the button is filled and arrowed, not the subtle ghost of the live timer. */}
+          <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+            <Text className="mb-2 text-center text-sm leading-6 text-ink-mute">
+              Press this when you feel the pull.
             </Text>
-          </MotionPressable>
-        )}
-      </Animated.View>
+            <View className="mb-1 items-center">
+              <ChevronDown size={22} color={EMBER} strokeWidth={2.6} />
+            </View>
+            <Animated.View style={escapePulseStyle}>
+              <MotionPressable
+                onPress={startSurf}
+                accessibilityRole="button"
+                accessibilityLabel="I want to escape — start an urge surf"
+                className="min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
+                pressScale={0.97}
+              >
+                <Text className="text-center text-[15px] font-bold text-paper">I want to escape</Text>
+              </MotionPressable>
+            </Animated.View>
+          </View>
+        </View>
+      )}
+
+      {phase === 'surf' && (
+        <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <Text
+              style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: surfReady ? '#5c8567' : '#a37a4f' }}
+              className="font-bold uppercase"
+            >
+              {surfReady ? 'Return moment' : 'Urge surf'}
+            </Text>
+
+            {/* Fixed container reserves space for the orb's 1.18 scale (220 → ~260) */}
+            <View style={{ width: 264, height: 264, alignItems: 'center', justifyContent: 'center' }}>
+              <Animated.View
+                style={[
+                  urgeBreathStyle,
+                  { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(163, 122, 79, 0.12)', alignItems: 'center', justifyContent: 'center' },
+                ]}
+              >
+                <Text
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 72, fontWeight: '300', lineHeight: 80, color: surfReady ? '#5c8567' : '#2a2521' }}
+                >
+                  {surfLeft}s
+                </Text>
+              </Animated.View>
+            </View>
+
+            <Animated.Text
+              style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+              className="font-bold uppercase"
+            >
+              {surfReady ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
+            </Animated.Text>
+            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }}>
+              {surfLeft > 10
+                ? 'Urge surf: breathe with the circle and ride it out.'
+                : surfLeft > 4
+                  ? "Urges peak and pass. You're through the hard part."
+                  : surfLeft > 0
+                    ? 'Almost gone. Let it break.'
+                    : "Tap I'm back to return to your rep."}
+            </Text>
+          </View>
+
+          <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+            <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+              Your pull
+            </Text>
+            <View className="mb-4 flex-row justify-center">
+              <View className="rounded-lg border border-clay bg-clay/15 px-4 py-2">
+                <Text className="text-sm font-semibold text-clay">{primaryRoute}</Text>
+              </View>
+            </View>
+            <Animated.View style={backPulseStyle}>
+              <Button
+                variant="teal"
+                disabled={!canReturn}
+                onPress={resolve}
+                className={!canReturn ? 'opacity-40' : ''}
+              >
+                {canReturn ? "I'm back" : 'Breathe first'}
+              </Button>
+            </Animated.View>
+          </View>
+        </View>
+      )}
+
+      {phase === 'returned' && (
+        <Animated.View style={[enterStyle, { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }]}>
+          <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-sage/15">
+            <Check size={30} color={SAGE} strokeWidth={2.4} />
+          </View>
+          <Text
+            className="text-center text-ink"
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32 }}
+          >
+            You came back.
+          </Text>
+          <AppText className="mt-3 max-w-[300px] text-center text-[14px] leading-5 text-ink-mute">
+            That's the loop. We'll count the real one when you start training.
+          </AppText>
+          {/* Leveling hook: ties the rep just done to the payoff. The next screen's Focus Tank pays it off. */}
+          <View className="mt-5 max-w-[320px] flex-row items-start gap-2.5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
+            <TrendingUp size={18} color={EMBER} strokeWidth={2} />
+            <AppText className="min-w-0 flex-1 text-[13px] leading-[19px] text-ink-mute">
+              Every rep you finish, or come back to, levels you up. Higher levels unlock longer reps.
+            </AppText>
+          </View>
+          <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
+            <Button onPress={onComplete}>Continue</Button>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
 
-// ─── Baseline CTA (replaces AnalyticsTeaser at end of walkthrough) ─────────────
+// Faithful copy of TimerScreen's TimerProgressRing (focus accent only). Halo inner
+// edge stays pinned to the track's outer edge while it breathes outward.
+function GuidedProgressRing({
+  elapsed,
+  targetSeconds,
+  haloPhase,
+}: {
+  elapsed: number;
+  targetSeconds: number;
+  haloPhase: SharedValue<number>;
+}) {
+  const size = 300;
+  const stroke = 9;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = targetSeconds > 0 ? Math.min(1, Math.max(0, elapsed / targetSeconds)) : 0;
+  const accent = '#a33028';
+  const track = 'rgba(163,48,40,0.14)';
+  const showStartMarker = progress < 0.015;
 
-function BaselineCTA({ onPress }: { onPress: () => void }) {
+  const ripplePad = 24;
+  const svgSize = size + ripplePad * 2;
+  const cx = svgSize / 2;
+  const cy = svgSize / 2;
+  const trackOuterEdge = radius + stroke / 2;
+
+  const haloProps = useAnimatedProps(() => {
+    const sw = 3 + haloPhase.value * 8;
+    const outerEdge = trackOuterEdge + haloPhase.value * 11;
+    return {
+      r: outerEdge - sw / 2,
+      strokeWidth: sw,
+      opacity: haloPhase.value * 0.08,
+    };
+  });
+
   return (
-    <View className="mt-1 rounded-2xl border border-ember/30 bg-ember/8 p-5">
-      <View className="mb-4 h-11 w-11 items-center justify-center rounded-xl bg-ember/15">
-        <Target size={22} color={EMBER} strokeWidth={1.9} />
-      </View>
-      <Text
-        className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30, marginBottom: 8 }}
-      >
-        {'Your Focus Baseline\nis ready.'}
-      </Text>
-      <AppText className="mb-5 text-sm leading-5 text-ink-mute">
-        Built from your cadence, goal, and escape routes. One number you never typed — derived, not guessed.
-      </AppText>
-      <MotionPressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel="See your Focus Baseline"
-        className="flex-row items-center justify-center gap-2 rounded-xl bg-ember px-4 py-3.5"
-        pressScale={0.985}
-      >
-        <Text className="text-[15px] font-bold text-paper">See your baseline</Text>
-        <ChevronRight size={18} color={PAPER} strokeWidth={2.5} />
-      </MotionPressable>
+    <View
+      testID="guided-progress-ring"
+      pointerEvents="none"
+      style={{ position: 'absolute', width: svgSize, height: svgSize, top: -ripplePad, left: -ripplePad }}
+    >
+      <Svg width={svgSize} height={svgSize} viewBox={`0 0 ${svgSize} ${svgSize}`}>
+        <GuidedAnimatedCircle cx={cx} cy={cy} stroke={accent} fill="none" animatedProps={haloProps} />
+        <Circle cx={cx} cy={cy} r={radius} stroke={track} strokeWidth={stroke} fill="none" />
+        <Circle
+          cx={cx}
+          cy={cy}
+          r={radius}
+          stroke={accent}
+          strokeWidth={stroke}
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - progress)}
+          opacity={0.94}
+          rotation="-90"
+          originX={cx}
+          originY={cy}
+        />
+        {showStartMarker && (
+          <Circle cx={cx} cy={cy - radius} r={stroke * 0.46} fill={accent} opacity={0.72} />
+        )}
+      </Svg>
     </View>
   );
 }

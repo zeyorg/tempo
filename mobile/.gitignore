@@ -4,3 +4,4 @@ expo-dev*.log
 expo-web*.log
 .expo-export-test/
 %SystemDrive%/
+test-results/
