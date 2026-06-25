@@ -50,6 +50,10 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { DonutChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
+import { isPremiumUser } from '../shared/lib/premium';
+import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { PaywallPlan } from '../shared/constants/paywall';
 
 const EMBER = '#a33028';
 const TEAL = '#5c8567';
@@ -78,7 +82,19 @@ function ProgressBar({ value, color = EMBER, track = 'bg-paper-lift' }: { value:
   );
 }
 
-export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLog, onOpenSettings }: { userState: UserState; onNavigateToDashboard?: () => void; onNavigateToLog?: (dayOffset: number) => void; onOpenSettings?: () => void }) {
+export function AnalyticsView({
+  userState,
+  onNavigateToDashboard,
+  onNavigateToLog,
+  onOpenSettings,
+  onUpgrade,
+}: {
+  userState: UserState;
+  onNavigateToDashboard?: () => void;
+  onNavigateToLog?: (dayOffset: number) => void;
+  onOpenSettings?: () => void;
+  onUpgrade?: (plan: PaywallPlan) => void;
+}) {
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const stages = getSkillStages(userState.sessions);
@@ -105,9 +121,13 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
   const [focusTankSheetOpen, setFocusTankSheetOpen] = useState(false);
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
   const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
+  const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
+  const premium = isPremiumUser(userState.preferences);
+  const categories = ensureRepCategories(userState);
+  const categoryAnalytics = getCategoryAnalytics(userState.sessions, categories);
 
   if (isEmpty) {
     return (
@@ -202,6 +222,13 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
             </>
           )}
 
+          <SectionHeader title="By category" />
+          <CategoryAnalyticsCard
+            rows={categoryAnalytics}
+            premium={premium}
+            onUnlock={() => setCategoryPaywallOpen(true)}
+          />
+
           {/* Records: wins, bests, and what's close */}
           <SectionHeader title="Records" />
           {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
@@ -275,7 +302,84 @@ export function AnalyticsView({ userState, onNavigateToDashboard, onNavigateToLo
         onClose={() => setTankDayOffset(null)}
       />
     )}
+    <UpgradePaywallSheet
+      visible={categoryPaywallOpen}
+      onClose={() => setCategoryPaywallOpen(false)}
+      onSelectPlan={plan => {
+        setCategoryPaywallOpen(false);
+        onUpgrade?.(plan);
+      }}
+      title="See return rate by category"
+      subtitle="Know which projects cost you focus — and where you actually come back."
+    />
     </>
+  );
+}
+
+function CategoryAnalyticsCard({
+  rows,
+  premium,
+  onUnlock,
+}: {
+  rows: CategoryAnalyticsRow[];
+  premium: boolean;
+  onUnlock: () => void;
+}) {
+  if (!premium) {
+    return (
+      <MotionPressable
+        onPress={onUnlock}
+        accessibilityRole="button"
+        accessibilityLabel="Unlock per-category analytics with Premium"
+        className="mb-5 rounded-2xl border border-rule bg-paper-lift p-4"
+      >
+        <View className="flex-row items-center gap-3">
+          <View className="h-10 w-10 items-center justify-center rounded-xl border border-rule bg-paper">
+            <Lock size={18} color="#6a635d" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-ink">Return rate by project</Text>
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Tag reps to see which projects cost focus — and where you return.</Text>
+          </View>
+        </View>
+      </MotionPressable>
+    );
+  }
+
+  if (rows.length === 0) {
+    return (
+      <View className="mb-5 rounded-2xl border border-rule bg-paper-lift p-4">
+        <Text className="text-sm text-ink-mute">Tag reps with a category in Plan rep to see breakdowns here.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View className="mb-5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
+      {rows.map((row, index) => {
+        const accent = row.color ?? SLATE;
+        const rateLabel = row.returnRate !== null ? `${Math.round(row.returnRate * 100)}% return` : 'Need more data';
+        return (
+          <View key={row.label} className={'py-3 ' + (index < rows.length - 1 ? 'border-b border-rule' : '')}>
+            <View className="mb-2 flex-row items-center justify-between gap-3">
+              <View className="flex-row items-center gap-2">
+                <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: accent }} />
+                <Text className="text-sm font-semibold text-ink">{row.label}</Text>
+              </View>
+              <Text className="text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                {row.repCount} rep{row.repCount === 1 ? '' : 's'}
+              </Text>
+            </View>
+            <View className="flex-row items-center justify-between gap-3">
+              <ProgressBar value={row.returnRate ?? 0} color={accent} />
+              <Text className="min-w-[88px] text-right text-xs font-bold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                {rateLabel}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 

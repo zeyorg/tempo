@@ -13,7 +13,8 @@ export type AppScreen =
   | 'rate'
   | 'shutdown'
   | 'settings'
-  | 'devtools';
+  | 'devtools'
+  | 'categoryManagement';
 
 export type LastSavedReward = {
   outcome: RepOutcome | 'recovery';

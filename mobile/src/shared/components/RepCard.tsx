@@ -4,7 +4,8 @@ import { format } from 'date-fns';
 import { Activity, Route as RouteIcon } from 'lucide-react-native';
 import { formatDuration } from '../lib/format';
 import { getRepStatus, getUrgeCount } from '../lib/trainingMetrics';
-import { SessionData } from '../types';
+import { resolveSessionCategoryColor, resolveSessionCategoryLabel } from '../lib/categories';
+import { RepCategory, SessionData } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../lib/fonts';
 
@@ -29,10 +30,12 @@ export function RepCard({
   session,
   onPress,
   highlight = false,
+  categories,
 }: {
   session: SessionData;
   onPress?: () => void;
   highlight?: boolean;
+  categories: RepCategory[];
 }) {
   const pill = statusPill(session);
   const urges = getUrgeCount(session);
@@ -43,6 +46,9 @@ export function RepCard({
   const time = format(date, 'h:mm a');
   const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None' ? session.actualEscapeRoute : null;
   const efficiency = target > 0 ? Math.min(100, Math.round((minutes / target) * 100)) : null;
+  const categoryLabel = resolveSessionCategoryLabel(session, categories);
+  const categoryColor = resolveSessionCategoryColor(session, categories);
+  const showCategory = Boolean(session.category);
 
   const Container = onPress ? MotionPressable : View;
   const containerProps = onPress
@@ -85,6 +91,16 @@ export function RepCard({
             {session.depth && session.mode !== 'Recovery' ? ` · ${session.depth}` : ''}
           </Text>
         </View>
+
+        {showCategory && (
+          <View
+            className="mb-3 flex-row items-center gap-1.5 self-start rounded-full border px-2.5 py-1"
+            style={categoryColor ? { borderColor: `${categoryColor}66`, backgroundColor: `${categoryColor}1A` } : undefined}
+          >
+            {categoryColor && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor }} />}
+            <Text className="text-[11px] font-semibold text-ink-mute">{categoryLabel}</Text>
+          </View>
+        )}
 
         {/* Stat row */}
         <View className="flex-row gap-2">

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, CalendarDays, Download, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, UserPreferences, UserState } from '../shared/types';
@@ -9,6 +9,9 @@ import { createId } from '../id';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { isPremiumUser } from '../shared/lib/premium';
+import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { PaywallPlan } from '../shared/constants/paywall';
 
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
@@ -96,14 +99,20 @@ export function SettingsView({
   onExportData,
   onClearData,
   onBack,
+  onManageCategories,
+  onUpgrade,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
   onExportData: () => void;
   onClearData: () => void;
   onBack?: () => void;
+  onManageCategories?: () => void;
+  onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const prefs = userState.preferences || {};
+  const premium = isPremiumUser(prefs);
+  const [paywallOpen, setPaywallOpen] = useState(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -200,6 +209,29 @@ export function SettingsView({
         <Text className="text-3xl font-semibold text-ink">How you train</Text>
         <AppText className="text-ink-mute">Tune Tempo to fit your actual day.</AppText>
       </View>
+
+      <SettingsLabel>Rep categories</SettingsLabel>
+      <Card className="mb-5">
+        <MotionPressable
+          onPress={() => (premium ? onManageCategories?.() : setPaywallOpen(true))}
+          accessibilityRole="button"
+          accessibilityLabel={premium ? 'Manage rep categories' : 'Rep categories, Premium feature'}
+          className="flex-row items-center justify-between py-1"
+        >
+          <View className="flex-row items-center gap-3">
+            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+              {premium ? <FolderKanban size={16} color="#a33028" /> : <Lock size={16} color="#6a635d" />}
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-ink">Projects & categories</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">
+                {premium ? 'Tag reps and see return rate by category.' : 'Premium · tag reps to projects'}
+              </Text>
+            </View>
+          </View>
+          <Text className="text-xs font-semibold text-ink-mute">{premium ? 'Manage' : 'Premium'}</Text>
+        </MotionPressable>
+      </Card>
 
       <SettingsLabel>Training days</SettingsLabel>
       <Card className="mb-5">
@@ -488,6 +520,14 @@ export function SettingsView({
           <Text className="text-xs font-bold text-sage">Saved</Text>
         </View>
       )}
+      <UpgradePaywallSheet
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        onSelectPlan={plan => {
+          setPaywallOpen(false);
+          onUpgrade?.(plan);
+        }}
+      />
     </View>
   );
 }

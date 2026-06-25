@@ -31,6 +31,12 @@ export interface RitualState {
   threeBreaths: boolean;
 }
 
+export interface RepCategory {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface SessionData {
   id: string;
   type: SessionType;
@@ -41,6 +47,8 @@ export interface SessionData {
   durationSeconds: number;
   targetDurationMinutes?: number;
   goal: string;
+  /** Rep category name at time of session — forward-only snapshot. */
+  category?: string;
   isManual?: boolean;
   rating?: SessionRating;
   pauses?: PauseBlock[];
@@ -122,6 +130,7 @@ export interface ChallengeProgress {
 
 export interface UserState {
   sessions: SessionData[];
+  repCategories?: RepCategory[];
   onboardingComplete: boolean;
   lastShutdownDate?: string;
   shutdownNotes?: ShutdownNote[];

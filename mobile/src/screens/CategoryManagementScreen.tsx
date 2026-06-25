@@ -1,0 +1,220 @@
+import React, { useMemo, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react-native';
+import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
+import { CATEGORY_COLOR_PALETTE } from '../shared/constants/categories';
+import { moveCategory } from '../shared/lib/categories';
+import { MotionPressable } from '../shared/components/MotionPressable';
+import { RepCategory } from '../shared/types';
+import { createId } from '../id';
+
+function ColorSwatch({
+  color,
+  selected,
+  onPress,
+}: {
+  color: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`Color ${color}`}
+      className={'h-10 w-10 items-center justify-center rounded-full border-2 ' + (selected ? 'border-ink' : 'border-transparent')}
+    >
+      <View className="h-8 w-8 rounded-full" style={{ backgroundColor: color }} />
+    </MotionPressable>
+  );
+}
+
+export function CategoryManagementView({
+  categories,
+  onSave,
+  onBack,
+}: {
+  categories: RepCategory[];
+  onSave: (categories: RepCategory[]) => void;
+  onBack: () => void;
+}) {
+  const [draft, setDraft] = useState<RepCategory[]>(() => [...categories]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingDraftName, setEditingDraftName] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState<string>(CATEGORY_COLOR_PALETTE[0]);
+  const [showAdd, setShowAdd] = useState(false);
+
+  const editing = useMemo(() => draft.find(category => category.id === editingId) ?? null, [draft, editingId]);
+
+  const persist = (next: RepCategory[]) => {
+    setDraft(next);
+    onSave(next);
+  };
+
+  const updateCategory = (id: string, patch: Partial<RepCategory>) => {
+    persist(draft.map(category => (category.id === id ? { ...category, ...patch } : category)));
+  };
+
+  const startEdit = (id: string, currentName: string) => {
+    setEditingId(id);
+    setEditingDraftName(currentName);
+  };
+
+  const commitRename = (id: string) => {
+    const trimmed = editingDraftName.trim();
+    const original = draft.find(c => c.id === id)?.name ?? '';
+    if (!trimmed || trimmed === original) return;
+    if (draft.some(c => c.id !== id && c.name.toLowerCase() === trimmed.toLowerCase())) {
+      Alert.alert?.('Name in use', 'Pick a different category name.');
+      setEditingDraftName(original);
+      return;
+    }
+    updateCategory(id, { name: trimmed });
+  };
+
+  const deleteCategory = (id: string) => {
+    const target = draft.find(category => category.id === id);
+    if (!target) return;
+    const runDelete = () => persist(draft.filter(category => category.id !== id));
+    if (Alert.alert) {
+      Alert.alert(
+        `Delete "${target.name}"?`,
+        'Reps tagged to this category stay in your log as Uncategorised.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: runDelete },
+        ],
+      );
+      return;
+    }
+    runDelete();
+  };
+
+  const addCategory = () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    if (draft.some(category => category.name.toLowerCase() === trimmed.toLowerCase())) {
+      Alert.alert?.('Name in use', 'Pick a different category name.');
+      return;
+    }
+    persist([...draft, { id: createId(), name: trimmed, color: newColor }]);
+    setNewName('');
+    setNewColor(CATEGORY_COLOR_PALETTE[0]);
+    setShowAdd(false);
+  };
+
+  return (
+    <Screen>
+      <View className="mb-6 flex-row items-center justify-between">
+        <IconButton icon={ArrowLeft} label="Back" onPress={onBack} />
+        <Text className="text-lg font-bold text-ink">Rep categories</Text>
+        <View className="h-10 w-10" />
+      </View>
+
+      <AppText className="mb-5 text-sm leading-5 text-ink-mute">
+        Tag reps to see return rate by project. Deleting a category never removes reps — they show as Uncategorised.
+      </AppText>
+
+      <View className="mb-4 rounded-2xl border border-rule bg-paper-lift">
+        {draft.map((category, index) => {
+          const isEditing = editingId === category.id;
+          return (
+            <View key={category.id} className={'px-4 py-3 ' + (index < draft.length - 1 ? 'border-b border-rule' : '')}>
+              <View className="flex-row items-center gap-3">
+                <View className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color }} />
+                {isEditing ? (
+                  <TextField
+                    value={editingDraftName}
+                    onChangeText={setEditingDraftName}
+                    onBlur={() => commitRename(category.id)}
+                    className="flex-1"
+                  />
+                ) : (
+                  <MotionPressable
+                    onPress={() => startEdit(category.id, category.name)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rename ${category.name}`}
+                    className="min-h-11 flex-1 justify-center"
+                  >
+                    <Text className="text-base font-semibold text-ink">{category.name}</Text>
+                  </MotionPressable>
+                )}
+                <View className="flex-row items-center gap-1">
+                  {index > 0 && (
+                    <IconButton
+                      icon={ArrowUp}
+                      label="Move up"
+                      onPress={() => persist(moveCategory(draft, category.id, 'up'))}
+                    />
+                  )}
+                  {index < draft.length - 1 && (
+                    <IconButton
+                      icon={ArrowDown}
+                      label="Move down"
+                      onPress={() => persist(moveCategory(draft, category.id, 'down'))}
+                    />
+                  )}
+                  <IconButton icon={Trash2} label={`Delete ${category.name}`} onPress={() => deleteCategory(category.id)} />
+                </View>
+              </View>
+
+              {isEditing && (
+                <View className="mt-3">
+                  <StatLabel>Color</StatLabel>
+                  <View className="mt-2 flex-row flex-wrap gap-2">
+                    {CATEGORY_COLOR_PALETTE.map(color => (
+                      <ColorSwatch
+                        key={color}
+                        color={color}
+                        selected={category.color === color}
+                        onPress={() => updateCategory(category.id, { color })}
+                      />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </View>
+
+      {showAdd ? (
+        <View className="mb-5 rounded-2xl border border-ember/25 bg-ember/5 p-4">
+          <StatLabel>New category</StatLabel>
+          <TextField value={newName} onChangeText={setNewName} placeholder="e.g. Client work" className="mb-3" />
+          <StatLabel>Color</StatLabel>
+          <View className="mb-4 mt-2 flex-row flex-wrap gap-2">
+            {CATEGORY_COLOR_PALETTE.map(color => (
+              <ColorSwatch
+                key={color}
+                color={color}
+                selected={newColor === color}
+                onPress={() => setNewColor(color)}
+              />
+            ))}
+          </View>
+          <View className="flex-row gap-3">
+            <Button variant="ghost" onPress={() => setShowAdd(false)} className="flex-1">Cancel</Button>
+            <Button onPress={addCategory} disabled={!newName.trim()} className="flex-1">Add</Button>
+          </View>
+        </View>
+      ) : (
+        <MotionPressable
+          onPress={() => setShowAdd(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Add category"
+          className="mb-5 min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule bg-paper-lift px-4 py-3"
+        >
+          <Plus size={16} color="#6a635d" />
+          <Text className="text-sm font-semibold text-ink-mute">Add category</Text>
+        </MotionPressable>
+      )}
+
+      {editing && (
+        <AppText className="text-xs text-ink-faint">Tap the name to rename · pick a color while editing</AppText>
+      )}
+    </Screen>
+  );
+}
