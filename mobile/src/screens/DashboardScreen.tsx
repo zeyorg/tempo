@@ -23,6 +23,20 @@ const ENABLE_DEV_TEST_CONTROLS = true;
 const DASHBOARD_RING_SIZE = 236;
 const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
+// Returns the first scheduled rep that is due right now (0–60 min window).
+function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
+  const now = new Date();
+  const today = now.getDay();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  for (const rep of reps) {
+    if (!rep.enabled) continue;
+    if (!rep.daysOfWeek.includes(today)) continue;
+    const repMins = rep.hour * 60 + rep.minute;
+    if (nowMins >= repMins && nowMins - repMins <= 60) return rep;
+  }
+  return null;
+}
+
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
     shadowColor: '#2a1a18',
@@ -206,7 +220,21 @@ export function Dashboard({
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
   const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled)).slice(0, 2);
-  const startLabel = 'Start Rep';
+  const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || []);
+  const startLabel = dueRep
+    ? `Start ${dueRep.label?.trim() || dueRep.category || 'Focus'} rep`
+    : 'Start Rep';
+  const startAction = dueRep
+    ? () => onStartRep({
+        goal: dueRep.label?.trim() || '',
+        type: 'focus',
+        mode: dueRep.mode ?? quickRep.mode,
+        depth: dueRep.depth ?? quickRep.depth,
+        durationMinutes: dueRep.durationMinutes,
+        reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
+        predictedEscapeRoute: dueRep.escapeRoute,
+      })
+    : () => onStartRep(quickRep);
   const [devTapCount, setDevTapCount] = useState(0);
   const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
@@ -430,7 +458,7 @@ export function Dashboard({
 
               <View style={dashboardStyles.primaryButtonShadow}>
                 <MotionPressable
-                  onPress={() => onStartRep(quickRep)}
+                  onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
                   className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
