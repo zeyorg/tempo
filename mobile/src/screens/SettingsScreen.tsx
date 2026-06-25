@@ -595,7 +595,6 @@ export function SettingsView({
                 selectedName={activeSelectedCategory}
                 onSelect={setSelectedCategory}
                 preferences={userState.preferences}
-                onManage={() => onManageCategories?.()}
                 onLockedPress={() => {
                   setPaywallContext('categories');
                   setPaywallOpen(true);
