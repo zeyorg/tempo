@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Check, Flame, Heart, Trophy, Waves } from 'lucide-react-native';
-import { SessionData } from '../types';
+import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
@@ -53,6 +53,7 @@ export function RepCompleteCelebration({
   outcome,
   stats,
   session,
+  categories,
   personalBest,
   onDismiss,
   autoDismissMs = 3200,
@@ -61,6 +62,7 @@ export function RepCompleteCelebration({
   outcome: CelebrationOutcome;
   stats?: CelebrationStats;
   session?: SessionData;
+  categories: RepCategory[];
   personalBest?: PersonalBest | null;
   onDismiss: () => void;
   autoDismissMs?: number;
@@ -169,7 +171,7 @@ export function RepCompleteCelebration({
 
         {session && (
           <Animated.View style={[{ width: '100%' }, a]} pointerEvents="none">
-            <RepCard session={session} highlight />
+            <RepCard session={session} categories={categories} highlight />
           </Animated.View>
         )}
 

@@ -147,6 +147,14 @@ export function PlanSession({
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
+  const activeSelectedCategory = useMemo(
+    () => (
+      selectedCategory && categories.some(category => category.name === selectedCategory)
+        ? selectedCategory
+        : null
+    ),
+    [categories, selectedCategory],
+  );
 
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
@@ -421,10 +429,10 @@ export function PlanSession({
 
       <CategoryPickerSection
         categories={categories}
-        selectedName={selectedCategory}
+        selectedName={activeSelectedCategory}
         onSelect={setSelectedCategory}
         preferences={userState.preferences}
-        onManage={() => onManageCategories?.(goal, selectedCategory)}
+        onManage={() => onManageCategories?.(goal, activeSelectedCategory)}
         onLockedPress={() => setPaywallOpen(true)}
       />
 
@@ -440,7 +448,7 @@ export function PlanSession({
             manual,
             manual ? duration : undefined,
             route,
-            selectedCategory ?? undefined,
+            activeSelectedCategory ?? undefined,
           )}
           className="flex-1"
         >

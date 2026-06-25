@@ -30,12 +30,12 @@ export function RepCard({
   session,
   onPress,
   highlight = false,
-  categories = [],
+  categories,
 }: {
   session: SessionData;
   onPress?: () => void;
   highlight?: boolean;
-  categories?: RepCategory[];
+  categories: RepCategory[];
 }) {
   const pill = statusPill(session);
   const urges = getUrgeCount(session);
