@@ -434,23 +434,34 @@ export function Dashboard({
               <View className="mb-3 border-y border-rule/70 py-3">
                 <View className="flex-row items-start justify-between gap-4">
                   <View className="flex-1">
-                    <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
-                    <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
-                    <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                      {likelyEscapeRoute
-                        ? `Likely escape route: ${likelyEscapeRoute}`
-                        : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
-                    </Text>
+                    {dueRep ? (
+                      <>
+                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
+                        <Text className="mt-1 text-base font-semibold text-ink">{dueRep.label?.trim() || dueRep.category || 'Focus rep'}</Text>
+                        <Text className="mt-1 text-sm leading-5 text-ink-mute">
+                          {dueRep.escapeRoute && dueRep.escapeRoute !== 'None'
+                            ? `Escape route: ${dueRep.escapeRoute}`
+                            : `${getModeLabel(dueRep.mode ?? quickRep.mode)} · ${dueRep.depth ?? 'Deep'}`}
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
+                        <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
+                        <Text className="mt-1 text-sm leading-5 text-ink-mute">
+                          {likelyEscapeRoute
+                            ? `Likely escape route: ${likelyEscapeRoute}`
+                            : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
+                        </Text>
+                      </>
+                    )}
                   </View>
                   <View className="items-end">
-                    <Text
-                      className="text-ink"
-                      style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
-                    >
-                      {quickRep.durationMinutes}m
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}>
+                      {(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}m
                     </Text>
                     <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
-                      {getModeLabel(quickRep.mode)}
+                      {getModeLabel(dueRep?.mode ?? quickRep.mode)}
                     </Text>
                   </View>
                 </View>
@@ -471,7 +482,9 @@ export function Dashboard({
                     {startLabel}
                   </Text>
                   <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
-                    {quickRep.durationMinutes}m - {getModeLabel(quickRep.mode)}
+                    {dueRep
+                      ? `${dueRep.durationMinutes}m · ${getModeLabel(dueRep.mode ?? quickRep.mode)}`
+                      : `${quickRep.durationMinutes}m · ${getModeLabel(quickRep.mode)}`}
                   </Text>
                 </MotionPressable>
               </View>
@@ -579,6 +592,19 @@ export function Dashboard({
 }
 
 function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
+  const now = new Date();
+  const today = now.getDay();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+
+  function repStatus(rep: ScheduledRep): 'now' | number | null {
+    if (!rep.daysOfWeek.includes(today)) return null;
+    const repMins = rep.hour * 60 + rep.minute;
+    if (nowMins >= repMins && nowMins - repMins <= 60) return 'now';
+    const minsUntil = repMins - nowMins;
+    if (minsUntil > 0 && minsUntil <= 20) return minsUntil;
+    return null;
+  }
+
   return (
     <Card className="mb-4 border-rule bg-paper-lift">
       <View className="mb-3 flex-row items-center gap-2">
@@ -590,19 +616,34 @@ function ScheduledRepPreview({ reps }: { reps: ScheduledRep[] }) {
           <Text className="text-xs text-ink-mute">Next planned focus blocks</Text>
         </View>
       </View>
-      {reps.map((rep, idx) => (
-        <View key={rep.id} className={`py-2 ${idx === reps.length - 1 ? '' : 'border-b border-rule'}`}>
-          <View className="flex-row items-center justify-between gap-3">
-            <View className="flex-1">
-              <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
-              <Text className="mt-0.5 text-xs text-ink-mute">
-                {rep.durationMinutes}m / {getScheduledRepMode(rep)} / {formatScheduledRepDays(rep)}
-              </Text>
+      {reps.map((rep, idx) => {
+        const status = repStatus(rep);
+        return (
+          <View key={rep.id} className={`py-2 ${idx === reps.length - 1 ? '' : 'border-b border-rule'}`}>
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">
+                  {rep.durationMinutes}m / {getScheduledRepMode(rep)} / {formatScheduledRepDays(rep)}
+                </Text>
+              </View>
+              <View className="items-end gap-1">
+                <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
+                {status === 'now' && (
+                  <View className="rounded-full bg-ember/15 px-2 py-0.5">
+                    <Text className="text-[10px] font-bold uppercase tracking-wide text-ember">Now</Text>
+                  </View>
+                )}
+                {typeof status === 'number' && (
+                  <View className="rounded-full bg-clay/15 px-2 py-0.5">
+                    <Text className="text-[10px] font-bold uppercase tracking-wide text-clay">In {status}m</Text>
+                  </View>
+                )}
+              </View>
             </View>
-            <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </Card>
   );
 }
