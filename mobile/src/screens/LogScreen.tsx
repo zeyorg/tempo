@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
@@ -29,6 +29,7 @@ import {
   groupLogSessionsByDay,
 } from '../shared/lib/logFilters';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
@@ -79,12 +80,14 @@ export function LogView({
   onUpdateSession,
   initialDayView = 0,
   onUpgrade,
+  onManageCategories,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
   onUpdateSession: (session: SessionData) => void;
   initialDayView?: number;
   onUpgrade?: (plan: PaywallPlan) => void;
+  onManageCategories?: () => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [editGoal, setEditGoal] = useState('');
@@ -140,6 +143,12 @@ export function LogView({
   const toggleAll = () => setDayView(dayView === 'all' ? 0 : 'all');
   const nonEmptyDays = daySections.filter(section => section.sessions.length > 0);
 
+  useEffect(() => {
+    if (!selected) return;
+    const fresh = userState.sessions.find(session => session.id === selected.id);
+    if (fresh) setSelected(fresh);
+  }, [userState.sessions, userState.repCategories, selected?.id]);
+
   if (selected) {
     const startEdit = () => {
       setEditGoal(selected.goal);
@@ -157,7 +166,21 @@ export function LogView({
       cancelEdit();
     };
 
+    const activeCategoryNames = new Set(categories.map(category => category.name));
+    const selectedCategoryName =
+      selected.category && activeCategoryNames.has(selected.category) ? selected.category : null;
+    const canCategorize = selected.mode !== 'Recovery' && !selected.isEmergencyUrge;
+
+    const handleCategoryChange = (name: string | null) => {
+      const updated = { ...selected };
+      if (name) updated.category = name;
+      else delete updated.category;
+      onUpdateSession(updated);
+      setSelected(updated);
+    };
+
     return (
+    <>
       <Screen>
         <View className="mb-6 flex-row items-center gap-3">
           <IconButton icon={ChevronLeft} label="Back" onPress={() => setSelected(null)} />
@@ -206,6 +229,24 @@ export function LogView({
           <MetricCard icon={Waves} label="Urges" value={String(getUrgeCount(selected))} accent={getUrgeCount(selected) > 0 ? 'text-ember' : undefined} />
           <MetricCard icon={Shield} label="Valid Breaks" value={String(getValidPauseCount(selected))} />
         </View>
+
+        {canCategorize && (
+          <Card className="mb-5 rounded-2xl border-rule bg-paper-lift">
+            <CategoryPickerSection
+              categories={categories}
+              selectedName={selectedCategoryName}
+              onSelect={handleCategoryChange}
+              preferences={userState.preferences}
+              onManage={() => onManageCategories?.()}
+              onLockedPress={() => setPaywallOpen(true)}
+            />
+            {selected.category && !selectedCategoryName && (
+              <AppText className="mt-1 text-xs text-ink-faint">
+                Previously tagged as “{selected.category}” — that category was removed. Pick a new one or leave untagged.
+              </AppText>
+            )}
+          </Card>
+        )}
 
         <Card className="rounded-2xl border-rule bg-paper-lift">
           <StatLabel className="mb-4">Signals</StatLabel>
@@ -298,10 +339,22 @@ export function LogView({
           </Card>
         )}
       </Screen>
+      <UpgradePaywallSheet
+        visible={paywallOpen}
+        onClose={() => setPaywallOpen(false)}
+        onSelectPlan={plan => {
+          setPaywallOpen(false);
+          onUpgrade?.(plan);
+        }}
+        title="Tag reps by project"
+        subtitle="Premium lets you categorize past reps and see return rate by category."
+      />
+    </>
     );
   }
 
   return (
+  <>
     <Screen>
       <View className="mb-5 flex-row items-center justify-between">
         <View>
@@ -354,7 +407,7 @@ export function LogView({
           ) : currentSection && currentSection.sessions.length > 0 ? (
             currentSection.sessions.map(session => (
               <View key={session.id} className="mb-4">
-                <RepCard session={session} onPress={() => setSelected(session)} />
+                <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
               </View>
             ))
           ) : (
@@ -383,17 +436,18 @@ export function LogView({
         premium={premium}
         onLockedCategoryPress={() => setPaywallOpen(true)}
       />
-      <UpgradePaywallSheet
-        visible={paywallOpen}
-        onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
-        title="Filter reps by category"
-        subtitle="Premium lets you slice your log by project and see where focus holds."
-      />
     </Screen>
+    <UpgradePaywallSheet
+      visible={paywallOpen}
+      onClose={() => setPaywallOpen(false)}
+      onSelectPlan={plan => {
+        setPaywallOpen(false);
+        onUpgrade?.(plan);
+      }}
+      title="Filter reps by category"
+      subtitle="Premium lets you slice your log by project and see where focus holds."
+    />
+  </>
   );
 }
 

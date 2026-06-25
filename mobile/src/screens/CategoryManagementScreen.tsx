@@ -41,6 +41,7 @@ export function CategoryManagementView({
 }) {
   const [draft, setDraft] = useState<RepCategory[]>(() => [...categories]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingDraftName, setEditingDraftName] = useState('');
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState<string>(CATEGORY_COLOR_PALETTE[0]);
   const [showAdd, setShowAdd] = useState(false);
@@ -54,6 +55,23 @@ export function CategoryManagementView({
 
   const updateCategory = (id: string, patch: Partial<RepCategory>) => {
     persist(draft.map(category => (category.id === id ? { ...category, ...patch } : category)));
+  };
+
+  const startEdit = (id: string, currentName: string) => {
+    setEditingId(id);
+    setEditingDraftName(currentName);
+  };
+
+  const commitRename = (id: string) => {
+    const trimmed = editingDraftName.trim();
+    const original = draft.find(c => c.id === id)?.name ?? '';
+    if (!trimmed || trimmed === original) return;
+    if (draft.some(c => c.id !== id && c.name.toLowerCase() === trimmed.toLowerCase())) {
+      Alert.alert?.('Name in use', 'Pick a different category name.');
+      setEditingDraftName(original);
+      return;
+    }
+    updateCategory(id, { name: trimmed });
   };
 
   const deleteCategory = (id: string) => {
@@ -108,13 +126,14 @@ export function CategoryManagementView({
                 <View className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color }} />
                 {isEditing ? (
                   <TextField
-                    value={category.name}
-                    onChangeText={name => updateCategory(category.id, { name })}
+                    value={editingDraftName}
+                    onChangeText={setEditingDraftName}
+                    onBlur={() => commitRename(category.id)}
                     className="flex-1"
                   />
                 ) : (
                   <MotionPressable
-                    onPress={() => setEditingId(category.id)}
+                    onPress={() => startEdit(category.id, category.name)}
                     accessibilityRole="button"
                     accessibilityLabel={`Rename ${category.name}`}
                     className="min-h-11 flex-1 justify-center"

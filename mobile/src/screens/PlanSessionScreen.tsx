@@ -74,6 +74,8 @@ function getFocusRecommendation(userState: UserState, initialRecommendation?: Se
 export function PlanSession({
   userState,
   initialRecommendation,
+  initialGoal,
+  initialCategory,
   onStart,
   onCancel,
   onLadderSeen,
@@ -82,6 +84,8 @@ export function PlanSession({
 }: {
   userState: UserState;
   initialRecommendation?: SessionRecommendation;
+  initialGoal?: string;
+  initialCategory?: string | null;
   onStart: (
     goal: string,
     type: SessionType,
@@ -95,7 +99,7 @@ export function PlanSession({
   ) => void;
   onCancel: () => void;
   onLadderSeen?: (level: number) => void;
-  onManageCategories?: () => void;
+  onManageCategories?: (goal: string, category: string | null) => void;
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const defaults = useMemo(
@@ -103,7 +107,7 @@ export function PlanSession({
     [initialRecommendation, userState],
   );
   const stamina = useMemo(() => getStaminaTracking(userState.sessions), [userState.sessions]);
-  const [goal, setGoal] = useState('');
+  const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
   const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
 
@@ -139,7 +143,7 @@ export function PlanSession({
   const [route, setRoute] = useState<EscapeRoute>(
     defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',
   );
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ?? null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
@@ -211,6 +215,7 @@ export function PlanSession({
   };
 
   return (
+  <>
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
         <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
@@ -419,7 +424,7 @@ export function PlanSession({
         selectedName={selectedCategory}
         onSelect={setSelectedCategory}
         preferences={userState.preferences}
-        onManage={() => onManageCategories?.()}
+        onManage={() => onManageCategories?.(goal, selectedCategory)}
         onLockedPress={() => setPaywallOpen(true)}
       />
 
@@ -467,14 +472,15 @@ export function PlanSession({
         </View>
       )}
 
-      <UpgradePaywallSheet
-        visible={paywallOpen}
-        onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
-      />
     </Screen>
+    <UpgradePaywallSheet
+      visible={paywallOpen}
+      onClose={() => setPaywallOpen(false)}
+      onSelectPlan={plan => {
+        setPaywallOpen(false);
+        onUpgrade?.(plan);
+      }}
+    />
+  </>
   );
 }

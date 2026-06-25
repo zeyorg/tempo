@@ -5,7 +5,7 @@ import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 export { UNCATEGORISED_LABEL };
 
 export function ensureRepCategories(state: UserState): RepCategory[] {
-  if (state.repCategories && state.repCategories.length > 0) {
+  if (state.repCategories) {
     return state.repCategories;
   }
   return createDefaultCategories();

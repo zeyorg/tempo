@@ -144,6 +144,7 @@ function TempoApp() {
   const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
+  const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const bgStartRef = useRef<number | null>(null);
@@ -640,12 +641,16 @@ function TempoApp() {
       return (
         <PlanSession
           userState={userState}
+          initialGoal={planDraft?.goal}
+          initialCategory={planDraft?.category}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, predictedEscapeRoute, category) => {
+            setPlanDraft(null);
             setLastSavedReward(undefined);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute, false, category);
           }}
-          onCancel={() => setScreen('dashboard')}
-          onManageCategories={() => {
+          onCancel={() => { setPlanDraft(null); setScreen('dashboard'); }}
+          onManageCategories={(goal, category) => {
+            setPlanDraft({ goal, category });
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}
@@ -699,6 +704,10 @@ function TempoApp() {
             ...prev,
             preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
           }))}
+          onManageCategories={() => {
+            setCategoryReturnScreen('log');
+            setScreen('categoryManagement');
+          }}
         />
       );
     }
@@ -885,6 +894,7 @@ function TempoApp() {
         visible={celebration !== null}
         outcome={celebration?.outcome || 'completed'}
         session={celebration?.session}
+        categories={ensureRepCategories(userState)}
         stats={celebration?.stats}
         personalBest={celebration?.personalBest}
         autoDismissMs={celebration?.personalBest ? 4200 : undefined}

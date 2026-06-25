@@ -38,6 +38,11 @@ test('orphaned category names resolve to Uncategorised', () => {
   assert.strictEqual(resolveSessionCategoryLabel(session({ category: 'Deleted Cat' }), categories), UNCATEGORISED_LABEL);
 });
 
+test('active custom category names resolve to their label', () => {
+  const custom = [{ id: 'c1', name: 'Client rep', color: '#a33028' }];
+  assert.strictEqual(resolveSessionCategoryLabel(session({ category: 'Client rep' }), custom), 'Client rep');
+});
+
 test('matches category filter including uncategorised bucket', () => {
   const tagged = session({ category: work.name });
   const orphan = session({ category: 'Gone' });
@@ -62,6 +67,16 @@ test('aggregates per-category return rate and rep count', () => {
   assert.strictEqual(workRow?.repCount, 3);
   assert.ok(workRow && Math.abs(workRow.returnRate! - 2 / 3) < 0.001);
   assert.strictEqual(uncRow?.repCount, 1);
+});
+
+test('sub-60s reps are excluded from category analytics', () => {
+  const rows = getCategoryAnalytics([
+    session({ category: work.name, outcome: 'returned', durationSeconds: 59 }),
+    session({ category: work.name, outcome: 'completed', durationSeconds: 1500 }),
+  ], categories);
+
+  const workRow = rows.find(r => r.label === work.name);
+  assert.strictEqual(workRow?.repCount, 1, 'sub-60s rep must not count');
 });
 
 test('reorders categories without mutating ids', () => {

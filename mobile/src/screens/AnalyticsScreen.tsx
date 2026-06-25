@@ -339,7 +339,7 @@ function CategoryAnalyticsCard({
           </View>
           <View className="flex-1">
             <Text className="text-sm font-semibold text-ink">Return rate by project</Text>
-            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Your return rate drops to 41% on Admin tasks — when you tag reps, you see it here.</Text>
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Tag reps to see which projects cost focus — and where you return.</Text>
           </View>
         </View>
       </MotionPressable>

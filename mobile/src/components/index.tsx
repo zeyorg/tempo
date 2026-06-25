@@ -103,6 +103,7 @@ export function IconButton({ icon: Icon, onPress, label }: { icon: LucideIcon; o
 export function TextField({
   value,
   onChangeText,
+  onBlur,
   placeholder,
   multiline = false,
   keyboardType,
@@ -110,6 +111,7 @@ export function TextField({
 }: {
   value: string;
   onChangeText: (value: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   multiline?: boolean;
   keyboardType?: 'default' | 'numeric';
@@ -119,6 +121,7 @@ export function TextField({
     <TextInput
       value={value}
       onChangeText={onChangeText}
+      onBlur={onBlur}
       placeholder={placeholder}
       placeholderTextColor="#a8a39d"
       multiline={multiline}
