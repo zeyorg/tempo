@@ -18,7 +18,7 @@ export function CategoryPickerSection({
   selectedName: string | null;
   onSelect: (name: string | null) => void;
   preferences?: UserPreferences;
-  onManage: () => void;
+  onManage?: () => void;
   onLockedPress: () => void;
 }) {
   const premium = isPremiumUser(preferences);
@@ -52,15 +52,17 @@ export function CategoryPickerSection({
     <View className="mb-5">
       <View className="mb-2 flex-row items-center justify-between">
         <StatLabel className="mb-0">Category</StatLabel>
-        <MotionPressable
-          onPress={onManage}
-          accessibilityRole="button"
-          accessibilityLabel="Manage categories"
-          className="flex-row items-center gap-1 rounded-md px-2 py-1"
-        >
-          <Settings2 size={12} color="#6a635d" />
-          <Text className="text-xs font-semibold text-ink-mute">Manage</Text>
-        </MotionPressable>
+        {onManage && (
+          <MotionPressable
+            onPress={onManage}
+            accessibilityRole="button"
+            accessibilityLabel="Manage categories"
+            className="flex-row items-center gap-1 rounded-md px-2 py-1"
+          >
+            <Settings2 size={12} color="#6a635d" />
+            <Text className="text-xs font-semibold text-ink-mute">Manage</Text>
+          </MotionPressable>
+        )}
       </View>
       <View className="flex-row flex-wrap gap-2">
         <CategoryChip

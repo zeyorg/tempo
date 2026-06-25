@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import { ArrowLeft, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
+import { Alert, Platform, Text, View } from 'react-native';
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
@@ -8,12 +8,18 @@ import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } fro
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { getEscapePrep } from '../shared/lib/sessionHelpers';
-import { EscapeRoute, SessionMode, SessionType, UserState } from '../shared/types';
+import { EscapeRoute, ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { createId } from '../id';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+
+const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
 // Single focus scale shown to the user. Each stop maps to the internal
 // (mode, depth) pair the rest of the app stores and scores against:
@@ -81,6 +87,7 @@ export function PlanSession({
   onLadderSeen,
   onManageCategories,
   onUpgrade,
+  onScheduleRep,
 }: {
   userState: UserState;
   initialRecommendation?: SessionRecommendation;
@@ -101,6 +108,7 @@ export function PlanSession({
   onLadderSeen?: (level: number) => void;
   onManageCategories?: (goal: string, category: string | null) => void;
   onUpgrade?: (plan: PaywallPlan) => void;
+  onScheduleRep?: (rep: ScheduledRep) => void;
 }) {
   const defaults = useMemo(
     () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
@@ -155,6 +163,42 @@ export function PlanSession({
     ),
     [categories, selectedCategory],
   );
+
+  const [showSchedulePanel, setShowSchedulePanel] = useState(false);
+  const [schedHour, setSchedHour] = useState(9);
+  const [schedMinute, setSchedMinute] = useState(0);
+  const [schedDays, setSchedDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [schedSaved, setSchedSaved] = useState(false);
+
+  const toggleSchedDay = (day: number) => {
+    setSchedDays(prev =>
+      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day].sort((a, b) => a - b),
+    );
+  };
+
+  const saveScheduledRep = () => {
+    if (schedDays.length === 0) {
+      Alert.alert('Pick at least one day', 'A schedule needs a day to fire on.');
+      return;
+    }
+    const rep: ScheduledRep = {
+      id: createId(),
+      label: goal.trim() || undefined,
+      hour: schedHour,
+      minute: schedMinute,
+      daysOfWeek: schedDays,
+      durationMinutes: duration,
+      mode: current.mode,
+      depth: current.depth,
+      category: activeSelectedCategory || undefined,
+      escapeRoute: route !== 'None' ? route : undefined,
+      enabled: true,
+    };
+    onScheduleRep?.(rep);
+    setShowSchedulePanel(false);
+    setSchedSaved(true);
+    setTimeout(() => setSchedSaved(false), 2000);
+  };
 
   const canStart = goal.trim().length > 0;
   const title = manual ? 'Log past rep' : 'Plan rep';
@@ -458,6 +502,108 @@ export function PlanSession({
           {manual ? 'Live timer' : 'Log past rep'}
         </Button>
       </View>
+
+      {schedSaved && (
+        <View className="mt-3 items-center rounded-full border border-sage/30 bg-sage/15 py-2">
+          <Text className="text-xs font-bold text-sage">Added to schedule</Text>
+        </View>
+      )}
+
+      {!showSchedulePanel && !schedSaved && (
+        <MotionPressable
+          onPress={() => setShowSchedulePanel(true)}
+          accessibilityRole="button"
+          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
+        >
+          <CalendarDays size={15} color="#5c8567" />
+          <Text className="text-sm font-semibold text-ink-mute">Make scheduled rep</Text>
+        </MotionPressable>
+      )}
+
+      {showSchedulePanel && (
+        <View className="mt-3 rounded-xl border border-rule bg-paper p-4">
+          <StatLabel>Time</StatLabel>
+          {Platform.OS === 'web' ? (
+            <View className="mb-4 flex-row items-center justify-center gap-3">
+              <MotionPressable
+                onPress={() => setSchedHour(h => ((h - 1 + 24) % 24))}
+                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                accessibilityRole="button"
+                accessibilityLabel="Decrease hour"
+              >
+                <Text className="text-lg text-ink">−h</Text>
+              </MotionPressable>
+              <Text
+                className="text-2xl font-bold text-ink"
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
+              >
+                {String(schedHour).padStart(2, '0')}:{String(schedMinute).padStart(2, '0')}
+              </Text>
+              <MotionPressable
+                onPress={() => setSchedHour(h => (h + 1) % 24)}
+                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                accessibilityRole="button"
+                accessibilityLabel="Increase hour"
+              >
+                <Text className="text-lg text-ink">+h</Text>
+              </MotionPressable>
+              <MotionPressable
+                onPress={() => setSchedMinute(m => ((m - 5 + 60) % 60))}
+                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                accessibilityRole="button"
+                accessibilityLabel="Decrease minutes"
+              >
+                <Text className="text-lg text-ink">−5</Text>
+              </MotionPressable>
+              <MotionPressable
+                onPress={() => setSchedMinute(m => (m + 5) % 60)}
+                className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
+                accessibilityRole="button"
+                accessibilityLabel="Increase minutes"
+              >
+                <Text className="text-lg text-ink">+5</Text>
+              </MotionPressable>
+            </View>
+          ) : (
+            <DateTimePicker
+              value={(() => { const d = new Date(); d.setHours(schedHour, schedMinute, 0, 0); return d; })()}
+              mode="time"
+              display="spinner"
+              minuteInterval={5}
+              onChange={(_, d) => {
+                if (!d) return;
+                setSchedHour(d.getHours());
+                setSchedMinute(d.getMinutes());
+              }}
+            />
+          )}
+
+          <StatLabel>Days</StatLabel>
+          <View className="mb-4 flex-row gap-1.5">
+            {DAY_LABELS.map((label, day) => (
+              <MotionPressable
+                key={day}
+                onPress={() => toggleSchedDay(day)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: schedDays.includes(day) }}
+                className={
+                  'flex-1 items-center rounded-lg border py-2 ' +
+                  (schedDays.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
+                }
+              >
+                <Text className={'text-xs font-bold ' + (schedDays.includes(day) ? 'text-ember' : 'text-ink-mute')}>
+                  {label}
+                </Text>
+              </MotionPressable>
+            ))}
+          </View>
+
+          <View className="flex-row gap-3">
+            <Button variant="teal" onPress={saveScheduledRep} className="flex-1">Add to schedule</Button>
+            <Button variant="secondary" onPress={() => setShowSchedulePanel(false)} className="flex-1">Cancel</Button>
+          </View>
+        </View>
+      )}
 
       <MotionPressable
         onPress={() => setShowMore(prev => !prev)}

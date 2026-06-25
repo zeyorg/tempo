@@ -546,7 +546,7 @@ function TempoApp() {
           }));
           return;
         }
-        scheduleRepReminders(next.scheduledReps || []);
+        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
       });
     } else {
       cancelAllReminders();
@@ -665,6 +665,18 @@ function TempoApp() {
               return {
                 ...prev,
                 preferences: { ...preferences, seenLadderLevel: Math.max(preferences.seenLadderLevel ?? 0, lvl) },
+              };
+            })
+          }
+          onScheduleRep={rep =>
+            setUserState(prev => {
+              const preferences = prev.preferences || {};
+              return {
+                ...prev,
+                preferences: {
+                  ...preferences,
+                  scheduledReps: [...(preferences.scheduledReps || []), rep],
+                },
               };
             })
           }
@@ -845,6 +857,18 @@ function TempoApp() {
             onDismissAutoEndMessage={() => setAutoEndMessage(null)}
             showPostRecoveryNudge={showPostRecoveryNudge}
             onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
+            onSaveScheduledRep={rep =>
+              setUserState(prev => {
+                const prefs = prev.preferences || {};
+                return {
+                  ...prev,
+                  preferences: {
+                    ...prefs,
+                    scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
+                  },
+                };
+              })
+            }
             onStartPostRecoveryRep={(durationMinutes: number) => {
               setShowPostRecoveryNudge(false);
               setLastSavedReward(undefined);

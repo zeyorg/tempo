@@ -1,17 +1,20 @@
 # Todo
 
-- [x] Confirm stamina ring geometry and current dirty state
-- [x] Patch ring gap math and peak-level rendering
-- [x] Verify levels 4, 5, 7, and 9 in browser/Playwright
-- [x] Run lint
-
-## Notes
-
-Root cause: segmented SVG strokes use round caps, but the current gap shrinks as required reps increase. At 5+ segments the cap extension consumes the gap, so segments visually touch.
+- [x] Read TEM-178 and confirm no child issues or blockers
+- [x] Create isolated branch/worktree from `origin/main`
+- [x] Keep daily training reminders working for free and premium users
+- [x] Gate new scheduled specific reps behind Premium
+- [x] Let premium scheduled reps specify duration, depth mode, category, and start time
+- [x] Make scheduled-rep notification copy rep-specific
+- [x] Preserve viewing of existing scheduled reps for free users
+- [x] Keep `expo-notifications` behind dynamic import
+- [x] Reuse the existing premium/paywall entry design
+- [x] Run lint, tests, and UI verification
+- [x] Open draft PR and move TEM-178 to In Review
 
 ## Review
 
-- Fixed the ring to use a constant physical centerline gap.
-- Rendered peak as one continuous ember ring instead of fake progression segments.
-- Verified levels 4, 5, 7, and 9 with Playwright screenshots.
-- Ran `npm run lint`.
+- Added Premium gating for new scheduled reps while preserving existing scheduled-rep rows for free users.
+- Scheduled reps now save duration, depth mode, category, and start time.
+- Rep notifications now include duration and mode; scheduled-rep updates preserve daily reminders when notifications are enabled.
+- Verified with `npm run lint`, `npm test`, and `npx playwright test tests/verify-TEM-178.spec.ts`.
