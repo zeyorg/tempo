@@ -17,13 +17,13 @@ import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad }
 import { ESCAPE_ROUTES, getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { EscapeRoute, ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
 const DASHBOARD_RING_SIZE = 236;
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 // Returns the first scheduled rep that is due right now (0–60 min window).
 function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
@@ -108,23 +108,6 @@ function getRecoveryActionReason(recommendation: SessionRecommendation) {
   if (why.includes('same escape route')) return 'The same escape route repeated recently. Reset, then remove the trigger.';
   if (why.includes('low-energy')) return 'Recent notes show low energy. Reset before another rep.';
   return recommendation.reason;
-}
-
-function getScheduledRepMode(rep: ScheduledRep) {
-  if (rep.depth === 'Shallow') return 'Shallow';
-  if (rep.mode === 'Intense') return 'Deep Work';
-  return rep.mode || 'Moderate';
-}
-
-function formatScheduledRepTime(rep: ScheduledRep) {
-  const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
-  return `${hour12}:${String(rep.minute).padStart(2, '0')} ${rep.hour < 12 ? 'AM' : 'PM'}`;
-}
-
-function formatScheduledRepDays(rep: ScheduledRep) {
-  if (rep.daysOfWeek.length === 7) return 'Every day';
-  if (rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(day => day >= 1 && day <= 5)) return 'Weekdays';
-  return rep.daysOfWeek.map(day => DAY_LABELS[day]).join(' / ');
 }
 
 function sortScheduledReps(reps: ScheduledRep[]) {
@@ -231,7 +214,7 @@ export function Dashboard({
   const startAction = dueRep
     ? () => onStartRep({
         goal: dueRep.label?.trim() || '',
-        type: 'focus',
+        type: 'Focus',
         mode: dueRep.mode ?? quickRep.mode,
         depth: dueRep.depth ?? quickRep.depth,
         durationMinutes: dueRep.durationMinutes,
@@ -641,7 +624,7 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
                 <Text className="mt-0.5 text-xs text-ink-mute">
-                  {rep.durationMinutes}m / {getScheduledRepMode(rep)} / {formatScheduledRepDays(rep)}
+                  {rep.durationMinutes}m / {getScheduledRepModeLabel(rep)} / {formatScheduledRepDays(rep)}
                 </Text>
               </View>
               <View className="items-end gap-1">
@@ -680,7 +663,7 @@ const INTENSITY_STOPS: { stop: ScheduledIntensity; mode: SessionMode; depth: 'De
   { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
   { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
 ];
-const EDIT_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
 function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { ScheduledRep, UserState } from '../types';
+import { getScheduledRepModeLabel } from './scheduledRep';
 
 let cached: any = null;
 
@@ -81,14 +82,8 @@ export async function scheduleDailyReminders(trainedRange: number): Promise<void
   }
 }
 
-function scheduledRepModeLabel(rep: ScheduledRep): string {
-  if (rep.depth === 'Shallow') return 'Shallow';
-  if (rep.mode === 'Intense') return 'Deep Work';
-  return rep.mode || 'Moderate';
-}
-
 export function getScheduledRepNotificationContent(rep: ScheduledRep): { title: string; body: string } {
-  const mode = scheduledRepModeLabel(rep);
+  const mode = getScheduledRepModeLabel(rep);
   const base = `${rep.durationMinutes}-min ${mode} rep`;
   const name = rep.label?.trim() || rep.category;
   return {

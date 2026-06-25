@@ -12,7 +12,11 @@ Module._load = function patchedLoad(request, parent, isMain) {
     return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
   }
   if (request === 'react-native') {
-    return { Platform: { OS: 'ios' } };
+    return {
+      Alert: { alert: () => {}, prompt: () => {} },
+      AppState: { addEventListener: () => ({ remove: () => {} }), currentState: 'active' },
+      Platform: { OS: 'ios', select: values => values?.ios ?? values?.default },
+    };
   }
   return originalLoad.call(this, request, parent, isMain);
 };

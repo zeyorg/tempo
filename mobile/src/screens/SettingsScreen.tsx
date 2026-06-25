@@ -17,8 +17,9 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { ensureRepCategories } from '../shared/lib/categories';
+import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
 
 const SCHEDULED_INTENSITY_STOPS: {
@@ -419,13 +420,6 @@ export function SettingsView({
           <Text className="mb-3 text-sm text-ink-mute">No scheduled reps yet. Add one to plan the exact rep before it starts.</Text>
         )}
         {scheduledReps.map((rep, idx) => {
-          const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
-          const ampm = rep.hour < 12 ? 'AM' : 'PM';
-          const days = rep.daysOfWeek.length === 7
-            ? 'Every day'
-            : rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(d => d >= 1 && d <= 5)
-              ? 'Weekdays'
-              : rep.daysOfWeek.map(d => DAY_LABELS[d]).join(' · ');
           return (
             <View key={rep.id} className={`py-3 ${idx === scheduledReps.length - 1 ? '' : 'border-b border-rule'}`}>
               <View className="flex-row items-center justify-between gap-3">
@@ -434,7 +428,7 @@ export function SettingsView({
                     {rep.label?.trim() || rep.category || 'Focus rep'}
                   </Text>
                   <Text className="mt-0.5 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-                    {hour12}:{String(rep.minute).padStart(2, '0')} {ampm} · {rep.durationMinutes}m · {days}
+                    {formatScheduledRepTime(rep)} · {rep.durationMinutes}m · {formatScheduledRepDays(rep, ' · ')}
                   </Text>
                 </View>
                 <View className="flex-row items-center gap-3">

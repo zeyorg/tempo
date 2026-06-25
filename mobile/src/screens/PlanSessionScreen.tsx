@@ -17,8 +17,9 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 
-const DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
 // Single focus scale shown to the user. Each stop maps to the internal
 // (mode, depth) pair the rest of the app stores and scores against:
@@ -528,6 +529,7 @@ export function PlanSession({
                 onPress={() => setSchedHour(h => ((h - 1 + 24) % 24))}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
+                accessibilityLabel="Decrease hour"
               >
                 <Text className="text-lg text-ink">−h</Text>
               </MotionPressable>
@@ -541,6 +543,7 @@ export function PlanSession({
                 onPress={() => setSchedHour(h => (h + 1) % 24)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
+                accessibilityLabel="Increase hour"
               >
                 <Text className="text-lg text-ink">+h</Text>
               </MotionPressable>
@@ -548,6 +551,7 @@ export function PlanSession({
                 onPress={() => setSchedMinute(m => ((m - 5 + 60) % 60))}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
+                accessibilityLabel="Decrease minutes"
               >
                 <Text className="text-lg text-ink">−5</Text>
               </MotionPressable>
@@ -555,6 +559,7 @@ export function PlanSession({
                 onPress={() => setSchedMinute(m => (m + 5) % 60)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
+                accessibilityLabel="Increase minutes"
               >
                 <Text className="text-lg text-ink">+5</Text>
               </MotionPressable>
