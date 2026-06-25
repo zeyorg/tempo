@@ -631,10 +631,12 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
           <Text className="text-xs text-ink-mute">Next planned focus blocks</Text>
         </View>
       </View>
-      {reps.map((rep, idx) => {
+      <View className="gap-2">
+      {reps.map((rep) => {
         const status = repStatus(rep);
+        const isDue = status === 'now';
         return (
-          <View key={rep.id} className={`py-2 ${idx === reps.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View key={rep.id} className={`rounded-xl border px-3 py-2.5 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
             <View className="flex-row items-center justify-between gap-3">
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
@@ -666,6 +668,7 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
           </View>
         );
       })}
+      </View>
     </Card>
   );
 }
