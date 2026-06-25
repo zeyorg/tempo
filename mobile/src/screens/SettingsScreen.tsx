@@ -12,6 +12,7 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
+import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
@@ -222,6 +223,13 @@ export function SettingsView({
     setSelectedCategory(null);
     setDraftEscapeRoute('None');
   };
+
+  const draftIntensity = SCHEDULED_INTENSITY_STOPS.find(s => s.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
+  const draftCost = Math.round(draft.durationMinutes * getLoadFactor(draftIntensity.mode, draftIntensity.depth));
+  const totalPts = getDailyCapacityPoints(userState.sessions);
+  const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
+  const currentPts = Math.max(0, totalPts - usedPts);
+  const drainPct = totalPts > 0 ? Math.round((Math.min(draftCost, currentPts) / totalPts) * 100) : 0;
 
   const openCustomDuration = () => {
     const apply = (n: number) => {
@@ -541,6 +549,10 @@ export function SettingsView({
                   <Text className="font-semibold text-ink-mute">Custom…</Text>
                 </MotionPressable>
               </View>
+
+              <Text className="mb-5 -mt-2 text-xs text-ink-mute">
+                ~{draftCost} Focus Tank pts · {drainPct}% of daily capacity
+              </Text>
 
               <SettingsLabel>Escape route</SettingsLabel>
               <View className="mb-5 flex-row flex-wrap gap-1.5">
