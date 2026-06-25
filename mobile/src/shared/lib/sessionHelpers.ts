@@ -23,7 +23,6 @@ export function getRewardRecommendation(reward: LastSavedReward): SessionRecomme
     mode: reward.mode === 'Recovery' ? 'Light' : reward.mode,
     depth: reward.depth,
     durationMinutes,
-    predictedEscapeRoute: reward.actualEscapeRoute && reward.actualEscapeRoute !== 'None' ? reward.actualEscapeRoute : reward.predictedEscapeRoute,
     reason: getNextActionText(reward),
     why: 'Tempo is carrying forward the last saved rep so the next action stays obvious.',
   };

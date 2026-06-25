@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
 import { Card, IconButton, Screen, StatLabel, TextField } from '../components';
-import { DEFAULT_URGE_CATEGORIES, ESCAPE_ROUTES, REFLECTION_TAGS } from '../shared/constants/session';
+import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
 import {
   EarlyEndReason,
@@ -13,11 +13,13 @@ import {
   SessionData,
   SessionRating,
   UnloggedEscape,
+  UserPreferences,
 } from '../shared/types';
 import { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
+import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
@@ -35,6 +37,7 @@ export function RateSession({
   onSave,
   onDiscard,
   urgeCategories,
+  preferences,
 }: {
   activeSession: Partial<SessionData>;
   onSave: (
@@ -53,6 +56,7 @@ export function RateSession({
   ) => void;
   onDiscard: () => void;
   urgeCategories?: string[];
+  preferences?: UserPreferences;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const isRecovery = activeSession.mode === 'Recovery';
@@ -83,6 +87,7 @@ export function RateSession({
 
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
+  const [showMoreRoutes, setShowMoreRoutes] = useState(false);
   const [repTitle, setRepTitle] = useState(activeSession.goal || '');
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
@@ -95,6 +100,9 @@ export function RateSession({
   });
   const [showUrgeDetail, setShowUrgeDetail] = useState(false);
   const saveLabel = isRecovery ? 'Save Reset' : 'Save Rep';
+  const routeOptions = orderEscapeRoutesForPicker(preferences);
+  const primaryRoutes = routeOptions.usual.length > 0 ? routeOptions.usual : routeOptions.more;
+  const hiddenRoutes = routeOptions.usual.length > 0 ? routeOptions.more : [];
 
   const toggleTag = (tag: ReflectionTag) =>
     setTags(prev => (prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]));
@@ -268,10 +276,28 @@ export function RateSession({
                 )}
               </View>
               <View className="flex-row flex-wrap gap-2">
-                {ESCAPE_ROUTES.filter(r => r !== 'None').map(item => (
+                {primaryRoutes.map(item => (
                   <Pill key={item} value={item} active={routes.includes(item)} onPress={toggleRoute} />
                 ))}
               </View>
+              {hiddenRoutes.length > 0 && (
+                <MotionPressable
+                  onPress={() => setShowMoreRoutes(prev => !prev)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showMoreRoutes }}
+                  className="mt-3 flex-row items-center gap-2 self-start rounded-full border border-rule bg-paper-lift px-4 py-2"
+                >
+                  <Plus size={13} color="#6a635d" />
+                  <Text className="text-sm font-semibold text-ink-mute">{showMoreRoutes ? 'Hide routes' : 'More routes'}</Text>
+                </MotionPressable>
+              )}
+              {showMoreRoutes && hiddenRoutes.length > 0 && (
+                <View className="mt-3 flex-row flex-wrap gap-2">
+                  {hiddenRoutes.map(item => (
+                    <Pill key={item} value={item} active={routes.includes(item)} onPress={toggleRoute} />
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </View>

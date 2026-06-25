@@ -14,13 +14,14 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
-import { ESCAPE_ROUTES, getModeLabel } from '../shared/constants/session';
+import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
-import { EscapeRoute, ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
+import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
 const DASHBOARD_RING_SIZE = 236;
@@ -189,17 +190,14 @@ export function Dashboard({
   const [firstRunDuration, setFirstRunDuration] = useState(5);
   const showFirstRun = isFirstRun && !dismissedFirstRun;
   const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
-  const likelyEscapeRoute = quickRep.predictedEscapeRoute && quickRep.predictedEscapeRoute !== 'None'
-    ? quickRep.predictedEscapeRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
-      ? userState.preferences.customDefaultEscapeRoute
-      : quickRep.predictedEscapeRoute
-    : today.latestRoute || today.mainRoute || (
-      userState.preferences?.defaultEscapeRoute && userState.preferences.defaultEscapeRoute !== 'None'
-        ? userState.preferences.defaultEscapeRoute === 'Other' && userState.preferences.customDefaultEscapeRoute
-          ? userState.preferences.customDefaultEscapeRoute
-          : userState.preferences.defaultEscapeRoute
-        : null
-    );
+  const defaultRoute = getDefaultEscapeRoutes(userState.preferences)[0];
+  const likelyEscapeRoute = today.latestRoute || today.mainRoute || (
+    defaultRoute
+      ? defaultRoute === 'Other' && userState.preferences?.customDefaultEscapeRoute
+        ? userState.preferences.customDefaultEscapeRoute
+        : defaultRoute
+      : null
+  );
 
   const contextLine = today.focusCount === 0
       ? 'First rep today'
@@ -219,7 +217,6 @@ export function Dashboard({
         depth: dueRep.depth ?? quickRep.depth,
         durationMinutes: dueRep.durationMinutes,
         reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
-        predictedEscapeRoute: dueRep.escapeRoute,
       })
     : () => onStartRep(quickRep);
   const [devTapCount, setDevTapCount] = useState(0);
@@ -371,7 +368,7 @@ export function Dashboard({
           {showFirstRun ? (
             <FirstRunBanner
               duration={firstRunDuration}
-              escapeRoute={userState.preferences?.defaultEscapeRoute}
+              escapeRoute={defaultRoute}
               quickRep={quickRep}
               onChangeDuration={setFirstRunDuration}
               onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration })}
@@ -427,9 +424,7 @@ export function Dashboard({
                         <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
                         <Text className="mt-1 text-base font-semibold text-ink">{dueRep.label?.trim() || dueRep.category || 'Focus rep'}</Text>
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
-                          {dueRep.escapeRoute && dueRep.escapeRoute !== 'None'
-                            ? `Escape route: ${dueRep.escapeRoute}`
-                            : `${getModeLabel(dueRep.mode ?? quickRep.mode)} · ${dueRep.depth ?? 'Deep'}`}
+                          {getModeLabel(dueRep.mode ?? quickRep.mode)} · {dueRep.depth ?? 'Deep'}
                         </Text>
                       </>
                     ) : (
@@ -671,11 +666,10 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
   const [stop, setStop] = useState<ScheduledIntensity>(
     INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth)?.stop ?? 'Moderate'
   );
-  const [escapeRoute, setEscapeRoute] = useState<EscapeRoute>(rep.escapeRoute ?? 'None');
 
   const save = () => {
     const intensity = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
-    onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: escapeRoute !== 'None' ? escapeRoute : undefined });
+    onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: undefined });
   };
 
   return (
@@ -741,16 +735,6 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
                 <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{draft.durationMinutes}m</Text>
               </View>
             )}
-          </View>
-
-          <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Escape route</Text>
-          <View className="mb-5 flex-row flex-wrap gap-1.5">
-            {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => (
-              <MotionPressable key={route} onPress={() => setEscapeRoute(route)}
-                className={'rounded-lg border px-3 py-2 ' + (escapeRoute === route ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
-                <Text className={'text-xs font-semibold ' + (escapeRoute === route ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
-              </MotionPressable>
-            ))}
           </View>
 
           <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Depth mode</Text>

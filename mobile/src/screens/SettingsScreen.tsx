@@ -18,6 +18,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -148,10 +149,10 @@ export function SettingsView({
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [draftEscapeRoute, setDraftEscapeRoute] = useState<EscapeRoute>('None');
 
   const scheduledReps = prefs.scheduledReps || [];
   const categories = ensureRepCategories(userState);
+  const usualRoutes = getDefaultEscapeRoutes(prefs);
   const activeSelectedCategory = selectedCategory && categories.some(category => category.name === selectedCategory)
     ? selectedCategory
     : null;
@@ -208,7 +209,6 @@ export function SettingsView({
     setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
     setScheduledStop('Moderate');
     setSelectedCategory(null);
-    setDraftEscapeRoute('None');
     setEditingRepId(null);
   };
 
@@ -217,7 +217,6 @@ export function SettingsView({
     const intensity = SCHEDULED_INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth) || SCHEDULED_INTENSITY_STOPS[2];
     setScheduledStop(intensity.stop);
     setSelectedCategory(rep.category || null);
-    setDraftEscapeRoute(rep.escapeRoute || 'None');
     setEditingRepId(rep.id);
     setShowAdd(true);
   };
@@ -234,7 +233,7 @@ export function SettingsView({
       mode: intensity.mode,
       depth: intensity.depth,
       category: activeSelectedCategory || undefined,
-      escapeRoute: draftEscapeRoute !== 'None' ? draftEscapeRoute : undefined,
+      escapeRoute: undefined,
     };
     updatePref({
       scheduledReps: editingRepId
@@ -280,6 +279,13 @@ export function SettingsView({
     updatePref({
       scheduledReps: scheduledReps.map(r => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
     });
+  };
+
+  const toggleUsualRoute = (route: EscapeRoute) => {
+    const next = usualRoutes.includes(route)
+      ? usualRoutes.filter(item => item !== route)
+      : [...usualRoutes, route];
+    updatePref(buildDefaultEscapeRoutePatch(next));
   };
 
   return (
@@ -354,21 +360,21 @@ export function SettingsView({
         </View>
       </Card>
 
-      <SettingsLabel>Escape route</SettingsLabel>
+      <SettingsLabel>Usual escape routes</SettingsLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
             <RouteIcon size={16} color="#b04a2a" />
           </View>
           <View className="flex-1">
-            {prefs.defaultEscapeRoute && prefs.defaultEscapeRoute !== 'None' ? (
+            {usualRoutes.length > 0 ? (
               <Text className="text-sm font-semibold text-ink">
-                {prefs.defaultEscapeRoute === 'Other' && prefs.customDefaultEscapeRoute ? prefs.customDefaultEscapeRoute : prefs.defaultEscapeRoute}
+                {usualRoutes.map(route => route === 'Other' && prefs.customDefaultEscapeRoute ? prefs.customDefaultEscapeRoute : route).join(', ')}
               </Text>
             ) : (
-              <Text className="text-sm italic text-ink-mute">Tap to set your most common escape route</Text>
+              <Text className="text-sm italic text-ink-mute">Tap to set what usually pulls you out</Text>
             )}
-            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Used as the likely escape route when planning a rep.</Text>
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Shown first when you log what actually pulled you.</Text>
           </View>
         </View>
         <View className="flex-row flex-wrap gap-2">
@@ -376,8 +382,8 @@ export function SettingsView({
             <Pill
               key={item}
               value={item as EscapeRoute}
-              active={prefs.defaultEscapeRoute === item}
-              onPress={r => updatePref({ defaultEscapeRoute: r })}
+              active={usualRoutes.includes(item)}
+              onPress={toggleUsualRoute}
             />
           ))}
         </View>
@@ -387,8 +393,9 @@ export function SettingsView({
             onChangeText={value => {
               setCustomRoute(value);
               const trimmed = value.trim();
+              const withoutOther = usualRoutes.filter(route => route !== 'Other');
               updatePref({
-                defaultEscapeRoute: trimmed ? 'Other' : prefs.defaultEscapeRoute === 'Other' ? 'None' : prefs.defaultEscapeRoute,
+                ...buildDefaultEscapeRoutePatch(trimmed ? [...withoutOther, 'Other'] : withoutOther),
                 customDefaultEscapeRoute: trimmed || undefined,
               });
             }}
@@ -575,24 +582,6 @@ export function SettingsView({
               <Text className="mb-5 -mt-2 text-xs text-ink-mute">
                 ~{draftCost} Focus Tank pts · {drainPct}% of daily capacity
               </Text>
-
-              <SettingsLabel>Escape route</SettingsLabel>
-              <View className="mb-5 flex-row flex-wrap gap-1.5">
-                {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => {
-                  const active = draftEscapeRoute === route;
-                  return (
-                    <MotionPressable
-                      key={route}
-                      onPress={() => setDraftEscapeRoute(route)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
-                    >
-                      <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
-                    </MotionPressable>
-                  );
-                })}
-              </View>
 
               <SettingsLabel>Depth mode</SettingsLabel>
               <View className="mb-5 flex-row gap-1.5">

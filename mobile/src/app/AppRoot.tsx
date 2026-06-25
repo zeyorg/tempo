@@ -68,6 +68,7 @@ import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
+import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
@@ -336,7 +337,7 @@ function TempoApp() {
       false,
       undefined,
       undefined,
-      rec.predictedEscapeRoute,
+      undefined,
       false,
     );
   };
@@ -605,10 +606,7 @@ function TempoApp() {
             preferences: {
               ...(prev.preferences || {}),
               trainingFrequency,
-              ...(defaultRoutes && defaultRoutes.length > 0 ? {
-                defaultEscapeRoute: defaultRoutes[0],
-                defaultEscapeRoutes: defaultRoutes,
-              } : {}),
+              ...(defaultRoutes ? buildDefaultEscapeRoutePatch(defaultRoutes) : {}),
               ...(paywallChoice ? { onboardingPaywallChoice: paywallChoice } : {}),
               ...(trainingTime ? { trainingTime } : {}),
               ...(focusGoal ? { focusGoal } : {}),
@@ -643,10 +641,10 @@ function TempoApp() {
           userState={userState}
           initialGoal={planDraft?.goal}
           initialCategory={planDraft?.category}
-          onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, predictedEscapeRoute, category) => {
+          onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
             setPlanDraft(null);
             setLastSavedReward(undefined);
-            handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, predictedEscapeRoute, false, category);
+            handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); setScreen('dashboard'); }}
           onManageCategories={(goal, category) => {
@@ -819,6 +817,7 @@ function TempoApp() {
           activeSession={activeSession}
           onSave={handleSaveRating}
           urgeCategories={userState.preferences?.urgeCategories}
+          preferences={userState.preferences}
           onDiscard={() => {
             setActiveSession(null);
             setScreen('dashboard');
@@ -881,7 +880,7 @@ function TempoApp() {
                 false,
                 undefined,
                 undefined,
-                userState.preferences?.defaultEscapeRoute ?? undefined,
+                undefined,
                 false,
               );
             }}
@@ -910,7 +909,7 @@ function TempoApp() {
       {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={setScreen} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
-        defaultRoute={userState.preferences?.defaultEscapeRoute}
+        defaultRoute={getDefaultEscapeRoutes(userState.preferences)[0]}
         onComplete={handleCompleteEmergencyUrge}
         onCancel={() => setEmergencyOpen(false)}
       />

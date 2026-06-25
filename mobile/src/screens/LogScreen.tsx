@@ -272,16 +272,10 @@ export function LogView({
             )}
           </View>
 
-          {(selected.predictedEscapeRoute || (selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None') || (selected.unloggedEscape && selected.unloggedEscape !== 'No')) && (
+          {((selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None') || (selected.unloggedEscape && selected.unloggedEscape !== 'No')) && (
             <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
               <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
               <View className="gap-2.5">
-                {selected.predictedEscapeRoute && (
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-xs text-ink-faint">Predicted</Text>
-                    <Text className="text-xs text-ink-mute">{selected.predictedEscapeRoute}</Text>
-                  </View>
-                )}
                 {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && (
                   <View className="flex-row items-center justify-between">
                     <Text className="text-xs text-ink-faint">Route</Text>

@@ -1,4 +1,5 @@
 import { EscapeRoute, SessionData } from '../types';
+import { getActualEscapeRoutes } from './escapeRoutes';
 import { getFirstUrgeMinute, getRepStatus, getUrgeCount, hasMeaningfulReturn } from './trainingMetrics';
 
 export interface UrgeRouteShare {
@@ -52,24 +53,21 @@ function isLiveFocus(session: SessionData) {
   return !session.isEmergencyUrge && session.mode !== 'Recovery' && (session.durationSeconds || 0) >= 60 && !session.isManual;
 }
 
-function routeFor(session: SessionData): EscapeRoute | null {
-  if (session.actualEscapeRoute && session.actualEscapeRoute !== 'None') return session.actualEscapeRoute;
-  return null;
-}
-
 export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
   const live = sessions.filter(isLiveFocus);
-  const urgeSessions = live.filter(s => getUrgeCount(s) > 0 || (s.actualEscapeRoute && s.actualEscapeRoute !== 'None'));
+  const urgeSessions = live.filter(s => getUrgeCount(s) > 0 || getActualEscapeRoutes(s).length > 0);
   const emergency = sessions.filter(s => s.isEmergencyUrge);
 
   const routeCounts = new Map<EscapeRoute, number>();
   for (const s of urgeSessions) {
-    const r = routeFor(s);
-    if (r) routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
+    for (const r of getActualEscapeRoutes(s)) {
+      routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
+    }
   }
   for (const s of emergency) {
-    const r = s.actualEscapeRoute;
-    if (r && r !== 'None') routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
+    for (const r of getActualEscapeRoutes(s)) {
+      routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
+    }
   }
   const totalUrges = Array.from(routeCounts.values()).reduce((a, b) => a + b, 0);
   const routeShares: UrgeRouteShare[] = Array.from(routeCounts.entries())
@@ -116,14 +114,15 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
     routeOutcomes.set(route, existing);
   };
   for (const s of urgeSessions) {
-    const r = routeFor(s);
-    if (!r) continue;
     const status = getRepStatus(s);
-    upsert(r, status === 'returned' ? 'returned' : 'failed');
+    for (const r of getActualEscapeRoutes(s)) {
+      upsert(r, status === 'returned' ? 'returned' : 'failed');
+    }
   }
   for (const s of emergency) {
-    const r = s.actualEscapeRoute;
-    if (r && r !== 'None') upsert(r, 'returned');
+    for (const r of getActualEscapeRoutes(s)) {
+      upsert(r, 'returned');
+    }
   }
   const routeOutcomeList = Array.from(routeOutcomes.values()).sort((a, b) => b.total - a.total);
 

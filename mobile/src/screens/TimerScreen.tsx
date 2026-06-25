@@ -112,9 +112,6 @@ export function TimerView({
   const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
-  const route = sessionConfig.predictedEscapeRoute && sessionConfig.predictedEscapeRoute !== 'None'
-    ? sessionConfig.predictedEscapeRoute
-    : undefined;
 
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));

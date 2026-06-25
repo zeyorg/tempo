@@ -1,7 +1,7 @@
 import { EscapeRoute, SessionMode, SessionType, UserState } from '../types';
 import { getDailyCapacityRemaining } from './load';
 import { getStaminaTracking } from './stamina';
-import { getRepStatus, getSessionEscapeRoute, isCountableFocusRep } from './trainingMetrics';
+import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
 export interface SessionRecommendation {
   kind?: 'focus' | 'recovery';
@@ -18,19 +18,6 @@ export interface SessionRecommendation {
 export const QUICK_REP_GOAL = 'Focus rep';
 
 // ── Private helpers ───────────────────────────────────────────────────────────
-
-function getKnownLikelyEscapeRoute(userState: UserState): EscapeRoute | undefined {
-  const defaultRoute = userState.preferences?.defaultEscapeRoute;
-  if (defaultRoute && defaultRoute !== 'None') return defaultRoute;
-
-  const recentRoute = [...userState.sessions]
-    .reverse()
-    .filter(isCountableFocusRep)
-    .map(getSessionEscapeRoute)
-    .find((route): route is Exclude<EscapeRoute, 'None'> => route !== null);
-
-  return recentRoute;
-}
 
 // Median duration (minutes) of the last 10 countable focus reps.
 // Returns null when fewer than 3 exist — not enough history to trust a pattern.
@@ -177,7 +164,6 @@ export function getQuickRepDefaults(userState: UserState): SessionRecommendation
     mode,
     depth: 'Deep',
     durationMinutes,
-    predictedEscapeRoute: getKnownLikelyEscapeRoute(userState),
     reason: recentMedian != null
       ? 'Quick Rep is set to your recent rep pattern.'
       : 'Quick Rep uses your current trained range so starting stays light.',
