@@ -8,6 +8,7 @@ export interface WeeklyConsistency {
   daysElapsedThisWeek: number;
   consecutiveConsistentWeeks: number;
   label: string;
+  compactLabel: string;
 }
 
 function startOfLocalDay(date: Date) {
@@ -72,5 +73,8 @@ export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()):
     label: consecutiveConsistentWeeks >= 2
       ? `${consecutiveConsistentWeeks} weeks consistent`
       : `${daysTrainedThisWeek} of ${daysElapsedThisWeek} ${pluralizeDay(daysElapsedThisWeek)} this week`,
+    compactLabel: consecutiveConsistentWeeks >= 2
+      ? `${consecutiveConsistentWeeks}w consistent`
+      : `This week: ${daysTrainedThisWeek}/${daysElapsedThisWeek}`,
   };
 }

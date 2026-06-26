@@ -260,7 +260,7 @@ export function Dashboard({
             </View>
           </Pressable>
           <View className="flex-row items-center gap-3">
-            <ConsistencyChip label={consistency.label} />
+            <ConsistencyChip label={consistency.label} compactLabel={consistency.compactLabel} />
             <MotionPressable
               onPress={onEmergencyClick}
               accessibilityRole="button"
@@ -753,15 +753,15 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
   );
 }
 
-function ConsistencyChip({ label }: { label: string }) {
+function ConsistencyChip({ label, compactLabel }: { label: string; compactLabel: string }) {
   return (
     <View
       accessible
       accessibilityLabel={`Weekly consistency: ${label}`}
-      className="flex-row items-center gap-1.5 rounded-full border border-clay/40 bg-clay/15 px-3 py-1.5"
+      className="flex-row items-center gap-1 rounded-full border border-clay/25 bg-paper px-2.5 py-1"
     >
-      <CalendarDays size={16} color="#a37a4f" />
-      <Text className="text-sm font-bold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{label}</Text>
+      <CalendarDays size={13} color="#a37a4f" />
+      <Text className="text-[12px] font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
     </View>
   );
 }

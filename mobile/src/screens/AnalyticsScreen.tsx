@@ -132,7 +132,7 @@ export function AnalyticsView({
   if (isEmpty) {
     return (
       <Screen>
-        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} onOpenSettings={onOpenSettings} />
+        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
@@ -141,7 +141,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} onOpenSettings={onOpenSettings} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
 
       {/* Hero: lead with the comeback, the win that defines the product. */}
       <HeroSummary
@@ -386,11 +386,11 @@ function CategoryAnalyticsCard({
 // One identity stat, rendered as a soft pill chip (icon + value). Carries the
 // header's "who am I in training" metadata with more presence than a thin caption,
 // matching the inline-stat treatment in the Yazio / Duolingo "You" references.
-function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: string; tint: string }) {
+function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: LucideIcon; value: string; tint: string; accessibilityLabel?: string }) {
   return (
-    <View className="flex-row items-center gap-1.5 rounded-full bg-paper-lift py-1.5 pl-2.5 pr-3">
+    <View accessibilityLabel={accessibilityLabel} className="flex-row items-center gap-1 rounded-full border border-rule/70 bg-paper py-1 pl-2 pr-2.5">
       <Icon size={13} color={tint} strokeWidth={2.1} />
-      <Text className="text-[12px] font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+      <Text className="text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
     </View>
   );
 }
@@ -401,7 +401,19 @@ function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: st
 // on the Yazio / Duolingo "You" header (identity left, gear top-right, inline
 // stats), kept in paper/ink. The full gear→Settings push lives in TEM-146; here it
 // opens Settings directly.
-function ProfileHeader({ level, targetMinutes, consistencyLabel, onOpenSettings }: { level: number; targetMinutes: number; consistencyLabel: string; onOpenSettings?: () => void }) {
+function ProfileHeader({
+  level,
+  targetMinutes,
+  consistencyLabel,
+  consistencyCompactLabel,
+  onOpenSettings,
+}: {
+  level: number;
+  targetMinutes: number;
+  consistencyLabel: string;
+  consistencyCompactLabel: string;
+  onOpenSettings?: () => void;
+}) {
   return (
     <View className="mb-6 pt-3">
       <View className="flex-row items-center">
@@ -428,7 +440,7 @@ function ProfileHeader({ level, targetMinutes, consistencyLabel, onOpenSettings 
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
         <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
-        <IdentityChip icon={CalendarDays} value={consistencyLabel} tint={EMBER} />
+        <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>
       <View className="mt-5 h-px bg-rule" />
     </View>
