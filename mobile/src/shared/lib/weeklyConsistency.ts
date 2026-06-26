@@ -1,7 +1,6 @@
 import { SessionData } from '../types';
 import { isCountableFocusRep } from './trainingMetrics';
 
-const DAY_MS = 86_400_000;
 const MIN_CONSISTENT_DAYS = 3;
 
 export interface WeeklyConsistency {
@@ -28,6 +27,17 @@ function previousLocalWeekStart(weekStart: number) {
   return previous.getTime();
 }
 
+function localCalendarDayOffset(from: number, to: number) {
+  const cursor = new Date(from);
+  const end = startOfLocalDay(new Date(to));
+  let days = 0;
+  while (cursor.getTime() < end) {
+    cursor.setDate(cursor.getDate() + 1);
+    days++;
+  }
+  return days;
+}
+
 function pluralizeDay(count: number) {
   return count === 1 ? 'day' : 'days';
 }
@@ -48,7 +58,7 @@ export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()):
   const weekStart = startOfLocalWeek(anchor);
   const weeks = trainedDaysByWeek(sessions.filter(session => session.startTime <= now));
   const daysTrainedThisWeek = weeks.get(weekStart)?.size ?? 0;
-  const daysElapsedThisWeek = Math.min(7, Math.max(1, Math.floor((startOfLocalDay(anchor) - weekStart) / DAY_MS) + 1));
+  const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, startOfLocalDay(anchor)) + 1));
 
   let consecutiveConsistentWeeks = 0;
   for (let cursor = weekStart; (weeks.get(cursor)?.size ?? 0) >= MIN_CONSISTENT_DAYS; cursor = previousLocalWeekStart(cursor)) {

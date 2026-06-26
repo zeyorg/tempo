@@ -55,3 +55,34 @@ test('weekly consistency can summarize repeated consistent weeks', () => {
   assert.strictEqual(info.consecutiveConsistentWeeks, 3);
   assert.strictEqual(info.label, '3 weeks consistent');
 });
+
+test('weekly consistency keeps consecutive weeks across a DST boundary', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+
+  try {
+    const now = new Date('2026-03-20T12:00:00').getTime();
+    const info = getWeeklyConsistency([
+      rep('2026-03-02'),
+      rep('2026-03-04'),
+      rep('2026-03-06'),
+      rep('2026-03-09'),
+      rep('2026-03-11'),
+      rep('2026-03-13'),
+      rep('2026-03-16'),
+      rep('2026-03-18'),
+      rep('2026-03-20'),
+    ], now);
+
+    assert.strictEqual(info.daysTrainedThisWeek, 3);
+    assert.strictEqual(info.daysElapsedThisWeek, 5);
+    assert.strictEqual(info.consecutiveConsistentWeeks, 3);
+    assert.strictEqual(info.label, '3 weeks consistent');
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
+});
