@@ -349,6 +349,12 @@ export function Dashboard({
             </MotionPressable>
           </View>
 
+          <TodaySummaryStrip
+            focusCount={today.focusCount}
+            returned={today.returned}
+            urges={todayUrges}
+          />
+
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
@@ -507,15 +513,6 @@ export function Dashboard({
               onDismiss={onDismissPostRecoveryNudge}
             />
           )}
-
-          <Text className="mb-2 mt-2 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            <Text className="text-ink">{today.focusCount}</Text>
-            <Text className="text-ink-mute"> {today.focusCount === 1 ? 'rep' : 'reps'} · </Text>
-            <Text className="text-ink">{today.returned}</Text>
-            <Text className="text-ink-mute"> {today.returned === 1 ? 'return' : 'returns'} · </Text>
-            <Text className="text-ink">{todayUrges}</Text>
-            <Text className="text-ink-mute"> {todayUrges === 1 ? 'urge' : 'urges'}</Text>
-          </Text>
 
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
@@ -783,6 +780,27 @@ function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void 
         <Text className="text-sm font-bold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
       </MotionPressable>
     </Animated.View>
+  );
+}
+
+function TodaySummaryStrip({
+  focusCount,
+  returned,
+  urges,
+}: {
+  focusCount: number;
+  returned: number;
+  urges: number;
+}) {
+  return (
+    <Text className="mb-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+      <Text className="text-ink">{focusCount}</Text>
+      <Text className="text-ink-mute"> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
+      <Text className="text-ink">{returned}</Text>
+      <Text className="text-ink-mute"> {returned === 1 ? 'return' : 'returns'} · </Text>
+      <Text className="text-ink">{urges}</Text>
+      <Text className="text-ink-mute"> {urges === 1 ? 'urge' : 'urges'}</Text>
+    </Text>
   );
 }
 
