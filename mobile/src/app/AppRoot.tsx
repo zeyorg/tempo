@@ -12,11 +12,13 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelActiveRepReturnNudge, cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleActiveRepReturnNudge, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import {
   BACKGROUND_AUTO_END_SECONDS,
+  BACKGROUND_RETURN_NOTIFICATION_SECONDS,
+  shouldScheduleBackgroundReturnNudge,
   shouldShowBackgroundCheck,
   shouldStartAwayTracking,
 } from '../shared/lib/activeRepLifecycle';
@@ -151,6 +153,8 @@ function TempoApp() {
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bgReturnNudgeIdRef = useRef<string | null>(null);
+  const bgReturnNudgeGenRef = useRef(0);
 
 
   useEffect(() => {
@@ -194,11 +198,25 @@ function TempoApp() {
         if (bgStartRef.current !== null) return;
         bgStartRef.current = Date.now();
         bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
+        if (shouldScheduleBackgroundReturnNudge(userState.preferences)) {
+          const nudgeGen = ++bgReturnNudgeGenRef.current;
+          scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
+            if (nudgeGen !== bgReturnNudgeGenRef.current) {
+              cancelActiveRepReturnNudge(id);
+            } else {
+              bgReturnNudgeIdRef.current = id;
+            }
+          });
+        }
       } else if (nextState === 'active' && bgStartRef.current !== null) {
         if (bgAutoEndTimerRef.current) {
           clearTimeout(bgAutoEndTimerRef.current);
           bgAutoEndTimerRef.current = null;
         }
+        bgReturnNudgeGenRef.current++;
+        const pendingNudgeId = bgReturnNudgeIdRef.current;
+        bgReturnNudgeIdRef.current = null;
+        cancelActiveRepReturnNudge(pendingNudgeId);
         const bgStart = bgStartRef.current;
         const durationSeconds = Math.floor((Date.now() - bgStart) / 1000);
         bgStartRef.current = null;
@@ -224,19 +242,55 @@ function TempoApp() {
 
     return () => {
       subscription.remove();
+      bgReturnNudgeGenRef.current++;
       if (bgAutoEndTimerRef.current) {
         clearTimeout(bgAutoEndTimerRef.current);
         bgAutoEndTimerRef.current = null;
       }
+      const pendingNudgeId = bgReturnNudgeIdRef.current;
+      bgReturnNudgeIdRef.current = null;
+      cancelActiveRepReturnNudge(pendingNudgeId);
       bgStartRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
+  // Dev/web-only hook so Playwright can visualize the native AppState return gate.
+  useEffect(() => {
+    if (!__DEV__ || Platform.OS !== 'web' || screen !== 'timer') return;
+    const win = globalThis as any;
+    if (!win?.addEventListener) return;
+
+    const handleSimulatedBackgroundCheck = (event: any) => {
+      const rawDuration = Number(event?.detail?.durationSeconds);
+      const durationSeconds = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.floor(rawDuration) : 4 * 60;
+      const startTime = Date.now() - durationSeconds * 1000;
+      setActiveSession(prev =>
+        prev
+          ? {
+              ...prev,
+              pauses: [
+                ...(prev.pauses || []),
+                { type: 'background', startTime, durationSeconds, reason: null },
+              ],
+            }
+          : prev,
+      );
+      setPendingBackgroundCheck({ durationSeconds, startTime });
+    };
+
+    win.addEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
+    return () => win.removeEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
   }, [screen]);
 
   // Auto-end rep when backgrounded for >30 minutes
   useEffect(() => {
     if (!autoEndTriggered) return;
     setAutoEndTriggered(false);
+    bgReturnNudgeGenRef.current++;
+    const pendingNudgeId = bgReturnNudgeIdRef.current;
+    bgReturnNudgeIdRef.current = null;
+    cancelActiveRepReturnNudge(pendingNudgeId);
     if (!activeSession) return;
 
     const bgStart = bgStartRef.current ?? Date.now();

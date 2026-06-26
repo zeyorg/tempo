@@ -117,6 +117,30 @@ export async function scheduleRepReminders(reps: ScheduledRep[], trainedRange?: 
   }
 }
 
+export async function scheduleActiveRepReturnNudge(delaySeconds: number): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  const N = await getNotifs();
+  if (!N) return null;
+  try {
+    return await N.scheduleNotificationAsync({
+      content: {
+        title: 'Return before escape wins',
+        body: 'Come back, then choose: continue, surf, or end honestly.',
+      },
+      trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds, repeats: false },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function cancelActiveRepReturnNudge(notificationId: string | null): Promise<void> {
+  if (!notificationId) return;
+  const N = await getNotifs();
+  if (!N) return;
+  try { await N.cancelScheduledNotificationAsync(notificationId); } catch { /* noop */ }
+}
+
 export async function cancelAllReminders(): Promise<void> {
   const N = await getNotifs();
   if (!N) return;
