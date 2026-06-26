@@ -39,6 +39,10 @@ test('background return gate exposes return choices', async ({ page }) => {
   ]);
 
   if (await ritual.isVisible().catch(() => false)) {
+    await page.getByRole('button', { name: /Do Not Disturb on/i }).click();
+    await page.getByRole('button', { name: /Close distracting apps/i }).click();
+    await page.getByRole('button', { name: /Desk cleared/i }).click();
+    await page.getByRole('button', { name: /Take 3 deep breaths/i }).click();
     await page.getByRole('button', { name: /^Start Rep$/ }).last().click();
   }
 
