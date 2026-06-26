@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BookmarkPlus, Check, Flame, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
+import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   AnimatedStyle,
@@ -84,7 +84,7 @@ export function TimerView({
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
   onLeaveEarly?: (durationSeconds: number, pauses: PauseBlock[], outcome?: RepOutcome, parkedThoughts?: ParkedThought[], targetDurationMinutes?: number) => void;
   onCancel: () => void;
-  startBadge?: { repNumber: number; streak: number };
+  startBadge?: { repNumber: number; consistencyLabel: string };
   urgeCategories?: string[];
   pendingBackgroundCheck?: { durationSeconds: number; startTime: number } | null;
   onDismissBackgroundCheck?: () => void;
@@ -495,8 +495,8 @@ export function TimerView({
             Rep {startBadge.repNumber}
           </Text>
           <View className="flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
-            <Flame size={18} color="#a37a4f" fill="#a37a4f" />
-            <Text className="text-base font-bold text-clay">{startBadge.streak}d streak</Text>
+            <CalendarDays size={18} color="#a37a4f" />
+            <Text className="text-base font-bold text-clay">{startBadge.consistencyLabel}</Text>
           </View>
         </Animated.View>
       )}

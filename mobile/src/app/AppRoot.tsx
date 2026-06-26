@@ -10,7 +10,7 @@ import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
+import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
@@ -376,10 +376,9 @@ function TempoApp() {
       const status = getRepStatus(savedSession);
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
-      const trainingDays = resolveTrainingDays(userState.preferences);
-      const prevStreak = getProgressionInfo(userState.sessions, trainingDays).streak;
-      const nextStreak = getProgressionInfo([...userState.sessions, savedSession], trainingDays).streak;
-      if (nextStreak > prevStreak) {
+      const prevConsistency = getWeeklyConsistency(userState.sessions).daysTrainedThisWeek;
+      const nextConsistency = getWeeklyConsistency([...userState.sessions, savedSession]).daysTrainedThisWeek;
+      if (nextConsistency > prevConsistency) {
         setTimeout(() => fireHaptic('return'), 220);
       }
       // Detect first qualifying rep (≥60s, not emergency, not recovery, hasFirstRealReturn not yet set)
@@ -529,7 +528,7 @@ function TempoApp() {
       outcome: 'returned',
       stats: {
         durationLabel: `You waited out a ${route} urge for 30s. Nice.`,
-        urgesHandledLabel: 'That counts toward your urge-surf streak.',
+        urgesHandledLabel: 'That counts toward your urge-surf practice.',
       },
     });
   };
@@ -796,11 +795,11 @@ function TempoApp() {
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
       const today = getTodaySummary(userState.sessions);
-      const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
+      const consistency = getWeeklyConsistency(userState.sessions);
       return (
         <TimerView
           sessionConfig={activeSession}
-          startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, streak: progression.streak }}
+          startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, consistencyLabel: consistency.label }}
           urgeCategories={userState.preferences?.urgeCategories}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });

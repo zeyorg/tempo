@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
-import { ArrowLeft, CalendarDays, Flame, Pencil, Target, Waves, Zap } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
@@ -29,14 +29,14 @@ const INTENSITY_STOPS: {
   stop: IntensityStop;
   mode: SessionMode;
   depth: 'Deep' | 'Shallow';
-  flames: number; // 0 => use the Waves icon (shallow, not a heat level)
+  depthMarks: number; // 0 => use the Waves icon (shallow, not a heat level)
   tag: string;
   line: string;
 }[] = [
-  { stop: 'Shallow', mode: 'Light', depth: 'Shallow', flames: 0, tag: 'Admin', line: 'Light cost. Email, notes, logistics — easy on the tank.' },
-  { stop: 'Light', mode: 'Light', depth: 'Deep', flames: 1, tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
-  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep', flames: 2, tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
-  { stop: 'Deep', mode: 'Intense', depth: 'Deep', flames: 3, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow', depthMarks: 0, tag: 'Admin', line: 'Light cost. Email, notes, logistics - easy on the tank.' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep', depthMarks: 1, tag: 'Steady', line: 'Low drain. Warm into it, no heroics.' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep', depthMarks: 2, tag: 'Working', line: 'Standard load. A focused block at your trained range.' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep', depthMarks: 3, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
 ];
 
 const modeToStop = (m: SessionMode): IntensityStop =>
@@ -327,15 +327,14 @@ export function PlanSession({
               pressScale={0.985}
             >
               <View className="h-4 flex-row gap-0.5">
-                {item.flames === 0 ? (
+                {item.depthMarks === 0 ? (
                   <Waves size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
                 ) : (
-                  Array.from({ length: item.flames }).map((_, i) => (
-                    <Flame
+                  Array.from({ length: item.depthMarks }).map((_, i) => (
+                    <Zap
                       key={i}
                       size={16}
                       color={isActive ? '#c75a2c' : '#b8b1aa'}
-                      fill={isActive ? '#c75a2c' : '#b8b1aa'}
                     />
                   ))
                 )}

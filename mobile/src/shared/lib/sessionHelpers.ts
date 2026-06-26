@@ -75,7 +75,7 @@ export function getDashboardCoachSignal(metrics: ReturnType<typeof getFocusRepMe
   if (metrics.totalReps === 0) return 'Start with one honest baseline rep. The first win is learning where focus breaks.';
   if (metrics.latestFirstUrgeMinute !== null) return `Latest urge: ${formatFirstUrge(metrics.latestFirstUrgeMinute)}. Next rep: keep ${staminaTarget}m and remove ${metrics.mainEscapeRoute || 'the easiest trigger'}.`;
   if (metrics.mainEscapeRoute) return `Main escape route: ${metrics.mainEscapeRoute}. ${getRouteAdvice(metrics.mainEscapeRoute)}`;
-  if (metrics.failedReps > metrics.returnedReps) return 'Train the return, not a perfect streak. Catch one urge and come back once.';
+  if (metrics.failedReps > metrics.returnedReps) return 'Train the return, not perfect attendance. Catch one urge and come back once.';
   return 'Repeat the setup that worked before adding more duration.';
 }
 

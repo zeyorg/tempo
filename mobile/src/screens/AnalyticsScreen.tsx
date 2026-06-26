@@ -5,12 +5,12 @@ import { format, startOfDay, subDays } from 'date-fns';
 import {
   Award,
   BadgeCheck,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   Dumbbell,
-  Flame,
   Gauge,
   HeartPulse,
   Lock,
@@ -36,7 +36,7 @@ import { getAchievements, getSkillStages, getWeeklySnapshot, Achievement, SkillS
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
-import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
+import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { getFocusRepMetrics, getLifetimeTotals } from '../shared/lib/trainingMetrics';
 import { getPersonalRecords, PersonalRecord } from '../shared/lib/personalBests';
@@ -99,7 +99,7 @@ export function AnalyticsView({
   const stamina = getStaminaTracking(userState.sessions);
   const stages = getSkillStages(userState.sessions);
   const achievements = getAchievements(userState.sessions);
-  const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
+  const consistency = getWeeklyConsistency(userState.sessions);
   const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
   const dailyCapacity = getDailyCapacityPoints(userState.sessions);
   const progressTrend = getProgressTrend(userState.sessions);
@@ -132,7 +132,7 @@ export function AnalyticsView({
   if (isEmpty) {
     return (
       <Screen>
-        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} streak={progression.streak} onOpenSettings={onOpenSettings} />
+        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} onOpenSettings={onOpenSettings} />
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
@@ -141,9 +141,9 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} streak={progression.streak} onOpenSettings={onOpenSettings} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} onOpenSettings={onOpenSettings} />
 
-      {/* Hero: lead with the comeback, the win that defines the product (+ streak + snapshots) */}
+      {/* Hero: lead with the comeback, the win that defines the product. */}
       <HeroSummary
         returns={metrics.successfulReturns}
         returnRate={urgeInsights.returnRate}
@@ -396,12 +396,12 @@ function IdentityChip({ icon: Icon, value, tint }: { icon: LucideIcon; value: st
 }
 
 // Profile identity block: a filled avatar + "You" + inline stat chips (level,
-// trained range, streak), with a settings gear top-right, closed by a hairline rule
+// trained range, weekly rhythm), with a settings gear top-right, closed by a hairline rule
 // so the identity reads as its own zone before the stats narrative begins. Modeled
 // on the Yazio / Duolingo "You" header (identity left, gear top-right, inline
 // stats), kept in paper/ink. The full gear→Settings push lives in TEM-146; here it
 // opens Settings directly.
-function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level: number; targetMinutes: number; streak: number; onOpenSettings?: () => void }) {
+function ProfileHeader({ level, targetMinutes, consistencyLabel, onOpenSettings }: { level: number; targetMinutes: number; consistencyLabel: string; onOpenSettings?: () => void }) {
   return (
     <View className="mb-6 pt-3">
       <View className="flex-row items-center">
@@ -428,7 +428,7 @@ function ProfileHeader({ level, targetMinutes, streak, onOpenSettings }: { level
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
         <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
-        {streak > 0 && <IdentityChip icon={Flame} value={`${streak}d streak`} tint={EMBER} />}
+        <IdentityChip icon={CalendarDays} value={consistencyLabel} tint={EMBER} />
       </View>
       <View className="mt-5 h-px bg-rule" />
     </View>
@@ -631,8 +631,7 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
   );
 }
 
-// Lifetime career totals, three plain figures separated by hairlines (no nested
-// cards): total reps, total focus time, longest streak.
+// Lifetime career totals, plain figures separated by hairlines (no nested cards).
 function LifetimeTotalsStrip({ totals }: { totals: ReturnType<typeof getLifetimeTotals> }) {
   const hours = Math.floor(totals.totalFocusSeconds / 3600);
   const minutes = Math.round((totals.totalFocusSeconds % 3600) / 60);
@@ -640,7 +639,6 @@ function LifetimeTotalsStrip({ totals }: { totals: ReturnType<typeof getLifetime
   const cells = [
     { icon: Dumbbell, value: String(totals.totalReps), label: 'Total reps' },
     { icon: Clock, value: focusLabel, label: 'Focus time' },
-    { icon: Flame, value: `${totals.longestStreak}d`, label: 'Longest streak' },
   ];
   return (
     <View className="mb-5 flex-row rounded-lg bg-paper-lift px-2 py-4">
@@ -664,7 +662,7 @@ const RECORD_ICONS: Record<PersonalRecord['kind'], LucideIcon> = {
   range: Trophy,
   fuse: HeartPulse,
   clean: BadgeCheck,
-  returns: Flame,
+  returns: RotateCcw,
 };
 
 // Personal records: ranked label / value rows from getPersonalRecords.
@@ -1255,7 +1253,7 @@ const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
   'clean-rep': BadgeCheck,
   'longer-fuse': HeartPulse,
   'range-unlock': Trophy,
-  'comeback-rep': Flame,
+  'comeback-rep': RotateCcw,
 };
 
 function AchievementRecord({ achievement, last }: { achievement: Achievement; last: boolean }) {

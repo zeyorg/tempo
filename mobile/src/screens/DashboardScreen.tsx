@@ -4,14 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, CalendarDays, ChevronRight, Flame, LifeBuoy, Moon, Pencil, SlidersHorizontal } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getProgressionInfo, resolveTrainingDays } from '../shared/lib/progression';
+import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getModeLabel } from '../shared/constants/session';
@@ -172,7 +171,7 @@ export function Dashboard({
   const recommended = getRecommendedSession(userState);
   const quickRep = getQuickRepDefaults(userState);
   const today = getTodaySummary(userState.sessions);
-  const progression = getProgressionInfo(userState.sessions, resolveTrainingDays(userState.preferences));
+  const consistency = getWeeklyConsistency(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
   const dailyCap = getDailyCapacityPoints(userState.sessions);
@@ -261,7 +260,7 @@ export function Dashboard({
             </View>
           </Pressable>
           <View className="flex-row items-center gap-3">
-            {progression.streak > 0 && <StreakChip streak={progression.streak} onPress={() => setShowLevelSheet(true)} />}
+            <ConsistencyChip label={consistency.label} />
             <MotionPressable
               onPress={onEmergencyClick}
               accessibilityRole="button"
@@ -757,32 +756,16 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
   );
 }
 
-function StreakChip({ streak, onPress }: { streak: number; onPress?: () => void }) {
-  const scale = useSharedValue(1);
-  const prev = useRef(streak);
-  useEffect(() => {
-    if (streak > prev.current) {
-      scale.value = withSequence(
-        withTiming(1.08, { duration: 140, easing: Easing.out(Easing.quad) }),
-        withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }),
-      );
-    }
-    prev.current = streak;
-  }, [streak, scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+function ConsistencyChip({ label }: { label: string }) {
   return (
-    <Animated.View style={style}>
-      <MotionPressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${streak}-day streak`}
-        className="flex-row items-center gap-1.5 rounded-full border border-clay/40 bg-clay/15 px-3 py-1.5"
-        pressScale={0.95}
-      >
-        <Flame size={16} color="#a37a4f" fill="#a37a4f" />
-        <Text className="text-sm font-bold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{streak}</Text>
-      </MotionPressable>
-    </Animated.View>
+    <View
+      accessible
+      accessibilityLabel={`Weekly consistency: ${label}`}
+      className="flex-row items-center gap-1.5 rounded-full border border-clay/40 bg-clay/15 px-3 py-1.5"
+    >
+      <CalendarDays size={16} color="#a37a4f" />
+      <Text className="text-sm font-bold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{label}</Text>
+    </View>
   );
 }
 
