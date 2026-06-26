@@ -1,4 +1,5 @@
 import { SessionData } from '../types';
+import { getActualEscapeRoutes } from './escapeRoutes';
 import { getRepStatus, getSessionEscapeRoute, isCountableFocusRep } from './trainingMetrics';
 import { todayKey, todayKeyFromTime } from './dateTime';
 
@@ -13,8 +14,9 @@ export function getTodaySummary(sessions: SessionData[]) {
   const failed = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
   const resetMinutes = recoverySessions.reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
   const routeCounts = todaySessions.reduce<Record<string, number>>((counts, session) => {
-    const route = getSessionEscapeRoute(session);
-    if (route) counts[route] = (counts[route] || 0) + 1;
+    for (const route of getActualEscapeRoutes(session)) {
+      counts[route] = (counts[route] || 0) + 1;
+    }
     return counts;
   }, {});
   const mainRoute = Object.entries(routeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;

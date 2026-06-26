@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Flame, Pencil, Route, Target, Waves, Zap } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Flame, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
-import { getEscapePrep } from '../shared/lib/sessionHelpers';
-import { EscapeRoute, ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
+import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
@@ -44,30 +42,6 @@ const INTENSITY_STOPS: {
 const modeToStop = (m: SessionMode): IntensityStop =>
   m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
 
-function Pill<T extends string>({
-  value,
-  active,
-  onPress,
-}: {
-  value: T;
-  active: boolean;
-  onPress: (value: T) => void;
-}) {
-  const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
-  const text = active ? 'text-ember' : 'text-ink-mute';
-  return (
-    <MotionPressable
-      onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={'rounded-lg border px-3 py-2 ' + box}
-    >
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
-    </MotionPressable>
-  );
-}
-
-
 function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
     return initialRecommendation;
@@ -101,7 +75,6 @@ export function PlanSession({
     targetDurationMinutes: number,
     isManual?: boolean,
     manualDurationMins?: number,
-    predictedEscapeRoute?: EscapeRoute,
     category?: string,
   ) => void;
   onCancel: () => void;
@@ -148,12 +121,8 @@ export function PlanSession({
     }
   }, [userState.preferences?.seenLadderLevel, stamina.level, onLadderSeen]);
   const [manual, setManual] = useState(false);
-  const [route, setRoute] = useState<EscapeRoute>(
-    defaults.predictedEscapeRoute || userState.preferences?.defaultEscapeRoute || 'None',
-  );
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ?? null);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [showMore, setShowMore] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const activeSelectedCategory = useMemo(
     () => (
@@ -191,7 +160,6 @@ export function PlanSession({
       mode: current.mode,
       depth: current.depth,
       category: activeSelectedCategory || undefined,
-      escapeRoute: route !== 'None' ? route : undefined,
       enabled: true,
     };
     onScheduleRep?.(rep);
@@ -491,7 +459,6 @@ export function PlanSession({
             duration,
             manual,
             manual ? duration : undefined,
-            route,
             activeSelectedCategory ?? undefined,
           )}
           className="flex-1"
@@ -602,27 +569,6 @@ export function PlanSession({
             <Button variant="teal" onPress={saveScheduledRep} className="flex-1">Add to schedule</Button>
             <Button variant="secondary" onPress={() => setShowSchedulePanel(false)} className="flex-1">Cancel</Button>
           </View>
-        </View>
-      )}
-
-      <MotionPressable
-        onPress={() => setShowMore(prev => !prev)}
-        accessibilityRole="button"
-        accessibilityLabel={showMore ? 'Hide more options' : 'Show more options'}
-        className="mt-5 flex-row items-center justify-center gap-2 self-center rounded-full border border-rule bg-paper-lift px-4 py-2"
-      >
-        <Text className="text-xs font-semibold text-ink-mute">{showMore ? 'Hide options' : 'More options'}</Text>
-        {showMore ? <ChevronUp size={14} color="#6a635d" /> : <ChevronDown size={14} color="#6a635d" />}
-      </MotionPressable>
-
-      {showMore && (
-        <View className="mt-4">
-          <StatLabel>Escape route</StatLabel>
-          <View className="flex-row flex-wrap gap-2">
-            {ESCAPE_ROUTES.map(item => <Pill key={item} value={item} active={route === item} onPress={setRoute} />)}
-          </View>
-          {route !== 'None' && <AppText className="mb-5 mt-3 text-sm leading-5 text-ink-mute">{getEscapePrep(route)}</AppText>}
-          {route === 'None' && <View className="mb-5" />}
         </View>
       )}
 

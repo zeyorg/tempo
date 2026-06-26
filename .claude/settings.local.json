@@ -3,7 +3,6 @@
     "allow": [
       "Bash(npm run *)",
       "Bash(npx expo *)",
-      "Bash(Get-Content \"C:\\\\Users\\\\ZEY\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\C--Users-ZEY-Downloads-tempo\\\\a5900388-3fc2-4937-9051-9b445be0f99b\\\\tasks\\\\b6q5ymrd8.output\" -Tail 20)",
       "Bash(timeout 8)",
       "Bash(cat global.css)",
       "Bash(ls *.css)",
@@ -16,5 +15,21 @@
       "PowerShell(Stop-Process *)",
       "mcp__Claude_Preview__preview_start"
     ]
-  }
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.claude/skills/impeccable/scripts/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking UI changes"
+          }
+        ]
+      }
+    ]
+  },
+  "description": "Impeccable design detector: runs after Edit/Write/MultiEdit on UI files and surfaces findings as system reminders."
 }

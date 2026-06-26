@@ -1,10 +1,13 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
 import { buildLoggedRep } from '../src/shared/lib/devTools';
+import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
-import { SessionData, UserState } from '../src/shared/types';
+import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
+import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
+import { SessionData, UserPreferences, UserState } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -213,10 +216,10 @@ test('quick rep uses stamina target duration when history is thin, Light mode fo
   assert.strictEqual(quickRep.mode, 'Light');
   assert.strictEqual(quickRep.depth, 'Deep');
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(sessions).currentDurationTarget);
-  assert.strictEqual(quickRep.predictedEscapeRoute, 'YouTube');
+  assert.strictEqual(quickRep.predictedEscapeRoute, undefined);
 });
 
-test('quick rep starts with a neutral title and carries recent route', () => {
+test('quick rep starts with a neutral title and no predicted route', () => {
   const sessions = [
     session({
       id: 'recent-route',
@@ -234,7 +237,116 @@ test('quick rep starts with a neutral title and carries recent route', () => {
   const quickRep = getQuickRepDefaults(userState);
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
-  assert.strictEqual(quickRep.predictedEscapeRoute, 'Phone');
+  assert.strictEqual(quickRep.predictedEscapeRoute, undefined);
+});
+
+test('default escape route patch stores routes array and mirrors first route for legacy fallback', () => {
+  const patch = buildDefaultEscapeRoutePatch(['Phone', 'Email', 'Phone']);
+
+  assert.deepStrictEqual(patch.defaultEscapeRoutes, ['Phone', 'Email']);
+  assert.strictEqual(patch.defaultEscapeRoute, 'Phone');
+});
+
+test('default escape route patch clears route defaults when empty', () => {
+  const patch = buildDefaultEscapeRoutePatch([]);
+
+  assert.strictEqual(patch.defaultEscapeRoutes, undefined);
+  assert.strictEqual(patch.defaultEscapeRoute, undefined);
+});
+
+test('legacy single default escape route seeds preference display fallback', () => {
+  const prefs: UserPreferences = { defaultEscapeRoute: 'Phone' };
+
+  assert.deepStrictEqual(getDefaultEscapeRoutes(prefs), ['Phone']);
+});
+
+test('route picker shows usual routes first and remaining routes behind more', () => {
+  const prefs: UserPreferences = { defaultEscapeRoutes: ['Phone', 'Email'] };
+  const ordered = orderEscapeRoutesForPicker(prefs);
+
+  assert.deepStrictEqual(ordered.usual, ['Phone', 'Email']);
+  assert.ok(!ordered.more.includes('Phone'));
+  assert.ok(ordered.more.includes('Short-form content'));
+});
+
+test('predicted-only routes do not affect route metrics', () => {
+  const metrics = getFocusRepMetrics([
+    session({ predictedEscapeRoute: 'Phone', actualEscapeRoute: undefined }),
+  ]);
+  const insights = getUrgeInsights([
+    session({ predictedEscapeRoute: 'Phone', actualEscapeRoute: undefined }),
+  ]);
+
+  assert.strictEqual(metrics.mainEscapeRoute, null);
+  assert.strictEqual(metrics.unloggedEscapeCount, 0);
+  assert.strictEqual(insights.topRoute, null);
+  assert.deepStrictEqual(insights.routeShares, []);
+});
+
+test('actual multi-route sessions count each route in urge analytics', () => {
+  const insights = getUrgeInsights([
+    session({
+      outcome: 'returned',
+      actualEscapeRoute: 'Phone',
+      actualEscapeRoutes: ['Phone', 'Email'],
+      pauses: [{
+        type: 'urge',
+        startTime: Date.now() - 5 * 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 6 * 60,
+      }],
+    }),
+  ]);
+
+  assert.strictEqual(insights.totalUrges, 1);
+  assert.deepStrictEqual(insights.routeShares.map(route => route.route).sort(), ['Email', 'Phone']);
+  assert.strictEqual(insights.routeOutcomes.find(route => route.route === 'Phone')?.returned, 1);
+  assert.strictEqual(insights.routeOutcomes.find(route => route.route === 'Email')?.returned, 1);
+});
+
+test('serializeToCSV returns header only for empty history', () => {
+  assert.strictEqual(
+    serializeToCSV([]),
+    'date,duration_minutes,urges,returns,outcome,category\n',
+  );
+});
+
+test('serializeToCSV escapes category text and counts urges and returns', () => {
+  const csv = serializeToCSV([
+    session({
+      startTime: Date.UTC(2026, 5, 25, 10, 0, 0),
+      durationSeconds: 90,
+      outcome: 'returned',
+      category: 'Deep, "Work"\nBlock',
+      pauses: [
+        {
+          type: 'urge',
+          startTime: Date.now() - 120000,
+          durationSeconds: 20,
+          pausedAtElapsedSeconds: 30,
+          returnedToFocusAtElapsedSeconds: 45,
+        },
+        {
+          type: 'urge',
+          startTime: Date.now() - 60000,
+          durationSeconds: 15,
+          pausedAtElapsedSeconds: 60,
+        },
+      ],
+    }),
+  ]);
+
+  assert.strictEqual(
+    csv,
+    'date,duration_minutes,urges,returns,outcome,category\n2026-06-25,1.5,2,1,returned,"Deep, ""Work""\nBlock"\n',
+  );
+});
+
+test('serializeToJSON preserves session shape', () => {
+  const sessions = [session({ id: 'json-session', actualEscapeRoute: 'Phone' })];
+
+  assert.deepStrictEqual(JSON.parse(serializeToJSON(sessions)), sessions);
 });
 
 test('sub-minute attempts do not trigger reset recommendations', () => {

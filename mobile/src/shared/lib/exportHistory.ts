@@ -1,0 +1,48 @@
+import { SessionData } from '../types';
+
+/**
+ * Serialize sessions to a CSV string.
+ *
+ * Columns: date, duration_minutes, urges, returns, outcome, category
+ *
+ * - `date`             ISO date string of the session start (YYYY-MM-DD)
+ * - `duration_minutes` actual elapsed minutes (rounded to 2 dp)
+ * - `urges`            count of pause blocks with type === 'urge'
+ * - `returns`          count of urge pauses that have returnedToFocusAtElapsedSeconds set
+ * - `outcome`          'completed' | 'returned' | 'failed' | '' when not set
+ * - `category`         rep category name, or '' when absent
+ */
+export function serializeToCSV(sessions: SessionData[]): string {
+  const header = 'date,duration_minutes,urges,returns,outcome,category';
+  if (sessions.length === 0) return header + '\n';
+
+  const rows = sessions.map(s => {
+    const date = new Date(s.startTime).toISOString().slice(0, 10);
+    const durationMinutes = parseFloat((s.durationSeconds / 60).toFixed(2));
+    const pauses = s.pauses ?? [];
+    const urges = pauses.filter(p => p.type === 'urge').length;
+    const returns = pauses.filter(
+      p => p.type === 'urge' && p.returnedToFocusAtElapsedSeconds != null,
+    ).length;
+    const outcome = s.outcome ?? '';
+    const category = csvEscape(s.category ?? '');
+    return `${date},${durationMinutes},${urges},${returns},${outcome},${category}`;
+  });
+
+  return header + '\n' + rows.join('\n') + '\n';
+}
+
+/**
+ * Serialize sessions to a JSON string — a direct array of SessionData objects.
+ */
+export function serializeToJSON(sessions: SessionData[]): string {
+  return JSON.stringify(sessions, null, 2);
+}
+
+/** Wrap a CSV cell in quotes if it contains commas, quotes, or newlines. */
+function csvEscape(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return '"' + value.replace(/"/g, '""') + '"';
+  }
+  return value;
+}

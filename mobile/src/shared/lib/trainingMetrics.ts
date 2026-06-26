@@ -1,4 +1,5 @@
 import { EscapeRoute, SessionData } from '../types';
+import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
 export type ReviewDisclosureLevel = 'simple' | 'partial' | 'full';
@@ -27,13 +28,7 @@ export function isCountableFocusRep(session: SessionData): boolean {
 }
 
 export function getSessionEscapeRoute(session: SessionData): Exclude<EscapeRoute, 'None'> | null {
-  const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
-    ? session.actualEscapeRoute
-    : session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None'
-      ? session.predictedEscapeRoute
-      : null;
-
-  return route as Exclude<EscapeRoute, 'None'> | null;
+  return getActualEscapeRoutes(session)[0] || null;
 }
 
 export function getFirstUrgeMinute(session: SessionData): number | null {
@@ -74,9 +69,9 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
 
 function getEscapeRouteCounts(sessions: SessionData[]) {
   return sessions.reduce<Record<string, number>>((counts, session) => {
-    const route = getSessionEscapeRoute(session);
-
-    if (route) counts[route] = (counts[route] || 0) + 1;
+    for (const route of getActualEscapeRoutes(session)) {
+      counts[route] = (counts[route] || 0) + 1;
+    }
     return counts;
   }, {});
 }
@@ -138,9 +133,7 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
     .sort((a, b) => b.startTime - a.startTime)
     .map(getFirstUrgeMinute)
     .find((value): value is number => value !== null) || null;
-  const predictedSessions = focusSessions.filter(session => session.predictedEscapeRoute && session.predictedEscapeRoute !== 'None');
-  const predictionMatches = predictedSessions.filter(session => session.actualEscapeRoute && session.actualEscapeRoute === session.predictedEscapeRoute).length;
-  const unloggedEscapeCount = focusSessions.filter(session => session.actualEscapeRoute && session.actualEscapeRoute !== 'None').length;
+  const unloggedEscapeCount = focusSessions.filter(session => getActualEscapeRoutes(session).length > 0).length;
   const emergencyUrges = sessions.filter(session => session.isEmergencyUrge).length;
 
   return {
@@ -153,8 +146,6 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
     averageFirstUrgeMinute,
     latestFirstUrgeMinute,
     successfulReturns: returnedReps,
-    predictionMatches,
-    predictedSessions: predictedSessions.length,
     mainEscapeRoute: getTopEscapeRoute(focusSessions),
     unloggedEscapeCount,
     emergencyUrges,

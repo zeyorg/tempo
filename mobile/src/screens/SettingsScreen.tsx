@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
@@ -18,6 +18,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -122,7 +123,7 @@ export function SettingsView({
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
-  onExportData: () => void;
+  onExportData: (format: 'csv' | 'json') => void | Promise<void>;
   onClearData: () => void;
   onBack?: () => void;
   onManageCategories?: () => void;
@@ -132,7 +133,8 @@ export function SettingsView({
   const premium = isPremiumUser(prefs);
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule'>('categories');
+  const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
+  const [exportLoading, setExportLoading] = useState(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -148,10 +150,10 @@ export function SettingsView({
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [draftEscapeRoute, setDraftEscapeRoute] = useState<EscapeRoute>('None');
 
   const scheduledReps = prefs.scheduledReps || [];
   const categories = ensureRepCategories(userState);
+  const usualRoutes = getDefaultEscapeRoutes(prefs);
   const activeSelectedCategory = selectedCategory && categories.some(category => category.name === selectedCategory)
     ? selectedCategory
     : null;
@@ -208,7 +210,6 @@ export function SettingsView({
     setDraft({ id: '', hour: 9, minute: 0, daysOfWeek: [1, 2, 3, 4, 5], durationMinutes: 25, label: '', enabled: true });
     setScheduledStop('Moderate');
     setSelectedCategory(null);
-    setDraftEscapeRoute('None');
     setEditingRepId(null);
   };
 
@@ -217,7 +218,6 @@ export function SettingsView({
     const intensity = SCHEDULED_INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth) || SCHEDULED_INTENSITY_STOPS[2];
     setScheduledStop(intensity.stop);
     setSelectedCategory(rep.category || null);
-    setDraftEscapeRoute(rep.escapeRoute || 'None');
     setEditingRepId(rep.id);
     setShowAdd(true);
   };
@@ -234,7 +234,7 @@ export function SettingsView({
       mode: intensity.mode,
       depth: intensity.depth,
       category: activeSelectedCategory || undefined,
-      escapeRoute: draftEscapeRoute !== 'None' ? draftEscapeRoute : undefined,
+      escapeRoute: undefined,
     };
     updatePref({
       scheduledReps: editingRepId
@@ -280,6 +280,33 @@ export function SettingsView({
     updatePref({
       scheduledReps: scheduledReps.map(r => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
     });
+  };
+
+  const toggleUsualRoute = (route: EscapeRoute) => {
+    const next = usualRoutes.includes(route)
+      ? usualRoutes.filter(item => item !== route)
+      : [...usualRoutes, route];
+    if (route === 'Other' && !next.includes('Other')) {
+      setCustomRoute('');
+      updatePref({
+        ...buildDefaultEscapeRoutePatch(next),
+        customDefaultEscapeRoute: undefined,
+      });
+      return;
+    }
+    updatePref({
+      ...buildDefaultEscapeRoutePatch(next),
+      customDefaultEscapeRoute: route === 'Other' ? (customRoute.trim() || undefined) : prefs.customDefaultEscapeRoute,
+    });
+  };
+
+  const runExport = (format: 'csv' | 'json') => {
+    setExportLoading(true);
+    Promise.resolve(onExportData(format))
+      .catch(() => {
+        Alert.alert('Export failed', 'Something went wrong while exporting. Please try again.');
+      })
+      .finally(() => setExportLoading(false));
   };
 
   return (
@@ -354,21 +381,21 @@ export function SettingsView({
         </View>
       </Card>
 
-      <SettingsLabel>Escape route</SettingsLabel>
+      <SettingsLabel>Usual escape routes</SettingsLabel>
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
             <RouteIcon size={16} color="#b04a2a" />
           </View>
           <View className="flex-1">
-            {prefs.defaultEscapeRoute && prefs.defaultEscapeRoute !== 'None' ? (
+            {usualRoutes.length > 0 ? (
               <Text className="text-sm font-semibold text-ink">
-                {prefs.defaultEscapeRoute === 'Other' && prefs.customDefaultEscapeRoute ? prefs.customDefaultEscapeRoute : prefs.defaultEscapeRoute}
+                {usualRoutes.map(route => route === 'Other' && prefs.customDefaultEscapeRoute ? prefs.customDefaultEscapeRoute : route).join(', ')}
               </Text>
             ) : (
-              <Text className="text-sm italic text-ink-mute">Tap to set your most common escape route</Text>
+              <Text className="text-sm italic text-ink-mute">Tap to set what usually pulls you out</Text>
             )}
-            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Used as the likely escape route when planning a rep.</Text>
+            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Shown first when you log what actually pulled you.</Text>
           </View>
         </View>
         <View className="flex-row flex-wrap gap-2">
@@ -376,8 +403,8 @@ export function SettingsView({
             <Pill
               key={item}
               value={item as EscapeRoute}
-              active={prefs.defaultEscapeRoute === item}
-              onPress={r => updatePref({ defaultEscapeRoute: r })}
+              active={usualRoutes.includes(item)}
+              onPress={toggleUsualRoute}
             />
           ))}
         </View>
@@ -387,8 +414,9 @@ export function SettingsView({
             onChangeText={value => {
               setCustomRoute(value);
               const trimmed = value.trim();
+              const withoutOther = usualRoutes.filter(route => route !== 'Other');
               updatePref({
-                defaultEscapeRoute: trimmed ? 'Other' : prefs.defaultEscapeRoute === 'Other' ? 'None' : prefs.defaultEscapeRoute,
+                ...buildDefaultEscapeRoutePatch(trimmed ? [...withoutOther, 'Other'] : withoutOther),
                 customDefaultEscapeRoute: trimmed || undefined,
               });
             }}
@@ -576,24 +604,6 @@ export function SettingsView({
                 ~{draftCost} Focus Tank pts · {drainPct}% of daily capacity
               </Text>
 
-              <SettingsLabel>Escape route</SettingsLabel>
-              <View className="mb-5 flex-row flex-wrap gap-1.5">
-                {(['None', ...ESCAPE_ROUTES.filter(r => r !== 'None')] as EscapeRoute[]).map(route => {
-                  const active = draftEscapeRoute === route;
-                  return (
-                    <MotionPressable
-                      key={route}
-                      onPress={() => setDraftEscapeRoute(route)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      className={'rounded-lg border px-3 py-2 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
-                    >
-                      <Text className={'text-xs font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>{route}</Text>
-                    </MotionPressable>
-                  );
-                })}
-              </View>
-
               <SettingsLabel>Depth mode</SettingsLabel>
               <View className="mb-5 flex-row gap-1.5">
                 {SCHEDULED_INTENSITY_STOPS.map(item => {
@@ -643,16 +653,60 @@ export function SettingsView({
 
       <SettingsLabel>Your data</SettingsLabel>
       <Card className="mb-5">
-        <MotionPressable onPress={onExportData} accessibilityRole="button" className="flex-row items-center justify-between py-3">
+        <MotionPressable
+          onPress={() => {
+            if (exportLoading) return;
+            if (!premium) {
+              setPaywallContext('export');
+              setPaywallOpen(true);
+              return;
+            }
+            if (Platform.OS === 'web') {
+              // Web: show simple picker via window.confirm since Alert.prompt is iOS-only
+              const useCSV = (globalThis as any)?.confirm?.('Export as CSV?\n\nPress OK for CSV, Cancel for JSON.');
+              const format = useCSV ? 'csv' : 'json';
+              runExport(format);
+            } else {
+              Alert.alert(
+                'Export rep history',
+                'Choose a format',
+                [
+                  {
+                    text: 'CSV',
+                    onPress: () => runExport('csv'),
+                  },
+                  {
+                    text: 'JSON',
+                    onPress: () => runExport('json'),
+                  },
+                  { text: 'Cancel', style: 'cancel' },
+                ],
+              );
+            }
+          }}
+          disabled={exportLoading}
+          accessibilityRole="button"
+          accessibilityLabel={premium ? 'Export rep history' : 'Export rep history — premium only'}
+          className="flex-row items-center justify-between py-3"
+        >
           <View className="flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-              <Download size={16} color="#2a2521" />
+            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-rule/60 bg-paper-lift/60'}`}>
+              {exportLoading ? (
+                <ActivityIndicator size="small" color="#a37a4f" />
+              ) : premium ? (
+                <Download size={16} color="#2a2521" />
+              ) : (
+                <Lock size={16} color="#b9a99a" />
+              )}
             </View>
             <View>
-              <Text className="text-sm font-semibold text-ink">Export my data</Text>
-              <Text className="mt-0.5 text-xs text-ink-mute">All reps, urges, notes — as JSON.</Text>
+              <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink-mute'}`}>Export rep history</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">
+                {premium ? 'Download your reps as CSV or JSON.' : 'Premium — tap to unlock.'}
+              </Text>
             </View>
           </View>
+          {!premium && <Lock size={14} color="#b9a99a" />}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable
@@ -691,8 +745,20 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
-        title={paywallContext === 'schedule' ? 'Unlock scheduled reps' : undefined}
-        subtitle={paywallContext === 'schedule' ? 'Plan a specific rep with duration, depth mode, category, and start time.' : undefined}
+        title={
+          paywallContext === 'schedule'
+            ? 'Unlock scheduled reps'
+            : paywallContext === 'export'
+              ? 'Unlock data export'
+              : undefined
+        }
+        subtitle={
+          paywallContext === 'schedule'
+            ? 'Plan a specific rep with duration, depth mode, category, and start time.'
+            : paywallContext === 'export'
+              ? 'Export your full rep history as CSV or JSON — your data, your way.'
+              : undefined
+        }
       />
     </View>
   );

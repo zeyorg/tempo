@@ -20,7 +20,7 @@ export const SKILL_NEXT_ACTIONS: Record<SkillStageId, string> = {
   awareness: 'Log one focus rep to start the pattern map.',
   delay: 'Tap "I want to escape" and wait 30 seconds on your next urge.',
   return: 'After your next urge, tap Return to Focus and finish the rep.',
-  friction: 'Predict your escape route before starting your next rep.',
+  friction: 'Name the route during wrap so the pattern gets clearer.',
   endurance: 'Complete a clean rep at your trained range.',
   recovery: 'Run a 10-minute reset before your next rep.',
 };
@@ -72,14 +72,6 @@ function getComebackReps(sessions: SessionData[]) {
     if (getRepStatus(session) === 'failed') return false;
     const previous = sorted[index - 1];
     return previous && getRepStatus(previous) === 'failed';
-  }).length;
-}
-
-function getFrictionWins(sessions: SessionData[]) {
-  return getFocusSessions(sessions).filter(session => {
-    if (!session.predictedEscapeRoute || session.predictedEscapeRoute === 'None') return false;
-    if (getRepStatus(session) === 'failed') return false;
-    return !session.actualEscapeRoute || session.actualEscapeRoute === 'None' || session.actualEscapeRoute !== session.predictedEscapeRoute;
   }).length;
 }
 
@@ -137,9 +129,9 @@ export function getSkillStages(sessions: SessionData[]): SkillStage[] {
       id: 'friction',
       title: 'Friction',
       label: 'Block',
-      description: 'Name the escape route and make it harder.',
-      unlocked: repeatedRoute || getFrictionWins(sessions) > 0,
-      progress: Math.min(1, Math.max(...Object.values(routeCounts), getFrictionWins(sessions), 0) / 2),
+      description: 'Name the escape route and make the pattern visible.',
+      unlocked: repeatedRoute,
+      progress: Math.min(1, Math.max(...Object.values(routeCounts), 0) / 2),
     },
     {
       id: 'endurance',
@@ -163,7 +155,7 @@ export function getSkillStages(sessions: SessionData[]): SkillStage[] {
     awareness: `${metrics.totalReps + metrics.emergencyUrges}/3 reps logged`,
     delay: `${metrics.urgesHandled + metrics.emergencyUrges}/3 urges caught`,
     return: `${metrics.successfulReturns}/3 returns`,
-    friction: `${Math.max(...Object.values(routeCounts), getFrictionWins(sessions), 0)}/2 reps protected`,
+    friction: `${Math.max(...Object.values(routeCounts), 0)}/2 route repeats`,
     endurance: `${cleanBest}/25m longest clean rep`,
     recovery: `${recoveryCount}/3 resets`,
   };
@@ -181,7 +173,6 @@ export function getAchievements(sessions: SessionData[]): Achievement[] {
   const stamina = getStaminaTracking(sessions);
   const cleanReps = getCleanReps(sessions);
   const repeatedRouteCount = Math.max(0, ...Object.values(getRouteCounts(getFocusSessions(sessions))));
-  const frictionWins = getFrictionWins(sessions);
   const comebackReps = getComebackReps(sessions);
   const rangeUnlocks = Math.max(0, stamina.level - 1);
   const longerFuse = getLatestFirstUrgeImproved(sessions);
@@ -192,7 +183,7 @@ export function getAchievements(sessions: SessionData[]): Achievement[] {
     { id: 'returned-once', title: 'Returned Once', description: 'Came back after an urge and kept working.', unlocked: metrics.successfulReturns >= 1, progress: metrics.successfulReturns, target: 1 },
     { id: 'returned-three', title: 'Return Rep', description: 'Returned after urges three times.', unlocked: metrics.successfulReturns >= 3, progress: metrics.successfulReturns, target: 3 },
     { id: 'pattern-found', title: 'Pattern Found', description: 'Saw the same escape route show up twice.', unlocked: repeatedRouteCount >= 2, progress: repeatedRouteCount, target: 2 },
-    { id: 'friction-builder', title: 'Friction Builder', description: 'Prepared for an escape route and kept it from taking the rep.', unlocked: frictionWins >= 1, progress: frictionWins, target: 1 },
+    { id: 'friction-builder', title: 'Route Named', description: 'Named an actual escape route after a rep.', unlocked: metrics.unloggedEscapeCount >= 1, progress: metrics.unloggedEscapeCount, target: 1 },
     { id: 'clean-rep', title: 'Clean Rep', description: 'Finished a target rep without an urge or escape.', unlocked: cleanReps.length >= 1, progress: cleanReps.length, target: 1 },
     { id: 'longer-fuse', title: 'Longer Fuse', description: 'Latest first urge appeared later than your previous average.', unlocked: longerFuse, progress: longerFuse ? 1 : 0, target: 1 },
     { id: 'range-unlock', title: 'Range Unlock', description: 'Unlocked a longer trained focus range.', unlocked: rangeUnlocks >= 1, progress: rangeUnlocks, target: 1 },
