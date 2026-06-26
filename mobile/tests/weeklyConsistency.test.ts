@@ -30,6 +30,14 @@ test('weekly consistency uses a local Monday-to-Sunday boundary', () => {
   assert.strictEqual(info.label, '3 of 5 days this week');
 });
 
+test('weekly consistency uses singular day copy on Monday', () => {
+  const now = new Date('2026-06-22T12:00:00').getTime(); // Monday
+  const info = getWeeklyConsistency([], now);
+
+  assert.strictEqual(info.daysElapsedThisWeek, 1);
+  assert.strictEqual(info.label, '0 of 1 day this week');
+});
+
 test('weekly consistency can summarize repeated consistent weeks', () => {
   const now = new Date('2026-06-26T12:00:00').getTime();
   const info = getWeeklyConsistency([

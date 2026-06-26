@@ -15,6 +15,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
 import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
@@ -327,17 +328,17 @@ export function PlanSession({
               pressScale={0.985}
             >
               <View className="h-4 flex-row gap-0.5">
-                {item.depthMarks === 0 ? (
-                  <Waves size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
-                ) : (
-                  Array.from({ length: item.depthMarks }).map((_, i) => (
+                {getPlanSessionEffortIconNames(item.depthMarks).map((iconName, i) => (
+                  iconName === 'Waves' ? (
+                    <Waves key={iconName} size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
+                  ) : (
                     <Zap
-                      key={i}
+                      key={`${iconName}-${i}`}
                       size={16}
                       color={isActive ? '#c75a2c' : '#b8b1aa'}
                     />
-                  ))
-                )}
+                  )
+                ))}
               </View>
               <Text className={'mt-1 text-[13px] font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
               <Text className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">

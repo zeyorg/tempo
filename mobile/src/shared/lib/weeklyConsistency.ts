@@ -16,9 +16,20 @@ function startOfLocalDay(date: Date) {
 }
 
 function startOfLocalWeek(date: Date) {
-  const day = date.getDay();
-  const daysSinceMonday = (day + 6) % 7;
-  return startOfLocalDay(date) - daysSinceMonday * DAY_MS;
+  const weekStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysSinceMonday = (weekStart.getDay() + 6) % 7;
+  weekStart.setDate(weekStart.getDate() - daysSinceMonday);
+  return weekStart.getTime();
+}
+
+function previousLocalWeekStart(weekStart: number) {
+  const previous = new Date(weekStart);
+  previous.setDate(previous.getDate() - 7);
+  return previous.getTime();
+}
+
+function pluralizeDay(count: number) {
+  return count === 1 ? 'day' : 'days';
 }
 
 function trainedDaysByWeek(sessions: SessionData[]) {
@@ -40,7 +51,7 @@ export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()):
   const daysElapsedThisWeek = Math.min(7, Math.max(1, Math.floor((startOfLocalDay(anchor) - weekStart) / DAY_MS) + 1));
 
   let consecutiveConsistentWeeks = 0;
-  for (let cursor = weekStart; (weeks.get(cursor)?.size ?? 0) >= MIN_CONSISTENT_DAYS; cursor -= 7 * DAY_MS) {
+  for (let cursor = weekStart; (weeks.get(cursor)?.size ?? 0) >= MIN_CONSISTENT_DAYS; cursor = previousLocalWeekStart(cursor)) {
     consecutiveConsistentWeeks++;
   }
 
@@ -50,6 +61,6 @@ export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()):
     consecutiveConsistentWeeks,
     label: consecutiveConsistentWeeks >= 2
       ? `${consecutiveConsistentWeeks} weeks consistent`
-      : `${daysTrainedThisWeek} of ${daysElapsedThisWeek} days this week`,
+      : `${daysTrainedThisWeek} of ${daysElapsedThisWeek} ${pluralizeDay(daysElapsedThisWeek)} this week`,
   };
 }
