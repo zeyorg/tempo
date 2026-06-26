@@ -1,6 +1,7 @@
 import { getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 import {
   deriveLiveRepOutcome,
+  getBackgroundReturnZone,
   shouldAutoEndBackgroundedRep,
   shouldShowBackgroundCheck,
   shouldStartAwayTracking,
@@ -122,9 +123,14 @@ test('inactive app state does not start away tracking', () => {
   assert.strictEqual(shouldStartAwayTracking('background'), true);
 });
 
-test('background check thresholds distinguish check-in from auto-end', () => {
-  assert.strictEqual(shouldShowBackgroundCheck(19), false);
-  assert.strictEqual(shouldShowBackgroundCheck(20), true);
+test('background check thresholds distinguish quick drift, check-in zones, and auto-end', () => {
+  assert.strictEqual(shouldShowBackgroundCheck(29), false);
+  assert.strictEqual(shouldShowBackgroundCheck(30), true);
+  assert.strictEqual(getBackgroundReturnZone(30), 'soft');
+  assert.strictEqual(getBackgroundReturnZone(2 * 60), 'strong');
+  assert.strictEqual(getBackgroundReturnZone(10 * 60), 'likelyEscape');
+  assert.strictEqual(getBackgroundReturnZone(1799), 'likelyEscape');
+  assert.strictEqual(getBackgroundReturnZone(1800), 'autoEnded');
   assert.strictEqual(shouldAutoEndBackgroundedRep(1799), false);
   assert.strictEqual(shouldAutoEndBackgroundedRep(1800), true);
 });

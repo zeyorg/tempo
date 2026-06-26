@@ -2,8 +2,13 @@ import type { AppStateStatus } from 'react-native';
 import type { RepOutcome, SessionData } from '../types';
 import { hasMeaningfulReturn } from './trainingMetrics';
 
-export const BACKGROUND_CHECK_THRESHOLD_SECONDS = 20;
+export const BACKGROUND_CHECK_THRESHOLD_SECONDS = 30;
+export const BACKGROUND_STRONG_CHECK_SECONDS = 2 * 60;
+export const BACKGROUND_RETURN_NOTIFICATION_SECONDS = 3 * 60;
+export const BACKGROUND_LIKELY_ESCAPE_SECONDS = 10 * 60;
 export const BACKGROUND_AUTO_END_SECONDS = 30 * 60;
+
+export type BackgroundReturnZone = 'soft' | 'strong' | 'likelyEscape' | 'autoEnded';
 
 export function shouldStartAwayTracking(nextState: AppStateStatus): boolean {
   return nextState === 'background';
@@ -15,6 +20,13 @@ export function shouldShowBackgroundCheck(durationSeconds: number): boolean {
 
 export function shouldAutoEndBackgroundedRep(durationSeconds: number): boolean {
   return durationSeconds >= BACKGROUND_AUTO_END_SECONDS;
+}
+
+export function getBackgroundReturnZone(durationSeconds: number): BackgroundReturnZone {
+  if (durationSeconds >= BACKGROUND_AUTO_END_SECONDS) return 'autoEnded';
+  if (durationSeconds >= BACKGROUND_LIKELY_ESCAPE_SECONDS) return 'likelyEscape';
+  if (durationSeconds >= BACKGROUND_STRONG_CHECK_SECONDS) return 'strong';
+  return 'soft';
 }
 
 export function didReachTarget(session: Partial<SessionData>): boolean {
