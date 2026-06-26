@@ -18,6 +18,7 @@ import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import {
   BACKGROUND_AUTO_END_SECONDS,
   BACKGROUND_RETURN_NOTIFICATION_SECONDS,
+  shouldScheduleBackgroundReturnNudge,
   shouldShowBackgroundCheck,
   shouldStartAwayTracking,
 } from '../shared/lib/activeRepLifecycle';
@@ -197,14 +198,16 @@ function TempoApp() {
         if (bgStartRef.current !== null) return;
         bgStartRef.current = Date.now();
         bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
-        const nudgeGen = ++bgReturnNudgeGenRef.current;
-        scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
-          if (nudgeGen !== bgReturnNudgeGenRef.current) {
-            cancelActiveRepReturnNudge(id);
-          } else {
-            bgReturnNudgeIdRef.current = id;
-          }
-        });
+        if (shouldScheduleBackgroundReturnNudge(userState.preferences)) {
+          const nudgeGen = ++bgReturnNudgeGenRef.current;
+          scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
+            if (nudgeGen !== bgReturnNudgeGenRef.current) {
+              cancelActiveRepReturnNudge(id);
+            } else {
+              bgReturnNudgeIdRef.current = id;
+            }
+          });
+        }
       } else if (nextState === 'active' && bgStartRef.current !== null) {
         if (bgAutoEndTimerRef.current) {
           clearTimeout(bgAutoEndTimerRef.current);

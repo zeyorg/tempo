@@ -1,5 +1,5 @@
 import type { AppStateStatus } from 'react-native';
-import type { RepOutcome, SessionData } from '../types';
+import type { RepOutcome, SessionData, UserPreferences } from '../types';
 import { hasMeaningfulReturn } from './trainingMetrics';
 
 export const BACKGROUND_CHECK_THRESHOLD_SECONDS = 30;
@@ -16,6 +16,10 @@ export function shouldStartAwayTracking(nextState: AppStateStatus): boolean {
 
 export function shouldShowBackgroundCheck(durationSeconds: number): boolean {
   return durationSeconds >= BACKGROUND_CHECK_THRESHOLD_SECONDS;
+}
+
+export function shouldScheduleBackgroundReturnNudge(preferences?: UserPreferences): boolean {
+  return preferences?.notificationsEnabled === true;
 }
 
 export function shouldAutoEndBackgroundedRep(durationSeconds: number): boolean {

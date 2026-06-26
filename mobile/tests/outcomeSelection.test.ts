@@ -3,6 +3,7 @@ import {
   deriveLiveRepOutcome,
   getBackgroundReturnZone,
   shouldAutoEndBackgroundedRep,
+  shouldScheduleBackgroundReturnNudge,
   shouldShowBackgroundCheck,
   shouldStartAwayTracking,
 } from '../src/shared/lib/activeRepLifecycle';
@@ -121,6 +122,12 @@ test('escaped outcome — selecting Clean overrides to completed', () => {
 test('inactive app state does not start away tracking', () => {
   assert.strictEqual(shouldStartAwayTracking('inactive'), false);
   assert.strictEqual(shouldStartAwayTracking('background'), true);
+});
+
+test('background return nudge only schedules when notifications are enabled', () => {
+  assert.strictEqual(shouldScheduleBackgroundReturnNudge(undefined), false);
+  assert.strictEqual(shouldScheduleBackgroundReturnNudge({ notificationsEnabled: false }), false);
+  assert.strictEqual(shouldScheduleBackgroundReturnNudge({ notificationsEnabled: true }), true);
 });
 
 test('background check thresholds distinguish quick drift, check-in zones, and auto-end', () => {

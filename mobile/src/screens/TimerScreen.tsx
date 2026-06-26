@@ -51,6 +51,7 @@ function getBackgroundReturnCopy(durationSeconds: number) {
   const zone = getBackgroundReturnZone(durationSeconds);
   if (zone === 'likelyEscape') {
     return {
+      zone,
       eyebrow: 'LONG DRIFT',
       title: 'Did the rep break?',
       body: `You were away for ${formatAwayDuration(durationSeconds)}. Be honest — this is how Tempo learns.`,
@@ -62,17 +63,19 @@ function getBackgroundReturnCopy(durationSeconds: number) {
   }
   if (zone === 'autoEnded') {
     return {
+      zone,
       eyebrow: 'REP ENDED',
       title: 'This rep already ended.',
       body: `You were away for ${formatAwayDuration(durationSeconds)}. Log it honestly, then start the next return.`,
-      primaryLabel: 'Review rep',
-      primarySub: 'Go back to dashboard',
-      surfSub: 'Reset before the next rep',
-      endLabel: 'Log as escaped',
+      primaryLabel: 'Log as escaped',
+      primarySub: 'Close this ended rep',
+      surfSub: undefined,
+      endLabel: 'Review dashboard',
     };
   }
   if (zone === 'strong') {
     return {
+      zone,
       eyebrow: 'RETURN GATE',
       title: 'Caught the drift.',
       body: `You were away for ${formatAwayDuration(durationSeconds)}. Choose the honest return.`,
@@ -83,6 +86,7 @@ function getBackgroundReturnCopy(durationSeconds: number) {
     };
   }
   return {
+    zone,
     eyebrow: 'QUICK DRIFT',
     title: "You're back.",
     body: `Away for ${formatAwayDuration(durationSeconds)}. If you already returned, keep the rep moving.`,
@@ -492,7 +496,7 @@ export function TimerView({
     const marked = hasPause
       ? pauses.map(p =>
           p.type === 'background' && p.startTime === pendingBackgroundCheck.startTime
-            ? { ...p, reason }
+            ? { ...p, durationSeconds: pendingBackgroundCheck.durationSeconds, reason }
             : p,
         )
       : [
@@ -1089,7 +1093,7 @@ export function TimerView({
           </View>
           <View className="w-full gap-3">
             <MotionPressable
-              onPress={continueAfterBackground}
+              onPress={backgroundReturnCopy.zone === 'autoEnded' ? endAfterBackground : continueAfterBackground}
               accessibilityRole="button"
               accessibilityLabel={backgroundReturnCopy.primaryLabel}
               className="min-h-[72px] rounded-2xl bg-sage px-5 py-4 items-center justify-center w-full"
@@ -1102,20 +1106,22 @@ export function TimerView({
                 {backgroundReturnCopy.primarySub}
               </Text>
             </MotionPressable>
-            <MotionPressable
-              onPress={surfAfterBackground}
-              accessibilityRole="button"
-              accessibilityLabel="Surf the urge"
-              className="min-h-[68px] rounded-2xl border border-clay/50 bg-clay/10 px-5 py-4 items-center justify-center w-full"
-              pressScale={0.985}
-            >
-              <Text className="text-[15px] font-bold text-clay text-center leading-5">
-                Surf urge
-              </Text>
-              <Text className="mt-1 text-xs font-semibold text-clay/80 text-center">
-                {backgroundReturnCopy.surfSub}
-              </Text>
-            </MotionPressable>
+            {backgroundReturnCopy.zone !== 'autoEnded' && (
+              <MotionPressable
+                onPress={surfAfterBackground}
+                accessibilityRole="button"
+                accessibilityLabel="Surf the urge"
+                className="min-h-[68px] rounded-2xl border border-clay/50 bg-clay/10 px-5 py-4 items-center justify-center w-full"
+                pressScale={0.985}
+              >
+                <Text className="text-[15px] font-bold text-clay text-center leading-5">
+                  Surf urge
+                </Text>
+                <Text className="mt-1 text-xs font-semibold text-clay/80 text-center">
+                  {backgroundReturnCopy.surfSub}
+                </Text>
+              </MotionPressable>
+            )}
             <MotionPressable
               onPress={endAfterBackground}
               accessibilityRole="button"
