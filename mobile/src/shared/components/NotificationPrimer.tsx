@@ -104,7 +104,7 @@ export function NotificationPrimer({
           <Text className="text-center text-base leading-7 text-ink-mute">
             {"We'll nudge you at "}
             <Text className="font-semibold text-ink">{timeLabel}</Text>
-            {' so your streak holds.'}
+            {' to keep your weekly rhythm visible.'}
           </Text>
         </Animated.View>
 

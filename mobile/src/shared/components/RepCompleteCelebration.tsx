@@ -8,7 +8,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Check, Flame, Heart, Trophy, Waves } from 'lucide-react-native';
+import { Check, Heart, Trophy, Waves } from 'lucide-react-native';
 import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
@@ -44,7 +44,7 @@ function OutcomeIcon({ outcome, color }: { outcome: CelebrationOutcome; color: s
   if (outcome === 'returned') return <Waves size={42} color={color} strokeWidth={2.5} />;
   if (outcome === 'recovery') return <Heart size={42} color={color} strokeWidth={2.5} />;
   if (outcome === 'challenge') return <Trophy size={42} color={color} strokeWidth={2.5} />;
-  if (outcome === 'logged') return <Flame size={42} color={color} strokeWidth={2.5} />;
+  if (outcome === 'logged') return <Check size={42} color={color} strokeWidth={2.5} />;
   return <Check size={48} color={color} strokeWidth={3} />;
 }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ArrowUp, Bell, Flame, RotateCcw } from 'lucide-react-native';
+import { ArrowUp, Bell, CalendarDays, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
@@ -134,7 +134,7 @@ export function PushPermissionScreen({
           {/* Benefit bullets */}
           <View className="mt-6 gap-4">
             <BenefitRow icon={Bell} label="Rep reminders" detail="Timed to your training schedule" />
-            <BenefitRow icon={Flame} label="Streak protection" detail="Never miss a day without knowing" />
+            <BenefitRow icon={CalendarDays} label="Weekly consistency" detail="See your rhythm without daily pressure" />
             <BenefitRow icon={RotateCcw} label="Weekly check-in" detail="Your return rate, every Sunday" />
           </View>
 

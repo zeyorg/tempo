@@ -40,7 +40,7 @@ function dailyReminderRequests(trainedRange: number) {
     {
       content: {
         title: 'Start your first rep',
-        body: `Your trained range is ${trainedRange}m. One rep keeps the streak.`,
+        body: `Your trained range is ${trainedRange}m. One rep keeps the week moving.`,
       },
       trigger: { hour: 9, minute: 0, repeats: true },
     },

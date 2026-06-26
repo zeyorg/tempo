@@ -360,7 +360,7 @@ export function SettingsView({
           </View>
           <View className="flex-1">
             <Text className="text-sm font-semibold text-ink">{trainingDaysLabel}</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">Rest days never break your streak. Recovery is part of training.</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">Recovery is part of training. Pick the days you want Tempo to nudge.</Text>
           </View>
         </View>
         <View className="flex-row gap-1.5">
