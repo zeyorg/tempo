@@ -60,6 +60,17 @@ function getBackgroundReturnCopy(durationSeconds: number) {
       endLabel: 'Log as escaped',
     };
   }
+  if (zone === 'autoEnded') {
+    return {
+      eyebrow: 'REP ENDED',
+      title: 'This rep already ended.',
+      body: `You were away for ${formatAwayDuration(durationSeconds)}. Log it honestly, then start the next return.`,
+      primaryLabel: 'Review rep',
+      primarySub: 'Go back to dashboard',
+      surfSub: 'Reset before the next rep',
+      endLabel: 'Log as escaped',
+    };
+  }
   if (zone === 'strong') {
     return {
       eyebrow: 'RETURN GATE',
@@ -173,9 +184,11 @@ export function TimerView({
     const incomingPauses = sessionConfig.pauses || [];
     if (incomingPauses.length === 0) return;
     setPauses(prev => {
-      const seen = new Set(prev.map(p => `${p.type}:${p.startTime}`));
-      const missing = incomingPauses.filter(p => !seen.has(`${p.type}:${p.startTime}`));
-      return missing.length > 0 ? [...prev, ...missing] : prev;
+      const incomingByKey = new Map(incomingPauses.map(p => [`${p.type}:${p.startTime}`, p]));
+      const merged = prev.map(p => incomingByKey.get(`${p.type}:${p.startTime}`) || p);
+      const existingKeys = new Set(prev.map(p => `${p.type}:${p.startTime}`));
+      const missing = incomingPauses.filter(p => !existingKeys.has(`${p.type}:${p.startTime}`));
+      return missing.length > 0 ? [...merged, ...missing] : merged;
     });
   }, [sessionConfig.pauses]);
 
@@ -1051,7 +1064,16 @@ export function TimerView({
 
       {backgroundReturnCopy != null && (
         <View
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 100,
+            paddingTop: insets.top + 24,
+            paddingBottom: insets.bottom + 24,
+          }}
           className="bg-paper items-center justify-center px-7"
         >
           <View className="mb-8 items-center">

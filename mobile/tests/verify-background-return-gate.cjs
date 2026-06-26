@@ -1,5 +1,6 @@
 const { chromium } = require('@playwright/test');
 const { spawn } = require('child_process');
+const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const path = require('path');
 const fs = require('fs');
 
@@ -44,9 +45,9 @@ async function waitForServer() {
 }
 
 async function main() {
-  const expo = spawn('npx', ['expo', 'start', '--web', '--port', String(PORT)], {
+  const expo = spawn(npxCommand, ['expo', 'start', '--web', '--port', String(PORT)], {
     cwd: path.resolve(__dirname, '..'),
-    shell: true,
+    shell: false,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, CI: '1' },
   });

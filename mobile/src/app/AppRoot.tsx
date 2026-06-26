@@ -153,6 +153,7 @@ function TempoApp() {
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bgReturnNudgeIdRef = useRef<string | null>(null);
+  const bgReturnNudgeGenRef = useRef(0);
 
 
   useEffect(() => {
@@ -196,14 +197,20 @@ function TempoApp() {
         if (bgStartRef.current !== null) return;
         bgStartRef.current = Date.now();
         bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
+        const nudgeGen = ++bgReturnNudgeGenRef.current;
         scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
-          bgReturnNudgeIdRef.current = id;
+          if (nudgeGen !== bgReturnNudgeGenRef.current) {
+            cancelActiveRepReturnNudge(id);
+          } else {
+            bgReturnNudgeIdRef.current = id;
+          }
         });
       } else if (nextState === 'active' && bgStartRef.current !== null) {
         if (bgAutoEndTimerRef.current) {
           clearTimeout(bgAutoEndTimerRef.current);
           bgAutoEndTimerRef.current = null;
         }
+        bgReturnNudgeGenRef.current++;
         const pendingNudgeId = bgReturnNudgeIdRef.current;
         bgReturnNudgeIdRef.current = null;
         cancelActiveRepReturnNudge(pendingNudgeId);
@@ -232,6 +239,7 @@ function TempoApp() {
 
     return () => {
       subscription.remove();
+      bgReturnNudgeGenRef.current++;
       if (bgAutoEndTimerRef.current) {
         clearTimeout(bgAutoEndTimerRef.current);
         bgAutoEndTimerRef.current = null;
@@ -276,6 +284,7 @@ function TempoApp() {
   useEffect(() => {
     if (!autoEndTriggered) return;
     setAutoEndTriggered(false);
+    bgReturnNudgeGenRef.current++;
     const pendingNudgeId = bgReturnNudgeIdRef.current;
     bgReturnNudgeIdRef.current = null;
     cancelActiveRepReturnNudge(pendingNudgeId);

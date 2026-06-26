@@ -127,7 +127,7 @@ export async function scheduleActiveRepReturnNudge(delaySeconds: number): Promis
         title: 'Return before escape wins',
         body: 'Come back, then choose: continue, surf, or end honestly.',
       },
-      trigger: { seconds: delaySeconds, repeats: false },
+      trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds, repeats: false },
     });
   } catch {
     return null;
