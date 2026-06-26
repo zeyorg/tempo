@@ -57,6 +57,10 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
   const live = sessions.filter(isLiveFocus);
   const urgeSessions = live.filter(s => getUrgeCount(s) > 0 || getActualEscapeRoutes(s).length > 0);
   const emergency = sessions.filter(s => s.isEmergencyUrge);
+  const totalUrges = urgeSessions.reduce((sum, session) => {
+    const routeFallback = getActualEscapeRoutes(session).length > 0 ? 1 : 0;
+    return sum + Math.max(getUrgeCount(session), routeFallback);
+  }, 0) + emergency.length;
 
   const routeCounts = new Map<EscapeRoute, number>();
   for (const s of urgeSessions) {
@@ -69,9 +73,9 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
       routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
     }
   }
-  const totalUrges = Array.from(routeCounts.values()).reduce((a, b) => a + b, 0);
+  const routeOccurrenceTotal = Array.from(routeCounts.values()).reduce((a, b) => a + b, 0);
   const routeShares: UrgeRouteShare[] = Array.from(routeCounts.entries())
-    .map(([route, count]) => ({ route, count, share: totalUrges > 0 ? count / totalUrges : 0 }))
+    .map(([route, count]) => ({ route, count, share: routeOccurrenceTotal > 0 ? count / routeOccurrenceTotal : 0 }))
     .sort((a, b) => b.count - a.count);
 
   const firstUrgeMinutes = live.map(getFirstUrgeMinute).filter((v): v is number => v !== null);

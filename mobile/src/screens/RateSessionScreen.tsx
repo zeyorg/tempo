@@ -21,12 +21,12 @@ import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 
-function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
+function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
   return (
     <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
+      <Text className={'text-sm font-semibold ' + text}>{label || value}</Text>
     </MotionPressable>
   );
 }
@@ -103,6 +103,7 @@ export function RateSession({
   const routeOptions = orderEscapeRoutesForPicker(preferences);
   const primaryRoutes = routeOptions.usual.length > 0 ? routeOptions.usual : routeOptions.more;
   const hiddenRoutes = routeOptions.usual.length > 0 ? routeOptions.more : [];
+  const customOtherLabel = preferences?.customDefaultEscapeRoute?.trim() || 'Other';
 
   const toggleTag = (tag: ReflectionTag) =>
     setTags(prev => (prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]));
@@ -277,7 +278,7 @@ export function RateSession({
               </View>
               <View className="flex-row flex-wrap gap-2">
                 {primaryRoutes.map(item => (
-                  <Pill key={item} value={item} active={routes.includes(item)} onPress={toggleRoute} />
+                  <Pill key={item} value={item} label={item === 'Other' ? customOtherLabel : item} active={routes.includes(item)} onPress={toggleRoute} />
                 ))}
               </View>
               {hiddenRoutes.length > 0 && (
@@ -294,7 +295,7 @@ export function RateSession({
               {showMoreRoutes && hiddenRoutes.length > 0 && (
                 <View className="mt-3 flex-row flex-wrap gap-2">
                   {hiddenRoutes.map(item => (
-                    <Pill key={item} value={item} active={routes.includes(item)} onPress={toggleRoute} />
+                    <Pill key={item} value={item} label={item === 'Other' ? customOtherLabel : item} active={routes.includes(item)} onPress={toggleRoute} />
                   ))}
                 </View>
               )}

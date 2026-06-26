@@ -1,4 +1,4 @@
-import { EscapeRoute, SessionMode, SessionType, UserState } from '../types';
+import { SessionMode, SessionType, UserState } from '../types';
 import { getDailyCapacityRemaining } from './load';
 import { getStaminaTracking } from './stamina';
 import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
@@ -12,7 +12,6 @@ export interface SessionRecommendation {
   durationMinutes: number;
   reason: string;
   why?: string;
-  predictedEscapeRoute?: EscapeRoute;
 }
 
 export const QUICK_REP_GOAL = 'Focus rep';

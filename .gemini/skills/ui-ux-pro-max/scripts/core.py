@@ -92,6 +92,15 @@ _STACK_COLS = {
 AVAILABLE_STACKS = list(STACK_CONFIG.keys())
 
 
+def _normalize_max_results(max_results):
+    """Clamp max_results to a small positive integer."""
+    try:
+        value = int(max_results)
+    except (TypeError, ValueError):
+        return MAX_RESULTS
+    return max(1, min(value, 50))
+
+
 # ============ BM25 IMPLEMENTATION ============
 class BM25:
     """BM25 ranking algorithm for text search"""
@@ -166,6 +175,7 @@ def _search_csv(filepath, search_cols, output_cols, query, max_results):
     """Core search function using BM25"""
     if not filepath.exists():
         return []
+    max_results = _normalize_max_results(max_results)
 
     data = _load_csv(filepath)
 
@@ -211,6 +221,7 @@ def detect_domain(query):
 
 def search(query, domain=None, max_results=MAX_RESULTS):
     """Main search function with auto-domain detection"""
+    max_results = _normalize_max_results(max_results)
     if domain is None:
         domain = detect_domain(query)
 
@@ -233,6 +244,7 @@ def search(query, domain=None, max_results=MAX_RESULTS):
 
 def search_stack(query, stack, max_results=MAX_RESULTS):
     """Search stack-specific guidelines"""
+    max_results = _normalize_max_results(max_results)
     if stack not in STACK_CONFIG:
         return {"error": f"Unknown stack: {stack}. Available: {', '.join(AVAILABLE_STACKS)}"}
 

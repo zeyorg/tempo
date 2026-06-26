@@ -123,7 +123,7 @@ export function SettingsView({
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
-  onExportData: (format: 'csv' | 'json') => void;
+  onExportData: (format: 'csv' | 'json') => void | Promise<void>;
   onClearData: () => void;
   onBack?: () => void;
   onManageCategories?: () => void;
@@ -286,7 +286,27 @@ export function SettingsView({
     const next = usualRoutes.includes(route)
       ? usualRoutes.filter(item => item !== route)
       : [...usualRoutes, route];
-    updatePref(buildDefaultEscapeRoutePatch(next));
+    if (route === 'Other' && !next.includes('Other')) {
+      setCustomRoute('');
+      updatePref({
+        ...buildDefaultEscapeRoutePatch(next),
+        customDefaultEscapeRoute: undefined,
+      });
+      return;
+    }
+    updatePref({
+      ...buildDefaultEscapeRoutePatch(next),
+      customDefaultEscapeRoute: route === 'Other' ? (customRoute.trim() || undefined) : prefs.customDefaultEscapeRoute,
+    });
+  };
+
+  const runExport = (format: 'csv' | 'json') => {
+    setExportLoading(true);
+    Promise.resolve(onExportData(format))
+      .catch(() => {
+        Alert.alert('Export failed', 'Something went wrong while exporting. Please try again.');
+      })
+      .finally(() => setExportLoading(false));
   };
 
   return (
@@ -635,6 +655,7 @@ export function SettingsView({
       <Card className="mb-5">
         <MotionPressable
           onPress={() => {
+            if (exportLoading) return;
             if (!premium) {
               setPaywallContext('export');
               setPaywallOpen(true);
@@ -644,8 +665,7 @@ export function SettingsView({
               // Web: show simple picker via window.confirm since Alert.prompt is iOS-only
               const useCSV = (globalThis as any)?.confirm?.('Export as CSV?\n\nPress OK for CSV, Cancel for JSON.');
               const format = useCSV ? 'csv' : 'json';
-              setExportLoading(true);
-              Promise.resolve(onExportData(format)).finally(() => setExportLoading(false));
+              runExport(format);
             } else {
               Alert.alert(
                 'Export rep history',
@@ -653,23 +673,18 @@ export function SettingsView({
                 [
                   {
                     text: 'CSV',
-                    onPress: () => {
-                      setExportLoading(true);
-                      Promise.resolve(onExportData('csv')).finally(() => setExportLoading(false));
-                    },
+                    onPress: () => runExport('csv'),
                   },
                   {
                     text: 'JSON',
-                    onPress: () => {
-                      setExportLoading(true);
-                      Promise.resolve(onExportData('json')).finally(() => setExportLoading(false));
-                    },
+                    onPress: () => runExport('json'),
                   },
                   { text: 'Cancel', style: 'cancel' },
                 ],
               );
             }
           }}
+          disabled={exportLoading}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Export rep history' : 'Export rep history — premium only'}
           className="flex-row items-center justify-between py-3"

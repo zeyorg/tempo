@@ -1,5 +1,6 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
 import { buildLoggedRep } from '../src/shared/lib/devTools';
+import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
@@ -298,9 +299,54 @@ test('actual multi-route sessions count each route in urge analytics', () => {
     }),
   ]);
 
+  assert.strictEqual(insights.totalUrges, 1);
   assert.deepStrictEqual(insights.routeShares.map(route => route.route).sort(), ['Email', 'Phone']);
   assert.strictEqual(insights.routeOutcomes.find(route => route.route === 'Phone')?.returned, 1);
   assert.strictEqual(insights.routeOutcomes.find(route => route.route === 'Email')?.returned, 1);
+});
+
+test('serializeToCSV returns header only for empty history', () => {
+  assert.strictEqual(
+    serializeToCSV([]),
+    'date,duration_minutes,urges,returns,outcome,category\n',
+  );
+});
+
+test('serializeToCSV escapes category text and counts urges and returns', () => {
+  const csv = serializeToCSV([
+    session({
+      startTime: Date.UTC(2026, 5, 25, 10, 0, 0),
+      durationSeconds: 90,
+      outcome: 'returned',
+      category: 'Deep, "Work"\nBlock',
+      pauses: [
+        {
+          type: 'urge',
+          startTime: Date.now() - 120000,
+          durationSeconds: 20,
+          pausedAtElapsedSeconds: 30,
+          returnedToFocusAtElapsedSeconds: 45,
+        },
+        {
+          type: 'urge',
+          startTime: Date.now() - 60000,
+          durationSeconds: 15,
+          pausedAtElapsedSeconds: 60,
+        },
+      ],
+    }),
+  ]);
+
+  assert.strictEqual(
+    csv,
+    'date,duration_minutes,urges,returns,outcome,category\n2026-06-25,1.5,2,1,returned,"Deep, ""Work""\nBlock"\n',
+  );
+});
+
+test('serializeToJSON preserves session shape', () => {
+  const sessions = [session({ id: 'json-session', actualEscapeRoute: 'Phone' })];
+
+  assert.deepStrictEqual(JSON.parse(serializeToJSON(sessions)), sessions);
 });
 
 test('sub-minute attempts do not trigger reset recommendations', () => {

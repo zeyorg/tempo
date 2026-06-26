@@ -16,6 +16,7 @@ Usage:
 import csv
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from core import search, DATA_DIR
@@ -31,6 +32,14 @@ SEARCH_CONFIG = {
     "landing": {"max_results": 2},
     "typography": {"max_results": 2}
 }
+
+SAFE_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+
+
+def _safe_slug(value: str, fallback: str) -> str:
+    slug = SAFE_SLUG_RE.sub("-", (value or "").lower().replace("/", "-").replace("\\", "-"))
+    slug = slug.replace("..", "-").strip("-")
+    return slug or fallback
 
 
 # ============ DESIGN SYSTEM GENERATOR ============
@@ -130,9 +139,11 @@ class DesignSystemGenerator:
         # First: try exact style name match
         for priority in priority_keywords:
             priority_lower = priority.lower().strip()
+            if not priority_lower:
+                continue
             for result in results:
-                style_name = result.get("Style Category", "").lower()
-                if priority_lower in style_name or style_name in priority_lower:
+                style_name = result.get("Style Category", "").strip().lower()
+                if style_name and (priority_lower in style_name or style_name in priority_lower):
                     return result
 
         # Second: score by keyword match in all fields
@@ -403,8 +414,8 @@ def format_markdown(design_system: dict) -> str:
 
     # Colors section
     lines.append("### Colors")
-    lines.append(f"| Role | Hex |")
-    lines.append(f"|------|-----|")
+    lines.append("| Role | Hex |")
+    lines.append("|------|-----|")
     lines.append(f"| Primary | {colors.get('primary', '')} |")
     lines.append(f"| Secondary | {colors.get('secondary', '')} |")
     lines.append(f"| CTA | {colors.get('cta', '')} |")
@@ -425,10 +436,10 @@ def format_markdown(design_system: dict) -> str:
     if typography.get("google_fonts_url"):
         lines.append(f"- **Google Fonts:** {typography.get('google_fonts_url', '')}")
     if typography.get("css_import"):
-        lines.append(f"- **CSS Import:**")
-        lines.append(f"```css")
+        lines.append("- **CSS Import:**")
+        lines.append("```css")
         lines.append(f"{typography.get('css_import', '')}")
-        lines.append(f"```")
+        lines.append("```")
     lines.append("")
 
     # Key Effects section
@@ -459,8 +470,9 @@ def format_markdown(design_system: dict) -> str:
 
 
 # ============ MAIN ENTRY POINT ============
-def generate_design_system(query: str, project_name: str = None, output_format: str = "ascii", 
-                           persist: bool = False, page: str = None, output_dir: str = None) -> str:
+def generate_design_system(query: str, project_name: str = None, output_format: str = "ascii",
+                           persist: bool = False, page: str = None, output_dir: str = None,
+                           return_persist_result: bool = False):
     """
     Main entry point for design system generation.
 
@@ -479,12 +491,14 @@ def generate_design_system(query: str, project_name: str = None, output_format: 
     design_system = generator.generate(query, project_name)
     
     # Persist to files if requested
+    persist_result = None
     if persist:
-        persist_design_system(design_system, page, output_dir, query)
+        persist_result = persist_design_system(design_system, page, output_dir, query)
 
-    if output_format == "markdown":
-        return format_markdown(design_system)
-    return format_ascii_box(design_system)
+    formatted = format_markdown(design_system) if output_format == "markdown" else format_ascii_box(design_system)
+    if return_persist_result:
+        return {"content": formatted, "persist_result": persist_result}
+    return formatted
 
 
 # ============ PERSISTENCE FUNCTIONS ============
@@ -505,7 +519,7 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
     
     # Use project name for project-specific folder
     project_name = design_system.get("project_name", "default")
-    project_slug = project_name.lower().replace(' ', '-')
+    project_slug = _safe_slug(project_name, "default")
     
     design_system_dir = base_dir / "design-system" / project_slug
     pages_dir = design_system_dir / "pages"
@@ -526,7 +540,7 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
     
     # If page is specified, create page override file with intelligent content
     if page:
-        page_file = pages_dir / f"{page.lower().replace(' ', '-')}.md"
+        page_file = pages_dir / f"{_safe_slug(page, 'page')}.md"
         page_content = format_page_override_md(design_system, page, page_query)
         with open(page_file, 'w', encoding='utf-8') as f:
             f.write(page_content)
@@ -542,6 +556,7 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
 def format_master_md(design_system: dict) -> str:
     """Format design system as MASTER.md with hierarchical override logic."""
     project = design_system.get("project_name", "PROJECT")
+    project_slug = _safe_slug(project, "default")
     pattern = design_system.get("pattern", {})
     style = design_system.get("style", {})
     colors = design_system.get("colors", {})
@@ -556,9 +571,9 @@ def format_master_md(design_system: dict) -> str:
     # Logic header
     lines.append("# Design System Master File")
     lines.append("")
-    lines.append("> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.")
+    lines.append(f"> **LOGIC:** When building a specific page, first check `design-system/{project_slug}/pages/[page-name].md`.")
     lines.append("> If that file exists, its rules **override** this Master file.")
-    lines.append("> If not, strictly follow the rules below.")
+    lines.append(f"> If not, strictly follow `design-system/{project_slug}/MASTER.md` below.")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -1060,8 +1075,21 @@ if __name__ == "__main__":
     parser.add_argument("query", help="Search query (e.g., 'SaaS dashboard')")
     parser.add_argument("--project-name", "-p", type=str, default=None, help="Project name")
     parser.add_argument("--format", "-f", choices=["ascii", "markdown"], default="ascii", help="Output format")
+    parser.add_argument("--persist", action="store_true", help="Persist files under design-system/<project>/")
+    parser.add_argument("--page", type=str, default=None, help="Create a page-specific override file")
+    parser.add_argument("--output-dir", "-o", type=str, default=None, help="Output directory for persisted files")
 
     args = parser.parse_args()
 
-    result = generate_design_system(args.query, args.project_name, args.format)
-    print(result)
+    result = generate_design_system(
+        args.query,
+        args.project_name,
+        args.format,
+        persist=args.persist,
+        page=args.page,
+        output_dir=args.output_dir,
+        return_persist_result=True,
+    )
+    print(result["content"])
+    if result["persist_result"]:
+        print(json.dumps(result["persist_result"], indent=2))
