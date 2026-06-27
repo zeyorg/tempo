@@ -8,6 +8,7 @@ import { AppText, Button, IconButton, Screen } from '../components';
 import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
@@ -974,8 +975,8 @@ function PaywallStep({
 
   const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
   const headlineSub = archetypeLabel
-    ? `Premium shows every return you train.`
-    : `Premium tracks the patterns your reps create.`;
+    ? `Premium shows the patterns behind your returns, escapes, urges, and strongest training windows.`
+    : `Your reps already tell a story. Premium shows what breaks your focus — and what brings you back.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1`}>
@@ -1034,8 +1035,12 @@ function PaywallStep({
         </View>
       </View>
 
-      {/* What you unlock — generous gap from trial banner acts as section break */}
-      <View className={`${compact ? 'mt-6' : 'mt-7'}`}>
+      <View className={compact ? 'mb-5' : 'mb-6'}>
+        <PremiumAnalyticsPreview compact />
+      </View>
+
+      {/* What you unlock — generous gap from preview acts as section break */}
+      <View>
         <Text className={`${compact ? 'mb-3' : 'mb-4'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
           What you unlock
         </Text>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import Animated from 'react-native-reanimated';
 import { differenceInCalendarDays, format, startOfDay, subDays } from 'date-fns';
 import {
@@ -75,6 +76,71 @@ const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
 const MIN_PATTERN_URGES = 5;
 
+function getPreviewReturnRateTrend(): ReturnType<typeof aggregateReturnRateByWeek> {
+  const today = startOfDay(new Date());
+  return [28, 21, 14, 7, 0].map((daysAgo, index) => ({
+    weekStart: startOfDay(subDays(today, daysAgo)).getTime(),
+    returnRate: [0.42, 0.52, 0.61, 0.66, 0.72][index],
+    attempts: [6, 8, 9, 12, 11][index],
+  }));
+}
+
+const PREVIEW_URGE_INSIGHTS: UrgeInsights = {
+  totalUrges: 34,
+  routeShares: [
+    { route: 'Phone', count: 13, share: 0.38 },
+    { route: 'Email', count: 9, share: 0.26 },
+    { route: 'Task switching', count: 7, share: 0.21 },
+    { route: 'Fatigue', count: 5, share: 0.15 },
+  ],
+  topRoute: { route: 'Phone', count: 13, share: 0.38 },
+  averageFirstUrgeMinute: 12,
+  firstUrgeDataPoints: 18,
+  returnRate: 0.68,
+  returnsCount: 17,
+  attemptsCount: 25,
+  hourBuckets: Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    count: hour === 9 ? 2 : hour === 10 ? 6 : hour === 11 ? 4 : hour === 15 ? 3 : hour === 20 ? 5 : hour === 21 ? 2 : 0,
+  })),
+  peakHour: 10,
+  routeOutcomes: [
+    { route: 'Phone', returned: 7, failed: 6, total: 13 },
+    { route: 'Email', returned: 6, failed: 3, total: 9 },
+    { route: 'Task switching', returned: 5, failed: 2, total: 7 },
+  ],
+  categoryShares: [
+    { category: 'Deep work', count: 14, share: 0.41 },
+    { category: 'School work', count: 11, share: 0.32 },
+    { category: 'Reading', count: 6, share: 0.18 },
+  ],
+  categoryOutcomes: [
+    { category: 'Deep work', returned: 8, failed: 4, total: 12 },
+    { category: 'School work', returned: 6, failed: 5, total: 11 },
+    { category: 'Reading', returned: 5, failed: 1, total: 6 },
+  ],
+};
+
+const PREVIEW_CATEGORY_ANALYTICS: CategoryAnalyticsRow[] = [
+  { label: 'Deep work', color: EMBER, repCount: 18, returnRate: 0.72, returnedCount: 8, attemptsCount: 11 },
+  { label: 'School work', color: TEAL, repCount: 12, returnRate: 0.58, returnedCount: 7, attemptsCount: 12 },
+  { label: 'Reading', color: CLAY, repCount: 9, returnRate: 0.83, returnedCount: 5, attemptsCount: 6 },
+];
+
+const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
+  { kind: 'range', label: 'Trained range', value: '35m' },
+  { kind: 'clean', label: 'Longest clean rep', value: '42m' },
+  { kind: 'returns', label: 'Best comeback day', value: '4' },
+];
+
+const PREVIEW_OUTCOME_SLICES = [
+  { key: 'Clean', value: 18, color: TEAL },
+  { key: 'Returned', value: 17, color: EMBER },
+  { key: 'Escaped', value: 8, color: RUST },
+];
+
+const PREVIEW_HOURLY_BARS = [0.2, 0.55, 0.78, 0.46, 0.34, 0.68, 0.42];
+
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
@@ -104,24 +170,25 @@ export function AnalyticsView({
   onOpenSettings?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
+  const premium = isPremiumUser(userState.preferences);
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
-  const stages = getSkillStages(userState.sessions);
-  const achievements = getAchievements(userState.sessions);
   const consistency = getWeeklyConsistency(userState.sessions);
-  const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
-  const dailyCapacity = getDailyCapacityPoints(userState.sessions);
-  const progressTrend = getProgressTrend(userState.sessions);
   const today = getTodaySummary(userState.sessions);
-  const challengeViews = getActiveChallengeViews(userState);
   const urgeInsights = getUrgeInsights(userState.sessions);
-  const lifetime = getLifetimeTotals(userState.sessions);
-  const records = getPersonalRecords(userState.sessions);
   const focusTank = buildFocusTankBreakdown(userState.sessions);
+  const stages = premium ? getSkillStages(userState.sessions) : [];
+  const achievements = premium ? getAchievements(userState.sessions) : [];
+  const weeklyTrend = premium ? getWeeklyLoadTrend(userState.sessions) : getWeeklyLoadTrend([]);
+  const dailyCapacity = premium ? getDailyCapacityPoints(userState.sessions) : getDailyCapacityPoints([]);
+  const progressTrend = premium ? getProgressTrend(userState.sessions) : getProgressTrend([]);
+  const challengeViews = premium ? getActiveChallengeViews(userState) : [];
+  const lifetime = premium ? getLifetimeTotals(userState.sessions) : getLifetimeTotals([]);
+  const records = premium ? getPersonalRecords(userState.sessions) : [];
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
 
-  const showSkillPath = metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
+  const showSkillPath = premium && metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
@@ -134,23 +201,22 @@ export function AnalyticsView({
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
-  const premium = isPremiumUser(userState.preferences);
-  const returnRateTrend = useMemo(() => aggregateReturnRateByWeek(userState.sessions), [userState.sessions]);
-  const durationFourWeeksAgo = useMemo(() => getAvgDurationWindow(userState.sessions, 4), [userState.sessions]);
-  const durationThisWeek = useMemo(() => getAvgDurationWindow(userState.sessions, 0), [userState.sessions]);
+  const returnRateTrend = useMemo(() => premium ? aggregateReturnRateByWeek(userState.sessions) : [], [premium, userState.sessions]);
+  const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions]);
+  const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions]);
   const commitmentHits = useMemo(
-    () => trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
-    [trainingFrequency, userState.sessions],
+    () => premium && trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
+    [premium, trainingFrequency, userState.sessions],
   );
-  const trainingDaysThisWeek = useMemo(() => getTrainingDaysInWindow(userState.sessions), [userState.sessions]);
-  const earliestDayOffset = useMemo(() => getEarliestSessionDayOffset(userState.sessions), [userState.sessions]);
-  const categories = ensureRepCategories(userState);
-  const categoryAnalytics = getCategoryAnalytics(userState.sessions, categories);
+  const trainingDaysThisWeek = useMemo(() => premium ? getTrainingDaysInWindow(userState.sessions) : 0, [premium, userState.sessions]);
+  const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions]);
+  const categories = premium ? ensureRepCategories(userState) : [];
+  const categoryAnalytics = premium ? getCategoryAnalytics(userState.sessions, categories) : [];
 
   if (isEmpty) {
     return (
       <Screen>
-        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
@@ -159,47 +225,21 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+      {!premium && (
+        <>
+          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+          <FreeReturnLoopCard
+            returns={urgeInsights.returnsCount}
+            returnRate={urgeInsights.returnRate}
+            returnAttempts={urgeInsights.attemptsCount}
+          />
+          <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />
+        </>
+      )}
 
-      {/* Hero: lead with the comeback, the win that defines the product. */}
-      <HeroSummary
-        returns={metrics.successfulReturns}
-        returnRate={urgeInsights.returnRate}
-        returnAttempts={urgeInsights.attemptsCount}
-        averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
-        firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
-        topRoute={urgeInsights.topRoute?.route || null}
-        topRouteCount={urgeInsights.topRoute?.count || 0}
-        totalUrges={urgeInsights.totalUrges}
-        repsToday={today.focusCount}
-        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
-      />
-
-      {/* Stamina + Focus Tank: level and target visible on first paint; tap opens the level sheet */}
-      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
-
-      {/* Clean / Returned / Escaped: the product's core rep taxonomy */}
-      <RepStatusDistribution
-        clean={metrics.completedReps}
-        returned={metrics.returnedReps}
-        escaped={metrics.failedReps}
-        total={metrics.totalReps}
-      />
-
-      {/* Lifetime totals: the career line */}
-      <LifetimeTotalsStrip totals={lifetime} />
-
-      {/* Training load: the 7-day rhythm; bars tap through to REPS */}
-      <WeeklyGraph
-        sessions={userState.sessions}
-        premium={premium}
-        weeklyTrend={weeklyTrend}
-        dailyCapacity={dailyCapacity}
-        earliestDayOffset={earliestDayOffset}
-        onBarTap={setTankDayOffset}
-      />
-
-      {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
+      {premium && (
+        <>
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
         accessibilityRole="button"
@@ -216,6 +256,36 @@ export function AnalyticsView({
 
       {showBreakdown && (
         <View>
+          <SectionHeader title="Core stats" />
+          <HeroSummary
+            returns={urgeInsights.returnsCount}
+            returnRate={urgeInsights.returnRate}
+            returnAttempts={urgeInsights.attemptsCount}
+            averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
+            firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
+            topRoute={urgeInsights.topRoute?.route || null}
+            topRouteCount={urgeInsights.topRoute?.count || 0}
+            totalUrges={urgeInsights.totalUrges}
+            repsToday={today.focusCount}
+            urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
+          />
+          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+          <RepStatusDistribution
+            clean={metrics.completedReps}
+            returned={metrics.returnedReps}
+            escaped={metrics.failedReps}
+            total={metrics.totalReps}
+          />
+          <LifetimeTotalsStrip totals={lifetime} />
+          <WeeklyGraph
+            sessions={userState.sessions}
+            premium
+            weeklyTrend={weeklyTrend}
+            dailyCapacity={dailyCapacity}
+            earliestDayOffset={earliestDayOffset}
+            onBarTap={setTankDayOffset}
+          />
+
           {/* Trend: am I getting stronger week over week */}
           {progressTrend.hasData && (
             <>
@@ -248,33 +318,33 @@ export function AnalyticsView({
           )}
 
           <SectionHeader title="Trends" />
-          <PremiumTrendsCard
-            premium={premium}
-            returnRateTrend={returnRateTrend}
-            durationFourWeeksAgo={durationFourWeeksAgo}
-            durationThisWeek={durationThisWeek}
-            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
-          />
+              <PremiumTrendsCard
+                premium
+                returnRateTrend={returnRateTrend}
+                durationFourWeeksAgo={durationFourWeeksAgo}
+                durationThisWeek={durationThisWeek}
+                onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+              />
 
           <SectionHeader title="By category" />
           <CategoryAnalyticsCard
-            rows={categoryAnalytics}
-            premium={premium}
-            onUnlock={() => setCategoryPaywallOpen(true)}
-          />
+                rows={categoryAnalytics}
+                premium
+                onUnlock={() => setCategoryPaywallOpen(true)}
+              />
 
           {/* Records: wins, bests, and what's close */}
           <SectionHeader title="Records" />
-          {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
-          {records.length > 0 && <RecordsCard records={records} />}
-          <SectionHeader title="Commitment" />
-          <CommitmentCard
-            premium={premium}
-            frequency={trainingFrequency}
-            trainingDaysThisWeek={trainingDaysThisWeek}
-            hitsLastFourWeeks={commitmentHits}
-            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
-          />
+              {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
+              {records.length > 0 && <RecordsCard records={records} />}
+              <SectionHeader title="Commitment" />
+              <CommitmentCard
+                premium
+                frequency={trainingFrequency}
+                trainingDaysThisWeek={trainingDaysThisWeek}
+                hitsLastFourWeeks={commitmentHits}
+                onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+              />
           {challengeViews.length > 0 && (
             <Card className="mb-4 border-rule">
               <StatLabel>Active challenge</StatLabel>
@@ -315,6 +385,8 @@ export function AnalyticsView({
             </View>
           )}
         </View>
+      )}
+        </>
       )}
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
@@ -358,8 +430,8 @@ export function AnalyticsView({
         setPremiumAnalyticsPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="Unlock your focus trends"
-      subtitle="See return rate, stamina growth, and commitment history across weeks."
+      title="See what breaks your focus — and what brings you back."
+      subtitle="Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows."
     />
     </>
   );
@@ -453,12 +525,14 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
 function ProfileHeader({
   level,
   targetMinutes,
+  repsToday,
   consistencyLabel,
   consistencyCompactLabel,
   onOpenSettings,
 }: {
   level: number;
   targetMinutes: number;
+  repsToday: number;
   consistencyLabel: string;
   consistencyCompactLabel: string;
   onOpenSettings?: () => void;
@@ -488,6 +562,7 @@ function ProfileHeader({
       </View>
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
+        <IdentityChip icon={Dumbbell} value={`${repsToday} rep${repsToday === 1 ? '' : 's'} today`} tint={TEAL} />
         <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
         <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>
@@ -515,19 +590,20 @@ function StaminaCard({
   // leveled up, the bigger tank kicks in tomorrow — surface that as a reward, not a mismatch.
   const nextResetCapacity = capacityForLevel(stamina.level);
   const tankGrowsTomorrow = nextResetCapacity > focusTank.capacityPoints;
+  const isMaxLevel = stamina.isMaxLvl;
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
+        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
         pressScale={0.99}
         className="p-4 pb-3"
       >
         <View className="flex-row items-center gap-4">
           <SegmentedProgressArc
-            total={Math.max(1, stamina.completionsRequired)}
-            filled={stamina.completionsHit}
+            total={isMaxLevel ? 1 : Math.max(1, stamina.completionsRequired)}
+            filled={isMaxLevel ? 1 : stamina.completionsHit}
             color={TEAL}
             trackColor="#ddd4c9"
             size={112}
@@ -543,10 +619,10 @@ function StaminaCard({
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
-                  {stamina.currentDurationTarget}-min range
+                  {isMaxLevel ? 'Max level' : `${stamina.currentDurationTarget}-min range`}
                 </Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                  Target stays visible. Tap for the full level path.
+                  {isMaxLevel ? 'Full level path reached. Tap to review your progress.' : 'Target stays visible. Tap for the full level path.'}
                 </Text>
               </View>
               <ChevronRight size={17} color="#867f78" />
@@ -770,6 +846,162 @@ function PremiumLockedCard({ title, body, onUnlock }: { title: string; body: str
   );
 }
 
+function LockedPreviewChartDeck() {
+  return (
+    <View className="mb-3 gap-2">
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <View className="mb-2 flex-row items-center justify-between">
+          <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Return rate by week</Text>
+          <Text className="text-base font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
+        </View>
+        <LineChart
+          values={[0.42, 0.52, 0.61, 0.66, 0.72]}
+          labels={['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now']}
+          color={TEAL}
+          fillColor={TEAL}
+          trackColor={RULE}
+          height={102}
+        />
+      </View>
+
+      <View className="h-40" />
+
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
+        <View className="flex-row items-center gap-3">
+          <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
+            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
+            <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+          </DonutChart>
+          <View className="flex-1 gap-2">
+            {[
+              ['Clean', 18, TEAL],
+              ['Returned', 17, EMBER],
+              ['Escaped', 8, RUST],
+            ].map(([label, value, color]) => (
+              <View key={label as string}>
+                <View className="mb-1 flex-row items-center justify-between">
+                  <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
+                  <Text className="text-[10px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value as number}</Text>
+                </View>
+                <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
+                  <View className="h-full rounded-full" style={{ width: `${Math.round(((value as number) / 18) * 100)}%`, backgroundColor: color as string }} />
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
+        <View className="h-[96px] flex-row items-end gap-1.5">
+          {PREVIEW_HOURLY_BARS.map((value, index) => (
+            <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
+              <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Route return breakdown</Text>
+        {[
+          ['Phone', 0.54, EMBER],
+          ['Email', 0.67, CLAY],
+          ['Task switching', 0.71, TEAL],
+        ].map(([label, value, color]) => (
+          <View key={label as string} className="mb-2 last:mb-0">
+            <View className="mb-1 flex-row items-center justify-between">
+              <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
+              <Text className="text-[10px] font-bold text-ink-faint">{Math.round((value as number) * 100)}%</Text>
+            </View>
+            <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
+              <View className="h-full rounded-full" style={{ width: `${Math.round((value as number) * 100)}%`, backgroundColor: color as string }} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
+  return (
+    <View className="mb-5">
+      <SectionHeader title="Premium analytics" />
+      <MotionPressable
+        onPress={onUnlock}
+        accessibilityRole="button"
+        accessibilityLabel="Preview locked Premium analytics. Unlock your data."
+        className="h-[680px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
+        pressScale={0.995}
+      >
+        <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
+        <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
+        <View className="p-3 opacity-75" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <Card className="mb-3 border-rule bg-paper">
+            <View className="flex-row items-center justify-between gap-3">
+              <View>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview data</Text>
+                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24 }}>The Premium layer</Text>
+              </View>
+              <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
+                <Text className="text-[10px] font-bold text-ink-mute">sample</Text>
+              </View>
+            </View>
+          </Card>
+          <LockedPreviewChartDeck />
+          <SectionHeader title="Trends" />
+          <Text className="mb-2 text-xs text-ink-faint">Sampled from the real analytics cards.</Text>
+          <PremiumTrendsCard
+            premium
+            returnRateTrend={getPreviewReturnRateTrend()}
+            durationFourWeeksAgo={22}
+            durationThisWeek={34}
+            onUnlock={onUnlock}
+          />
+          <SectionHeader title="Urge patterns" />
+          {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
+          <SectionHeader title="By category" />
+          <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
+          <SectionHeader title="Records" />
+          <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
+          <SectionHeader title="Commitment" />
+          <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
+        </View>
+        <BlurView
+          intensity={24}
+          tint="light"
+          style={[StyleSheet.absoluteFillObject, { borderRadius: 28, overflow: 'hidden' }]}
+          pointerEvents="none"
+        >
+          <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">
+            <View
+              className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
+              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, transform: [{ translateY: -52 }] }}
+            >
+              <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
+                <TrendingUp size={21} color={EMBER} strokeWidth={2.35} />
+              </View>
+              <Text
+                className="text-center text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 27 }}
+              >
+                See when and why you escape
+              </Text>
+              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
+              <View className="mt-3 rounded-full bg-ember px-4 py-2">
+                <Text className="text-xs font-black text-paper">Unlock your data</Text>
+              </View>
+            </View>
+          </View>
+        </BlurView>
+      </MotionPressable>
+    </View>
+  );
+}
+
 function PremiumTrendsCard({
   premium,
   returnRateTrend,
@@ -909,6 +1141,76 @@ function CommitmentCard({
 
 function SectionHeader({ title }: { title: string }) {
   return <SectionLabel className="mt-1">{title}</SectionLabel>;
+}
+
+function FreeReturnLoopCard({
+  returns,
+  returnRate,
+  returnAttempts,
+}: {
+  returns: number;
+  returnRate: number | null;
+  returnAttempts: number;
+}) {
+  const hasReturns = returns > 0;
+  const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
+  const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
+  const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
+
+  return (
+    <View className="mb-5">
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
+      <View className="rounded-lg border border-rule bg-paper-lift p-3.5">
+        {hasReturns ? (
+          <View className="flex-row items-center gap-3">
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+              <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+            </View>
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+            >
+              {returns}
+            </Text>
+            <View className="flex-1">
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: '#2a2521' }}>
+                returned rep{returns === 1 ? '' : 's'}
+              </Text>
+              <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
+                Reps saved after an urge.
+              </AppText>
+            </View>
+          </View>
+        ) : (
+          <View>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+              The comeback is the rep.
+            </Text>
+            <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+              Your first return after an urge shows up here.
+            </AppText>
+          </View>
+        )}
+
+        {returnRateReady && (
+          <View className="mt-3 border-t border-rule pt-3">
+            <View className="flex-row items-baseline justify-between gap-3">
+              <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Return rate</Text>
+              <Text className="text-[20px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                {returnRatePercent}%
+              </Text>
+            </View>
+            <Text className="mt-0.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {returnedChances} of {returnAttempts} comeback chances became returns
+            </Text>
+            <View className="mt-2 h-2 overflow-hidden rounded-full bg-rule">
+              <View className="h-full rounded-full" style={{ width: `${returnRatePercent}%`, backgroundColor: EMBER }} />
+            </View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
 }
 
 function HeroSummary({

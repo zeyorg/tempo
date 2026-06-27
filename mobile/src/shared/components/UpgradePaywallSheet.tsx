@@ -1,27 +1,51 @@
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Lock, RotateCcw, Target, TrendingUp, X } from 'lucide-react-native';
+import { BarChart3, Clock3, Database, Lock, Route, RotateCcw, Trophy, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../components';
 import { PaywallPlan, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import { DraggableSheet } from './DraggableSheet';
 import { MotionPressable } from './MotionPressable';
+import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 
 const SAGE = '#5c8567';
 const EMBER = '#a33028';
 const CLAY = '#a37a4f';
+const RUST = '#c2380a';
 
-const FEATURES = [
-  { icon: RotateCcw, color: SAGE, label: 'Per-category analytics', detail: 'See return rate and rep count for each project you track.' },
-  { icon: TrendingUp, color: EMBER, label: 'Tag reps to categories', detail: 'Know which work types cost you focus — and which you return from.' },
-  { icon: Target, color: CLAY, label: 'Filter your log by project', detail: 'Slice rep history by category without losing any data.' },
-];
+const FEATURE_GROUPS = [
+  {
+    icon: BarChart3,
+    color: EMBER,
+    label: 'Trends',
+    detail: 'See your return rate, focus load, and weekly momentum as your reps stack up.',
+  },
+  {
+    icon: Route,
+    color: RUST,
+    label: 'Urge Patterns',
+    detail: 'Find the times, routes, and categories where you escape most — and where you come back.',
+  },
+  {
+    icon: Trophy,
+    color: CLAY,
+    label: 'Records',
+    detail: 'Track clean reps, longest streaks, personal records, and your strongest recovery days.',
+  },
+  {
+    icon: Database,
+    color: SAGE,
+    label: 'History',
+    detail: 'Filter old reps by category, outcome, escape route, and the training windows that matter.',
+  },
+] as const;
 
 export function UpgradePaywallSheet({
   visible,
   onClose,
   onSelectPlan,
-  title = 'Unlock rep categories',
-  subtitle = 'Tag reps to projects and see where your focus holds — or slips.',
+  title = 'See what breaks your focus — and what brings you back.',
+  subtitle = 'Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows.',
 }: {
   visible: boolean;
   onClose: () => void;
@@ -29,6 +53,9 @@ export function UpgradePaywallSheet({
   title?: string;
   subtitle?: string;
 }) {
+  const insets = useSafeAreaInsets();
+  const selectDefaultPlan = () => onSelectPlan('annual');
+
   return (
     <DraggableSheet
       visible={visible}
@@ -43,9 +70,9 @@ export function UpgradePaywallSheet({
                 <View className="h-8 w-8 items-center justify-center rounded-full border border-ember/30 bg-ember/10">
                   <Lock size={15} color={EMBER} />
                 </View>
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium analytics</Text>
               </View>
-              <Text className="text-xl font-bold text-ink">{title}</Text>
+              <Text className="text-xl font-bold leading-6 text-ink">{title}</Text>
               <Text className="mt-1 text-sm leading-5 text-ink-mute">{subtitle}</Text>
             </View>
             <MotionPressable
@@ -60,18 +87,33 @@ export function UpgradePaywallSheet({
         </View>
       )}
     >
-      <ScrollView className="max-h-[52vh] px-5 pb-6" showsVerticalScrollIndicator={false}>
-        <View className="mb-4 gap-3">
-          {FEATURES.map(feature => {
-            const Icon = feature.icon;
+      <ScrollView
+        className="max-h-[58vh] px-5"
+        contentContainerStyle={{ paddingTop: insets.top, paddingBottom: 24 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="mb-4">
+          <PremiumAnalyticsPreview />
+        </View>
+
+        <View className="mb-4 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-3 py-2.5">
+          <RotateCcw size={15} color={SAGE} />
+          <Text className="flex-1 text-xs font-bold text-ink-mute">
+            Premium turns your existing training data into patterns you can act on.
+          </Text>
+        </View>
+
+        <View className="mb-4 gap-2.5">
+          {FEATURE_GROUPS.map(group => {
+            const Icon = group.icon;
             return (
-              <View key={feature.label} className="flex-row gap-3 rounded-xl border border-rule bg-paper-lift px-3 py-3">
+              <View key={group.label} className="flex-row gap-3 rounded-xl border border-rule bg-paper-lift px-3 py-3">
                 <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg bg-paper">
-                  <Icon size={18} color={feature.color} />
+                  <Icon size={18} color={group.color} />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-sm font-semibold text-ink">{feature.label}</Text>
-                  <Text className="mt-0.5 text-xs leading-5 text-ink-mute">{feature.detail}</Text>
+                  <Text className="text-sm font-semibold text-ink">{group.label}</Text>
+                  <Text className="mt-0.5 text-xs leading-5 text-ink-mute">{group.detail}</Text>
                 </View>
               </View>
             );
@@ -79,7 +121,7 @@ export function UpgradePaywallSheet({
         </View>
 
         <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Start with a free trial</Text>
-        <View className="mb-4 gap-2">
+        <View className="mb-3 gap-2">
           {(['annual', 'monthly'] as PaywallPlan[]).map(planId => {
             const plan = PAYWALL_PLAN_OPTIONS[planId];
             return (
@@ -91,8 +133,8 @@ export function UpgradePaywallSheet({
                 className="rounded-xl border border-rule bg-paper-lift px-4 py-3"
                 pressScale={0.99}
               >
-                <View className="flex-row items-center justify-between">
-                  <View>
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="flex-1">
                     <Text className="text-sm font-semibold text-ink">{plan.label}</Text>
                     <Text className="text-xs text-ink-mute">{plan.finePrint}</Text>
                   </View>
@@ -106,11 +148,16 @@ export function UpgradePaywallSheet({
           })}
         </View>
 
-        <Text className="mb-4 text-center text-xs leading-5 text-ink-faint">
-          {PAYWALL_TRIAL.trialDays}-day free trial · {PAYWALL_TRIAL.accessLabel}
-        </Text>
+        <Button variant="primary" onPress={selectDefaultPlan} className="mb-3 rounded-xl">Unlock your data</Button>
 
-        <Button variant="ghost" onPress={onClose}>Not now</Button>
+        <View className="mb-4 flex-row items-center justify-center gap-1.5">
+          <Clock3 size={13} color="#3d3530" />
+          <Text className="text-center text-xs leading-5 text-ink-faint">
+            {PAYWALL_TRIAL.trialDays}-day free trial · {PAYWALL_TRIAL.accessLabel}
+          </Text>
+        </View>
+
+        <Button variant="ghost" onPress={onClose}>Continue training</Button>
       </ScrollView>
     </DraggableSheet>
   );
