@@ -250,6 +250,8 @@ export function PlanSession({
           const isTrainingTarget = !stamina.isMaxLvl && item === stamina.currentDurationTarget;
           const isActive = duration === item;
           const isRecommended = item === recommendedDuration;
+          const isScheduledSuggestion = schedSaved && isRecommended && item === duration;
+          const suggestionBadgeLabel = isScheduledSuggestion ? 'Scheduled' : isRecommended ? 'Suggested' : null;
           const isNew = newlyUnlocked.has(item);
           return (
             <View key={item} style={{ alignItems: 'center' }}>
@@ -261,7 +263,7 @@ export function PlanSession({
                   accessibilityLabel={
                     `${item} minutes` +
                     (isTrainingTarget ? ', your level target' : '') +
-                    (isRecommended ? ', recommended' : '') +
+                    (suggestionBadgeLabel ? `, ${suggestionBadgeLabel.toLowerCase()}` : '') +
                     (isNew ? ', newly unlocked' : '')
                   }
                   className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
@@ -274,10 +276,25 @@ export function PlanSession({
                     {item}m
                   </Text>
                 </MotionPressable>
-                {isRecommended && !isActive && (
+                {suggestionBadgeLabel && (
                   <View
-                    style={{ position: 'absolute', top: -4, left: '50%', marginLeft: -3, width: 6, height: 6, borderRadius: 3, backgroundColor: '#a37a4f' }}
-                  />
+                    style={{
+                      position: 'absolute',
+                      top: -9,
+                      left: '50%',
+                      transform: [{ translateX: -28 }],
+                      minWidth: 56,
+                      alignItems: 'center',
+                      paddingHorizontal: 5,
+                      paddingVertical: 1,
+                      borderRadius: 7,
+                      backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
+                    }}
+                  >
+                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#fffaf0', letterSpacing: 0.45 }}>
+                      {suggestionBadgeLabel.toUpperCase()}
+                    </Text>
+                  </View>
                 )}
                 {isNew && (
                   <View style={{ position: 'absolute', top: -7, right: -7, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
