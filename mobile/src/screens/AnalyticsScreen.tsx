@@ -121,6 +121,18 @@ const PREVIEW_URGE_INSIGHTS: UrgeInsights = {
   ],
 };
 
+const PREVIEW_CATEGORY_ANALYTICS: CategoryAnalyticsRow[] = [
+  { label: 'Deep work', color: EMBER, repCount: 18, returnRate: 0.72, returnedCount: 8, attemptsCount: 11 },
+  { label: 'School work', color: TEAL, repCount: 12, returnRate: 0.58, returnedCount: 7, attemptsCount: 12 },
+  { label: 'Reading', color: CLAY, repCount: 9, returnRate: 0.83, returnedCount: 5, attemptsCount: 6 },
+];
+
+const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
+  { kind: 'range', label: 'Trained range', value: '35m' },
+  { kind: 'clean', label: 'Longest clean rep', value: '42m' },
+  { kind: 'returns', label: 'Best comeback day', value: '4' },
+];
+
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
@@ -861,6 +873,12 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           />
           <SectionHeader title="Urge patterns" />
           {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
+          <SectionHeader title="By category" />
+          <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
+          <SectionHeader title="Records" />
+          <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
+          <SectionHeader title="Commitment" />
+          <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
         <BlurView intensity={38} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
           <View className="flex-1 items-center justify-center bg-paper/62 px-5">
