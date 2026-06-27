@@ -176,7 +176,6 @@ const GOAL_OPTIONS = [
 
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: 'See if you are actually improving', detail: 'Return rate, urge timing, and how your consistency builds week over week.', primary: true },
-  { icon: TrendingUp, iconColor: EMBER, label: 'Train all the way to 150 minutes', detail: 'Unlock levels 5 to 9 on the stamina ladder. Each rep earns the next rung.', primary: false },
   { icon: Target, iconColor: CLAY, label: 'Find out when and why you escape', detail: 'Peak urge hours, your hardest routes, and which ones you actually come back from.', primary: false },
 ];
 
@@ -1035,13 +1034,13 @@ function PaywallStep({
         </View>
       </View>
 
-      <View className={compact ? 'mb-5' : 'mb-6'}>
+      <View className={compact ? 'mb-4' : 'mb-5'}>
         <PremiumAnalyticsPreview compact />
       </View>
 
-      {/* What you unlock — generous gap from preview acts as section break */}
+      {/* What you unlock — compact so the decision stays close to the preview */}
       <View>
-        <Text className={`${compact ? 'mb-3' : 'mb-4'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
+        <Text className={`${compact ? 'mb-2.5' : 'mb-3'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
           What you unlock
         </Text>
         <View className={compact ? 'gap-0' : 'gap-0'}>
@@ -1057,7 +1056,7 @@ function PaywallStep({
       </View>
 
       {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-4 gap-2' : 'mt-5 gap-2.5'}`}>
+      <View className={`${planCompact ? 'mt-2.5 gap-2' : 'mt-3.5 gap-2.5'}`}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
@@ -1496,17 +1495,17 @@ function PaywallFeature({
 }) {
   return (
     <View>
-      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-4' : 'gap-3.5 pb-5') : (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4')}`}>
+      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4') : (compact ? 'gap-3 pb-2.5' : 'gap-3.5 pb-3.5')}`}>
         <View
           className={`mt-0.5 items-center justify-center rounded-xl ${
             primary
-              ? compact ? 'h-10 w-10' : 'h-11 w-11'
+              ? compact ? 'h-9 w-9' : 'h-10 w-10'
               : compact ? 'h-8 w-8' : 'h-9 w-9'
           }`}
           style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
         >
           <Icon
-            size={primary ? (compact ? 18 : 20) : (compact ? 15 : 17)}
+            size={primary ? (compact ? 16 : 18) : (compact ? 15 : 17)}
             color={iconColor}
             strokeWidth={1.9}
           />
@@ -1514,13 +1513,13 @@ function PaywallFeature({
         <View className="min-w-0 flex-1">
           <Text
             className="font-bold text-ink"
-            style={{ fontSize: primary ? (compact ? 15 : 16) : (compact ? 13.5 : 14.5) }}
+            style={{ fontSize: primary ? (compact ? 14.5 : 15.5) : (compact ? 13.5 : 14.5) }}
           >
             {label}
           </Text>
           <AppText
             className="mt-1 text-ink-mute"
-            style={{ fontSize: primary ? (compact ? 12.5 : 13.5) : (compact ? 11.5 : 12.5), lineHeight: primary ? 18 : 16 }}
+            style={{ fontSize: primary ? (compact ? 12 : 13) : (compact ? 11.5 : 12.5), lineHeight: primary ? 17 : 16 }}
           >
             {detail}
           </AppText>
