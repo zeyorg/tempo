@@ -1,6 +1,6 @@
-import React, { ReactNode, useEffect, useMemo } from 'react';
-import { View } from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
+import React, { ReactNode, useEffect, useId, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -12,6 +12,7 @@ import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
 
 const PAPER = '#f7f4f0';
 const RULE = '#d1cabf';
+const UI_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
 export type DonutChartSlice = {
   key: string;
@@ -208,6 +209,117 @@ export function SegmentedProgressArc({
       {children && (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
           {children}
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+export function LineChart({
+  values,
+  labels,
+  width = 300,
+  height = 150,
+  color,
+  fillColor,
+  trackColor = RULE,
+}: {
+  values: number[];
+  labels?: string[];
+  width?: number;
+  height?: number;
+  color: string;
+  fillColor: string;
+  trackColor?: string;
+}) {
+  const chartStyle = useChartEntrance(40);
+  const rawGradientId = useId();
+  const gradientId = `lineChartFill-${rawGradientId.replace(/:/g, '')}`;
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const labelWidth = 28;
+  const padX = labelWidth + 10;
+  const padY = 16;
+  const innerWidth = width - padX - 10;
+  const innerHeight = height - padY * 2;
+  const points = values.map((value, index) => {
+    const x = padX + (values.length === 1 ? innerWidth : (index / (values.length - 1)) * innerWidth);
+    const y = padY + (1 - Math.max(0, Math.min(1, value))) * innerHeight;
+    return { x, y };
+  });
+  const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
+  const area = points.length
+    ? `${line} L${points[points.length - 1].x},${height - padY} L${points[0].x},${height - padY} Z`
+    : '';
+  const activePoint = activeIndex === null ? null : points[activeIndex];
+  const activeValue = activeIndex === null ? null : values[activeIndex];
+  const activeLabel = activeIndex === null ? '' : labels?.[activeIndex] || `Week ${activeIndex + 1}`;
+
+  return (
+    <Animated.View style={[{ width: '100%', aspectRatio: width / height, position: 'relative' }, chartStyle]}>
+      <Svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`}>
+        <Defs>
+          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={fillColor} stopOpacity="0.36" />
+            <Stop offset="1" stopColor={fillColor} stopOpacity="0.04" />
+          </LinearGradient>
+        </Defs>
+        {[0, 0.5, 1].map(step => {
+          const y = padY + step * innerHeight;
+          const label = `${Math.round((1 - step) * 100)}%`;
+          return (
+            <G key={step}>
+              <Path
+                d={`M${padX},${y} L${width - 10},${y}`}
+                stroke={trackColor}
+                strokeWidth={1}
+                opacity={0.75}
+              />
+              <SvgText x={labelWidth} y={y + 4} fill="#2a2521" fontFamily={UI_FONT} fontSize={11} fontWeight="700" textAnchor="end">
+                {label}
+              </SvgText>
+            </G>
+          );
+        })}
+        {!!area && <Path d={area} fill={`url(#${gradientId})`} />}
+        {!!line && <Path d={line} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
+        {points.map((point, index) => (
+          <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={color} />
+        ))}
+      </Svg>
+      {points.map((point, index) => (
+        <Pressable
+          key={index}
+          accessibilityRole="button"
+          accessibilityLabel={`${labels?.[index] || `Week ${index + 1}`}: ${Math.round(values[index] * 100)}% return rate`}
+          onHoverIn={() => setActiveIndex(index)}
+          onHoverOut={() => setActiveIndex(null)}
+          onPress={() => setActiveIndex(index)}
+          style={{
+            position: 'absolute',
+            left: `${(point.x / width) * 100}%`,
+            top: `${(point.y / height) * 100}%`,
+            width: 28,
+            height: 28,
+            marginLeft: -14,
+            marginTop: -14,
+          }}
+        />
+      ))}
+      {activePoint && activeValue !== null && (
+        <View
+          pointerEvents="none"
+          className="rounded-lg border border-rule bg-paper px-2 py-1"
+          style={{
+            position: 'absolute',
+            left: `${(activePoint.x / width) * 100}%`,
+            top: `${(activePoint.y / height) * 100}%`,
+            transform: [{ translateX: -38 }, { translateY: -46 }],
+          }}
+        >
+          <Text className="text-[10px] font-bold text-ink">{activeLabel}</Text>
+          <Text className="text-xs font-extrabold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {Math.round(activeValue * 100)}%
+          </Text>
         </View>
       )}
     </Animated.View>
