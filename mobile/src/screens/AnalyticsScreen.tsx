@@ -983,7 +983,12 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
                 <Lock size={20} color={EMBER} strokeWidth={2.4} />
               </View>
-              <Text className="text-center text-lg font-black text-ink">See when and why you escape</Text>
+              <Text
+                className="text-center text-ink"
+                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 27 }}
+              >
+                See when and why you escape
+              </Text>
               <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
               <View className="mt-3 rounded-full bg-ember px-4 py-2">
                 <Text className="text-xs font-black text-paper">Unlock your data</Text>
