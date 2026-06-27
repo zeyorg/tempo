@@ -6,6 +6,7 @@ import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
+import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
 import {
   LOG_DAY_WINDOW,
@@ -170,6 +171,7 @@ export function LogView({
     const selectedCategoryName =
       selected.category && activeCategoryNames.has(selected.category) ? selected.category : null;
     const canCategorize = selected.mode !== 'Recovery' && !selected.isEmergencyUrge;
+    const selectedEscapeRoutes = getActualEscapeRoutes(selected);
 
     const handleCategoryChange = (name: string | null) => {
       const updated = { ...selected };
@@ -272,22 +274,14 @@ export function LogView({
             )}
           </View>
 
-          {((selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None') || (selected.unloggedEscape && selected.unloggedEscape !== 'No')) && (
+          {selectedEscapeRoutes.length > 0 && (
             <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
               <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
               <View className="gap-2.5">
-                {selected.actualEscapeRoute && selected.actualEscapeRoute !== 'None' && (
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-xs text-ink-faint">Route</Text>
-                    <Text className="text-xs font-medium text-ink">{selected.actualEscapeRoute}</Text>
-                  </View>
-                )}
-                {selected.unloggedEscape && selected.unloggedEscape !== 'No' && (
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-xs text-ink-faint">Behavior</Text>
-                    <Text className="text-xs text-ink-mute">{selected.unloggedEscape}</Text>
-                  </View>
-                )}
+                <View className="flex-row items-center justify-between gap-4">
+                  <Text className="text-xs text-ink-faint">{selectedEscapeRoutes.length > 1 ? 'Routes' : 'Route'}</Text>
+                  <Text className="flex-1 text-right text-xs font-medium text-ink">{selectedEscapeRoutes.join(', ')}</Text>
+                </View>
               </View>
             </View>
           )}
