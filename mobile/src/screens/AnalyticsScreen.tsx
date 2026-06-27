@@ -833,7 +833,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
         onPress={onUnlock}
         accessibilityRole="button"
         accessibilityLabel="Preview locked Premium analytics. Unlock your data."
-        className="h-[520px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
+        className="overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
         pressScale={0.995}
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
