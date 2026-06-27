@@ -358,8 +358,8 @@ export function AnalyticsView({
         setPremiumAnalyticsPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="Unlock your focus trends"
-      subtitle="See return rate, stamina growth, and commitment history across weeks."
+      title="See what breaks your focus — and what brings you back."
+      subtitle="Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows."
     />
     </>
   );
