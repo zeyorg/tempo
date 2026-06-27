@@ -97,7 +97,7 @@ test('TEM-180 free analytics keeps top layer short, blurs locked preview, and op
   await expect(page.getByText('When urges hit').first()).toBeVisible();
   await expect(page.getByText('Personal records')).toBeVisible();
   await expect(page.getByText('This week\'s commitment')).toBeVisible();
-  await expect(page.getByText('See exactly when and why you escape')).toBeVisible();
+  await expect(page.getByText('See when and why you escape')).toBeVisible();
 
   await page.screenshot({ path: 'test-results/TEM-180-analytics-inline-locked-stack.png', fullPage: false });
   await lockedPreview.click({ force: true });

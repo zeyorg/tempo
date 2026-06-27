@@ -863,6 +863,8 @@ function LockedPreviewChartDeck() {
         />
       </View>
 
+      <View className="h-40" />
+
       <View className="flex-row gap-2">
         <View className="flex-1 rounded-2xl border border-rule bg-paper px-3 py-3">
           <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
@@ -953,14 +955,19 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
         <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
-          <View className="flex-1 items-center justify-center bg-paper/48 px-5">
-            <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
-              <Lock size={20} color={EMBER} strokeWidth={2.4} />
-            </View>
-            <Text className="text-center text-lg font-black text-ink">See exactly when and why you escape</Text>
-            <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
-            <View className="mt-3 rounded-full bg-ember px-4 py-2">
-              <Text className="text-xs font-black text-paper">Unlock your data</Text>
+          <View className="flex-1 items-center justify-center bg-paper/40 px-5">
+            <View
+              className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
+              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
+            >
+              <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
+                <Lock size={20} color={EMBER} strokeWidth={2.4} />
+              </View>
+              <Text className="text-center text-lg font-black text-ink">See when and why you escape</Text>
+              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
+              <View className="mt-3 rounded-full bg-ember px-4 py-2">
+                <Text className="text-xs font-black text-paper">Unlock your data</Text>
+              </View>
             </View>
           </View>
         </BlurView>
