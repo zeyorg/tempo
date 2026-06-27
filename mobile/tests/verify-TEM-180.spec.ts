@@ -79,7 +79,11 @@ test('TEM-180 free analytics keeps top layer short, blurs locked preview, and op
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
 
   await expect(page.getByText('Today', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /Level \d, \d of \d pips toward the next level\./ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level \d, \d+ minute target\. Open level progression\./ })).toBeVisible();
+  await expect(page.getByText('Focus Tank', { exact: true })).toBeVisible();
+  await expect(page.getByText('The return loop')).toBeVisible();
+  await expect(page.getByText(/returned reps?/)).toBeVisible();
+  await expect(page.getByText('Return rate', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show deeper stats' })).toHaveCount(0);
 
   const lockedPreview = page.getByRole('button', { name: 'Preview locked Premium analytics. Unlock your data.' });

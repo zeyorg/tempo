@@ -218,8 +218,18 @@ export function AnalyticsView({
     <>
     <Screen>
       <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
-      <FreeAnalyticsTopLayer repsToday={today.focusCount} stamina={stamina} onPressLevel={() => setLevelSheetOpen(true)} />
-      {!premium && <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />}
+      <FreeAnalyticsTopLayer repsToday={today.focusCount} />
+      {!premium && (
+        <>
+          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+          <FreeReturnLoopCard
+            returns={metrics.successfulReturns}
+            returnRate={urgeInsights.returnRate}
+            returnAttempts={urgeInsights.attemptsCount}
+          />
+          <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />
+        </>
+      )}
 
       {premium && (
         <>
@@ -499,45 +509,16 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
   );
 }
 
-function FreeAnalyticsTopLayer({
-  repsToday,
-  stamina,
-  onPressLevel,
-}: {
-  repsToday: number;
-  stamina: ReturnType<typeof getStaminaTracking>;
-  onPressLevel: () => void;
-}) {
-  const total = Math.max(1, stamina.completionsRequired);
-  const filled = Math.min(total, stamina.completionsHit);
+function FreeAnalyticsTopLayer({ repsToday }: { repsToday: number }) {
   return (
-    <View className="mb-5 border-b border-rule pb-5">
-      <View className="mb-4 flex-row items-end justify-between">
-        <View>
-          <Text className="text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Today</Text>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}>
-            {repsToday}
-          </Text>
-        </View>
-        <Text className="mb-1 text-sm font-semibold text-ink-mute">rep{repsToday === 1 ? '' : 's'}</Text>
+    <View className="mb-5 flex-row items-end justify-between border-b border-rule pb-5">
+      <View>
+        <Text className="text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Today</Text>
+        <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}>
+          {repsToday}
+        </Text>
       </View>
-      <MotionPressable
-        onPress={onPressLevel}
-        accessibilityRole="button"
-        accessibilityLabel={`Level ${stamina.level}, ${filled} of ${total} pips toward the next level.`}
-        className="rounded-xl border border-rule bg-paper-lift px-4 py-3"
-        pressScale={0.99}
-      >
-        <View className="mb-2 flex-row items-center justify-between">
-          <Text className="text-sm font-bold text-ink">Level {stamina.level}</Text>
-          <Text className="text-xs font-semibold text-ink-mute">{stamina.currentDurationTarget}-min target</Text>
-        </View>
-        <View className="flex-row gap-1.5">
-          {Array.from({ length: total }).map((_, index) => (
-            <View key={index} className="h-2 flex-1 rounded-full" style={{ backgroundColor: index < filled ? TEAL : '#ddd4c4' }} />
-          ))}
-        </View>
-      </MotionPressable>
+      <Text className="mb-1 text-sm font-semibold text-ink-mute">rep{repsToday === 1 ? '' : 's'}</Text>
     </View>
   );
 }
@@ -1067,6 +1048,76 @@ function CommitmentCard({
 
 function SectionHeader({ title }: { title: string }) {
   return <SectionLabel className="mt-1">{title}</SectionLabel>;
+}
+
+function FreeReturnLoopCard({
+  returns,
+  returnRate,
+  returnAttempts,
+}: {
+  returns: number;
+  returnRate: number | null;
+  returnAttempts: number;
+}) {
+  const hasReturns = returns > 0;
+  const returnRateReady = returnRate !== null && returnAttempts >= MIN_RETURN_RATE_ATTEMPTS;
+  const returnedChances = returnRateReady ? Math.round((returnRate || 0) * returnAttempts) : 0;
+  const returnRatePercent = returnRateReady ? Math.round((returnRate || 0) * 100) : 0;
+
+  return (
+    <View className="mb-5">
+      <Text className="mb-3 text-[11px] font-bold uppercase tracking-[1.6px] text-ink-faint">The return loop</Text>
+      <View className="rounded-lg border border-rule bg-paper-lift p-3.5">
+        {hasReturns ? (
+          <View className="flex-row items-center gap-3">
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-sage/15">
+              <RotateCcw size={18} color={TEAL} strokeWidth={1.9} />
+            </View>
+            <Text
+              className="text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+            >
+              {returns}
+            </Text>
+            <View className="flex-1">
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: '#2a2521' }}>
+                returned rep{returns === 1 ? '' : 's'}
+              </Text>
+              <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
+                Reps saved after an urge.
+              </AppText>
+            </View>
+          </View>
+        ) : (
+          <View>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+              The comeback is the rep.
+            </Text>
+            <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
+              Your first return after an urge shows up here.
+            </AppText>
+          </View>
+        )}
+
+        {returnRateReady && (
+          <View className="mt-3 border-t border-rule pt-3">
+            <View className="flex-row items-baseline justify-between gap-3">
+              <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Return rate</Text>
+              <Text className="text-[20px] font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                {returnRatePercent}%
+              </Text>
+            </View>
+            <Text className="mt-0.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {returnedChances} of {returnAttempts} comeback chances became returns
+            </Text>
+            <View className="mt-2 h-2 overflow-hidden rounded-full bg-rule">
+              <View className="h-full rounded-full" style={{ width: `${returnRatePercent}%`, backgroundColor: EMBER }} />
+            </View>
+          </View>
+        )}
+      </View>
+    </View>
+  );
 }
 
 function HeroSummary({
