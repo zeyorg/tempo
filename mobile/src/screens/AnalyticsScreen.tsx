@@ -85,18 +85,6 @@ function getPreviewReturnRateTrend(): ReturnType<typeof aggregateReturnRateByWee
   }));
 }
 
-const PREVIEW_CATEGORY_ANALYTICS: CategoryAnalyticsRow[] = [
-  { label: 'Deep work', color: EMBER, repCount: 18, returnRate: 0.72, returnedCount: 8, attemptsCount: 11 },
-  { label: 'School work', color: TEAL, repCount: 12, returnRate: 0.58, returnedCount: 7, attemptsCount: 12 },
-  { label: 'Reading', color: CLAY, repCount: 9, returnRate: 0.83, returnedCount: 5, attemptsCount: 6 },
-];
-
-const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
-  { kind: 'range', label: 'Trained range', value: '35m' },
-  { kind: 'clean', label: 'Longest clean rep', value: '42m' },
-  { kind: 'returns', label: 'Best comeback day', value: '4' },
-];
-
 const PREVIEW_URGE_INSIGHTS: UrgeInsights = {
   totalUrges: 34,
   routeShares: [
@@ -845,7 +833,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
         onPress={onUnlock}
         accessibilityRole="button"
         accessibilityLabel="Preview locked Premium analytics. Unlock your data."
-        className="overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
+        className="h-[520px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
         pressScale={0.995}
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
@@ -873,12 +861,6 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           />
           <SectionHeader title="Urge patterns" />
           {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
-          <SectionHeader title="By category" />
-          <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
-          <SectionHeader title="Records" />
-          <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
-          <SectionHeader title="Commitment" />
-          <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
         <BlurView intensity={38} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
           <View className="flex-1 items-center justify-center bg-paper/62 px-5">
@@ -886,7 +868,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               <Lock size={20} color={EMBER} strokeWidth={2.4} />
             </View>
             <Text className="text-center text-lg font-black text-ink">See exactly when and why you escape</Text>
-            <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock the full analytics layer behind your reps, returns, urges, escape routes, records, and focus load.</Text>
+            <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
             <View className="mt-3 rounded-full bg-ember px-4 py-2">
               <Text className="text-xs font-black text-paper">Unlock your data</Text>
             </View>
