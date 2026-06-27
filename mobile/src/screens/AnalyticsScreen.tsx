@@ -865,26 +865,41 @@ function LockedPreviewChartDeck() {
 
       <View className="h-40" />
 
-      <View className="flex-row gap-2">
-        <View className="flex-1 rounded-2xl border border-rule bg-paper px-3 py-3">
-          <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
-          <View className="items-center">
-            <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
-              <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
-              <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
-            </DonutChart>
-          </View>
-        </View>
-
-        <View className="flex-1 rounded-2xl border border-rule bg-paper px-3 py-3">
-          <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
-          <View className="h-[116px] flex-row items-end gap-1.5">
-            {PREVIEW_HOURLY_BARS.map((value, index) => (
-              <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
-                <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
+        <View className="flex-row items-center gap-3">
+          <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
+            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
+            <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+          </DonutChart>
+          <View className="flex-1 gap-2">
+            {[
+              ['Clean', 18, TEAL],
+              ['Returned', 17, EMBER],
+              ['Escaped', 8, RUST],
+            ].map(([label, value, color]) => (
+              <View key={label as string}>
+                <View className="mb-1 flex-row items-center justify-between">
+                  <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
+                  <Text className="text-[10px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value as number}</Text>
+                </View>
+                <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
+                  <View className="h-full rounded-full" style={{ width: `${Math.round(((value as number) / 18) * 100)}%`, backgroundColor: color as string }} />
+                </View>
               </View>
             ))}
           </View>
+        </View>
+      </View>
+
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
+        <View className="h-[96px] flex-row items-end gap-1.5">
+          {PREVIEW_HOURLY_BARS.map((value, index) => (
+            <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
+              <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
+            </View>
+          ))}
         </View>
       </View>
 
