@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Home, List, User, LucideIcon } from 'lucide-react-native';
+import { Home, List, LucideIcon } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -160,12 +160,23 @@ function HeartPulseNavIcon({ size = 22, color = '#867f78', fill = 'transparent',
   );
 }
 
+function FlatUserNavIcon({ size = 22, color = '#867f78' }: {
+  size?: number; color?: string; fill?: string; strokeWidth?: number;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 11.2a4.4 4.4 0 1 0 0-8.8 4.4 4.4 0 0 0 0 8.8Z" fill={color} />
+      <Path d="M6.8 15h10.4c1 0 1.8.8 1.8 1.8v3.6H5v-3.6C5 15.8 5.8 15 6.8 15Z" fill={color} />
+    </Svg>
+  );
+}
+
 export function BottomNav({ screen, onNavigate }: { screen: string; onNavigate: (screen: NavScreen) => void }) {
   const items = [
     { key: 'dashboard' as const, label: 'Home', icon: Home },
     { key: 'log' as const, label: 'Reps', icon: List },
     { key: 'recovery' as const, label: 'Reset', icon: HeartPulseNavIcon as unknown as LucideIcon },
-    { key: 'profile' as const, label: 'You', icon: User },
+    { key: 'profile' as const, label: 'You', icon: FlatUserNavIcon as unknown as LucideIcon },
   ];
 
   return (

@@ -8,9 +8,9 @@ export interface DailyLoad {
   load: number;
 }
 
-export function getWeeklyLoadTrend(sessions: SessionData[]): DailyLoad[] {
+export function getWeeklyLoadTrend(sessions: SessionData[], weekOffset = 0): DailyLoad[] {
   const result: DailyLoad[] = [];
-  const today = new Date(getStartOfToday());
+  const today = subDays(new Date(getStartOfToday()), weekOffset * 7);
 
   // Get the last 7 days
   for (let i = 6; i >= 0; i--) {

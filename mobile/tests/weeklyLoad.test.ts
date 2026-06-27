@@ -66,6 +66,14 @@ test('weekly load: a day of only sub-60s reps reads as zero load', () => {
   assert.strictEqual(todayLoad([session({ durationSeconds: 20 }), session({ durationSeconds: 59 })]), 0);
 });
 
+test('weekly load: week offset pages back exactly 7 days', () => {
+  const today = startOfDay(new Date()).getTime();
+  const previousWeekSession = session({ startTime: today - 7 * DAY_MS + 60 * 60 * 1000, durationSeconds: 15 * 60 });
+  const trend = getWeeklyLoadTrend([previousWeekSession], 1);
+  assert.strictEqual(Math.round(trend[trend.length - 1].load), 15);
+  assert.strictEqual(todayLoad([previousWeekSession]), 0);
+});
+
 test('per-day tank: scopes rows and used points to that day only', () => {
   const dayStart = startOfDay(subDays(new Date(), 3)).getTime();
   const onDay = session({ id: 'on', startTime: dayStart + 60 * 60 * 1000, durationSeconds: 15 * 60 });

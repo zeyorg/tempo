@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { format, startOfDay, subDays } from 'date-fns';
+import { differenceInCalendarDays, format, startOfDay, subDays } from 'date-fns';
 import {
   Award,
   BadgeCheck,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Dumbbell,
@@ -47,13 +48,19 @@ import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/he
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
 import { ScheduledRep, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { DonutChart, SegmentedProgressArc } from '../shared/components/Charts';
+import { DonutChart, LineChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
+import {
+  aggregateReturnRateByWeek,
+  getAvgDurationWindow,
+  getCommitmentHitsLastFourWeeks,
+  getEarliestSessionDayOffset,
+} from '../shared/lib/premiumAnalytics';
 
 const EMBER = '#a33028';
 const TEAL = '#5c8567';
@@ -61,6 +68,7 @@ const SLATE = '#a8a39d';
 const CLAY = '#a37a4f';
 const RUST = '#c2380a';
 const INK_MUTE = '#2e2622';
+const RULE = '#ddd4c4';
 
 const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
@@ -122,10 +130,19 @@ export function AnalyticsView({
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
   const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
   const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
+  const [premiumAnalyticsPaywallOpen, setPremiumAnalyticsPaywallOpen] = useState(false);
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
   const premium = isPremiumUser(userState.preferences);
+  const returnRateTrend = useMemo(() => aggregateReturnRateByWeek(userState.sessions), [userState.sessions]);
+  const durationFourWeeksAgo = useMemo(() => getAvgDurationWindow(userState.sessions, 4), [userState.sessions]);
+  const durationThisWeek = useMemo(() => getAvgDurationWindow(userState.sessions, 0), [userState.sessions]);
+  const commitmentHits = useMemo(
+    () => trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
+    [trainingFrequency, userState.sessions],
+  );
+  const earliestDayOffset = useMemo(() => getEarliestSessionDayOffset(userState.sessions), [userState.sessions]);
   const categories = ensureRepCategories(userState);
   const categoryAnalytics = getCategoryAnalytics(userState.sessions, categories);
 
@@ -172,7 +189,14 @@ export function AnalyticsView({
       <LifetimeTotalsStrip totals={lifetime} />
 
       {/* Training load: the 7-day rhythm; bars tap through to REPS */}
-      <WeeklyGraph weeklyTrend={weeklyTrend} dailyCapacity={dailyCapacity} onBarTap={setTankDayOffset} />
+      <WeeklyGraph
+        sessions={userState.sessions}
+        premium={premium}
+        weeklyTrend={weeklyTrend}
+        dailyCapacity={dailyCapacity}
+        earliestDayOffset={earliestDayOffset}
+        onBarTap={setTankDayOffset}
+      />
 
       {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
       <MotionPressable
@@ -222,6 +246,15 @@ export function AnalyticsView({
             </>
           )}
 
+          <SectionHeader title="Trends" />
+          <PremiumTrendsCard
+            premium={premium}
+            returnRateTrend={returnRateTrend}
+            durationFourWeeksAgo={durationFourWeeksAgo}
+            durationThisWeek={durationThisWeek}
+            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+          />
+
           <SectionHeader title="By category" />
           <CategoryAnalyticsCard
             rows={categoryAnalytics}
@@ -233,9 +266,14 @@ export function AnalyticsView({
           <SectionHeader title="Records" />
           {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
           {records.length > 0 && <RecordsCard records={records} />}
-          {trainingFrequency && (
-            <CommitmentCard frequency={trainingFrequency} repsThisWeek={weeklySnapshot.focusReps} />
-          )}
+          <SectionHeader title="Commitment" />
+          <CommitmentCard
+            premium={premium}
+            frequency={trainingFrequency}
+            repsThisWeek={weeklySnapshot.focusReps}
+            hitsLastFourWeeks={commitmentHits}
+            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+          />
           {challengeViews.length > 0 && (
             <Card className="mb-4 border-rule">
               <StatLabel>Active challenge</StatLabel>
@@ -311,6 +349,16 @@ export function AnalyticsView({
       }}
       title="See return rate by category"
       subtitle="Know which projects cost you focus — and where you actually come back."
+    />
+    <UpgradePaywallSheet
+      visible={premiumAnalyticsPaywallOpen}
+      onClose={() => setPremiumAnalyticsPaywallOpen(false)}
+      onSelectPlan={plan => {
+        setPremiumAnalyticsPaywallOpen(false);
+        onUpgrade?.(plan);
+      }}
+      title="Unlock your focus trends"
+      subtitle="See return rate, stamina growth, and commitment history across weeks."
     />
     </>
   );
@@ -698,12 +746,148 @@ function RecordsCard({ records }: { records: PersonalRecord[] }) {
   );
 }
 
-// Commitment vs consistency: the weekly target the user set against reps actually
-// logged this week.
-function CommitmentCard({ frequency, repsThisWeek }: { frequency: number; repsThisWeek: number }) {
+function PremiumLockedCard({ title, body, onUnlock }: { title: string; body: string; onUnlock: () => void }) {
+  return (
+    <MotionPressable
+      onPress={onUnlock}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. Upgrade to Premium`}
+      className="mb-4 rounded-lg border border-rule bg-paper-lift p-4"
+      pressScale={0.99}
+    >
+      <View className="flex-row items-center gap-3 opacity-90">
+        <View className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper">
+          <Lock size={17} color="#6a635d" />
+        </View>
+        <View className="flex-1">
+          <Text className="text-sm font-semibold text-ink">{title}</Text>
+          <Text className="mt-0.5 text-xs leading-5 text-ink-mute">{body}</Text>
+          <Text className="mt-1 text-xs font-bold text-ember">Upgrade to see it</Text>
+        </View>
+      </View>
+    </MotionPressable>
+  );
+}
+
+function PremiumTrendsCard({
+  premium,
+  returnRateTrend,
+  durationFourWeeksAgo,
+  durationThisWeek,
+  onUnlock,
+}: {
+  premium: boolean;
+  returnRateTrend: ReturnType<typeof aggregateReturnRateByWeek>;
+  durationFourWeeksAgo: number | null;
+  durationThisWeek: number | null;
+  onUnlock: () => void;
+}) {
+  if (!premium) {
+    return (
+      <PremiumLockedCard
+        title="Weekly return-rate trend"
+        body="Premium shows whether your comeback rate is improving week by week."
+        onUnlock={onUnlock}
+      />
+    );
+  }
+
+  const validPoints = returnRateTrend.filter(point => point.returnRate !== null);
+  const latest = validPoints[validPoints.length - 1];
+
+  return (
+    <>
+      <Card className="mb-4 p-4">
+        <View className="mb-4 flex-row items-start justify-between gap-3">
+          <View className="flex-1">
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>Return rate</Text>
+            <Text className="mt-1 text-xs leading-4 text-ink-mute">Weekly comeback chances that became returns.</Text>
+          </View>
+          {latest && (
+            <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round((latest.returnRate || 0) * 100)}%
+            </Text>
+          )}
+        </View>
+        {validPoints.length < 3 ? (
+          <View className="rounded-lg border border-dashed border-rule bg-paper px-4 py-5">
+            <Text className="text-center text-sm font-semibold text-ink-mute">Keep training - trends appear after 3 weeks</Text>
+          </View>
+        ) : (
+          <>
+            <LineChart
+              values={validPoints.map(point => point.returnRate || 0)}
+              labels={validPoints.map(point => format(point.weekStart, 'MMM d'))}
+              color={TEAL}
+              fillColor={TEAL}
+              trackColor={RULE}
+            />
+            <View className="mt-2 flex-row justify-between">
+              <Text className="text-[11px] font-semibold text-ink-faint">{format(validPoints[0].weekStart, 'MMM d')}</Text>
+              <Text className="text-[11px] font-semibold text-ink-faint">Now</Text>
+            </View>
+          </>
+        )}
+      </Card>
+      <Card className="mb-5 p-4">
+        <View className="mb-4">
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 22, lineHeight: 27 }}>Average rep duration</Text>
+          <Text className="mt-1 text-xs leading-4 text-ink-mute">How long your countable focus reps lasted, averaged by week.</Text>
+        </View>
+        {durationFourWeeksAgo === null || durationThisWeek === null ? (
+          <Text className="text-sm leading-5 text-ink-mute">Keep training - this stat unlocks after 4 weeks</Text>
+        ) : (
+          <View className="flex-row items-center justify-between gap-3">
+            <View>
+              <Text className="text-xs font-semibold text-ink-faint">4 weeks ago</Text>
+              <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationFourWeeksAgo} min</Text>
+            </View>
+            <ChevronRight size={18} color="#6a635d" />
+            <View className="items-end">
+              <Text className="text-xs font-semibold text-ink-faint">This week</Text>
+              <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationThisWeek} min</Text>
+            </View>
+          </View>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function CommitmentCard({
+  premium,
+  frequency,
+  repsThisWeek,
+  hitsLastFourWeeks,
+  onUnlock,
+}: {
+  premium: boolean;
+  frequency?: number;
+  repsThisWeek: number;
+  hitsLastFourWeeks: number | null;
+  onUnlock: () => void;
+}) {
+  if (!premium) {
+    return (
+      <PremiumLockedCard
+        title="Training commitment"
+        body="Premium compares your stated weekly goal with the last 4 weeks."
+        onUnlock={onUnlock}
+      />
+    );
+  }
+
+  if (!frequency) {
+    return (
+      <Card className="mb-4">
+        <StatLabel>Training commitment</StatLabel>
+        <Text className="text-sm leading-5 text-ink-mute">Set a training goal in settings to unlock this card</Text>
+      </Card>
+    );
+  }
+
   const target = frequency;
   const met = repsThisWeek >= target;
-  const freqLabel = target === 7 ? 'daily' : `${target}×/week`;
   return (
     <Card className="mb-4">
       <View className="mb-2 flex-row items-center justify-between">
@@ -714,7 +898,7 @@ function CommitmentCard({ frequency, repsThisWeek }: { frequency: number; repsTh
       </View>
       <ProgressBar value={clamp(target > 0 ? repsThisWeek / target : 1)} color={met ? TEAL : EMBER} track="bg-paper" />
       <Text className="mt-2 text-xs leading-4 text-ink-mute">
-        {met ? 'Goal met. The habit is holding.' : `${target - repsThisWeek} more to hit your ${freqLabel} goal.`}
+        You committed to {target} days/week. You've hit it {hitsLastFourWeeks ?? 0} of the last 4 weeks.
       </Text>
     </Card>
   );
@@ -1044,38 +1228,78 @@ function LoadLegendDot({ color, label }: { color: string; label: string }) {
 }
 
 function WeeklyGraph({
+  sessions,
+  premium,
   weeklyTrend,
   dailyCapacity,
+  earliestDayOffset,
   onBarTap,
 }: {
+  sessions: UserState['sessions'];
+  premium: boolean;
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
   dailyCapacity: number;
+  earliestDayOffset: number;
   onBarTap?: (dayOffset: number) => void;
 }) {
+  const [weekOffset, setWeekOffset] = useState(0);
+  const visibleTrend = useMemo(
+    () => (premium ? getWeeklyLoadTrend(sessions, weekOffset) : weeklyTrend),
+    [premium, sessions, weekOffset, weeklyTrend],
+  );
   const capacity = Math.max(1, dailyCapacity);
-  const weeklyLoad = weeklyTrend.reduce((sum, day) => sum + day.load, 0);
+  const weeklyLoad = visibleTrend.reduce((sum, day) => sum + day.load, 0);
+  const canGoBack = premium && weekOffset * 7 < earliestDayOffset;
+  const canGoForward = premium && weekOffset > 0;
+  const today = startOfDay(new Date());
+  const isEmptyWeek = visibleTrend.every(day => day.load === 0);
 
   return (
     <Card className="mb-5 p-4">
       <View className="mb-4">
-        <View className="flex-row items-baseline justify-between">
+        <View className="flex-row items-center justify-between gap-3">
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 30 }}>Training load</Text>
-          <Text className="text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            {Math.round(weeklyLoad)} tank load
-          </Text>
+          {premium ? (
+            <View className="flex-row items-center gap-1">
+              <MotionPressable
+                onPress={() => canGoBack && setWeekOffset(prev => prev + 1)}
+                disabled={!canGoBack}
+                accessibilityRole="button"
+                accessibilityLabel="Show previous week"
+                className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                pressScale={0.94}
+              >
+                <ChevronLeft size={17} color={canGoBack ? INK_MUTE : '#b8afa4'} />
+              </MotionPressable>
+              <MotionPressable
+                onPress={() => canGoForward && setWeekOffset(prev => Math.max(0, prev - 1))}
+                disabled={!canGoForward}
+                accessibilityRole="button"
+                accessibilityLabel="Show next week"
+                className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                pressScale={0.94}
+              >
+                <ChevronRight size={17} color={canGoForward ? INK_MUTE : '#b8afa4'} />
+              </MotionPressable>
+            </View>
+          ) : (
+            <Text className="text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              {Math.round(weeklyLoad)} tank load
+            </Text>
+          )}
         </View>
         <Text className="mt-1 text-[12px] leading-4 text-ink-faint">
-          Tap a bar to open that day's reps.
+          {weekOffset === 0 ? 'Tap a bar to open that day\'s reps.' : `${format(visibleTrend[0].date, 'MMM d')} - ${format(visibleTrend[6].date, 'MMM d')}`}
         </Text>
       </View>
 
       <View className="h-32 flex-row items-end justify-between">
-        {weeklyTrend.map((day, idx) => {
+        {visibleTrend.map((day, idx) => {
           const isActive = day.load > 0;
           const ratio = clamp(day.load / capacity);
           const height = isActive ? 14 + ratio * 80 : 8;
           const barColor = loadBandColor(ratio, isActive);
-          const dayOffset = weeklyTrend.length - 1 - idx;
+          const dayOffset = differenceInCalendarDays(today, startOfDay(day.date));
 
           return (
             <MotionPressable
@@ -1096,6 +1320,9 @@ function WeeklyGraph({
           );
         })}
       </View>
+      {isEmptyWeek && (
+        <Text className="mt-3 text-center text-sm font-semibold text-ink-mute">No reps this week</Text>
+      )}
 
       <View className="mt-3 flex-row items-center justify-end gap-3">
         <LoadLegendDot color={TEAL} label="Light" />
