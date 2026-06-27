@@ -1,39 +1,32 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { Clock3, Lock, Route, RotateCcw, Trophy } from 'lucide-react-native';
+import { BarChart3, Lock, Route, RotateCcw, Trophy } from 'lucide-react-native';
+import { DonutChart, LineChart } from './Charts';
 
 const EMBER = '#a33028';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
 const RUST = '#c2380a';
-const INK = '#1e1714';
-const INK_MUTE = '#2e2622';
-const PAPER = '#f8f2e6';
-const PAPER_LIFT = '#fdf8f0';
 const RULE = '#ddd4c4';
 
-const DAYPARTS = [
-  { label: '6a', value: 27, color: SAGE },
-  { label: '10a', value: 48, color: EMBER },
-  { label: '2p', value: 37, color: CLAY },
-  { label: '8p', value: 20, color: RUST },
-];
-
+const RETURN_TREND = [0.42, 0.52, 0.61, 0.66, 0.72];
+const TREND_LABELS = ['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now'];
 const ROUTES = [
-  { label: 'Phone', value: 'high', color: EMBER },
-  { label: 'Tabs', value: 'medium', color: CLAY },
-  { label: 'Snack', value: 'low', color: SAGE },
+  { label: 'Phone', value: 13, ratio: 0.78, color: EMBER },
+  { label: 'Email', value: 9, ratio: 0.54, color: CLAY },
+  { label: 'Switching', value: 7, ratio: 0.42, color: SAGE },
 ];
-
-const LOAD = [32, 56, 48, 76, 64, 88, 72];
+const OUTCOMES = [
+  { key: 'Clean', value: 18, color: SAGE },
+  { key: 'Returned', value: 17, color: EMBER },
+  { key: 'Escaped', value: 8, color: RUST },
+];
 
 export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean }) {
-  const cardHeight = compact ? 178 : 214;
-
   return (
     <View
       className="overflow-hidden rounded-2xl border border-rule bg-paper-lift"
-      style={{ minHeight: cardHeight }}
+      style={{ minHeight: compact ? 188 : 236 }}
       pointerEvents="none"
       accessible
       accessibilityRole="summary"
@@ -45,49 +38,35 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
       <View className="p-3 opacity-50" pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <View className="mb-2 flex-row items-center justify-between">
           <View>
-            <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Example pattern</Text>
-            <Text className="mt-0.5 text-sm font-bold text-ink">Your hidden training layer</Text>
+            <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview data</Text>
+            <Text className="mt-0.5 text-sm font-bold text-ink">Premium analytics layer</Text>
           </View>
-          <View className="rounded-full border border-ember/20 bg-ember/10 px-2 py-1">
-            <Text className="text-[10px] font-bold text-ember">Premium data</Text>
+          <View className="rounded-full border border-rule bg-paper px-2 py-1">
+            <Text className="text-[10px] font-bold text-ink-mute">sample</Text>
           </View>
         </View>
 
         <View className="flex-row gap-2">
           <View className="flex-1 rounded-xl border border-rule bg-paper px-3 py-2">
-            <View className="mb-2 flex-row items-center gap-1.5">
-              <Clock3 size={12} color={CLAY} />
-              <Text className="text-[11px] font-bold text-ink">Return rate by hour</Text>
+            <View className="mb-2 flex-row items-center justify-between">
+              <View className="flex-row items-center gap-1.5">
+                <RotateCcw size={12} color={SAGE} />
+                <Text className="text-[11px] font-bold text-ink">Return rate</Text>
+              </View>
+              <Text className="text-sm font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
             </View>
-            <View className="flex-row items-end gap-1.5">
-              {DAYPARTS.map(item => (
-                <View key={item.label} className="flex-1 items-center gap-1">
-                  <View className="h-16 w-full justify-end overflow-hidden rounded-full bg-paper-lift">
-                    <View className="w-full rounded-full" style={{ height: item.value, backgroundColor: item.color }} />
-                  </View>
-                  <Text className="text-[9px] font-semibold text-ink-faint">{item.label}</Text>
-                </View>
-              ))}
-            </View>
+            <LineChart values={RETURN_TREND} labels={TREND_LABELS} color={SAGE} fillColor={SAGE} trackColor={RULE} height={70} />
           </View>
 
-          <View className="w-[37%] gap-2">
-            <View className="rounded-xl border border-rule bg-paper px-3 py-2">
-              <View className="mb-1 flex-row items-center gap-1.5">
-                <RotateCcw size={12} color={SAGE} />
-                <Text className="text-[10px] font-bold text-ink">Returns</Text>
-              </View>
-              <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>68%</Text>
-              <Text className="text-[9px] font-semibold text-ink-faint">recovery trend</Text>
+          <View className="w-[36%] rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-1 flex-row items-center gap-1.5">
+              <Trophy size={12} color={EMBER} />
+              <Text className="text-[10px] font-bold text-ink">Records</Text>
             </View>
-
-            <View className="rounded-xl border border-rule bg-paper px-3 py-2">
-              <View className="mb-1 flex-row items-center gap-1.5">
-                <Trophy size={12} color={EMBER} />
-                <Text className="text-[10px] font-bold text-ink">Record</Text>
-              </View>
-              <Text className="text-sm font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>5 clean</Text>
-              <Text className="text-[9px] font-semibold text-ink-faint">best streak</Text>
+            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>42m</Text>
+            <Text className="text-[9px] font-semibold text-ink-faint">clean rep</Text>
+            <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-lift">
+              <View className="h-full rounded-full bg-ember" style={{ width: '74%' }} />
             </View>
           </View>
         </View>
@@ -106,30 +85,22 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
                     <Text className="text-[9px] font-bold text-ink-faint">{route.value}</Text>
                   </View>
                   <View className="h-1.5 overflow-hidden rounded-full bg-paper-lift">
-                    <View
-                      className="h-full rounded-full"
-                      style={{
-                        width: route.value === 'high' ? '82%' : route.value === 'medium' ? '56%' : '34%',
-                        backgroundColor: route.color,
-                      }}
-                    />
+                    <View className="h-full rounded-full" style={{ width: `${Math.round(route.ratio * 100)}%`, backgroundColor: route.color }} />
                   </View>
                 </View>
               ))}
             </View>
           </View>
 
-          <View className="w-[45%] rounded-xl border border-rule bg-paper px-3 py-2">
-            <Text className="mb-2 text-[11px] font-bold text-ink">7-day focus load</Text>
-            <View className="h-14 flex-row items-end gap-1">
-              {LOAD.map((value, index) => (
-                <View key={`${value}-${index}`} className="flex-1 rounded-t-md bg-sage/70" style={{ height: `${value}%` }} />
-              ))}
+          <View className="w-[43%] rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-1 flex-row items-center gap-1.5">
+              <BarChart3 size={12} color={CLAY} />
+              <Text className="text-[10px] font-bold text-ink">Outcomes</Text>
             </View>
-            <View className="mt-2 flex-row items-center justify-between">
-              <View className="h-2.5 w-2.5 rounded-full bg-sage" />
-              <Text className="text-[9px] font-semibold text-ink-faint">reps · urges · returns</Text>
-            </View>
+            <DonutChart slices={OUTCOMES} size={76} innerRadius={23} outerRadius={35}>
+              <Text className="text-sm font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
+              <Text className="text-[8px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+            </DonutChart>
           </View>
         </View>
       </View>

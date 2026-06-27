@@ -75,6 +75,63 @@ const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
 const MIN_PATTERN_URGES = 5;
 
+function getPreviewReturnRateTrend(): ReturnType<typeof aggregateReturnRateByWeek> {
+  const today = startOfDay(new Date());
+  return [28, 21, 14, 7, 0].map((daysAgo, index) => ({
+    weekStart: startOfDay(subDays(today, daysAgo)).getTime(),
+    returnRate: [0.42, 0.52, 0.61, 0.66, 0.72][index],
+    attempts: [6, 8, 9, 12, 11][index],
+  }));
+}
+
+const PREVIEW_CATEGORY_ANALYTICS: CategoryAnalyticsRow[] = [
+  { label: 'Deep work', color: EMBER, repCount: 18, returnRate: 0.72, returnedCount: 8, attemptsCount: 11 },
+  { label: 'School work', color: TEAL, repCount: 12, returnRate: 0.58, returnedCount: 7, attemptsCount: 12 },
+  { label: 'Reading', color: CLAY, repCount: 9, returnRate: 0.83, returnedCount: 5, attemptsCount: 6 },
+];
+
+const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
+  { kind: 'range', label: 'Trained range', value: '35m' },
+  { kind: 'clean', label: 'Longest clean rep', value: '42m' },
+  { kind: 'returns', label: 'Best comeback day', value: '4' },
+];
+
+const PREVIEW_URGE_INSIGHTS: UrgeInsights = {
+  totalUrges: 34,
+  routeShares: [
+    { route: 'Phone', count: 13, share: 0.38 },
+    { route: 'Email', count: 9, share: 0.26 },
+    { route: 'Task switching', count: 7, share: 0.21 },
+    { route: 'Fatigue', count: 5, share: 0.15 },
+  ],
+  topRoute: { route: 'Phone', count: 13, share: 0.38 },
+  averageFirstUrgeMinute: 12,
+  firstUrgeDataPoints: 18,
+  returnRate: 0.68,
+  returnsCount: 17,
+  attemptsCount: 25,
+  hourBuckets: Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    count: hour === 9 ? 2 : hour === 10 ? 6 : hour === 11 ? 4 : hour === 15 ? 3 : hour === 20 ? 5 : hour === 21 ? 2 : 0,
+  })),
+  peakHour: 10,
+  routeOutcomes: [
+    { route: 'Phone', returned: 7, failed: 6, total: 13 },
+    { route: 'Email', returned: 6, failed: 3, total: 9 },
+    { route: 'Task switching', returned: 5, failed: 2, total: 7 },
+  ],
+  categoryShares: [
+    { category: 'Deep work', count: 14, share: 0.41 },
+    { category: 'School work', count: 11, share: 0.32 },
+    { category: 'Reading', count: 6, share: 0.18 },
+  ],
+  categoryOutcomes: [
+    { category: 'Deep work', returned: 8, failed: 4, total: 12 },
+    { category: 'School work', returned: 6, failed: 5, total: 11 },
+    { category: 'Reading', returned: 5, failed: 1, total: 6 },
+  ],
+};
+
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
@@ -247,34 +304,40 @@ export function AnalyticsView({
             </>
           )}
 
-          <SectionHeader title="Trends" />
-          <PremiumTrendsCard
-            premium={premium}
-            returnRateTrend={returnRateTrend}
-            durationFourWeeksAgo={durationFourWeeksAgo}
-            durationThisWeek={durationThisWeek}
-            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
-          />
+          {premium ? (
+            <>
+              <SectionHeader title="Trends" />
+              <PremiumTrendsCard
+                premium
+                returnRateTrend={returnRateTrend}
+                durationFourWeeksAgo={durationFourWeeksAgo}
+                durationThisWeek={durationThisWeek}
+                onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+              />
 
-          <SectionHeader title="By category" />
-          <CategoryAnalyticsCard
-            rows={categoryAnalytics}
-            premium={premium}
-            onUnlock={() => setCategoryPaywallOpen(true)}
-          />
+              <SectionHeader title="By category" />
+              <CategoryAnalyticsCard
+                rows={categoryAnalytics}
+                premium
+                onUnlock={() => setCategoryPaywallOpen(true)}
+              />
 
-          {/* Records: wins, bests, and what's close */}
-          <SectionHeader title="Records" />
-          {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
-          {records.length > 0 && <RecordsCard records={records} />}
-          <SectionHeader title="Commitment" />
-          <CommitmentCard
-            premium={premium}
-            frequency={trainingFrequency}
-            trainingDaysThisWeek={trainingDaysThisWeek}
-            hitsLastFourWeeks={commitmentHits}
-            onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
-          />
+              {/* Records: wins, bests, and what's close */}
+              <SectionHeader title="Records" />
+              {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
+              {records.length > 0 && <RecordsCard records={records} />}
+              <SectionHeader title="Commitment" />
+              <CommitmentCard
+                premium
+                frequency={trainingFrequency}
+                trainingDaysThisWeek={trainingDaysThisWeek}
+                hitsLastFourWeeks={commitmentHits}
+                onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
+              />
+            </>
+          ) : (
+            <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />
+          )}
           {challengeViews.length > 0 && (
             <Card className="mb-4 border-rule">
               <StatLabel>Active challenge</StatLabel>
@@ -767,6 +830,64 @@ function PremiumLockedCard({ title, body, onUnlock }: { title: string; body: str
         </View>
       </View>
     </MotionPressable>
+  );
+}
+
+function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
+  return (
+    <View className="mb-5">
+      <SectionHeader title="Premium analytics" />
+      <MotionPressable
+        onPress={onUnlock}
+        accessibilityRole="button"
+        accessibilityLabel="Preview locked Premium analytics. Unlock your data."
+        className="overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
+        pressScale={0.995}
+      >
+        <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
+        <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
+        <View className="p-3 opacity-45" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <Card className="mb-3 border-rule bg-paper">
+            <View className="flex-row items-center justify-between gap-3">
+              <View>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview data</Text>
+                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24 }}>The Premium layer</Text>
+              </View>
+              <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
+                <Text className="text-[10px] font-bold text-ink-mute">sample</Text>
+              </View>
+            </View>
+          </Card>
+          <SectionHeader title="Trends" />
+          <Text className="mb-2 text-xs text-ink-faint">Sampled from the real analytics cards.</Text>
+          <PremiumTrendsCard
+            premium
+            returnRateTrend={getPreviewReturnRateTrend()}
+            durationFourWeeksAgo={22}
+            durationThisWeek={34}
+            onUnlock={onUnlock}
+          />
+          <SectionHeader title="Urge patterns" />
+          {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
+          <SectionHeader title="By category" />
+          <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
+          <SectionHeader title="Records" />
+          <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
+          <SectionHeader title="Commitment" />
+          <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
+        </View>
+        <View className="absolute inset-0 items-center justify-center bg-paper/78 px-5" pointerEvents="none">
+          <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
+            <Lock size={20} color={EMBER} strokeWidth={2.4} />
+          </View>
+          <Text className="text-center text-lg font-black text-ink">See exactly when and why you escape</Text>
+          <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock the full analytics layer behind your reps, returns, urges, escape routes, records, and focus load.</Text>
+          <View className="mt-3 rounded-full bg-ember px-4 py-2">
+            <Text className="text-xs font-black text-paper">Unlock your data</Text>
+          </View>
+        </View>
+      </MotionPressable>
+    </View>
   );
 }
 

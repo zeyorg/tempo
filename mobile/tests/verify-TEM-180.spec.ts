@@ -66,23 +66,36 @@ async function seedFreeUser(page) {
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-test('TEM-180 analytics gate shows locked preview, grouped copy, and data CTA at 375x812', async ({ page }) => {
+test('TEM-180 free analytics renders seeded premium stack and opens matching paywall preview at 375x812', async ({ page }) => {
   await seedFreeUser(page);
   await page.goto('http://localhost:8179');
 
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
   await page.getByRole('button', { name: 'Show deeper stats' }).click({ force: true });
-  await page.getByText('Upgrade to see it').first().click({ force: true });
+
+  const lockedPreview = page.getByRole('button', { name: 'Preview locked Premium analytics. Unlock your data.' });
+  await expect(lockedPreview).toBeVisible();
+  await expect(page.getByText('Preview data').first()).toBeVisible();
+  await expect(page.getByText('The Premium layer')).toBeVisible();
+  await expect(page.getByText('Return rate', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Average rep duration')).toBeVisible();
+  await expect(page.getByText('Top escape route').first()).toBeVisible();
+  await expect(page.getByText('Deep work').first()).toBeVisible();
+  await expect(page.getByText('Personal records')).toBeVisible();
+  await expect(page.getByText('This week\'s commitment')).toBeVisible();
+  await expect(page.getByText('See exactly when and why you escape')).toBeVisible();
+
+  await page.screenshot({ path: 'test-results/TEM-180-analytics-inline-locked-stack.png', fullPage: false });
+  await lockedPreview.click({ force: true });
 
   await expect(page.getByText('See what breaks your focus — and what brings you back.')).toBeVisible();
   await expect(page.getByLabel('Locked Premium analytics preview. See exactly when and why you escape.')).toBeVisible();
-  await expect(page.getByText('See exactly when and why you escape')).toBeVisible();
-  await expect(page.getByText('Premium analytics')).toBeVisible();
+  await expect(page.getByText('Premium analytics', { exact: true }).nth(1)).toBeVisible();
   await expect(page.getByText('Trends', { exact: true }).last()).toBeVisible();
-  await expect(page.getByText('Urge Patterns')).toBeVisible();
+  await expect(page.getByText('Urge Patterns', { exact: true })).toBeVisible();
   await expect(page.getByText('Records', { exact: true }).last()).toBeVisible();
   await expect(page.getByText('History', { exact: true }).last()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Unlock your data' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unlock your data', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue training' })).toBeVisible();
   await expect(page.getByText('Subscribe now')).toHaveCount(0);
   await expect(page.getByText('Unlock advanced analytics')).toHaveCount(0);
@@ -91,5 +104,5 @@ test('TEM-180 analytics gate shows locked preview, grouped copy, and data CTA at
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(overflow).toBe(false);
 
-  await page.screenshot({ path: 'test-results/TEM-180-analytics-paywall.png', fullPage: false });
+  await page.screenshot({ path: 'test-results/TEM-180-analytics-locked-stack.png', fullPage: false });
 });
