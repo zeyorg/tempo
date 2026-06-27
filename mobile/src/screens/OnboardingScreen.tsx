@@ -179,6 +179,40 @@ const PAYWALL_FEATURES = [
   { icon: Target, iconColor: CLAY, label: 'Find out when and why you escape', detail: 'Peak urge hours, your hardest routes, and which ones you actually come back from.', primary: false },
 ];
 
+// TEM-156: dismissal recovery is an experiment variant, not baseline paywall behavior.
+// Set this to 'control' to restore the original close-X → free access path.
+const PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT: 'control' | 'exit_drawer' = 'exit_drawer';
+
+type PaywallAnalyticsEventName =
+  | 'paywall_viewed'
+  | 'paywall_close_tapped'
+  | 'paywall_plan_selected'
+  | 'paywall_view_all_plans_tapped'
+  | 'paywall_continue_tapped'
+  | 'paywall_exit_drawer_shown'
+  | 'paywall_exit_drawer_dismissed_to_free'
+  | 'paywall_exit_drawer_returned_to_paywall'
+  | 'paywall_exit_drawer_plan_selected'
+  | 'paywall_exit_drawer_continue_tapped';
+
+type PaywallAnalyticsPayload = {
+  name: PaywallAnalyticsEventName;
+  timestamp: number;
+  details?: Record<string, string | number | boolean | null | undefined>;
+};
+
+function trackPaywallEvent(name: PaywallAnalyticsEventName, details?: PaywallAnalyticsPayload['details']) {
+  const payload: PaywallAnalyticsPayload = { name, timestamp: Date.now(), details };
+
+  if (typeof window !== 'undefined') {
+    const target = window as Window & typeof globalThis & { __tempoPaywallEvents?: PaywallAnalyticsPayload[] };
+    target.__tempoPaywallEvents = [...(target.__tempoPaywallEvents ?? []), payload];
+    target.dispatchEvent?.(new CustomEvent('tempo:paywall', { detail: payload }));
+  }
+
+  console.info('[tempo.paywall]', payload);
+}
+
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=GuidedRep, 6=BaselineReveal, 7=Paywall
 // Step 5 (guided rep) is gated by GUIDED_REP_ENABLED — when off, step 4 skips to step 6.
 export function Onboarding({
@@ -205,6 +239,8 @@ export function Onboarding({
     setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
+  const [showExitDrawer, setShowExitDrawer] = useState(false);
+  const hasTrackedPaywallView = useRef(false);
   // Set true once the guided rep (step 5) finishes; persisted as hasCompletedWarmup.
   const [warmupCompleted, setWarmupCompleted] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -260,6 +296,12 @@ export function Onboarding({
     }
   }, [step]);
 
+  useEffect(() => {
+    if (step !== 7 || hasTrackedPaywallView.current) return;
+    hasTrackedPaywallView.current = true;
+    trackPaywallEvent('paywall_viewed', { experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+  }, [step]);
+
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
     opacity: calculatingOpacity.value,
   }));
@@ -288,17 +330,46 @@ export function Onboarding({
   };
 
   const handleSelectPlan = (plan: PaywallPlan) => {
+    trackPaywallEvent('paywall_plan_selected', { plan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
     setSelectedPlan(plan);
   };
 
-  const handleViewAllPlans = () => {};
+  const handleViewAllPlans = () => {
+    trackPaywallEvent('paywall_view_all_plans_tapped', { experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+  };
 
   const handlePaywallContinue = () => {
+    trackPaywallEvent('paywall_continue_tapped', { plan: selectedPlan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
     setShowTrialConfirmation(true);
   };
 
   const handleClosePaywall = () => {
+    trackPaywallEvent('paywall_close_tapped', { experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+    if (PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT === 'exit_drawer') {
+      setShowExitDrawer(true);
+      trackPaywallEvent('paywall_exit_drawer_shown', { selectedPlan });
+      return;
+    }
     complete('free');
+  };
+
+  const handleExitDrawerFree = () => {
+    trackPaywallEvent('paywall_exit_drawer_dismissed_to_free', { selectedPlan });
+    setShowExitDrawer(false);
+    complete('free');
+  };
+
+  const handleExitDrawerReturnToPlans = () => {
+    trackPaywallEvent('paywall_exit_drawer_returned_to_paywall', { selectedPlan });
+    setShowExitDrawer(false);
+  };
+
+  const handleExitDrawerWeekly = () => {
+    trackPaywallEvent('paywall_exit_drawer_plan_selected', { plan: 'weekly' });
+    trackPaywallEvent('paywall_exit_drawer_continue_tapped', { plan: 'weekly' });
+    setSelectedPlan('weekly');
+    setShowExitDrawer(false);
+    setShowTrialConfirmation(true);
   };
 
   const handleDismissTrialConfirmation = () => {
@@ -570,6 +641,15 @@ export function Onboarding({
           <Button onPress={next}>Continue →</Button>
         )}
         {/* Step 7 CTAs are now inside the ScrollView above */}
+
+        {step === 7 && showExitDrawer && (
+          <PaywallExitDrawer
+            selectedPlan={selectedPlan}
+            onContinueFree={handleExitDrawerFree}
+            onReturnToPlans={handleExitDrawerReturnToPlans}
+            onChooseWeekly={PAYWALL_PLAN_OPTIONS.weekly ? handleExitDrawerWeekly : undefined}
+          />
+        )}
 
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
@@ -996,6 +1076,149 @@ function PaywallStep({
           </MotionPressable>
         ) : null}
       </View>
+    </View>
+  );
+}
+
+function PaywallExitDrawer({
+  selectedPlan,
+  onContinueFree,
+  onReturnToPlans,
+  onChooseWeekly,
+}: {
+  selectedPlan: PaywallPlan;
+  onContinueFree: () => void;
+  onReturnToPlans: () => void;
+  onChooseWeekly?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const reduceMotion = useReducedMotionPreference();
+  const compact = height < 760;
+  const weeklyPlan = PAYWALL_PLAN_OPTIONS.weekly;
+  const opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const translateY = useSharedValue(reduceMotion ? 0 : 22);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.value = 1;
+      translateY.value = 0;
+      return;
+    }
+    opacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+    translateY.value = withSpring(0, { damping: 20, stiffness: 230, mass: 0.8 });
+  }, [opacity, reduceMotion, translateY]);
+
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const drawerStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return (
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 40, justifyContent: 'flex-end' }]}>
+      <Animated.View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(27, 22, 18, 0.28)' }, scrimStyle]} />
+      <Animated.View
+        style={[
+          drawerStyle,
+          {
+            paddingBottom: Math.max(insets.bottom, 14),
+            paddingHorizontal: 16,
+          },
+        ]}
+      >
+        <View className="rounded-[28px] border border-rule bg-paper px-4 pt-3 shadow-sm">
+          <View className="items-center pb-3">
+            <View className="h-1.5 w-11 rounded-full bg-rule" />
+          </View>
+
+          <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
+            <View className="flex-row items-start justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+                <Text
+                  className="mt-1 text-ink"
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+                >
+                  Want a smaller first step?
+                </Text>
+              </View>
+              <MotionPressable
+                onPress={onContinueFree}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with free access"
+                hitSlop={10}
+                className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
+                pressScale={0.96}
+              >
+                <X size={18} color="#867f78" strokeWidth={2} />
+              </MotionPressable>
+            </View>
+
+            <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
+              You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
+            </AppText>
+
+            {onChooseWeekly && weeklyPlan ? (
+              <MotionPressable
+                onPress={onChooseWeekly}
+                accessibilityRole="button"
+                accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
+                className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
+                pressScale={0.985}
+              >
+                <View className="flex-row items-center justify-between gap-3">
+                  <View className="min-w-0 flex-1">
+                    <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
+                    <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
+                      7 days free, then {weeklyPlan.billing}. Cancel anytime.
+                    </Text>
+                  </View>
+                  <View className="items-end">
+                    <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
+                      {weeklyPlan.primaryPrice}
+                    </Text>
+                    <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
+                  </View>
+                </View>
+              </MotionPressable>
+            ) : null}
+
+            <View className="gap-2.5">
+              {onChooseWeekly && weeklyPlan ? (
+                <MotionPressable
+                  onPress={onChooseWeekly}
+                  accessibilityRole="button"
+                  className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
+                  pressScale={0.985}
+                >
+                  <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
+                </MotionPressable>
+              ) : null}
+              <MotionPressable
+                onPress={onContinueFree}
+                accessibilityRole="button"
+                className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
+                pressScale={0.985}
+              >
+                <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
+              </MotionPressable>
+              <MotionPressable
+                onPress={onReturnToPlans}
+                accessibilityRole="button"
+                className="items-center justify-center px-4 py-1"
+                pressScale={0.985}
+              >
+                <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
+              </MotionPressable>
+            </View>
+
+            <Text className="text-center text-[11px] leading-4 text-ink-faint">
+              7-day trial applies before billing starts. No charge today.
+            </Text>
+          </View>
+        </View>
+      </Animated.View>
     </View>
   );
 }
