@@ -80,7 +80,7 @@ test('TEM-180 free analytics keeps top layer short, blurs locked preview, and op
 
   await expect(page.getByText(/\d+ reps? today/).first()).toBeVisible();
   await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Level \d, \d+ minute target\. Open level progression\./ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level \d+, \d+ minute target\. Open level progression\./ })).toBeVisible();
   await expect(page.getByText('Focus Tank', { exact: true })).toBeVisible();
   await expect(page.getByText('The return loop')).toBeVisible();
   await expect(page.getByText(/returned reps?/)).toBeVisible();

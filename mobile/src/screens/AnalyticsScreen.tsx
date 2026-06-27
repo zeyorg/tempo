@@ -170,24 +170,25 @@ export function AnalyticsView({
   onOpenSettings?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
+  const premium = isPremiumUser(userState.preferences);
   const metrics = getFocusRepMetrics(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
-  const stages = getSkillStages(userState.sessions);
-  const achievements = getAchievements(userState.sessions);
   const consistency = getWeeklyConsistency(userState.sessions);
-  const weeklyTrend = getWeeklyLoadTrend(userState.sessions);
-  const dailyCapacity = getDailyCapacityPoints(userState.sessions);
-  const progressTrend = getProgressTrend(userState.sessions);
   const today = getTodaySummary(userState.sessions);
-  const challengeViews = getActiveChallengeViews(userState);
   const urgeInsights = getUrgeInsights(userState.sessions);
-  const lifetime = getLifetimeTotals(userState.sessions);
-  const records = getPersonalRecords(userState.sessions);
   const focusTank = buildFocusTankBreakdown(userState.sessions);
+  const stages = premium ? getSkillStages(userState.sessions) : [];
+  const achievements = premium ? getAchievements(userState.sessions) : [];
+  const weeklyTrend = premium ? getWeeklyLoadTrend(userState.sessions) : getWeeklyLoadTrend([]);
+  const dailyCapacity = premium ? getDailyCapacityPoints(userState.sessions) : getDailyCapacityPoints([]);
+  const progressTrend = premium ? getProgressTrend(userState.sessions) : getProgressTrend([]);
+  const challengeViews = premium ? getActiveChallengeViews(userState) : [];
+  const lifetime = premium ? getLifetimeTotals(userState.sessions) : getLifetimeTotals([]);
+  const records = premium ? getPersonalRecords(userState.sessions) : [];
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
 
-  const showSkillPath = metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
+  const showSkillPath = premium && metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
@@ -200,18 +201,17 @@ export function AnalyticsView({
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
-  const premium = isPremiumUser(userState.preferences);
-  const returnRateTrend = useMemo(() => aggregateReturnRateByWeek(userState.sessions), [userState.sessions]);
-  const durationFourWeeksAgo = useMemo(() => getAvgDurationWindow(userState.sessions, 4), [userState.sessions]);
-  const durationThisWeek = useMemo(() => getAvgDurationWindow(userState.sessions, 0), [userState.sessions]);
+  const returnRateTrend = useMemo(() => premium ? aggregateReturnRateByWeek(userState.sessions) : [], [premium, userState.sessions]);
+  const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions]);
+  const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions]);
   const commitmentHits = useMemo(
-    () => trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
-    [trainingFrequency, userState.sessions],
+    () => premium && trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
+    [premium, trainingFrequency, userState.sessions],
   );
-  const trainingDaysThisWeek = useMemo(() => getTrainingDaysInWindow(userState.sessions), [userState.sessions]);
-  const earliestDayOffset = useMemo(() => getEarliestSessionDayOffset(userState.sessions), [userState.sessions]);
-  const categories = ensureRepCategories(userState);
-  const categoryAnalytics = getCategoryAnalytics(userState.sessions, categories);
+  const trainingDaysThisWeek = useMemo(() => premium ? getTrainingDaysInWindow(userState.sessions) : 0, [premium, userState.sessions]);
+  const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions]);
+  const categories = premium ? ensureRepCategories(userState) : [];
+  const categoryAnalytics = premium ? getCategoryAnalytics(userState.sessions, categories) : [];
 
   if (isEmpty) {
     return (
@@ -230,7 +230,7 @@ export function AnalyticsView({
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
           <FreeReturnLoopCard
-            returns={metrics.successfulReturns}
+            returns={urgeInsights.returnsCount}
             returnRate={urgeInsights.returnRate}
             returnAttempts={urgeInsights.attemptsCount}
           />
@@ -258,7 +258,7 @@ export function AnalyticsView({
         <View>
           <SectionHeader title="Core stats" />
           <HeroSummary
-            returns={metrics.successfulReturns}
+            returns={urgeInsights.returnsCount}
             returnRate={urgeInsights.returnRate}
             returnAttempts={urgeInsights.attemptsCount}
             averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
@@ -590,19 +590,20 @@ function StaminaCard({
   // leveled up, the bigger tank kicks in tomorrow — surface that as a reward, not a mismatch.
   const nextResetCapacity = capacityForLevel(stamina.level);
   const tankGrowsTomorrow = nextResetCapacity > focusTank.capacityPoints;
+  const isMaxLevel = stamina.isMaxLvl;
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
+        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
         pressScale={0.99}
         className="p-4 pb-3"
       >
         <View className="flex-row items-center gap-4">
           <SegmentedProgressArc
-            total={Math.max(1, stamina.completionsRequired)}
-            filled={stamina.completionsHit}
+            total={isMaxLevel ? 1 : Math.max(1, stamina.completionsRequired)}
+            filled={isMaxLevel ? 1 : stamina.completionsHit}
             color={TEAL}
             trackColor="#ddd4c9"
             size={112}
@@ -618,10 +619,10 @@ function StaminaCard({
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
-                  {stamina.currentDurationTarget}-min range
+                  {isMaxLevel ? 'Max level' : `${stamina.currentDurationTarget}-min range`}
                 </Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                  Target stays visible. Tap for the full level path.
+                  {isMaxLevel ? 'Full level path reached. Tap to review your progress.' : 'Target stays visible. Tap for the full level path.'}
                 </Text>
               </View>
               <ChevronRight size={17} color="#867f78" />
