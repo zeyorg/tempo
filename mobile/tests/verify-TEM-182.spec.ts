@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 const STORAGE_KEY = 'tempo_user_state';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+test.use({ viewport: { width: 375, height: 812 } });
+
 function session(id: string, daysAgo: number, returned = false, durationMinutes = 25) {
   const startTime = Date.now() - daysAgo * DAY_MS + 9 * 60 * 60 * 1000;
   const pause = {
@@ -66,7 +68,6 @@ async function openDeeperStats(page) {
 
 test('TEM-182 premium analytics render trends, commitment, and weekly navigation', async ({ page }) => {
   await seed(page, true);
-  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('http://localhost:8181');
   await openDeeperStats(page);
 
@@ -90,7 +91,6 @@ test('TEM-182 premium analytics render trends, commitment, and weekly navigation
 
 test('TEM-182 free analytics show locked premium trend state', async ({ page }) => {
   await seed(page, false);
-  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('http://localhost:8181');
   await openDeeperStats(page);
 

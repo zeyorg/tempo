@@ -23,7 +23,9 @@ export function aggregateReturnRateByWeek(sessions: SessionData[]): WeeklyReturn
   const buckets = new Map<number, SessionData[]>();
   for (const session of sessions) {
     const weekStart = startOfIsoWeek(session.startTime);
-    buckets.set(weekStart, [...(buckets.get(weekStart) || []), session]);
+    const bucket = buckets.get(weekStart);
+    if (bucket) bucket.push(session);
+    else buckets.set(weekStart, [session]);
   }
 
   return Array.from(buckets.entries())
@@ -52,17 +54,20 @@ export function getAvgDurationWindow(sessions: SessionData[], weeksAgo: number, 
   return Math.round(minutes);
 }
 
+export function getTrainingDaysInWindow(sessions: SessionData[], weeksAgo = 0, now = Date.now()): number {
+  const end = endOfDay(new Date(now - weeksAgo * WEEK_MS)).getTime();
+  const start = startOfDay(new Date(end - 6 * DAY_MS)).getTime();
+  return new Set(
+    sessions
+      .filter(session => isCountableFocusRep(session) && session.startTime >= start && session.startTime <= end)
+      .map(session => startOfDay(new Date(session.startTime)).getTime()),
+  ).size;
+}
+
 export function getCommitmentHitsLastFourWeeks(sessions: SessionData[], frequency: number, now = Date.now()): number {
   let hits = 0;
   for (let i = 0; i < 4; i++) {
-    const end = endOfDay(new Date(now - i * WEEK_MS)).getTime();
-    const start = startOfDay(new Date(end - 6 * DAY_MS)).getTime();
-    const activeDays = new Set(
-      sessions
-        .filter(session => isCountableFocusRep(session) && session.startTime >= start && session.startTime <= end)
-        .map(session => startOfDay(new Date(session.startTime)).getTime()),
-    );
-    if (activeDays.size >= frequency) hits += 1;
+    if (getTrainingDaysInWindow(sessions, i, now) >= frequency) hits += 1;
   }
   return hits;
 }

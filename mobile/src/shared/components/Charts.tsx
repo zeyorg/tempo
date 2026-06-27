@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useMemo, useState } from 'react';
+import React, { ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import Animated, {
@@ -233,6 +233,8 @@ export function LineChart({
   trackColor?: string;
 }) {
   const chartStyle = useChartEntrance(40);
+  const rawGradientId = useId();
+  const gradientId = `lineChartFill-${rawGradientId.replace(/:/g, '')}`;
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const labelWidth = 28;
   const padX = labelWidth + 10;
@@ -256,7 +258,7 @@ export function LineChart({
     <Animated.View style={[{ width: '100%', aspectRatio: width / height, position: 'relative' }, chartStyle]}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`}>
         <Defs>
-          <LinearGradient id="returnRateFill" x1="0" y1="0" x2="0" y2="1">
+          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={fillColor} stopOpacity="0.36" />
             <Stop offset="1" stopColor={fillColor} stopOpacity="0.04" />
           </LinearGradient>
@@ -278,7 +280,7 @@ export function LineChart({
             </G>
           );
         })}
-        {!!area && <Path d={area} fill="url(#returnRateFill)" />}
+        {!!area && <Path d={area} fill={`url(#${gradientId})`} />}
         {!!line && <Path d={line} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
         {points.map((point, index) => (
           <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={color} />

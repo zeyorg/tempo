@@ -33,7 +33,7 @@ import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
-import { getAchievements, getSkillStages, getWeeklySnapshot, Achievement, SkillStage } from '../shared/lib/achievements';
+import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
@@ -60,6 +60,7 @@ import {
   getAvgDurationWindow,
   getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
+  getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
 
 const EMBER = '#a33028';
@@ -117,7 +118,6 @@ export function AnalyticsView({
   const lifetime = getLifetimeTotals(userState.sessions);
   const records = getPersonalRecords(userState.sessions);
   const focusTank = buildFocusTankBreakdown(userState.sessions);
-  const weeklySnapshot = getWeeklySnapshot(userState.sessions);
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
 
@@ -142,6 +142,7 @@ export function AnalyticsView({
     () => trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
     [trainingFrequency, userState.sessions],
   );
+  const trainingDaysThisWeek = useMemo(() => getTrainingDaysInWindow(userState.sessions), [userState.sessions]);
   const earliestDayOffset = useMemo(() => getEarliestSessionDayOffset(userState.sessions), [userState.sessions]);
   const categories = ensureRepCategories(userState);
   const categoryAnalytics = getCategoryAnalytics(userState.sessions, categories);
@@ -270,7 +271,7 @@ export function AnalyticsView({
           <CommitmentCard
             premium={premium}
             frequency={trainingFrequency}
-            repsThisWeek={weeklySnapshot.focusReps}
+            trainingDaysThisWeek={trainingDaysThisWeek}
             hitsLastFourWeeks={commitmentHits}
             onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
           />
@@ -794,6 +795,8 @@ function PremiumTrendsCard({
 
   const validPoints = returnRateTrend.filter(point => point.returnRate !== null);
   const latest = validPoints[validPoints.length - 1];
+  const newestWeek = returnRateTrend[returnRateTrend.length - 1];
+  const endLabel = latest && newestWeek?.weekStart === latest.weekStart ? 'Now' : latest ? format(latest.weekStart, 'MMM d') : '';
 
   return (
     <>
@@ -824,7 +827,7 @@ function PremiumTrendsCard({
             />
             <View className="mt-2 flex-row justify-between">
               <Text className="text-[11px] font-semibold text-ink-faint">{format(validPoints[0].weekStart, 'MMM d')}</Text>
-              <Text className="text-[11px] font-semibold text-ink-faint">Now</Text>
+              <Text className="text-[11px] font-semibold text-ink-faint">{endLabel}</Text>
             </View>
           </>
         )}
@@ -857,13 +860,13 @@ function PremiumTrendsCard({
 function CommitmentCard({
   premium,
   frequency,
-  repsThisWeek,
+  trainingDaysThisWeek,
   hitsLastFourWeeks,
   onUnlock,
 }: {
   premium: boolean;
   frequency?: number;
-  repsThisWeek: number;
+  trainingDaysThisWeek: number;
   hitsLastFourWeeks: number | null;
   onUnlock: () => void;
 }) {
@@ -887,16 +890,16 @@ function CommitmentCard({
   }
 
   const target = frequency;
-  const met = repsThisWeek >= target;
+  const met = trainingDaysThisWeek >= target;
   return (
     <Card className="mb-4">
       <View className="mb-2 flex-row items-center justify-between">
         <StatLabel className="mb-0">This week's commitment</StatLabel>
         <Text className="text-xs font-bold" style={{ color: met ? TEAL : '#6a635d', fontVariant: ['tabular-nums'] }}>
-          {repsThisWeek}/{target} reps
+          {trainingDaysThisWeek}/{target} days
         </Text>
       </View>
-      <ProgressBar value={clamp(target > 0 ? repsThisWeek / target : 1)} color={met ? TEAL : EMBER} track="bg-paper" />
+      <ProgressBar value={clamp(target > 0 ? trainingDaysThisWeek / target : 1)} color={met ? TEAL : EMBER} track="bg-paper" />
       <Text className="mt-2 text-xs leading-4 text-ink-mute">
         You committed to {target} days/week. You've hit it {hitsLastFourWeeks ?? 0} of the last 4 weeks.
       </Text>
@@ -1249,7 +1252,7 @@ function WeeklyGraph({
   );
   const capacity = Math.max(1, dailyCapacity);
   const weeklyLoad = visibleTrend.reduce((sum, day) => sum + day.load, 0);
-  const canGoBack = premium && weekOffset * 7 < earliestDayOffset;
+  const canGoBack = premium && weekOffset * 7 + 6 < earliestDayOffset;
   const canGoForward = premium && weekOffset > 0;
   const today = startOfDay(new Date());
   const isEmptyWeek = visibleTrend.every(day => day.load === 0);
@@ -1321,7 +1324,9 @@ function WeeklyGraph({
         })}
       </View>
       {isEmptyWeek && (
-        <Text className="mt-3 text-center text-sm font-semibold text-ink-mute">No reps this week</Text>
+        <Text className="mt-3 text-center text-sm font-semibold text-ink-mute">
+          {weekOffset === 0 ? 'No reps this week' : 'No reps in this week'}
+        </Text>
       )}
 
       <View className="mt-3 flex-row items-center justify-end gap-3">
