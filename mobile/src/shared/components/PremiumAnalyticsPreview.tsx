@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { BarChart3, Lock, Route, RotateCcw, Trophy } from 'lucide-react-native';
 import { DonutChart, LineChart } from './Charts';
 
@@ -105,18 +106,20 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
         </View>
       </View>
 
-      <View className="absolute inset-0 items-center justify-center bg-paper/78 px-5" pointerEvents="none">
-        <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift" style={{ shadowColor: EMBER, shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }}>
-          <Lock size={20} color={EMBER} strokeWidth={2.4} />
+      <BlurView intensity={34} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
+        <View className="flex-1 items-center justify-center bg-paper/62 px-5">
+          <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift" style={{ shadowColor: EMBER, shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }}>
+            <Lock size={20} color={EMBER} strokeWidth={2.4} />
+          </View>
+          <Text className="text-center text-base font-black text-ink">See exactly when and why you escape</Text>
+          <Text className="mt-1 max-w-[260px] text-center text-xs leading-5 text-ink-mute">
+            Unlock the patterns behind your reps, returns, urges, focus load, and strongest training windows.
+          </Text>
+          <View className="mt-3 rounded-full bg-ember px-3 py-1.5">
+            <Text className="text-[11px] font-black text-paper">Unlock your data</Text>
+          </View>
         </View>
-        <Text className="text-center text-base font-black text-ink">See exactly when and why you escape</Text>
-        <Text className="mt-1 max-w-[260px] text-center text-xs leading-5 text-ink-mute">
-          Unlock the patterns behind your reps, returns, urges, focus load, and strongest training windows.
-        </Text>
-        <View className="mt-3 rounded-full bg-ember px-3 py-1.5">
-          <Text className="text-[11px] font-black text-paper">Unlock your data</Text>
-        </View>
-      </View>
+      </BlurView>
     </View>
   );
 }

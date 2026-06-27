@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import Animated from 'react-native-reanimated';
 import { differenceInCalendarDays, format, startOfDay, subDays } from 'date-fns';
 import {
@@ -217,46 +218,11 @@ export function AnalyticsView({
     <>
     <Screen>
       <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+      <FreeAnalyticsTopLayer repsToday={today.focusCount} stamina={stamina} onPressLevel={() => setLevelSheetOpen(true)} />
+      {!premium && <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />}
 
-      {/* Hero: lead with the comeback, the win that defines the product. */}
-      <HeroSummary
-        returns={metrics.successfulReturns}
-        returnRate={urgeInsights.returnRate}
-        returnAttempts={urgeInsights.attemptsCount}
-        averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
-        firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
-        topRoute={urgeInsights.topRoute?.route || null}
-        topRouteCount={urgeInsights.topRoute?.count || 0}
-        totalUrges={urgeInsights.totalUrges}
-        repsToday={today.focusCount}
-        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
-      />
-
-      {/* Stamina + Focus Tank: level and target visible on first paint; tap opens the level sheet */}
-      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
-
-      {/* Clean / Returned / Escaped: the product's core rep taxonomy */}
-      <RepStatusDistribution
-        clean={metrics.completedReps}
-        returned={metrics.returnedReps}
-        escaped={metrics.failedReps}
-        total={metrics.totalReps}
-      />
-
-      {/* Lifetime totals: the career line */}
-      <LifetimeTotalsStrip totals={lifetime} />
-
-      {/* Training load: the 7-day rhythm; bars tap through to REPS */}
-      <WeeklyGraph
-        sessions={userState.sessions}
-        premium={premium}
-        weeklyTrend={weeklyTrend}
-        dailyCapacity={dailyCapacity}
-        earliestDayOffset={earliestDayOffset}
-        onBarTap={setTankDayOffset}
-      />
-
-      {/* Everything diagnostic lives behind opt-in disclosure so first paint stays calm */}
+      {premium && (
+        <>
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
         accessibilityRole="button"
@@ -273,6 +239,36 @@ export function AnalyticsView({
 
       {showBreakdown && (
         <View>
+          <SectionHeader title="Core stats" />
+          <HeroSummary
+            returns={metrics.successfulReturns}
+            returnRate={urgeInsights.returnRate}
+            returnAttempts={urgeInsights.attemptsCount}
+            averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
+            firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
+            topRoute={urgeInsights.topRoute?.route || null}
+            topRouteCount={urgeInsights.topRoute?.count || 0}
+            totalUrges={urgeInsights.totalUrges}
+            repsToday={today.focusCount}
+            urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
+          />
+          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+          <RepStatusDistribution
+            clean={metrics.completedReps}
+            returned={metrics.returnedReps}
+            escaped={metrics.failedReps}
+            total={metrics.totalReps}
+          />
+          <LifetimeTotalsStrip totals={lifetime} />
+          <WeeklyGraph
+            sessions={userState.sessions}
+            premium
+            weeklyTrend={weeklyTrend}
+            dailyCapacity={dailyCapacity}
+            earliestDayOffset={earliestDayOffset}
+            onBarTap={setTankDayOffset}
+          />
+
           {/* Trend: am I getting stronger week over week */}
           {progressTrend.hasData && (
             <>
@@ -304,9 +300,7 @@ export function AnalyticsView({
             </>
           )}
 
-          {premium ? (
-            <>
-              <SectionHeader title="Trends" />
+          <SectionHeader title="Trends" />
               <PremiumTrendsCard
                 premium
                 returnRateTrend={returnRateTrend}
@@ -315,15 +309,15 @@ export function AnalyticsView({
                 onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
               />
 
-              <SectionHeader title="By category" />
-              <CategoryAnalyticsCard
+          <SectionHeader title="By category" />
+          <CategoryAnalyticsCard
                 rows={categoryAnalytics}
                 premium
                 onUnlock={() => setCategoryPaywallOpen(true)}
               />
 
-              {/* Records: wins, bests, and what's close */}
-              <SectionHeader title="Records" />
+          {/* Records: wins, bests, and what's close */}
+          <SectionHeader title="Records" />
               {latestMilestone && <MilestoneSpotlight achievement={latestMilestone} />}
               {records.length > 0 && <RecordsCard records={records} />}
               <SectionHeader title="Commitment" />
@@ -334,10 +328,6 @@ export function AnalyticsView({
                 hitsLastFourWeeks={commitmentHits}
                 onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
               />
-            </>
-          ) : (
-            <LockedPremiumAnalyticsSection onUnlock={() => setPremiumAnalyticsPaywallOpen(true)} />
-          )}
           {challengeViews.length > 0 && (
             <Card className="mb-4 border-rule">
               <StatLabel>Active challenge</StatLabel>
@@ -378,6 +368,8 @@ export function AnalyticsView({
             </View>
           )}
         </View>
+      )}
+        </>
       )}
 
       <SkillStageModal stage={activeStage} visible={activeStage !== null} onClose={() => setActiveStage(null)} />
@@ -503,6 +495,49 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
     <View accessibilityLabel={accessibilityLabel} className="flex-row items-center gap-1 rounded-full border border-rule/70 bg-paper py-1 pl-2 pr-2.5">
       <Icon size={13} color={tint} strokeWidth={2.1} />
       <Text className="text-[11px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+function FreeAnalyticsTopLayer({
+  repsToday,
+  stamina,
+  onPressLevel,
+}: {
+  repsToday: number;
+  stamina: ReturnType<typeof getStaminaTracking>;
+  onPressLevel: () => void;
+}) {
+  const total = Math.max(1, stamina.completionsRequired);
+  const filled = Math.min(total, stamina.completionsHit);
+  return (
+    <View className="mb-5 border-b border-rule pb-5">
+      <View className="mb-4 flex-row items-end justify-between">
+        <View>
+          <Text className="text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Today</Text>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}>
+            {repsToday}
+          </Text>
+        </View>
+        <Text className="mb-1 text-sm font-semibold text-ink-mute">rep{repsToday === 1 ? '' : 's'}</Text>
+      </View>
+      <MotionPressable
+        onPress={onPressLevel}
+        accessibilityRole="button"
+        accessibilityLabel={`Level ${stamina.level}, ${filled} of ${total} pips toward the next level.`}
+        className="rounded-xl border border-rule bg-paper-lift px-4 py-3"
+        pressScale={0.99}
+      >
+        <View className="mb-2 flex-row items-center justify-between">
+          <Text className="text-sm font-bold text-ink">Level {stamina.level}</Text>
+          <Text className="text-xs font-semibold text-ink-mute">{stamina.currentDurationTarget}-min target</Text>
+        </View>
+        <View className="flex-row gap-1.5">
+          {Array.from({ length: total }).map((_, index) => (
+            <View key={index} className="h-2 flex-1 rounded-full" style={{ backgroundColor: index < filled ? TEAL : '#ddd4c4' }} />
+          ))}
+        </View>
+      </MotionPressable>
     </View>
   );
 }
@@ -876,16 +911,18 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <SectionHeader title="Commitment" />
           <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
-        <View className="absolute inset-0 items-center justify-center bg-paper/78 px-5" pointerEvents="none">
-          <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
-            <Lock size={20} color={EMBER} strokeWidth={2.4} />
+        <BlurView intensity={38} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
+          <View className="flex-1 items-center justify-center bg-paper/62 px-5">
+            <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
+              <Lock size={20} color={EMBER} strokeWidth={2.4} />
+            </View>
+            <Text className="text-center text-lg font-black text-ink">See exactly when and why you escape</Text>
+            <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock the full analytics layer behind your reps, returns, urges, escape routes, records, and focus load.</Text>
+            <View className="mt-3 rounded-full bg-ember px-4 py-2">
+              <Text className="text-xs font-black text-paper">Unlock your data</Text>
+            </View>
           </View>
-          <Text className="text-center text-lg font-black text-ink">See exactly when and why you escape</Text>
-          <Text className="mt-1 max-w-[280px] text-center text-xs leading-5 text-ink-mute">Unlock the full analytics layer behind your reps, returns, urges, escape routes, records, and focus load.</Text>
-          <View className="mt-3 rounded-full bg-ember px-4 py-2">
-            <Text className="text-xs font-black text-paper">Unlock your data</Text>
-          </View>
-        </View>
+        </BlurView>
       </MotionPressable>
     </View>
   );

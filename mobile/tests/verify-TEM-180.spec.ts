@@ -32,7 +32,7 @@ function session(id: string, daysAgo: number, outcome: 'completed' | 'returned' 
   };
 }
 
-function freeState() {
+function baseState() {
   return {
     version: 1,
     state: {
@@ -58,20 +58,29 @@ function freeState() {
   };
 }
 
-async function seedFreeUser(page) {
+function premiumState() {
+  const seeded = baseState();
+  seeded.state.preferences.onboardingPaywallChoice = 'annual';
+  return seeded;
+}
+
+async function seedUser(page, state = baseState()) {
   await page.addInitScript(([key, value]) => {
     window.localStorage.setItem(key, JSON.stringify(value));
-  }, [STORAGE_KEY, freeState()]);
+  }, [STORAGE_KEY, state]);
 }
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-test('TEM-180 free analytics renders seeded premium stack and opens matching paywall preview at 375x812', async ({ page }) => {
-  await seedFreeUser(page);
+test('TEM-180 free analytics keeps top layer short, blurs locked preview, and opens matching paywall at 375x812', async ({ page }) => {
+  await seedUser(page);
   await page.goto('http://localhost:8179');
 
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
-  await page.getByRole('button', { name: 'Show deeper stats' }).click({ force: true });
+
+  await expect(page.getByText('Today', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level \d, \d of \d pips toward the next level\./ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show deeper stats' })).toHaveCount(0);
 
   const lockedPreview = page.getByRole('button', { name: 'Preview locked Premium analytics. Unlock your data.' });
   await expect(lockedPreview).toBeVisible();
@@ -105,4 +114,30 @@ test('TEM-180 free analytics renders seeded premium stack and opens matching pay
   expect(overflow).toBe(false);
 
   await page.screenshot({ path: 'test-results/TEM-180-analytics-locked-stack.png', fullPage: false });
+});
+
+test('TEM-180 premium analytics puts core stats inside Show deeper stats at 375x812', async ({ page }) => {
+  await seedUser(page, premiumState());
+  await page.goto('http://localhost:8179');
+
+  await page.getByRole('tab', { name: 'You' }).click({ force: true });
+
+  await expect(page.getByText('Today', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show deeper stats' })).toBeVisible();
+  await expect(page.getByText('The return loop')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show deeper stats' }).click({ force: true });
+
+  await expect(page.getByText('Core stats')).toBeVisible();
+  await expect(page.getByText('The return loop')).toBeVisible();
+  await expect(page.getByText('How reps end')).toBeVisible();
+  await expect(page.getByText('Focus Tank', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Trends', { exact: true })).toBeVisible();
+  await expect(page.getByText('Consistency', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Your urges|Urge patterns/i).first()).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflow).toBe(false);
+
+  await page.screenshot({ path: 'test-results/TEM-180-premium-deeper-stats.png', fullPage: false });
 });
