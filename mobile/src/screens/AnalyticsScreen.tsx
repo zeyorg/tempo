@@ -969,8 +969,13 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <SectionHeader title="Commitment" />
           <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
-        <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
-          <View className="flex-1 items-center justify-center bg-paper/40 px-5">
+        <BlurView
+          intensity={28}
+          tint="light"
+          style={[StyleSheet.absoluteFillObject, { borderRadius: 28, overflow: 'hidden' }]}
+          pointerEvents="none"
+        >
+          <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">
             <View
               className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
               style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
