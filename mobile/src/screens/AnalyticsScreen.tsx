@@ -970,7 +970,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
         <BlurView
-          intensity={28}
+          intensity={24}
           tint="light"
           style={[StyleSheet.absoluteFillObject, { borderRadius: 28, overflow: 'hidden' }]}
           pointerEvents="none"
@@ -981,7 +981,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
             >
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
-                <Lock size={20} color={EMBER} strokeWidth={2.4} />
+                <TrendingUp size={21} color={EMBER} strokeWidth={2.35} />
               </View>
               <Text
                 className="text-center text-ink"
