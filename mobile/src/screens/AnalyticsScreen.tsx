@@ -208,7 +208,7 @@ export function AnalyticsView({
   if (isEmpty) {
     return (
       <Screen>
-        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
         <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
       </Screen>
     );
@@ -217,8 +217,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
-      <FreeAnalyticsTopLayer repsToday={today.focusCount} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -509,20 +508,6 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
   );
 }
 
-function FreeAnalyticsTopLayer({ repsToday }: { repsToday: number }) {
-  return (
-    <View className="mb-5 flex-row items-end justify-between border-b border-rule pb-5">
-      <View>
-        <Text className="text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Today</Text>
-        <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 46, lineHeight: 50, fontVariant: ['tabular-nums'] }}>
-          {repsToday}
-        </Text>
-      </View>
-      <Text className="mb-1 text-sm font-semibold text-ink-mute">rep{repsToday === 1 ? '' : 's'}</Text>
-    </View>
-  );
-}
-
 // Profile identity block: a filled avatar + "You" + inline stat chips (level,
 // trained range, weekly rhythm), with a settings gear top-right, closed by a hairline rule
 // so the identity reads as its own zone before the stats narrative begins. Modeled
@@ -532,12 +517,14 @@ function FreeAnalyticsTopLayer({ repsToday }: { repsToday: number }) {
 function ProfileHeader({
   level,
   targetMinutes,
+  repsToday,
   consistencyLabel,
   consistencyCompactLabel,
   onOpenSettings,
 }: {
   level: number;
   targetMinutes: number;
+  repsToday: number;
   consistencyLabel: string;
   consistencyCompactLabel: string;
   onOpenSettings?: () => void;
@@ -567,6 +554,7 @@ function ProfileHeader({
       </View>
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
+        <IdentityChip icon={Dumbbell} value={`${repsToday} rep${repsToday === 1 ? '' : 's'} today`} tint={TEAL} />
         <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
         <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>

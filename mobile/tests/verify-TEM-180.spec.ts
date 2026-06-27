@@ -78,7 +78,8 @@ test('TEM-180 free analytics keeps top layer short, blurs locked preview, and op
 
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
 
-  await expect(page.getByText('Today', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\d+ reps? today/).first()).toBeVisible();
+  await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Level \d, \d+ minute target\. Open level progression\./ })).toBeVisible();
   await expect(page.getByText('Focus Tank', { exact: true })).toBeVisible();
   await expect(page.getByText('The return loop')).toBeVisible();
@@ -126,7 +127,8 @@ test('TEM-180 premium analytics puts core stats inside Show deeper stats at 375x
 
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
 
-  await expect(page.getByText('Today', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\d+ reps? today/).first()).toBeVisible();
+  await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Show deeper stats' })).toBeVisible();
   await expect(page.getByText('The return loop')).toHaveCount(0);
 
