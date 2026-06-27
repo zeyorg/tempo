@@ -133,6 +133,14 @@ const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
   { kind: 'returns', label: 'Best comeback day', value: '4' },
 ];
 
+const PREVIEW_OUTCOME_SLICES = [
+  { key: 'Clean', value: 18, color: TEAL },
+  { key: 'Returned', value: 17, color: EMBER },
+  { key: 'Escaped', value: 8, color: RUST },
+];
+
+const PREVIEW_HOURLY_BARS = [0.2, 0.55, 0.78, 0.46, 0.34, 0.68, 0.42];
+
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
 }
@@ -837,6 +845,69 @@ function PremiumLockedCard({ title, body, onUnlock }: { title: string; body: str
   );
 }
 
+function LockedPreviewChartDeck() {
+  return (
+    <View className="mb-3 gap-2">
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <View className="mb-2 flex-row items-center justify-between">
+          <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Return rate by week</Text>
+          <Text className="text-base font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
+        </View>
+        <LineChart
+          values={[0.42, 0.52, 0.61, 0.66, 0.72]}
+          labels={['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now']}
+          color={EMBER}
+          fillColor={EMBER}
+          trackColor={RULE}
+          height={102}
+        />
+      </View>
+
+      <View className="flex-row gap-2">
+        <View className="flex-1 rounded-2xl border border-rule bg-paper px-3 py-3">
+          <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
+          <View className="items-center">
+            <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
+              <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
+              <Text className="text-[9px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+            </DonutChart>
+          </View>
+        </View>
+
+        <View className="flex-1 rounded-2xl border border-rule bg-paper px-3 py-3">
+          <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
+          <View className="h-[116px] flex-row items-end gap-1.5">
+            {PREVIEW_HOURLY_BARS.map((value, index) => (
+              <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
+                <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
+        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Route return breakdown</Text>
+        {[
+          ['Phone', 0.54, EMBER],
+          ['Email', 0.67, CLAY],
+          ['Task switching', 0.71, TEAL],
+        ].map(([label, value, color]) => (
+          <View key={label as string} className="mb-2 last:mb-0">
+            <View className="mb-1 flex-row items-center justify-between">
+              <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
+              <Text className="text-[10px] font-bold text-ink-faint">{Math.round((value as number) * 100)}%</Text>
+            </View>
+            <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
+              <View className="h-full rounded-full" style={{ width: `${Math.round((value as number) * 100)}%`, backgroundColor: color as string }} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
   return (
     <View className="mb-5">
@@ -850,7 +921,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
         <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
-        <View className="p-3 opacity-45" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <View className="p-3 opacity-75" pointerEvents="none" importantForAccessibility="no-hide-descendants">
           <Card className="mb-3 border-rule bg-paper">
             <View className="flex-row items-center justify-between gap-3">
               <View>
@@ -862,6 +933,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               </View>
             </View>
           </Card>
+          <LockedPreviewChartDeck />
           <SectionHeader title="Trends" />
           <Text className="mb-2 text-xs text-ink-faint">Sampled from the real analytics cards.</Text>
           <PremiumTrendsCard
@@ -880,8 +952,8 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <SectionHeader title="Commitment" />
           <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
         </View>
-        <BlurView intensity={38} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
-          <View className="flex-1 items-center justify-center bg-paper/62 px-5">
+        <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
+          <View className="flex-1 items-center justify-center bg-paper/48 px-5">
             <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
               <Lock size={20} color={EMBER} strokeWidth={2.4} />
             </View>
