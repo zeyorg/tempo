@@ -856,8 +856,8 @@ function LockedPreviewChartDeck() {
         <LineChart
           values={[0.42, 0.52, 0.61, 0.66, 0.72]}
           labels={['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now']}
-          color={EMBER}
-          fillColor={EMBER}
+          color={TEAL}
+          fillColor={TEAL}
           trackColor={RULE}
           height={102}
         />
