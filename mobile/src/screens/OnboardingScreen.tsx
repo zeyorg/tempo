@@ -1111,6 +1111,7 @@ function PaywallExitDrawer({
       zIndex={40}
       backdropColor="rgba(27, 22, 18, 0.28)"
       sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-4 pt-1 shadow-sm"
+      containerStyle={{ top: -32, right: -24, bottom: -32, left: -24 }}
       sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
       accessibilityLabel="Continue with free access"
     >
