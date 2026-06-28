@@ -175,8 +175,9 @@ const GOAL_OPTIONS = [
 
 
 const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'See if you are actually improving', detail: 'Return rate, urge timing, and how your consistency builds week over week.', primary: true },
-  { icon: Target, iconColor: CLAY, label: 'Find out when and why you escape', detail: 'Peak urge hours, your hardest routes, and which ones you actually come back from.', primary: false },
+  { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
+  { icon: Target, iconColor: CLAY, label: 'Find when you escape', detail: 'Spot your hardest hours and strongest return windows.', primary: false },
+  { icon: Clock3, iconColor: EMBER, label: 'Train at the right time', detail: 'Find the windows where focus comes back fastest.', primary: false },
 ];
 
 // TEM-156: dismissal recovery is an experiment variant, not baseline paywall behavior.
@@ -974,8 +975,8 @@ function PaywallStep({
 
   const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
   const headlineSub = archetypeLabel
-    ? `Premium shows the patterns behind your returns, escapes, urges, and strongest training windows.`
-    : `Your reps already tell a story. Premium shows what breaks your focus — and what brings you back.`;
+    ? `Premium reveals when you escape, when you return, and when you focus best.`
+    : `Premium shows what breaks your focus — and what brings you back.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1`}>

@@ -240,6 +240,21 @@ export function AnalyticsView({
 
       {premium && (
         <>
+      <SectionHeader title="Core stats" />
+      <HeroSummary
+        returns={urgeInsights.returnsCount}
+        returnRate={urgeInsights.returnRate}
+        returnAttempts={urgeInsights.attemptsCount}
+        averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
+        firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
+        topRoute={urgeInsights.topRoute?.route || null}
+        topRouteCount={urgeInsights.topRoute?.count || 0}
+        totalUrges={urgeInsights.totalUrges}
+        repsToday={today.focusCount}
+        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
+      />
+      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
         accessibilityRole="button"
@@ -256,20 +271,6 @@ export function AnalyticsView({
 
       {showBreakdown && (
         <View>
-          <SectionHeader title="Core stats" />
-          <HeroSummary
-            returns={urgeInsights.returnsCount}
-            returnRate={urgeInsights.returnRate}
-            returnAttempts={urgeInsights.attemptsCount}
-            averageFirstUrgeMinute={urgeInsights.averageFirstUrgeMinute}
-            firstUrgeDataPoints={urgeInsights.firstUrgeDataPoints}
-            topRoute={urgeInsights.topRoute?.route || null}
-            topRouteCount={urgeInsights.topRoute?.count || 0}
-            totalUrges={urgeInsights.totalUrges}
-            repsToday={today.focusCount}
-            urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
-          />
-          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
           <RepStatusDistribution
             clean={metrics.completedReps}
             returned={metrics.returnedReps}

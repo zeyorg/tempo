@@ -4,9 +4,9 @@ import { formatPaywallDate, getBillingDate, getReminderDate, PAYWALL_PLAN_OPTION
 declare const test: (name: string, fn: () => void) => void;
 
 test('paywall plan price display metadata matches baseline hierarchy', () => {
-  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.primaryPrice, '$0.77');
-  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.primaryCadence, '/week');
-  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.billing, '$39.99 per year');
+  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.primaryPrice, '$39.99');
+  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.primaryCadence, '/year');
+  assert.strictEqual(PAYWALL_PLAN_OPTIONS.annual.billing, '$0.77 per week');
   assert.strictEqual(PAYWALL_PLAN_OPTIONS.monthly.primaryPrice, '$7.99');
   assert.strictEqual(PAYWALL_PLAN_OPTIONS.monthly.primaryCadence, '/month');
   assert.strictEqual(PAYWALL_PLAN_OPTIONS.weekly.primaryPrice, '$2.99');

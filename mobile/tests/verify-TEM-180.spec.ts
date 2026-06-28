@@ -121,7 +121,7 @@ test('TEM-180 free analytics keeps top layer short, blurs locked preview, and op
   await page.screenshot({ path: 'test-results/TEM-180-analytics-locked-stack.png', fullPage: false });
 });
 
-test('TEM-180 premium analytics puts core stats inside Show deeper stats at 375x812', async ({ page }) => {
+test('TEM-180 premium analytics keeps core stats above deeper stats toggle at 375x812', async ({ page }) => {
   await seedUser(page, premiumState());
   await page.goto('http://localhost:8179');
 
@@ -129,15 +129,15 @@ test('TEM-180 premium analytics puts core stats inside Show deeper stats at 375x
 
   await expect(page.getByText(/\d+ reps? today/).first()).toBeVisible();
   await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Core stats')).toBeVisible();
+  await expect(page.getByText('The return loop')).toBeVisible();
+  await expect(page.getByText('Focus Tank', { exact: true }).last()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show deeper stats' })).toBeVisible();
-  await expect(page.getByText('The return loop')).toHaveCount(0);
+  await expect(page.getByText('How reps end')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Show deeper stats' }).click({ force: true });
 
-  await expect(page.getByText('Core stats')).toBeVisible();
-  await expect(page.getByText('The return loop')).toBeVisible();
   await expect(page.getByText('How reps end')).toBeVisible();
-  await expect(page.getByText('Focus Tank', { exact: true }).last()).toBeVisible();
   await expect(page.getByText('Trends', { exact: true })).toBeVisible();
   await expect(page.getByText('Consistency', { exact: true })).toBeVisible();
   await expect(page.getByText(/Your urges|Urge patterns/i).first()).toBeVisible();

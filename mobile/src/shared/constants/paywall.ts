@@ -22,9 +22,9 @@ export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
   annual: {
     id: 'annual',
     label: 'Annual plan',
-    billing: '$39.99 per year',
-    primaryPrice: '$0.77',
-    primaryCadence: '/week',
+    billing: '$0.77 per week',
+    primaryPrice: '$39.99',
+    primaryCadence: '/year',
     finePrint: '$39.99/year after trial',
     badge: 'Best value',
   },
