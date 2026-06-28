@@ -9,6 +9,7 @@ import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
+import { DraggableSheet } from '../shared/components/DraggableSheet';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
@@ -1100,117 +1101,105 @@ function PaywallExitDrawer({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const reduceMotion = useReducedMotionPreference();
   const compact = height < 760;
   const weeklyPlan = PAYWALL_PLAN_OPTIONS.weekly;
-  const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 22);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      opacity.value = 1;
-      translateY.value = 0;
-      return;
-    }
-    opacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
-    translateY.value = withSpring(0, { damping: 20, stiffness: 230, mass: 0.8 });
-  }, [opacity, reduceMotion, translateY]);
-
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  const drawerStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
 
   return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 40, justifyContent: 'flex-end' }]}>
-      <Animated.View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(27, 22, 18, 0.28)' }, scrimStyle]} />
-      <Animated.View
-        style={[
-          drawerStyle,
-          {
-            paddingBottom: Math.max(insets.bottom, 14),
-            paddingHorizontal: 16,
-          },
-        ]}
-      >
-        <View className="rounded-[28px] border border-rule bg-paper px-4 pt-3 shadow-sm">
-          <View className="items-center pb-3">
-            <View className="h-1.5 w-11 rounded-full bg-rule" />
-          </View>
-
-          <View className={`${compact ? 'gap-3' : 'gap-3.5'} pb-4`}>
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="min-w-0 flex-1">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
-                <Text
-                  className="mt-1 text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 24, lineHeight: compact ? 27 : 29 }}
-                >
-                  Want a smaller first step?
-                </Text>
-              </View>
-              <MotionPressable
-                onPress={onContinueFree}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with free access"
-                hitSlop={10}
-                className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
-                pressScale={0.96}
-              >
-                <X size={18} color="#867f78" strokeWidth={2} />
-              </MotionPressable>
-            </View>
-
-            <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-5'} text-ink-mute`}>
-              Keep training for free, or try the weekly plan first. You can still switch back to annual or monthly.
-            </AppText>
-
-            <View className="gap-2.5">
-              {onChooseWeekly && weeklyPlan ? (
-                <MotionPressable
-                  onPress={onChooseWeekly}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Start 7-day weekly trial. Then ${weeklyPlan.billing}.`}
-                  className="min-h-[58px] justify-center rounded-xl bg-ember px-4 py-3"
-                  pressScale={0.985}
-                >
-                  <View className="flex-row items-center justify-between gap-3">
-                    <View className="min-w-0 flex-1">
-                      <Text className="text-[16px] font-bold text-paper">Start weekly trial</Text>
-                      <Text className="mt-0.5 text-[11px] font-semibold text-paper/80">7 days free, then {weeklyPlan.billing}</Text>
-                    </View>
-                    <Text className="text-[20px] font-bold text-paper" style={{ fontVariant: ['tabular-nums'] }}>
-                      {weeklyPlan.primaryPrice}
-                    </Text>
-                  </View>
-                </MotionPressable>
-              ) : null}
-              <MotionPressable
-                onPress={onContinueFree}
-                accessibilityRole="button"
-                className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
-                pressScale={0.985}
-              >
-                <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
-              </MotionPressable>
-              <MotionPressable
-                onPress={onReturnToPlans}
-                accessibilityRole="button"
-                className="items-center justify-center px-4 py-1"
-                pressScale={0.985}
-              >
-                <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
-              </MotionPressable>
-            </View>
-
-            <Text className="text-center text-[11px] leading-4 text-ink-faint">
-              No charge today. Cancel anytime before billing starts.
+    <DraggableSheet
+      visible
+      onClose={onContinueFree}
+      zIndex={40}
+      backdropColor="rgba(27, 22, 18, 0.28)"
+      sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-4 pt-1 shadow-sm"
+      sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
+      accessibilityLabel="Continue with free access"
+    >
+      <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+            <Text
+              className="mt-1 text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+            >
+              Want a smaller first step?
             </Text>
           </View>
+          <MotionPressable
+            onPress={onContinueFree}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with free access"
+            hitSlop={10}
+            className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
+            pressScale={0.96}
+          >
+            <X size={18} color="#867f78" strokeWidth={2} />
+          </MotionPressable>
         </View>
-      </Animated.View>
-    </View>
+
+        <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
+          You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
+        </AppText>
+
+        {onChooseWeekly && weeklyPlan ? (
+          <MotionPressable
+            onPress={onChooseWeekly}
+            accessibilityRole="button"
+            accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
+            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
+            pressScale={0.985}
+          >
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
+                <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
+                  7 days free, then {weeklyPlan.billing}. Cancel anytime.
+                </Text>
+              </View>
+              <View className="items-end">
+                <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
+                  {weeklyPlan.primaryPrice}
+                </Text>
+                <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
+              </View>
+            </View>
+          </MotionPressable>
+        ) : null}
+
+        <View className="gap-2.5">
+          {onChooseWeekly && weeklyPlan ? (
+            <MotionPressable
+              onPress={onChooseWeekly}
+              accessibilityRole="button"
+              className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
+              pressScale={0.985}
+            >
+              <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
+            </MotionPressable>
+          ) : null}
+          <MotionPressable
+            onPress={onContinueFree}
+            accessibilityRole="button"
+            className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
+            pressScale={0.985}
+          >
+            <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
+          </MotionPressable>
+          <MotionPressable
+            onPress={onReturnToPlans}
+            accessibilityRole="button"
+            className="items-center justify-center px-4 py-1"
+            pressScale={0.985}
+          >
+            <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
+          </MotionPressable>
+        </View>
+
+        <Text className="text-center text-[11px] leading-4 text-ink-faint">
+          7-day trial applies before billing starts. No charge today.
+        </Text>
+      </View>
+    </DraggableSheet>
   );
 }
 
