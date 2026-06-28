@@ -2274,32 +2274,32 @@ function WelcomeAtmosphere({ compact }: { compact: boolean }) {
     >
       <Defs>
         <RadialGradient id="welcomeTopRight" cx="50%" cy="50%" r="50%">
-          <Stop offset="0%" stopColor={RUST} stopOpacity={0.34} />
-          <Stop offset="45%" stopColor={RUST} stopOpacity={0.16} />
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.5} />
+          <Stop offset="44%" stopColor={RUST} stopOpacity={0.25} />
           <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id="welcomeLeft" cx="50%" cy="50%" r="50%">
-          <Stop offset="0%" stopColor={EMBER} stopOpacity={0.22} />
-          <Stop offset="52%" stopColor={EMBER} stopOpacity={0.1} />
+          <Stop offset="0%" stopColor={EMBER} stopOpacity={0.36} />
+          <Stop offset="52%" stopColor={EMBER} stopOpacity={0.17} />
           <Stop offset="100%" stopColor={EMBER} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id="welcomeBottomRight" cx="50%" cy="50%" r="50%">
-          <Stop offset="0%" stopColor={RUST} stopOpacity={0.28} />
-          <Stop offset="48%" stopColor={RUST} stopOpacity={0.11} />
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.44} />
+          <Stop offset="48%" stopColor={RUST} stopOpacity={0.2} />
           <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id="welcomeWarmPaper" cx="50%" cy="50%" r="50%">
-          <Stop offset="0%" stopColor={CLAY} stopOpacity={0.12} />
-          <Stop offset="54%" stopColor={CLAY} stopOpacity={0.055} />
+          <Stop offset="0%" stopColor={CLAY} stopOpacity={0.18} />
+          <Stop offset="54%" stopColor={CLAY} stopOpacity={0.09} />
           <Stop offset="100%" stopColor={CLAY} stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Rect x="0" y="0" width="375" height={viewBoxHeight} fill={PAPER} />
-      <Ellipse cx="330" cy="-18" rx="170" ry="138" fill="url(#welcomeTopRight)" />
-      <Ellipse cx="-22" cy={compact ? 235 : 284} rx="125" ry="185" fill="url(#welcomeLeft)" />
-      <Ellipse cx="364" cy={compact ? 560 : 646} rx="130" ry="160" fill="url(#welcomeBottomRight)" />
-      <Ellipse cx="-22" cy={compact ? 418 : 502} rx="175" ry="205" fill="url(#welcomeWarmPaper)" />
-      <Ellipse cx="376" cy={compact ? 260 : 322} rx="105" ry="150" fill="url(#welcomeWarmPaper)" />
+      <Ellipse cx="326" cy="-26" rx="200" ry="170" fill="url(#welcomeTopRight)" />
+      <Ellipse cx="-34" cy={compact ? 226 : 274} rx="160" ry="220" fill="url(#welcomeLeft)" />
+      <Ellipse cx="368" cy={compact ? 548 : 632} rx="165" ry="205" fill="url(#welcomeBottomRight)" />
+      <Ellipse cx="-24" cy={compact ? 424 : 508} rx="190" ry="225" fill="url(#welcomeWarmPaper)" />
+      <Ellipse cx="382" cy={compact ? 262 : 326} rx="128" ry="176" fill="url(#welcomeWarmPaper)" />
     </Svg>
   );
 }
