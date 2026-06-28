@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
@@ -234,6 +234,7 @@ export function Onboarding({
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const escapeCompact = windowHeight < 780;
+  const welcomeCompact = windowHeight < 740;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<number | null>(null);
   const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
@@ -392,6 +393,11 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
+        {step === 1 && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: -32, right: -24, bottom: -32, left: -24 }}>
+            <WelcomeAtmosphere compact={welcomeCompact} />
+          </View>
+        )}
         <Animated.View
           style={[
             step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 1 ? { flex: 1 } : undefined,
@@ -2254,71 +2260,47 @@ function GuidedProgressRing({
   );
 }
 
-function AtmosphericGlow({
-  color,
-  size,
-  opacity,
-  top,
-  right,
-  bottom,
-  left,
-  scaleX = 1,
-}: {
-  color: string;
-  size: number;
-  opacity: number;
-  top?: number;
-  right?: number;
-  bottom?: number;
-  left?: number;
-  scaleX?: number;
-}) {
-  const rings = [
-    { inset: 0, opacity: opacity * 0.34 },
-    { inset: size * 0.14, opacity: opacity * 0.42 },
-    { inset: size * 0.3, opacity: opacity * 0.36 },
-  ];
-
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', width: size, height: size, top, right, bottom, left, transform: [{ scaleX }] }}
-    >
-      {rings.map((ring, index) => {
-        const ringSize = size - ring.inset * 2;
-        return (
-          <View
-            key={index}
-            style={{
-              position: 'absolute',
-              top: ring.inset,
-              right: ring.inset,
-              bottom: ring.inset,
-              left: ring.inset,
-              width: ringSize,
-              height: ringSize,
-              borderRadius: ringSize / 2,
-              backgroundColor: color,
-              opacity: ring.opacity,
-            }}
-          />
-        );
-      })}
-    </View>
-  );
-}
-
 function WelcomeAtmosphere({ compact }: { compact: boolean }) {
-  const topGlow = compact ? 220 : 260;
-  const lowerGlow = compact ? 250 : 300;
+  const viewBoxHeight = compact ? 610 : 700;
 
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -80, left: -96, right: -96, bottom: -80 }}>
-      <AtmosphericGlow color={EMBER} size={topGlow} opacity={0.19} top={-58} right={-42} scaleX={1.16} />
-      <AtmosphericGlow color={RUST} size={lowerGlow} opacity={0.15} bottom={compact ? 84 : 104} left={-98} scaleX={1.24} />
-      <AtmosphericGlow color={CLAY} size={180} opacity={0.09} top={compact ? 228 : 268} right={8} />
-      <AtmosphericGlow color={EMBER} size={120} opacity={0.11} bottom={compact ? 22 : 34} right={-18} />
-    </View>
+    <Svg
+      pointerEvents="none"
+      width="100%"
+      height="100%"
+      viewBox={`0 0 375 ${viewBoxHeight}`}
+      preserveAspectRatio="none"
+      style={StyleSheet.absoluteFillObject}
+    >
+      <Defs>
+        <RadialGradient id="welcomeTopRight" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.34} />
+          <Stop offset="45%" stopColor={RUST} stopOpacity={0.16} />
+          <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeLeft" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={EMBER} stopOpacity={0.22} />
+          <Stop offset="52%" stopColor={EMBER} stopOpacity={0.1} />
+          <Stop offset="100%" stopColor={EMBER} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeBottomRight" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.28} />
+          <Stop offset="48%" stopColor={RUST} stopOpacity={0.11} />
+          <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeWarmPaper" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={CLAY} stopOpacity={0.12} />
+          <Stop offset="54%" stopColor={CLAY} stopOpacity={0.055} />
+          <Stop offset="100%" stopColor={CLAY} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="375" height={viewBoxHeight} fill={PAPER} />
+      <Ellipse cx="330" cy="-18" rx="170" ry="138" fill="url(#welcomeTopRight)" />
+      <Ellipse cx="-22" cy={compact ? 235 : 284} rx="125" ry="185" fill="url(#welcomeLeft)" />
+      <Ellipse cx="364" cy={compact ? 560 : 646} rx="130" ry="160" fill="url(#welcomeBottomRight)" />
+      <Ellipse cx="-22" cy={compact ? 418 : 502} rx="175" ry="205" fill="url(#welcomeWarmPaper)" />
+      <Ellipse cx="376" cy={compact ? 260 : 322} rx="105" ry="150" fill="url(#welcomeWarmPaper)" />
+    </Svg>
   );
 }
 
@@ -2430,8 +2412,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
     // flex:1 + center so the hero sits in the optical middle and the slack is shared top/bottom,
     // not dumped above the CTA. ponytail: the CTA is a sibling pinned by the parent; centering here
     // does not push it off. (Known web-harness quirk at 667px viewport only — correct on device.)
-    <View className="flex-1 items-center justify-center overflow-hidden">
-      <WelcomeAtmosphere compact={compact} />
+    <View className="flex-1 items-center justify-center">
       {/* Explicit-size box so the logo centers over the ring on web (an abspos child without
           insets is not a flex item, so it would otherwise anchor top-left). Ring fills via an
           inset-0 overlay; the logo is the in-flow flex child the box centers. */}
