@@ -248,7 +248,7 @@ export function Dashboard({
             }}>
             <View className="flex-row items-center">
               <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2, alignItems: 'center', justifyContent: 'center' }}>
-                <TempoLogo size={46} />
+                <TempoLogo size={36} />
               </View>
               <Text
                 className="text-ink"
