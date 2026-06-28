@@ -1,0 +1,67 @@
+import React from 'react';
+import { Text, View } from 'react-native';
+import { ChevronRight, Sparkles } from 'lucide-react-native';
+import { MotionPressable } from './MotionPressable';
+
+const EMBER = '#a33028';
+
+export function PremiumSignalIcon({ size = 18 }: { size?: number }) {
+  return (
+    <View
+      className="items-center justify-center rounded-full border border-ember/30 bg-ember/12"
+      style={{ width: size + 18, height: size + 18 }}
+    >
+      <Sparkles size={size} color={EMBER} strokeWidth={2.35} />
+    </View>
+  );
+}
+
+export function PremiumSignalBadge({ label = 'Premium' }: { label?: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5 rounded-full border border-ember/25 bg-ember/10 px-2.5 py-1">
+      <Sparkles size={11} color={EMBER} strokeWidth={2.5} />
+      <Text className="text-[10px] font-black uppercase tracking-wide text-ember">{label}</Text>
+    </View>
+  );
+}
+
+export function PremiumLockedRow({
+  title,
+  detail,
+  actionLabel = 'Premium',
+  onPress,
+  accessibilityLabel,
+  className = '',
+}: {
+  title: string;
+  detail: string;
+  actionLabel?: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+  className?: string;
+}) {
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className={`flex-row items-center justify-between rounded-xl border border-ember/30 bg-ember/8 px-4 py-3 ${className}`}
+      pressScale={0.985}
+    >
+      <View className="flex-1 flex-row items-center gap-3 pr-3">
+        <PremiumSignalIcon size={16} />
+        <View className="flex-1">
+          <View className="mb-0.5 flex-row items-center gap-2">
+            <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+            <PremiumSignalBadge />
+          </View>
+          <Text className="text-xs leading-5 text-ink-mute" numberOfLines={2}>{detail}</Text>
+        </View>
+      </View>
+      <View className="flex-row items-center gap-1.5">
+        <Text className="text-xs font-black text-ember" numberOfLines={1}>{actionLabel}</Text>
+        <ChevronRight size={15} color={EMBER} strokeWidth={2.3} />
+      </View>
+    </MotionPressable>
+  );
+}
