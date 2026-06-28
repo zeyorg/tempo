@@ -20,6 +20,7 @@ import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 
+const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
@@ -276,6 +277,7 @@ export function Onboarding({
   }, [step, reduceMotion, stepEnter]);
 
   const calculatingOpacity = useSharedValue(0);
+  const baselineScrollRef = useRef<ScrollView>(null);
 
   // Derive archetype from current inputs (recomputed whenever inputs change).
   const archetypeResult = useMemo(
@@ -453,19 +455,21 @@ export function Onboarding({
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
             <View className="pt-4">
-              <View className="mb-8">
-                <View className="mb-6 h-12 w-12 items-center justify-center rounded-full border border-sage/30 bg-sage/10">
+              <View className="mb-6 flex-row items-center gap-3.5">
+                <View className="h-12 w-12 items-center justify-center rounded-full border border-sage/30 bg-sage/10">
                   <RotateCcw size={24} color={SAGE} strokeWidth={1.9} />
                 </View>
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 12 }}
-                >
-                  {'A muscle grows\non a schedule.'}
-                </Text>
-                <AppText className="text-base leading-7 text-ink-mute">
-                  Pick your training rhythm.
-                </AppText>
+                <View className="min-w-0 flex-1">
+                  <Text
+                    className="text-ink"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 34, marginBottom: 8 }}
+                  >
+                    {'A muscle grows\non a schedule.'}
+                  </Text>
+                  <AppText className="text-[15px] leading-6 text-ink-mute">
+                    Pick your training rhythm.
+                  </AppText>
+                </View>
               </View>
 
               <Text className="mb-1.5 text-base font-bold text-ink">How often will you train?</Text>
@@ -546,12 +550,17 @@ export function Onboarding({
 
           {/* Step 6 — Focus Baseline reveal */}
           {step === 6 && (
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+            <ScrollView
+              ref={baselineScrollRef}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 104 }}
+            >
               <FocusBaselineReveal
                 archetypeResult={archetypeResult}
                 trainingFrequency={trainingFrequency}
                 focusGoal={focusGoal}
                 escapeRoutes={escapeRoutes}
+                onDisclosureExpand={() => baselineScrollRef.current?.scrollToEnd({ animated: !reduceMotion })}
               />
             </ScrollView>
           )}
@@ -657,7 +666,7 @@ export function Onboarding({
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
           <Animated.View
-            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: '#f7f4f0' }, calculatingOverlayStyle]}
+            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: PAPER }, calculatingOverlayStyle]}
             pointerEvents="none"
           >
             <CalculatingOverlay
@@ -680,13 +689,23 @@ function CalculatingOverlay({
   trainingFrequency: number | null;
   escapeRoutes: EscapeRoute[];
 }) {
-  const item1Opacity = useSharedValue(0);
-  const item1Y = useSharedValue(8);
-  const item2Opacity = useSharedValue(0);
-  const item2Y = useSharedValue(8);
-  const dotsOpacity = useSharedValue(0);
+  const reduceMotion = useReducedMotionPreference();
+  const item1Opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const item1Y = useSharedValue(reduceMotion ? 0 : 8);
+  const item2Opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const item2Y = useSharedValue(reduceMotion ? 0 : 8);
+  const dotsOpacity = useSharedValue(reduceMotion ? 1 : 0);
 
   useEffect(() => {
+    if (reduceMotion) {
+      item1Opacity.value = 1;
+      item1Y.value = 0;
+      item2Opacity.value = 1;
+      item2Y.value = 0;
+      dotsOpacity.value = 1;
+      return;
+    }
+
     item1Opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
     item1Y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
     const t1 = setTimeout(() => {
@@ -697,7 +716,7 @@ function CalculatingOverlay({
       dotsOpacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
     }, 900);
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [item1Opacity, item1Y, item2Opacity, item2Y, dotsOpacity]);
+  }, [reduceMotion, item1Opacity, item1Y, item2Opacity, item2Y, dotsOpacity]);
 
   const item1Style = useAnimatedStyle(() => ({ opacity: item1Opacity.value, transform: [{ translateY: item1Y.value }] }));
   const item2Style = useAnimatedStyle(() => ({ opacity: item2Opacity.value, transform: [{ translateY: item2Y.value }] }));
@@ -711,9 +730,9 @@ function CalculatingOverlay({
     : `${escapeRoutes[0]} +${escapeRoutes.length - 1}`;
 
   return (
-    <View className="flex-1 items-center justify-center gap-4 px-8">
+    <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
-        className="mb-4 text-ink"
+        className="mb-4 text-center text-ink"
         style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30 }}
       >
         Building your Focus Baseline...
@@ -730,8 +749,8 @@ function CalculatingOverlay({
           Escape route: <Text className="font-bold text-ink">{routeLabel}</Text>
         </AppText>
       </Animated.View>
-      <Animated.View style={dotsStyle}>
-        <AppText className="text-sm text-ink-mute">Deriving your archetype...</AppText>
+      <Animated.View style={dotsStyle} className="mt-1 rounded-full border border-ember/15 bg-ember/10 px-4 py-2">
+        <AppText className="text-sm font-semibold text-ink-mute">Deriving your archetype...</AppText>
       </Animated.View>
     </View>
   );
@@ -744,11 +763,13 @@ function FocusBaselineReveal({
   trainingFrequency,
   focusGoal,
   escapeRoutes,
+  onDisclosureExpand,
 }: {
   archetypeResult: focusArchetype.ArchetypeResult;
   trainingFrequency: number | null;
   focusGoal: string | undefined;
   escapeRoutes: EscapeRoute[];
+  onDisclosureExpand?: () => void;
 }) {
   const [showCalc, setShowCalc] = useState(false);
   const freq = trainingFrequency ?? 3;
@@ -871,23 +892,32 @@ function FocusBaselineReveal({
 
       {/* "How we calculated this" collapsible */}
       <MotionPressable
-        onPress={() => setShowCalc(v => !v)}
+        onPress={() => {
+          setShowCalc(prev => {
+            const nextValue = !prev;
+            if (nextValue) {
+              requestAnimationFrame(() => requestAnimationFrame(() => onDisclosureExpand?.()));
+            }
+            return nextValue;
+          });
+        }}
         accessibilityRole="button"
         accessibilityLabel="How we calculated this"
-        className="mb-1 flex-row items-center gap-1.5 self-center"
+        accessibilityState={{ expanded: showCalc }}
+        className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
         pressScale={0.97}
       >
-        <Info size={13} color="#867f78" strokeWidth={2} />
-        <Text className="text-[12px] font-semibold text-ink-mute">How we calculated this</Text>
+        <Info size={14} color="#867f78" strokeWidth={2} />
+        <Text className="text-[13px] font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
-          <ChevronUp size={13} color="#867f78" strokeWidth={2.2} />
+          <ChevronUp size={14} color="#867f78" strokeWidth={2.2} />
         ) : (
-          <ChevronDown size={13} color="#867f78" strokeWidth={2.2} />
+          <ChevronDown size={14} color="#867f78" strokeWidth={2.2} />
         )}
       </MotionPressable>
 
       {showCalc && (
-        <View className="mt-3 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
+        <View className="mb-8 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
           <CalcRow label="Frequency" value={freqDisplay} />
           <CalcRow label="Goal" value={goalLabel ?? 'Not set'} />
           <CalcRow
@@ -2224,6 +2254,74 @@ function GuidedProgressRing({
   );
 }
 
+function AtmosphericGlow({
+  color,
+  size,
+  opacity,
+  top,
+  right,
+  bottom,
+  left,
+  scaleX = 1,
+}: {
+  color: string;
+  size: number;
+  opacity: number;
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+  scaleX?: number;
+}) {
+  const rings = [
+    { inset: 0, opacity: opacity * 0.34 },
+    { inset: size * 0.14, opacity: opacity * 0.42 },
+    { inset: size * 0.3, opacity: opacity * 0.36 },
+  ];
+
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', width: size, height: size, top, right, bottom, left, transform: [{ scaleX }] }}
+    >
+      {rings.map((ring, index) => {
+        const ringSize = size - ring.inset * 2;
+        return (
+          <View
+            key={index}
+            style={{
+              position: 'absolute',
+              top: ring.inset,
+              right: ring.inset,
+              bottom: ring.inset,
+              left: ring.inset,
+              width: ringSize,
+              height: ringSize,
+              borderRadius: ringSize / 2,
+              backgroundColor: color,
+              opacity: ring.opacity,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function WelcomeAtmosphere({ compact }: { compact: boolean }) {
+  const topGlow = compact ? 220 : 260;
+  const lowerGlow = compact ? 250 : 300;
+
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: -80, left: -96, right: -96, bottom: -80 }}>
+      <AtmosphericGlow color={EMBER} size={topGlow} opacity={0.19} top={-58} right={-42} scaleX={1.16} />
+      <AtmosphericGlow color={RUST} size={lowerGlow} opacity={0.15} bottom={compact ? 84 : 104} left={-98} scaleX={1.24} />
+      <AtmosphericGlow color={CLAY} size={180} opacity={0.09} top={compact ? 228 : 268} right={8} />
+      <AtmosphericGlow color={EMBER} size={120} opacity={0.11} bottom={compact ? 22 : 34} right={-18} />
+    </View>
+  );
+}
+
 // Welcome hero ring: same ember mark as the timer/guided rep so the welcome previews the
 // product. The arc draws on once, then a faint halo breathes forever. Layered low-opacity
 // fills fake the ambient glow (gradients flash during RN streaming/diffs).
@@ -2296,8 +2394,7 @@ function WelcomeRing({ reduceMotion, size }: { reduceMotion: boolean; size: numb
 function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
   const { height } = useWindowDimensions();
   const compact = height < 740;
-  const ringSize = compact ? 150 : 184;
-  const logoSize = compact ? 78 : 94;
+  const ringSize = compact ? 164 : 206;
   const ringBox = ringSize + 60; // WelcomeRing's svg footprint (glowPad 30 each side)
 
   const brand = useSharedValue(0);
@@ -2333,7 +2430,8 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
     // flex:1 + center so the hero sits in the optical middle and the slack is shared top/bottom,
     // not dumped above the CTA. ponytail: the CTA is a sibling pinned by the parent; centering here
     // does not push it off. (Known web-harness quirk at 667px viewport only — correct on device.)
-    <View className="flex-1 items-center justify-center">
+    <View className="flex-1 items-center justify-center overflow-hidden">
+      <WelcomeAtmosphere compact={compact} />
       {/* Explicit-size box so the logo centers over the ring on web (an abspos child without
           insets is not a flex item, so it would otherwise anchor top-left). Ring fills via an
           inset-0 overlay; the logo is the in-flow flex child the box centers. */}
@@ -2341,10 +2439,10 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <TempoLogo size={compact ? 42 : 50} />
+        <TempoLogo size={compact ? 48 : 60} />
       </Animated.View>
 
-      <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>
+      <View className="items-center px-2" style={{ marginTop: compact ? 28 : 42 }}>
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
