@@ -5,9 +5,9 @@ const PORT = 8197;
 const BASE_URL = `http://localhost:${PORT}`;
 
 function startExpo() {
-  const child = spawn('npx', ['expo', 'start', '--web', '--port', String(PORT)], {
+  const npxCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  const child = spawn(npxCommand, ['expo', 'start', '--web', '--port', String(PORT)], {
     cwd: process.cwd(),
-    shell: true,
     env: { ...process.env, CI: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -44,34 +44,6 @@ async function tapVisible(page, locator, label) {
     await page.screenshot({ path: `tem196-197-failed-${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`, fullPage: false });
     throw error;
   }
-}
-
-async function clickNearestButtonByText(page, text, label) {
-  await page.waitForFunction(value => document.body.innerText.includes(value), text, { timeout: 12000 });
-  const box = await page.evaluate(value => {
-    const nodes = Array.from(document.querySelectorAll('*'));
-    const exact = nodes.find(node => node.textContent?.trim() === value);
-    if (!(exact instanceof HTMLElement)) return null;
-    let target = exact;
-    let fallback = exact;
-    const viewportWidth = window.innerWidth;
-    while (target.parentElement) {
-      const role = target.getAttribute('role');
-      const tabIndex = target.getAttribute('tabindex');
-      const rect = target.getBoundingClientRect();
-      const looksLikeTapTarget = rect.width >= 44 && rect.height >= 32 && rect.width < viewportWidth - 32;
-      if (looksLikeTapTarget) fallback = target;
-      if ((role === 'button' || tabIndex === '0') && looksLikeTapTarget) break;
-      target = target.parentElement;
-    }
-    const finalTarget = target.parentElement ? target : fallback;
-    const rect = finalTarget.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, role: finalTarget.getAttribute('role'), tabIndex: finalTarget.getAttribute('tabindex'), text: finalTarget.textContent?.trim().slice(0, 80) };
-  }, text);
-  if (!box) throw new Error(`Could not find ${label}`);
-  console.log(`Clicking ${label}`, box);
-  await page.mouse.click(box.x, box.y);
-  await page.waitForTimeout(500);
 }
 
 async function reachPaywall(page) {
