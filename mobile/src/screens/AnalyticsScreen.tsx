@@ -58,6 +58,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import {
   aggregateReturnRateByWeek,
+  aggregateReturnRateByWindow,
   getAvgDurationWindow,
   getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
@@ -75,6 +76,7 @@ const RULE = '#ddd4c4';
 const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
 const MIN_PATTERN_URGES = 5;
+type ReturnRateTrendRange = 'recent' | 'trend';
 
 function getPreviewReturnRateTrend(): ReturnType<typeof aggregateReturnRateByWeek> {
   const today = startOfDay(new Date());
@@ -201,7 +203,8 @@ export function AnalyticsView({
   const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
-  const returnRateTrend = useMemo(() => premium ? aggregateReturnRateByWeek(userState.sessions) : [], [premium, userState.sessions]);
+  const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions]);
+  const returnRateTrend90 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 90) : [], [premium, userState.sessions]);
   const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions]);
   const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions]);
   const commitmentHits = useMemo(
@@ -321,7 +324,9 @@ export function AnalyticsView({
           <SectionHeader title="Trends" />
               <PremiumTrendsCard
                 premium
-                returnRateTrend={returnRateTrend}
+                returnRateTrend30={returnRateTrend30}
+                returnRateTrend90={returnRateTrend90}
+                dataAgeDays={earliestDayOffset + 1}
                 durationFourWeeksAgo={durationFourWeeksAgo}
                 durationThisWeek={durationThisWeek}
                 onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}
@@ -957,7 +962,9 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <Text className="mb-2 text-xs text-ink-faint">Sampled from the real analytics cards.</Text>
           <PremiumTrendsCard
             premium
-            returnRateTrend={getPreviewReturnRateTrend()}
+            returnRateTrend30={getPreviewReturnRateTrend()}
+            returnRateTrend90={getPreviewReturnRateTrend()}
+            dataAgeDays={35}
             durationFourWeeksAgo={22}
             durationThisWeek={34}
             onUnlock={onUnlock}
@@ -1005,17 +1012,23 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
 
 function PremiumTrendsCard({
   premium,
-  returnRateTrend,
+  returnRateTrend30,
+  returnRateTrend90,
+  dataAgeDays,
   durationFourWeeksAgo,
   durationThisWeek,
   onUnlock,
 }: {
   premium: boolean;
-  returnRateTrend: ReturnType<typeof aggregateReturnRateByWeek>;
+  returnRateTrend30: ReturnType<typeof aggregateReturnRateByWeek>;
+  returnRateTrend90: ReturnType<typeof aggregateReturnRateByWeek>;
+  dataAgeDays: number;
   durationFourWeeksAgo: number | null;
   durationThisWeek: number | null;
   onUnlock: () => void;
 }) {
+  const [selectedRange, setSelectedRange] = useState<ReturnRateTrendRange>('recent');
+
   if (!premium) {
     return (
       <PremiumLockedCard
@@ -1026,10 +1039,21 @@ function PremiumTrendsCard({
     );
   }
 
-  const validPoints = returnRateTrend.filter(point => point.returnRate !== null);
+  const showTrendRange = dataAgeDays >= 45;
+  const effectiveRange: ReturnRateTrendRange = showTrendRange ? selectedRange : 'recent';
+  const visibleTrend = effectiveRange === 'trend' ? returnRateTrend90 : returnRateTrend30;
+  const validPoints = visibleTrend.filter(point => point.returnRate !== null);
+  const newestWeek = visibleTrend[visibleTrend.length - 1];
   const latest = validPoints[validPoints.length - 1];
-  const newestWeek = returnRateTrend[returnRateTrend.length - 1];
+  const rangeAttempts = visibleTrend.reduce((sum, point) => sum + point.attempts, 0);
+  const rangeReturns = visibleTrend.reduce((sum, point) => sum + ((point.returnRate || 0) * point.attempts), 0);
+  const rangeReturnRate = rangeAttempts > 0 ? rangeReturns / rangeAttempts : null;
   const endLabel = latest && newestWeek?.weekStart === latest.weekStart ? 'Now' : latest ? format(latest.weekStart, 'MMM d') : '';
+  const subtitle = effectiveRange === 'trend'
+    ? dataAgeDays >= 90
+      ? 'Weekly comeback chances over the last 90 days.'
+      : 'Weekly comeback chances across your trend so far.'
+    : 'Weekly comeback chances in your recent reps.';
 
   return (
     <>
@@ -1037,14 +1061,34 @@ function PremiumTrendsCard({
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
             <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>Return rate</Text>
-            <Text className="mt-1 text-xs leading-4 text-ink-mute">Weekly comeback chances that became returns.</Text>
+            <Text className="mt-1 text-xs leading-4 text-ink-mute">{subtitle}</Text>
           </View>
-          {latest && (
+          {rangeReturnRate !== null && (
             <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
-              {Math.round((latest.returnRate || 0) * 100)}%
+              {Math.round(rangeReturnRate * 100)}%
             </Text>
           )}
         </View>
+        {showTrendRange && (
+          <View className="mb-4 flex-row rounded-xl border border-rule bg-paper p-1">
+            {(['recent', 'trend'] as ReturnRateTrendRange[]).map(range => {
+              const active = effectiveRange === range;
+              return (
+                <MotionPressable
+                  key={range}
+                  onPress={() => setSelectedRange(range)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={range === 'recent' ? 'Show recent 30 day return rate trend' : 'Show longer return rate trend'}
+                  className={`flex-1 rounded-lg py-2 ${active ? 'bg-paper-lift' : ''}`}
+                  pressScale={0.99}
+                >
+                  <Text className={`text-center text-xs font-bold ${active ? 'text-ink' : 'text-ink-mute'}`}>{range === 'recent' ? '30D' : 'Trend'}</Text>
+                </MotionPressable>
+              );
+            })}
+          </View>
+        )}
         {validPoints.length < 3 ? (
           <View className="rounded-lg border border-dashed border-rule bg-paper px-4 py-5">
             <Text className="text-center text-sm font-semibold text-ink-mute">Keep training - trends appear after 3 weeks</Text>
@@ -1062,6 +1106,7 @@ function PremiumTrendsCard({
               <Text className="text-[11px] font-semibold text-ink-faint">{format(validPoints[0].weekStart, 'MMM d')}</Text>
               <Text className="text-[11px] font-semibold text-ink-faint">{endLabel}</Text>
             </View>
+            <Text className="mt-2 text-[11px] leading-4 text-ink-faint">Only reps with urges count.</Text>
           </>
         )}
       </Card>

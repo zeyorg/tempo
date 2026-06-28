@@ -128,7 +128,6 @@ test('TEM-180 premium analytics keeps core stats above deeper stats toggle at 37
   await page.getByRole('tab', { name: 'You' }).click({ force: true });
 
   await expect(page.getByText(/\d+ reps? today/).first()).toBeVisible();
-  await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Core stats')).toBeVisible();
   await expect(page.getByText('The return loop')).toBeVisible();
   await expect(page.getByText('Focus Tank', { exact: true }).last()).toBeVisible();

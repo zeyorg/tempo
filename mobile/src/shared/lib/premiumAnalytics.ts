@@ -40,6 +40,11 @@ export function aggregateReturnRateByWeek(sessions: SessionData[]): WeeklyReturn
     });
 }
 
+export function aggregateReturnRateByWindow(sessions: SessionData[], days: number, now = Date.now()): WeeklyReturnRatePoint[] {
+  const start = startOfDay(subDays(new Date(now), Math.max(0, days - 1))).getTime();
+  return aggregateReturnRateByWeek(sessions.filter(session => session.startTime >= start));
+}
+
 export function getAvgDurationWindow(sessions: SessionData[], weeksAgo: number, now = Date.now()): number | null {
   const end = endOfDay(new Date(now - weeksAgo * WEEK_MS)).getTime();
   const start = startOfDay(new Date(end - 6 * DAY_MS)).getTime();
