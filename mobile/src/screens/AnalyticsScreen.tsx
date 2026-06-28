@@ -1064,7 +1064,12 @@ function PremiumTrendsCard({
             <Text className="mt-1 text-xs leading-4 text-ink-mute">{subtitle}</Text>
           </View>
           {rangeReturnRate !== null && (
-            <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text
+              className="min-w-[68px] text-right text-[22px] font-bold text-ink"
+              numberOfLines={1}
+              allowFontScaling={false}
+              style={{ fontVariant: ['tabular-nums'], lineHeight: 28 }}
+            >
               {Math.round(rangeReturnRate * 100)}%
             </Text>
           )}
