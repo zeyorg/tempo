@@ -2420,7 +2420,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <TempoLogo size={compact ? 48 : 60} />
+        <TempoLogo size={compact ? 62 : 78} />
       </Animated.View>
 
       <View className="items-center px-2" style={{ marginTop: compact ? 28 : 42 }}>
