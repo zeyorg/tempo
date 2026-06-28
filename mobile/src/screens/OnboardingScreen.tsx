@@ -961,6 +961,7 @@ function PaywallStep({
   onClose: () => void;
 }) {
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
+  const [brandLogoReady, setBrandLogoReady] = useState(false);
   const { height } = useWindowDimensions();
   const reduceMotion = useReducedMotionPreference();
   const compact = height < 820;
@@ -983,11 +984,23 @@ function PaywallStep({
       {/* Header — logo + close */}
       <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
-          <Image
-            source={require('../../tempologoV2.png')}
+          <View
+            className="items-center justify-center"
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
-            resizeMode="contain"
-          />
+          >
+            {!brandLogoReady && (
+              <View className="h-9 w-9 items-center justify-center rounded-full border border-ember/25 bg-ember/10">
+                <Text className="text-base font-black text-ember">T</Text>
+              </View>
+            )}
+            <Image
+              source={require('../../tempologoV2.png')}
+              style={{ position: 'absolute', width: compact ? 64 : 76, height: compact ? 64 : 76, opacity: brandLogoReady ? 1 : 0 }}
+              resizeMode="contain"
+              onLoad={() => setBrandLogoReady(true)}
+              onError={() => setBrandLogoReady(false)}
+            />
+          </View>
           <View className="flex-row items-baseline gap-2">
             <Text
               className="text-ink"

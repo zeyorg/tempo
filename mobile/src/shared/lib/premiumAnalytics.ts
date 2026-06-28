@@ -42,7 +42,7 @@ export function aggregateReturnRateByWeek(sessions: SessionData[]): WeeklyReturn
 
 export function aggregateReturnRateByWindow(sessions: SessionData[], days: number, now = Date.now()): WeeklyReturnRatePoint[] {
   const start = startOfDay(subDays(new Date(now), Math.max(0, days - 1))).getTime();
-  return aggregateReturnRateByWeek(sessions.filter(session => session.startTime >= start));
+  return aggregateReturnRateByWeek(sessions.filter(session => session.startTime >= start && session.startTime <= now));
 }
 
 export function getAvgDurationWindow(sessions: SessionData[], weeksAgo: number, now = Date.now()): number | null {

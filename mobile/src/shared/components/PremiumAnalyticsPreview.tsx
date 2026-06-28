@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { Text, View } from 'react-native';
 import { BarChart3, RotateCcw } from 'lucide-react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
@@ -20,6 +20,8 @@ const URGE_DISTRIBUTION = [
 ];
 
 function MiniReturnRateChart({ height }: { height: number }) {
+  const rawGradientId = useId();
+  const gradientId = `premiumPreviewReturnFill-${rawGradientId.replace(/:/g, '')}`;
   const width = 300;
   const padX = 10;
   const padTop = 6;
@@ -37,7 +39,7 @@ function MiniReturnRateChart({ height }: { height: number }) {
   return (
     <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
       <Defs>
-        <LinearGradient id="premiumPreviewReturnFill" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={SAGE} stopOpacity="0.22" />
           <Stop offset="1" stopColor={SAGE} stopOpacity="0.04" />
         </LinearGradient>
@@ -46,7 +48,7 @@ function MiniReturnRateChart({ height }: { height: number }) {
         const y = padTop + ratio * innerHeight;
         return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.55} />;
       })}
-      <Path d={area} fill="url(#premiumPreviewReturnFill)" />
+      <Path d={area} fill={`url(#${gradientId})`} />
       <Path d={line} fill="none" stroke={SAGE} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => (
         <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 3.6 : 2.6} fill={SAGE} />

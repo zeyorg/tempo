@@ -65,6 +65,7 @@ test('premium analytics: return rate windows use available data inside the selec
     urgeSession(now - 50 * DAY_MS, true),
     urgeSession(now - 10 * DAY_MS, true),
     urgeSession(now - 2 * DAY_MS, false),
+    urgeSession(now + DAY_MS, true),
   ], 30, now);
 
   assert.strictEqual(points.reduce((sum, point) => sum + point.attempts, 0), 2);
