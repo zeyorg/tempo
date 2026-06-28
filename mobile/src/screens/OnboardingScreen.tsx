@@ -461,9 +461,9 @@ export function Onboarding({
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
             <View className="pt-4">
-              <View className="mb-6 flex-row items-center gap-3.5">
-                <View className="h-12 w-12 items-center justify-center rounded-full border border-sage/30 bg-sage/10">
-                  <RotateCcw size={24} color={SAGE} strokeWidth={1.9} />
+              <View className="mb-6 flex-row items-start gap-3.5">
+                <View className="mt-1 h-[52px] w-[52px] items-center justify-center rounded-full border border-sage/30 bg-sage/10">
+                  <RotateCcw size={26} color={SAGE} strokeWidth={1.9} />
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text
