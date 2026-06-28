@@ -1139,13 +1139,13 @@ function PaywallExitDrawer({
             <View className="h-1.5 w-11 rounded-full bg-rule" />
           </View>
 
-          <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
+          <View className={`${compact ? 'gap-3' : 'gap-3.5'} pb-4`}>
             <View className="flex-row items-start justify-between gap-3">
               <View className="min-w-0 flex-1">
-                <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
                 <Text
                   className="mt-1 text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 24, lineHeight: compact ? 27 : 29 }}
                 >
                   Want a smaller first step?
                 </Text>
@@ -1162,44 +1162,28 @@ function PaywallExitDrawer({
               </MotionPressable>
             </View>
 
-            <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
-              You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
+            <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-5'} text-ink-mute`}>
+              Keep training for free, or try the weekly plan first. You can still switch back to annual or monthly.
             </AppText>
-
-            {onChooseWeekly && weeklyPlan ? (
-              <MotionPressable
-                onPress={onChooseWeekly}
-                accessibilityRole="button"
-                accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
-                className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
-                pressScale={0.985}
-              >
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
-                    <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
-                      7 days free, then {weeklyPlan.billing}. Cancel anytime.
-                    </Text>
-                  </View>
-                  <View className="items-end">
-                    <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
-                      {weeklyPlan.primaryPrice}
-                    </Text>
-                    <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
-                  </View>
-                </View>
-              </MotionPressable>
-            ) : null}
 
             <View className="gap-2.5">
               {onChooseWeekly && weeklyPlan ? (
                 <MotionPressable
                   onPress={onChooseWeekly}
                   accessibilityRole="button"
-                  className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
+                  accessibilityLabel={`Start 7-day weekly trial. Then ${weeklyPlan.billing}.`}
+                  className="min-h-[58px] justify-center rounded-xl bg-ember px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
+                  <View className="flex-row items-center justify-between gap-3">
+                    <View className="min-w-0 flex-1">
+                      <Text className="text-[16px] font-bold text-paper">Start weekly trial</Text>
+                      <Text className="mt-0.5 text-[11px] font-semibold text-paper/80">7 days free, then {weeklyPlan.billing}</Text>
+                    </View>
+                    <Text className="text-[20px] font-bold text-paper" style={{ fontVariant: ['tabular-nums'] }}>
+                      {weeklyPlan.primaryPrice}
+                    </Text>
+                  </View>
                 </MotionPressable>
               ) : null}
               <MotionPressable
@@ -1221,7 +1205,7 @@ function PaywallExitDrawer({
             </View>
 
             <Text className="text-center text-[11px] leading-4 text-ink-faint">
-              7-day trial applies before billing starts. No charge today.
+              No charge today. Cancel anytime before billing starts.
             </Text>
           </View>
         </View>
