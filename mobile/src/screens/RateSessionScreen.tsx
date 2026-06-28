@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
-import { Card, IconButton, Screen, StatLabel, TextField } from '../components';
+import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
 import {
@@ -223,15 +223,13 @@ export function RateSession({
       )}
 
       {/* Save */}
-      <MotionPressable
+      <Button
         onPress={submit}
-        accessibilityRole="button"
-        accessibilityLabel={saveLabel}
-        className={`mb-4 min-h-[64px] items-center justify-center rounded-2xl px-6 py-5 ${isRecovery ? 'bg-sage' : 'bg-ember'}`}
-        pressScale={0.985}
+        variant={isRecovery ? 'teal' : 'primary'}
+        className="mb-4"
       >
-        <Text className="text-center text-lg font-extrabold uppercase tracking-wide text-paper">{saveLabel}</Text>
-      </MotionPressable>
+        {saveLabel}
+      </Button>
 
       {/* Duration */}
       <Card className="mb-4">

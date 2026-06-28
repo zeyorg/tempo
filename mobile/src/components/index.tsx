@@ -73,15 +73,21 @@ export function Button({
     teal: 'text-paper',
   };
 
+  const isPrimaryAction = variant === 'primary' || variant === 'teal';
+  const sizeClass = isPrimaryAction
+    ? 'min-h-[56px] rounded-xl px-5 py-4'
+    : 'min-h-[52px] rounded-xl px-4 py-3';
+  const textClass = isPrimaryAction ? 'text-base font-bold' : 'text-sm font-bold';
+
   return (
     <MotionPressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-12 items-center justify-center rounded-lg px-4 py-3 ${variants[variant]} ${className}`}
+      className={`items-center justify-center ${sizeClass} ${variants[variant]} ${disabled ? 'opacity-50' : ''} ${className}`}
     >
-      <Text className={`text-center text-sm font-bold ${text[variant]}`}>{children}</Text>
+      <Text className={`text-center ${textClass} ${text[variant]}`}>{children}</Text>
     </MotionPressable>
   );
 }
@@ -142,7 +148,7 @@ function HeartPulseNavIcon({ size = 22, color = '#867f78', fill = 'transparent',
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
         d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
-        fill={active ? '#a33028' : 'none'}
+        fill="none"
         stroke={active ? '#a33028' : color}
         strokeWidth={strokeWidth}
         strokeLinecap="round"
@@ -151,7 +157,7 @@ function HeartPulseNavIcon({ size = 22, color = '#867f78', fill = 'transparent',
       <Path
         d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"
         fill="none"
-        stroke={active ? '#f8f2e6' : color}
+        stroke={active ? '#a33028' : color}
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -233,7 +239,7 @@ function BottomNavItem({
       pressScale={motion.press.subtleScale}
     >
       <Animated.View
-        className={`h-7 min-w-10 items-center justify-center rounded-full ${active ? 'bg-ember/10' : 'bg-transparent'}`}
+        className="h-7 min-w-10 items-center justify-center rounded-full bg-transparent"
         style={iconStyle}
       >
         <Icon
