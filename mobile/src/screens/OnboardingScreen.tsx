@@ -414,13 +414,14 @@ export function Onboarding({
   };
 
   return (
-    <Screen scroll={false}>
+    <View style={{ flex: 1 }}>
+      {step === 1 && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+          <WelcomeAtmosphere compact={welcomeCompact} />
+        </View>
+      )}
+    <Screen scroll={false} className={step === 1 ? 'bg-transparent' : ''}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        {step === 1 && (
-          <View pointerEvents="none" style={{ position: 'absolute', top: -32, right: -24, bottom: -32, left: -24 }}>
-            <WelcomeAtmosphere compact={welcomeCompact} />
-          </View>
-        )}
         <Animated.View
           style={[
             step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 4 || step === 1 ? { flex: 1, minHeight: 0 } : undefined,
@@ -679,15 +680,6 @@ export function Onboarding({
         )}
         {/* Step 7 CTAs are now inside the ScrollView above */}
 
-        {step === 7 && showExitDrawer && (
-          <PaywallExitDrawer
-            selectedPlan={selectedPlan}
-            onContinueFree={handleExitDrawerFree}
-            onReturnToPlans={handleExitDrawerReturnToPlans}
-            onChooseWeekly={PAYWALL_PLAN_OPTIONS.weekly ? handleExitDrawerWeekly : undefined}
-          />
-        )}
-
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
           <Animated.View
@@ -702,6 +694,15 @@ export function Onboarding({
         )}
       </View>
     </Screen>
+    {step === 7 && showExitDrawer && (
+      <PaywallExitDrawer
+        selectedPlan={selectedPlan}
+        onContinueFree={handleExitDrawerFree}
+        onReturnToPlans={handleExitDrawerReturnToPlans}
+        onChooseWeekly={PAYWALL_PLAN_OPTIONS.weekly ? handleExitDrawerWeekly : undefined}
+      />
+    )}
+    </View>
   );
 }
 
@@ -1162,11 +1163,10 @@ function PaywallExitDrawer({
   return (
     <DraggableSheet
       visible
-      onClose={onContinueFree}
+      onClose={onReturnToPlans}
       zIndex={40}
       backdropColor="rgba(27, 22, 18, 0.28)"
-      sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-4 pt-1 shadow-sm"
-      containerStyle={{ top: -32, right: -24, bottom: -32, left: -24 }}
+      sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-6 pt-1 shadow-sm"
       sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
       accessibilityLabel="Continue with free access"
     >
@@ -1182,9 +1182,9 @@ function PaywallExitDrawer({
             </Text>
           </View>
           <MotionPressable
-            onPress={onContinueFree}
+            onPress={onReturnToPlans}
             accessibilityRole="button"
-            accessibilityLabel="Continue with free access"
+            accessibilityLabel="Back to plans"
             hitSlop={10}
             className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
             pressScale={0.96}
