@@ -1,12 +1,29 @@
-# TEM-182 Premium Analytics
+# TEM-191 + TEM-193 Onboarding Rows
 
-- [x] TEM-172: premium Trends return-rate line chart, weekly points, 0-100% axis, locked free state, <3 week placeholder, token colors, weekly `getUrgeInsights()` aggregation.
-- [x] TEM-173: premium Trends average duration row, 4 weeks ago vs this week, locked free state, <4 week placeholder, sub-60s excluded.
-- [x] TEM-174: premium WeeklyGraph arrows, 7-day paging, current week default, free users static, no-data placeholder, cap at earliest session, day tap preserved.
-- [x] TEM-175: premium Commitment card, reads `trainingFrequency`, counts last 4 weeks meeting threshold, locked free state, no-goal fallback, reuse existing card.
-- [x] Verify: lint, tests, mobile web visual/behavior check at 375x812.
+## Acceptance checklist
+
+- [x] TEM-191: goal and distraction rows share one visual sizing system.
+- [x] TEM-191: goal screen stays single-select.
+- [x] TEM-191: distraction screen stays multi-select.
+- [x] TEM-191: rows use mobile-comfort sizing: 68–72px min height, 12–14px radius, 32–36px icon box, 18–20px bold labels, 10–12px row gaps.
+- [x] TEM-191: selected states remain obvious.
+- [x] TEM-191: smaller screens keep CTA visible without clipping.
+- [x] TEM-193: distraction primary CTA says `Continue →` in enabled and disabled states.
+- [x] TEM-193: no `That’s mine` / `Those are mine` copy remains.
+- [x] TEM-193: primary CTA uses shared `Button` sizing.
+- [x] TEM-193: `Skip for now` has clear separation from primary CTA.
+- [x] Verify: lint plus mobile web visual checks for goal, no route, one route, multiple routes, and small iPhone viewport.
+
+## Plan
+
+1. Extract a shared onboarding selection row component in `mobile/src/screens/OnboardingScreen.tsx` with explicit `selectionMode`.
+2. Rebuild goal and escape route rows on top of the shared component, preserving single vs multi select handlers.
+3. Update step 4 copy/spacing/CTA states for `Continue →` and `Skip for now` separation.
+4. Run lint and Playwright visual/behavior verification at iPhone sizes.
 
 ## Review
 
-- Reused existing analytics cards, paywall sheet, `react-native-svg`, and weekly graph instead of adding a chart library.
-- Verified with `npm run lint`, `npm test`, and `npx playwright test tests/verify-TEM-182.spec.ts`.
+- Added a shared `OnboardingSelectionRow` with explicit `single-select` / `multi-select` declaration, 68px min height, 14px radius, 36px icon box, 18px labels, and 12px row gaps.
+- Preserved goal single-select by keeping `setFocusGoal` replacement behavior and preserved escape-route multi-select through `toggleEscapeRoute`.
+- Updated the distraction CTA to shared `Button` sizing and `Continue →`, kept disabled state on no selection, and increased `Skip for now` separation.
+- Verified with `npm run lint`, `npm test`, and `npx playwright test tests/verify-TEM-191-193.spec.ts`.

@@ -52,6 +52,72 @@ function Pill<T extends string>({
   );
 }
 
+type OnboardingSelectionMode = 'single-select' | 'multi-select';
+
+type OnboardingRowIcon = React.ComponentType<{
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}>;
+
+function OnboardingSelectionRow({
+  label,
+  detail,
+  active,
+  selectionMode,
+  Icon,
+  onPress,
+  iconActiveColor = EMBER,
+  iconInactiveColor = '#867f78',
+}: {
+  label: string;
+  detail?: string;
+  active: boolean;
+  selectionMode: OnboardingSelectionMode;
+  Icon: OnboardingRowIcon;
+  onPress: () => void;
+  iconActiveColor?: string;
+  iconInactiveColor?: string;
+}) {
+  const indicatorBox = selectionMode === 'single-select' ? 'rounded-full border-2' : 'rounded-md border';
+  const inactiveIndicator = selectionMode === 'single-select' ? 'border-rule bg-paper' : 'border-rule bg-paper';
+  const activeIndicator = selectionMode === 'single-select' ? 'border-ember bg-paper' : 'border-ember bg-ember';
+
+  return (
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      className={`min-h-[68px] flex-row items-center rounded-[14px] border px-4 py-3 ${
+        active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
+      }`}
+      pressScale={0.985}
+    >
+      <View
+        className={`mr-3 h-9 w-9 items-center justify-center rounded-xl border ${
+          active ? 'border-ember/30 bg-ember/10' : 'border-rule/80 bg-paper'
+        }`}
+      >
+        <Icon size={18} color={active ? iconActiveColor : iconInactiveColor} strokeWidth={2} />
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text className={`text-[18px] font-bold leading-[22px] ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={detail ? 1 : 2}>
+          {label}
+        </Text>
+        {detail ? (
+          <Text className="mt-1 text-[12px] leading-4 text-ink-mute" numberOfLines={1}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      <View className={`ml-3 h-6 w-6 items-center justify-center ${indicatorBox} ${active ? activeIndicator : inactiveIndicator}`}>
+        {active && selectionMode === 'single-select' ? <View className="h-2.5 w-2.5 rounded-full bg-ember" /> : null}
+        {active && selectionMode === 'multi-select' ? <Check size={13} color="#fff" strokeWidth={2.8} /> : null}
+      </View>
+    </MotionPressable>
+  );
+}
+
 function EscapeRouteRow({
   value,
   active,
@@ -62,31 +128,13 @@ function EscapeRouteRow({
   onPress: (value: EscapeRoute) => void;
 }) {
   return (
-    <MotionPressable
+    <OnboardingSelectionRow
+      label={value}
+      active={active}
+      selectionMode="multi-select"
+      Icon={LogOut}
       onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={`min-h-12 flex-row items-center rounded-xl border px-3.5 ${
-        active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
-      }`}
-      pressScale={0.985}
-    >
-      <View
-        className={`mr-3 h-5 w-5 items-center justify-center rounded border ${
-          active ? 'border-ember bg-ember' : 'border-rule bg-paper'
-        }`}
-      >
-        {active ? (
-          <Check size={11} color="#fff" strokeWidth={2.8} />
-        ) : (
-          <LogOut size={11} color="#867f78" strokeWidth={1.8} />
-        )}
-      </View>
-      <Text className={`min-w-0 flex-1 text-[15px] font-bold ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={1}>
-        {value}
-      </Text>
-      {active ? <CheckCircle2 size={17} color={EMBER} strokeWidth={2.1} /> : null}
-    </MotionPressable>
+    />
   );
 }
 
@@ -98,25 +146,17 @@ function OtherRouteButton({
   onPress: (value: EscapeRoute) => void;
 }) {
   return (
-    <MotionPressable
+    <OnboardingSelectionRow
+      label="Other"
+      active={active}
+      selectionMode="multi-select"
+      Icon={Plus}
       onPress={() => onPress('Other')}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={`min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed px-3.5 ${
-        active ? 'border-ember bg-ember/10' : 'border-rule/70 bg-paper'
-      }`}
-      pressScale={0.985}
-    >
-      <Plus size={14} color={active ? EMBER : '#a09890'} strokeWidth={2.2} />
-      <Text className={`text-[14px] font-semibold ${active ? 'text-ember' : 'text-ink-mute'}`}>
-        Other
-      </Text>
-      {active ? <CheckCircle2 size={15} color={EMBER} strokeWidth={2.1} /> : null}
-    </MotionPressable>
+      iconInactiveColor="#a09890"
+    />
   );
 }
 
-// Single-select row for the Goal screen (mirrors EscapeRouteRow but uses radio circle).
 function GoalOptionRow({
   value,
   label,
@@ -131,32 +171,15 @@ function GoalOptionRow({
   onPress: (value: string) => void;
 }) {
   return (
-    <MotionPressable
+    <OnboardingSelectionRow
+      label={label}
+      detail={detail}
+      active={active}
+      selectionMode="single-select"
+      Icon={Target}
       onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={`min-h-[52px] flex-row items-center rounded-xl border px-3.5 ${
-        active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
-      }`}
-      pressScale={0.985}
-    >
-      <View
-        className={`mr-3 h-5 w-5 items-center justify-center rounded-full border-2 ${
-          active ? 'border-ember' : 'border-rule'
-        }`}
-      >
-        {active ? <View className="h-2.5 w-2.5 rounded-full bg-ember" /> : null}
-      </View>
-      <View className="min-w-0 flex-1 py-2">
-        <Text className={`text-[15px] font-bold ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={1}>
-          {label}
-        </Text>
-        <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute" numberOfLines={1}>
-          {detail}
-        </Text>
-      </View>
-      {active ? <CheckCircle2 size={17} color={EMBER} strokeWidth={2.1} /> : null}
-    </MotionPressable>
+      iconInactiveColor={CLAY}
+    />
   );
 }
 
@@ -400,7 +423,7 @@ export function Onboarding({
         )}
         <Animated.View
           style={[
-            step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 1 ? { flex: 1 } : undefined,
+            step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 4 || step === 1 ? { flex: 1, minHeight: 0 } : undefined,
             step >= 2 && step <= 4 ? stepEnterStyle : undefined,
           ]}
         >
@@ -443,7 +466,7 @@ export function Onboarding({
                   One answer frames everything that follows.
                 </AppText>
               </View>
-              <View className="gap-2">
+              <View className="gap-3">
                 {GOAL_OPTIONS.map(({ value, label, detail }) => (
                   <GoalOptionRow
                     key={value}
@@ -496,7 +519,7 @@ export function Onboarding({
 
           {/* Step 4 — Escape routes (with "minute 7" intro above the header) */}
           {step === 4 && (
-            <View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
               <View className={`${escapeCompact ? 'mb-2 px-3 py-2' : 'mb-3 px-4 py-3'} rounded-xl border border-rust/30 bg-rust/10`}>
                 <View className={`${escapeCompact ? 'mb-2' : 'mb-3'} flex-row items-center gap-3`}>
                   <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
@@ -529,7 +552,7 @@ export function Onboarding({
                 <Text className="text-[15px] font-bold text-ink">Your escape routes</Text>
                 <Text className="text-[11px] font-semibold text-ink-faint">Select all that apply</Text>
               </View>
-              <View className="mb-2 gap-1.5">
+              <View className="mb-2 gap-3">
                 {shuffledEscapeRoutes.map(item => (
                   <EscapeRouteRow
                     key={item}
@@ -543,7 +566,7 @@ export function Onboarding({
                   onPress={toggleEscapeRoute}
                 />
               </View>
-            </View>
+            </ScrollView>
           )}
 
           {/* Step 5 — Guided rep (full-screen, immersive; scripted urge → return) */}
@@ -643,14 +666,10 @@ export function Onboarding({
         )}
         {step === 4 && (
           <View>
-            <Button
-              disabled={escapeRoutes.length === 0}
-              onPress={next}
-              className={escapeRoutes.length === 0 ? 'opacity-40' : ''}
-            >
-              {escapeRoutes.length > 1 ? "Those are mine" : "That's mine"}
+            <Button disabled={escapeRoutes.length === 0} onPress={next}>
+              Continue →
             </Button>
-            <Button variant="ghost" onPress={next} className="mt-3">
+            <Button variant="ghost" onPress={next} className="mt-4">
               Skip for now
             </Button>
           </View>
