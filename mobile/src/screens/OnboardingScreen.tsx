@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,8 @@ import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
+import { DraggableSheet } from '../shared/components/DraggableSheet';
+import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
@@ -175,9 +177,9 @@ const GOAL_OPTIONS = [
 
 
 const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: 'See if you are actually improving', detail: 'Return rate, urge timing, and how your consistency builds week over week.', primary: true },
-  { icon: TrendingUp, iconColor: EMBER, label: 'Train all the way to 150 minutes', detail: 'Unlock levels 5 to 9 on the stamina ladder. Each rep earns the next rung.', primary: false },
-  { icon: Target, iconColor: CLAY, label: 'Find out when and why you escape', detail: 'Peak urge hours, your hardest routes, and which ones you actually come back from.', primary: false },
+  { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
+  { icon: Target, iconColor: CLAY, label: 'Find when you escape', detail: 'Spot your hardest hours and strongest return windows.', primary: false },
+  { icon: Clock3, iconColor: EMBER, label: 'Train at the right time', detail: 'Find the windows where focus comes back fastest.', primary: false },
 ];
 
 // TEM-156: dismissal recovery is an experiment variant, not baseline paywall behavior.
@@ -975,19 +977,20 @@ function PaywallStep({
 
   const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
   const headlineSub = archetypeLabel
-    ? `Premium shows the patterns behind your returns, escapes, urges, and strongest training windows.`
-    : `Your reps already tell a story. Premium shows what breaks your focus — and what brings you back.`;
+    ? `Premium reveals when you escape, when you return, and when you focus best.`
+    : `Premium shows what breaks your focus — and what brings you back.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1`}>
       {/* Header — logo + close */}
       <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
-          <Image
-            source={require('../../tempologoV2.png')}
+          <View
+            className="items-center justify-center"
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
-            resizeMode="contain"
-          />
+          >
+            <TempoLogo size={compact ? 34 : 40} />
+          </View>
           <View className="flex-row items-baseline gap-2">
             <Text
               className="text-ink"
@@ -1035,13 +1038,13 @@ function PaywallStep({
         </View>
       </View>
 
-      <View className={compact ? 'mb-5' : 'mb-6'}>
+      <View className={compact ? 'mb-4' : 'mb-5'}>
         <PremiumAnalyticsPreview compact />
       </View>
 
-      {/* What you unlock — generous gap from preview acts as section break */}
+      {/* What you unlock — compact so the decision stays close to the preview */}
       <View>
-        <Text className={`${compact ? 'mb-3' : 'mb-4'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
+        <Text className={`${compact ? 'mb-2.5' : 'mb-3'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
           What you unlock
         </Text>
         <View className={compact ? 'gap-0' : 'gap-0'}>
@@ -1057,7 +1060,7 @@ function PaywallStep({
       </View>
 
       {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-4 gap-2' : 'mt-5 gap-2.5'}`}>
+      <View className={`${planCompact ? 'mt-2.5 gap-2' : 'mt-3.5 gap-2.5'}`}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
@@ -1098,133 +1101,106 @@ function PaywallExitDrawer({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const reduceMotion = useReducedMotionPreference();
   const compact = height < 760;
   const weeklyPlan = PAYWALL_PLAN_OPTIONS.weekly;
-  const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 22);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      opacity.value = 1;
-      translateY.value = 0;
-      return;
-    }
-    opacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
-    translateY.value = withSpring(0, { damping: 20, stiffness: 230, mass: 0.8 });
-  }, [opacity, reduceMotion, translateY]);
-
-  const scrimStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-  const drawerStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
 
   return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 40, justifyContent: 'flex-end' }]}>
-      <Animated.View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(27, 22, 18, 0.28)' }, scrimStyle]} />
-      <Animated.View
-        style={[
-          drawerStyle,
-          {
-            paddingBottom: Math.max(insets.bottom, 14),
-            paddingHorizontal: 16,
-          },
-        ]}
-      >
-        <View className="rounded-[28px] border border-rule bg-paper px-4 pt-3 shadow-sm">
-          <View className="items-center pb-3">
-            <View className="h-1.5 w-11 rounded-full bg-rule" />
-          </View>
-
-          <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="min-w-0 flex-1">
-                <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
-                <Text
-                  className="mt-1 text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
-                >
-                  Want a smaller first step?
-                </Text>
-              </View>
-              <MotionPressable
-                onPress={onContinueFree}
-                accessibilityRole="button"
-                accessibilityLabel="Continue with free access"
-                hitSlop={10}
-                className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
-                pressScale={0.96}
-              >
-                <X size={18} color="#867f78" strokeWidth={2} />
-              </MotionPressable>
-            </View>
-
-            <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
-              You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
-            </AppText>
-
-            {onChooseWeekly && weeklyPlan ? (
-              <MotionPressable
-                onPress={onChooseWeekly}
-                accessibilityRole="button"
-                accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
-                className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
-                pressScale={0.985}
-              >
-                <View className="flex-row items-center justify-between gap-3">
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
-                    <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
-                      7 days free, then {weeklyPlan.billing}. Cancel anytime.
-                    </Text>
-                  </View>
-                  <View className="items-end">
-                    <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
-                      {weeklyPlan.primaryPrice}
-                    </Text>
-                    <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
-                  </View>
-                </View>
-              </MotionPressable>
-            ) : null}
-
-            <View className="gap-2.5">
-              {onChooseWeekly && weeklyPlan ? (
-                <MotionPressable
-                  onPress={onChooseWeekly}
-                  accessibilityRole="button"
-                  className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
-                  pressScale={0.985}
-                >
-                  <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
-                </MotionPressable>
-              ) : null}
-              <MotionPressable
-                onPress={onContinueFree}
-                accessibilityRole="button"
-                className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
-                pressScale={0.985}
-              >
-                <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
-              </MotionPressable>
-              <MotionPressable
-                onPress={onReturnToPlans}
-                accessibilityRole="button"
-                className="items-center justify-center px-4 py-1"
-                pressScale={0.985}
-              >
-                <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
-              </MotionPressable>
-            </View>
-
-            <Text className="text-center text-[11px] leading-4 text-ink-faint">
-              7-day trial applies before billing starts. No charge today.
+    <DraggableSheet
+      visible
+      onClose={onContinueFree}
+      zIndex={40}
+      backdropColor="rgba(27, 22, 18, 0.28)"
+      sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-4 pt-1 shadow-sm"
+      containerStyle={{ top: -32, right: -24, bottom: -32, left: -24 }}
+      sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
+      accessibilityLabel="Continue with free access"
+    >
+      <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+            <Text
+              className="mt-1 text-ink"
+              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+            >
+              Want a smaller first step?
             </Text>
           </View>
+          <MotionPressable
+            onPress={onContinueFree}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with free access"
+            hitSlop={10}
+            className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
+            pressScale={0.96}
+          >
+            <X size={18} color="#867f78" strokeWidth={2} />
+          </MotionPressable>
         </View>
-      </Animated.View>
-    </View>
+
+        <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
+          You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
+        </AppText>
+
+        {onChooseWeekly && weeklyPlan ? (
+          <MotionPressable
+            onPress={onChooseWeekly}
+            accessibilityRole="button"
+            accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
+            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
+            pressScale={0.985}
+          >
+            <View className="flex-row items-center justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
+                <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
+                  7 days free, then {weeklyPlan.billing}. Cancel anytime.
+                </Text>
+              </View>
+              <View className="items-end">
+                <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
+                  {weeklyPlan.primaryPrice}
+                </Text>
+                <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
+              </View>
+            </View>
+          </MotionPressable>
+        ) : null}
+
+        <View className="gap-2.5">
+          {onChooseWeekly && weeklyPlan ? (
+            <MotionPressable
+              onPress={onChooseWeekly}
+              accessibilityRole="button"
+              className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
+              pressScale={0.985}
+            >
+              <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
+            </MotionPressable>
+          ) : null}
+          <MotionPressable
+            onPress={onContinueFree}
+            accessibilityRole="button"
+            className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
+            pressScale={0.985}
+          >
+            <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
+          </MotionPressable>
+          <MotionPressable
+            onPress={onReturnToPlans}
+            accessibilityRole="button"
+            className="items-center justify-center px-4 py-1"
+            pressScale={0.985}
+          >
+            <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
+          </MotionPressable>
+        </View>
+
+        <Text className="text-center text-[11px] leading-4 text-ink-faint">
+          7-day trial applies before billing starts. No charge today.
+        </Text>
+      </View>
+    </DraggableSheet>
   );
 }
 
@@ -1496,17 +1472,17 @@ function PaywallFeature({
 }) {
   return (
     <View>
-      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-4' : 'gap-3.5 pb-5') : (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4')}`}>
+      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4') : (compact ? 'gap-3 pb-2.5' : 'gap-3.5 pb-3.5')}`}>
         <View
           className={`mt-0.5 items-center justify-center rounded-xl ${
             primary
-              ? compact ? 'h-10 w-10' : 'h-11 w-11'
+              ? compact ? 'h-9 w-9' : 'h-10 w-10'
               : compact ? 'h-8 w-8' : 'h-9 w-9'
           }`}
           style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
         >
           <Icon
-            size={primary ? (compact ? 18 : 20) : (compact ? 15 : 17)}
+            size={primary ? (compact ? 16 : 18) : (compact ? 15 : 17)}
             color={iconColor}
             strokeWidth={1.9}
           />
@@ -1514,13 +1490,13 @@ function PaywallFeature({
         <View className="min-w-0 flex-1">
           <Text
             className="font-bold text-ink"
-            style={{ fontSize: primary ? (compact ? 15 : 16) : (compact ? 13.5 : 14.5) }}
+            style={{ fontSize: primary ? (compact ? 14.5 : 15.5) : (compact ? 13.5 : 14.5) }}
           >
             {label}
           </Text>
           <AppText
             className="mt-1 text-ink-mute"
-            style={{ fontSize: primary ? (compact ? 12.5 : 13.5) : (compact ? 11.5 : 12.5), lineHeight: primary ? 18 : 16 }}
+            style={{ fontSize: primary ? (compact ? 12 : 13) : (compact ? 11.5 : 12.5), lineHeight: primary ? 17 : 16 }}
           >
             {detail}
           </AppText>
@@ -2362,11 +2338,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <Image
-          source={require('../../tempologoV2.png')}
-          style={{ width: logoSize, height: logoSize }}
-          resizeMode="contain"
-        />
+        <TempoLogo size={compact ? 42 : 50} />
       </Animated.View>
 
       <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>

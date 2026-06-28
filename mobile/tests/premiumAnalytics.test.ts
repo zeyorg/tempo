@@ -1,5 +1,6 @@
 import {
   aggregateReturnRateByWeek,
+  aggregateReturnRateByWindow,
   getAvgDurationWindow,
   getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
@@ -56,6 +57,19 @@ test('premium analytics: aggregates weekly return rate through getUrgeInsights s
   assert.strictEqual(points[0].attempts, 2);
   assert.ok(points[0].returnRate !== null && Math.abs(points[0].returnRate - 0.5) < 0.001);
   assert.strictEqual(points[1].returnRate, 1);
+});
+
+test('premium analytics: return rate windows use available data inside the selected range', () => {
+  const now = new Date(2026, 0, 30, 12).getTime();
+  const points = aggregateReturnRateByWindow([
+    urgeSession(now - 50 * DAY_MS, true),
+    urgeSession(now - 10 * DAY_MS, true),
+    urgeSession(now - 2 * DAY_MS, false),
+    urgeSession(now + DAY_MS, true),
+  ], 30, now);
+
+  assert.strictEqual(points.reduce((sum, point) => sum + point.attempts, 0), 2);
+  assert.ok(points.every(point => point.weekStart >= new Date(2026, 0, 1).getTime()));
 });
 
 test('premium analytics: duration windows exclude sub-60s reps', () => {

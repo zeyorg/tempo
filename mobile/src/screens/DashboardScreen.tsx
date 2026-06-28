@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Image, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
@@ -20,6 +20,7 @@ import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabe
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
 const ENABLE_DEV_TEST_CONTROLS = true;
@@ -246,11 +247,9 @@ export function Dashboard({
               }
             }}>
             <View className="flex-row items-center">
-              <Image
-                source={require('../../tempologoV2.png')}
-                style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2 }}
-                resizeMode="contain"
-              />
+              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2, alignItems: 'center', justifyContent: 'center' }}>
+                <TempoLogo size={36} />
+              </View>
               <Text
                 className="text-ink"
                 style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: 24, lineHeight: 30, paddingBottom: 2 }}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { BarChart3, Clock3, Database, Lock, Route, RotateCcw, Trophy, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BarChart3, Clock3, Database, Lock, Route, RotateCcw, Trophy, X } from 'lucide-react-native';
 import { Button } from '../../components';
 import { PaywallPlan, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import { DraggableSheet } from './DraggableSheet';

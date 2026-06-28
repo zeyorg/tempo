@@ -37,6 +37,7 @@ export interface DraggableSheetProps {
   handleClassName?: string;
   sheetClassName?: string;
   sheetStyle?: ViewStyle;
+  containerStyle?: ViewStyle;
   backdropColor?: string;
   backdropClassName?: string;
   zIndex?: number;
@@ -59,6 +60,7 @@ export function DraggableSheet({
   handleClassName = 'bg-rule',
   sheetClassName,
   sheetStyle,
+  containerStyle,
   backdropColor = 'rgba(20,14,10,0.5)',
   backdropClassName,
   zIndex = 100,
@@ -132,7 +134,10 @@ export function DraggableSheet({
   return (
     <View
       pointerEvents={pointerEventsBoxNone ? 'box-none' : 'auto'}
-      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex, justifyContent: 'flex-end' }}
+      style={[
+        { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex, justifyContent: 'flex-end' },
+        containerStyle,
+      ]}
     >
       <AnimatedPressable
         onPress={onClose}
