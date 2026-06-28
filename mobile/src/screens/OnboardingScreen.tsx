@@ -988,7 +988,7 @@ function PaywallStep({
             className="items-center justify-center"
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
           >
-            <TempoLogo size={compact ? 64 : 76} />
+            <TempoLogo size={compact ? 44 : 52} />
           </View>
           <View className="flex-row items-baseline gap-2">
             <Text
@@ -2364,7 +2364,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <TempoLogo size={logoSize} />
+        <TempoLogo size={compact ? 53 : 64} />
       </Animated.View>
 
       <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>
