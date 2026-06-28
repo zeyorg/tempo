@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen } from '../components';
@@ -20,6 +20,7 @@ import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 
+const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
 const RUST = '#c2380a';
 const SAGE = '#5c8567';
@@ -233,6 +234,7 @@ export function Onboarding({
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const escapeCompact = windowHeight < 780;
+  const welcomeCompact = windowHeight < 740;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<number | null>(null);
   const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
@@ -276,6 +278,7 @@ export function Onboarding({
   }, [step, reduceMotion, stepEnter]);
 
   const calculatingOpacity = useSharedValue(0);
+  const baselineScrollRef = useRef<ScrollView>(null);
 
   // Derive archetype from current inputs (recomputed whenever inputs change).
   const archetypeResult = useMemo(
@@ -390,6 +393,11 @@ export function Onboarding({
   return (
     <Screen scroll={false}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
+        {step === 1 && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: -32, right: -24, bottom: -32, left: -24 }}>
+            <WelcomeAtmosphere compact={welcomeCompact} />
+          </View>
+        )}
         <Animated.View
           style={[
             step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 1 ? { flex: 1 } : undefined,
@@ -453,19 +461,21 @@ export function Onboarding({
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
             <View className="pt-4">
-              <View className="mb-8">
-                <View className="mb-6 h-12 w-12 items-center justify-center rounded-full border border-sage/30 bg-sage/10">
-                  <RotateCcw size={24} color={SAGE} strokeWidth={1.9} />
+              <View className="mb-6 flex-row items-start gap-3.5">
+                <View className="mt-1 h-[52px] w-[52px] items-center justify-center rounded-full border border-sage/30 bg-sage/10">
+                  <RotateCcw size={26} color={SAGE} strokeWidth={1.9} />
                 </View>
-                <Text
-                  className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 12 }}
-                >
-                  {'A muscle grows\non a schedule.'}
-                </Text>
-                <AppText className="text-base leading-7 text-ink-mute">
-                  Pick your training rhythm.
-                </AppText>
+                <View className="min-w-0 flex-1">
+                  <Text
+                    className="text-ink"
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 34, marginBottom: 8 }}
+                  >
+                    {'A muscle grows\non a schedule.'}
+                  </Text>
+                  <AppText className="text-[15px] leading-6 text-ink-mute">
+                    Pick your training rhythm.
+                  </AppText>
+                </View>
               </View>
 
               <Text className="mb-1.5 text-base font-bold text-ink">How often will you train?</Text>
@@ -546,12 +556,17 @@ export function Onboarding({
 
           {/* Step 6 — Focus Baseline reveal */}
           {step === 6 && (
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 8 }}>
+            <ScrollView
+              ref={baselineScrollRef}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 104 }}
+            >
               <FocusBaselineReveal
                 archetypeResult={archetypeResult}
                 trainingFrequency={trainingFrequency}
                 focusGoal={focusGoal}
                 escapeRoutes={escapeRoutes}
+                onDisclosureExpand={() => baselineScrollRef.current?.scrollToEnd({ animated: !reduceMotion })}
               />
             </ScrollView>
           )}
@@ -657,7 +672,7 @@ export function Onboarding({
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
           <Animated.View
-            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: '#f7f4f0' }, calculatingOverlayStyle]}
+            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: PAPER }, calculatingOverlayStyle]}
             pointerEvents="none"
           >
             <CalculatingOverlay
@@ -680,13 +695,23 @@ function CalculatingOverlay({
   trainingFrequency: number | null;
   escapeRoutes: EscapeRoute[];
 }) {
-  const item1Opacity = useSharedValue(0);
-  const item1Y = useSharedValue(8);
-  const item2Opacity = useSharedValue(0);
-  const item2Y = useSharedValue(8);
-  const dotsOpacity = useSharedValue(0);
+  const reduceMotion = useReducedMotionPreference();
+  const item1Opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const item1Y = useSharedValue(reduceMotion ? 0 : 8);
+  const item2Opacity = useSharedValue(reduceMotion ? 1 : 0);
+  const item2Y = useSharedValue(reduceMotion ? 0 : 8);
+  const dotsOpacity = useSharedValue(reduceMotion ? 1 : 0);
 
   useEffect(() => {
+    if (reduceMotion) {
+      item1Opacity.value = 1;
+      item1Y.value = 0;
+      item2Opacity.value = 1;
+      item2Y.value = 0;
+      dotsOpacity.value = 1;
+      return;
+    }
+
     item1Opacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
     item1Y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
     const t1 = setTimeout(() => {
@@ -697,7 +722,7 @@ function CalculatingOverlay({
       dotsOpacity.value = withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) });
     }, 900);
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [item1Opacity, item1Y, item2Opacity, item2Y, dotsOpacity]);
+  }, [reduceMotion, item1Opacity, item1Y, item2Opacity, item2Y, dotsOpacity]);
 
   const item1Style = useAnimatedStyle(() => ({ opacity: item1Opacity.value, transform: [{ translateY: item1Y.value }] }));
   const item2Style = useAnimatedStyle(() => ({ opacity: item2Opacity.value, transform: [{ translateY: item2Y.value }] }));
@@ -711,9 +736,9 @@ function CalculatingOverlay({
     : `${escapeRoutes[0]} +${escapeRoutes.length - 1}`;
 
   return (
-    <View className="flex-1 items-center justify-center gap-4 px-8">
+    <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
-        className="mb-4 text-ink"
+        className="mb-4 text-center text-ink"
         style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30 }}
       >
         Building your Focus Baseline...
@@ -730,8 +755,8 @@ function CalculatingOverlay({
           Escape route: <Text className="font-bold text-ink">{routeLabel}</Text>
         </AppText>
       </Animated.View>
-      <Animated.View style={dotsStyle}>
-        <AppText className="text-sm text-ink-mute">Deriving your archetype...</AppText>
+      <Animated.View style={dotsStyle} className="mt-1 rounded-full border border-ember/15 bg-ember/10 px-4 py-2">
+        <AppText className="text-sm font-semibold text-ink-mute">Deriving your archetype...</AppText>
       </Animated.View>
     </View>
   );
@@ -744,11 +769,13 @@ function FocusBaselineReveal({
   trainingFrequency,
   focusGoal,
   escapeRoutes,
+  onDisclosureExpand,
 }: {
   archetypeResult: focusArchetype.ArchetypeResult;
   trainingFrequency: number | null;
   focusGoal: string | undefined;
   escapeRoutes: EscapeRoute[];
+  onDisclosureExpand?: () => void;
 }) {
   const [showCalc, setShowCalc] = useState(false);
   const freq = trainingFrequency ?? 3;
@@ -871,23 +898,32 @@ function FocusBaselineReveal({
 
       {/* "How we calculated this" collapsible */}
       <MotionPressable
-        onPress={() => setShowCalc(v => !v)}
+        onPress={() => {
+          setShowCalc(prev => {
+            const nextValue = !prev;
+            if (nextValue) {
+              requestAnimationFrame(() => requestAnimationFrame(() => onDisclosureExpand?.()));
+            }
+            return nextValue;
+          });
+        }}
         accessibilityRole="button"
         accessibilityLabel="How we calculated this"
-        className="mb-1 flex-row items-center gap-1.5 self-center"
+        accessibilityState={{ expanded: showCalc }}
+        className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
         pressScale={0.97}
       >
-        <Info size={13} color="#867f78" strokeWidth={2} />
-        <Text className="text-[12px] font-semibold text-ink-mute">How we calculated this</Text>
+        <Info size={14} color="#867f78" strokeWidth={2} />
+        <Text className="text-[13px] font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
-          <ChevronUp size={13} color="#867f78" strokeWidth={2.2} />
+          <ChevronUp size={14} color="#867f78" strokeWidth={2.2} />
         ) : (
-          <ChevronDown size={13} color="#867f78" strokeWidth={2.2} />
+          <ChevronDown size={14} color="#867f78" strokeWidth={2.2} />
         )}
       </MotionPressable>
 
       {showCalc && (
-        <View className="mt-3 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
+        <View className="mb-8 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
           <CalcRow label="Frequency" value={freqDisplay} />
           <CalcRow label="Goal" value={goalLabel ?? 'Not set'} />
           <CalcRow
@@ -2224,6 +2260,50 @@ function GuidedProgressRing({
   );
 }
 
+function WelcomeAtmosphere({ compact }: { compact: boolean }) {
+  const viewBoxHeight = compact ? 610 : 700;
+
+  return (
+    <Svg
+      pointerEvents="none"
+      width="100%"
+      height="100%"
+      viewBox={`0 0 375 ${viewBoxHeight}`}
+      preserveAspectRatio="none"
+      style={StyleSheet.absoluteFillObject}
+    >
+      <Defs>
+        <RadialGradient id="welcomeTopRight" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.5} />
+          <Stop offset="44%" stopColor={RUST} stopOpacity={0.25} />
+          <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeLeft" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={EMBER} stopOpacity={0.36} />
+          <Stop offset="52%" stopColor={EMBER} stopOpacity={0.17} />
+          <Stop offset="100%" stopColor={EMBER} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeBottomRight" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={RUST} stopOpacity={0.44} />
+          <Stop offset="48%" stopColor={RUST} stopOpacity={0.2} />
+          <Stop offset="100%" stopColor={RUST} stopOpacity={0} />
+        </RadialGradient>
+        <RadialGradient id="welcomeWarmPaper" cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={CLAY} stopOpacity={0.18} />
+          <Stop offset="54%" stopColor={CLAY} stopOpacity={0.09} />
+          <Stop offset="100%" stopColor={CLAY} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="375" height={viewBoxHeight} fill={PAPER} />
+      <Ellipse cx="326" cy="-26" rx="200" ry="170" fill="url(#welcomeTopRight)" />
+      <Ellipse cx="-34" cy={compact ? 226 : 274} rx="160" ry="220" fill="url(#welcomeLeft)" />
+      <Ellipse cx="368" cy={compact ? 548 : 632} rx="165" ry="205" fill="url(#welcomeBottomRight)" />
+      <Ellipse cx="-24" cy={compact ? 424 : 508} rx="190" ry="225" fill="url(#welcomeWarmPaper)" />
+      <Ellipse cx="382" cy={compact ? 262 : 326} rx="128" ry="176" fill="url(#welcomeWarmPaper)" />
+    </Svg>
+  );
+}
+
 // Welcome hero ring: same ember mark as the timer/guided rep so the welcome previews the
 // product. The arc draws on once, then a faint halo breathes forever. Layered low-opacity
 // fills fake the ambient glow (gradients flash during RN streaming/diffs).
@@ -2296,8 +2376,7 @@ function WelcomeRing({ reduceMotion, size }: { reduceMotion: boolean; size: numb
 function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
   const { height } = useWindowDimensions();
   const compact = height < 740;
-  const ringSize = compact ? 150 : 184;
-  const logoSize = compact ? 78 : 94;
+  const ringSize = compact ? 164 : 206;
   const ringBox = ringSize + 60; // WelcomeRing's svg footprint (glowPad 30 each side)
 
   const brand = useSharedValue(0);
@@ -2341,10 +2420,10 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <TempoLogo size={compact ? 42 : 50} />
+        <TempoLogo size={compact ? 62 : 78} />
       </Animated.View>
 
-      <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>
+      <View className="items-center px-2" style={{ marginTop: compact ? 28 : 42 }}>
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
