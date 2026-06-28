@@ -1172,6 +1172,7 @@ function PaywallExitDrawer({
             <MotionPressable
               onPress={onChooseWeekly}
               accessibilityRole="button"
+              accessibilityLabel="Start 7-day trial"
               className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
               pressScale={0.985}
             >
@@ -1181,6 +1182,7 @@ function PaywallExitDrawer({
           <MotionPressable
             onPress={onContinueFree}
             accessibilityRole="button"
+            accessibilityLabel="Continue with free access"
             className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
             pressScale={0.985}
           >
@@ -1189,6 +1191,7 @@ function PaywallExitDrawer({
           <MotionPressable
             onPress={onReturnToPlans}
             accessibilityRole="button"
+            accessibilityLabel="See annual and monthly plans"
             className="items-center justify-center px-4 py-1"
             pressScale={0.985}
           >
