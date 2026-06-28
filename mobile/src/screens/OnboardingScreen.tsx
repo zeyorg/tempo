@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
+import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
@@ -961,7 +962,6 @@ function PaywallStep({
   onClose: () => void;
 }) {
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
-  const [brandLogoReady, setBrandLogoReady] = useState(false);
   const { height } = useWindowDimensions();
   const reduceMotion = useReducedMotionPreference();
   const compact = height < 820;
@@ -988,18 +988,7 @@ function PaywallStep({
             className="items-center justify-center"
             style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
           >
-            {!brandLogoReady && (
-              <View className="h-9 w-9 items-center justify-center rounded-full border border-ember/25 bg-ember/10">
-                <Text className="text-base font-black text-ember">T</Text>
-              </View>
-            )}
-            <Image
-              source={require('../../tempologoV2.png')}
-              style={{ position: 'absolute', width: compact ? 64 : 76, height: compact ? 64 : 76, opacity: brandLogoReady ? 1 : 0 }}
-              resizeMode="contain"
-              onLoad={() => setBrandLogoReady(true)}
-              onError={() => setBrandLogoReady(false)}
-            />
+            <TempoLogo size={compact ? 64 : 76} />
           </View>
           <View className="flex-row items-baseline gap-2">
             <Text
@@ -2375,11 +2364,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
           <WelcomeRing reduceMotion={reduceMotion} size={ringSize} />
         </View>
-        <Image
-          source={require('../../tempologoV2.png')}
-          style={{ width: logoSize, height: logoSize }}
-          resizeMode="contain"
-        />
+        <TempoLogo size={logoSize} />
       </Animated.View>
 
       <View className="items-center px-2" style={{ marginTop: compact ? 32 : 48 }}>

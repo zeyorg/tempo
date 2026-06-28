@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { Asset } from 'expo-asset';
 import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
@@ -158,13 +157,7 @@ function TempoApp() {
 
 
   useEffect(() => {
-    // Warm the logo asset alongside state load so it's cached before any screen
-    // paints — otherwise the PNG is fetched from Metro on first render and pops in
-    // ~1s late. .catch keeps a failed preload (offline) from blocking startup.
-    Promise.all([
-      loadUserState(),
-      Asset.loadAsync(require('../../tempologoV2.png')).catch(() => {}),
-    ]).then(([saved]) => {
+    loadUserState().then(saved => {
       const base = saved || EMPTY_STATE;
       const repCategories = base.repCategories ?? createDefaultCategories();
       setUserState({ ...base, repCategories });
@@ -896,7 +889,7 @@ function TempoApp() {
 
   return (
     <View className="flex-1 bg-paper">
-      {/* Dashboard stays mounted after onboarding so its Image never unmounts between tab switches */}
+      {/* Dashboard stays mounted after onboarding so its state never resets between tab switches */}
       {isDashboardReady && (
         <View
           pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}
