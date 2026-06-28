@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, CalendarDays, Download, FolderKanban, Lock, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -16,6 +16,7 @@ import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../sh
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
+import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
@@ -338,17 +339,21 @@ export function SettingsView({
           className="flex-row items-center justify-between py-1"
         >
           <View className="flex-1 flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-              {premium ? <FolderKanban size={16} color="#a33028" /> : <Lock size={16} color="#6a635d" />}
-            </View>
+            {premium ? (
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <FolderKanban size={16} color="#a33028" />
+              </View>
+            ) : (
+              <PremiumSignalIcon size={16} />
+            )}
             <View className="flex-1">
               <Text className="text-sm font-semibold text-ink">Categories</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
-                {premium ? 'Tag reps and see return rate by category.' : 'Premium · tag reps by category'}
+                {premium ? 'Tag reps and see return rate by category.' : 'Unlock return patterns by category.'}
               </Text>
             </View>
           </View>
-          <Text className="text-xs font-semibold text-ink-mute">{premium ? 'Manage' : 'Premium'}</Text>
+          <Text className={`text-xs font-semibold ${premium ? 'text-ink-mute' : 'text-ember'}`}>{premium ? 'Manage' : 'Unlock pattern'}</Text>
         </MotionPressable>
       </Card>
 
@@ -497,10 +502,10 @@ export function SettingsView({
           }}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Add scheduled rep' : 'Scheduled reps, Premium feature'}
-          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
+          className={`mt-3 flex-row items-center justify-center gap-2 rounded-xl border py-3 ${premium ? 'border-dashed border-rule' : 'border-ember/30 bg-ember/8'}`}
         >
-          {premium ? <Plus size={16} color="#2a2521" /> : <Lock size={16} color="#6a635d" />}
-          <Text className="text-sm font-bold text-ink">{premium ? 'Add scheduled rep' : 'Premium · schedule a rep'}</Text>
+          {premium ? <Plus size={16} color="#2a2521" /> : <PremiumSignalIcon size={14} />}
+          <Text className={`text-sm font-bold ${premium ? 'text-ink' : 'text-ember'}`}>{premium ? 'Add scheduled rep' : 'Train with scheduled reps'}</Text>
         </MotionPressable>
 
         <Modal
@@ -690,23 +695,23 @@ export function SettingsView({
           className="flex-row items-center justify-between py-3"
         >
           <View className="flex-row items-center gap-3">
-            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-rule/60 bg-paper-lift/60'}`}>
+            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
               {exportLoading ? (
                 <ActivityIndicator size="small" color="#a37a4f" />
               ) : premium ? (
                 <Download size={16} color="#2a2521" />
               ) : (
-                <Lock size={16} color="#b9a99a" />
+                <PremiumSignalIcon size={14} />
               )}
             </View>
             <View>
-              <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink-mute'}`}>Export rep history</Text>
+              <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink'}`}>Export rep history</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
-                {premium ? 'Download your reps as CSV or JSON.' : 'Premium — tap to unlock.'}
+                {premium ? 'Download your reps as CSV or JSON.' : 'Unlock portable CSV and JSON history for deeper review.'}
               </Text>
             </View>
           </View>
-          {!premium && <Lock size={14} color="#b9a99a" />}
+          {!premium && <Text className="text-xs font-black text-ember">Unlock export</Text>}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable

@@ -1,10 +1,11 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { ChevronRight, Lock, Settings2 } from 'lucide-react-native';
+import { Settings2 } from 'lucide-react-native';
 import { StatLabel } from '../../components';
 import { isPremiumUser } from '../lib/premium';
 import { RepCategory, UserPreferences } from '../types';
 import { MotionPressable } from './MotionPressable';
+import { PremiumLockedRow } from './PremiumSignal';
 
 export function CategoryPickerSection({
   categories,
@@ -27,23 +28,14 @@ export function CategoryPickerSection({
     return (
       <View className="mb-5">
         <StatLabel>Category</StatLabel>
-        <MotionPressable
+        <PremiumLockedRow
+          title="Tag this rep"
+          detail="Unlock per-category return patterns and see which projects pull you back fastest."
+          actionLabel="Unlock pattern"
           onPress={onLockedPress}
-          accessibilityRole="button"
           accessibilityLabel="Unlock rep categories with Premium"
-          className="mt-2 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4 py-3"
-        >
-          <View className="flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-              <Lock size={16} color="#6a635d" />
-            </View>
-            <View>
-              <Text className="text-sm font-semibold text-ink">Tag this rep</Text>
-              <Text className="text-xs text-ink-mute">Premium · per-project analytics</Text>
-            </View>
-          </View>
-          <ChevronRight size={16} color="#9a918a" />
-        </MotionPressable>
+          className="mt-2"
+        />
       </View>
     );
   }

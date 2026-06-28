@@ -55,6 +55,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { PaywallPlan } from '../shared/constants/paywall';
 import {
   aggregateReturnRateByWeek,
@@ -218,10 +219,25 @@ export function AnalyticsView({
 
   if (isEmpty) {
     return (
-      <Screen>
-        <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
-        <ProgressEmptyState onNavigateToDashboard={onNavigateToDashboard} />
-      </Screen>
+      <>
+        <Screen>
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+          <ProgressEmptyState
+            onNavigateToDashboard={onNavigateToDashboard}
+            onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
+          />
+        </Screen>
+        <UpgradePaywallSheet
+          visible={premiumAnalyticsPaywallOpen}
+          onClose={() => setPremiumAnalyticsPaywallOpen(false)}
+          onSelectPlan={plan => {
+            setPremiumAnalyticsPaywallOpen(false);
+            onUpgrade?.(plan);
+          }}
+          title="Unlock deeper analytics"
+          subtitle="Tempo turns completed reps into return loops, escape routes, urge timing, and weekly patterns."
+        />
+      </>
     );
   }
 
@@ -454,22 +470,14 @@ function CategoryAnalyticsCard({
 }) {
   if (!premium) {
     return (
-      <MotionPressable
+      <PremiumLockedRow
+        title="Return rate by project"
+        detail="Tag reps to see which projects cost focus — and where you return."
+        actionLabel="Unlock pattern"
         onPress={onUnlock}
-        accessibilityRole="button"
         accessibilityLabel="Unlock per-category analytics with Premium"
-        className="mb-5 rounded-2xl border border-rule bg-paper-lift p-4"
-      >
-        <View className="flex-row items-center gap-3">
-          <View className="h-10 w-10 items-center justify-center rounded-xl border border-rule bg-paper">
-            <Lock size={18} color="#6a635d" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-sm font-semibold text-ink">Return rate by project</Text>
-            <Text className="mt-0.5 text-xs leading-5 text-ink-mute">Tag reps to see which projects cost focus — and where you return.</Text>
-          </View>
-        </View>
-      </MotionPressable>
+        className="mb-5"
+      />
     );
   }
 
@@ -831,24 +839,14 @@ function RecordsCard({ records }: { records: PersonalRecord[] }) {
 
 function PremiumLockedCard({ title, body, onUnlock }: { title: string; body: string; onUnlock: () => void }) {
   return (
-    <MotionPressable
+    <PremiumLockedRow
+      title={title}
+      detail={body}
+      actionLabel="See this trend"
       onPress={onUnlock}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. Upgrade to Premium`}
-      className="mb-4 rounded-lg border border-rule bg-paper-lift p-4"
-      pressScale={0.99}
-    >
-      <View className="flex-row items-center gap-3 opacity-90">
-        <View className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper">
-          <Lock size={17} color="#6a635d" />
-        </View>
-        <View className="flex-1">
-          <Text className="text-sm font-semibold text-ink">{title}</Text>
-          <Text className="mt-0.5 text-xs leading-5 text-ink-mute">{body}</Text>
-          <Text className="mt-1 text-xs font-bold text-ember">Upgrade to see it</Text>
-        </View>
-      </View>
-    </MotionPressable>
+      accessibilityLabel={`${title}. Premium feature`}
+      className="mb-4"
+    />
   );
 }
 
@@ -939,7 +937,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
       <MotionPressable
         onPress={onUnlock}
         accessibilityRole="button"
-        accessibilityLabel="Preview locked Premium analytics. Unlock your data."
+        accessibilityLabel="Example analytics preview. Unlock deeper analytics."
         className="h-[680px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
         pressScale={0.995}
       >
@@ -949,11 +947,11 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <Card className="mb-3 border-rule bg-paper">
             <View className="flex-row items-center justify-between gap-3">
               <View>
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview data</Text>
-                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24 }}>The Premium layer</Text>
+                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
+                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24 }}>What Tempo can show you</Text>
               </View>
               <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-ink-mute">sample</Text>
+                <Text className="text-[10px] font-bold text-ink-mute">example</Text>
               </View>
             </View>
           </Card>
@@ -990,7 +988,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, transform: [{ translateY: -52 }] }}
             >
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
-                <TrendingUp size={21} color={EMBER} strokeWidth={2.35} />
+                <Sparkles size={21} color={EMBER} strokeWidth={2.35} />
               </View>
               <Text
                 className="text-center text-ink"
@@ -998,9 +996,9 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               >
                 See when and why you escape
               </Text>
-              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Unlock trends, routes, and the times your urges hit hardest.</Text>
+              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Example reps preview trends, routes, and the times urges hit hardest.</Text>
               <View className="mt-3 rounded-full bg-ember px-4 py-2">
-                <Text className="text-xs font-black text-paper">Unlock your data</Text>
+                <Text className="text-xs font-black text-paper">Unlock deeper analytics</Text>
               </View>
             </View>
           </View>
@@ -1880,48 +1878,67 @@ function AchievementRecord({ achievement, last }: { achievement: Achievement; la
   );
 }
 
-function ProgressEmptyState({ onNavigateToDashboard }: { onNavigateToDashboard?: () => void }) {
+function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToDashboard?: () => void; onUnlock?: () => void }) {
   return (
     <View>
       <View className="mb-6 items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-rule bg-paper">
           <RotateCcw size={26} color="#867f78" />
         </View>
-        <Text className="mb-2 text-center text-2xl font-semibold text-ink">No data yet.</Text>
+        <Text className="mb-2 text-center text-2xl font-semibold text-ink">No analytics yet</Text>
         <AppText className="mb-5 text-center text-sm leading-5 text-ink-mute">
-          You'll see your training patterns here after your first rep.
+          Finish a few reps and Tempo will start showing your return loop, escape routes, and urge timing.
         </AppText>
         {onNavigateToDashboard && (
           <MotionPressable
             onPress={onNavigateToDashboard}
             accessibilityRole="button"
-            accessibilityLabel="Start your first rep"
+            accessibilityLabel="Start a rep"
             className="rounded-xl bg-ember px-6 py-3"
             pressScale={0.97}
           >
-            <Text className="text-sm font-bold text-paper">Start your first rep</Text>
+            <Text className="text-sm font-bold text-paper">Start a rep</Text>
           </MotionPressable>
         )}
       </View>
 
-      <SectionLabel>What will appear here</SectionLabel>
-      <View className="gap-3 opacity-70">
-        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Return rate</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">First comeback chances</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Clean / Returned / Escaped will shape this once those labels exist.</Text>
-        </View>
-        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>First Urge</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Needs timed urges</Text>
-          <Text className="mt-1 text-xs text-ink-faint">First-urge timing stays quiet until it has enough reps.</Text>
-        </View>
-        <View className="rounded-xl border border-dashed border-rule bg-paper-lift p-4">
-          <StatLabel>Top escape route</StatLabel>
-          <Text className="text-xl font-semibold text-ink-mute">Needs logged urges</Text>
-          <Text className="mt-1 text-xs text-ink-faint">Five routes gives this enough signal.</Text>
-        </View>
+      {onUnlock && (
+        <>
+      <View className="mb-2 flex-row items-center justify-between gap-3">
+        <SectionLabel>What Tempo can show you</SectionLabel>
+        <PremiumSignalBadge label="Preview" />
       </View>
+      <MotionPressable
+        onPress={onUnlock}
+        accessibilityRole="button"
+        accessibilityLabel="Example analytics preview. Unlock deeper analytics."
+        className="overflow-hidden rounded-[24px] border border-ember/25 bg-ember/8"
+        pressScale={0.995}
+      >
+        <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
+        <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/12" />
+        <View className="p-3">
+          <View className="mb-3 flex-row items-center justify-between rounded-2xl border border-ember/20 bg-paper px-3 py-3">
+            <View className="flex-1 pr-3">
+              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
+              <Text className="mt-1 text-base font-black text-ink">Example analytics preview</Text>
+            </View>
+            <PremiumSignalIcon size={16} />
+          </View>
+          <View className="gap-2 opacity-90" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+            <LockedPreviewChartDeck />
+          </View>
+          <View className="mt-1 items-center rounded-2xl border border-ember/25 bg-paper/90 px-4 py-4">
+            <Text className="text-center text-base font-black text-ink">See the pattern after your reps stack up</Text>
+            <Text className="mt-1 text-center text-xs leading-5 text-ink-mute">This preview uses example reps, not hidden personal data.</Text>
+            <View className="mt-3 rounded-full bg-ember px-4 py-2">
+              <Text className="text-xs font-black text-paper">Unlock deeper analytics</Text>
+            </View>
+          </View>
+        </View>
+      </MotionPressable>
+        </>
+      )}
     </View>
   );
 }

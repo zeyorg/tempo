@@ -1,131 +1,128 @@
-import React, { useId } from 'react';
-import { Text, View } from 'react-native';
-import { BarChart3, RotateCcw } from 'lucide-react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { DonutChart } from './Charts';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { BarChart3, Route, RotateCcw, Sparkles, Trophy } from 'lucide-react-native';
+import { DonutChart, LineChart } from './Charts';
 
 const EMBER = '#a33028';
 const SAGE = '#5c8567';
+const CLAY = '#a37a4f';
 const RUST = '#c2380a';
 const RULE = '#ddd4c4';
-const PAPER_LIFT = '#fbfaf7';
 
 const RETURN_TREND = [0.42, 0.52, 0.61, 0.66, 0.72];
-const URGE_BARS = [5, 10, 7, 15, 20, 14, 18, 24, 34, 42, 52, 32];
-const MAX_URGE_BAR = Math.max(...URGE_BARS);
-const URGE_DISTRIBUTION = [
-  { key: 'Phone', value: 38, color: EMBER },
-  { key: 'Task', value: 31, color: SAGE },
-  { key: 'Other', value: 31, color: RUST },
+const TREND_LABELS = ['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now'];
+const ROUTES = [
+  { label: 'Phone', value: 13, ratio: 0.78, color: EMBER },
+  { label: 'Email', value: 9, ratio: 0.54, color: CLAY },
+  { label: 'Switching', value: 7, ratio: 0.42, color: SAGE },
 ];
-
-function MiniReturnRateChart({ height }: { height: number }) {
-  const rawGradientId = useId();
-  const gradientId = `premiumPreviewReturnFill-${rawGradientId.replace(/:/g, '')}`;
-  const width = 300;
-  const padX = 10;
-  const padTop = 6;
-  const padBottom = 9;
-  const innerWidth = width - padX * 2;
-  const innerHeight = height - padTop - padBottom;
-  const points = RETURN_TREND.map((value, index) => {
-    const x = padX + (index / (RETURN_TREND.length - 1)) * innerWidth;
-    const y = padTop + (1 - value) * innerHeight;
-    return { x, y };
-  });
-  const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
-  const area = `${line} L${points[points.length - 1].x},${height - padBottom} L${points[0].x},${height - padBottom} Z`;
-
-  return (
-    <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
-      <Defs>
-        <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={SAGE} stopOpacity="0.22" />
-          <Stop offset="1" stopColor={SAGE} stopOpacity="0.04" />
-        </LinearGradient>
-      </Defs>
-      {[0.3, 0.58, 0.86].map((ratio) => {
-        const y = padTop + ratio * innerHeight;
-        return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.55} />;
-      })}
-      <Path d={area} fill={`url(#${gradientId})`} />
-      <Path d={line} fill="none" stroke={SAGE} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
-      {points.map((point, index) => (
-        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 3.6 : 2.6} fill={SAGE} />
-      ))}
-    </Svg>
-  );
-}
+const OUTCOMES = [
+  { key: 'Clean', value: 18, color: SAGE },
+  { key: 'Returned', value: 17, color: EMBER },
+  { key: 'Escaped', value: 8, color: RUST },
+];
 
 export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean }) {
   return (
     <View
-      className="overflow-hidden rounded-2xl border border-rule bg-paper-lift"
-      style={{ minHeight: compact ? 156 : 212 }}
+      className="overflow-hidden rounded-2xl border border-ember/25 bg-ember/8"
+      style={{ minHeight: compact ? 188 : 236 }}
       pointerEvents="none"
       accessible
       accessibilityRole="summary"
-      accessibilityLabel="Locked Premium analytics preview. See exactly when and why you escape."
+      accessibilityLabel="Example analytics preview. See exactly when and why you escape."
     >
-      <View className="absolute -left-8 -top-10 h-24 w-24 rounded-full bg-ember/12" />
-      <View className="absolute -bottom-12 -right-6 h-28 w-28 rounded-full bg-sage/12" />
+      <View className="absolute -left-8 -top-10 h-28 w-28 rounded-full bg-ember/15" />
+      <View className="absolute -bottom-12 -right-6 h-32 w-32 rounded-full bg-sage/15" />
 
-      <View className={`${compact ? 'p-2.5' : 'p-3'}`} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <View className="mb-1.5">
-          <Text className="text-[9px] font-bold uppercase tracking-widest text-ember">Sample premium insight</Text>
-        </View>
-
-        <View className="rounded-xl border border-rule bg-paper px-2.5 py-1.5">
-          <View className="mb-0.5 flex-row items-center justify-between gap-4">
-            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-              <RotateCcw size={11} color={SAGE} />
-              <Text className="text-[10px] font-bold text-ink" numberOfLines={1}>Return rate by week</Text>
-            </View>
-            <Text className="text-[12px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
+      <View className="p-3 opacity-50" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        <View className="mb-2 flex-row items-center justify-between">
+          <View>
+            <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
+            <Text className="mt-0.5 text-sm font-bold text-ink">What Tempo can show you</Text>
           </View>
-          <MiniReturnRateChart height={compact ? 36 : 68} />
+          <View className="rounded-full border border-ember/25 bg-paper px-2 py-1">
+            <Text className="text-[10px] font-bold text-ink-mute">example</Text>
+          </View>
         </View>
 
-        <View className="mt-1.5 flex-row gap-1.5">
-          <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
-            <View className="mb-0.5 flex-row items-center justify-between">
+        <View className="flex-row gap-2">
+          <View className="flex-1 rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-2 flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5">
-                <BarChart3 size={11} color={EMBER} />
-                <Text className="text-[10px] font-bold text-ink">When urges hit</Text>
+                <RotateCcw size={12} color={SAGE} />
+                <Text className="text-[11px] font-bold text-ink">Return rate</Text>
               </View>
-              <Text className="text-[9px] font-semibold text-ember">Peak 9pm</Text>
+              <Text className="text-sm font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
             </View>
-            <View className="h-[36px] flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3">
-              {URGE_BARS.map((count, index) => {
-                const height = count === 0 ? 3 : 6 + (count / MAX_URGE_BAR) * 23;
-                const isPeak = count === MAX_URGE_BAR;
-                return (
-                  <View key={index} className="h-full flex-1 items-center justify-end">
-                    <View
-                      style={{
-                        width: '68%',
-                        height,
-                        borderRadius: 3,
-                        backgroundColor: isPeak ? 'rgba(163,48,40,0.86)' : 'rgba(163,48,40,0.38)',
-                      }}
-                    />
+            <LineChart values={RETURN_TREND} labels={TREND_LABELS} color={SAGE} fillColor={SAGE} trackColor={RULE} height={compact ? 58 : 70} />
+          </View>
+
+          <View className="w-[36%] rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-1 flex-row items-center gap-1.5">
+              <Trophy size={12} color={EMBER} />
+              <Text className="text-[10px] font-bold text-ink">Records</Text>
+            </View>
+            <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>42m</Text>
+            <Text className="text-[9px] font-semibold text-ink-faint">clean rep</Text>
+            <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper-lift">
+              <View className="h-full rounded-full bg-ember" style={{ width: '74%' }} />
+            </View>
+          </View>
+        </View>
+
+        <View className="mt-2 flex-row gap-2">
+          <View className="flex-1 rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-2 flex-row items-center gap-1.5">
+              <Route size={12} color={RUST} />
+              <Text className="text-[11px] font-bold text-ink">Escape routes</Text>
+            </View>
+            <View className="gap-1.5">
+              {ROUTES.map((route) => (
+                <View key={route.label} className="gap-1">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-[10px] font-semibold text-ink-mute">{route.label}</Text>
+                    <Text className="text-[9px] font-bold text-ink-faint">{route.value}</Text>
                   </View>
-                );
-              })}
+                  <View className="h-1.5 overflow-hidden rounded-full bg-paper-lift">
+                    <View className="h-full rounded-full" style={{ width: `${Math.round(route.ratio * 100)}%`, backgroundColor: route.color }} />
+                  </View>
+                </View>
+              ))}
             </View>
           </View>
 
-          <View className="w-[34%] rounded-xl border border-rule bg-paper px-1.5 py-1.5">
-            <Text className="text-center text-[9px] font-bold text-ink" numberOfLines={1}>Urge distribution</Text>
-            <View className="mt-0.5 items-center">
-              <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 44 : 64} innerRadius={compact ? 14 : 20} outerRadius={compact ? 20 : 30}>
-                <Text className="text-[10px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>38%</Text>
-              </DonutChart>
+          <View className="w-[43%] rounded-xl border border-rule bg-paper px-3 py-2">
+            <View className="mb-1 flex-row items-center gap-1.5">
+              <BarChart3 size={12} color={CLAY} />
+              <Text className="text-[10px] font-bold text-ink">Outcomes</Text>
             </View>
-            <Text className="-mt-0.5 text-center text-[8px] font-bold text-ink-faint" numberOfLines={1}>Top route: Phone</Text>
+            <DonutChart slices={OUTCOMES} size={compact ? 66 : 76} innerRadius={compact ? 20 : 23} outerRadius={compact ? 31 : 35}>
+              <Text className="text-sm font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
+              <Text className="text-[8px] font-bold uppercase tracking-wide text-ink-faint">reps</Text>
+            </DonutChart>
           </View>
         </View>
       </View>
+
+      <BlurView intensity={34} tint="light" style={StyleSheet.absoluteFillObject} pointerEvents="none">
+        <View className="flex-1 items-center justify-center bg-paper/62 px-5">
+          <View
+            className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift"
+            style={{ shadowColor: EMBER, shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }}
+          >
+            <Sparkles size={20} color={EMBER} strokeWidth={2.4} />
+          </View>
+          <Text className="text-center text-base font-black text-ink">See exactly when and why you escape</Text>
+          <Text className="mt-1 max-w-[260px] text-center text-xs leading-5 text-ink-mute">
+            Example reps preview the patterns Premium unlocks after your own data exists.
+          </Text>
+          <View className="mt-3 rounded-full bg-ember px-3 py-1.5">
+            <Text className="text-[11px] font-black text-paper">Unlock deeper analytics</Text>
+          </View>
+        </View>
+      </BlurView>
     </View>
   );
 }
