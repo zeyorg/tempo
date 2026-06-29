@@ -1,8 +1,7 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
-import { BlurView } from 'expo-blur';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
@@ -163,23 +162,26 @@ function TempoApp() {
   const navigateTab = useCallback((to: AppScreen) => { setScreen(to); }, []);
 
   const TAB_SCREENS: AppScreen[] = ['dashboard', 'log', 'recovery', 'profile'];
-  const [pagerWidth, setPagerWidth] = useState(0);
+  const [pagerWidth, setPagerWidth] = useState(() => Dimensions.get('window').width);
   const tabOffsetX = useSharedValue(0);
-  const tabBlurOpacity = useSharedValue(0);
+  const tabGhostOpacity = useSharedValue(0);
 
   useEffect(() => {
     const idx = TAB_SCREENS.indexOf(screen);
-    if (idx >= 0 && pagerWidth > 0) {
-      tabBlurOpacity.value = withSequence(
-        withTiming(1, { duration: 55 }),
-        withTiming(0, { duration: 200 }),
+    if (idx >= 0) {
+      // Subtle opacity dip — motion blur simulation, no external blur lib needed
+      tabGhostOpacity.value = withSequence(
+        withTiming(0.1, { duration: 60 }),
+        withTiming(0, { duration: 180 }),
       );
-      tabOffsetX.value = withSpring(idx * pagerWidth, { damping: 28, stiffness: 320 });
+      tabOffsetX.value = withSpring(idx * pagerWidth, { damping: 36, stiffness: 320 });
     }
   }, [screen, pagerWidth]);
 
-  const tabTrackStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tabOffsetX.value }] }));
-  const tabBlurStyle = useAnimatedStyle(() => ({ opacity: tabBlurOpacity.value }));
+  const tabTrackStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -tabOffsetX.value }],
+    opacity: 1 - tabGhostOpacity.value,
+  }));
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bgReturnNudgeIdRef = useRef<string | null>(null);
@@ -900,8 +902,8 @@ function TempoApp() {
       {/* Horizontal pager: all 4 tab screens slide together as one track */}
       {isDashboardReady && (
         <View style={{ flex: 1, overflow: 'hidden' }} onLayout={e => setPagerWidth(e.nativeEvent.layout.width)}>
-          <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: pagerWidth > 0 ? pagerWidth * 4 : '400%', height: '100%' }]}>
-            <View style={{ width: pagerWidth || '25%', height: '100%' }} pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}>
+          <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: pagerWidth * 4, height: '100%' }]}>
+            <View style={{ width: pagerWidth, height: '100%' }} pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}>
               <Dashboard
                 userState={userState}
                 lastSavedReward={lastSavedReward}
@@ -939,7 +941,7 @@ function TempoApp() {
                 }}
               />
             </View>
-            <View style={{ width: pagerWidth || '25%', height: '100%' }} pointerEvents={screen === 'log' ? 'auto' : 'none'}>
+            <View style={{ width: pagerWidth, height: '100%' }} pointerEvents={screen === 'log' ? 'auto' : 'none'}>
               <LogView
                 userState={userState}
                 onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
@@ -949,10 +951,10 @@ function TempoApp() {
                 onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
               />
             </View>
-            <View style={{ width: pagerWidth || '25%', height: '100%' }} pointerEvents={screen === 'recovery' ? 'auto' : 'none'}>
+            <View style={{ width: pagerWidth, height: '100%' }} pointerEvents={screen === 'recovery' ? 'auto' : 'none'}>
               <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />
             </View>
-            <View style={{ width: pagerWidth || '25%', height: '100%' }} pointerEvents={screen === 'profile' ? 'auto' : 'none'}>
+            <View style={{ width: pagerWidth, height: '100%' }} pointerEvents={screen === 'profile' ? 'auto' : 'none'}>
               <AnalyticsView
                 userState={userState}
                 onNavigateToDashboard={() => setScreen('dashboard')}
@@ -961,10 +963,6 @@ function TempoApp() {
                 onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
               />
             </View>
-          </Animated.View>
-          {/* Motion blur flash during slide — fades out as spring settles */}
-          <Animated.View style={[StyleSheet.absoluteFill, tabBlurStyle]} pointerEvents="none">
-            <BlurView intensity={10} style={StyleSheet.absoluteFill} tint="default" />
           </Animated.View>
         </View>
       )}
