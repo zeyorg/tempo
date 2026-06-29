@@ -162,7 +162,7 @@ function TempoApp() {
   const navigateTab = useCallback((to: AppScreen) => { setScreen(to); }, []);
 
   const TAB_SCREENS: AppScreen[] = ['dashboard', 'log', 'recovery', 'profile'];
-  const [pagerWidth, setPagerWidth] = useState(() => Dimensions.get('window').width);
+  const [pagerWidth, setPagerWidth] = useState(0);
   const tabOffsetX = useSharedValue(0);
   const tabGhostOpacity = useSharedValue(0);
 
@@ -902,7 +902,8 @@ function TempoApp() {
       {/* Horizontal pager: all 4 tab screens slide together as one track */}
       {isDashboardReady && (
         <View style={{ flex: 1, overflow: 'hidden' }} onLayout={e => setPagerWidth(e.nativeEvent.layout.width)}>
-          <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: pagerWidth * 4, height: '100%' }]}>
+          {/* Wait for true container width before rendering — avoids viewport-width stretch on web */}
+          {pagerWidth > 0 && <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: pagerWidth * 4, height: '100%' }]}>
             <View style={{ width: pagerWidth, height: '100%' }} pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}>
               <Dashboard
                 userState={userState}
@@ -963,7 +964,7 @@ function TempoApp() {
                 onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
               />
             </View>
-          </Animated.View>
+          </Animated.View>}
         </View>
       )}
       {/* Non-tab screens overlay the pager via absoluteFill */}
