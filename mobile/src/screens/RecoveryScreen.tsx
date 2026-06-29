@@ -74,8 +74,8 @@ export function RecoveryView({
           }
         : availableRestorePts <= 0
           ? {
-              title: 'Recovery points used today',
-              detail: 'Today\'s recovery points are used. This reset still counts.',
+              title: 'Reset still counts',
+              detail: 'It just won\'t add more tank points today.',
             }
           : restoredPts < rawRestorePts
             ? {
