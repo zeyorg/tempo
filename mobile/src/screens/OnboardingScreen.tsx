@@ -1740,34 +1740,25 @@ function TrainingTimeSlider({
 function PaywallContinueButton({ label = 'Continue', onPress }: { label?: string; onPress: () => void }) {
   const reduceMotion = useReducedMotionPreference();
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 10);
 
   useEffect(() => {
-    if (reduceMotion) {
-      opacity.value = 1;
-      translateY.value = 0;
-      return;
-    }
-
     opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-    translateY.value = withDelay(260, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
-  }, [opacity, reduceMotion, translateY]);
+  }, [opacity, reduceMotion]);
 
-  const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
+  const entranceStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
+  // ponytail: AnimatedPressable (Animated.createAnimatedComponent) doesn't forward NativeWind className on web —
+  // use a plain View wrapper for bg/shape, MotionPressable for press feel, inline styles for layout
   return (
-    <Animated.View style={style}>
+    <Animated.View style={[{ borderRadius: 8, backgroundColor: '#a33028', overflow: 'hidden', minHeight: 60 }, entranceStyle]}>
       <MotionPressable
         accessibilityRole="button"
         onPress={onPress}
-        className="relative min-h-[60px] items-center justify-center rounded-lg bg-ember px-5 py-4"
         pressScale={0.985}
+        style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
         <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
-        <View className="absolute right-5 h-8 w-8 items-center justify-center">
+        <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
           <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
         </View>
       </MotionPressable>
