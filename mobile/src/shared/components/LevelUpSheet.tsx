@@ -105,7 +105,7 @@ export function LevelUpSheet({
             </View>
 
             {payload.isMax ? (
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>Peak tier — no further advancement</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>Peak tier. No further advancement</Text>
             ) : (
               <>
                 <Text style={{ fontSize: 12, color: '#2e2622', marginBottom: 8 }}>
@@ -146,7 +146,7 @@ export function LevelUpSheet({
               onSeePath();
             }}
             accessibilityRole="button"
-            accessibilityLabel="See your path — open the Stamina Ladder"
+            accessibilityLabel="See your path. Open the Stamina Ladder"
             style={{
               minHeight: 54,
               alignItems: 'center',

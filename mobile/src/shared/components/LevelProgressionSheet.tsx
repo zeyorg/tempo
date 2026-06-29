@@ -123,7 +123,7 @@ export function LevelProgressionSheet({
               Level Progression
             </Text>
             <Text style={{ fontSize: 13, color: '#3d3530', marginTop: 5, lineHeight: 19 }}>
-              Every live rep at your target duration counts — finished clean or returned from an urge. Advance by doing the work. Your quality over time determines if you hold the level.
+              Every live rep at your target duration counts, whether finished clean or returned from an urge. Advance by doing the work. Your quality over time determines if you hold the level.
             </Text>
           </View>
 
@@ -270,7 +270,7 @@ export function LevelProgressionSheet({
                             </>
                           ) : (
                             <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>
-                              Peak tier — keep training
+                              Peak tier. Keep training
                             </Text>
                           )}
 
@@ -341,7 +341,7 @@ export function LevelProgressionSheet({
                             {isPast
                               ? 'Completed'
                               : isMax
-                                ? 'Max level — no further advancement'
+                                ? 'Max level. No further advancement'
                                 : `${lvl.completionsRequired} reps to advance`}
                           </Text>
                         </View>

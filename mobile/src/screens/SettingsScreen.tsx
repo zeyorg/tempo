@@ -648,7 +648,7 @@ export function SettingsView({
       </Card>
       {Platform.OS === 'web' && (
         <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
-          Note: reminders only fire on the iOS/Android app — the web preview is for layout.
+          Note: reminders only fire on the iOS/Android app. The web preview is for layout.
         </AppText>
       )}
 
@@ -691,7 +691,7 @@ export function SettingsView({
           }}
           disabled={exportLoading}
           accessibilityRole="button"
-          accessibilityLabel={premium ? 'Export rep history' : 'Export rep history — premium only'}
+          accessibilityLabel={premium ? 'Export rep history' : 'Export rep history. Premium only'}
           className="flex-row items-center justify-between py-3"
         >
           <View className="flex-row items-center gap-3">
@@ -761,7 +761,7 @@ export function SettingsView({
           paywallContext === 'schedule'
             ? 'Plan a specific rep with duration, depth mode, category, and start time.'
             : paywallContext === 'export'
-              ? 'Export your full rep history as CSV or JSON — your data, your way.'
+              ? 'Export your full rep history as CSV or JSON. Your data, your way.'
               : undefined
         }
       />

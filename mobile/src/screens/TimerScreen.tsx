@@ -54,7 +54,7 @@ function getBackgroundReturnCopy(durationSeconds: number) {
       zone,
       eyebrow: 'LONG DRIFT',
       title: 'Did the rep break?',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Be honest — this is how Tempo learns.`,
+      body: `You were away for ${formatAwayDuration(durationSeconds)}. Be honest. This is how Tempo learns.`,
       primaryLabel: 'I returned',
       primarySub: 'Continue the rep',
       surfSub: 'Still feel pulled away',
@@ -388,7 +388,7 @@ export function TimerView({
       fireHaptic('start');
     };
     if (Platform.OS === 'web') {
-      const text = window.prompt('Park a thought — come back to it after the rep:');
+      const text = window.prompt('Park a thought. Come back to it after the rep:');
       if (text) capture(text);
     } else {
       Alert.prompt(
@@ -834,7 +834,7 @@ export function TimerView({
                     setState('urge');
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="I want to escape — start an urge surf"
+                  accessibilityLabel="I want to escape. Start an urge surf"
                   className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
                   pressScale={0.985}
                 >
@@ -847,7 +847,7 @@ export function TimerView({
                 <MotionPressable
                   onPress={parkThought}
                   accessibilityRole="button"
-                  accessibilityLabel="Park a thought — save a thought without stopping the timer"
+                  accessibilityLabel="Park a thought. Save a thought without stopping the timer"
                   hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
                   className="flex-row items-center justify-center gap-1.5 py-3"
                 >
@@ -865,7 +865,7 @@ export function TimerView({
                     <MotionPressable
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
-                      accessibilityLabel="I'm done early — finish the rep now"
+                      accessibilityLabel="I'm done early. Finish the rep now"
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
                       pressScale={0.985}
                     >
@@ -873,7 +873,7 @@ export function TimerView({
                     </MotionPressable>
                     {showSubSixtyWarning && (
                       <Text className="mt-2 text-center text-xs text-clay">
-                        Under 60 s — this rep won't count toward your tally.
+                        Under 60 s. This rep won't count toward your tally.
                       </Text>
                     )}
                   </View>
@@ -991,7 +991,7 @@ export function TimerView({
                 <MotionPressable
                   onPress={() => setLeaveConfirmVisible(true)}
                   accessibilityRole="button"
-                  accessibilityLabel="I need to leave — end the rep"
+                  accessibilityLabel="I need to leave. End the rep"
                   className="items-center py-2"
                 >
                   <Text className="text-sm font-medium text-ink-faint">I need to leave</Text>
@@ -1058,7 +1058,7 @@ export function TimerView({
       <ConfirmSheet
         visible={leaveConfirmVisible}
         title="Leave this rep?"
-        description="Use this if something came up or you gave in — not just because you finished."
+        description="Use this if something came up or you gave in. Not just because you finished."
         confirmLabel="Leave rep"
         cancelLabel="Stay in rep"
         destructive

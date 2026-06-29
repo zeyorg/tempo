@@ -69,21 +69,21 @@ export function RecoveryView({
     const capState =
       capPts <= 0
         ? {
-            title: 'No tank points to restore yet',
-            detail: 'The 30% cap opens after focus strain. This reset still counts.',
+            title: 'Recovery points not open yet',
+            detail: 'Spend focus points first. This reset still counts.',
           }
         : availableRestorePts <= 0
           ? {
-              title: 'Recovery cap reached',
-              detail: 'The 30% cap is used up for today. This reset still counts.',
+              title: 'Reset saved',
+              detail: 'It counts as recovery, but won\'t count toward Focus Tank today.',
             }
           : restoredPts < rawRestorePts
             ? {
-                title: '30% cap is limiting this reset',
-                detail: `This reset restores +${restoredPts} pts from the ${availableRestorePts} pts left today.`,
+                title: 'Recovery cap applied',
+                detail: `Restores +${restoredPts} pts today. Uses the remaining ${availableRestorePts} recovery pts.`,
               }
             : {
-                title: '30% recovery cap',
+                title: 'Recovery points available',
                 detail: `Up to ${availableRestorePts} pts can still be restored today.`,
               };
 
@@ -202,10 +202,10 @@ export function RecoveryView({
             Restores capacity
           </Text>
         </View>
-        <Text className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-ink-mute">
+        <Text className="mt-2 text-xs font-semibold text-ink-mute">
           {tankPreview.capState.title}
         </Text>
-        <Text className="mt-0.5 text-[10px] leading-4 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+        <Text className="mt-1 text-xs leading-5 text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
           {tankPreview.capState.detail}
         </Text>
       </View>

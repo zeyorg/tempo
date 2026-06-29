@@ -114,7 +114,7 @@ export function CategoryManagementView({
       </View>
 
       <AppText className="mb-5 text-sm leading-5 text-ink-mute">
-        Tag reps to see return rate by project. Deleting a category never removes reps — they show as Uncategorised.
+        Tag reps to see return rate by project. Deleting a category never removes reps. They show as Uncategorised.
       </AppText>
 
       <View className="mb-4 rounded-2xl border border-rule bg-paper-lift">
