@@ -107,7 +107,7 @@ export function FocusTankInfoModal({
               <Text className="text-sm font-semibold text-sage/70">pts / min</Text>
             </View>
             <Text className="mt-1.5 text-xs leading-4 text-ink-faint">
-              Capped at restoring 30% of what you spent today — it softens the load but can't refill an empty tank.
+              Recovery can restore up to 30% of today's spent points. It softens the load, but can't refill an empty tank.
             </Text>
           </View>
 

@@ -443,7 +443,7 @@ export function AnalyticsView({
         onUpgrade?.(plan);
       }}
       title="See return rate by category"
-      subtitle="Know which projects cost you focus — and where you actually come back."
+      subtitle="Know which projects cost focus. See where you actually come back."
     />
     <UpgradePaywallSheet
       visible={premiumAnalyticsPaywallOpen}
@@ -452,7 +452,7 @@ export function AnalyticsView({
         setPremiumAnalyticsPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="See what breaks your focus — and what brings you back."
+      title="See what breaks your focus and what brings you back."
       subtitle="Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows."
     />
     </>
@@ -472,7 +472,7 @@ function CategoryAnalyticsCard({
     return (
       <PremiumLockedRow
         title="Return rate by project"
-        detail="Tag reps to see which projects cost focus — and where you return."
+        detail="Tag reps to see which projects cost focus. See where you return."
         actionLabel="Unlock pattern"
         onPress={onUnlock}
         accessibilityLabel="Unlock per-category analytics with Premium"
@@ -664,7 +664,7 @@ function StaminaCard({
           />
         </View>
         <Text className="mt-1.5 text-xs leading-4 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-          {Math.max(0, Math.round(focusTank.capacityPoints - focusTank.usedPoints))} of {Math.round(focusTank.capacityPoints)} daily capacity
+          {Math.max(0, Math.round(focusTank.capacityPoints - focusTank.usedPoints))}/{Math.round(focusTank.capacityPoints)} pts left today
         </Text>
         {tankGrowsTomorrow && (
           <Text className="mt-0.5 text-[11px] leading-4 text-sage" style={{ fontVariant: ['tabular-nums'] }}>

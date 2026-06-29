@@ -848,7 +848,7 @@ function FirstRunBanner({
   onDismiss: () => void;
 }) {
   const routeLine = escapeRoute && escapeRoute !== 'None'
-    ? `You said ${escapeRoute.toLowerCase()} pulls you — let's see you return.`
+    ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
 
   const openCustomDuration = () => {

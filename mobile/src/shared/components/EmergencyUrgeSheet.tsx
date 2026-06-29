@@ -85,11 +85,11 @@ export function EmergencyUrgeSheet({
             </Text>
           </Animated.View>
           <Text className="text-xs font-bold uppercase tracking-widest text-ink-mute">
-            {surfReady ? 'You did it' : 'Breathe — ride the wave'}
+            {surfReady ? 'You did it' : 'Breathe. Ride the wave'}
           </Text>
         </View>
 
-        <Text className="mb-2 text-sm text-ink-mute">Name the route — naming weakens it.</Text>
+        <Text className="mb-2 text-sm text-ink-mute">Name the route. Naming weakens it.</Text>
         <View className="mb-5 flex-row flex-wrap gap-2">
           {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
             <Pill key={item} value={item} active={route === item} onPress={setRoute} />

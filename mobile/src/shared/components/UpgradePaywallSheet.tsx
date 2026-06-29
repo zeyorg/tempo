@@ -24,7 +24,7 @@ const FEATURE_GROUPS = [
     icon: Route,
     color: RUST,
     label: 'Urge Patterns',
-    detail: 'Find the times, routes, and categories where you escape most — and where you come back.',
+    detail: 'Find the times, routes, and categories where you escape most. See where you come back.',
   },
   {
     icon: Trophy,
@@ -44,7 +44,7 @@ export function UpgradePaywallSheet({
   visible,
   onClose,
   onSelectPlan,
-  title = 'See what breaks your focus — and what brings you back.',
+  title = 'See what breaks your focus and what brings you back.',
   subtitle = 'Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows.',
 }: {
   visible: boolean;

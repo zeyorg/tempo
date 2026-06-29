@@ -442,7 +442,7 @@ export function PlanSession({
           <MotionPressable
             onPress={() => setEditingGoal(true)}
             accessibilityRole="button"
-            accessibilityLabel="Goal — tap to edit"
+            accessibilityLabel="Goal. Tap to edit"
             className="flex-row items-center justify-between rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
           >
             <Text

@@ -1034,7 +1034,7 @@ function PaywallStep({
   const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
   const headlineSub = archetypeLabel
     ? `Premium reveals when you escape, when you return, and when you focus best.`
-    : `Premium shows what breaks your focus — and what brings you back.`;
+    : `Premium shows what breaks your focus and what brings you back.`;
 
   return (
     <View className={`${compact ? 'flex-1' : ''} pb-1`}>
@@ -2101,7 +2101,7 @@ function GuidedRep({
               <MotionPressable
                 onPress={startSurf}
                 accessibilityRole="button"
-                accessibilityLabel="I want to escape — start an urge surf"
+                accessibilityLabel="I want to escape. Start an urge surf"
                 className="min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                 pressScale={0.97}
               >

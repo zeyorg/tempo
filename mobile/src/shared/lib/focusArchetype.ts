@@ -48,18 +48,18 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
 
   if (quickCount >= 1 && quickCount >= mindCount && quickCount >= workCount) {
     label = 'Quick-Slip';
-    blurb = 'Most urges arrive in the first 6 min — phone-driven exits are your signature escape route.';
+    blurb = 'Most urges arrive in the first 6 minutes. Phone-driven exits are your signature escape route.';
   } else if (mindCount >= 1 && mindCount >= quickCount && mindCount >= workCount) {
     label = 'Mind-Wanderer';
-    blurb = 'Your urges often start internal — fatigue or anxiety pulls focus before you notice the drift.';
+    blurb = 'Your urges often start inside the body. Fatigue or anxiety pulls focus before you notice the drift.';
   } else if (workCount >= 1 && workCount >= quickCount && workCount >= mindCount) {
     label = 'Steady-Climber';
-    blurb = 'Your escapes tend to feel productive — email and task switches are the hardest urges to catch.';
+    blurb = 'Your escapes tend to feel productive. Email and task switches are the hardest urges to catch.';
   } else {
     label = 'Scattered-Starter';
     // "Other only" or no named routes — don't treat this as a failure state
     blurb = hasNamedRoutes
-      ? 'Your urge pattern is still forming — a few reps will reveal your signature drift.'
+      ? 'Your urge pattern is still forming. A few reps will reveal your signature drift.'
       : 'Your escape is personal. Tempo will learn your drift pattern from your first few reps.';
   }
 

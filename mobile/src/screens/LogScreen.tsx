@@ -244,7 +244,7 @@ export function LogView({
             />
             {selected.category && !selectedCategoryName && (
               <AppText className="mt-1 text-xs text-ink-faint">
-                Previously tagged as “{selected.category}” — that category was removed. Pick a new one or leave untagged.
+                Previously tagged as “{selected.category}”. That category was removed. Pick a new one or leave untagged.
               </AppText>
             )}
           </Card>
