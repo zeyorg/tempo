@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Text, TextInput, TextProps, View } from 'react-native';
+import { ScrollView, Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Home, List, LucideIcon } from 'lucide-react-native';
@@ -9,14 +9,14 @@ import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 export function Screen({ children, scroll = true, className = '' }: { children: React.ReactNode; scroll?: boolean; className?: string }) {
   const body = scroll ? (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 14, paddingBottom: 112 }}
       showsVerticalScrollIndicator={true}
       indicatorStyle="black"
     >
       {children}
-    </Animated.ScrollView>
+    </ScrollView>
   ) : (
     <View className="flex-1 px-6 pt-8 pb-8">{children}</View>
   );

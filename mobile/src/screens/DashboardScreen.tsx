@@ -266,7 +266,7 @@ export function Dashboard({
               accessibilityRole="button"
               accessibilityLabel="Emergency urge, open urge surf"
               hitSlop={6}
-              className="h-11 w-11 items-center justify-center rounded-full border border-rust/30 bg-rust/10"
+              style={{ height: 44, width: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(194, 56, 10, 0.3)', backgroundColor: 'rgba(194, 56, 10, 0.1)' }}
             >
               <LifeBuoy size={19} color="#c2380a" />
             </MotionPressable>
@@ -464,8 +464,8 @@ export function Dashboard({
                   onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
-                  className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
                   pressScale={0.985}
+                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#a33028', paddingHorizontal: 24 }}
                 >
                   <Text
                     className="text-center text-paper"
@@ -553,8 +553,8 @@ export function Dashboard({
             onPress={onShutdownClick}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
-            className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-rule bg-paper-lift px-4 py-3"
             pressScale={0.97}
+            style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
             <Moon size={16} color="#6b6560" />
             <Text className="text-sm font-bold text-ink">Close Day</Text>
@@ -804,9 +804,8 @@ function DashboardChallengeCard({
       onPress={() => onOpenChallenge?.()}
       accessibilityRole="button"
       accessibilityLabel={`Open Stats for challenge ${challenge.definition.name}.`}
-      className="mt-3 w-full rounded-xl border border-rule bg-paper-lift px-3 py-2"
       pressScale={0.99}
-      style={dashboardStyles.challengeCard}
+      style={[dashboardStyles.challengeCard, { marginTop: 12, width: '100%', borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 12, paddingVertical: 8 }]}
     >
       <View className="gap-1.5">
         <View className="flex-row items-center justify-between gap-3">
