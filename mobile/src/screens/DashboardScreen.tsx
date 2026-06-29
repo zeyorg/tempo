@@ -234,7 +234,7 @@ export function Dashboard({
     <View style={{ flex: 1 }}>
       <Screen>
         <View className="mb-3 flex-row items-center justify-between">
-          <Pressable onPress={() => {
+          <MotionPressable pressScale={0.97} onPress={() => {
               if (!ENABLE_DEV_TEST_CONTROLS) return;
               if (devTapTimer.current) clearTimeout(devTapTimer.current);
               const next = devTapCount + 1;
@@ -257,7 +257,7 @@ export function Dashboard({
                 Tempo
               </Text>
             </View>
-          </Pressable>
+          </MotionPressable>
           <View className="flex-row items-center gap-3">
             <ConsistencyChip label={consistency.label} compactLabel={consistency.compactLabel} />
             <MotionPressable
@@ -356,14 +356,15 @@ export function Dashboard({
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
-              <Pressable
+              <MotionPressable
+                pressScale={0.92}
                 onPress={onDismissAutoEndMessage}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss auto-end message"
               >
                 <Text className="text-xs text-ink-faint">×</Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           )}
           </View>{/* end dimming wrapper */}
@@ -909,7 +910,8 @@ function FirstRunBanner({
           ))}
         </View>
         {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
-        {Platform.OS !== 'android' && <Pressable
+        {Platform.OS !== 'android' && <MotionPressable
+          pressScale={0.96}
           onPress={openCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
@@ -924,7 +926,7 @@ function FirstRunBanner({
               ? `Custom: ${duration}m`
               : 'Custom duration…'}
           </Text>
-        </Pressable>}
+        </MotionPressable>}
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
@@ -947,14 +949,15 @@ function FirstRunBanner({
         </MotionPressable>
       </View>
 
-      <Pressable
+      <MotionPressable
+        pressScale={0.96}
         onPress={onDismiss}
         accessibilityRole="button"
         accessibilityLabel="Skip for now"
         className="mt-3 h-11 w-full items-center justify-center"
       >
         <Text className="text-sm font-semibold text-ink-faint">Skip for now</Text>
-      </Pressable>
+      </MotionPressable>
     </View>
   );
 }
@@ -978,14 +981,15 @@ function PostRecoveryNudge({
           Pressure's lower. Ready for a short one?
         </Text>
         {onDismiss && (
-          <Pressable
+          <MotionPressable
+            pressScale={0.92}
             onPress={onDismiss}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Dismiss next-rep offer"
           >
             <Text className="text-base leading-5 text-sage/60">×</Text>
-          </Pressable>
+          </MotionPressable>
         )}
       </View>
       <View className="flex-row gap-2">

@@ -5,7 +5,7 @@ import { Easing } from 'react-native-reanimated';
 export const motion = {
   duration: {
     instant: 0,
-    press: 120,
+    press: 80,
     fast: 160,
     standard: 220,
     exit: 140,
@@ -15,10 +15,17 @@ export const motion = {
     inOut: Easing.bezier(0.77, 0, 0.175, 1),
   },
   press: {
-    opacity: 0.86,
+    opacity: 0.82,
     subtleOpacity: 0.72,
-    scale: 0.97,
-    subtleScale: 0.985,
+    scale: 0.93,
+    subtleScale: 0.97,
+  },
+  spring: {
+    press:         { damping: 12, stiffness: 200 },
+    pressSubtle:   { damping: 16, stiffness: 240 },
+    screenArrival: { damping: 18, stiffness: 200 },
+    celebration:   { damping: 8,  stiffness: 150 },
+    sheetSnap:     { damping: 20, stiffness: 220, mass: 0.6 },
   },
   transition: {
     frequent: 'instant',
@@ -48,11 +55,4 @@ export function useReducedMotionPreference() {
   }, []);
 
   return reduceMotion;
-}
-
-export function pressableFeedback(pressed: boolean, disabled = false, scale: number = motion.press.scale) {
-  return {
-    opacity: disabled ? 0.45 : pressed ? motion.press.opacity : 1,
-    transform: [{ scale: pressed && !disabled ? scale : 1 }],
-  };
 }

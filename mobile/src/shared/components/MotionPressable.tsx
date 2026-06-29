@@ -1,6 +1,14 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Platform, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
-import { motion, pressableFeedback } from '../lib/motion';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
+} from 'react-native-reanimated';
+import { motion, useReducedMotionPreference } from '../lib/motion';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function MotionPressable({
   children,
@@ -8,27 +16,60 @@ export function MotionPressable({
   disabled,
   pressScale = motion.press.scale,
   style,
+  onPressIn: onPressInProp,
+  onPressOut: onPressOutProp,
   ...props
-}: PressableProps & {
+}: Omit<PressableProps, 'style'> & {
   children: React.ReactNode;
   className?: string;
   pressScale?: number;
+  style?: StyleProp<ViewStyle>;
 }) {
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(disabled ? 0.45 : 1);
+  const reduceMotion = useReducedMotionPreference();
+
+  useEffect(() => {
+    opacity.value = disabled ? 0.45 : 1;
+  }, [disabled, opacity]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+    opacity: opacity.value,
+  }));
+
+  const handlePressIn: PressableProps['onPressIn'] = (e) => {
+    if (!disabled) {
+      scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
+      opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.press });
+    }
+    onPressInProp?.(e);
+  };
+
+  const handlePressOut: PressableProps['onPressOut'] = (e) => {
+    if (reduceMotion || disabled) {
+      scale.value = withTiming(1, { duration: 0 });
+      opacity.value = withTiming(disabled ? 0.45 : 1, { duration: 0 });
+    } else {
+      scale.value = withSpring(1, motion.spring.press);
+      opacity.value = withSpring(1, motion.spring.press);
+    }
+    onPressOutProp?.(e);
+  };
+
   const webMotionClass = Platform.OS === 'web' ? 'transition duration-150 ease-out' : '';
   const pressableClassName = [className, webMotionClass].filter(Boolean).join(' ');
 
   return (
-    <Pressable
+    <AnimatedPressable
       {...props}
       className={pressableClassName}
       disabled={disabled}
-      style={({ pressed }) => {
-        const base = pressableFeedback(pressed, Boolean(disabled), pressScale) as StyleProp<ViewStyle>;
-        if (typeof style === 'function') return [base, style({ pressed })];
-        return [base, style as StyleProp<ViewStyle>];
-      }}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={[animatedStyle, style] as StyleProp<ViewStyle>}
     >
       {children}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
