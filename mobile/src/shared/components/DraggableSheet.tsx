@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { motion } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import {
   DEFAULT_DISMISS_DISTANCE,
   DEFAULT_DISMISS_VELOCITY,
@@ -69,6 +69,7 @@ export function DraggableSheet({
   accessibilityLabel = 'Close sheet',
   pointerEventsBoxNone = false,
 }: DraggableSheetProps) {
+  const reduceMotion = useReducedMotionPreference();
   const { height: windowHeight } = useWindowDimensions();
   const [rendered, setRendered] = useState(visible);
   const translateY = useSharedValue(windowHeight);
@@ -78,13 +79,13 @@ export function DraggableSheet({
     if (visible) {
       setRendered(true);
       translateY.value = withTiming(0, {
-        duration: motion.duration.standard,
+        duration: reduceMotion ? 0 : motion.duration.standard,
         easing: motion.easing.out,
       });
     } else if (rendered) {
       translateY.value = withTiming(
         sheetHeight.value || windowHeight,
-        { duration: motion.duration.standard, easing: motion.easing.inOut },
+        { duration: reduceMotion ? 0 : motion.duration.standard, easing: motion.easing.inOut },
         finished => {
           if (finished) runOnJS(setRendered)(false);
         },
@@ -104,7 +105,7 @@ export function DraggableSheet({
       if (shouldDismissSheet(event.translationY, event.velocityY, dismissDistance, dismissVelocity)) {
         translateY.value = withTiming(
           sheetHeight.value || windowHeight,
-          { duration: motion.duration.exit, easing: motion.easing.inOut },
+          { duration: reduceMotion ? 0 : motion.duration.exit, easing: motion.easing.inOut },
           finished => {
             if (finished) runOnJS(onClose)();
           },

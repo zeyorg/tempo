@@ -13,6 +13,7 @@ import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
+import { useReducedMotionPreference } from '../lib/motion';
 
 export type CelebrationOutcome = 'completed' | 'returned' | 'logged' | 'recovery' | 'challenge';
 
@@ -67,6 +68,7 @@ export function RepCompleteCelebration({
   onDismiss: () => void;
   autoDismissMs?: number;
 }) {
+  const reduceMotion = useReducedMotionPreference();
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.4);
   const lineA = useSharedValue(0);
@@ -84,16 +86,25 @@ export function RepCompleteCelebration({
       lineD.value = 0;
       return;
     }
-    fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    scale.value = withSpring(1, { damping: 9, stiffness: 140 });
-    lineA.value = withDelay(280, withTiming(1, { duration: 240 }));
-    lineB.value = withDelay(420, withTiming(1, { duration: 240 }));
-    lineC.value = withDelay(560, withTiming(1, { duration: 240 }));
-    lineD.value = withDelay(700, withTiming(1, { duration: 240 }));
+    if (reduceMotion) {
+      fade.value = withTiming(1, { duration: 160 });
+      scale.value = withTiming(1, { duration: 160 });
+      lineA.value = withDelay(80, withTiming(1, { duration: 120 }));
+      lineB.value = withDelay(80, withTiming(1, { duration: 120 }));
+      lineC.value = withDelay(80, withTiming(1, { duration: 120 }));
+      lineD.value = withDelay(80, withTiming(1, { duration: 120 }));
+    } else {
+      fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+      scale.value = withSpring(1, { damping: 9, stiffness: 140 });
+      lineA.value = withDelay(280, withTiming(1, { duration: 240 }));
+      lineB.value = withDelay(420, withTiming(1, { duration: 240 }));
+      lineC.value = withDelay(560, withTiming(1, { duration: 240 }));
+      lineD.value = withDelay(700, withTiming(1, { duration: 240 }));
+    }
 
     const timer = setTimeout(onDismiss, autoDismissMs);
     return () => clearTimeout(timer);
-  }, [visible, autoDismissMs, onDismiss, fade, scale, lineA, lineB, lineC, lineD]);
+  }, [visible, autoDismissMs, onDismiss, reduceMotion, fade, scale, lineA, lineB, lineC, lineD]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));

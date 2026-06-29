@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { useReducedMotionPreference } from '../lib/motion';
 import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute } from '../types';
 import { MotionPressable } from './MotionPressable';
@@ -28,6 +29,7 @@ export function EmergencyUrgeSheet({
   onComplete: (route: EscapeRoute) => void;
   onCancel: () => void;
 }) {
+  const reduceMotion = useReducedMotionPreference();
   const initial: EscapeRoute = defaultRoute && defaultRoute !== 'None' ? defaultRoute : 'Phone';
   const [route, setRoute] = useState<EscapeRoute>(initial);
   const [seconds, setSeconds] = useState(30);
@@ -37,16 +39,21 @@ export function EmergencyUrgeSheet({
     if (!visible) {
       setSeconds(30);
       setRoute(initial);
+      breath.value = 1;
       return;
     }
-    breath.value = withRepeat(
-      withTiming(1.05, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
+    if (!reduceMotion) {
+      breath.value = withRepeat(
+        withSequence(
+          withTiming(1.05, { duration: 2000, easing: Easing.in(Easing.quad) }),
+          withTiming(1, { duration: 2000, easing: Easing.out(Easing.quad) }),
+        ),
+        -1,
+      );
+    }
     const id = setInterval(() => setSeconds(v => Math.max(0, v - 1)), 1000);
     return () => clearInterval(id);
-  }, [visible, initial, breath]);
+  }, [visible, initial, reduceMotion, breath]);
 
   const breathStyle = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
 

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
@@ -22,12 +23,24 @@ import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 
 function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
+  const selScale = useSharedValue(1);
+  useEffect(() => {
+    if (active) {
+      selScale.value = withSequence(
+        withSpring(1.04, { damping: 10, stiffness: 300 }),
+        withTiming(1, { duration: 220 }),
+      );
+    }
+  }, [active, selScale]);
+  const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
   return (
-    <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
-      <Text className={'text-sm font-semibold ' + text}>{label || value}</Text>
-    </MotionPressable>
+    <Animated.View style={selStyle}>
+      <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
+        <Text className={'text-sm font-semibold ' + text}>{label || value}</Text>
+      </MotionPressable>
+    </Animated.View>
   );
 }
 

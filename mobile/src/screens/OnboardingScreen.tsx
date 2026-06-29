@@ -38,17 +38,29 @@ function Pill<T extends string>({
   active: boolean;
   onPress: (value: T) => void;
 }) {
+  const selScale = useSharedValue(1);
+  useEffect(() => {
+    if (active) {
+      selScale.value = withSequence(
+        withSpring(1.04, { damping: 10, stiffness: 300 }),
+        withTiming(1, { duration: 220 }),
+      );
+    }
+  }, [active, selScale]);
+  const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
   return (
-    <MotionPressable
-      onPress={() => onPress(value)}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={'rounded-lg border px-3 py-2 ' + box}
-    >
-      <Text className={'text-sm font-semibold ' + text}>{label ?? value}</Text>
-    </MotionPressable>
+    <Animated.View style={selStyle}>
+      <MotionPressable
+        onPress={() => onPress(value)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        className={'rounded-lg border px-3 py-2 ' + box}
+      >
+        <Text className={'text-sm font-semibold ' + text}>{label ?? value}</Text>
+      </MotionPressable>
+    </Animated.View>
   );
 }
 
