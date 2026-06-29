@@ -1,5 +1,5 @@
 import '../../global.css';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -71,6 +71,7 @@ import { createDefaultCategories } from '../shared/constants/categories';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
@@ -150,6 +151,17 @@ function TempoApp() {
   const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
+  const [transitionType, setTransitionType] = useState<TransitionType>('forward');
+
+  const navigate = useCallback((to: AppScreen, type: TransitionType = 'forward') => {
+    setTransitionType(type);
+    setScreen(to);
+  }, []);
+
+  const navigateTab = useCallback((to: AppScreen) => {
+    setTransitionType('tab');
+    setScreen(to);
+  }, []);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bgReturnNudgeIdRef = useRef<string | null>(null);
@@ -513,7 +525,7 @@ function TempoApp() {
       }
     }
     setActiveSession(null);
-    setScreen('dashboard');
+    navigate('dashboard', 'back');
   };
 
   const handleCompleteShutdown = (firstTask: string, openLoops: string) => {
@@ -532,7 +544,7 @@ function TempoApp() {
             ]
           : prev.shutdownNotes || [],
     }));
-    setScreen('dashboard');
+    navigate('dashboard', 'back');
   };
 
   const handleCompleteEmergencyUrge = (route: EscapeRoute) => {
@@ -703,7 +715,7 @@ function TempoApp() {
             setLastSavedReward(undefined);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
-          onCancel={() => { setPlanDraft(null); setScreen('dashboard'); }}
+          onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
           onManageCategories={(goal, category) => {
             setPlanDraft({ goal, category });
             setCategoryReturnScreen('customize');
@@ -749,12 +761,12 @@ function TempoApp() {
             const now = Date.now();
             setActiveSession({ ...pendingSession, ritual, startTime: now });
             setPendingSession(null);
-            setScreen('timer');
+            navigate('timer');
           }}
           onBack={() => {
             const backToRecovery = pendingSession?.mode === 'Recovery';
             setPendingSession(null);
-            setScreen(backToRecovery ? 'recovery' : 'customize');
+            navigate(backToRecovery ? 'recovery' : 'customize', 'back');
           }}
         />
       );
@@ -850,15 +862,15 @@ function TempoApp() {
           urgeCategories={userState.preferences?.urgeCategories}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
-            setScreen('rate');
+            navigate('rate');
           }}
           onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(targetDurationMinutes !== undefined ? { targetDurationMinutes } : {}), ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
-            setScreen('rate');
+            navigate('rate');
           }}
           onCancel={() => {
             setActiveSession(null);
-            setScreen('dashboard');
+            navigate('dashboard', 'back');
           }}
           pendingBackgroundCheck={pendingBackgroundCheck}
           onDismissBackgroundCheck={() => setPendingBackgroundCheck(null)}
@@ -877,13 +889,13 @@ function TempoApp() {
           preferences={userState.preferences}
           onDiscard={() => {
             setActiveSession(null);
-            setScreen('dashboard');
+            navigate('dashboard', 'back');
           }}
         />
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -899,9 +911,9 @@ function TempoApp() {
             userState={userState}
             lastSavedReward={lastSavedReward}
             onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
-            onCustomizeRep={() => { setLastSavedReward(undefined); setScreen('customize'); }}
-            onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
-            onShutdownClick={() => setScreen('shutdown')}
+            onCustomizeRep={() => { setLastSavedReward(undefined); navigate('customize'); }}
+            onRecoveryClick={() => { setLastSavedReward(undefined); navigate('recovery'); }}
+            onShutdownClick={() => navigate('shutdown')}
             onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
             onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
             onResumeTomorrowsTask={handleResumeTomorrowsTask}
@@ -962,8 +974,10 @@ function TempoApp() {
           />
         </View>
       )}
-      {screen !== 'dashboard' && screen !== 'profile' && content}
-      {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={setScreen} />}
+      <ScreenTransition key={screen} type={transitionType}>
+        {screen !== 'dashboard' && screen !== 'profile' ? content : null}
+      </ScreenTransition>
+      {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={navigateTab} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
         defaultRoute={getDefaultEscapeRoutes(userState.preferences)[0]}

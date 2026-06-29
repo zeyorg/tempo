@@ -165,7 +165,8 @@ export function TimerView({
   const isRecovery = sessionConfig.mode === 'Recovery';
 
   const pulse = useSharedValue(1);
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  const ringOpacity = useSharedValue(1);
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }], opacity: ringOpacity.value }));
   const haloPhase = useSharedValue(0);
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
@@ -327,8 +328,25 @@ export function TimerView({
     if (target > 0 && !targetReached && elapsed >= target) {
       fireHaptic('complete');
       setTargetReached(true);
+      pulse.value = withSequence(
+        withSpring(1.08, { damping: 10, stiffness: 120 }),
+        withSpring(1, { damping: 14, stiffness: 200 }),
+      );
     }
-  }, [elapsed, target, targetReached]);
+  }, [elapsed, target, targetReached, pulse]);
+
+  useEffect(() => {
+    if (state === 'urge') {
+      pulse.value = withSequence(
+        withSpring(1.06, { damping: 10, stiffness: 120 }),
+        withSpring(1, { damping: 14, stiffness: 200 }),
+      );
+    } else if (state === 'paused') {
+      ringOpacity.value = withTiming(0.5, { duration: 160 });
+    } else if (state === 'running') {
+      ringOpacity.value = withTiming(1, { duration: 160 });
+    }
+  }, [state, pulse, ringOpacity]);
 
 
   const finish = () => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
@@ -275,7 +276,7 @@ export function Dashboard({
         <View className="pb-4">
           {/* Ring + tank + stats dim when first-run banner is active */}
           <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
-          <View className="mb-3 items-center">
+          <Animated.View entering={FadeIn.duration(220)} className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -308,9 +309,9 @@ export function Dashboard({
                 />
               </View>
             </MotionPressable>
-          </View>
+          </Animated.View>
 
-          <View className="mb-3 w-full">
+          <Animated.View entering={FadeIn.delay(40).duration(180)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -345,13 +346,15 @@ export function Dashboard({
                 </View>
               </View>
             </MotionPressable>
-          </View>
+          </Animated.View>
 
-          <TodaySummaryStrip
-            focusCount={today.focusCount}
-            returned={today.returned}
-            urges={todayUrges}
-          />
+          <Animated.View entering={FadeIn.delay(80).duration(180)}>
+            <TodaySummaryStrip
+              focusCount={today.focusCount}
+              returned={today.returned}
+              urges={todayUrges}
+            />
+          </Animated.View>
 
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
@@ -369,6 +372,7 @@ export function Dashboard({
           )}
           </View>{/* end dimming wrapper */}
 
+          <Animated.View entering={FadeIn.delay(120).duration(160)}>
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
@@ -489,6 +493,7 @@ export function Dashboard({
               </MotionPressable>
             </>
           )}
+          </Animated.View>
 
           {activeChallenge && (
             <DashboardChallengeCard
