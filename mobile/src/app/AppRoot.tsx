@@ -158,10 +158,13 @@ function TempoApp() {
     setScreen(to);
   }, []);
 
+  const TAB_ORDER: Partial<Record<AppScreen, number>> = { dashboard: 0, log: 1, recovery: 2, profile: 3 };
   const navigateTab = useCallback((to: AppScreen) => {
-    setTransitionType('tab');
+    const fromIdx = TAB_ORDER[screen] ?? 0;
+    const toIdx = TAB_ORDER[to] ?? 0;
+    setTransitionType(toIdx >= fromIdx ? 'tab-forward' : 'tab-back');
     setScreen(to);
-  }, []);
+  }, [screen]);
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bgReturnNudgeIdRef = useRef<string | null>(null);
@@ -974,9 +977,12 @@ function TempoApp() {
           />
         </View>
       )}
-      <ScreenTransition key={screen} type={transitionType}>
-        {screen !== 'dashboard' && screen !== 'profile' ? content : null}
-      </ScreenTransition>
+      {/* flex:1 spacer keeps BottomNav anchored at bottom when dashboard/profile are collapsed */}
+      <View style={{ flex: screen !== 'dashboard' && screen !== 'profile' ? 1 : 0 }}>
+        <ScreenTransition key={screen} type={transitionType}>
+          {screen !== 'dashboard' && screen !== 'profile' ? content : null}
+        </ScreenTransition>
+      </View>
       {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={navigateTab} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}

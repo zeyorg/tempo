@@ -24,6 +24,7 @@ export const motion = {
     press:         { damping: 12, stiffness: 200 },
     pressSubtle:   { damping: 16, stiffness: 240 },
     screenArrival: { damping: 18, stiffness: 200 },
+    tabSlide:      { damping: 14, stiffness: 180 },
     celebration:   { damping: 8,  stiffness: 150 },
     sheetSnap:     { damping: 20, stiffness: 220, mass: 0.6 },
   },
