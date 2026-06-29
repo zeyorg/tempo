@@ -75,7 +75,7 @@ export function RecoveryView({
         : availableRestorePts <= 0
           ? {
               title: 'Reset saved',
-              detail: 'It counts as recovery, but won\'t restore more Focus Tank points today.',
+              detail: 'It counts as recovery, but won\'t count toward Focus Tank today.',
             }
           : restoredPts < rawRestorePts
             ? {

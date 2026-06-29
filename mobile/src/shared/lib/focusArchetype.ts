@@ -51,7 +51,7 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
     blurb = 'Most urges arrive in the first 6 minutes. Phone-driven exits are your signature escape route.';
   } else if (mindCount >= 1 && mindCount >= quickCount && mindCount >= workCount) {
     label = 'Mind-Wanderer';
-    blurb = 'Your urges often start inside the body. Fatigue or anxiety pulls focus before you notice the drift.';
+    blurb = 'Your urges often start as fatigue or anxiety. The drift pulls focus before you notice it.';
   } else if (workCount >= 1 && workCount >= quickCount && workCount >= mindCount) {
     label = 'Steady-Climber';
     blurb = 'Your escapes tend to feel productive. Email and task switches are the hardest urges to catch.';
