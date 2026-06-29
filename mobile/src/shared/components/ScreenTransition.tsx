@@ -40,7 +40,7 @@ export function ScreenTransition({
   const { entering, exiting } = reduceMotion ? REDUCED : TRANSITIONS[type];
 
   return (
-    <Animated.View entering={entering} exiting={exiting} style={StyleSheet.absoluteFill}>
+    <Animated.View entering={entering} exiting={exiting} style={StyleSheet.absoluteFill} pointerEvents="box-none">
       {children}
     </Animated.View>
   );
