@@ -4,28 +4,18 @@ import { StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInLeft, SlideInRight } from 'react-native-reanimated';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 
-export type TransitionType = 'tab-forward' | 'tab-back' | 'forward' | 'back';
+export type TransitionType = 'forward' | 'back';
 
-const DA = motion.spring.screenArrival.damping;
-const SA = motion.spring.screenArrival.stiffness;
-const DT = motion.spring.tabSlide.damping;
-const ST = motion.spring.tabSlide.stiffness;
+const D = motion.spring.screenArrival.damping;
+const S = motion.spring.screenArrival.stiffness;
 
 const TRANSITIONS: Record<TransitionType, { entering: any; exiting: any }> = {
-  'tab-forward': {
-    entering: SlideInRight.duration(340).springify().damping(DT).stiffness(ST),
-    exiting: FadeOut.duration(100),
-  },
-  'tab-back': {
-    entering: SlideInLeft.duration(340).springify().damping(DT).stiffness(ST),
-    exiting: FadeOut.duration(100),
-  },
   forward: {
-    entering: SlideInRight.duration(320).springify().damping(DA).stiffness(SA),
+    entering: SlideInRight.duration(320).springify().damping(D).stiffness(S),
     exiting: FadeOut.duration(130),
   },
   back: {
-    entering: SlideInLeft.duration(280).springify().damping(DA).stiffness(SA),
+    entering: SlideInLeft.duration(280).springify().damping(D).stiffness(S),
     exiting: FadeOut.duration(130),
   },
 };

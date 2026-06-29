@@ -101,6 +101,7 @@ export function LogView({
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [dayView, setDayView] = useState<LogDayView>(initialDayView);
+  useEffect(() => { setDayView(initialDayView); }, [initialDayView]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const premium = isPremiumUser(userState.preferences);

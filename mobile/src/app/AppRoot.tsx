@@ -1,6 +1,7 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Platform, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
@@ -158,13 +159,20 @@ function TempoApp() {
     setScreen(to);
   }, []);
 
-  const TAB_ORDER: Partial<Record<AppScreen, number>> = { dashboard: 0, log: 1, recovery: 2, profile: 3 };
-  const navigateTab = useCallback((to: AppScreen) => {
-    const fromIdx = TAB_ORDER[screen] ?? 0;
-    const toIdx = TAB_ORDER[to] ?? 0;
-    setTransitionType(toIdx >= fromIdx ? 'tab-forward' : 'tab-back');
-    setScreen(to);
-  }, [screen]);
+  const navigateTab = useCallback((to: AppScreen) => { setScreen(to); }, []);
+
+  const TAB_SCREENS: AppScreen[] = ['dashboard', 'log', 'recovery', 'profile'];
+  const { width: screenWidth } = useWindowDimensions();
+  const tabOffsetX = useSharedValue(0);
+
+  useEffect(() => {
+    const idx = TAB_SCREENS.indexOf(screen);
+    if (idx >= 0) {
+      tabOffsetX.value = withSpring(idx * screenWidth, { damping: 24, stiffness: 260, overshootClamping: true });
+    }
+  }, [screen, screenWidth]);
+
+  const tabTrackStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -tabOffsetX.value }] }));
   const bgStartRef = useRef<number | null>(null);
   const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bgReturnNudgeIdRef = useRef<string | null>(null);
@@ -775,27 +783,6 @@ function TempoApp() {
       );
     }
 
-    if (screen === 'log') {
-      return (
-        <LogView
-          userState={userState}
-          onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
-          onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
-          initialDayView={logInitialDayView}
-          onUpgrade={plan => setUserState(prev => ({
-            ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
-          }))}
-          onManageCategories={() => {
-            setCategoryReturnScreen('log');
-            setScreen('categoryManagement');
-          }}
-        />
-      );
-    }
-
-    // 'profile' (the YOU tab) is mounted persistently below so its scroll position
-    // and expanded breakdown survive a REPS round-trip (e.g. training-load bar tap).
     if (screen === 'settings') {
       return (
         <SettingsView
@@ -853,7 +840,6 @@ function TempoApp() {
         />
       );
     }
-    if (screen === 'recovery') return <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />;
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
       const today = getTodaySummary(userState.sessions);
@@ -904,85 +890,77 @@ function TempoApp() {
 
   return (
     <View className="flex-1 bg-paper">
-      {/* Dashboard stays mounted after onboarding so its state never resets between tab switches */}
+      {/* Horizontal pager: all 4 tab screens slide together as one track */}
       {isDashboardReady && (
-        <View
-          pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}
-          style={{ flex: screen === 'dashboard' ? 1 : 0, opacity: screen === 'dashboard' ? 1 : 0, overflow: 'hidden' }}
-        >
-          <Dashboard
-            userState={userState}
-            lastSavedReward={lastSavedReward}
-            onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
-            onCustomizeRep={() => { setLastSavedReward(undefined); navigate('customize'); }}
-            onRecoveryClick={() => { setLastSavedReward(undefined); navigate('recovery'); }}
-            onShutdownClick={() => navigate('shutdown')}
-            onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
-            onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
-            onResumeTomorrowsTask={handleResumeTomorrowsTask}
-            onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-            onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
-            onOpenChallenge={() => setScreen('profile')}
-            openLadderSignal={openLadderSignal}
-            autoEndMessage={autoEndMessage}
-            onDismissAutoEndMessage={() => setAutoEndMessage(null)}
-            showPostRecoveryNudge={showPostRecoveryNudge}
-            onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
-            onSaveScheduledRep={rep =>
-              setUserState(prev => {
-                const prefs = prev.preferences || {};
-                return {
-                  ...prev,
-                  preferences: {
-                    ...prefs,
-                    scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
-                  },
-                };
-              })
-            }
-            onStartPostRecoveryRep={(durationMinutes: number) => {
-              setShowPostRecoveryNudge(false);
-              setLastSavedReward(undefined);
-              handleStartSession(
-                'Focus rep',
-                'Focus',
-                'Moderate',
-                'Deep',
-                durationMinutes,
-                false,
-                undefined,
-                undefined,
-                undefined,
-                false,
-              );
-            }}
-          />
+        <View style={{ flex: 1, overflow: 'hidden' }}>
+          <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: screenWidth * 4, height: '100%' }]}>
+            <View style={{ width: screenWidth, height: '100%' }} pointerEvents={screen === 'dashboard' ? 'auto' : 'none'}>
+              <Dashboard
+                userState={userState}
+                lastSavedReward={lastSavedReward}
+                onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
+                onCustomizeRep={() => { setLastSavedReward(undefined); navigate('customize'); }}
+                onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
+                onShutdownClick={() => navigate('shutdown')}
+                onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
+                onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
+                onResumeTomorrowsTask={handleResumeTomorrowsTask}
+                onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
+                onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
+                onOpenChallenge={() => setScreen('profile')}
+                openLadderSignal={openLadderSignal}
+                autoEndMessage={autoEndMessage}
+                onDismissAutoEndMessage={() => setAutoEndMessage(null)}
+                showPostRecoveryNudge={showPostRecoveryNudge}
+                onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
+                onSaveScheduledRep={rep =>
+                  setUserState(prev => {
+                    const prefs = prev.preferences || {};
+                    return {
+                      ...prev,
+                      preferences: {
+                        ...prefs,
+                        scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
+                      },
+                    };
+                  })
+                }
+                onStartPostRecoveryRep={(durationMinutes: number) => {
+                  setShowPostRecoveryNudge(false);
+                  setLastSavedReward(undefined);
+                  handleStartSession('Focus rep', 'Focus', 'Moderate', 'Deep', durationMinutes, false, undefined, undefined, undefined, false);
+                }}
+              />
+            </View>
+            <View style={{ width: screenWidth, height: '100%' }} pointerEvents={screen === 'log' ? 'auto' : 'none'}>
+              <LogView
+                userState={userState}
+                onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
+                onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
+                initialDayView={logInitialDayView}
+                onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+                onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
+              />
+            </View>
+            <View style={{ width: screenWidth, height: '100%' }} pointerEvents={screen === 'recovery' ? 'auto' : 'none'}>
+              <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />
+            </View>
+            <View style={{ width: screenWidth, height: '100%' }} pointerEvents={screen === 'profile' ? 'auto' : 'none'}>
+              <AnalyticsView
+                userState={userState}
+                onNavigateToDashboard={() => setScreen('dashboard')}
+                onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
+                onOpenSettings={() => setScreen('settings')}
+                onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+              />
+            </View>
+          </Animated.View>
         </View>
       )}
-      {/* YOU/analytics stays mounted (like Dashboard) so scroll + expanded breakdown survive a REPS round-trip */}
-      {isDashboardReady && (
-        <View
-          pointerEvents={screen === 'profile' ? 'auto' : 'none'}
-          style={{ flex: screen === 'profile' ? 1 : 0, opacity: screen === 'profile' ? 1 : 0, overflow: 'hidden' }}
-        >
-          <AnalyticsView
-            userState={userState}
-            onNavigateToDashboard={() => setScreen('dashboard')}
-            onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
-            onOpenSettings={() => setScreen('settings')}
-            onUpgrade={plan => setUserState(prev => ({
-              ...prev,
-              preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
-            }))}
-          />
-        </View>
-      )}
-      {/* flex:1 spacer keeps BottomNav anchored at bottom when dashboard/profile are collapsed */}
-      <View style={{ flex: screen !== 'dashboard' && screen !== 'profile' ? 1 : 0 }}>
-        <ScreenTransition key={screen} type={transitionType}>
-          {screen !== 'dashboard' && screen !== 'profile' ? content : null}
-        </ScreenTransition>
-      </View>
+      {/* Non-tab screens overlay the pager via absoluteFill */}
+      <ScreenTransition key={screen} type={transitionType}>
+        {isDashboardReady && TAB_SCREENS.includes(screen) ? null : content}
+      </ScreenTransition>
       {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={navigateTab} />}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
