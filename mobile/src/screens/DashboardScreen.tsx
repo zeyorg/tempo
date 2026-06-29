@@ -348,7 +348,7 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(80).duration(180)}>
+          <Animated.View entering={FadeIn.delay(80).duration(180)} className="w-full">
             <TodaySummaryStrip
               focusCount={today.focusCount}
               returned={today.returned}
@@ -372,7 +372,7 @@ export function Dashboard({
           )}
           </View>{/* end dimming wrapper */}
 
-          <Animated.View entering={FadeIn.delay(120).duration(160)}>
+          <Animated.View entering={FadeIn.delay(120).duration(160)} className="w-full">
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
@@ -416,8 +416,8 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
                 pressScale={0.985}
+                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color="#2a2521" />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
@@ -485,8 +485,8 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
                 pressScale={0.985}
+                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color="#2a2521" />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
