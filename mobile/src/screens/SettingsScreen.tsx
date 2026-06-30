@@ -694,7 +694,7 @@ export function SettingsView({
           accessibilityLabel={premium ? 'Export rep history' : 'Export rep history. Premium only'}
           className="flex-row items-center justify-between py-3"
         >
-          <View className="flex-row items-center gap-3">
+          <View className="flex-1 flex-row items-center gap-3">
             <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
               {exportLoading ? (
                 <ActivityIndicator size="small" color="#a37a4f" />
