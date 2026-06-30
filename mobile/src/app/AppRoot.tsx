@@ -882,7 +882,9 @@ function TempoApp() {
         <SignUpView
           onBack={() => navigate('profile', 'back')}
           onSignIn={() => navigate('signIn')}
-          onSuccess={() => navigate('profile', 'back')}
+          // Same pull→merge(local wins)→push as sign-in: uploads the user's local
+          // reps to their brand-new account (or preserves data on anon upgrade).
+          onSuccess={handleSignedIn}
         />
       );
     }

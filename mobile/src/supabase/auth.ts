@@ -3,7 +3,13 @@
 // no-op-with-error when Supabase isn't configured, so the app never crashes.
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase, isSupabaseConfigured } from './client';
+
+// Lets the in-app browser hand the OAuth redirect back to the app (web/native).
+WebBrowser.maybeCompleteAuthSession();
+
+export type OAuthProvider = 'apple' | 'google';
 
 export const PASSWORD_REDIRECT_URL = 'tempo://reset-password';
 
@@ -98,6 +104,47 @@ export async function signOut(): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const { error } = await supabase.auth.signOut();
   if (error) return { ok: false, message: error.message };
+  return { ok: true };
+}
+
+/**
+ * OAuth sign-in (Apple / Google). SCAFFOLD — gated behind OAUTH_ENABLED in the
+ * UI and inert until the providers are configured in the Supabase dashboard.
+ *
+ * To enable (no app-code changes needed beyond flipping OAUTH_ENABLED):
+ *  1. Supabase dashboard → Authentication → Providers → enable Apple & Google
+ *     with their client IDs / secrets (Apple: Services ID + key; Google: OAuth
+ *     client). https://supabase.com/docs/guides/auth/social-login
+ *  2. Add this callback to each provider's allowed redirect URLs and to the
+ *     project's URL allow-list: `tempo://auth-callback` (and `exp+tempo://...`
+ *     for Expo Go dev — use the value logged by Linking.createURL below).
+ *  3. Set OAUTH_ENABLED = true in authShared.tsx.
+ *
+ * Flow: ask Supabase for the provider URL, open it in an auth session, then
+ * exchange the returned PKCE `code` for a session. After this resolves ok, the
+ * caller runs the same pull→merge→push as email sign-in.
+ */
+export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutcome> {
+  if (!isSupabaseConfigured) return NOT_CONFIGURED;
+  const redirectTo = Linking.createURL('auth-callback');
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: { redirectTo, skipBrowserRedirect: true },
+  });
+  if (error) return { ok: false, message: error.message };
+  if (!data?.url) return { ok: false, message: 'Could not start sign-in.' };
+
+  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (result.type !== 'success' || !result.url) {
+    return { ok: false, message: 'Sign-in was cancelled.' };
+  }
+
+  const code = Linking.parse(result.url).queryParams?.code;
+  if (typeof code === 'string') {
+    const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+    if (exErr) return { ok: false, message: exErr.message };
+  }
   return { ok: true };
 }
 
