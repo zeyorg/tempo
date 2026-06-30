@@ -237,7 +237,7 @@ export function LineChart({
   const rawGradientId = useId();
   const gradientId = `lineChartFill-${rawGradientId.replace(/:/g, '')}`;
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const labelWidth = 28;
+  const labelWidth = 36;
   const padX = labelWidth + 10;
   const padY = 16;
   const innerWidth = width - padX - 10;
