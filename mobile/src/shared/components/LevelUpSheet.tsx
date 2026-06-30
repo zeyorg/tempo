@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { MotionPressable } from './MotionPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { LevelUpPayload } from '../lib/stamina';
@@ -140,7 +141,8 @@ export function LevelUpSheet({
           </View>
 
           {/* Primary CTA */}
-          <Pressable
+          <MotionPressable
+            pressScale={0.93}
             onPress={() => {
               onClose();
               onSeePath();
@@ -156,7 +158,7 @@ export function LevelUpSheet({
             }}
           >
             <Text style={{ color: '#f8f2e6', fontSize: 16, fontFamily: DISPLAY_FONT_BOLD }}>See your path</Text>
-          </Pressable>
+          </MotionPressable>
         </View>
       )}
     </DraggableSheet>

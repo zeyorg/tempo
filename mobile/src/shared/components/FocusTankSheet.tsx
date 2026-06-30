@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import { MotionPressable } from './MotionPressable';
 import { Info } from 'lucide-react-native';
 import { FocusTankInfoModal } from './FocusTankInfoModal';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
@@ -59,14 +60,15 @@ export function FocusTankSheet({
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <View className="mb-1.5 flex-row items-center gap-1.5">
             <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
-            <Pressable
+            <MotionPressable
+              pressScale={0.88}
               onPress={() => setShowInfo(true)}
               accessibilityRole="button"
               accessibilityLabel="Learn how the Focus Tank is calculated"
               hitSlop={8}
             >
               <Info size={11} color="#5c8567" />
-            </Pressable>
+            </MotionPressable>
           </View>
           <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
             {headerTitle}
@@ -98,23 +100,25 @@ export function FocusTankSheet({
             <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
           </Text>
           {onSeeReps && (
-            <Pressable
+            <MotionPressable
+              pressScale={0.93}
               onPress={onSeeReps}
               accessibilityRole="button"
               accessibilityLabel="See that day's reps"
               className="mt-4 min-h-[52px] items-center justify-center rounded-xl border border-rule bg-paper-lift"
             >
               <Text className="text-base font-bold text-ink">See that day's reps</Text>
-            </Pressable>
+            </MotionPressable>
           )}
-          <Pressable
+          <MotionPressable
+            pressScale={0.93}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="Done"
             className={`${onSeeReps ? 'mt-3' : 'mt-4'} min-h-[52px] items-center justify-center rounded-xl bg-ember`}
           >
             <Text className="text-base text-paper" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Done</Text>
-          </Pressable>
+          </MotionPressable>
         </View>
     </DraggableSheet>
     </>

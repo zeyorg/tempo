@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { MotionPressable } from './MotionPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
@@ -109,7 +110,8 @@ export function NotificationPrimer({
         </Animated.View>
 
         <Animated.View style={[{ width: '100%', gap: 10 }, b]}>
-          <Pressable
+          <MotionPressable
+            pressScale={0.93}
             onPress={onEnable}
             accessibilityRole="button"
             accessibilityLabel="Enable reminders"
@@ -121,15 +123,16 @@ export function NotificationPrimer({
             >
               Enable reminders
             </Text>
-          </Pressable>
-          <Pressable
+          </MotionPressable>
+          <MotionPressable
+            pressScale={0.97}
             onPress={onDismiss}
             accessibilityRole="button"
             accessibilityLabel="Not now"
             className="h-[48px] w-full items-center justify-center"
           >
             <Text className="text-sm font-semibold text-ink-faint">Not now</Text>
-          </Pressable>
+          </MotionPressable>
         </Animated.View>
       </Pressable>
     </Animated.View>

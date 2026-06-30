@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
@@ -57,9 +58,8 @@ const dashboardStyles = StyleSheet.create({
     borderBottomColor: 'rgba(30, 23, 20, 0.12)',
   },
   primaryButtonShadow: {
-    backgroundColor: '#8c2824',
+    height: 73,
     borderRadius: 13,
-    paddingBottom: 5,
     shadowColor: '#8c2824',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
@@ -230,11 +230,19 @@ export function Dashboard({
     if (openLadderSignal) setShowLevelSheet(true);
   }, [openLadderSignal]);
 
+  const tankFillWidth = useSharedValue(capacityRemaining);
+  useEffect(() => {
+    tankFillWidth.value = withTiming(capacityRemaining, { duration: 500 });
+  }, [capacityRemaining]);
+  const tankFillStyle = useAnimatedStyle(() => ({
+    width: `${tankFillWidth.value}%` as any,
+  }));
+
   return (
     <View style={{ flex: 1 }}>
       <Screen>
         <View className="mb-3 flex-row items-center justify-between">
-          <Pressable onPress={() => {
+          <MotionPressable pressScale={0.97} onPress={() => {
               if (!ENABLE_DEV_TEST_CONTROLS) return;
               if (devTapTimer.current) clearTimeout(devTapTimer.current);
               const next = devTapCount + 1;
@@ -257,7 +265,7 @@ export function Dashboard({
                 Tempo
               </Text>
             </View>
-          </Pressable>
+          </MotionPressable>
           <View className="flex-row items-center gap-3">
             <ConsistencyChip label={consistency.label} compactLabel={consistency.compactLabel} />
             <MotionPressable
@@ -265,7 +273,7 @@ export function Dashboard({
               accessibilityRole="button"
               accessibilityLabel="Emergency urge, open urge surf"
               hitSlop={6}
-              className="h-11 w-11 items-center justify-center rounded-full border border-rust/30 bg-rust/10"
+              style={{ height: 44, width: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(194, 56, 10, 0.3)', backgroundColor: 'rgba(194, 56, 10, 0.1)' }}
             >
               <LifeBuoy size={19} color="#c2380a" />
             </MotionPressable>
@@ -275,7 +283,7 @@ export function Dashboard({
         <View className="pb-4">
           {/* Ring + tank + stats dim when first-run banner is active */}
           <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
-          <View className="mb-3 items-center">
+          <Animated.View entering={FadeIn.duration(220)} className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -308,9 +316,9 @@ export function Dashboard({
                 />
               </View>
             </MotionPressable>
-          </View>
+          </Animated.View>
 
-          <View className="mb-3 w-full">
+          <Animated.View entering={FadeIn.delay(40).duration(180)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -331,10 +339,10 @@ export function Dashboard({
               </View>
               <View className="pb-1">
                 <View className="h-[7px] w-full overflow-hidden rounded-full bg-rule" style={dashboardStyles.focusTrack}>
-                  <View
+                  <Animated.View
                     style={[
+                      tankFillStyle,
                       {
-                        width: `${capacityRemaining}%`,
                         height: 7,
                         borderRadius: 999,
                         backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
@@ -345,29 +353,33 @@ export function Dashboard({
                 </View>
               </View>
             </MotionPressable>
-          </View>
+          </Animated.View>
 
-          <TodaySummaryStrip
-            focusCount={today.focusCount}
-            returned={today.returned}
-            urges={todayUrges}
-          />
+          <Animated.View entering={FadeIn.delay(80).duration(180)} className="w-full">
+            <TodaySummaryStrip
+              focusCount={today.focusCount}
+              returned={today.returned}
+              urges={todayUrges}
+            />
+          </Animated.View>
 
           {autoEndMessage && (
             <View className="mb-3 flex-row items-center justify-between">
               <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
-              <Pressable
+              <MotionPressable
+                pressScale={0.92}
                 onPress={onDismissAutoEndMessage}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss auto-end message"
               >
                 <Text className="text-xs text-ink-faint">×</Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           )}
           </View>{/* end dimming wrapper */}
 
+          <Animated.View entering={FadeIn.delay(120).duration(160)} className="w-full">
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
@@ -411,8 +423,8 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
                 pressScale={0.985}
+                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color="#2a2521" />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
@@ -455,12 +467,13 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.primaryButtonShadow}>
+                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
                 <MotionPressable
                   onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
-                  className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
-                  pressScale={0.985}
+                  sinkDepth={5}
+                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
                 >
                   <Text
                     className="text-center text-paper"
@@ -480,14 +493,15 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                className="mt-2.5 h-[54px] w-full flex-row items-center justify-center gap-2 rounded-xl border border-rule bg-paper-lift"
                 pressScale={0.985}
+                style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color="#2a2521" />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
             </>
           )}
+          </Animated.View>
 
           {activeChallenge && (
             <DashboardChallengeCard
@@ -547,8 +561,8 @@ export function Dashboard({
             onPress={onShutdownClick}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
-            className="min-h-12 flex-1 flex-row items-center justify-center gap-2 rounded-lg border border-rule bg-paper-lift px-4 py-3"
             pressScale={0.97}
+            style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
             <Moon size={16} color="#6b6560" />
             <Text className="text-sm font-bold text-ink">Close Day</Text>
@@ -775,14 +789,20 @@ function TodaySummaryStrip({
   urges: number;
 }) {
   return (
-    <Text className="mb-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-      <Text className="text-ink">{focusCount}</Text>
-      <Text className="text-ink-mute"> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
-      <Text className="text-ink">{returned}</Text>
-      <Text className="text-ink-mute"> {returned === 1 ? 'return' : 'returns'} · </Text>
-      <Text className="text-ink">{urges}</Text>
-      <Text className="text-ink-mute"> {urges === 1 ? 'urge' : 'urges'}</Text>
-    </Text>
+    <View className="mb-3 flex-row items-baseline justify-center" style={{ flexWrap: 'wrap' }}>
+      <Animated.View key={focusCount} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{focusCount}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
+      <Animated.View key={`r${returned}`} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{returned}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {returned === 1 ? 'return' : 'returns'} · </Text>
+      <Animated.View key={`u${urges}`} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{urges}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {urges === 1 ? 'urge' : 'urges'}</Text>
+    </View>
   );
 }
 
@@ -798,9 +818,8 @@ function DashboardChallengeCard({
       onPress={() => onOpenChallenge?.()}
       accessibilityRole="button"
       accessibilityLabel={`Open Stats for challenge ${challenge.definition.name}.`}
-      className="mt-3 w-full rounded-xl border border-rule bg-paper-lift px-3 py-2"
       pressScale={0.99}
-      style={dashboardStyles.challengeCard}
+      style={[dashboardStyles.challengeCard, { marginTop: 12, width: '100%', borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 12, paddingVertical: 8 }]}
     >
       <View className="gap-1.5">
         <View className="flex-row items-center justify-between gap-3">
@@ -893,11 +912,12 @@ function FirstRunBanner({
         {/* Simple inline duration picker */}
         <View className="mt-3 flex-row gap-2">
           {FIRST_RUN_DURATIONS.map(d => (
-            <Pressable
+            <MotionPressable
               key={d}
               onPress={() => onChangeDuration(d)}
               accessibilityRole="button"
               accessibilityState={{ selected: d === duration }}
+              pressScale={0.96}
               className={`flex-1 items-center justify-center rounded-lg border py-2 ${
                 d === duration ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift'
               }`}
@@ -905,11 +925,12 @@ function FirstRunBanner({
               <Text className={`text-sm font-semibold ${d === duration ? 'text-ember' : 'text-ink-mute'}`}>
                 {d}m
               </Text>
-            </Pressable>
+            </MotionPressable>
           ))}
         </View>
         {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
-        {Platform.OS !== 'android' && <Pressable
+        {Platform.OS !== 'android' && <MotionPressable
+          pressScale={0.96}
           onPress={openCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
@@ -924,16 +945,18 @@ function FirstRunBanner({
               ? `Custom: ${duration}m`
               : 'Custom duration…'}
           </Text>
-        </Pressable>}
+        </MotionPressable>}
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
+        <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
         <MotionPressable
           onPress={onStart}
           accessibilityRole="button"
           accessibilityLabel="Start your first rep"
-          className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
-          pressScale={0.985}
+          className="h-[68px] w-full items-center justify-center bg-ember px-6"
+          style={{ borderRadius: 13 }}
+          sinkDepth={5}
         >
           <Text
             className="text-center text-paper"
@@ -947,14 +970,15 @@ function FirstRunBanner({
         </MotionPressable>
       </View>
 
-      <Pressable
+      <MotionPressable
+        pressScale={0.96}
         onPress={onDismiss}
         accessibilityRole="button"
         accessibilityLabel="Skip for now"
         className="mt-3 h-11 w-full items-center justify-center"
       >
         <Text className="text-sm font-semibold text-ink-faint">Skip for now</Text>
-      </Pressable>
+      </MotionPressable>
     </View>
   );
 }
@@ -978,14 +1002,15 @@ function PostRecoveryNudge({
           Pressure's lower. Ready for a short one?
         </Text>
         {onDismiss && (
-          <Pressable
+          <MotionPressable
+            pressScale={0.92}
             onPress={onDismiss}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Dismiss next-rep offer"
           >
             <Text className="text-base leading-5 text-sage/60">×</Text>
-          </Pressable>
+          </MotionPressable>
         )}
       </View>
       <View className="flex-row gap-2">
