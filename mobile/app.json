@@ -39,7 +39,8 @@
       "expo-audio",
       "expo-notifications",
       "expo-asset",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {

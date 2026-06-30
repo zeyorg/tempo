@@ -181,12 +181,20 @@ export function AnalyticsView({
   onNavigateToDashboard,
   onNavigateToLog,
   onOpenSettings,
+  onOpenSignUp,
+  onOpenSignIn,
+  accountEmail,
+  onSignOut,
   onUpgrade,
 }: {
   userState: UserState;
   onNavigateToDashboard?: () => void;
   onNavigateToLog?: (dayOffset: number) => void;
   onOpenSettings?: () => void;
+  onOpenSignUp?: () => void;
+  onOpenSignIn?: () => void;
+  accountEmail?: string | null;
+  onSignOut?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const premium = isPremiumUser(userState.preferences);
@@ -245,7 +253,7 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
@@ -268,7 +276,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -567,6 +575,10 @@ function ProfileHeader({
   consistencyLabel,
   consistencyCompactLabel,
   onOpenSettings,
+  onOpenSignUp,
+  onOpenSignIn,
+  accountEmail,
+  onSignOut,
 }: {
   level: number;
   targetMinutes: number;
@@ -574,6 +586,10 @@ function ProfileHeader({
   consistencyLabel: string;
   consistencyCompactLabel: string;
   onOpenSettings?: () => void;
+  onOpenSignUp?: () => void;
+  onOpenSignIn?: () => void;
+  accountEmail?: string | null;
+  onSignOut?: () => void;
 }) {
   return (
     <View className="mb-6 pt-3">
@@ -604,6 +620,52 @@ function ProfileHeader({
         <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
         <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>
+      {accountEmail ? (
+        <View className="mt-5">
+          <Text className="text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Signed in as</Text>
+          <Text className="mt-1 text-[15px] font-bold text-ink" numberOfLines={1}>{accountEmail}</Text>
+          {onSignOut && (
+            <MotionPressable
+              onPress={onSignOut}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out"
+              className="mt-3 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+              pressScale={0.98}
+            >
+              <Text className="text-[15px] font-bold text-ink">Sign out</Text>
+            </MotionPressable>
+          )}
+        </View>
+      ) : (
+        <>
+          {(onOpenSignUp || onOpenSignIn) && (
+            <View className="mt-5 flex-row gap-3">
+              {onOpenSignUp && (
+                <MotionPressable
+                  onPress={onOpenSignUp}
+                  accessibilityRole="button"
+                  accessibilityLabel="Create account"
+                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  pressScale={0.98}
+                >
+                  <Text className="text-[15px] font-bold text-ink">Create account</Text>
+                </MotionPressable>
+              )}
+              {onOpenSignIn && (
+                <MotionPressable
+                  onPress={onOpenSignIn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in"
+                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  pressScale={0.98}
+                >
+                  <Text className="text-[15px] font-bold text-ink">Sign in</Text>
+                </MotionPressable>
+              )}
+            </View>
+          )}
+        </>
+      )}
       <View className="mt-5 h-px bg-rule" />
     </View>
   );

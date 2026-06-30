@@ -13,6 +13,9 @@ export type AppScreen =
   | 'rate'
   | 'shutdown'
   | 'settings'
+  | 'signUp'
+  | 'signIn'
+  | 'resetPassword'
   | 'devtools'
   | 'categoryManagement';
 
