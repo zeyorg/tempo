@@ -253,7 +253,7 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => onUpgrade('monthly') : undefined} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
@@ -276,7 +276,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => onUpgrade('monthly') : undefined} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -562,6 +562,22 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
   );
 }
 
+function PlanBadge({ premium, onPress }: { premium: boolean; onPress?: () => void }) {
+  const inner = (
+    <View className={`rounded-full px-2 py-0.5 ${premium ? 'border border-ember/40 bg-ember/10' : 'border border-rule bg-paper-lift'}`}>
+      <Text className={`text-[10px] font-bold tracking-widest ${premium ? 'text-ember' : 'text-ink-faint'}`}>
+        {premium ? '✦ PRO' : 'FREE'}
+      </Text>
+    </View>
+  );
+  if (!onPress) return inner;
+  return (
+    <MotionPressable onPress={onPress} pressScale={0.95} accessibilityRole="button" accessibilityLabel={premium ? 'Pro plan active' : 'Upgrade to Pro'}>
+      {inner}
+    </MotionPressable>
+  );
+}
+
 // Profile identity block: a filled avatar + "You" + inline stat chips (level,
 // trained range, weekly rhythm), with a settings gear top-right, closed by a hairline rule
 // so the identity reads as its own zone before the stats narrative begins. Modeled
@@ -579,6 +595,8 @@ function ProfileHeader({
   onOpenSignIn,
   accountEmail,
   onSignOut,
+  premium,
+  onUpgrade,
 }: {
   level: number;
   targetMinutes: number;
@@ -590,6 +608,8 @@ function ProfileHeader({
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
   onSignOut?: () => void;
+  premium?: boolean;
+  onUpgrade?: () => void;
 }) {
   return (
     <View className="mb-6 pt-3">
@@ -598,7 +618,10 @@ function ProfileHeader({
           <User size={28} color={TEAL} strokeWidth={1.9} />
         </View>
         <View className="flex-1">
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+            <PlanBadge premium={premium ?? false} onPress={!premium ? onUpgrade : undefined} />
+          </View>
           <Text className="mt-0.5 text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Training Profile</Text>
         </View>
         {onOpenSettings && (
