@@ -134,7 +134,7 @@ export const GridBackground: React.FC<IGridBackground> = ({
 // OAuth (Apple/Google) scaffold flag. Buttons render disabled ("Coming soon")
 // until the providers are configured in Supabase — see signInWithOAuth in
 // supabase/auth.ts for the enable steps. Flip to true once configured.
-export const OAUTH_ENABLED = false;
+export const OAUTH_ENABLED = true;
 
 /** Apple + Google buttons shared by Sign Up and Sign In. When OAUTH_ENABLED is
  *  false they render disabled ("Coming soon") and never call onPress. */
