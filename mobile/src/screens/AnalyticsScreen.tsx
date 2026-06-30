@@ -1059,7 +1059,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">
             <View
               className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
-              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, transform: [{ translateY: -52 }] }}
+              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
             >
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
                 <Sparkles size={21} color={EMBER} strokeWidth={2.35} />
