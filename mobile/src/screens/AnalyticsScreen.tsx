@@ -266,8 +266,6 @@ export function AnalyticsView({
             setPremiumAnalyticsPaywallOpen(false);
             onUpgrade?.(plan);
           }}
-          title="Unlock deeper analytics"
-          subtitle="Tempo turns completed reps into return loops, escape routes, urge timing, and weekly patterns."
         />
       </>
     );
@@ -474,8 +472,6 @@ export function AnalyticsView({
         setCategoryPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="See return rate by category"
-      subtitle="Know which projects cost focus. See where you actually come back."
     />
     <UpgradePaywallSheet
       visible={premiumAnalyticsPaywallOpen}
@@ -484,8 +480,6 @@ export function AnalyticsView({
         setPremiumAnalyticsPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="See what breaks your focus and what brings you back."
-      subtitle="Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows."
     />
     </>
   );

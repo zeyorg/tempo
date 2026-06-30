@@ -751,20 +751,6 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
-        title={
-          paywallContext === 'schedule'
-            ? 'Unlock scheduled reps'
-            : paywallContext === 'export'
-              ? 'Unlock data export'
-              : undefined
-        }
-        subtitle={
-          paywallContext === 'schedule'
-            ? 'Plan a specific rep with duration, depth mode, category, and start time.'
-            : paywallContext === 'export'
-              ? 'Export your full rep history as CSV or JSON. Your data, your way.'
-              : undefined
-        }
       />
     </View>
   );
