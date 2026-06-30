@@ -695,15 +695,17 @@ export function SettingsView({
           className="flex-row items-start justify-between py-3"
         >
           <View className="flex-1 flex-row items-start gap-3">
-            <View className={`mt-0.5 h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
-              {exportLoading ? (
+            {exportLoading ? (
+              <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
                 <ActivityIndicator size="small" color="#a37a4f" />
-              ) : premium ? (
+              </View>
+            ) : premium ? (
+              <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
                 <Download size={16} color="#2a2521" />
-              ) : (
-                <PremiumSignalIcon size={14} />
-              )}
-            </View>
+              </View>
+            ) : (
+              <PremiumSignalIcon size={14} />
+            )}
             <View className="flex-1">
               <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink'}`}>Export rep history</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
