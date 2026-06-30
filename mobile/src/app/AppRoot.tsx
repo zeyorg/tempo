@@ -40,6 +40,11 @@ import {
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
 import { useCloudSync } from '../supabase/useCloudSync';
+import { supabase, isSupabaseConfigured } from '../supabase/client';
+import { pullState, pushState } from '../supabase/sync';
+import { mergeState } from '../supabase/merge';
+import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut } from '../supabase/auth';
+import * as Linking from 'expo-linking';
 import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
@@ -59,6 +64,9 @@ import {
   RecoveryView,
   RitualView,
   SettingsView,
+  SignUpView,
+  SignInView,
+  ResetPasswordView,
   ShutdownRitual,
   TimerView,
   todayKey,
@@ -154,6 +162,8 @@ function TempoApp() {
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
+  // Email of the current permanent account, or null when anonymous/signed-out.
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
 
   const navigate = useCallback((to: AppScreen, type: TransitionType = 'forward') => {
     setTransitionType(type);
@@ -201,6 +211,64 @@ function TempoApp() {
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
   useCloudSync(userState, setUserState, loading);
+
+  // Track the signed-in identity so Profile can show account email vs. anon CTAs.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const emailIfPermanent = (user: { email?: string | null; is_anonymous?: boolean } | null | undefined) =>
+      user && !user.is_anonymous ? user.email ?? null : null;
+    supabase.auth.getUser().then(({ data }) => setAccountEmail(emailIfPermanent(data.user)));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAccountEmail(emailIfPermanent(session?.user));
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // After a successful sign-in: pull cloud → merge (local wins) → save → push merged.
+  const handleSignedIn = useCallback(async () => {
+    const remote = await pullState();
+    setUserState(prev => {
+      const merged = remote ? mergeState(prev, remote) : prev;
+      saveUserState(merged);
+      // Push the merged union (never empty/default) back so cloud reflects local reps.
+      pushState(merged).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
+      return merged;
+    });
+    navigate('profile', 'back');
+  }, [navigate]);
+
+  const handleSignOut = useCallback(async () => {
+    await authSignOut();
+    setAccountEmail(null);
+    // Local userState is intentionally preserved; anon sync resumes next launch.
+  }, []);
+
+  // Deep-link handler: route Supabase password-reset links to the Reset Password
+  // screen. detectSessionInUrl is off in our client, so establish the recovery
+  // session from the URL token first. Only adds a listener — no other screen logic.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    const handleUrl = async (url: string | null) => {
+      if (!isResetPasswordLink(url)) return;
+      await establishSessionFromUrl(url as string);
+      setScreen('resetPassword');
+    };
+    Linking.getInitialURL().then(handleUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => { handleUrl(url); });
+
+    // Dev/web hook so Playwright can exercise the routing without a real deep link.
+    const win = globalThis as any;
+    const onSimulated = (e: any) => { handleUrl(String(e?.detail?.url ?? '')); };
+    if (__DEV__ && Platform.OS === 'web' && win?.addEventListener) {
+      win.addEventListener('tempo:simulate-deeplink', onSimulated);
+    }
+    return () => {
+      sub.remove();
+      if (__DEV__ && Platform.OS === 'web' && win?.removeEventListener) {
+        win.removeEventListener('tempo:simulate-deeplink', onSimulated);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!loading && !userState.onboardingComplete) {
@@ -809,6 +877,35 @@ function TempoApp() {
         />
       );
     }
+    if (screen === 'signUp') {
+      return (
+        <SignUpView
+          onBack={() => navigate('profile', 'back')}
+          onSignIn={() => navigate('signIn')}
+          // Same pull→merge(local wins)→push as sign-in: uploads the user's local
+          // reps to their brand-new account (or preserves data on anon upgrade).
+          onSuccess={handleSignedIn}
+        />
+      );
+    }
+    if (screen === 'signIn') {
+      return (
+        <SignInView
+          onBack={() => navigate('profile', 'back')}
+          onCreateAccount={() => navigate('signUp')}
+          onSuccess={handleSignedIn}
+        />
+      );
+    }
+    if (screen === 'resetPassword') {
+      return (
+        <ResetPasswordView
+          onBack={() => navigate('profile', 'back')}
+          onSuccess={() => navigate('profile', 'back')}
+        />
+      );
+    }
+
     if (screen === 'categoryManagement') {
       return (
         <CategoryManagementView
@@ -891,7 +988,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -958,6 +1055,10 @@ function TempoApp() {
                 onNavigateToDashboard={() => setScreen('dashboard')}
                 onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
                 onOpenSettings={() => setScreen('settings')}
+                onOpenSignUp={() => setScreen('signUp')}
+                onOpenSignIn={() => setScreen('signIn')}
+                accountEmail={accountEmail}
+                onSignOut={handleSignOut}
                 onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
               />
             </View>

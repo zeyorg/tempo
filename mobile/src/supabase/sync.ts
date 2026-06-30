@@ -3,20 +3,17 @@ import { supabase, isSupabaseConfigured } from './client';
 import { sessionToRow, rowToSession, stateToProfile, profileToState } from './mapper';
 import { SessionRow, ProfileRow } from './types.gen';
 
-/** Ensure there's an auth session, creating an anonymous user on first run.
- *  Returns the user id, or null if Supabase isn't configured / sign-in failed. */
-export async function ensureSession(): Promise<string | null> {
+/** The user id to sync against, or null when there's nothing to sync.
+ *  Local-first: cloud sync only runs once the user has a REAL account. We never
+ *  create an anonymous user here — local AsyncStorage is the source of truth
+ *  until sign-up/sign-in, at which point data is pushed to the cloud. Anonymous
+ *  sessions (legacy installs) are treated as signed-out so their data stays
+ *  local and we stop generating orphaned anon rows in auth.users. */
+export async function getSyncUserId(): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
   const { data } = await supabase.auth.getSession();
-  if (data.session?.user) return data.session.user.id;
-
-  const { data: anon, error } = await supabase.auth.signInAnonymously();
-  if (error) {
-    // Most likely cause: anonymous sign-ins not enabled in project Auth settings.
-    console.warn('[tempo] anonymous sign-in failed:', error.message);
-    return null;
-  }
-  return anon.user?.id ?? null;
+  const user = data.session?.user;
+  return user && !user.is_anonymous ? user.id : null;
 }
 
 // Whether a pull has succeeded this session. Delete-reconciliation in pushState
@@ -26,7 +23,7 @@ let hasPulledOnce = false;
 
 /** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
 export async function pullState(): Promise<UserState | null> {
-  const userId = await ensureSession();
+  const userId = await getSyncUserId();
   if (!userId) return null;
 
   const [
@@ -56,7 +53,7 @@ export async function pullState(): Promise<UserState | null> {
 
 /** Push local state to the cloud (upsert profile + all sessions). Fire-and-forget. */
 export async function pushState(state: UserState): Promise<void> {
-  const userId = await ensureSession();
+  const userId = await getSyncUserId();
   if (!userId) return;
 
   const profileError = (
