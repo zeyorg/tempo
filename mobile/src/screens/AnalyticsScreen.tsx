@@ -1000,35 +1000,6 @@ function LockedPreviewChartDeck() {
         </View>
       </View>
 
-      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
-        <View className="h-[96px] flex-row items-end gap-1.5">
-          {PREVIEW_HOURLY_BARS.map((value, index) => (
-            <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
-              <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
-            </View>
-          ))}
-        </View>
-      </View>
-
-      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Route return breakdown</Text>
-        {[
-          ['Phone', 0.54, EMBER],
-          ['Email', 0.67, CLAY],
-          ['Task switching', 0.71, TEAL],
-        ].map(([label, value, color]) => (
-          <View key={label as string} className="mb-2 last:mb-0">
-            <View className="mb-1 flex-row items-center justify-between">
-              <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
-              <Text className="text-[10px] font-bold text-ink-faint">{Math.round((value as number) * 100)}%</Text>
-            </View>
-            <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
-              <View className="h-full rounded-full" style={{ width: `${Math.round((value as number) * 100)}%`, backgroundColor: color as string }} />
-            </View>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
