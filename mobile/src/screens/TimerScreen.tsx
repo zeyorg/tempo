@@ -6,7 +6,10 @@ import Svg, { Circle } from 'react-native-svg';
 import Animated, {
   AnimatedStyle,
   Easing,
+  FadeIn,
+  FadeOut,
   SharedValue,
+  SlideInDown,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -165,8 +168,7 @@ export function TimerView({
   const isRecovery = sessionConfig.mode === 'Recovery';
 
   const pulse = useSharedValue(1);
-  const ringOpacity = useSharedValue(1);
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }], opacity: ringOpacity.value }));
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
   const haloPhase = useSharedValue(0);
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
@@ -328,25 +330,8 @@ export function TimerView({
     if (target > 0 && !targetReached && elapsed >= target) {
       fireHaptic('complete');
       setTargetReached(true);
-      pulse.value = withSequence(
-        withSpring(1.08, { damping: 10, stiffness: 120 }),
-        withSpring(1, { damping: 14, stiffness: 200 }),
-      );
     }
-  }, [elapsed, target, targetReached, pulse]);
-
-  useEffect(() => {
-    if (state === 'urge') {
-      pulse.value = withSequence(
-        withSpring(1.06, { damping: 10, stiffness: 120 }),
-        withSpring(1, { damping: 14, stiffness: 200 }),
-      );
-    } else if (state === 'paused') {
-      ringOpacity.value = withTiming(0.5, { duration: 160 });
-    } else if (state === 'running') {
-      ringOpacity.value = withTiming(1, { duration: 160 });
-    }
-  }, [state, pulse, ringOpacity]);
+  }, [elapsed, target, targetReached]);
 
 
   const finish = () => {
@@ -647,7 +632,7 @@ export function TimerView({
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
-            <View style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="leave" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
               <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
@@ -681,9 +666,9 @@ export function TimerView({
                   <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
-            </View>
+            </Animated.View>
           ) : state === 'urge' ? (
-            <>
+            <Animated.View key="urge" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
@@ -731,9 +716,9 @@ export function TimerView({
                       ? 'Almost gone. Let it break.'
                       : 'The comeback is the rep. Return to the task and count the win.'}
               </Animated.Text>
-            </>
+            </Animated.View>
           ) : (
-            <View style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="running" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
@@ -763,7 +748,8 @@ export function TimerView({
                   {timerGoal}
                 </Text>
                 {returnBank ? (
-                  <View
+                  <Animated.View
+                    entering={FadeIn.duration(180)}
                     className={
                       'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
                       (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
@@ -775,14 +761,14 @@ export function TimerView({
                         ? 'Return banked · the comeback counts'
                         : `Stay focused ${formatBankRemaining(returnBank.remainingSeconds)} more · return in progress`}
                     </Text>
-                  </View>
+                  </Animated.View>
                 ) : (
                   <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
                     {subline}
                   </Text>
                 )}
               </View>
-            </View>
+            </Animated.View>
           )}
 
         </View>
@@ -890,9 +876,11 @@ export function TimerView({
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
                     {showSubSixtyWarning && (
-                      <Text className="mt-2 text-center text-xs text-clay">
-                        Under 60 s. This rep won't count toward your tally.
-                      </Text>
+                      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
+                        <Text className="mt-2 text-center text-xs text-clay">
+                          Under 60 s. This rep won't count toward your tally.
+                        </Text>
+                      </Animated.View>
                     )}
                   </View>
                 )}
@@ -1048,7 +1036,11 @@ export function TimerView({
             onPress={() => setFinishEarlyVisible(false)}
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
-          <View className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5">
+          <Animated.View
+            entering={SlideInDown.duration(280).easing(Easing.bezier(0.22, 1, 0.36, 1))}
+            exiting={FadeOut.duration(130)}
+            className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
+          >
             <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
             <Text className="mb-5 text-sm leading-5 text-ink-mute">
               Elapsed {formatClock(elapsed)} · Task complete, no urges. Logs as a clean rep.
@@ -1069,7 +1061,7 @@ export function TimerView({
             >
               <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
             </MotionPressable>
-          </View>
+          </Animated.View>
         </View>
       )}
 

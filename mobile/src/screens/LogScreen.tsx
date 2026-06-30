@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import Slider from '@react-native-community/slider';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
@@ -101,7 +102,6 @@ export function LogView({
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [dayView, setDayView] = useState<LogDayView>(initialDayView);
-  useEffect(() => { setDayView(initialDayView); }, [initialDayView]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const premium = isPremiumUser(userState.preferences);
@@ -385,19 +385,27 @@ export function LogView({
               nonEmptyDays.map(section => (
                 <View key={section.dayKey} className="mb-2">
                   <DaySectionHeader label={section.label} count={section.sessions.length} />
-                  {section.sessions.map(session => (
-                    <View key={session.id} className="mb-4">
+                  {section.sessions.map((session, index) => (
+                    <Animated.View
+                      key={`${section.dayKey}-${session.id}`}
+                      entering={FadeIn.delay(Math.min(index, 5) * 40).duration(160)}
+                      className="mb-4"
+                    >
                       <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
-                    </View>
+                    </Animated.View>
                   ))}
                 </View>
               ))
             )
           ) : currentSection && currentSection.sessions.length > 0 ? (
-            currentSection.sessions.map(session => (
-              <View key={session.id} className="mb-4">
+            currentSection.sessions.map((session, index) => (
+              <Animated.View
+                key={`${currentSection.dayKey}-${session.id}`}
+                entering={FadeIn.delay(Math.min(index, 5) * 40).duration(160)}
+                className="mb-4"
+              >
                 <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
-              </View>
+              </Animated.View>
             ))
           ) : (
             <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} hasActiveFilters={activeFilterCount > 0} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />

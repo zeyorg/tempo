@@ -1,7 +1,7 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, AppStateStatus, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
@@ -174,7 +174,7 @@ function TempoApp() {
         withTiming(0.1, { duration: 60 }),
         withTiming(0, { duration: 180 }),
       );
-      tabOffsetX.value = withSpring(idx * pagerWidth, { damping: 36, stiffness: 320 });
+      tabOffsetX.value = withTiming(idx * pagerWidth, { duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1) });
     }
   }, [screen, pagerWidth]);
 

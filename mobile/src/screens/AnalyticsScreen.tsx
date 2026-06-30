@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
-import Animated from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { differenceInCalendarDays, format, startOfDay, subDays } from 'date-fns';
 import {
   Award,
@@ -153,9 +159,19 @@ function percent(value: number): `${number}%` {
 }
 
 function ProgressBar({ value, color = EMBER, track = 'bg-paper-lift' }: { value: number; color?: string; track?: string }) {
+  const fillWidth = useSharedValue(0);
+
+  useEffect(() => {
+    fillWidth.value = withTiming(clamp(value) * 100, { duration: 400 });
+  }, [value]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fillWidth.value}%` as `${number}%`,
+  }));
+
   return (
     <View className={`h-2 overflow-hidden rounded-full ${track}`}>
-      <View className="h-full rounded-full" style={{ width: percent(value), backgroundColor: color }} />
+      <Animated.View className="h-full rounded-full" style={[{ backgroundColor: color }, fillStyle]} />
     </View>
   );
 }
@@ -195,6 +211,14 @@ export function AnalyticsView({
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
+  const breakdownChevronRot = useSharedValue(0);
+  const breakdownChevronStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${breakdownChevronRot.value}deg` }],
+  }));
+
+  useEffect(() => {
+    breakdownChevronRot.value = withTiming(showBreakdown ? 180 : 0, { duration: 220 });
+  }, [showBreakdown]);
   const [levelSheetOpen, setLevelSheetOpen] = useState(false);
   const [focusTankSheetOpen, setFocusTankSheetOpen] = useState(false);
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
@@ -283,13 +307,13 @@ export function AnalyticsView({
         pressScale={0.99}
       >
         <Text className="text-sm font-semibold text-ink-mute">{showBreakdown ? 'Hide deeper stats' : 'Show deeper stats'}</Text>
-        <Animated.View style={{ transform: [{ rotate: showBreakdown ? '180deg' : '0deg' }] }}>
+        <Animated.View style={breakdownChevronStyle}>
           <ChevronDown size={15} color="#6a635d" />
         </Animated.View>
       </MotionPressable>
 
       {showBreakdown && (
-        <View>
+        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)}>
           <RepStatusDistribution
             clean={metrics.completedReps}
             returned={metrics.returnedReps}
@@ -387,11 +411,11 @@ export function AnalyticsView({
             <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Hide' : `See all ${achievements.length}`}</Text>
           </MotionPressable>
           {showAllBadges && (
-            <View className="mb-5 rounded-lg bg-paper-lift px-4">
+            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)} className="mb-5 rounded-lg bg-paper-lift px-4">
               {achievements.map((achievement, index, list) => (
                 <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
               ))}
-            </View>
+            </Animated.View>
           )}
 
           {showSkillPath && (
@@ -406,7 +430,7 @@ export function AnalyticsView({
               </View>
             </View>
           )}
-        </View>
+        </Animated.View>
       )}
         </>
       )}

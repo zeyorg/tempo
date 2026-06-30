@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { ScrollView, Text, TextInput, TextProps, View } from 'react-native';
+import { Text, TextInput, TextProps, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Home, List, LucideIcon } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -9,14 +9,14 @@ import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 export function Screen({ children, scroll = true, className = '' }: { children: React.ReactNode; scroll?: boolean; className?: string }) {
   const body = scroll ? (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 14, paddingBottom: 112 }}
       showsVerticalScrollIndicator={true}
       indicatorStyle="black"
     >
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
   ) : (
     <View className="flex-1 px-6 pt-8 pb-8">{children}</View>
   );
@@ -228,6 +228,10 @@ function BottomNavItem({
     transform: [{ translateY: -progress.value * 1.5 }, { scale: 1 + progress.value * 0.04 }],
   }));
 
+  const labelStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.value, [0, 1], ['#867f78', '#a33028']),
+  }));
+
   return (
     <MotionPressable
       onPress={() => onNavigate(item.key)}
@@ -249,9 +253,9 @@ function BottomNavItem({
           strokeWidth={active ? 2.2 : 1.8}
         />
       </Animated.View>
-      <Text className={`mt-1 text-[10px] font-bold uppercase tracking-wide ${active ? 'text-ember' : 'text-ink-faint'}`}>
+      <Animated.Text className="mt-1 text-[10px] font-bold uppercase tracking-wide" style={labelStyle}>
         {item.label}
-      </Text>
+      </Animated.Text>
     </MotionPressable>
   );
 }

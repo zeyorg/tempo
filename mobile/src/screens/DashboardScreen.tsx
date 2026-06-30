@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
@@ -58,9 +58,8 @@ const dashboardStyles = StyleSheet.create({
     borderBottomColor: 'rgba(30, 23, 20, 0.12)',
   },
   primaryButtonShadow: {
-    backgroundColor: '#8c2824',
+    height: 73,
     borderRadius: 13,
-    paddingBottom: 5,
     shadowColor: '#8c2824',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
@@ -231,6 +230,14 @@ export function Dashboard({
     if (openLadderSignal) setShowLevelSheet(true);
   }, [openLadderSignal]);
 
+  const tankFillWidth = useSharedValue(capacityRemaining);
+  useEffect(() => {
+    tankFillWidth.value = withTiming(capacityRemaining, { duration: 500 });
+  }, [capacityRemaining]);
+  const tankFillStyle = useAnimatedStyle(() => ({
+    width: `${tankFillWidth.value}%` as any,
+  }));
+
   return (
     <View style={{ flex: 1 }}>
       <Screen>
@@ -332,10 +339,10 @@ export function Dashboard({
               </View>
               <View className="pb-1">
                 <View className="h-[7px] w-full overflow-hidden rounded-full bg-rule" style={dashboardStyles.focusTrack}>
-                  <View
+                  <Animated.View
                     style={[
+                      tankFillStyle,
                       {
-                        width: `${capacityRemaining}%`,
                         height: 7,
                         borderRadius: 999,
                         backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
@@ -460,12 +467,13 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.primaryButtonShadow}>
+                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
                 <MotionPressable
                   onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
-                  pressScale={0.985}
-                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#a33028', paddingHorizontal: 24 }}
+                  sinkDepth={5}
+                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
                 >
                   <Text
                     className="text-center text-paper"
@@ -781,14 +789,20 @@ function TodaySummaryStrip({
   urges: number;
 }) {
   return (
-    <Text className="mb-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-      <Text className="text-ink">{focusCount}</Text>
-      <Text className="text-ink-mute"> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
-      <Text className="text-ink">{returned}</Text>
-      <Text className="text-ink-mute"> {returned === 1 ? 'return' : 'returns'} · </Text>
-      <Text className="text-ink">{urges}</Text>
-      <Text className="text-ink-mute"> {urges === 1 ? 'urge' : 'urges'}</Text>
-    </Text>
+    <View className="mb-3 flex-row items-baseline justify-center" style={{ flexWrap: 'wrap' }}>
+      <Animated.View key={focusCount} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{focusCount}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
+      <Animated.View key={`r${returned}`} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{returned}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {returned === 1 ? 'return' : 'returns'} · </Text>
+      <Animated.View key={`u${urges}`} entering={FadeIn.duration(150)}>
+        <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{urges}</Text>
+      </Animated.View>
+      <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {urges === 1 ? 'urge' : 'urges'}</Text>
+    </View>
   );
 }
 
@@ -898,11 +912,12 @@ function FirstRunBanner({
         {/* Simple inline duration picker */}
         <View className="mt-3 flex-row gap-2">
           {FIRST_RUN_DURATIONS.map(d => (
-            <Pressable
+            <MotionPressable
               key={d}
               onPress={() => onChangeDuration(d)}
               accessibilityRole="button"
               accessibilityState={{ selected: d === duration }}
+              pressScale={0.96}
               className={`flex-1 items-center justify-center rounded-lg border py-2 ${
                 d === duration ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift'
               }`}
@@ -910,7 +925,7 @@ function FirstRunBanner({
               <Text className={`text-sm font-semibold ${d === duration ? 'text-ember' : 'text-ink-mute'}`}>
                 {d}m
               </Text>
-            </Pressable>
+            </MotionPressable>
           ))}
         </View>
         {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
@@ -934,12 +949,14 @@ function FirstRunBanner({
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
+        <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
         <MotionPressable
           onPress={onStart}
           accessibilityRole="button"
           accessibilityLabel="Start your first rep"
-          className="h-[68px] w-full items-center justify-center rounded-xl bg-ember px-6"
-          pressScale={0.985}
+          className="h-[68px] w-full items-center justify-center bg-ember px-6"
+          style={{ borderRadius: 13 }}
+          sinkDepth={5}
         >
           <Text
             className="text-center text-paper"

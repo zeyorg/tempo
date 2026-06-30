@@ -1,21 +1,20 @@
 // ponytail: bridge until Expo Router v4 (SDK 56) replaces this with Stack.navigator transitions
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInLeft, SlideInRight } from 'react-native-reanimated';
-import { motion, useReducedMotionPreference } from '../lib/motion';
+import Animated, { Easing, FadeIn, FadeOut, SlideInLeft, SlideInRight } from 'react-native-reanimated';
+import { useReducedMotionPreference } from '../lib/motion';
 
 export type TransitionType = 'forward' | 'back';
 
-const D = motion.spring.screenArrival.damping;
-const S = motion.spring.screenArrival.stiffness;
+const TAB_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
 const TRANSITIONS: Record<TransitionType, { entering: any; exiting: any }> = {
   forward: {
-    entering: SlideInRight.duration(320).springify().damping(D).stiffness(S),
+    entering: SlideInRight.duration(280).easing(TAB_EASING),
     exiting: FadeOut.duration(130),
   },
   back: {
-    entering: SlideInLeft.duration(280).springify().damping(D).stiffness(S),
+    entering: SlideInLeft.duration(280).easing(TAB_EASING),
     exiting: FadeOut.duration(130),
   },
 };

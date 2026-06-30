@@ -4,7 +4,6 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
-  withSpring,
 } from 'react-native-reanimated';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 
@@ -15,6 +14,7 @@ export function MotionPressable({
   className,
   disabled,
   pressScale = motion.press.scale,
+  sinkDepth,
   style,
   onPressIn: onPressInProp,
   onPressOut: onPressOutProp,
@@ -23,9 +23,11 @@ export function MotionPressable({
   children: React.ReactNode;
   className?: string;
   pressScale?: number;
+  sinkDepth?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const scale = useSharedValue(1);
+  const translateY = useSharedValue(0);
   const opacity = useSharedValue(disabled ? 0.45 : 1);
   const reduceMotion = useReducedMotionPreference();
 
@@ -34,13 +36,19 @@ export function MotionPressable({
   }, [disabled, opacity]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: sinkDepth != null
+      ? [{ translateY: translateY.value }]
+      : [{ scale: scale.value }],
     opacity: opacity.value,
   }));
 
   const handlePressIn: PressableProps['onPressIn'] = (e) => {
     if (!disabled) {
-      scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
+      if (sinkDepth != null) {
+        translateY.value = withTiming(sinkDepth, { duration: 80 });
+      } else {
+        scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
+      }
       opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.press });
     }
     onPressInProp?.(e);
@@ -49,10 +57,14 @@ export function MotionPressable({
   const handlePressOut: PressableProps['onPressOut'] = (e) => {
     if (reduceMotion || disabled) {
       scale.value = withTiming(1, { duration: 0 });
+      translateY.value = withTiming(0, { duration: 0 });
       opacity.value = withTiming(disabled ? 0.45 : 1, { duration: 0 });
+    } else if (sinkDepth != null) {
+      translateY.value = withTiming(0, { duration: 200 });
+      opacity.value = withTiming(1, { duration: 200 });
     } else {
-      scale.value = withSpring(1, motion.spring.press);
-      opacity.value = withSpring(1, motion.spring.press);
+      scale.value = withTiming(1, { duration: 200 });
+      opacity.value = withTiming(1, { duration: 200 });
     }
     onPressOutProp?.(e);
   };
