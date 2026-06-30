@@ -16,10 +16,11 @@ export async function getSyncUserId(): Promise<string | null> {
   return user && !user.is_anonymous ? user.id : null;
 }
 
-// Whether a pull has succeeded this session. Delete-reconciliation in pushState
-// is gated behind this so a fresh/offline device can't wipe the cloud before it
-// has seen what's there.
-let hasPulledOnce = false;
+// Tracks the last userId that completed a successful pull. Delete-reconciliation
+// in pushState is gated behind this so (a) a fresh/offline device can't wipe the
+// cloud before it has seen it, and (b) account switches don't allow one user's
+// pull to authorize deletions for a different user.
+let hasPulledUserId: string | null = null;
 
 /** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
 export async function pullState(): Promise<UserState | null> {
@@ -43,7 +44,7 @@ export async function pullState(): Promise<UserState | null> {
 
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession = profile ? profileToState(profile as ProfileRow) : {};
-  hasPulledOnce = true;
+  hasPulledUserId = userId;
   return {
     ...base,
     ...nonSession,
@@ -76,7 +77,7 @@ export async function pushState(state: UserState): Promise<void> {
   // wipe the cloud before it has seen it. ids are UUIDs, safe to quote inline.
   // ponytail: correct while one anon user == one device. When account-linking
   // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
-  if (hasPulledOnce) {
+  if (hasPulledUserId === userId) {
     const ids = state.sessions.map(s => s.id);
     let del = supabase.from('sessions').delete().eq('user_id', userId);
     if (ids.length > 0) del = del.not('id', 'in', `(${ids.map(id => `"${id}"`).join(',')})`);

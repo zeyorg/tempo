@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, TestInfo } from '@playwright/test';
 
 // Seed an onboarded, anonymous (no email) user so the app boots straight to the
 // tab shell and the Profile shows the anonymous CTAs.
@@ -27,14 +27,14 @@ async function bootToProfile(page: Page) {
   await youTab.click();
 }
 
-test('Profile (anonymous) shows both Create account and Sign in', async ({ page }) => {
+test('Profile (anonymous) shows both Create account and Sign in', async ({ page }, testInfo) => {
   await bootToProfile(page);
   await expect(page.getByRole('button', { name: /^create account$/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible();
-  await page.screenshot({ path: 'test-results/reacticx-v2-profile-anon.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('profile-anon.png'), fullPage: true });
 });
 
-test('Create Account opens signup with NO Forgot Password', async ({ page }) => {
+test('Create Account opens signup with NO Forgot Password', async ({ page }, testInfo) => {
   await bootToProfile(page);
   await page.getByRole('button', { name: /^create account$/i }).click();
 
@@ -42,7 +42,7 @@ test('Create Account opens signup with NO Forgot Password', async ({ page }) => 
   await expect(page.getByPlaceholder('sample@gmail.com')).toBeVisible();
   await expect(page.getByText('Forgot Password?')).toHaveCount(0); // none on signup
   await expect(page.getByLabel('Back to profile')).toBeVisible();
-  await page.screenshot({ path: 'test-results/reacticx-v2-signup.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('signup.png'), fullPage: true });
 });
 
 test('Signup validation: password < 8 shows inline min-length error', async ({ page }) => {
@@ -56,14 +56,14 @@ test('Signup validation: password < 8 shows inline min-length error', async ({ p
   await expect(page.getByText(/at least 8 characters/i)).toBeVisible();
 });
 
-test('Sign In opens with Forgot Password present', async ({ page }) => {
+test('Sign In opens with Forgot Password present', async ({ page }, testInfo) => {
   await bootToProfile(page);
   await page.getByRole('button', { name: /^sign in$/i }).click();
 
   await expect(page.getByText('Welcome Back')).toBeVisible(); // sign-in heading
   await expect(page.getByText('Forgot Password?')).toBeVisible();
   await expect(page.getByLabel('Back to profile')).toBeVisible();
-  await page.screenshot({ path: 'test-results/reacticx-v2-signin.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('signin.png'), fullPage: true });
 });
 
 test('Forgot Password with empty email shows "Enter your email first."', async ({ page }) => {
@@ -74,14 +74,15 @@ test('Forgot Password with empty email shows "Enter your email first."', async (
   await expect(page.getByText('Enter your email first.')).toBeVisible(); // inline, no Alert
 });
 
-test('Deep link reset-password routes to Reset Password; unrelated URL does not', async ({ page }) => {
+test('Deep link reset-password routes to Reset Password; unrelated URL does not', async ({ page }, testInfo) => {
   await bootToProfile(page);
 
   // Unrelated deep link must not disturb the current (profile) screen.
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent('tempo:simulate-deeplink', { detail: { url: 'tempo://dashboard' } }))
   );
-  await page.waitForTimeout(500);
+  // Wait for the profile CTAs to confirm the screen didn't change, then assert absence.
+  await expect(page.getByRole('button', { name: /^create account$/i })).toBeVisible();
   await expect(page.getByText('Choose a new password to finish resetting your account.')).toHaveCount(0);
 
   // A reset-password deep link routes to the Reset Password screen.
@@ -90,5 +91,5 @@ test('Deep link reset-password routes to Reset Password; unrelated URL does not'
   );
   await expect(page.getByText('Choose a new password to finish resetting your account.')).toBeVisible();
   await expect(page.getByText('Confirm Password')).toBeVisible();
-  await page.screenshot({ path: 'test-results/reacticx-v2-reset-password.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('reset-password.png'), fullPage: true });
 });

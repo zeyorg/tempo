@@ -141,10 +141,9 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
   }
 
   const code = Linking.parse(result.url).queryParams?.code;
-  if (typeof code === 'string') {
-    const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-    if (exErr) return { ok: false, message: exErr.message };
-  }
+  if (typeof code !== 'string') return { ok: false, message: 'No authorization code returned.' };
+  const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+  if (exErr) return { ok: false, message: exErr.message };
   return { ok: true };
 }
 

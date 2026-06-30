@@ -638,30 +638,32 @@ function ProfileHeader({
         </View>
       ) : (
         <>
-          <View className="mt-5 flex-row gap-3">
-            {onOpenSignUp && (
-              <MotionPressable
-                onPress={onOpenSignUp}
-                accessibilityRole="button"
-                accessibilityLabel="Create account"
-                className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
-                pressScale={0.98}
-              >
-                <Text className="text-[15px] font-bold text-ink">Create account</Text>
-              </MotionPressable>
-            )}
-            {onOpenSignIn && (
-              <MotionPressable
-                onPress={onOpenSignIn}
-                accessibilityRole="button"
-                accessibilityLabel="Sign in"
-                className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
-                pressScale={0.98}
-              >
-                <Text className="text-[15px] font-bold text-ink">Sign in</Text>
-              </MotionPressable>
-            )}
-          </View>
+          {(onOpenSignUp || onOpenSignIn) && (
+            <View className="mt-5 flex-row gap-3">
+              {onOpenSignUp && (
+                <MotionPressable
+                  onPress={onOpenSignUp}
+                  accessibilityRole="button"
+                  accessibilityLabel="Create account"
+                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  pressScale={0.98}
+                >
+                  <Text className="text-[15px] font-bold text-ink">Create account</Text>
+                </MotionPressable>
+              )}
+              {onOpenSignIn && (
+                <MotionPressable
+                  onPress={onOpenSignIn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in"
+                  className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
+                  pressScale={0.98}
+                >
+                  <Text className="text-[15px] font-bold text-ink">Sign in</Text>
+                </MotionPressable>
+              )}
+            </View>
+          )}
         </>
       )}
       <View className="mt-5 h-px bg-rule" />

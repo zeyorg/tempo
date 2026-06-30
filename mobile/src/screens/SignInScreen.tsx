@@ -52,13 +52,19 @@ export function SignInView({
   };
 
   const handleForgotPassword = async () => {
+    if (loading) return;
     setError(null);
     setNotice(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return setError('Enter your email first.');
-    const result = await sendPasswordReset(trimmedEmail);
-    if (result.ok) setNotice('Password reset email sent. Check your inbox.');
-    else setError(result.message);
+    setLoading(true);
+    try {
+      const result = await sendPasswordReset(trimmedEmail);
+      if (result.ok) setNotice('Password reset email sent. Check your inbox.');
+      else setError(result.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

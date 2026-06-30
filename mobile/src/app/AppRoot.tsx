@@ -256,11 +256,11 @@ function TempoApp() {
       setScreen('resetPassword');
     };
     Linking.getInitialURL().then(handleUrl).catch(() => {});
-    const sub = Linking.addEventListener('url', ({ url }) => { handleUrl(url); });
+    const sub = Linking.addEventListener('url', ({ url }) => { handleUrl(url).catch(() => {}); });
 
     // Dev/web hook so Playwright can exercise the routing without a real deep link.
     const win = globalThis as any;
-    const onSimulated = (e: any) => { handleUrl(String(e?.detail?.url ?? '')); };
+    const onSimulated = (e: any) => { handleUrl(String(e?.detail?.url ?? '')).catch(() => {}); };
     if (__DEV__ && Platform.OS === 'web' && win?.addEventListener) {
       win.addEventListener('tempo:simulate-deeplink', onSimulated);
     }
@@ -273,7 +273,7 @@ function TempoApp() {
   }, []);
 
   useEffect(() => {
-    if (!loading && !userState.onboardingComplete) {
+    if (!loading && !userState.onboardingComplete && screen !== 'resetPassword') {
       setScreen('onboarding');
     } else if (screen === 'onboarding' && userState.onboardingComplete) {
       // v4: skip push-permission screen — notification primer fires post-first-rep (TEM-111)

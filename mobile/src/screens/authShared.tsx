@@ -131,13 +131,15 @@ export const GridBackground: React.FC<IGridBackground> = ({
   );
 };
 
-// OAuth (Apple/Google) scaffold flag. Buttons render disabled ("Coming soon")
-// until the providers are configured in Supabase — see signInWithOAuth in
-// supabase/auth.ts for the enable steps. Flip to true once configured.
-export const OAUTH_ENABLED = true;
+// Per-provider OAuth gate. Apple is not yet configured — keep false until
+// the Apple Developer account is set up and the bundle ID is registered in Supabase.
+const PROVIDER_ENABLED: Record<OAuthProvider, boolean> = {
+  apple: false,
+  google: true,
+};
 
-/** Apple + Google buttons shared by Sign Up and Sign In. When OAUTH_ENABLED is
- *  false they render disabled ("Coming soon") and never call onPress. */
+/** Apple + Google buttons shared by Sign Up and Sign In. Disabled providers
+ *  render as "Coming soon" and never call onPress. */
 export function OAuthButtons({
   screen,
   onPress,
@@ -146,15 +148,16 @@ export function OAuthButtons({
   onPress: (provider: OAuthProvider) => void;
 }) {
   const padH = screen.rv<number>({ compact: 45, medium: 20, expanded: screen.width * 0.15 });
-  const render = (provider: OAuthProvider, icon: 'apple' | 'google', label: string) => {
+  const render = (provider: OAuthProvider, icon: string, label: string) => {
+    const enabled = PROVIDER_ENABLED[provider];
     const content = (
       <>
-        <AntDesign name={icon} size={22} color="#111111" />
+        <AntDesign name={icon as any} size={22} color="#111111" />
         <Text style={[authStyles.socialIconsText, { fontFamily: DISPLAY_FONT }]}>{label}</Text>
-        {!OAUTH_ENABLED && <Text style={[authStyles.comingSoonText, { fontFamily: DISPLAY_FONT }]}>Coming soon</Text>}
+        {!enabled && <Text style={[authStyles.comingSoonText, { fontFamily: DISPLAY_FONT }]}>Coming soon</Text>}
       </>
     );
-    if (!OAUTH_ENABLED) {
+    if (!enabled) {
       return (
         <View
           accessibilityRole="button"
@@ -180,7 +183,7 @@ export function OAuthButtons({
 
   return (
     <>
-      {render('apple', 'apple', 'Continue using Apple')}
+      {render('apple', 'apple1', 'Continue using Apple')}
       {render('google', 'google', 'Continue using Google')}
     </>
   );
@@ -265,8 +268,9 @@ export const authStyles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   forgotPassword: {
-    color: '#1e1714',
+    color: '#a33028',
     textAlign: 'right',
+    textDecorationLine: 'underline',
   },
   signUpButton: {
     backgroundColor: '#a33028',
@@ -322,7 +326,8 @@ export const authStyles = StyleSheet.create({
     marginTop: 8,
   },
   loginText: {
-    color: '#1e1714',
+    color: '#a33028',
     fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });
