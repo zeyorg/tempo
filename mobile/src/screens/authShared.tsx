@@ -3,7 +3,10 @@
 // input/button/footer styles. Extracted verbatim from the original SignUpScreen
 // so all three screens stay pixel-identical. Do not redesign.
 import React, { useMemo } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View, type ScaledSize } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScaledSize } from 'react-native';
+import { AntDesign } from '@expo/vector-icons';
+import { DISPLAY_FONT } from '../shared/lib/fonts';
+import type { OAuthProvider } from '../supabase/auth';
 import {
   Canvas,
   LinearGradient,
@@ -127,6 +130,61 @@ export const GridBackground: React.FC<IGridBackground> = ({
     </View>
   );
 };
+
+// OAuth (Apple/Google) scaffold flag. Buttons render disabled ("Coming soon")
+// until the providers are configured in Supabase — see signInWithOAuth in
+// supabase/auth.ts for the enable steps. Flip to true once configured.
+export const OAUTH_ENABLED = false;
+
+/** Apple + Google buttons shared by Sign Up and Sign In. When OAUTH_ENABLED is
+ *  false they render disabled ("Coming soon") and never call onPress. */
+export function OAuthButtons({
+  screen,
+  onPress,
+}: {
+  screen: ResponsiveScreen;
+  onPress: (provider: OAuthProvider) => void;
+}) {
+  const padH = screen.rv<number>({ compact: 45, medium: 20, expanded: screen.width * 0.15 });
+  const render = (provider: OAuthProvider, icon: 'apple' | 'google', label: string) => {
+    const content = (
+      <>
+        <AntDesign name={icon} size={22} color="#111111" />
+        <Text style={[authStyles.socialIconsText, { fontFamily: DISPLAY_FONT }]}>{label}</Text>
+        {!OAUTH_ENABLED && <Text style={[authStyles.comingSoonText, { fontFamily: DISPLAY_FONT }]}>Coming soon</Text>}
+      </>
+    );
+    if (!OAUTH_ENABLED) {
+      return (
+        <View
+          accessibilityRole="button"
+          accessibilityState={{ disabled: true }}
+          accessibilityLabel={`${label} (coming soon)`}
+          style={[authStyles.socialLoginButton, authStyles.socialDisabled, { paddingHorizontal: padH }]}
+        >
+          {content}
+        </View>
+      );
+    }
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={() => onPress(provider)}
+        style={[authStyles.socialLoginButton, { paddingHorizontal: padH }]}
+      >
+        {content}
+      </Pressable>
+    );
+  };
+
+  return (
+    <>
+      {render('apple', 'apple', 'Continue using Apple')}
+      {render('google', 'google', 'Continue using Google')}
+    </>
+  );
+}
 
 // Shared styles for the auth screens — identical values to the original
 // SignUpScreen so Sign In / Reset Password match exactly.

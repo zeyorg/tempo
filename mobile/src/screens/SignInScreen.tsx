@@ -3,8 +3,8 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { sendPasswordReset, signInWithEmail } from '../supabase/auth';
-import { GridBackground, authStyles as styles, useResponsive } from './authShared';
+import { sendPasswordReset, signInWithEmail, signInWithOAuth, type OAuthProvider } from '../supabase/auth';
+import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 
 export function SignInView({
   onBack,
@@ -41,6 +41,14 @@ export function SignInView({
     }
     await onSuccess();
     setLoading(false);
+  };
+
+  const handleOAuth = async (provider: OAuthProvider) => {
+    setError(null);
+    setNotice(null);
+    const result = await signInWithOAuth(provider);
+    if (result.ok) await onSuccess();
+    else setError(result.message);
   };
 
   const handleForgotPassword = async () => {
@@ -156,6 +164,25 @@ export function SignInView({
               {loading ? 'Signing in…' : 'Sign In'}
             </Text>
           </Pressable>
+
+          <View style={[styles.dividerContainer, { marginTop: screen.rv<number>({ compact: 22, medium: 20, expanded: 24 }) }]}>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
+            <Text style={[styles.dividerText, { fontFamily: DISPLAY_FONT }]}>OR</Text>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
+          </View>
+          <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 18, medium: 16, expanded: 18 }) }]}>
+            <OAuthButtons screen={screen} onPress={handleOAuth} />
+          </View>
 
           <Pressable accessibilityRole="button" onPress={onCreateAccount} style={{ marginTop: 18 }}>
             <Text style={[styles.footerText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(14) }]}>

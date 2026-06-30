@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AntDesign, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { signUpOrLinkEmail } from '../supabase/auth';
-import { GridBackground, authStyles as styles, useResponsive } from './authShared';
+import { signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
+import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 
 const MIN_PASSWORD_LENGTH = 8; // matches the project's server-side password_min_length
 
@@ -15,7 +15,8 @@ export function SignUpView({
 }: {
   onBack: () => void;
   onSignIn: () => void;
-  onSuccess: () => void;
+  // Runs pull→merge→push and navigates on success (owned by AppRoot).
+  onSuccess: () => void | Promise<void>;
 }) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [email, setEmail] = useState('');
@@ -36,13 +37,21 @@ export function SignUpView({
 
     setLoading(true);
     const result = await signUpOrLinkEmail(trimmedEmail, password);
-    setLoading(false);
     if (result.ok) {
-      onSuccess();
+      await onSuccess(); // keeps the button in its loading state through the push+nav
+      setLoading(false);
       return;
     }
+    setLoading(false);
     setError(result.message);
     if (result.emailTaken) setEmailTaken(true);
+  };
+
+  const handleOAuth = async (provider: OAuthProvider) => {
+    setError(null);
+    const result = await signInWithOAuth(provider);
+    if (result.ok) await onSuccess();
+    else setError(result.message);
   };
 
   return (
@@ -165,12 +174,7 @@ export function SignUpView({
             />
           </View>
           <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 18, medium: 16, expanded: 18 }) }]}>
-            {/* OAuth is staged but disabled. TODO(oauth): to enable, configure the
-                Apple/Google providers in Supabase Auth, then call
-                supabase.auth.signInWithOAuth({ provider, options: { redirectTo: 'tempo://' } })
-                and handle the returned deep link in AppRoot's linking listener. */}
-            <SocialButton icon="apple" label="Continue using Apple" screen={screen} />
-            <SocialButton icon="google" label="Continue using Google" screen={screen} />
+            <OAuthButtons screen={screen} onPress={handleOAuth} />
 
             <Pressable accessibilityRole="button" onPress={onSignIn}>
               <Text style={[styles.footerText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(14) }]}>
@@ -184,29 +188,3 @@ export function SignUpView({
   );
 }
 
-function SocialButton({
-  icon,
-  label,
-  screen,
-}: {
-  icon: 'apple' | 'google';
-  label: string;
-  screen: ReturnType<typeof useResponsive>;
-}) {
-  return (
-    <View
-      accessibilityRole="button"
-      accessibilityState={{ disabled: true }}
-      accessibilityLabel={`${label} (coming soon)`}
-      style={[
-        styles.socialLoginButton,
-        styles.socialDisabled,
-        { paddingHorizontal: screen.rv<number>({ compact: 45, medium: 20, expanded: screen.width * 0.15 }) },
-      ]}
-    >
-      <AntDesign name={icon} size={22} color="#111111" />
-      <Text style={[styles.socialIconsText, { fontFamily: DISPLAY_FONT }]}>{label}</Text>
-      <Text style={[styles.comingSoonText, { fontFamily: DISPLAY_FONT }]}>Coming soon</Text>
-    </View>
-  );
-}
