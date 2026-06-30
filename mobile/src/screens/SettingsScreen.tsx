@@ -692,10 +692,10 @@ export function SettingsView({
           disabled={exportLoading}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Export rep history' : 'Export rep history. Premium only'}
-          className="flex-row items-center justify-between py-3"
+          className="flex-row items-start justify-between py-3"
         >
-          <View className="flex-1 flex-row items-center gap-3">
-            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
+          <View className="flex-1 flex-row items-start gap-3">
+            <View className={`mt-0.5 h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
               {exportLoading ? (
                 <ActivityIndicator size="small" color="#a37a4f" />
               ) : premium ? (
@@ -711,7 +711,11 @@ export function SettingsView({
               </Text>
             </View>
           </View>
-          {!premium && <Text className="text-xs font-black text-ember">Unlock export</Text>}
+          {!premium && (
+            <View className="ml-3 mt-0.5 rounded-full border border-ember/40 bg-ember/10 px-2 py-0.5">
+              <Text className="text-[10px] font-bold text-ember">PRO</Text>
+            </View>
+          )}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable
