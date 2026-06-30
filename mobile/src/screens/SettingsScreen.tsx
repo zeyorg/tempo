@@ -711,11 +711,6 @@ export function SettingsView({
               </Text>
             </View>
           </View>
-          {!premium && (
-            <View className="ml-3 mt-0.5 rounded-full border border-ember/40 bg-ember/10 px-2 py-0.5">
-              <Text className="text-[10px] font-bold text-ember">PRO</Text>
-            </View>
-          )}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable
