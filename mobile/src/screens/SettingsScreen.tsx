@@ -704,7 +704,7 @@ export function SettingsView({
                 <PremiumSignalIcon size={14} />
               )}
             </View>
-            <View>
+            <View className="flex-1">
               <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink'}`}>Export rep history</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
                 {premium ? 'Download your reps as CSV or JSON.' : 'Unlock portable CSV and JSON history for deeper review.'}
