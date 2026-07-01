@@ -11,12 +11,25 @@
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
 
-const { withXcodeProject, withInfoPlist } = require('@expo/config-plugins');
+const { withDangerousMod, withXcodeProject, withInfoPlist } = require('@expo/config-plugins');
 const path = require('path');
 const fs = require('fs');
 
 const WIDGET_TARGET = 'TempoWidget';
 const DEPLOYMENT_TARGET = '16.2';
+const GOOGLE_MODULAR_PODS = [
+  "  pod 'GoogleUtilities', :modular_headers => true",
+  "  pod 'RecaptchaInterop', :modular_headers => true",
+];
+const RESOURCE_BUNDLE_SIGNING_PATCH = [
+  "    installer.target_installation_results.pod_target_installation_results.each do |_pod_name, target_installation_result|",
+  '      target_installation_result.resource_bundle_targets.each do |resource_bundle_target|',
+  '        resource_bundle_target.build_configurations.each do |config|',
+  "          config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'",
+  '        end',
+  '      end',
+  '    end',
+].join('\n');
 
 // ─── Step 1: Info.plist ───────────────────────────────────────────────────────
 
@@ -26,6 +39,39 @@ function withLiveActivityInfoPlist(config) {
     config.modResults.NSSupportsLiveActivitiesFrequentUpdates = true;
     return config;
   });
+}
+
+function withGoogleSignInPodfile(config) {
+  return withDangerousMod(config, [
+    'ios',
+    async (config) => {
+      const podfilePath = path.join(config.modRequest.platformProjectRoot, 'Podfile');
+      if (!fs.existsSync(podfilePath)) return config;
+
+      let podfile = fs.readFileSync(podfilePath, 'utf8');
+      if (
+        GOOGLE_MODULAR_PODS.every((line) => podfile.includes(line)) &&
+        podfile.includes("CODE_SIGNING_ALLOWED'] = 'NO'")
+      ) {
+        return config;
+      }
+
+      const insertAfter = '  use_expo_modules!';
+      const linesToInsert = GOOGLE_MODULAR_PODS.filter((line) => !podfile.includes(line)).join('\n');
+      podfile = podfile.includes(insertAfter)
+        ? podfile.replace(insertAfter, `${insertAfter}\n\n${linesToInsert}`)
+        : `${podfile.trimEnd()}\n\n${linesToInsert}\n`;
+
+      if (!podfile.includes("CODE_SIGNING_ALLOWED'] = 'NO'")) {
+        podfile = podfile.includes('post_install do |installer|')
+          ? podfile.replace(/post_install do \|installer\|\n/, `post_install do |installer|\n${RESOURCE_BUNDLE_SIGNING_PATCH}\n`)
+          : `${podfile.trimEnd()}\n\npost_install do |installer|\n${RESOURCE_BUNDLE_SIGNING_PATCH}\nend\n`;
+      }
+
+      fs.writeFileSync(podfilePath, podfile);
+      return config;
+    },
+  ]);
 }
 
 // ─── Step 2 & 3: Xcode project ────────────────────────────────────────────────
@@ -43,6 +89,7 @@ function withLiveActivityXcode(config) {
     }
 
     const bundleId = `${config.ios?.bundleIdentifier ?? 'com.tempo.focus'}.widget`;
+    const developmentTeam = config.ios?.appleTeamId ?? process.env.EXPO_APPLE_TEAM_ID ?? '3879GPB4L5';
 
     // ── Copy source files into ios/TempoWidget/ ──
     const srcDir = path.join(projectRoot, 'modules', 'TempoWidget');
@@ -64,10 +111,8 @@ function withLiveActivityXcode(config) {
 
     // ── Add source files to a PBX group ──
     const swiftFiles = widgetFiles.filter((f) => f.endsWith('.swift'));
-    const relPaths = swiftFiles.map((f) => path.join(WIDGET_TARGET, f));
-
     const widgetGroup = project.addPbxGroup(
-      relPaths,
+      swiftFiles,
       WIDGET_TARGET,
       WIDGET_TARGET,
     );
@@ -78,29 +123,21 @@ function withLiveActivityXcode(config) {
 
     // ── Add Swift source files to the Sources build phase ──
     project.addBuildPhase(
-      relPaths,
+      swiftFiles,
       'PBXSourcesBuildPhase',
       'Sources',
       widgetTarget.uuid,
     );
 
     // ── Embed the extension in the main app ──
-    const mainTarget = project.getFirstTarget();
-    project.addBuildPhase(
-      [`"${WIDGET_TARGET}.appex"`],
-      'PBXCopyFilesBuildPhase',
-      'Embed App Extensions',
-      mainTarget.uuid,
-      '13', // dstSubfolderSpec 13 = App Extensions
-    );
-
     // ── Configure build settings for the widget target ──
     const buildConfigs = project.pbxXCBuildConfigurationSection();
-    const configListId =
+    const targetConfigList =
       project.pbxNativeTargetSection()[widgetTarget.uuid]?.buildConfigurationList;
+    const configListId = targetConfigList?.value ?? targetConfigList;
 
     if (configListId) {
-      const configList = project.pbxXCConfigurationListSection()[configListId];
+      const configList = project.pbxXCConfigurationList()?.[configListId];
       const configIds = (configList?.buildConfigurations ?? []).map((c) => c.value);
 
       for (const configId of configIds) {
@@ -109,6 +146,7 @@ function withLiveActivityXcode(config) {
 
         Object.assign(cfg.buildSettings, {
           PRODUCT_BUNDLE_IDENTIFIER: bundleId,
+          DEVELOPMENT_TEAM: developmentTeam,
           SWIFT_VERSION: '5.9',
           IPHONEOS_DEPLOYMENT_TARGET: DEPLOYMENT_TARGET,
           TARGETED_DEVICE_FAMILY: '"1,2"',
@@ -128,6 +166,7 @@ function withLiveActivityXcode(config) {
 
 module.exports = function withLiveActivity(config) {
   config = withLiveActivityInfoPlist(config);
+  config = withGoogleSignInPodfile(config);
   config = withLiveActivityXcode(config);
   return config;
 };

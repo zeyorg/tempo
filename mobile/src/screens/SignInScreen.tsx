@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { sendPasswordReset, signInWithEmail, signInWithOAuth, type OAuthProvider } from '../supabase/auth';
+import { sendPasswordReset, signInWithEmail, signInWithGoogleNative, signInWithOAuth, type OAuthProvider } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 
 export function SignInView({
@@ -46,7 +46,7 @@ export function SignInView({
   const handleOAuth = async (provider: OAuthProvider) => {
     setError(null);
     setNotice(null);
-    const result = await signInWithOAuth(provider);
+    const result = provider === 'google' ? await signInWithGoogleNative() : await signInWithOAuth(provider);
     if (result.ok) await onSuccess();
     else setError(result.message);
   };

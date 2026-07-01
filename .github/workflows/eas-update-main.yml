@@ -1,0 +1,36 @@
+name: EAS Update Main
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  update:
+    name: Publish OTA update
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        channel:
+          - development
+          - preview
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+      - run: eas update --channel ${{ matrix.channel }} --auto --non-interactive

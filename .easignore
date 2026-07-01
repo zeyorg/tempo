@@ -1,0 +1,21 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.tmp-chrome-*/
+.tmp-chrome-tempo-audit*/
+.worktrees/
+
+# Agent verification artifacts
+*.png
+*.jpg
+*.jpeg
+!mobile/assets/**/*.png
+.playwright-mcp/
+.tmp/
+.backups/
+mobile-tempo-repair/

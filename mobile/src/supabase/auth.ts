@@ -2,6 +2,7 @@
 // the publishable key is ever referenced (never a service key). Every call is a
 // no-op-with-error when Supabase isn't configured, so the app never crashes.
 import type { Session, User } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase, isSupabaseConfigured } from './client';
@@ -108,17 +109,15 @@ export async function signOut(): Promise<AuthOutcome> {
 }
 
 /**
- * OAuth sign-in (Apple / Google). SCAFFOLD — gated behind OAUTH_ENABLED in the
- * UI and inert until the providers are configured in the Supabase dashboard.
+ * Browser-based OAuth sign-in. Used for Apple (SCAFFOLD — Apple Developer
+ * account + Services ID not set up yet, kept behind PROVIDER_ENABLED.apple in
+ * authShared.tsx) and as the web/Expo Go fallback for Google, since the native
+ * Google module (see signInWithGoogleNative below) only works in a dev-client
+ * or production build.
  *
- * To enable (no app-code changes needed beyond flipping OAUTH_ENABLED):
- *  1. Supabase dashboard → Authentication → Providers → enable Apple & Google
- *     with their client IDs / secrets (Apple: Services ID + key; Google: OAuth
- *     client). https://supabase.com/docs/guides/auth/social-login
- *  2. Add this callback to each provider's allowed redirect URLs and to the
- *     project's URL allow-list: `tempo://auth-callback` (and `exp+tempo://...`
- *     for Expo Go dev — use the value logged by Linking.createURL below).
- *  3. Set OAUTH_ENABLED = true in authShared.tsx.
+ * To enable Apple: Supabase dashboard → Authentication → Providers → Apple,
+ * with a Services ID + key, then add `tempo://auth-callback` to its allowed
+ * redirect URLs and flip PROVIDER_ENABLED.apple to true.
  *
  * Flow: ask Supabase for the provider URL, open it in an auth session, then
  * exchange the returned PKCE `code` for a session. After this resolves ok, the
@@ -145,6 +144,70 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
   const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
   if (exErr) return { ok: false, message: exErr.message };
   return { ok: true };
+}
+
+// Lazily required — @react-native-google-signin/google-signin is a native
+// module with no JS fallback, so it isn't linked in Expo Go or the web build.
+// require() throws there; we catch it once and fall back to the browser flow.
+// ponytail: untyped `any` from the dynamic require — the package has no usable
+// type-only entry point to import without triggering native module resolution.
+let _googleSignInMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+let _googleConfigured = false;
+
+function getGoogleSignInModule(): any {
+  if (_googleSignInMod !== undefined) return _googleSignInMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    _googleSignInMod = require('@react-native-google-signin/google-signin');
+  } catch {
+    _googleSignInMod = null;
+  }
+  return _googleSignInMod;
+}
+
+/**
+ * Native Google sign-in. Requires a dev-client/production build (the config
+ * plugin adds native code — see app.json), so it no-ops back to the browser
+ * flow in Expo Go and on web. Requires EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (and
+ * EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID on iOS) from Google Cloud Console, with the
+ * web client ID's aud added to Supabase's Google provider "Authorized Client
+ * IDs". https://supabase.com/docs/guides/auth/social-login/auth-google#react-native
+ */
+export async function signInWithGoogleNative(): Promise<AuthOutcome> {
+  if (!isSupabaseConfigured) return NOT_CONFIGURED;
+
+  const mod = Platform.OS === 'web' ? null : getGoogleSignInModule();
+  if (!mod) return signInWithOAuth('google');
+
+  const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = mod;
+  if (!_googleConfigured) {
+    _googleConfigured = true;
+    GoogleSignin.configure({
+      webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+      iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+    });
+  }
+
+  try {
+    if (Platform.OS === 'android') {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    }
+    const response = await GoogleSignin.signIn();
+    if (!isSuccessResponse(response)) return { ok: false, message: 'Sign-in was cancelled.' };
+
+    const { idToken } = response.data;
+    if (!idToken) return { ok: false, message: 'Google did not return an ID token.' };
+    const { accessToken } = await GoogleSignin.getTokens();
+
+    const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken, access_token: accessToken });
+    if (error) return { ok: false, message: error.message };
+    return { ok: true };
+  } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) {
+      return { ok: false, message: 'Sign-in was cancelled.' };
+    }
+    return { ok: false, message: 'Google sign-in failed.' };
+  }
 }
 
 /** Pure check used by the deep-link handler. A Supabase password-reset redirect

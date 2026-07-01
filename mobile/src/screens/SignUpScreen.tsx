@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
+import { signInWithGoogleNative, signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 
 const MIN_PASSWORD_LENGTH = 8; // matches the project's server-side password_min_length
@@ -49,7 +49,7 @@ export function SignUpView({
 
   const handleOAuth = async (provider: OAuthProvider) => {
     setError(null);
-    const result = await signInWithOAuth(provider);
+    const result = provider === 'google' ? await signInWithGoogleNative() : await signInWithOAuth(provider);
     if (result.ok) await onSuccess();
     else setError(result.message);
   };

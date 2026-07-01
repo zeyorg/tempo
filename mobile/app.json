@@ -18,7 +18,8 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tempo.focus",
+      "bundleIdentifier": "com.vickiyao.tempo",
+      "appleTeamId": "3879GPB4L5",
       "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -30,7 +31,11 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4f0"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "plugins": [
       "expo-font",
@@ -40,13 +45,37 @@
       "expo-notifications",
       "expo-asset",
       "@react-native-community/datetimepicker",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c"
+        }
+      ]
     ],
     "extra": {
       "eas": {
-        "projectId": "14e45770-d2f5-4d1d-8c46-b627e72d80e3"
+        "projectId": "14e45770-d2f5-4d1d-8c46-b627e72d80e3",
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "TempoWidget",
+                  "bundleIdentifier": "com.vickiyao.tempo.widget"
+                }
+              ]
+            }
+          }
+        }
       }
     },
-    "owner": "zzeeyy"
+    "owner": "zzeeyy",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3"
+    }
   }
 }
