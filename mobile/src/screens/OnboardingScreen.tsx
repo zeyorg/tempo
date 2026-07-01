@@ -612,6 +612,7 @@ export function Onboarding({
                 onSelectPlan={handleSelectPlan}
                 onContinue={handlePaywallContinue}
                 onClose={handleClosePaywall}
+                onViewAllPlans={handleViewAllPlans}
               />
             </View>
           )}

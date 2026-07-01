@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronDown, ChevronRight, Clock3, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
@@ -113,14 +113,24 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
   );
 }
 
-export function FooterLinks() {
+export function FooterLinks({
+  onRestorePurchases,
+}: {
+  onRestorePurchases?: () => void;
+}) {
   return (
     <View className="mt-1 flex-row items-center justify-center gap-2">
-      <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
+      <MotionPressable accessibilityRole="button" onPress={onRestorePurchases} hitSlop={8}>
+        <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
+      </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
+      <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/terms')} hitSlop={8}>
+        <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
+      </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
+      <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/privacy')} hitSlop={8}>
+        <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
+      </MotionPressable>
     </View>
   );
 }
@@ -130,6 +140,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
 
   useEffect(() => {
+    if (reduceMotion) { opacity.value = 1; return; }
     opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
   }, [opacity, reduceMotion]);
 
@@ -162,6 +173,7 @@ export function PaywallView({
   onSelectPlan,
   onContinue,
   onClose,
+  onViewAllPlans,
   continueLabel = 'Start 7-day free trial',
 }: {
   archetypeLabel?: FocusArchetypeLabel | null;
@@ -169,6 +181,7 @@ export function PaywallView({
   onSelectPlan: (plan: PaywallPlan) => void;
   onContinue: () => void;
   onClose: () => void;
+  onViewAllPlans?: () => void;
   continueLabel?: string;
 }) {
   const { height } = useWindowDimensions();
@@ -277,7 +290,7 @@ export function PaywallView({
         ))}
         {!showAllPlans && (
           <MotionPressable
-            onPress={() => setShowWeeklyPlan(true)}
+            onPress={() => { setShowWeeklyPlan(true); onViewAllPlans?.(); }}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
             className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}

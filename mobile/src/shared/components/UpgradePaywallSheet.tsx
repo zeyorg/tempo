@@ -17,7 +17,6 @@ export function UpgradePaywallSheet({
 
   const handleSelectPlan = (plan: PaywallPlan) => {
     setSelectedPlan(plan);
-    onSelectPlan(plan);
   };
 
   return (
