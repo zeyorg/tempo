@@ -39,18 +39,18 @@ function MiniReturnRateChart({ height }: { height: number }) {
     <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
       <Defs>
         <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={SAGE} stopOpacity="0.22" />
-          <Stop offset="1" stopColor={SAGE} stopOpacity="0.04" />
+          <Stop offset="0" stopColor={SAGE} stopOpacity="0.38" />
+          <Stop offset="1" stopColor={SAGE} stopOpacity="0.05" />
         </LinearGradient>
       </Defs>
       {[0.3, 0.58, 0.86].map((ratio) => {
         const y = padTop + ratio * innerHeight;
-        return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.55} />;
+        return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.7} />;
       })}
       <Path d={area} fill={`url(#${gradientId})`} />
-      <Path d={line} fill="none" stroke={SAGE} strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={line} fill="none" stroke="#3d6648" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => (
-        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 3.6 : 2.6} fill={SAGE} />
+        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill="#3d6648" />
       ))}
     </Svg>
   );
