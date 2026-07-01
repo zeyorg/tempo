@@ -692,26 +692,27 @@ export function SettingsView({
           disabled={exportLoading}
           accessibilityRole="button"
           accessibilityLabel={premium ? 'Export rep history' : 'Export rep history. Premium only'}
-          className="flex-row items-center justify-between py-3"
+          className="flex-row items-start justify-between py-3"
         >
-          <View className="flex-row items-center gap-3">
-            <View className={`h-9 w-9 items-center justify-center rounded-lg border ${premium ? 'border-rule bg-paper' : 'border-ember/30 bg-ember/10'}`}>
-              {exportLoading ? (
+          <View className="flex-1 flex-row items-start gap-3">
+            {exportLoading ? (
+              <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
                 <ActivityIndicator size="small" color="#a37a4f" />
-              ) : premium ? (
+              </View>
+            ) : premium ? (
+              <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
                 <Download size={16} color="#2a2521" />
-              ) : (
-                <PremiumSignalIcon size={14} />
-              )}
-            </View>
-            <View>
+              </View>
+            ) : (
+              <PremiumSignalIcon size={14} />
+            )}
+            <View className="flex-1">
               <Text className={`text-sm font-semibold ${premium ? 'text-ink' : 'text-ink'}`}>Export rep history</Text>
               <Text className="mt-0.5 text-xs text-ink-mute">
                 {premium ? 'Download your reps as CSV or JSON.' : 'Unlock portable CSV and JSON history for deeper review.'}
               </Text>
             </View>
           </View>
-          {!premium && <Text className="text-xs font-black text-ember">Unlock export</Text>}
         </MotionPressable>
         <View className="h-px bg-rule" />
         <MotionPressable
@@ -750,20 +751,6 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
-        title={
-          paywallContext === 'schedule'
-            ? 'Unlock scheduled reps'
-            : paywallContext === 'export'
-              ? 'Unlock data export'
-              : undefined
-        }
-        subtitle={
-          paywallContext === 'schedule'
-            ? 'Plan a specific rep with duration, depth mode, category, and start time.'
-            : paywallContext === 'export'
-              ? 'Export your full rep history as CSV or JSON. Your data, your way.'
-              : undefined
-        }
       />
     </View>
   );

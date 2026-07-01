@@ -10,6 +10,7 @@ import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { DraggableSheet } from '../shared/components/DraggableSheet';
+import { PaywallView, PaywallContinueButton, FooterLinks } from '../shared/components/PaywallView';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
@@ -211,12 +212,6 @@ const GOAL_OPTIONS = [
   { value: 'build_habit', label: 'Build a habit', detail: 'Make focus training automatic' },
 ] as const;
 
-
-const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
-  { icon: Target, iconColor: CLAY, label: 'Find when you escape', detail: 'Spot your hardest hours and strongest return windows.', primary: false },
-  { icon: Clock3, iconColor: EMBER, label: 'Train at the right time', detail: 'Find the windows where focus comes back fastest.', primary: false },
-];
 
 // TEM-156: dismissal recovery is an experiment variant, not baseline paywall behavior.
 // Set this to 'control' to restore the original close-X → free access path.
@@ -609,30 +604,17 @@ export function Onboarding({
 
           {/* Step 7 — Paywall (scrollable, CTAs scroll with content) */}
           {step === 7 && !showTrialConfirmation && (
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              keyboardShouldPersistTaps="handled"
-              style={{ marginTop: -16 }} // ponytail: trim Screen's pt-8 for the paywall without touching the shared Screen
-            >
-              <PaywallStep
-                trainingFrequency={trainingFrequency}
-                escapeRoutes={escapeRoutes}
+            // ponytail: negate Screen's px-6 pt-8 so PaywallView owns its own padding
+            <View style={{ flex: 1, marginHorizontal: -24, marginTop: -32 }}>
+              <PaywallView
                 archetypeLabel={archetypeResult.label}
                 selectedPlan={selectedPlan}
                 onSelectPlan={handleSelectPlan}
-                onViewAllPlans={handleViewAllPlans}
+                onContinue={handlePaywallContinue}
                 onClose={handleClosePaywall}
+                onViewAllPlans={handleViewAllPlans}
               />
-              <View className="mt-3">
-                <TrustRow selectedPlan={selectedPlan} />
-                <PaywallContinueButton label="Start 7-day free trial" onPress={handlePaywallContinue} />
-                <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
-                  {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
-                </Text>
-                <FooterLinks />
-              </View>
-            </ScrollView>
+            </View>
           )}
           {step === 7 && showTrialConfirmation && (
             <ScrollView
@@ -1011,150 +993,7 @@ function CalcRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-// ─── Paywall Step ──────────────────────────────────────────────────────────────
-
-function PaywallStep({
-  trainingFrequency,
-  escapeRoutes,
-  archetypeLabel,
-  selectedPlan,
-  onSelectPlan,
-  onViewAllPlans,
-  onClose,
-}: {
-  trainingFrequency: number | null;
-  escapeRoutes: EscapeRoute[];
-  archetypeLabel: FocusArchetypeLabel | null;
-  selectedPlan: PaywallPlan;
-  onSelectPlan: (plan: PaywallPlan) => void;
-  onViewAllPlans: () => void;
-  onClose: () => void;
-}) {
-  const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
-  const { height } = useWindowDimensions();
-  const reduceMotion = useReducedMotionPreference();
-  const compact = height < 820;
-  const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
-  const planCompact = compact;
-  const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
-
-  const revealWeeklyPlan = () => {
-    setShowWeeklyPlan(true);
-    onViewAllPlans();
-  };
-
-  const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
-  const headlineSub = archetypeLabel
-    ? `Premium reveals when you escape, when you return, and when you focus best.`
-    : `Premium shows what breaks your focus and what brings you back.`;
-
-  return (
-    <View className={`${compact ? 'flex-1' : ''} pb-1`}>
-      {/* Header — logo + close */}
-      <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
-        <View className="flex-row items-center">
-          <View
-            className="items-center justify-center"
-            style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
-          >
-            <TempoLogo size={compact ? 34 : 40} />
-          </View>
-          <View className="flex-row items-baseline gap-2">
-            <Text
-              className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, paddingBottom: 1 }}
-            >
-              Tempo
-            </Text>
-            {/* Outline tag, baseline-aligned to the wordmark — supports the mark instead of competing with the red logo */}
-            <View className="rounded-full border border-ember/70 px-2 py-0.5">
-              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
-            </View>
-          </View>
-        </View>
-        <MotionPressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close paywall"
-          hitSlop={12}
-          className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift`}
-          pressScale={0.96}
-        >
-          <X size={18} color="#867f78" strokeWidth={2} />
-        </MotionPressable>
-      </View>
-
-      {/* Headline + trial badge */}
-      <View className={compact ? 'mb-3' : 'mb-4'}>
-        <Text
-          className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 24 : 30, lineHeight: compact ? 29 : 36, paddingBottom: 2 }}
-        >
-          {headlineMain}
-        </Text>
-        <Text
-          className="mt-1 text-ink-mute"
-          style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}
-        >
-          {headlineSub}
-        </Text>
-        {/* Trial banner */}
-        <View className={`${compact ? 'mt-2.5' : 'mt-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-2.5`}>
-          <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-          <Text className="text-[13px] font-bold text-sage">7-day free trial</Text>
-          <Text className="ml-auto text-[12px] font-semibold text-ink-mute">No charge today</Text>
-        </View>
-      </View>
-
-      <View className={compact ? 'mb-4' : 'mb-5'}>
-        <PremiumAnalyticsPreview compact />
-      </View>
-
-      {/* What you unlock — compact so the decision stays close to the preview */}
-      <View>
-        <Text className={`${compact ? 'mb-2.5' : 'mb-3'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
-          What you unlock
-        </Text>
-        <View className={compact ? 'gap-0' : 'gap-0'}>
-          {PAYWALL_FEATURES.map((feature, index) => (
-            <PaywallFeature
-              key={feature.label}
-              compact={compact}
-              showDivider={index === 0}
-              {...feature}
-            />
-          ))}
-        </View>
-      </View>
-
-      {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-2.5 gap-2' : 'mt-3.5 gap-2.5'}`}>
-        {visiblePlans.map((planId, index) => (
-          <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
-            <PlanRow
-              plan={PAYWALL_PLAN_OPTIONS[planId]}
-              selected={selectedPlan === planId}
-              onPress={() => onSelectPlan(planId)}
-              compact={planCompact}
-            />
-          </PaywallEntrance>
-        ))}
-        {!showAllPlans ? (
-          <MotionPressable
-            onPress={revealWeeklyPlan}
-            accessibilityRole="button"
-            accessibilityLabel="View all plans"
-            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
-            pressScale={0.985}
-          >
-            <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
-            <ChevronDown size={14} color="#6a635d" strokeWidth={2.2} />
-          </MotionPressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
+// ─── Paywall Exit Drawer ───────────────────────────────────────────────────────
 
 function PaywallExitDrawer({
   selectedPlan,
@@ -1491,177 +1330,6 @@ function TrainingProfileCell({
   );
 }
 
-function PaywallEntrance({
-  children,
-  index,
-  reduceMotion,
-}: {
-  children: React.ReactNode;
-  index: number;
-  reduceMotion: boolean;
-}) {
-  const opacity = useSharedValue(reduceMotion ? 1 : 0);
-  const translateY = useSharedValue(reduceMotion ? 0 : 16);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      opacity.value = 1;
-      translateY.value = 0;
-      return;
-    }
-
-    const delay = index * 80;
-    opacity.value = withDelay(delay, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-    translateY.value = withDelay(delay, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
-  }, [index, opacity, reduceMotion, translateY]);
-
-  const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: translateY.value }],
-  }));
-
-  return <Animated.View style={style}>{children}</Animated.View>;
-}
-
-function PaywallFeature({
-  icon: Icon,
-  iconColor,
-  label,
-  detail,
-  compact,
-  primary = false,
-  showDivider = false,
-}: {
-  icon: typeof Clock3;
-  iconColor: string;
-  label: string;
-  detail: string;
-  compact: boolean;
-  primary?: boolean;
-  showDivider?: boolean;
-}) {
-  return (
-    <View>
-      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4') : (compact ? 'gap-3 pb-2.5' : 'gap-3.5 pb-3.5')}`}>
-        <View
-          className={`mt-0.5 items-center justify-center rounded-xl ${
-            primary
-              ? compact ? 'h-9 w-9' : 'h-10 w-10'
-              : compact ? 'h-8 w-8' : 'h-9 w-9'
-          }`}
-          style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
-        >
-          <Icon
-            size={primary ? (compact ? 16 : 18) : (compact ? 15 : 17)}
-            color={iconColor}
-            strokeWidth={1.9}
-          />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text
-            className="font-bold text-ink"
-            style={{ fontSize: primary ? (compact ? 14.5 : 15.5) : (compact ? 13.5 : 14.5) }}
-          >
-            {label}
-          </Text>
-          <AppText
-            className="mt-1 text-ink-mute"
-            style={{ fontSize: primary ? (compact ? 12 : 13) : (compact ? 11.5 : 12.5), lineHeight: primary ? 17 : 16 }}
-          >
-            {detail}
-          </AppText>
-        </View>
-      </View>
-      {showDivider && <View className="mb-4 h-px bg-rule/50" />}
-    </View>
-  );
-}
-
-function PlanRow({
-  plan,
-  selected,
-  onPress,
-  compact,
-}: {
-  plan: PaywallPlanOption;
-  selected: boolean;
-  onPress: () => void;
-  compact: boolean;
-}) {
-  return (
-    <View style={plan.badge ? { marginTop: 10, overflow: 'visible' } : undefined}>
-      <MotionPressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-3.5'} ${
-          selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'
-        }`}
-        pressScale={0.985}
-      >
-        <View className="min-w-0 flex-1 flex-row items-center gap-3">
-          <View
-            className={`h-4 w-4 items-center justify-center rounded-full border-2 ${
-              selected ? 'border-ember' : 'border-rule'
-            }`}
-          >
-            {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-            <AppText className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</AppText>
-          </View>
-        </View>
-        <View className="ml-3 items-end">
-          <View className="flex-row items-baseline gap-0.5">
-            <Text
-              className={selected ? 'text-ink' : 'text-ink-mute'}
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
-            >
-              {plan.primaryPrice}
-            </Text>
-            <Text className="text-xs text-ink-faint">{plan.primaryCadence}</Text>
-          </View>
-        </View>
-      </MotionPressable>
-      {plan.badge && (
-        <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
-          <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
-            <Text className="text-[10px] font-medium tracking-wide text-sage" numberOfLines={1}>
-              {plan.badge}
-            </Text>
-          </View>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function FooterLinks() {
-  return (
-    <View className="mt-1 flex-row items-center justify-center gap-2">
-      <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
-      <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
-      <View className="h-1 w-1 rounded-full bg-rule" />
-      <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
-    </View>
-  );
-}
-
-function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
-  const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
-
-  return (
-    <View className="mb-2 items-center gap-1">
-      <View className="flex-row items-center justify-center gap-1.5">
-        <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-        <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
-      </View>
-      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
-    </View>
-  );
-}
 
 // ─── Rhythm Screen Controls ───────────────────────────────────────────────────
 
@@ -1736,36 +1404,6 @@ function TrainingTimeSlider({
     />
   );
 }
-
-function PaywallContinueButton({ label = 'Continue', onPress }: { label?: string; onPress: () => void }) {
-  const reduceMotion = useReducedMotionPreference();
-  const opacity = useSharedValue(reduceMotion ? 1 : 0);
-
-  useEffect(() => {
-    opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-  }, [opacity, reduceMotion]);
-
-  const entranceStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
-
-  // ponytail: AnimatedPressable (Animated.createAnimatedComponent) doesn't forward NativeWind className on web —
-  // use a plain View wrapper for bg/shape, MotionPressable for press feel, inline styles for layout
-  return (
-    <Animated.View style={[{ borderRadius: 8, backgroundColor: '#a33028', overflow: 'hidden', minHeight: 60 }, entranceStyle]}>
-      <MotionPressable
-        accessibilityRole="button"
-        onPress={onPress}
-        pressScale={0.985}
-        style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
-      >
-        <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
-        <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
-          <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
-        </View>
-      </MotionPressable>
-    </Animated.View>
-  );
-}
-
 
 // ─── Guided Rep (Step 5) ───────────────────────────────────────────────────────
 //

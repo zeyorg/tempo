@@ -335,8 +335,6 @@ export function LogView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
-        title="Tag reps by project"
-        subtitle="Premium lets you categorize past reps and see return rate by category."
       />
     </>
     );
@@ -441,8 +439,6 @@ export function LogView({
         setPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="Filter reps by category"
-      subtitle="Premium lets you slice your log by project and see where focus holds."
     />
   </>
   );

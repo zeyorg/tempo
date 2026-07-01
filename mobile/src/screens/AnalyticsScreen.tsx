@@ -253,7 +253,7 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
@@ -266,8 +266,6 @@ export function AnalyticsView({
             setPremiumAnalyticsPaywallOpen(false);
             onUpgrade?.(plan);
           }}
-          title="Unlock deeper analytics"
-          subtitle="Tempo turns completed reps into return loops, escape routes, urge timing, and weekly patterns."
         />
       </>
     );
@@ -276,7 +274,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -474,8 +472,6 @@ export function AnalyticsView({
         setCategoryPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="See return rate by category"
-      subtitle="Know which projects cost focus. See where you actually come back."
     />
     <UpgradePaywallSheet
       visible={premiumAnalyticsPaywallOpen}
@@ -484,8 +480,6 @@ export function AnalyticsView({
         setPremiumAnalyticsPaywallOpen(false);
         onUpgrade?.(plan);
       }}
-      title="See what breaks your focus and what brings you back."
-      subtitle="Your reps already tell a story. Premium shows the patterns behind your returns, escapes, urges, and strongest training windows."
     />
     </>
   );
@@ -562,6 +556,22 @@ function IdentityChip({ icon: Icon, value, tint, accessibilityLabel }: { icon: L
   );
 }
 
+function PlanBadge({ premium, onPress }: { premium: boolean; onPress?: () => void }) {
+  const inner = (
+    <View className={`rounded-full px-2 py-0.5 ${premium ? 'border border-ember/40 bg-ember/10' : 'border border-rule bg-paper-lift'}`}>
+      <Text className={`text-[10px] font-bold tracking-widest ${premium ? 'text-ember' : 'text-ink-faint'}`}>
+        {premium ? '✦ PRO' : 'FREE'}
+      </Text>
+    </View>
+  );
+  if (!onPress) return inner;
+  return (
+    <MotionPressable onPress={onPress} pressScale={0.95} accessibilityRole="button" accessibilityLabel={premium ? 'Pro plan active' : 'Upgrade to Pro'}>
+      {inner}
+    </MotionPressable>
+  );
+}
+
 // Profile identity block: a filled avatar + "You" + inline stat chips (level,
 // trained range, weekly rhythm), with a settings gear top-right, closed by a hairline rule
 // so the identity reads as its own zone before the stats narrative begins. Modeled
@@ -579,6 +589,8 @@ function ProfileHeader({
   onOpenSignIn,
   accountEmail,
   onSignOut,
+  premium,
+  onUpgrade,
 }: {
   level: number;
   targetMinutes: number;
@@ -590,6 +602,8 @@ function ProfileHeader({
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
   onSignOut?: () => void;
+  premium?: boolean;
+  onUpgrade?: () => void;
 }) {
   return (
     <View className="mb-6 pt-3">
@@ -598,7 +612,10 @@ function ProfileHeader({
           <User size={28} color={TEAL} strokeWidth={1.9} />
         </View>
         <View className="flex-1">
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+          <View className="flex-row items-center gap-2">
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 32 }}>You</Text>
+            <PlanBadge premium={premium ?? false} onPress={!premium ? onUpgrade : undefined} />
+          </View>
           <Text className="mt-0.5 text-[11px] font-bold uppercase tracking-[1.8px] text-ink-faint">Training Profile</Text>
         </View>
         {onOpenSettings && (
@@ -954,8 +971,6 @@ function LockedPreviewChartDeck() {
         />
       </View>
 
-      <View className="h-40" />
-
       <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
         <Text className="mb-1 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
         <View className="flex-row items-center gap-3">
@@ -983,35 +998,6 @@ function LockedPreviewChartDeck() {
         </View>
       </View>
 
-      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">When urges hit</Text>
-        <View className="h-[96px] flex-row items-end gap-1.5">
-          {PREVIEW_HOURLY_BARS.map((value, index) => (
-            <View key={index} className="flex-1 overflow-hidden rounded-full bg-paper-lift">
-              <View className="mt-auto rounded-full bg-sage" style={{ height: `${Math.round(value * 100)}%` }} />
-            </View>
-          ))}
-        </View>
-      </View>
-
-      <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Route return breakdown</Text>
-        {[
-          ['Phone', 0.54, EMBER],
-          ['Email', 0.67, CLAY],
-          ['Task switching', 0.71, TEAL],
-        ].map(([label, value, color]) => (
-          <View key={label as string} className="mb-2 last:mb-0">
-            <View className="mb-1 flex-row items-center justify-between">
-              <Text className="text-[11px] font-bold text-ink-mute">{label as string}</Text>
-              <Text className="text-[10px] font-bold text-ink-faint">{Math.round((value as number) * 100)}%</Text>
-            </View>
-            <View className="h-2 overflow-hidden rounded-full bg-paper-lift">
-              <View className="h-full rounded-full" style={{ width: `${Math.round((value as number) * 100)}%`, backgroundColor: color as string }} />
-            </View>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
@@ -1071,7 +1057,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">
             <View
               className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
-              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, transform: [{ translateY: -52 }] }}
+              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
             >
               <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
                 <Sparkles size={21} color={EMBER} strokeWidth={2.35} />
