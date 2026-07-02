@@ -132,8 +132,19 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
     return { ok: false, message: 'Sign-in was cancelled.' };
   }
 
-  const code = Linking.parse(result.url).queryParams?.code;
-  if (typeof code !== 'string') return { ok: false, message: 'No authorization code returned.' };
+  const returnedParams = Linking.parse(result.url).queryParams ?? {};
+  const code = returnedParams.code;
+  if (typeof code !== 'string') {
+    // The provider/Supabase redirected without a code — surface *why* instead of
+    // a generic message. OAuth error redirects carry error/error_description.
+    const oauthError = returnedParams.error_description ?? returnedParams.error;
+    if (typeof oauthError === 'string') {
+      console.warn('[tempo] OAuth redirect error:', oauthError);
+      return { ok: false, message: `Sign-in failed: ${oauthError}` };
+    }
+    console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
+    return { ok: false, message: 'No authorization code returned.' };
+  }
   const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
   if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
   return { ok: true };
