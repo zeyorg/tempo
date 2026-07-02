@@ -19,3 +19,6 @@ coverage/
 .tmp/
 .backups/
 mobile-tempo-repair/
+mobile/.tmp-export-web/
+mobile/dist/
+mobile/certs/*private*.pem

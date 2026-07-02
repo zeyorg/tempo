@@ -24,7 +24,7 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 
-const ENABLE_DEV_TEST_CONTROLS = true;
+const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
 
 // Returns the first scheduled rep that is due right now (0–60 min window).

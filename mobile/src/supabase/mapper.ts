@@ -85,10 +85,6 @@ export function rowToSession(r: SessionRow): SessionData {
 export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
   return {
     onboarding_complete: state.onboardingComplete,
-    is_pro: state.preferences?.onboardingPaywallChoice
-      ? state.preferences.onboardingPaywallChoice !== 'free'
-      : false,
-    paywall_choice: state.preferences?.onboardingPaywallChoice ?? null,
     preferences: (state.preferences ?? {}) as unknown as ProfileInsert['preferences'],
     shutdown_notes: (state.shutdownNotes ?? []) as unknown as ProfileInsert['shutdown_notes'],
     tomorrows_task: (state.tomorrowsTask ?? null) as unknown as ProfileInsert['tomorrows_task'],

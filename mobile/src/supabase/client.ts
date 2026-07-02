@@ -1,24 +1,42 @@
 import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
 import { createClient } from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
 import { Database } from './types.gen';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const isDevRuntime = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE_ENV !== 'production';
 
 /** True only when both env vars are present. Sync is a no-op otherwise so the
  *  app still runs (and tests/CI without secrets don't crash on import). */
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+
+if (!isSupabaseConfigured && !isDevRuntime) {
+  throw new Error('Missing required Supabase environment variables.');
+}
+
+const memoryStorage = new Map<string, string>();
+const webAuthStorage = {
+  getItem: async (key: string) => memoryStorage.get(key) ?? null,
+  setItem: async (key: string, value: string) => { memoryStorage.set(key, value); },
+  removeItem: async (key: string) => { memoryStorage.delete(key); },
+};
+
+const nativeAuthStorage = {
+  getItem: (key: string) => SecureStore.getItemAsync(key),
+  setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
+  removeItem: (key: string) => SecureStore.deleteItemAsync(key),
+};
 
 export const supabase = createClient<Database>(
   supabaseUrl ?? 'http://localhost',
   supabaseKey ?? 'public-anon-key',
   {
     auth: {
-      storage: AsyncStorage,
+      storage: Platform.OS === 'web' ? webAuthStorage : nativeAuthStorage,
       autoRefreshToken: true,
-      persistSession: true,
+      persistSession: Platform.OS !== 'web',
       detectSessionInUrl: false,
     },
   }

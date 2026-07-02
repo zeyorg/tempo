@@ -10,7 +10,6 @@ export { LogView } from './LogScreen';
 export { AnalyticsView } from './AnalyticsScreen';
 export { SignUpView } from './SignUpScreen';
 export { SignInView } from './SignInScreen';
-export { ResetPasswordView } from './ResetPasswordScreen';
 export { RecoveryView } from './RecoveryScreen';
 export { ShutdownRitual } from './ShutdownScreen';
 export { SettingsView } from './SettingsScreen';

@@ -39,10 +39,11 @@ export function serializeToJSON(sessions: SessionData[]): string {
   return JSON.stringify(sessions, null, 2);
 }
 
-/** Wrap a CSV cell in quotes if it contains commas, quotes, or newlines. */
+/** Neutralize spreadsheet formulas, then quote CSV syntax characters. */
 function csvEscape(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return '"' + value.replace(/"/g, '""') + '"';
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\n\r]/.test(safe)) {
+    return '"' + safe.replace(/"/g, '""') + '"';
   }
-  return value;
+  return safe;
 }

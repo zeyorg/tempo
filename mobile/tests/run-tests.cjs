@@ -18,6 +18,27 @@ Module._load = function patchedLoad(request, parent, isMain) {
       Platform: { OS: 'ios', select: values => values?.ios ?? values?.default },
     };
   }
+  if (request === 'expo-linking') {
+    return {
+      parse: url => {
+        const parsed = new URL(url);
+        const hash = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+        return { queryParams: Object.fromEntries(new URLSearchParams(parsed.search || hash)) };
+      },
+      createURL: path => `tempo://${path}`,
+    };
+  }
+  if (request === 'expo-web-browser') {
+    return { maybeCompleteAuthSession: () => {}, openAuthSessionAsync: async () => ({ type: 'cancel' }) };
+  }
+  if (request === 'expo-secure-store') {
+    const store = new Map();
+    return {
+      getItemAsync: async key => store.get(key) ?? null,
+      setItemAsync: async (key, value) => { store.set(key, value); },
+      deleteItemAsync: async key => { store.delete(key); },
+    };
+  }
   return originalLoad.call(this, request, parent, isMain);
 };
 

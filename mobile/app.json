@@ -32,16 +32,12 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4f0"
       },
-      "permissions": [
-        "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
-      ]
+      "permissions": []
     },
     "plugins": [
       "expo-font",
       "expo-dev-client",
       "./plugins/withLiveActivity",
-      "expo-audio",
       "expo-notifications",
       "expo-asset",
       "@react-native-community/datetimepicker",
@@ -51,7 +47,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {
@@ -75,7 +72,12 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3"
+      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3",
+      "codeSigningCertificate": "./certs/tempo-updates.pem",
+      "codeSigningMetadata": {
+        "keyid": "main",
+        "alg": "rsa-v1_5-sha256"
+      }
     }
   }
 }

@@ -42,8 +42,7 @@ import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
 import { pullState, pushState } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
-import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut } from '../supabase/auth';
-import * as Linking from 'expo-linking';
+import { signOut as authSignOut } from '../supabase/auth';
 import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
@@ -65,7 +64,6 @@ import {
   SettingsView,
   SignUpView,
   SignInView,
-  ResetPasswordView,
   ShutdownRitual,
   TimerView,
   todayKey,
@@ -245,35 +243,8 @@ function TempoApp() {
     // Local userState is intentionally preserved; anon sync resumes next launch.
   }, []);
 
-  // Deep-link handler: route Supabase password-reset links to the Reset Password
-  // screen. detectSessionInUrl is off in our client, so establish the recovery
-  // session from the URL token first. Only adds a listener — no other screen logic.
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
-    const handleUrl = async (url: string | null) => {
-      if (!isResetPasswordLink(url)) return;
-      await establishSessionFromUrl(url as string);
-      setScreen('resetPassword');
-    };
-    Linking.getInitialURL().then(handleUrl).catch(() => {});
-    const sub = Linking.addEventListener('url', ({ url }) => { handleUrl(url).catch(() => {}); });
-
-    // Dev/web hook so Playwright can exercise the routing without a real deep link.
-    const win = globalThis as any;
-    const onSimulated = (e: any) => { handleUrl(String(e?.detail?.url ?? '')).catch(() => {}); };
-    if (__DEV__ && Platform.OS === 'web' && win?.addEventListener) {
-      win.addEventListener('tempo:simulate-deeplink', onSimulated);
-    }
-    return () => {
-      sub.remove();
-      if (__DEV__ && Platform.OS === 'web' && win?.removeEventListener) {
-        win.removeEventListener('tempo:simulate-deeplink', onSimulated);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!loading && !userState.onboardingComplete && screen !== 'resetPassword') {
+    if (!loading && !userState.onboardingComplete) {
       setScreen('onboarding');
     } else if (screen === 'onboarding' && userState.onboardingComplete) {
       // v4: skip push-permission screen — notification primer fires post-first-rep (TEM-111)
@@ -899,15 +870,6 @@ function TempoApp() {
         />
       );
     }
-    if (screen === 'resetPassword') {
-      return (
-        <ResetPasswordView
-          onBack={() => navigate('profile', 'back')}
-          onSuccess={() => navigate('profile', 'back')}
-        />
-      );
-    }
-
     if (screen === 'categoryManagement') {
       return (
         <CategoryManagementView
