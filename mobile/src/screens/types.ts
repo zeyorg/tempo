@@ -15,6 +15,7 @@ export type AppScreen =
   | 'settings'
   | 'signUp'
   | 'signIn'
+  | 'resetPassword'
   | 'devtools'
   | 'categoryManagement';
 

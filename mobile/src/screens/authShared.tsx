@@ -1,7 +1,7 @@
-// Shared chrome for the Reacticx V2 auth screens (Sign Up / Sign In):
-// the Skia grid background, responsive helper, and the common
+// Shared chrome for the Reacticx V2 auth screens (Sign Up / Sign In / Reset
+// Password): the Skia grid background, responsive helper, and the common
 // input/button/footer styles. Extracted verbatim from the original SignUpScreen
-// so both screens stay pixel-identical. Do not redesign.
+// so all three screens stay pixel-identical. Do not redesign.
 import React, { useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScaledSize } from 'react-native';
 import { AntDesign } from '@expo/vector-icons';
@@ -183,14 +183,14 @@ export function OAuthButtons({
 
   return (
     <>
-      {render('apple', 'apple1', 'Continue using Apple')}
+      {render('apple', 'apple', 'Continue using Apple')}
       {render('google', 'google', 'Continue using Google')}
     </>
   );
 }
 
 // Shared styles for the auth screens — identical values to the original
-// SignUpScreen so Sign In matches exactly.
+// SignUpScreen so Sign In / Reset Password match exactly.
 export const authStyles = StyleSheet.create({
   gridContainer: {
     flex: 1,
@@ -266,6 +266,11 @@ export const authStyles = StyleSheet.create({
   successText: {
     color: '#3f6f54',
     letterSpacing: -0.2,
+  },
+  forgotPassword: {
+    color: '#a33028',
+    textAlign: 'right',
+    textDecorationLine: 'underline',
   },
   signUpButton: {
     backgroundColor: '#a33028',
