@@ -405,7 +405,7 @@ export function Dashboard({
                   accessibilityRole="button"
                   accessibilityLabel="Start a recovery reset"
                   className="h-[68px] w-full items-center justify-center rounded-xl bg-sage px-6"
-                  pressScale={0.985}
+                  sinkDepth={5}
                 >
                   <Text
                     className="text-center text-paper"
