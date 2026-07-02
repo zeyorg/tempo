@@ -131,10 +131,10 @@ export const GridBackground: React.FC<IGridBackground> = ({
   );
 };
 
-// Per-provider OAuth gate. Apple is not yet configured — keep false until
-// the Apple Developer account is set up and the bundle ID is registered in Supabase.
+// Per-provider OAuth gate. Apple is configured via a Services ID + signing key
+// registered in both Apple Developer and Supabase (Authentication > Providers > Apple).
 const PROVIDER_ENABLED: Record<OAuthProvider, boolean> = {
-  apple: false,
+  apple: true,
   google: true,
 };
 

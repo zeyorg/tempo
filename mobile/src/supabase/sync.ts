@@ -3,6 +3,11 @@ import { supabase, isSupabaseConfigured } from './client';
 import { sessionToRow, rowToSession, stateToProfile, profileToState } from './mapper';
 import { SessionRow, ProfileRow } from './types.gen';
 
+// Matches createId() output (see ../id.ts): base36 timestamp + base36 random,
+// not an RFC4122 UUID. Rejects anything containing quote/paren/comma so a
+// malformed id can't break the "not in (...)" filter list below.
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
 /** The user id to sync against, or null when there's nothing to sync.
  *  Local-first: cloud sync only runs once the user has a REAL account. We never
  *  create an anonymous user here — local AsyncStorage is the source of truth
@@ -74,13 +79,13 @@ export async function pushState(state: UserState): Promise<void> {
 
   // Reconcile deletes: remove cloud rows the user has deleted locally (replace
   // semantics). Gated behind a successful pull so an offline/fresh device can't
-  // wipe the cloud before it has seen it. ids are UUIDs, safe to quote inline.
+  // wipe the cloud before it has seen it.
   // ponytail: correct while one anon user == one device. When account-linking
   // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
   if (hasPulledUserId === userId) {
-    const ids = state.sessions.map(s => s.id);
+    const ids = state.sessions.map(s => s.id).filter(id => SAFE_ID_RE.test(id));
     let del = supabase.from('sessions').delete().eq('user_id', userId);
-    if (ids.length > 0) del = del.not('id', 'in', `(${ids.map(id => `"${id}"`).join(',')})`);
+    if (ids.length > 0) del = del.not('id', 'in', `(${ids.join(',')})`);
     const { error } = await del;
     if (error) console.warn('[tempo] session delete-reconcile failed:', error.message);
   }

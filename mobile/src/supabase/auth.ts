@@ -20,6 +20,14 @@ const NOT_CONFIGURED: AuthOutcome = {
   message: 'Cloud accounts are unavailable right now. Please try again later.',
 };
 
+// Provider error messages (Supabase/Google SDKs) aren't meant for end users and
+// shouldn't be rendered verbatim. Log the raw message for debugging, return a
+// generic one for the UI.
+function authError(error: { message: string }, fallback: string): AuthOutcome {
+  console.warn('[tempo] auth error:', error.message);
+  return { ok: false, message: fallback };
+}
+
 export async function getCurrentSession(): Promise<Session | null> {
   if (!isSupabaseConfigured) return null;
   const { data } = await supabase.auth.getSession();
@@ -39,7 +47,7 @@ export function isAnonymousUser(user: User | null | undefined): boolean {
 export async function signOut(): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const { error } = await supabase.auth.signOut();
-  if (error) return { ok: false, message: error.message };
+  if (error) return authError(error, 'Sign-out failed. Please try again.');
   return { ok: true };
 }
 
@@ -51,7 +59,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
     provider,
     options: { redirectTo, skipBrowserRedirect: true },
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return authError(error, 'Sign-in failed. Please try again.');
   if (!data?.url) return { ok: false, message: 'Could not start sign-in.' };
 
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
@@ -62,7 +70,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
   const code = Linking.parse(result.url).queryParams?.code;
   if (typeof code !== 'string') return { ok: false, message: 'No authorization code returned.' };
   const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-  if (exErr) return { ok: false, message: exErr.message };
+  if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
   return { ok: true };
 }
 
@@ -107,7 +115,7 @@ export async function signInWithGoogleNative(): Promise<AuthOutcome> {
     const { accessToken } = await GoogleSignin.getTokens();
 
     const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken, access_token: accessToken });
-    if (error) return { ok: false, message: error.message };
+    if (error) return authError(error, 'Sign-in failed. Please try again.');
     return { ok: true };
   } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) {

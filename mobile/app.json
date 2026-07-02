@@ -72,12 +72,7 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3",
-      "codeSigningCertificate": "./certs/tempo-updates.pem",
-      "codeSigningMetadata": {
-        "keyid": "main",
-        "alg": "rsa-v1_5-sha256"
-      }
+      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3"
     }
   }
 }

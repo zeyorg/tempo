@@ -38,6 +38,7 @@ export const supabase = createClient<Database>(
       autoRefreshToken: true,
       persistSession: Platform.OS !== 'web',
       detectSessionInUrl: false,
+      flowType: 'pkce',
     },
   }
 );
