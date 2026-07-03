@@ -23,3 +23,5 @@ mobile/.tmp-export-web/
 mobile/dist/
 mobile/certs/*private*.pem
 *.p8
+*.mobileprovision
+test-results/

@@ -172,7 +172,10 @@ export function TimerView({
   const haloPhase = useSharedValue(0);
   const introOpacity = useSharedValue(0);
   const introScale = useSharedValue(0.8);
-  const introStyle = useAnimatedStyle(() => ({
+  const introBackdropStyle = useAnimatedStyle(() => ({
+    opacity: introOpacity.value,
+  }));
+  const introContentStyle = useAnimatedStyle(() => ({
     opacity: introOpacity.value,
     transform: [{ scale: introScale.value }],
   }));
@@ -599,23 +602,25 @@ export function TimerView({
           pointerEvents="none"
           style={[
             { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f7f4f0' },
-            introStyle,
+            introBackdropStyle,
           ]}
         >
-          <Text className="mb-3 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
-          <Text
-            className="mb-6 text-5xl font-extrabold text-ink"
-            style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.72}
-          >
-            Rep {startBadge.repNumber}
-          </Text>
-          <View className="flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
-            <CalendarDays size={18} color="#a37a4f" />
-            <Text className="text-base font-bold text-clay">{startBadge.consistencyLabel}</Text>
-          </View>
+          <Animated.View style={introContentStyle}>
+            <Text className="mb-3 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
+            <Text
+              className="mb-6 text-center text-5xl font-extrabold text-ink"
+              style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+            >
+              Rep {startBadge.repNumber}
+            </Text>
+            <View className="flex-row items-center gap-2 rounded-full border border-clay/40 bg-clay/10 px-4 py-2">
+              <CalendarDays size={18} color="#a37a4f" />
+              <Text className="text-base font-bold text-clay">{startBadge.consistencyLabel}</Text>
+            </View>
+          </Animated.View>
         </Animated.View>
       )}
 

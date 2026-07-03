@@ -2,19 +2,11 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "main",
+      "name": "tem-132-app-store-rating-prompt",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8099"],
-      "cwd": "mobile",
-      "port": 8099,
-      "autoPort": true
-    },
-    {
-      "name": "TEM-146-you-gear-settings-push",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8145"],
-      "cwd": ".worktrees/claude/TEM-146-you-gear-settings-push/mobile",
-      "port": 8145,
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8131"],
+      "cwd": ".worktrees/claude/tem-132-app-store-rating-prompt/mobile",
+      "port": 8131,
       "autoPort": true
     }
   ]
