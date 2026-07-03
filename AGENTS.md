@@ -93,7 +93,7 @@ Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptic
 
 ## Native Modules
 
-The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/` and are compiled via Expo SDK 56 inline modules.
+The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/` and are compiled via Expo SDK 57 inline modules.
 
 - **HapticEngine** (`HapticEngine.swift` / `HapticEngine.kt`) — five tuned haptic patterns (start, urge, surfComplete, complete, return) via CoreHaptics on iOS and VibrationEffect on Android. Called through `mobile/src/modules/hapticEngine.ts`. Falls back to `expo-haptics` in Expo Go.
 - **LiveActivity** (`LiveActivity.swift`) — ActivityKit bridge that starts, updates, and ends a lock-screen / Dynamic Island timer while a rep is active. Widget UI in `mobile/modules/TempoWidget/`. Wired into `TimerScreen` on mount/unmount. iOS 16.2+ only; no-op on Android and Expo Go.
