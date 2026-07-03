@@ -3,7 +3,14 @@ import { Pressable, ScrollView, Text, TextInput, View, Platform } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
-import { sendPasswordReset, signInWithEmail, signInWithGoogleNative, signInWithOAuth, type OAuthProvider } from '../supabase/auth';
+import {
+  sendPasswordReset,
+  signInWithAppleNative,
+  signInWithEmail,
+  signInWithGoogleNative,
+  signInWithOAuth,
+  type OAuthProvider,
+} from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 
 // TEMP DIAGNOSTIC — remove once the OTA-update investigation is closed.
@@ -60,7 +67,10 @@ export function SignInView({
   const handleOAuth = async (provider: OAuthProvider) => {
     setError(null);
     setNotice(null);
-    const result = provider === 'google' ? await signInWithGoogleNative() : await signInWithOAuth(provider);
+    const result =
+      provider === 'google' ? await signInWithGoogleNative()
+      : provider === 'apple' ? await signInWithAppleNative()
+      : await signInWithOAuth(provider);
     if (result.ok) await onSuccess();
     else setError(result.message);
   };

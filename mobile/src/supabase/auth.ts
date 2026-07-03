@@ -3,6 +3,7 @@
 // no-op-with-error when Supabase isn't configured, so the app never crashes.
 import type { Session, User } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
+import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase, isSupabaseConfigured } from './client';
@@ -198,6 +199,65 @@ export async function signInWithGoogleNative(): Promise<AuthOutcome> {
       return { ok: false, message: 'Sign-in was cancelled.' };
     }
     return { ok: false, message: 'Google sign-in failed.' };
+  }
+}
+
+let _appleAuthMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+function getAppleAuthModule(): any {
+  if (_appleAuthMod !== undefined) return _appleAuthMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    _appleAuthMod = require('expo-apple-authentication');
+  } catch {
+    _appleAuthMod = null;
+  }
+  return _appleAuthMod;
+}
+
+/** Native Sign in with Apple on iOS: no browser tab, no visible auth URL.
+ *  Falls back to the OAuth web flow on Android/web where Apple has no native SDK. */
+export async function signInWithAppleNative(): Promise<AuthOutcome> {
+  if (!isSupabaseConfigured) return NOT_CONFIGURED;
+
+  const mod = Platform.OS === 'ios' ? getAppleAuthModule() : null;
+  if (!mod) return signInWithOAuth('apple');
+
+  const AppleAuthentication = mod;
+  try {
+    // Apple's native request expects a SHA-256 hash of the nonce; the raw value
+    // goes to Supabase, which hashes it again to verify against the ID token.
+    const rawNonce = Crypto.randomUUID();
+    const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+
+    const credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+      nonce: hashedNonce,
+    });
+    if (!credential.identityToken) return { ok: false, message: 'Apple did not return an identity token.' };
+
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: 'apple',
+      token: credential.identityToken,
+      nonce: rawNonce,
+    });
+    if (error) return authError(error, 'Sign-in failed. Please try again.');
+
+    // Apple only sends the name on the very first sign-in; save it before it's gone.
+    if (credential.fullName?.givenName || credential.fullName?.familyName) {
+      const fullName = [credential.fullName.givenName, credential.fullName.familyName].filter(Boolean).join(' ');
+      await supabase.auth.updateUser({
+        data: { full_name: fullName, given_name: credential.fullName.givenName, family_name: credential.fullName.familyName },
+      });
+    }
+    return { ok: true };
+  } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (err?.code === 'ERR_REQUEST_CANCELED') return { ok: false, message: 'Sign-in was cancelled.' };
+    console.warn('[tempo] Apple native sign-in error:', err?.code, err?.message);
+    return { ok: false, message: `Apple sign-in failed: ${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() };
   }
 }
 
