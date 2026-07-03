@@ -1137,11 +1137,13 @@ function TempoApp() {
         onClose={() => {
           setLevelUpPhase('none');
           setLevelUp(null);
+          fireRatingPromptIfPending();
         }}
         onSeePath={() => {
           setLevelUpPhase('none');
           setLevelUp(null);
           setOpenLadderSignal(s => s + 1);
+          fireRatingPromptIfPending();
         }}
       />
       <NotificationPrimer
@@ -1158,8 +1160,10 @@ function TempoApp() {
               const stamina = getStaminaTracking(userState.sessions);
               scheduleDailyReminders(stamina.currentDurationTarget);
             }
+            // Wait for the native permission dialog to fully resolve before queuing the
+            // rating prompt, so the two system dialogs can never overlap.
+            fireRatingPromptIfPending();
           });
-          fireRatingPromptIfPending();
         }}
         onDismiss={() => {
           setShowNotificationPrimer(false);
