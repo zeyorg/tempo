@@ -423,7 +423,7 @@ export function Onboarding({
   return (
     <View style={{ flex: 1 }}>
       {step === 1 && (
-        <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <WelcomeAtmosphere compact={welcomeCompact} />
         </View>
       )}
@@ -677,7 +677,7 @@ export function Onboarding({
         {/* Calculating overlay — absolute fill, renders above step content */}
         {isCalculating && (
           <Animated.View
-            style={[StyleSheet.absoluteFillObject, { zIndex: 50, backgroundColor: PAPER }, calculatingOverlayStyle]}
+            style={[StyleSheet.absoluteFill, { zIndex: 50, backgroundColor: PAPER }, calculatingOverlayStyle]}
             pointerEvents="none"
           >
             <CalculatingOverlay
@@ -1930,7 +1930,7 @@ function WelcomeAtmosphere({ compact }: { compact: boolean }) {
       height="100%"
       viewBox={`0 0 375 ${viewBoxHeight}`}
       preserveAspectRatio="none"
-      style={StyleSheet.absoluteFillObject}
+      style={StyleSheet.absoluteFill}
     >
       <Defs>
         <RadialGradient id="welcomeTopRight" cx="50%" cy="50%" r="50%">
