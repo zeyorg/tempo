@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -20,6 +20,7 @@ import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { openAppStoreReviewPage } from '../shared/lib/rating';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -735,6 +736,30 @@ export function SettingsView({
           <View>
             <Text className="text-sm font-semibold text-rust">Reset training history</Text>
             <Text className="mt-0.5 text-xs text-ink-mute">Removes reps, urges, reflections, and challenges.</Text>
+          </View>
+        </MotionPressable>
+      </Card>
+
+      <SettingsLabel>About</SettingsLabel>
+      <Card className="mb-5">
+        <MotionPressable
+          onPress={() => {
+            openAppStoreReviewPage().then(opened => {
+              if (!opened && __DEV__) {
+                Alert.alert('Rate Tempo', 'No App Store listing yet — set IOS_APP_STORE_ID in shared/lib/rating.ts once Tempo has one.');
+              }
+            });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Rate Tempo on the App Store"
+          className="flex-row items-center gap-3 py-3"
+        >
+          <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+            <Star size={16} color="#a37a4f" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-ink">Rate Tempo</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
           </View>
         </MotionPressable>
       </Card>

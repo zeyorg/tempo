@@ -1,0 +1,58 @@
+import { Linking, Platform } from 'react-native';
+import { UserPreferences } from '../types';
+
+// ponytail: Tempo has no App Store Connect listing yet. Fill in the numeric app ID
+// once one exists; until then Part B's Settings row no-ops.
+const IOS_APP_STORE_ID = '';
+
+const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
+
+// expo-store-review loaded dynamically to keep the web bundle clean, matching sounds.ts / notifications.ts
+let cachedModule: any = null;
+
+async function getStoreReview() {
+  if (cachedModule !== null) return cachedModule || null;
+  try {
+    cachedModule = await (Function('return import("expo-store-review")') as () => Promise<any>)();
+  } catch {
+    cachedModule = false;
+  }
+  return cachedModule || null;
+}
+
+/** Pure gate: has enough time passed since the last ambient rating request? */
+export function shouldRequestAppStoreRating(preferences: UserPreferences | undefined): boolean {
+  if (Platform.OS === 'web') return false;
+  const promptedAt = preferences?.ratingPromptedAt;
+  if (!promptedAt) return true;
+  const cooldownMs = RATING_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+  return Date.now() - promptedAt >= cooldownMs;
+}
+
+/** Part A: the ambient/passive call. Never wire this to a button tap — Apple explicitly
+ *  warns against calling requestReview() in direct response to user interaction. */
+export async function requestAppStoreRating(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const StoreReview = await getStoreReview();
+    if (!StoreReview) return;
+    const available = await StoreReview.isAvailableAsync();
+    if (!available) return;
+    await StoreReview.requestReview();
+  } catch {
+    // Best-effort enhancement — a failure here should never surface to the user.
+  }
+}
+
+/** Part B: permanent Settings row. Deep-links straight to the write-review page and
+ *  never calls requestReview(), which would burn one of Apple's throttled 3/year slots.
+ *  Returns false when there's no App Store listing to link to yet. */
+export async function openAppStoreReviewPage(): Promise<boolean> {
+  if (!IOS_APP_STORE_ID) return false;
+  try {
+    await Linking.openURL(`itms-apps://itunes.apple.com/app/id${IOS_APP_STORE_ID}?action=write-review`);
+    return true;
+  } catch {
+    return false;
+  }
+}
