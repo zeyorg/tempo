@@ -2,11 +2,11 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "tem-132-app-store-rating-prompt",
+      "name": "expo-web",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8131"],
-      "cwd": ".worktrees/claude/tem-132-app-store-rating-prompt/mobile",
-      "port": 8131,
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8099"],
+      "cwd": "mobile",
+      "port": 8099,
       "autoPort": true
     }
   ]
