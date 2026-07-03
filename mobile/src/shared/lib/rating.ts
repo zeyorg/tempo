@@ -7,13 +7,19 @@ const IOS_APP_STORE_ID = '';
 
 const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
 
-// expo-store-review loaded dynamically to keep the web bundle clean, matching sounds.ts / notifications.ts
+// expo-store-review loaded dynamically so the web bundle stays healthy, matching the
+// plain `await import(...)` pattern PushPermissionScreen.tsx already uses for
+// expo-notifications. Not the `Function('return import(...)')` eval trick used in
+// sounds.ts/notifications.ts — that syntax form isn't valid inside a Function()-constructed
+// body on Hermes (native), which is unrelated to why expo-store-review needs hiding from
+// Metro at all: it already ships a web-safe implementation, so a plain dynamic import works
+// on every platform.
 let cachedModule: any = null;
 
 async function getStoreReview() {
   if (cachedModule !== null) return cachedModule || null;
   try {
-    cachedModule = await (Function('return import("expo-store-review")') as () => Promise<any>)();
+    cachedModule = await import('expo-store-review');
   } catch {
     cachedModule = false;
   }
