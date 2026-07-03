@@ -14,6 +14,7 @@ import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelActiveRepReturnNudge, cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleActiveRepReturnNudge, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
+import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import {
   BACKGROUND_AUTO_END_SECONDS,
@@ -160,6 +161,7 @@ function TempoApp() {
   const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
+  const [ratingPromptPending, setRatingPromptPending] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -610,6 +612,12 @@ function TempoApp() {
             setNotifPrimerPending(true);
           }
         });
+
+        // App Store rating prompt (TEM-132): same first-qualifying-rep trigger as the
+        // notification primer above; queued so it never fires in the same moment as that primer.
+        if (shouldRequestAppStoreRating(userState.preferences)) {
+          setRatingPromptPending(true);
+        }
       }
     }
     setActiveSession(null);
@@ -940,6 +948,8 @@ function TempoApp() {
               hasCompletedWarmup: undefined,
               hasFirstRealReturn: undefined,
               notificationsDeferred: undefined,
+              ratingPrompted: undefined,
+              ratingPromptedAt: undefined,
             },
           }))}
           onBack={() => setScreen('dashboard')}
@@ -993,6 +1003,20 @@ function TempoApp() {
   }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
+
+  // Fires the ambient App Store rating request (TEM-132) once the current screen has settled —
+  // never call this synchronously inside a tap handler, per Apple's guidance.
+  const fireRatingPromptIfPending = () => {
+    if (!ratingPromptPending) return;
+    setRatingPromptPending(false);
+    setTimeout(() => {
+      requestAppStoreRating();
+      setUserState(prev => ({
+        ...prev,
+        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now() },
+      }));
+    }, 2000);
+  };
 
   return (
     <View className="flex-1 bg-paper">
@@ -1097,6 +1121,8 @@ function TempoApp() {
             setShowPostRecoveryNudge(true);
           } else if (levelUp) {
             setLevelUpPhase('glow');
+          } else {
+            fireRatingPromptIfPending();
           }
         }}
       />
@@ -1111,11 +1137,13 @@ function TempoApp() {
         onClose={() => {
           setLevelUpPhase('none');
           setLevelUp(null);
+          fireRatingPromptIfPending();
         }}
         onSeePath={() => {
           setLevelUpPhase('none');
           setLevelUp(null);
           setOpenLadderSignal(s => s + 1);
+          fireRatingPromptIfPending();
         }}
       />
       <NotificationPrimer
@@ -1132,6 +1160,9 @@ function TempoApp() {
               const stamina = getStaminaTracking(userState.sessions);
               scheduleDailyReminders(stamina.currentDurationTarget);
             }
+            // Wait for the native permission dialog to fully resolve before queuing the
+            // rating prompt, so the two system dialogs can never overlap.
+            fireRatingPromptIfPending();
           });
         }}
         onDismiss={() => {
@@ -1140,6 +1171,7 @@ function TempoApp() {
             ...prev,
             preferences: { ...(prev.preferences || {}), notificationsDeferred: true },
           }));
+          fireRatingPromptIfPending();
         }}
       />
     </View>
