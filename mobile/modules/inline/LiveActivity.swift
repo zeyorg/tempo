@@ -1,4 +1,4 @@
-import ExpoModulesCore
+internal import ExpoModulesCore
 import ActivityKit
 import Foundation
 
@@ -20,11 +20,11 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
   public var startTime: Date
 }
 
-public class LiveActivity: Module {
+class LiveActivity: Module {
   // Maps activity ID → Activity so we can update/end it later
   private var activities: [String: Any] = [:]
 
-  public func definition() -> ModuleDefinition {
+  func definition() -> ModuleDefinition {
     Name("LiveActivity")
 
     // Returns true if Live Activities are enabled on this device
