@@ -17,9 +17,16 @@ public class LiveActivity: Module {
     }
 
     // Starts a Live Activity and returns its ID, or nil on failure
+    // ponytail: TEMPORARY diagnostic throws instead of silent nil, to find why
+    // Live Activity isn't appearing on-device despite isSupported() being true.
+    // Revert to silent nil-on-failure before merging.
     AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int) -> String? in
-      guard #available(iOS 16.2, *) else { return nil }
-      guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
+      guard #available(iOS 16.2, *) else {
+        throw NSError(domain: "LiveActivity", code: 1, userInfo: [NSLocalizedDescriptionKey: "DEBUG: OS below 16.2"])
+      }
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+        throw NSError(domain: "LiveActivity", code: 2, userInfo: [NSLocalizedDescriptionKey: "DEBUG: areActivitiesEnabled is false"])
+      }
 
       let attributes = TempoLiveActivityAttributes(
         goal: goal,
@@ -41,7 +48,7 @@ public class LiveActivity: Module {
         activities[activity.id] = activity
         return activity.id
       } catch {
-        return nil
+        throw NSError(domain: "LiveActivity", code: 3, userInfo: [NSLocalizedDescriptionKey: "DEBUG: request() threw: \(error)"])
       }
     }
 

@@ -29,7 +29,12 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4f0"
       },
-      "permissions": []
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "plugins": [
       "expo-font",
@@ -57,9 +62,15 @@
         }
       ]
     ],
+    "experiments": {
+      "inlineModules": {
+        "watchedDirectories": [
+          "./modules/inline"
+        ]
+      }
+    },
     "extra": {
       "eas": {
-        "projectId": "14e45770-d2f5-4d1d-8c46-b627e72d80e3",
         "build": {
           "experimental": {
             "ios": {
@@ -71,15 +82,13 @@
               ]
             }
           }
-        }
+        },
+        "projectId": "f9b720e6-063c-4597-a470-e6e5be01dcbb"
       }
     },
-    "owner": "zzeeyy",
+    "owner": "tempofocus",
     "runtimeVersion": {
       "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3"
     }
   }
 }
