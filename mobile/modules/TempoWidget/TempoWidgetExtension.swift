@@ -13,7 +13,6 @@ private func formatRemaining(_ seconds: Int) -> String {
 // Exact tokens from mobile/tailwind.config.js -- keep in sync.
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
-private let ink   = Color(red: 0x1e / 255, green: 0x17 / 255, blue: 0x14 / 255)
 
 // The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
 // assets/TempoLogo.svg (see TempoLogoAsset.swift).
@@ -44,44 +43,49 @@ private struct RemainingTimeText: View {
 
 // MARK: - Lock Screen / StandBy view
 
+// App-icon-style tile: the Tempo mark on a paper-white rounded square, sitting
+// on the Live Activity's Liquid Glass background (like Granola's logo tile).
+private struct TempoIconTile: View {
+  var size: CGFloat = 46
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+      .fill(paper)
+      .frame(width: size, height: size)
+      .overlay(
+        TempoMark().padding(size * 0.2)
+      )
+  }
+}
+
 struct TempoLockScreenView: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 6) {
-        TempoMark()
-          .frame(width: 15, height: 15)
-        Text("TEMPO")
-          .font(.system(size: 12, weight: .heavy))
-          .tracking(1.2)
-          .foregroundColor(ember)
+    HStack(spacing: 12) {
+      TempoIconTile(size: 46)
+
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Rep \(context.attributes.repNumber)")
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(.secondary)
+
+        Text(context.attributes.goal)
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.primary)
+          .lineLimit(1)
       }
 
-      HStack(spacing: 16) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Rep \(context.attributes.repNumber)")
-            .font(.caption2.weight(.semibold))
-            .foregroundColor(ink.opacity(0.5))
+      Spacer(minLength: 8)
 
-          Text(context.attributes.goal)
-            .font(.caption)
-            .foregroundColor(ink.opacity(0.9))
-            .lineLimit(1)
-        }
-
-        Spacer()
-
-        RemainingTimeText(state: context.state)
-          .font(.system(.title2, design: .monospaced).weight(.semibold))
-          .monospacedDigit()
-          .foregroundColor(ink)
-          .multilineTextAlignment(.trailing)
-      }
+      RemainingTimeText(state: context.state)
+        .font(.system(.title, design: .monospaced).weight(.semibold))
+        .monospacedDigit()
+        .foregroundStyle(.primary)
+        .multilineTextAlignment(.trailing)
     }
     .padding(.vertical, 12)
-    .padding(.horizontal, 12)
-    .background(paper)
+    .padding(.horizontal, 14)
   }
 }
 
@@ -103,17 +107,10 @@ struct TempoDynamicIslandExpanded: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    HStack {
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 4) {
-          TempoMark()
-            .frame(width: 11, height: 11)
-          Text("TEMPO")
-            .font(.system(size: 9, weight: .heavy))
-            .tracking(1)
-            .foregroundColor(ember)
-        }
+    HStack(spacing: 10) {
+      TempoIconTile(size: 38)
 
+      VStack(alignment: .leading, spacing: 2) {
         Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
           .font(.caption.weight(.semibold))
           .foregroundColor(.primary)
@@ -141,6 +138,11 @@ struct TempoWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TempoLiveActivityAttributes.self) { context in
       TempoLockScreenView(context: context)
+        // nil = fall back to the system's default material background, which
+        // is Liquid Glass on iOS 26 (matches Granola). Setting an opaque tint
+        // here is what made the card look like a flat paper rectangle before.
+        .activityBackgroundTint(nil)
+        .activitySystemActionForegroundColor(ember)
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
