@@ -244,23 +244,15 @@ export function TimerView({
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
 
-    let updateTimer: ReturnType<typeof setInterval> | null = null;
-
     startLiveActivity(
       sessionConfig.goal || 'Focus rep',
       startBadge?.repNumber ?? 1,
       sessionConfig.targetDurationMinutes ?? 25,
     ).then(id => {
-      if (!id) return;
       liveActivityIdRef.current = id;
-      // Push elapsed update every 30 s (ActivityKit throttles more frequent pushes)
-      updateTimer = setInterval(() => {
-        updateLiveActivity(id, elapsedRef.current, stateRef.current !== 'running');
-      }, 30_000);
     });
 
     return () => {
-      if (updateTimer) clearInterval(updateTimer);
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
@@ -268,6 +260,16 @@ export function TimerView({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
+  // started, so it only needs a push when the rep's running/paused state
+  // actually changes -- not on a timer.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || isRecovery) return;
+    const id = liveActivityIdRef.current;
+    if (!id) return;
+    updateLiveActivity(id, elapsedRef.current, state !== 'running');
+  }, [state, isRecovery]);
 
   useEffect(() => {
     if (state !== 'urge' || urgeLeft <= 0) return;

@@ -10,8 +10,13 @@ import Foundation
 // standalone plain struct there would fail to compile as a Module.
 public struct TempoLiveActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
-    public var elapsedSeconds: Int
+    // While running, the widget ticks itself natively via
+    // Text(timerInterval:countsDown:) against endDate — no per-second (or
+    // even per-30s) pushes from JS needed. While paused, the widget shows
+    // remainingSecondsWhenPaused as a static value instead.
+    public var endDate: Date
     public var isPaused: Bool
+    public var remainingSecondsWhenPaused: Int
   }
 
   public var goal: String
@@ -36,17 +41,11 @@ class LiveActivity: Module {
     }
 
     // Starts a Live Activity and returns its ID, or nil on failure
-    // ponytail: TEMPORARY diagnostic throws instead of silent nil, to find why
-    // Live Activity isn't appearing on-device despite isSupported() being true.
-    // Revert to silent nil-on-failure before merging.
     AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int) -> String? in
-      guard #available(iOS 16.2, *) else {
-        throw NSError(domain: "LiveActivity", code: 1, userInfo: [NSLocalizedDescriptionKey: "DEBUG: OS below 16.2"])
-      }
-      guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-        throw NSError(domain: "LiveActivity", code: 2, userInfo: [NSLocalizedDescriptionKey: "DEBUG: areActivitiesEnabled is false"])
-      }
+      guard #available(iOS 16.2, *) else { return nil }
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
 
+      let targetSeconds = targetMinutes * 60
       let attributes = TempoLiveActivityAttributes(
         goal: goal,
         repNumber: repNumber,
@@ -54,31 +53,34 @@ class LiveActivity: Module {
         startTime: Date()
       )
       let initialState = TempoLiveActivityAttributes.ContentState(
-        elapsedSeconds: 0,
-        isPaused: false
+        endDate: Date().addingTimeInterval(TimeInterval(targetSeconds)),
+        isPaused: false,
+        remainingSecondsWhenPaused: targetSeconds
       )
 
-      do {
-        let activity = try Activity<TempoLiveActivityAttributes>.request(
-          attributes: attributes,
-          contentState: initialState,
-          pushType: nil
-        )
-        activities[activity.id] = activity
-        return activity.id
-      } catch {
-        throw NSError(domain: "LiveActivity", code: 3, userInfo: [NSLocalizedDescriptionKey: "DEBUG: request() threw: \(error)"])
-      }
+      guard let activity = try? Activity<TempoLiveActivityAttributes>.request(
+        attributes: attributes,
+        contentState: initialState,
+        pushType: nil
+      ) else { return nil }
+
+      activities[activity.id] = activity
+      return activity.id
     }
 
-    // Pushes a state update to an active Live Activity (fire-and-forget)
+    // Pushes a state update to an active Live Activity. Called on pause/resume
+    // (and other rep-state transitions) from JS, not on a timer -- the visual
+    // tick while running is entirely native, driven by ContentState.endDate.
     Function("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool) in
       guard #available(iOS 16.2, *) else { return }
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
+      let targetSeconds = activity.attributes.targetMinutes * 60
+      let remaining = max(0, targetSeconds - elapsedSeconds)
       let state = TempoLiveActivityAttributes.ContentState(
-        elapsedSeconds: elapsedSeconds,
-        isPaused: isPaused
+        endDate: Date().addingTimeInterval(TimeInterval(remaining)),
+        isPaused: isPaused,
+        remainingSecondsWhenPaused: remaining
       )
       Task { await activity.update(using: state) }
     }
@@ -91,8 +93,9 @@ class LiveActivity: Module {
       activities.removeValue(forKey: activityId)
       Task {
         let final = TempoLiveActivityAttributes.ContentState(
-          elapsedSeconds: 0,
-          isPaused: false
+          endDate: Date(),
+          isPaused: true,
+          remainingSecondsWhenPaused: 0
         )
         await activity.end(using: final, dismissalPolicy: .immediate)
       }

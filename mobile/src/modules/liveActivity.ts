@@ -30,7 +30,7 @@ export async function startLiveActivity(
   targetMinutes: number,
 ): Promise<string | null> {
   const mod = getMod();
-  if (!mod?.isSupported()) return null;
+  if (!mod || !mod.isSupported()) return null;
   return mod.startActivity(goal, repNumber, targetMinutes);
 }
 

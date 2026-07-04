@@ -4,7 +4,7 @@ import WidgetKit
 
 // MARK: - Helpers
 
-private func formatElapsed(_ seconds: Int) -> String {
+private func formatRemaining(_ seconds: Int) -> String {
   let m = seconds / 60
   let s = seconds % 60
   return String(format: "%d:%02d", m, s)
@@ -14,49 +14,63 @@ private let ember = Color(red: 199 / 255, green: 90 / 255, blue: 44 / 255)
 private let paper = Color(red: 247 / 255, green: 244 / 255, blue: 240 / 255)
 private let ink   = Color(red: 31  / 255, green: 26  / 255, blue: 22  / 255)
 
+// Countdown text: ticks natively while running (no per-second JS pushes
+// needed), freezes on a static value while paused.
+private struct RemainingTimeText: View {
+  let state: TempoLiveActivityAttributes.ContentState
+
+  var body: some View {
+    // Once endDate has passed (target reached) but the activity hasn't been
+    // torn down yet, Date.now would be past endDate -- a ClosedRange with
+    // lowerBound > upperBound crashes, so fall back to a static "0:00".
+    if !state.isPaused, state.endDate > Date() {
+      Text(timerInterval: Date.now...state.endDate, countsDown: true)
+    } else {
+      Text(formatRemaining(state.isPaused ? state.remainingSecondsWhenPaused : 0))
+    }
+  }
+}
+
 // MARK: - Lock Screen / StandBy view
 
 struct TempoLockScreenView: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
-  var elapsed: String { formatElapsed(context.state.elapsedSeconds) }
-  var target: String  { "\(context.attributes.targetMinutes)m" }
-
   var body: some View {
-    HStack(spacing: 16) {
-      // Ember dot
-      Circle()
-        .fill(ember)
-        .frame(width: 10, height: 10)
-        .padding(.leading, 4)
-
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Rep \(context.attributes.repNumber)")
-          .font(.caption2.weight(.semibold))
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 6) {
+        Image(systemName: "flame.fill")
+          .font(.system(size: 12, weight: .bold))
           .foregroundColor(ember)
-
-        Text(context.attributes.goal)
-          .font(.caption)
-          .foregroundColor(paper.opacity(0.85))
-          .lineLimit(1)
+        Text("TEMPO")
+          .font(.system(size: 12, weight: .heavy))
+          .tracking(1.2)
+          .foregroundColor(ember)
       }
 
-      Spacer()
+      HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Rep \(context.attributes.repNumber)")
+            .font(.caption2.weight(.semibold))
+            .foregroundColor(paper.opacity(0.7))
 
-      VStack(alignment: .trailing, spacing: 2) {
-        Text(elapsed)
-          .font(.system(.title3, design: .monospaced).weight(.semibold))
+          Text(context.attributes.goal)
+            .font(.caption)
+            .foregroundColor(paper.opacity(0.9))
+            .lineLimit(1)
+        }
+
+        Spacer()
+
+        RemainingTimeText(state: context.state)
+          .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .foregroundColor(paper)
-
-        Text("of \(target)")
-          .font(.caption2)
-          .foregroundColor(paper.opacity(0.55))
+          .multilineTextAlignment(.trailing)
       }
-      .padding(.trailing, 4)
     }
     .padding(.vertical, 12)
-    .padding(.horizontal, 8)
+    .padding(.horizontal, 12)
     .background(ink)
   }
 }
@@ -67,10 +81,11 @@ struct TempoDynamicIslandCompact: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    Text(formatElapsed(context.state.elapsedSeconds))
+    RemainingTimeText(state: context.state)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .monospacedDigit()
       .foregroundColor(ember)
+      .frame(minWidth: 44)
   }
 }
 
@@ -80,9 +95,18 @@ struct TempoDynamicIslandExpanded: View {
   var body: some View {
     HStack {
       VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 4) {
+          Image(systemName: "flame.fill")
+            .font(.system(size: 9, weight: .bold))
+          Text("TEMPO")
+            .font(.system(size: 9, weight: .heavy))
+            .tracking(1)
+        }
+        .foregroundColor(ember)
+
         Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
           .font(.caption.weight(.semibold))
-          .foregroundColor(ember)
+          .foregroundColor(.primary)
 
         Text(context.attributes.goal)
           .font(.caption2)
@@ -92,7 +116,7 @@ struct TempoDynamicIslandExpanded: View {
 
       Spacer()
 
-      Text(formatElapsed(context.state.elapsedSeconds))
+      RemainingTimeText(state: context.state)
         .font(.system(.title2, design: .monospaced).weight(.semibold))
         .monospacedDigit()
     }
