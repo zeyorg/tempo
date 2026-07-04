@@ -13,7 +13,7 @@ import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 
 export type CelebrationOutcome = 'completed' | 'returned' | 'logged' | 'recovery' | 'challenge';
 
@@ -40,6 +40,12 @@ const statCardStyle: ViewStyle = {
   paddingHorizontal: 16,
   paddingVertical: 12,
 };
+const REDUCED_LINE_FADE_MS = 120;
+const CELEBRATION_LINE_FADE_MS = 240;
+const LINE_A_DELAY_MS = 280;
+const LINE_B_DELAY_MS = 420;
+const LINE_C_DELAY_MS = 560;
+const LINE_D_DELAY_MS = 700;
 
 function OutcomeIcon({ outcome, color }: { outcome: CelebrationOutcome; color: string }) {
   if (outcome === 'returned') return <Waves size={42} color={color} strokeWidth={2.5} />;
@@ -87,19 +93,19 @@ export function RepCompleteCelebration({
       return;
     }
     if (reduceMotion) {
-      fade.value = withTiming(1, { duration: 160 });
-      scale.value = withTiming(1, { duration: 160 });
-      lineA.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineB.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineC.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineD.value = withDelay(80, withTiming(1, { duration: 120 }));
+      fade.value = withTiming(1, { duration: motion.duration.fast });
+      scale.value = withTiming(1, { duration: motion.duration.fast });
+      lineA.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
+      lineB.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
+      lineC.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
+      lineD.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
     } else {
-      fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+      fade.value = withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) });
       scale.value = withSpring(1, { damping: 9, stiffness: 140 });
-      lineA.value = withDelay(280, withTiming(1, { duration: 240 }));
-      lineB.value = withDelay(420, withTiming(1, { duration: 240 }));
-      lineC.value = withDelay(560, withTiming(1, { duration: 240 }));
-      lineD.value = withDelay(700, withTiming(1, { duration: 240 }));
+      lineA.value = withDelay(LINE_A_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineB.value = withDelay(LINE_B_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineC.value = withDelay(LINE_C_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineD.value = withDelay(LINE_D_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
     }
 
     const timer = setTimeout(onDismiss, autoDismissMs);

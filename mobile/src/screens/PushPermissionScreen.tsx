@@ -5,8 +5,10 @@ import { ArrowUp, Bell, CalendarDays, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 const EMBER = '#a33028';
+const PUSH_TIP_DIALOG_DELAY_MS = 400;
 
 
 type NotificationPermissionResult = {
@@ -64,6 +66,7 @@ export function PushPermissionScreen({
   trainingFrequency?: number;
 }) {
   const [requesting, setRequesting] = useState(false);
+  const reduceMotion = useReducedMotionPreference();
 
   const tipOpacity = useSharedValue(0);
   const tipTranslateY = useSharedValue(8);
@@ -85,11 +88,11 @@ export function PushPermissionScreen({
     setRequesting(true);
 
     // Animate the "Tap Allow" tip before the OS dialog fires
-    tipOpacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    tipTranslateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+    tipOpacity.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard, easing: Easing.out(Easing.cubic) });
+    tipTranslateY.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard, easing: Easing.out(Easing.cubic) });
 
     // Small delay so the tip is visible before the OS dialog appears
-    await new Promise(resolve => setTimeout(resolve, 400));
+    await new Promise(resolve => setTimeout(resolve, reduceMotion ? motion.duration.instant : PUSH_TIP_DIALOG_DELAY_MS));
 
     const result = await requestNativeNotificationPermission();
 

@@ -29,8 +29,28 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const RUNNING_HALO_DURATION_MS = 4000;
+const RUNNING_HALO_RESET_MS = 400;
+const INTRO_FADE_IN_MS = 180;
+const INTRO_VISIBLE_MS = 900;
+const INTRO_DONE_MS = 1200;
+const URGE_RESET_MS = 300;
+const URGE_BREATH_DURATION_MS = 4000;
+const BREATH_LABEL_FADE_MS = 150;
+const URGE_COPY_FADE_OUT_MS = 200;
+const URGE_COPY_FADE_IN_MS = 240;
+const RETURN_PULSE_UP_MS = 360;
+const RETURN_PULSE_DOWN_MS = 640;
+const TIMER_SECTION_ENTER_MS = 180;
+const SUB_SIXTY_WARNING_ENTER_MS = 150;
+const SUB_SIXTY_WARNING_EXIT_MS = 100;
+const FINISH_EARLY_SHEET_ENTER_MS = 280;
+const FINISH_EARLY_SHEET_EXIT_MS = 130;
+const FINISH_EARLY_SHEET_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
 const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
@@ -166,6 +186,7 @@ export function TimerView({
   const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
+  const reduceMotion = useReducedMotionPreference();
 
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
@@ -204,29 +225,33 @@ export function TimerView({
 
   useEffect(() => {
     if (state === 'running' && !introVisible) {
+      if (reduceMotion) {
+        haloPhase.value = motion.duration.instant;
+        return;
+      }
       haloPhase.value = withRepeat(
-        withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: RUNNING_HALO_DURATION_MS, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
     } else {
-      haloPhase.value = withTiming(0, { duration: 400 });
+      haloPhase.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : RUNNING_HALO_RESET_MS });
     }
-  }, [state, introVisible, haloPhase]);
+  }, [state, introVisible, reduceMotion, haloPhase]);
 
   useEffect(() => {
     if (!introVisible) return;
-    introOpacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
+    introOpacity.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : INTRO_FADE_IN_MS, easing: Easing.out(Easing.cubic) });
     introScale.value = withSpring(1, { damping: 8, stiffness: 160 });
     const out = setTimeout(() => {
-      introOpacity.value = withTiming(0, { duration: 220 }, () => undefined);
-    }, 900);
-    const done = setTimeout(() => setIntroVisible(false), 1200);
+      introOpacity.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard }, () => undefined);
+    }, INTRO_VISIBLE_MS);
+    const done = setTimeout(() => setIntroVisible(false), INTRO_DONE_MS);
     return () => {
       clearTimeout(out);
       clearTimeout(done);
     };
-  }, [introVisible, introOpacity, introScale]);
+  }, [introVisible, reduceMotion, introOpacity, introScale]);
 
   useEffect(() => {
     if (state !== 'running' || introVisible) return;
@@ -282,18 +307,22 @@ export function TimerView({
   // Drive urge breathing circle animation
   useEffect(() => {
     if (state !== 'urge') {
-      urgeBreath.value = withTiming(1, { duration: 300 });
+      urgeBreath.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : URGE_RESET_MS });
+      return;
+    }
+    if (reduceMotion) {
+      urgeBreath.value = 1;
       return;
     }
     urgeBreath.value = withRepeat(
       withSequence(
-        withTiming(1.18, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
-        withTiming(1.0, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1.18, { duration: URGE_BREATH_DURATION_MS, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1.0, { duration: URGE_BREATH_DURATION_MS, easing: Easing.inOut(Easing.cubic) }),
       ),
       -1,
       false,
     );
-  }, [state, urgeBreath]);
+  }, [state, reduceMotion, urgeBreath]);
 
   // Sync breath phase label with the 4s breathing cycle
   useEffect(() => {
@@ -303,14 +332,19 @@ export function TimerView({
     prevUrgePhaseRef.current = -1;
     urgeCopyOpacity.value = 1;
     const id = setInterval(() => {
+      if (reduceMotion) {
+        breathLabelOpacity.value = 1;
+        setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
+        return;
+      }
       breathLabelOpacity.value = withSequence(
-        withTiming(0, { duration: 150 }),
-        withTiming(1, { duration: 150 }),
+        withTiming(0, { duration: BREATH_LABEL_FADE_MS }),
+        withTiming(1, { duration: BREATH_LABEL_FADE_MS }),
       );
       setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
-    }, 4000);
+    }, URGE_BREATH_DURATION_MS);
     return () => clearInterval(id);
-  }, [state, breathLabelOpacity, urgeCopyOpacity]);
+  }, [state, reduceMotion, breathLabelOpacity, urgeCopyOpacity]);
 
   // Fade micro-copy when the phase bucket changes
   useEffect(() => {
@@ -322,8 +356,8 @@ export function TimerView({
     }
     if (phase !== prevUrgePhaseRef.current) {
       urgeCopyOpacity.value = withSequence(
-        withTiming(0, { duration: 200 }),
-        withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: reduceMotion ? motion.duration.instant : URGE_COPY_FADE_OUT_MS }),
+        withTiming(1, { duration: reduceMotion ? motion.duration.instant : URGE_COPY_FADE_IN_MS, easing: Easing.out(Easing.cubic) }),
       );
       prevUrgePhaseRef.current = phase;
     }
@@ -427,9 +461,13 @@ export function TimerView({
     setUrgeLeft(30);
     setSelectedCategory(null);
     fireHaptic('return');
+    if (reduceMotion) {
+      pulse.value = 1;
+      return;
+    }
     pulse.value = withSequence(
-      withTiming(1.04, { duration: 360, easing: Easing.out(Easing.cubic) }),
-      withTiming(1, { duration: 640, easing: Easing.out(Easing.quad) }),
+      withTiming(1.04, { duration: RETURN_PULSE_UP_MS, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: RETURN_PULSE_DOWN_MS, easing: Easing.out(Easing.quad) }),
     );
   };
 
@@ -637,7 +675,7 @@ export function TimerView({
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
-            <Animated.View key="leave" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="leave" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
@@ -673,7 +711,7 @@ export function TimerView({
               </View>
             </Animated.View>
           ) : state === 'urge' ? (
-            <Animated.View key="urge" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="urge" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
@@ -723,7 +761,7 @@ export function TimerView({
               </Animated.Text>
             </Animated.View>
           ) : (
-            <Animated.View key="running" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="running" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
@@ -754,7 +792,7 @@ export function TimerView({
                 </Text>
                 {returnBank ? (
                   <Animated.View
-                    entering={FadeIn.duration(180)}
+                    entering={FadeIn.duration(TIMER_SECTION_ENTER_MS)}
                     className={
                       'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
                       (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
@@ -881,7 +919,7 @@ export function TimerView({
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
                     {showSubSixtyWarning && (
-                      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
+                      <Animated.View entering={FadeIn.duration(SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(SUB_SIXTY_WARNING_EXIT_MS)}>
                         <Text className="mt-2 text-center text-xs text-clay">
                           Under 60 s. This rep won't count toward your tally.
                         </Text>
@@ -1042,8 +1080,8 @@ export function TimerView({
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
           <Animated.View
-            entering={SlideInDown.duration(280).easing(Easing.bezier(0.22, 1, 0.36, 1))}
-            exiting={FadeOut.duration(130)}
+            entering={SlideInDown.duration(FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
+            exiting={FadeOut.duration(FINISH_EARLY_SHEET_EXIT_MS)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
             <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>

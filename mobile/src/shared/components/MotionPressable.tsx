@@ -8,6 +8,7 @@ import Animated, {
 import { motion, useReducedMotionPreference } from '../lib/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const PRESS_RELEASE_DURATION_MS = 200;
 
 export function MotionPressable({
   children,
@@ -44,27 +45,31 @@ export function MotionPressable({
 
   const handlePressIn: PressableProps['onPressIn'] = (e) => {
     if (!disabled) {
-      if (sinkDepth != null) {
-        translateY.value = withTiming(sinkDepth, { duration: 80 });
+      if (reduceMotion) {
+        opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.instant });
+      } else if (sinkDepth != null) {
+        translateY.value = withTiming(sinkDepth, { duration: motion.duration.press });
       } else {
         scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
       }
-      opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.press });
+      if (!reduceMotion) {
+        opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.press });
+      }
     }
     onPressInProp?.(e);
   };
 
   const handlePressOut: PressableProps['onPressOut'] = (e) => {
     if (reduceMotion || disabled) {
-      scale.value = withTiming(1, { duration: 0 });
-      translateY.value = withTiming(0, { duration: 0 });
-      opacity.value = withTiming(disabled ? 0.45 : 1, { duration: 0 });
+      scale.value = withTiming(1, { duration: motion.duration.instant });
+      translateY.value = withTiming(0, { duration: motion.duration.instant });
+      opacity.value = withTiming(disabled ? 0.45 : 1, { duration: motion.duration.instant });
     } else if (sinkDepth != null) {
-      translateY.value = withTiming(0, { duration: 200 });
-      opacity.value = withTiming(1, { duration: 200 });
+      translateY.value = withTiming(0, { duration: PRESS_RELEASE_DURATION_MS });
+      opacity.value = withTiming(1, { duration: PRESS_RELEASE_DURATION_MS });
     } else {
-      scale.value = withTiming(1, { duration: 200 });
-      opacity.value = withTiming(1, { duration: 200 });
+      scale.value = withTiming(1, { duration: PRESS_RELEASE_DURATION_MS });
+      opacity.value = withTiming(1, { duration: PRESS_RELEASE_DURATION_MS });
     }
     onPressOutProp?.(e);
   };

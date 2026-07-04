@@ -7,13 +7,14 @@ import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import { FocusArchetypeLabel } from '../types';
 
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
 const EMBER = '#a33028';
+const PAYWALL_CONTINUE_DELAY_MS = 260;
 
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
@@ -27,9 +28,9 @@ function PaywallEntrance({ children, index, reduceMotion }: { children: React.Re
 
   useEffect(() => {
     if (reduceMotion) { opacity.value = 1; translateY.value = 0; return; }
-    const delay = index * 80;
-    opacity.value = withDelay(delay, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-    translateY.value = withDelay(delay, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    const delay = index * motion.duration.press;
+    opacity.value = withDelay(delay, withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
+    translateY.value = withDelay(delay, withTiming(0, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
   }, [index, opacity, reduceMotion, translateY]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: translateY.value }] }));
@@ -141,7 +142,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
 
   useEffect(() => {
     if (reduceMotion) { opacity.value = 1; return; }
-    opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    opacity.value = withDelay(PAYWALL_CONTINUE_DELAY_MS, withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
   }, [opacity, reduceMotion]);
 
   const entranceStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));

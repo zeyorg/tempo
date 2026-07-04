@@ -30,6 +30,33 @@ const EMBER_COLORS = ['#d8a24a', '#c98a4a', '#a37a4f', '#c25a32']; // warm risin
 const BURST_COUNT = 28;
 const EMBER_COUNT = 16;
 const MEDALLION = 108;
+// Bespoke multi-beat celebration sequence; these timings are not generic interaction tokens.
+const CELEBRATION_TIMELINE = {
+  reducedFade: 180,
+  reducedLineDelay: 120,
+  reducedLineFade: 150,
+  reducedFooterFade: 200,
+  hapticReturnDelay: 240,
+  fullFade: 220,
+  bloomDelay: 60,
+  bloom: 900,
+  pulseOneDelay: 80,
+  pulseTwoDelay: 240,
+  pulse: 760,
+  burstDelay: 120,
+  burst: 1100,
+  riseDelay: 120,
+  rise: 2200,
+  lineADelay: 260,
+  lineBDelay: 520,
+  lineCDelay: 640,
+  lineDDelay: 760,
+  fullLineFade: 240,
+  footerDelayOffset: 200,
+  footerFade: 260,
+  reducedDone: 3000,
+  fullDone: 3700,
+} as const;
 
 // ── Burst particles (erupt outward from the medallion centre) ──────────────────
 interface BurstConfig {
@@ -209,33 +236,33 @@ export function LevelUpCelebration({
     }
 
     fireHaptic('complete');
-    const hapticTimer = setTimeout(() => fireHaptic('return'), 240);
+    const hapticTimer = setTimeout(() => fireHaptic('return'), CELEBRATION_TIMELINE.hapticReturnDelay);
     const guardTimer = setTimeout(() => setCanTap(true), TAP_GUARD_MS);
 
     if (reduceMotion) {
-      fade.value = withTiming(1, { duration: 180 });
-      medallion.value = withTiming(1, { duration: 180 });
-      lineA.value = withDelay(120, withTiming(1, { duration: 150 }));
-      lineB.value = withDelay(120, withTiming(1, { duration: 150 }));
-      lineC.value = withDelay(120, withTiming(1, { duration: 150 }));
-      lineD.value = withDelay(120, withTiming(1, { duration: 150 }));
-      lineF.value = withDelay(TAP_GUARD_MS, withTiming(1, { duration: 200 }));
+      fade.value = withTiming(1, { duration: CELEBRATION_TIMELINE.reducedFade });
+      medallion.value = withTiming(1, { duration: CELEBRATION_TIMELINE.reducedFade });
+      lineA.value = withDelay(CELEBRATION_TIMELINE.reducedLineDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.reducedLineFade }));
+      lineB.value = withDelay(CELEBRATION_TIMELINE.reducedLineDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.reducedLineFade }));
+      lineC.value = withDelay(CELEBRATION_TIMELINE.reducedLineDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.reducedLineFade }));
+      lineD.value = withDelay(CELEBRATION_TIMELINE.reducedLineDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.reducedLineFade }));
+      lineF.value = withDelay(TAP_GUARD_MS, withTiming(1, { duration: CELEBRATION_TIMELINE.reducedFooterFade }));
     } else {
-      fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+      fade.value = withTiming(1, { duration: CELEBRATION_TIMELINE.fullFade, easing: Easing.out(Easing.cubic) });
       medallion.value = withSpring(1, { damping: 10, stiffness: 150 });
-      bloom.value = withDelay(60, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
-      pulse1.value = withDelay(80, withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) }));
-      pulse2.value = withDelay(240, withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) }));
-      burst.value = withDelay(120, withTiming(1, { duration: 1100, easing: Easing.out(Easing.cubic) }));
-      rise.value = withDelay(120, withTiming(1, { duration: 2200, easing: Easing.out(Easing.quad) }));
-      lineA.value = withDelay(260, withTiming(1, { duration: 240 }));
-      lineB.value = withDelay(520, withTiming(1, { duration: 240 }));
-      lineC.value = withDelay(640, withTiming(1, { duration: 240 }));
-      lineD.value = withDelay(760, withTiming(1, { duration: 240 }));
-      lineF.value = withDelay(TAP_GUARD_MS + 200, withTiming(1, { duration: 260 }));
+      bloom.value = withDelay(CELEBRATION_TIMELINE.bloomDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.bloom, easing: Easing.out(Easing.cubic) }));
+      pulse1.value = withDelay(CELEBRATION_TIMELINE.pulseOneDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.pulse, easing: Easing.out(Easing.cubic) }));
+      pulse2.value = withDelay(CELEBRATION_TIMELINE.pulseTwoDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.pulse, easing: Easing.out(Easing.cubic) }));
+      burst.value = withDelay(CELEBRATION_TIMELINE.burstDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.burst, easing: Easing.out(Easing.cubic) }));
+      rise.value = withDelay(CELEBRATION_TIMELINE.riseDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.rise, easing: Easing.out(Easing.quad) }));
+      lineA.value = withDelay(CELEBRATION_TIMELINE.lineADelay, withTiming(1, { duration: CELEBRATION_TIMELINE.fullLineFade }));
+      lineB.value = withDelay(CELEBRATION_TIMELINE.lineBDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.fullLineFade }));
+      lineC.value = withDelay(CELEBRATION_TIMELINE.lineCDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.fullLineFade }));
+      lineD.value = withDelay(CELEBRATION_TIMELINE.lineDDelay, withTiming(1, { duration: CELEBRATION_TIMELINE.fullLineFade }));
+      lineF.value = withDelay(TAP_GUARD_MS + CELEBRATION_TIMELINE.footerDelayOffset, withTiming(1, { duration: CELEBRATION_TIMELINE.footerFade }));
     }
 
-    const doneTimer = setTimeout(onDone, reduceMotion ? 3000 : 3700);
+    const doneTimer = setTimeout(onDone, reduceMotion ? CELEBRATION_TIMELINE.reducedDone : CELEBRATION_TIMELINE.fullDone);
     return () => {
       clearTimeout(hapticTimer);
       clearTimeout(guardTimer);

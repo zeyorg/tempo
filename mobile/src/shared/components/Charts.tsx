@@ -8,12 +8,13 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
 
 const PAPER = '#f7f4f0';
 const RULE = '#d1cabf';
 const UI_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const CHART_ENTRANCE_DURATION_MS = 420;
 
 export type DonutChartSlice = {
   key: string;
@@ -30,8 +31,8 @@ function useChartEntrance(delay = 0) {
   useEffect(() => {
     entrance.value = 0;
     entrance.value = reduceMotion
-      ? 1
-      : withDelay(delay, withTiming(1, { duration: 420, easing: easeOut }));
+      ? withTiming(1, { duration: motion.duration.instant })
+      : withDelay(delay, withTiming(1, { duration: CHART_ENTRANCE_DURATION_MS, easing: easeOut }));
   }, [delay, reduceMotion, entrance]);
 
   return useAnimatedStyle(() => ({

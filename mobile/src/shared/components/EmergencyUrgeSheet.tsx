@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DraggableSheet } from './DraggableSheet';
 import { DISPLAY_FONT } from '../lib/fonts';
+
+const EMERGENCY_BREATH_DURATION_MS = 2000;
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
@@ -42,11 +44,13 @@ export function EmergencyUrgeSheet({
       breath.value = 1;
       return;
     }
-    if (!reduceMotion) {
+    if (reduceMotion) {
+      breath.value = withTiming(1, { duration: motion.duration.instant });
+    } else {
       breath.value = withRepeat(
         withSequence(
-          withTiming(1.05, { duration: 2000, easing: Easing.in(Easing.quad) }),
-          withTiming(1, { duration: 2000, easing: Easing.out(Easing.quad) }),
+          withTiming(1.05, { duration: EMERGENCY_BREATH_DURATION_MS, easing: Easing.in(Easing.quad) }),
+          withTiming(1, { duration: EMERGENCY_BREATH_DURATION_MS, easing: Easing.out(Easing.quad) }),
         ),
         -1,
       );
