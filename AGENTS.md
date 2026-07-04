@@ -93,13 +93,13 @@ Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptic
 
 ## Native Modules
 
-The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/` and are compiled via Expo SDK 57 inline modules.
+The app is TypeScript / React Native. Thin Swift and Kotlin modules live in `mobile/modules/inline/` and are compiled via Expo SDK 57 inline modules — that directory is listed in `app.json`'s `experiments.inlineModules.watchedDirectories`, which is what makes autolinking discover them; a loose file placed directly in `mobile/modules/` (outside `inline/`) is never compiled in.
 
 - **HapticEngine** (`HapticEngine.swift` / `HapticEngine.kt`) — five tuned haptic patterns (start, urge, surfComplete, complete, return) via CoreHaptics on iOS and VibrationEffect on Android. Called through `mobile/src/modules/hapticEngine.ts`. Falls back to `expo-haptics` in Expo Go.
-- **LiveActivity** (`LiveActivity.swift`) — ActivityKit bridge that starts, updates, and ends a lock-screen / Dynamic Island timer while a rep is active. Widget UI in `mobile/modules/TempoWidget/`. Wired into `TimerScreen` on mount/unmount. iOS 16.2+ only; no-op on Android and Expo Go.
+- **LiveActivity** (`LiveActivity.swift`) — ActivityKit bridge that starts, updates, and ends a lock-screen / Dynamic Island timer while a rep is active. Also defines `TempoLiveActivityAttributes` in the same file (kept out of its own file deliberately — the inline-modules autolinker registers every top-level file in the watched directory as a module class, and a standalone plain struct there fails to compile as one). Widget UI in `mobile/modules/TempoWidget/`. Wired into `TimerScreen` on mount/unmount. iOS 16.2+ only; no-op on Android and Expo Go.
 - **Expo plugin** — `mobile/plugins/withLiveActivity.js` adds the TempoWidget Xcode extension target during `eas build`. Runs automatically; do not modify the `ios/` directory manually.
 - `mobile/src/modules/hapticEngine.ts` and `mobile/src/modules/liveActivity.ts` are the TypeScript bridges — import from these, not directly from the Swift/Kotlin files.
-- If `TempoLiveActivityAttributes` ever changes, update both `mobile/modules/TempoLiveActivityAttributes.swift` AND `mobile/modules/TempoWidget/TempoLiveActivityAttributes.swift` — they must stay identical.
+- If `TempoLiveActivityAttributes` ever changes, update both `mobile/modules/inline/LiveActivity.swift` AND `mobile/modules/TempoWidget/TempoLiveActivityAttributes.swift` — they must stay identical.
 
 ## iOS / Native UI
 

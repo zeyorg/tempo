@@ -7,10 +7,6 @@
 //   3. Adds the TempoWidget extension target to the Xcode project
 //   4. Sets build settings (bundle ID, deployment target, Swift version)
 //   5. Embeds the extension in the main app target
-//   6. Compiles modules/TempoLiveActivityAttributes.swift into the main app
-//      target. It's a plain struct (not a Module subclass), so it can't live
-//      in modules/inline/ — the inline-modules autolinker treats every file
-//      in a watched directory as a module class and would fail to compile it.
 //
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
@@ -166,43 +162,11 @@ function withLiveActivityXcode(config) {
   });
 }
 
-// ─── Step 6: shared attributes struct into the main target ────────────────────
-
-function withLiveActivityAttributesInMainTarget(config) {
-  return withXcodeProject(config, (config) => {
-    const project = config.modResults;
-    const platformRoot = config.modRequest.platformProjectRoot; // .../ios/
-    const projectRoot = config.modRequest.projectRoot;           // .../mobile/
-    const fileName = 'TempoLiveActivityAttributes.swift';
-
-    const mainTarget = project.getFirstTarget();
-    const dstPath = path.join(platformRoot, fileName);
-
-    // ── Idempotency guard ──
-    if (fs.existsSync(dstPath)) {
-      return config;
-    }
-
-    fs.copyFileSync(path.join(projectRoot, 'modules', fileName), dstPath);
-
-    // The main target already has a Sources build phase (from the CNG
-    // template) — addSourceFile()/addToPbxSourcesBuildPhase() appends to it.
-    // addBuildPhase() (used above for the brand-new widget target) instead
-    // creates a fresh phase, which produced a duplicate on this pre-existing
-    // target and broke `pod install`'s post_install hook.
-    const firstProject = project.getFirstProject().firstProject;
-    project.addSourceFile(fileName, { target: mainTarget.uuid }, firstProject.mainGroup);
-
-    return config;
-  });
-}
-
 // ─── Compose ──────────────────────────────────────────────────────────────────
 
 module.exports = function withLiveActivity(config) {
   config = withLiveActivityInfoPlist(config);
   config = withGoogleSignInPodfile(config);
   config = withLiveActivityXcode(config);
-  config = withLiveActivityAttributesInMainTarget(config);
   return config;
 };

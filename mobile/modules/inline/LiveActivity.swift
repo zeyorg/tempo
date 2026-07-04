@@ -1,5 +1,24 @@
 import ExpoModules
 import ActivityKit
+import Foundation
+
+// Shared between the main app (this file) and the widget extension at
+// modules/TempoWidget/TempoLiveActivityAttributes.swift. Both targets compile
+// an identical copy -- ActivityKit matches them by structure. Kept in this
+// file (rather than its own) because the inline-modules autolinker registers
+// every top-level file in modules/inline/ as a module class by filename; a
+// standalone plain struct there would fail to compile as a Module.
+public struct TempoLiveActivityAttributes: ActivityAttributes {
+  public struct ContentState: Codable, Hashable {
+    public var elapsedSeconds: Int
+    public var isPaused: Bool
+  }
+
+  public var goal: String
+  public var repNumber: Int
+  public var targetMinutes: Int
+  public var startTime: Date
+}
 
 public class LiveActivity: Module {
   // Maps activity ID → Activity so we can update/end it later
