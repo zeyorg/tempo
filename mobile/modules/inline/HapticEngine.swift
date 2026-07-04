@@ -1,4 +1,4 @@
-import ExpoModules
+import ExpoModulesCore
 import CoreHaptics
 
 public class HapticEngine: Module {

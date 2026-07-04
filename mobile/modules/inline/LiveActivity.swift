@@ -1,4 +1,4 @@
-import ExpoModules
+import ExpoModulesCore
 import ActivityKit
 import Foundation
 
