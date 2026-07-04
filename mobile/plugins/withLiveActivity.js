@@ -185,10 +185,13 @@ function withLiveActivityAttributesInMainTarget(config) {
 
     fs.copyFileSync(path.join(projectRoot, 'modules', fileName), dstPath);
 
-    const group = project.addPbxGroup([fileName], 'TempoShared', '.');
+    // The main target already has a Sources build phase (from the CNG
+    // template) — addSourceFile()/addToPbxSourcesBuildPhase() appends to it.
+    // addBuildPhase() (used above for the brand-new widget target) instead
+    // creates a fresh phase, which produced a duplicate on this pre-existing
+    // target and broke `pod install`'s post_install hook.
     const firstProject = project.getFirstProject().firstProject;
-    project.addToPbxGroup(group.uuid, firstProject.mainGroup);
-    project.addBuildPhase([fileName], 'PBXSourcesBuildPhase', 'Sources', mainTarget.uuid);
+    project.addSourceFile(fileName, { target: mainTarget.uuid }, firstProject.mainGroup);
 
     return config;
   });
