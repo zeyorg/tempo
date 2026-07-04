@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { arc as d3Arc } from 'd3-shape';
 import { DISPLAY_FONT } from '../lib/fonts';
+import { COLORS } from '../lib/colors';
 
 const DEFAULT_SIZE = 260;
 const SEGMENT_GAP = 8;
@@ -108,7 +109,7 @@ export function StaminaRing(props: StaminaRingProps) {
               : '';
             return (
               <React.Fragment key={idx}>
-                <Path d={basePath} fill="#d1cabf" />
+                <Path d={basePath} fill={COLORS.ruleSoft} />
                 {!!fillPath && <Path d={fillPath} fill="#a33028" />}
               </React.Fragment>
             );

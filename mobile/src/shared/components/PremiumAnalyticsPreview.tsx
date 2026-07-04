@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { BarChart3, RotateCcw } from 'lucide-react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { DonutChart } from './Charts';
+import { COLORS } from '../lib/colors';
 
 const EMBER = '#a33028';
 const SAGE = '#5c8567';
@@ -48,9 +49,9 @@ function MiniReturnRateChart({ height }: { height: number }) {
         return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.7} />;
       })}
       <Path d={area} fill={`url(#${gradientId})`} />
-      <Path d={line} fill="none" stroke="#3d6648" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={line} fill="none" stroke={COLORS.sageDeep} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => (
-        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill="#3d6648" />
+        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={COLORS.sageDeep} />
       ))}
     </Svg>
   );

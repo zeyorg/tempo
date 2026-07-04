@@ -22,6 +22,7 @@ import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
   const reduceMotion = useReducedMotionPreference();
@@ -305,7 +306,7 @@ export function RateSession({
                   accessibilityState={{ expanded: showMoreRoutes }}
                   className="mt-3 flex-row items-center gap-2 self-start rounded-full border border-rule bg-paper-lift px-4 py-2"
                 >
-                  <Plus size={13} color="#6a635d" />
+                  <Plus size={13} color={COLORS.inkSoft} />
                   <Text className="text-sm font-semibold text-ink-mute">{showMoreRoutes ? 'Hide routes' : 'More routes'}</Text>
                 </MotionPressable>
               )}
@@ -423,7 +424,7 @@ export function RateSession({
       {!isRecovery && activeSession.parkedThoughts && activeSession.parkedThoughts.length > 0 && (
         <View className="mb-5">
           <View className="mb-2 flex-row items-center gap-1.5">
-            <BookmarkPlus size={13} color="#9a918a" />
+            <BookmarkPlus size={13} color={COLORS.inkSoft} />
             <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">
               Parked thoughts · {activeSession.parkedThoughts.length}
             </Text>
@@ -452,7 +453,7 @@ export function RateSession({
           accessibilityRole="button"
           className="mb-3 flex-row items-center justify-center gap-2 self-center rounded-full border border-rule bg-paper-lift px-4 py-2"
         >
-          <Plus size={13} color="#6e6863" />
+          <Plus size={13} color={COLORS.inkSoft} />
           <Text className="text-xs font-semibold text-ink-mute">Add reflection</Text>
         </MotionPressable>
       )}

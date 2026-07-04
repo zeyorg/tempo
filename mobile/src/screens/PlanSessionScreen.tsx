@@ -17,6 +17,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
 import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { CELEBRATION_PALETTE, COLORS } from '../shared/lib/colors';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
@@ -291,14 +292,14 @@ export function PlanSession({
                       backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
                     }}
                   >
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#fffaf0', letterSpacing: 0.45 }}>
+                    <Text style={{ fontSize: 7, fontWeight: '800', color: COLORS.paperLift, letterSpacing: 0.45 }}>
                       {suggestionBadgeLabel.toUpperCase()}
                     </Text>
                   </View>
                 )}
                 {isNew && (
-                  <View style={{ position: 'absolute', top: -8, right: -8, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#3a2410', letterSpacing: 0.4 }}>NEW</Text>
+                  <View style={{ position: 'absolute', top: -8, right: -8, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: CELEBRATION_PALETTE.gold }}>
+                    <Text style={{ fontSize: 7, fontWeight: '800', color: COLORS.ink, letterSpacing: 0.4 }}>NEW</Text>
                   </View>
                 )}
               </View>
@@ -347,12 +348,12 @@ export function PlanSession({
               <View className="h-4 flex-row gap-0.5">
                 {getPlanSessionEffortIconNames(item.depthMarks).map((iconName, i) => (
                   iconName === 'Waves' ? (
-                    <Waves key={iconName} size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
+                    <Waves key={iconName} size={16} color={isActive ? COLORS.rust : COLORS.ruleSoft} />
                   ) : (
                     <Zap
                       key={`${iconName}-${i}`}
                       size={16}
-                      color={isActive ? '#c75a2c' : '#b8b1aa'}
+                      color={isActive ? COLORS.rust : COLORS.ruleSoft}
                     />
                   )
                 ))}
@@ -414,7 +415,7 @@ export function PlanSession({
       <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
-            <Target size={21} color="#c75a2c" />
+            <Target size={21} color={COLORS.rust} />
           </View>
           <View className="flex-1">
             <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
@@ -431,7 +432,7 @@ export function PlanSession({
               accessibilityRole="button"
               accessibilityLabel="Edit goal"
             >
-              <Pencil size={12} color="#6a635d" />
+              <Pencil size={12} color={COLORS.inkSoft} />
               <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
             </MotionPressable>
           )}

@@ -72,10 +72,11 @@ import {
   getEarliestSessionDayOffset,
   getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
+import { COLORS } from '../shared/lib/colors';
 
 const EMBER = '#a33028';
 const TEAL = '#5c8567';
-const SLATE = '#a8a39d';
+const SLATE = COLORS.inkSoft;
 const CLAY = '#a37a4f';
 const RUST = '#c2380a';
 const INK_MUTE = '#2e2622';
@@ -326,7 +327,7 @@ export function AnalyticsView({
       >
         <Text className="text-sm font-semibold text-ink-mute">{showBreakdown ? 'Hide deeper stats' : 'Show deeper stats'}</Text>
         <Animated.View style={breakdownChevronStyle}>
-          <ChevronDown size={15} color="#6a635d" />
+          <ChevronDown size={15} color={COLORS.inkSoft} />
         </Animated.View>
       </MotionPressable>
 
@@ -741,7 +742,7 @@ function StaminaCard({
             total={isMaxLevel ? 1 : Math.max(1, stamina.completionsRequired)}
             filled={isMaxLevel ? 1 : stamina.completionsHit}
             color={TEAL}
-            trackColor="#ddd4c9"
+            trackColor={COLORS.rule}
             size={112}
             strokeWidth={14}
             gapDegrees={4}
@@ -761,7 +762,7 @@ function StaminaCard({
                   {isMaxLevel ? 'Full level path reached. Tap to review your progress.' : 'Target stays visible. Tap for the full level path.'}
                 </Text>
               </View>
-              <ChevronRight size={17} color="#867f78" />
+              <ChevronRight size={17} color={COLORS.inkSoft} />
             </View>
           </View>
         </View>
@@ -919,7 +920,7 @@ function LifetimeTotalsStrip({ totals }: { totals: ReturnType<typeof getLifetime
         const Icon = cell.icon;
         return (
           <View key={cell.label} className={`flex-1 items-center px-1 ${i === 0 ? '' : 'border-l border-rule'}`}>
-            <Icon size={15} color="#a8a39d" strokeWidth={2} />
+            <Icon size={15} color={COLORS.inkSoft} strokeWidth={2} />
             <Text className="mt-1.5 text-lg font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontVariant: ['tabular-nums'] }}>
               {cell.value}
             </Text>
@@ -1217,7 +1218,7 @@ function PremiumTrendsCard({
               <Text className="text-xs font-semibold text-ink-faint">4 weeks ago</Text>
               <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationFourWeeksAgo} min</Text>
             </View>
-            <ChevronRight size={18} color="#6a635d" />
+            <ChevronRight size={18} color={COLORS.inkSoft} />
             <View className="items-end">
               <Text className="text-xs font-semibold text-ink-faint">This week</Text>
               <Text className="mt-1 text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{durationThisWeek} min</Text>
@@ -1267,7 +1268,7 @@ function CommitmentCard({
     <Card className="mb-4">
       <View className="mb-2 flex-row items-center justify-between">
         <StatLabel className="mb-0">This week's commitment</StatLabel>
-        <Text className="text-xs font-bold" style={{ color: met ? TEAL : '#6a635d', fontVariant: ['tabular-nums'] }}>
+        <Text className="text-xs font-bold" style={{ color: met ? TEAL : COLORS.inkSoft, fontVariant: ['tabular-nums'] }}>
           {trainingDaysThisWeek}/{target} days
         </Text>
       </View>
@@ -1313,7 +1314,7 @@ function FreeReturnLoopCard({
               {returns}
             </Text>
             <View className="flex-1">
-              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: '#2a2521' }}>
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: COLORS.ink }}>
                 returned rep{returns === 1 ? '' : 's'}
               </Text>
               <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
@@ -1400,7 +1401,7 @@ function HeroSummary({
                 {returns}
               </Text>
               <View className="flex-1">
-                <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: '#2a2521' }}>
+                <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 17, lineHeight: 22, color: COLORS.ink }}>
                   returned rep{returns === 1 ? '' : 's'}
                 </Text>
                 <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
@@ -1564,7 +1565,7 @@ function DeltaChip({ m }: { m: TrendMetric }) {
   // Up is always a win; down is a setback except on volume, where lighter weeks are rest.
   const good = m.direction === 'up';
   const bad = m.direction === 'down' && m.key !== 'minutes';
-  const color = good ? TEAL : bad ? CLAY : '#6a635d';
+  const color = good ? TEAL : bad ? CLAY : COLORS.inkSoft;
   const Icon = m.direction === 'up' ? TrendingUp : m.direction === 'down' ? TrendingDown : Minus;
   const magnitude =
     m.key === 'returnRate'
@@ -1601,7 +1602,7 @@ function Sparkline({ series, metricKey }: { series: (number | null)[]; metricKey
         {series.map((v, i) => {
           const isLast = i === series.length - 1;
           const height = v === null ? 4 : 8 + (v / max) * 44;
-          const bg = v === null ? '#ddd4c4' : isLast ? EMBER : '#c4b8aa';
+          const bg = v === null ? '#ddd4c4' : isLast ? EMBER : COLORS.ruleSoft;
           return <View key={i} style={{ flex: 1, height, borderRadius: 4, backgroundColor: bg }} />;
         })}
       </View>
@@ -1626,7 +1627,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
         <View key={m.key} className={`py-3 ${i === trend.metrics.length - 1 ? '' : 'border-b border-rule'}`}>
           <View className="mb-3 flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24, color: '#2a2521' }}>{m.label}</Text>
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24, color: COLORS.ink }}>{m.label}</Text>
               <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{m.caption}</Text>
             </View>
             <View className="items-end">
@@ -1714,7 +1715,7 @@ function WeeklyGraph({
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                 pressScale={0.94}
               >
-                <ChevronLeft size={17} color={canGoBack ? INK_MUTE : '#b8afa4'} />
+                <ChevronLeft size={17} color={canGoBack ? INK_MUTE : COLORS.ruleSoft} />
               </MotionPressable>
               <MotionPressable
                 onPress={() => canGoForward && setWeekOffset(prev => Math.max(0, prev - 1))}
@@ -1724,7 +1725,7 @@ function WeeklyGraph({
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                 pressScale={0.94}
               >
-                <ChevronRight size={17} color={canGoForward ? INK_MUTE : '#b8afa4'} />
+                <ChevronRight size={17} color={canGoForward ? INK_MUTE : COLORS.ruleSoft} />
               </MotionPressable>
             </View>
           ) : (
@@ -1864,7 +1865,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
               if (!cell) return <View key={dIdx} style={{ aspectRatio: 1 }} />;
               const intensity = heatmapIntensity(cell.count);
               const bg = intensity === 0
-                ? '#e4ddd4'
+                ? COLORS.ruleSoft
                 : `rgba(92,133,103,${0.22 + intensity * 0.78})`;
               return (
                 <HeatmapSquare
@@ -1891,7 +1892,7 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
               width: 12,
               height: 12,
               borderRadius: 3,
-              backgroundColor: step === 0 ? '#e4ddd4' : `rgba(92,133,103,${0.22 + step * 0.78})`,
+              backgroundColor: step === 0 ? COLORS.ruleSoft : `rgba(92,133,103,${0.22 + step * 0.78})`,
             }}
           />
         ))}
@@ -1974,7 +1975,7 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
     <View>
       <View className="mb-6 items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-rule bg-paper">
-          <RotateCcw size={26} color="#867f78" />
+          <RotateCcw size={26} color={COLORS.inkSoft} />
         </View>
         <Text className="mb-2 text-center text-2xl font-semibold text-ink">No analytics yet</Text>
         <AppText className="mb-5 text-center text-sm leading-5 text-ink-mute">
@@ -2143,7 +2144,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                       width: '100%',
                       height: h,
                       borderRadius: 4,
-                      backgroundColor: b.count === 0 ? '#e8e1d8' : isSelected ? EMBER : isPeak ? 'rgba(163,48,40,0.82)' : 'rgba(163,48,40,0.4)',
+                      backgroundColor: b.count === 0 ? COLORS.ruleSoft : isSelected ? EMBER : isPeak ? 'rgba(163,48,40,0.82)' : 'rgba(163,48,40,0.4)',
                     }}
                   />
                 </MotionPressable>

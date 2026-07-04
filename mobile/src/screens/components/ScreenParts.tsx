@@ -4,6 +4,7 @@ import { Check, Lock, Award } from 'lucide-react-native';
 import { AppText } from '../../components';
 import { Achievement, SkillStage } from '../../shared/lib/achievements';
 import { MotionPressable } from '../../shared/components/MotionPressable';
+import { COLORS } from '../../shared/lib/colors';
 
 export function Chip<T extends string>({
   label,
@@ -26,7 +27,7 @@ export function ToggleRow({ label, value, onToggle }: { label: string; value: bo
     <MotionPressable onPress={onToggle} className="mb-3 flex-row items-center justify-between rounded-lg border border-rule bg-paper p-3">
       <Text className="flex-1 text-sm font-semibold text-ink">{label}</Text>
       <View className={'h-7 w-7 items-center justify-center rounded-full border ' + (value ? 'border-sage bg-sage' : 'border-rule')}>
-        {value && <Check size={16} color="#f7f4f0" />}
+        {value && <Check size={16} color={COLORS.paper} />}
       </View>
     </MotionPressable>
   );
@@ -59,7 +60,7 @@ export function MetricCard({
   return (
     <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3" style={{ minWidth: '46%' }}>
       <View className="mb-2 flex-row items-center gap-2">
-        {Icon && <Icon size={15} color="#6e6863" />}
+        {Icon && <Icon size={15} color={COLORS.inkSoft} />}
         <Text className="text-xs text-ink-faint">{label}</Text>
       </View>
       <Text className={'text-lg font-bold ' + (accent || 'text-ink')} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
@@ -100,7 +101,7 @@ export function SkillStageRow({ stage, index }: { stage: SkillStage; index: numb
     <View className="rounded-lg border border-rule p-4">
       <Text className="font-bold text-ink" numberOfLines={1}>{index}. {stage.title}</Text>
       <Text className="mt-1 text-sm text-ink-faint" numberOfLines={2}>{stage.description}</Text>
-      <Icon size={16} color={stage.unlocked ? '#5c8567' : '#a8a39d'} />
+      <Icon size={16} color={stage.unlocked ? '#5c8567' : COLORS.inkSoft} />
     </View>
   );
 }
@@ -109,7 +110,7 @@ export function AchievementTile({ achievement }: { achievement: Achievement }) {
   const Icon = achievement.unlocked ? Award : Lock;
   return (
     <View className="basis-[47%] rounded-lg border border-rule p-4">
-      <Icon size={18} color={achievement.unlocked ? '#c75a2c' : '#a8a39d'} />
+      <Icon size={18} color={achievement.unlocked ? COLORS.rust : COLORS.inkSoft} />
       <Text className="mt-2 font-bold text-ink" numberOfLines={2}>{achievement.title}</Text>
       <Text className="mt-1 text-xs text-ink-faint">{achievement.progress}/{achievement.target}</Text>
     </View>

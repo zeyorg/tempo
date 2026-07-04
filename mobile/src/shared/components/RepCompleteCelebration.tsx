@@ -14,6 +14,7 @@ import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
+import { COLORS } from '../lib/colors';
 
 export type CelebrationOutcome = 'completed' | 'returned' | 'logged' | 'recovery' | 'challenge';
 
@@ -27,9 +28,9 @@ export interface CelebrationStats {
 const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; color: string; bgColor: string; borderColor: string }> = {
   completed: { title: 'Rep complete', eyebrow: 'CLEAN', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
   returned: { title: 'The comeback is the rep', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
-  logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: '#6a635d', bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
+  logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: COLORS.inkSoft, bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
   recovery: { title: 'Reset saved', eyebrow: 'RECOVERED', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
-  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: '#c75a2c', bgColor: 'rgba(163, 48, 40, 0.1)', borderColor: '#a33028' },
+  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: COLORS.rust, bgColor: 'rgba(163, 48, 40, 0.1)', borderColor: '#a33028' },
 };
 
 const statCardStyle: ViewStyle = {
@@ -177,7 +178,7 @@ export function RepCompleteCelebration({
             ]}
             pointerEvents="none"
           >
-            <Trophy size={20} color="#c75a2c" strokeWidth={2.4} />
+            <Trophy size={20} color={COLORS.rust} strokeWidth={2.4} />
             <View style={{ flexShrink: 1 }}>
               <Text className="text-[11px] font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
               <Text className="mt-0.5 text-[13px] leading-[18px] text-ink-mute">{personalBest.detail}</Text>

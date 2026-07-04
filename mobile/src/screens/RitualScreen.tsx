@@ -5,6 +5,7 @@ import { Button, IconButton, Screen } from '../components';
 import { RitualState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { fireHaptic } from '../shared/lib/haptics';
+import { COLORS } from '../shared/lib/colors';
 
 const FOCUS_RITUALS: { key: keyof RitualState; label: string; sub: string }[] = [
   { key: 'dndOn', label: 'Do Not Disturb on', sub: 'Silence everything except what you choose.' },
@@ -47,7 +48,7 @@ function RitualRow({
           (checked ? 'border-sage/70 bg-sage/80' : active ? 'border-ember bg-paper' : 'border-rule bg-paper')
         }
       >
-        {checked && <Check size={16} color="#f7f4f0" strokeWidth={3} />}
+        {checked && <Check size={16} color={COLORS.paper} strokeWidth={3} />}
       </View>
       <View className="flex-1">
         <Text className={'text-base ' + (checked ? 'font-semibold text-ink-mute' : active ? 'font-bold text-ink' : 'font-semibold text-ink')}>

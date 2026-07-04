@@ -16,17 +16,15 @@ import { LevelUpPayload } from '../lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { fireHaptic } from '../lib/haptics';
 import { useReducedMotionPreference } from '../lib/motion';
+import { CELEBRATION_PALETTE } from '../lib/colors';
 
 // Warm espresso takeover — a contrast "moment" that still reads as Tempo, not a foreign black modal.
 // Dismisses back to the cream app, then the milestone sheet (C) slides up.
-const ESPRESSO = '#2a1a14';
-const EMBER = '#a33028';
-const GOLD = '#d8a24a';
-const PAPER = '#f8f2e6';
+const { espresso: ESPRESSO, ember: EMBER, gold: GOLD, paper: PAPER } = CELEBRATION_PALETTE;
 const TAP_GUARD_MS = 800; // ignore taps this long so a carried-over tap can't skip the moment
 
-const BURST_COLORS = ['#a33028', '#5c8567', '#a37a4f', '#d8a24a']; // ember / sage / clay / gold
-const EMBER_COLORS = ['#d8a24a', '#c98a4a', '#a37a4f', '#c25a32']; // warm rising sparks
+const BURST_COLORS = CELEBRATION_PALETTE.burst;
+const EMBER_COLORS = CELEBRATION_PALETTE.sparks;
 const BURST_COUNT = 28;
 const EMBER_COUNT = 16;
 const MEDALLION = 108;
@@ -338,7 +336,7 @@ export function LevelUpCelebration({
                 medallionStyle,
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: '#f0c4b4', marginBottom: -2 }}>LV</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: CELEBRATION_PALETTE.levelLabel, marginBottom: -2 }}>LV</Text>
               <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 54, color: PAPER, lineHeight: 58 }}>{payload.nextLevel}</Text>
             </Animated.View>
           </View>
@@ -351,15 +349,15 @@ export function LevelUpCelebration({
               <ChevronUp size={15} color={EMBER} strokeWidth={2.6} style={{ marginBottom: -7 }} />
               <ChevronUp size={15} color="rgba(163,48,40,0.45)" strokeWidth={2.6} />
             </View>
-            <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2.4, textTransform: 'uppercase', color: '#c98a6a' }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2.4, textTransform: 'uppercase', color: CELEBRATION_PALETTE.kicker }}>
               {payload.isMax ? 'Peak reached' : 'Stamina up'}
             </Text>
           </Animated.View>
 
           {!payload.isMax && (
             <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', columnGap: 8, marginBottom: 16 }, b]}>
-              <Text style={{ fontSize: 12, color: '#8a7a6c', textDecorationLine: 'line-through' }}>Level {payload.prevLevel}</Text>
-              <ArrowRight size={13} color="#a37a4f" strokeWidth={2.4} />
+              <Text style={{ fontSize: 12, color: CELEBRATION_PALETTE.previousLevel, textDecorationLine: 'line-through' }}>Level {payload.prevLevel}</Text>
+              <ArrowRight size={13} color={CELEBRATION_PALETTE.burst[2]} strokeWidth={2.4} />
               <Text style={{ fontSize: 12, color: GOLD, fontWeight: '700' }}>Level {payload.nextLevel}</Text>
             </Animated.View>
           )}
@@ -369,7 +367,7 @@ export function LevelUpCelebration({
           </Animated.Text>
           <Animated.Text
             style={[
-              { fontSize: 11, fontWeight: '700', letterSpacing: 1.3, textTransform: 'uppercase', color: '#b3a290', fontVariant: ['tabular-nums'], textAlign: 'center' },
+              { fontSize: 11, fontWeight: '700', letterSpacing: 1.3, textTransform: 'uppercase', color: CELEBRATION_PALETTE.progressLabel, fontVariant: ['tabular-nums'], textAlign: 'center' },
               d,
             ]}
           >
@@ -378,7 +376,7 @@ export function LevelUpCelebration({
         </View>
 
         <Animated.Text
-          style={[{ position: 'absolute', bottom: insets.bottom + 24, alignSelf: 'center', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: '#9a8a7a' }, fStyle]}
+          style={[{ position: 'absolute', bottom: insets.bottom + 24, alignSelf: 'center', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: CELEBRATION_PALETTE.dismiss }, fStyle]}
         >
           Tap to continue
         </Animated.Text>

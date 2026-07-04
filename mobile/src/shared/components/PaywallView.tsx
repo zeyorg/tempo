@@ -10,6 +10,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import { FocusArchetypeLabel } from '../types';
+import { COLORS } from '../lib/colors';
 
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
@@ -158,7 +159,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
       >
         <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
-          <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
+          <ChevronRight size={23} color={COLORS.paper} strokeWidth={2.7} />
         </View>
       </MotionPressable>
     </Animated.View>
@@ -235,7 +236,7 @@ export function PaywallView({
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift`}
           pressScale={0.96}
         >
-          <X size={18} color="#867f78" strokeWidth={2} />
+          <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
         </MotionPressable>
       </View>
 
@@ -299,7 +300,7 @@ export function PaywallView({
             pressScale={0.985}
           >
             <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
-            <ChevronDown size={14} color="#6a635d" strokeWidth={2.2} />
+            <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
           </MotionPressable>
         )}
       </View>

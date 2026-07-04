@@ -42,6 +42,7 @@ import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
 
@@ -317,7 +318,7 @@ export function LogView({
         {selected.parkedThoughts && selected.parkedThoughts.length > 0 && (
           <Card className="mt-5 rounded-2xl border-rule bg-paper-lift">
             <View className="mb-3 flex-row items-center gap-1.5">
-              <BookmarkPlus size={13} color="#9a918a" />
+              <BookmarkPlus size={13} color={COLORS.inkSoft} />
               <StatLabel className="mb-0">Parked thoughts · {selected.parkedThoughts.length}</StatLabel>
             </View>
             {selected.parkedThoughts.map((pt, idx) => {
@@ -513,7 +514,7 @@ function FilterSheet({
               accessibilityLabel="Close filters"
               className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift"
             >
-              <X size={18} color="#2a2521" />
+              <X size={18} color={COLORS.ink} />
             </MotionPressable>
           </View>
 
@@ -661,8 +662,8 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         minimumValue={0}
         maximumValue={LOG_DURATION_FILTERS.length - 1}
         step={1}
-        minimumTrackTintColor="#7a4b39"
-        maximumTrackTintColor="#d9d2ca"
+        minimumTrackTintColor={COLORS.clay}
+        maximumTrackTintColor={COLORS.ruleSoft}
         style={{ width: '100%', height: 32 }}
         accessibilityLabel={`Rep length filter, ${formatDurationFilterLabel(value)}`}
       />
@@ -716,7 +717,7 @@ function LogDayBar({
     <View className="mb-4 flex-row gap-2">
       {isAll ? (
         <View className="min-h-11 flex-1 flex-row items-center justify-center rounded-full border border-rule bg-paper-lift px-3">
-          <Calendar size={15} color="#867f78" />
+          <Calendar size={15} color={COLORS.inkSoft} />
           <Text className="ml-2 text-sm font-semibold text-ink">Past week</Text>
         </View>
       ) : (
@@ -750,7 +751,7 @@ function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideI
       hitSlop={6}
       className={`h-9 w-9 items-center justify-center rounded-full ${disabled ? 'opacity-25' : ''}`}
     >
-      <Icon size={18} color="#2a2521" />
+      <Icon size={18} color={COLORS.ink} />
     </MotionPressable>
   );
 }
@@ -782,7 +783,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onC
     return (
       <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-          <Calendar size={24} color="#867f78" />
+          <Calendar size={24} color={COLORS.inkSoft} />
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? `No matching sessions ${phrase}`}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
@@ -798,7 +799,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onC
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-        <Calendar size={24} color="#867f78" />
+        <Calendar size={24} color={COLORS.inkSoft} />
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">
         {activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`)}
@@ -832,7 +833,7 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
     return (
       <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-          <Icon size={24} color="#867f78" />
+          <Icon size={24} color={COLORS.inkSoft} />
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? 'No matching sessions this week'}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
@@ -848,7 +849,7 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-        <Icon size={24} color="#867f78" />
+        <Icon size={24} color={COLORS.inkSoft} />
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps` : title)}</Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
@@ -881,7 +882,7 @@ function FilterToggleButton({
         hasActive ? 'border-ember bg-ember' : isOpen ? 'border-ink/20 bg-paper-lift' : 'border-rule bg-paper-lift'
       }`}
     >
-      <SlidersHorizontal size={13} color={hasActive ? '#faf7f4' : '#5a5248'} strokeWidth={2.2} />
+      <SlidersHorizontal size={13} color={hasActive ? COLORS.paperLift : COLORS.inkFaint} strokeWidth={2.2} />
       <Text className={`text-xs font-bold ${hasActive ? 'text-paper' : 'text-ink-mute'}`}>
         {hasActive ? `Filters (${activeCount})` : 'Filters'}
       </Text>
@@ -1027,7 +1028,7 @@ function RepLogEmptyState() {
     <View>
       <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-          <Dumbbell size={28} color="#c75a2c" />
+          <Dumbbell size={28} color={COLORS.rust} />
         </View>
         <Text className="mb-2 text-center text-2xl font-semibold text-ink">No reps logged yet</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute" >
@@ -1040,7 +1041,7 @@ function RepLogEmptyState() {
         <View className="mb-3 flex-row items-start justify-between gap-3">
           <View className="flex-1 flex-row items-center gap-3">
             <View className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift">
-              <Activity size={20} color="#867f78" />
+              <Activity size={20} color={COLORS.inkSoft} />
             </View>
             <View className="flex-1">
               <Text className="text-sm font-medium text-ink-mute">10 minutes ago</Text>

@@ -20,6 +20,7 @@ import { useReducedMotionPreference } from '../shared/lib/motion';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
+import { COLORS } from '../shared/lib/colors';
 
 const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
@@ -81,7 +82,7 @@ function OnboardingSelectionRow({
   Icon,
   onPress,
   iconActiveColor = EMBER,
-  iconInactiveColor = '#867f78',
+  iconInactiveColor = COLORS.inkSoft,
 }: {
   label: string;
   detail?: string;
@@ -165,7 +166,7 @@ function OtherRouteButton({
       selectionMode="multi-select"
       Icon={Plus}
       onPress={() => onPress('Other')}
-      iconInactiveColor="#a09890"
+      iconInactiveColor={COLORS.inkSoft}
     />
   );
 }
@@ -927,12 +928,12 @@ function FocusBaselineReveal({
         className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
         pressScale={0.97}
       >
-        <Info size={14} color="#867f78" strokeWidth={2} />
+        <Info size={14} color={COLORS.inkSoft} strokeWidth={2} />
         <Text className="text-[13px] font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
-          <ChevronUp size={14} color="#867f78" strokeWidth={2.2} />
+          <ChevronUp size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
         ) : (
-          <ChevronDown size={14} color="#867f78" strokeWidth={2.2} />
+          <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
         )}
       </MotionPressable>
 
@@ -976,7 +977,7 @@ function RepEndRow({
       </View>
       <AppText
         className="min-w-0 flex-1 pt-0.5 text-[12.5px] leading-[18px]"
-        style={{ color: '#6a635d', opacity: empty ? 0.7 : 1 }}
+        style={{ color: COLORS.inkSoft, opacity: empty ? 0.7 : 1 }}
       >
         {detail}
       </AppText>
@@ -1040,7 +1041,7 @@ function PaywallExitDrawer({
             className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
             pressScale={0.96}
           >
-            <X size={18} color="#867f78" strokeWidth={2} />
+            <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
           </MotionPressable>
         </View>
 
@@ -1164,7 +1165,7 @@ function TrialConfirmationStep({
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
           pressScale={0.96}
         >
-          <X size={19} color="#867f78" strokeWidth={1.9} />
+          <X size={19} color={COLORS.inkSoft} strokeWidth={1.9} />
         </MotionPressable>
       </View>
 
@@ -1297,7 +1298,7 @@ function TrainingProfile({
             <View
               key={index}
               className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
+              style={{ backgroundColor: index < repCount ? SAGE : COLORS.ruleSoft }}
             />
           ))}
         </View>
@@ -1365,7 +1366,7 @@ function FrequencySlider({
           <Text
             key={d}
             className="text-[10px]"
-            style={{ color: days === d ? EMBER : '#b8a898', fontWeight: days === d ? '700' : '400' }}
+            style={{ color: days === d ? EMBER : COLORS.ruleSoft, fontWeight: days === d ? '700' : '400' }}
           >
             {d}
           </Text>
@@ -1667,7 +1668,7 @@ function GuidedRep({
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Animated.View style={pulseStyle}>
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
                   numberOfLines={1}
                 >
                   {formatClock(Math.max(0, remaining))}
@@ -1721,7 +1722,7 @@ function GuidedRep({
             >
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
                 numberOfLines={1}
               >
                 {formatClock(Math.max(0, remaining))}
@@ -1772,7 +1773,7 @@ function GuidedRep({
                 ]}
               >
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 72, fontWeight: '300', lineHeight: 80, color: surfReady ? '#5c8567' : '#2a2521' }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 72, fontWeight: '300', lineHeight: 80, color: surfReady ? '#5c8567' : COLORS.ink }}
                 >
                   {surfLeft}s
                 </Text>
@@ -1780,12 +1781,12 @@ function GuidedRep({
             </View>
 
             <Animated.Text
-              style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+              style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: COLORS.inkSoft }]}
               className="font-bold uppercase"
             >
               {surfReady ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
             </Animated.Text>
-            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }}>
+            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }}>
               {surfLeft > 10
                 ? 'Urge surf: breathe with the circle and ride it out.'
                 : surfLeft > 4
