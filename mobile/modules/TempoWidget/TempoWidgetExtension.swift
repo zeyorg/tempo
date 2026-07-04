@@ -15,32 +15,13 @@ private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
 private let ink   = Color(red: 0x1e / 255, green: 0x17 / 255, blue: 0x14 / 255)
 
-// Native recreation of the concentric-rings mark in
-// mobile/src/shared/components/TempoLogo.tsx (ratios measured from that SVG's
-// geometry) -- an SVG renderer isn't available in SwiftUI, so this redraws it
-// with Circle() shapes instead of a bundled image asset.
+// The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
+// assets/TempoLogo.svg (see TempoLogoAsset.swift).
 private struct TempoMark: View {
-  var ringCount: Int = 3
-
   var body: some View {
-    GeometryReader { geo in
-      let half = min(geo.size.width, geo.size.height) / 2
-      let r = half / 1.1442 // leaves room for ring 1's stroke to fit inside `half`
-      let strokeWidth = r * 0.2884
-      let ringRatios: [CGFloat] = [1.0, 0.757, 0.511]
-
-      ZStack {
-        ForEach(0..<min(ringCount, ringRatios.count), id: \.self) { i in
-          Circle()
-            .stroke(ember, lineWidth: strokeWidth)
-            .frame(width: r * 2 * ringRatios[i], height: r * 2 * ringRatios[i])
-        }
-        Circle()
-          .fill(ember)
-          .frame(width: r * 2 * 0.261, height: r * 2 * 0.261)
-      }
-      .position(x: geo.size.width / 2, y: geo.size.height / 2)
-    }
+    (TempoLogoAsset.image ?? Image(systemName: "circle.circle"))
+      .resizable()
+      .aspectRatio(contentMode: .fit)
   }
 }
 
@@ -69,8 +50,8 @@ struct TempoLockScreenView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
-        TempoMark(ringCount: 3)
-          .frame(width: 14, height: 14)
+        TempoMark()
+          .frame(width: 15, height: 15)
         Text("TEMPO")
           .font(.system(size: 12, weight: .heavy))
           .tracking(1.2)
@@ -81,11 +62,11 @@ struct TempoLockScreenView: View {
         VStack(alignment: .leading, spacing: 2) {
           Text("Rep \(context.attributes.repNumber)")
             .font(.caption2.weight(.semibold))
-            .foregroundColor(paper.opacity(0.7))
+            .foregroundColor(ink.opacity(0.5))
 
           Text(context.attributes.goal)
             .font(.caption)
-            .foregroundColor(paper.opacity(0.9))
+            .foregroundColor(ink.opacity(0.9))
             .lineLimit(1)
         }
 
@@ -94,13 +75,13 @@ struct TempoLockScreenView: View {
         RemainingTimeText(state: context.state)
           .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
-          .foregroundColor(paper)
+          .foregroundColor(ink)
           .multilineTextAlignment(.trailing)
       }
     }
     .padding(.vertical, 12)
     .padding(.horizontal, 12)
-    .background(ink)
+    .background(paper)
   }
 }
 
@@ -125,8 +106,8 @@ struct TempoDynamicIslandExpanded: View {
     HStack {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 4) {
-          TempoMark(ringCount: 2)
-            .frame(width: 10, height: 10)
+          TempoMark()
+            .frame(width: 11, height: 11)
           Text("TEMPO")
             .font(.system(size: 9, weight: .heavy))
             .tracking(1)
@@ -168,10 +149,10 @@ struct TempoWidget: Widget {
       } compactLeading: {
         TempoDynamicIslandCompact(context: context)
       } compactTrailing: {
-        TempoMark(ringCount: 2)
+        TempoMark()
           .frame(width: 16, height: 16)
       } minimal: {
-        TempoMark(ringCount: 1)
+        TempoMark()
           .frame(width: 18, height: 18)
       }
     }
