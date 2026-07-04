@@ -53,7 +53,7 @@ private struct TempoIconTile: View {
       .fill(paper)
       .frame(width: size, height: size)
       .overlay(
-        TempoMark().padding(size * 0.2)
+        TempoMark().padding(size * 0.13)
       )
   }
 }
