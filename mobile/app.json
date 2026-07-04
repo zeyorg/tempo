@@ -14,7 +14,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vickiyao.tempo",
       "appleTeamId": "3879GPB4L5",
-      "buildNumber": "3",
+      "buildNumber": "4",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {

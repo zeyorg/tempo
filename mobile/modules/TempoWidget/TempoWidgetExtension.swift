@@ -10,9 +10,39 @@ private func formatRemaining(_ seconds: Int) -> String {
   return String(format: "%d:%02d", m, s)
 }
 
-private let ember = Color(red: 199 / 255, green: 90 / 255, blue: 44 / 255)
-private let paper = Color(red: 247 / 255, green: 244 / 255, blue: 240 / 255)
-private let ink   = Color(red: 31  / 255, green: 26  / 255, blue: 22  / 255)
+// Exact tokens from mobile/tailwind.config.js -- keep in sync.
+private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
+private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
+private let ink   = Color(red: 0x1e / 255, green: 0x17 / 255, blue: 0x14 / 255)
+
+// Native recreation of the concentric-rings mark in
+// mobile/src/shared/components/TempoLogo.tsx (ratios measured from that SVG's
+// geometry) -- an SVG renderer isn't available in SwiftUI, so this redraws it
+// with Circle() shapes instead of a bundled image asset.
+private struct TempoMark: View {
+  var ringCount: Int = 3
+
+  var body: some View {
+    GeometryReader { geo in
+      let half = min(geo.size.width, geo.size.height) / 2
+      let r = half / 1.1442 // leaves room for ring 1's stroke to fit inside `half`
+      let strokeWidth = r * 0.2884
+      let ringRatios: [CGFloat] = [1.0, 0.757, 0.511]
+
+      ZStack {
+        ForEach(0..<min(ringCount, ringRatios.count), id: \.self) { i in
+          Circle()
+            .stroke(ember, lineWidth: strokeWidth)
+            .frame(width: r * 2 * ringRatios[i], height: r * 2 * ringRatios[i])
+        }
+        Circle()
+          .fill(ember)
+          .frame(width: r * 2 * 0.261, height: r * 2 * 0.261)
+      }
+      .position(x: geo.size.width / 2, y: geo.size.height / 2)
+    }
+  }
+}
 
 // Countdown text: ticks natively while running (no per-second JS pushes
 // needed), freezes on a static value while paused.
@@ -39,9 +69,8 @@ struct TempoLockScreenView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
-        Image(systemName: "flame.fill")
-          .font(.system(size: 12, weight: .bold))
-          .foregroundColor(ember)
+        TempoMark(ringCount: 3)
+          .frame(width: 14, height: 14)
         Text("TEMPO")
           .font(.system(size: 12, weight: .heavy))
           .tracking(1.2)
@@ -96,13 +125,13 @@ struct TempoDynamicIslandExpanded: View {
     HStack {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing: 4) {
-          Image(systemName: "flame.fill")
-            .font(.system(size: 9, weight: .bold))
+          TempoMark(ringCount: 2)
+            .frame(width: 10, height: 10)
           Text("TEMPO")
             .font(.system(size: 9, weight: .heavy))
             .tracking(1)
+            .foregroundColor(ember)
         }
-        .foregroundColor(ember)
 
         Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
           .font(.caption.weight(.semibold))
@@ -139,12 +168,11 @@ struct TempoWidget: Widget {
       } compactLeading: {
         TempoDynamicIslandCompact(context: context)
       } compactTrailing: {
-        Image(systemName: "flame.fill")
-          .foregroundColor(ember)
-          .imageScale(.small)
+        TempoMark(ringCount: 2)
+          .frame(width: 16, height: 16)
       } minimal: {
-        Image(systemName: "flame.fill")
-          .foregroundColor(ember)
+        TempoMark(ringCount: 1)
+          .frame(width: 18, height: 18)
       }
     }
   }
