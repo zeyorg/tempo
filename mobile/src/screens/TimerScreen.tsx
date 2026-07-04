@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -228,10 +228,36 @@ export function TimerView({
     };
   }, [introVisible, introOpacity, introScale]);
 
+  // Wall-clock elapsed: the running segment is timestamped, so focus time keeps
+  // advancing while the app is backgrounded (JS timers suspend, but we recompute
+  // from the timestamp on every foreground) and stays in lock-step with the
+  // Live Activity's native tick. Paused/urge time is excluded — banked into
+  // accumulatedMs when a running segment ends.
+  const runStartRef = useRef<number | null>(null);
+  const accumulatedMsRef = useRef(0);
   useEffect(() => {
-    if (state !== 'running' || introVisible) return;
-    const id = setInterval(() => setElapsed(v => v + 1), 1000);
-    return () => clearInterval(id);
+    if (introVisible) return;
+    if (state !== 'running') {
+      // Leaving a running segment: bank the elapsed wall-clock into the total.
+      if (runStartRef.current !== null) {
+        accumulatedMsRef.current += Date.now() - runStartRef.current;
+        runStartRef.current = null;
+        setElapsed(Math.floor(accumulatedMsRef.current / 1000));
+      }
+      return;
+    }
+    if (runStartRef.current === null) runStartRef.current = Date.now();
+    const tick = () => {
+      const start = runStartRef.current ?? Date.now();
+      setElapsed(Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') tick(); });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, [state, introVisible]);
 
   // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
@@ -270,6 +296,19 @@ export function TimerView({
     if (!id) return;
     updateLiveActivity(id, elapsedRef.current, state !== 'running');
   }, [state, isRecovery]);
+
+  // Push once when the rep crosses its target so the Live Activity flips from
+  // countdown to "+overtime" immediately while foregrounded. (When backgrounded,
+  // the activity's staleDate handles the same flip natively.)
+  const laPastTargetRef = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || isRecovery) return;
+    const past = target > 0 && elapsed >= target;
+    if (past === laPastTargetRef.current) return;
+    laPastTargetRef.current = past;
+    const id = liveActivityIdRef.current;
+    if (id) updateLiveActivity(id, elapsed, state !== 'running');
+  }, [elapsed, target, state, isRecovery]);
 
   useEffect(() => {
     if (state !== 'urge' || urgeLeft <= 0) return;

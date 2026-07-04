@@ -5,9 +5,9 @@ import Foundation
 // in mobile/modules/inline/LiveActivity.swift
 public struct TempoLiveActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
-    public var endDate: Date
+    public var virtualStartDate: Date
     public var isPaused: Bool
-    public var remainingSecondsWhenPaused: Int
+    public var pausedElapsedSeconds: Int
   }
 
   public var goal: String

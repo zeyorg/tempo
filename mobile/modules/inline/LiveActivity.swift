@@ -10,13 +10,15 @@ import Foundation
 // standalone plain struct there would fail to compile as a Module.
 public struct TempoLiveActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
-    // While running, the widget ticks itself natively via
-    // Text(timerInterval:countsDown:) against endDate — no per-second (or
-    // even per-30s) pushes from JS needed. While paused, the widget shows
-    // remainingSecondsWhenPaused as a static value instead.
-    public var endDate: Date
+    // The widget ticks entirely natively off these -- no per-second pushes.
+    // virtualStartDate = (now - elapsedSeconds), so the total elapsed is just
+    // "time since virtualStartDate" and SwiftUI's Text(timerInterval:) counts
+    // it up on its own. Crossing the target (virtualStartDate + target) flips
+    // the display from a countdown to a "+overtime" count-up. While paused we
+    // freeze on pausedElapsedSeconds instead of ticking.
+    public var virtualStartDate: Date
     public var isPaused: Bool
-    public var remainingSecondsWhenPaused: Int
+    public var pausedElapsedSeconds: Int
   }
 
   public var goal: String
@@ -45,7 +47,6 @@ class LiveActivity: Module {
       guard #available(iOS 16.2, *) else { return nil }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
 
-      let targetSeconds = targetMinutes * 60
       let attributes = TempoLiveActivityAttributes(
         goal: goal,
         repNumber: repNumber,
@@ -53,14 +54,19 @@ class LiveActivity: Module {
         startTime: Date()
       )
       let initialState = TempoLiveActivityAttributes.ContentState(
-        endDate: Date().addingTimeInterval(TimeInterval(targetSeconds)),
+        virtualStartDate: Date(),
         isPaused: false,
-        remainingSecondsWhenPaused: targetSeconds
+        pausedElapsedSeconds: 0
       )
 
+      // Re-render at the target moment so the countdown flips to overtime even
+      // if the app is backgrounded and can't push an update at that instant.
+      let staleDate = Date().addingTimeInterval(TimeInterval(targetMinutes * 60))
+
+      let content = ActivityContent(state: initialState, staleDate: staleDate)
       guard let activity = try? Activity<TempoLiveActivityAttributes>.request(
         attributes: attributes,
-        contentState: initialState,
+        content: content,
         pushType: nil
       ) else { return nil }
 
@@ -68,21 +74,30 @@ class LiveActivity: Module {
       return activity.id
     }
 
-    // Pushes a state update to an active Live Activity. Called on pause/resume
-    // (and other rep-state transitions) from JS, not on a timer -- the visual
-    // tick while running is entirely native, driven by ContentState.endDate.
+    // Pushes a state update. Called on rep-state transitions (pause/resume/urge)
+    // and when the rep crosses its target -- not on a timer; the visual tick is
+    // native. elapsedSeconds is the app's authoritative focus time.
     Function("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool) in
       guard #available(iOS 16.2, *) else { return }
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
-      let targetSeconds = activity.attributes.targetMinutes * 60
-      let remaining = max(0, targetSeconds - elapsedSeconds)
+
       let state = TempoLiveActivityAttributes.ContentState(
-        endDate: Date().addingTimeInterval(TimeInterval(remaining)),
+        virtualStartDate: Date().addingTimeInterval(-Double(elapsedSeconds)),
         isPaused: isPaused,
-        remainingSecondsWhenPaused: remaining
+        pausedElapsedSeconds: elapsedSeconds
       )
-      Task { await activity.update(using: state) }
+
+      // While running and still short of target, flip to overtime at the target
+      // moment; otherwise no stale date is needed.
+      let targetSeconds = activity.attributes.targetMinutes * 60
+      let remaining = targetSeconds - elapsedSeconds
+      let staleDate: Date? = (!isPaused && remaining > 0)
+        ? Date().addingTimeInterval(TimeInterval(remaining))
+        : nil
+
+      let content = ActivityContent(state: state, staleDate: staleDate)
+      Task { await activity.update(content) }
     }
 
     // Ends a Live Activity and removes it from the Dynamic Island / lock screen
@@ -91,13 +106,13 @@ class LiveActivity: Module {
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
       activities.removeValue(forKey: activityId)
+      let final = TempoLiveActivityAttributes.ContentState(
+        virtualStartDate: Date(),
+        isPaused: true,
+        pausedElapsedSeconds: 0
+      )
       Task {
-        let final = TempoLiveActivityAttributes.ContentState(
-          endDate: Date(),
-          isPaused: true,
-          remainingSecondsWhenPaused: 0
-        )
-        await activity.end(using: final, dismissalPolicy: .immediate)
+        await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
       }
     }
   }

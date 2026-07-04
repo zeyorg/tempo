@@ -24,19 +24,57 @@ private struct TempoMark: View {
   }
 }
 
-// Countdown text: ticks natively while running (no per-second JS pushes
-// needed), freezes on a static value while paused.
-private struct RemainingTimeText: View {
+// MARK: - Timer displays
+//
+// Everything ticks natively off ContentState.virtualStartDate, so no per-second
+// pushes are needed. Counts DOWN to target, then flips to a "+overtime" count-up
+// (never negative). Freezes on the paused snapshot while paused.
+
+private func repTargetDate(_ s: TempoLiveActivityAttributes.ContentState, _ targetSeconds: Int) -> Date {
+  s.virtualStartDate.addingTimeInterval(TimeInterval(targetSeconds))
+}
+
+private func repIsOvertime(_ s: TempoLiveActivityAttributes.ContentState, _ targetSeconds: Int) -> Bool {
+  if targetSeconds <= 0 { return true }
+  return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds : Date() >= repTargetDate(s, targetSeconds)
+}
+
+// Big primary number: remaining (countdown) before target, "+overtime" after.
+private struct MainTimeView: View {
+  let state: TempoLiveActivityAttributes.ContentState
+  let targetSeconds: Int
+
+  var body: some View {
+    let td = repTargetDate(state, targetSeconds)
+    if repIsOvertime(state, targetSeconds) {
+      HStack(spacing: 1) {
+        Text("+")
+        if state.isPaused {
+          Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
+        } else {
+          Text(timerInterval: td...Date.distantFuture, countsDown: false)
+            .frame(minWidth: 62, alignment: .trailing)
+        }
+      }
+    } else if state.isPaused {
+      Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
+    } else {
+      Text(timerInterval: state.virtualStartDate...td, countsDown: true)
+        .frame(minWidth: 62, alignment: .trailing)
+    }
+  }
+}
+
+// Small secondary number: total elapsed (target + overtime), e.g. 15:30.
+private struct TotalElapsedView: View {
   let state: TempoLiveActivityAttributes.ContentState
 
   var body: some View {
-    // Once endDate has passed (target reached) but the activity hasn't been
-    // torn down yet, Date.now would be past endDate -- a ClosedRange with
-    // lowerBound > upperBound crashes, so fall back to a static "0:00".
-    if !state.isPaused, state.endDate > Date() {
-      Text(timerInterval: Date.now...state.endDate, countsDown: true)
+    if state.isPaused {
+      Text(formatRemaining(state.pausedElapsedSeconds))
     } else {
-      Text(formatRemaining(state.isPaused ? state.remainingSecondsWhenPaused : 0))
+      Text(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)
+        .frame(minWidth: 48, alignment: .trailing)
     }
   }
 }
@@ -62,13 +100,22 @@ struct TempoLockScreenView: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
+    let targetSeconds = context.attributes.targetMinutes * 60
     HStack(spacing: 12) {
       TempoIconTile(size: 46)
 
       VStack(alignment: .leading, spacing: 2) {
-        Text("Rep \(context.attributes.repNumber)")
-          .font(.caption2.weight(.semibold))
-          .foregroundStyle(.secondary)
+        HStack(spacing: 5) {
+          Text("Rep \(context.attributes.repNumber)")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+          if context.state.isPaused {
+            Text("PAUSED")
+              .font(.system(size: 9, weight: .heavy))
+              .tracking(0.5)
+              .foregroundStyle(ember)
+          }
+        }
 
         Text(context.attributes.goal)
           .font(.subheadline.weight(.semibold))
@@ -78,11 +125,17 @@ struct TempoLockScreenView: View {
 
       Spacer(minLength: 8)
 
-      RemainingTimeText(state: context.state)
-        .font(.system(.title, design: .monospaced).weight(.semibold))
-        .monospacedDigit()
-        .foregroundStyle(.primary)
-        .multilineTextAlignment(.trailing)
+      VStack(alignment: .trailing, spacing: 0) {
+        MainTimeView(state: context.state, targetSeconds: targetSeconds)
+          .font(.system(.title, design: .monospaced).weight(.semibold))
+          .monospacedDigit()
+          .foregroundStyle(.primary)
+          .opacity(context.state.isPaused ? 0.55 : 1)
+        TotalElapsedView(state: context.state)
+          .font(.system(.caption2, design: .monospaced))
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
     }
     .padding(.vertical, 12)
     .padding(.horizontal, 14)
@@ -95,11 +148,12 @@ struct TempoDynamicIslandCompact: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    RemainingTimeText(state: context.state)
+    MainTimeView(state: context.state, targetSeconds: context.attributes.targetMinutes * 60)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .monospacedDigit()
       .foregroundColor(ember)
-      .frame(minWidth: 44)
+      .opacity(context.state.isPaused ? 0.55 : 1)
+      .frame(minWidth: 48)
   }
 }
 
@@ -111,9 +165,17 @@ struct TempoDynamicIslandExpanded: View {
       TempoIconTile(size: 38)
 
       VStack(alignment: .leading, spacing: 2) {
-        Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
-          .font(.caption.weight(.semibold))
-          .foregroundColor(.primary)
+        HStack(spacing: 5) {
+          Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
+            .font(.caption.weight(.semibold))
+            .foregroundColor(.primary)
+          if context.state.isPaused {
+            Text("PAUSED")
+              .font(.system(size: 9, weight: .heavy))
+              .tracking(0.5)
+              .foregroundColor(ember)
+          }
+        }
 
         Text(context.attributes.goal)
           .font(.caption2)
@@ -123,9 +185,16 @@ struct TempoDynamicIslandExpanded: View {
 
       Spacer()
 
-      RemainingTimeText(state: context.state)
-        .font(.system(.title2, design: .monospaced).weight(.semibold))
-        .monospacedDigit()
+      VStack(alignment: .trailing, spacing: 0) {
+        MainTimeView(state: context.state, targetSeconds: context.attributes.targetMinutes * 60)
+          .font(.system(.title2, design: .monospaced).weight(.semibold))
+          .monospacedDigit()
+          .opacity(context.state.isPaused ? 0.55 : 1)
+        TotalElapsedView(state: context.state)
+          .font(.system(.caption2, design: .monospaced))
+          .monospacedDigit()
+          .foregroundColor(.secondary)
+      }
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
