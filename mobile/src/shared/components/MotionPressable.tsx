@@ -47,12 +47,12 @@ export function MotionPressable({
     if (!disabled) {
       if (reduceMotion) {
         opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.instant });
-      } else if (sinkDepth != null) {
-        translateY.value = withTiming(sinkDepth, { duration: motion.duration.press });
       } else {
-        scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
-      }
-      if (!reduceMotion) {
+        if (sinkDepth != null) {
+          translateY.value = withTiming(sinkDepth, { duration: motion.duration.press });
+        } else {
+          scale.value = withTiming(pressScale, { duration: motion.duration.press, easing: motion.easing.out });
+        }
         opacity.value = withTiming(motion.press.opacity, { duration: motion.duration.press });
       }
     }

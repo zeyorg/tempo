@@ -92,7 +92,7 @@ export function PushPermissionScreen({
     tipTranslateY.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard, easing: Easing.out(Easing.cubic) });
 
     // Small delay so the tip is visible before the OS dialog appears
-    await new Promise(resolve => setTimeout(resolve, reduceMotion ? motion.duration.instant : PUSH_TIP_DIALOG_DELAY_MS));
+    await new Promise(resolve => setTimeout(resolve, PUSH_TIP_DIALOG_DELAY_MS));
 
     const result = await requestNativeNotificationPermission();
 

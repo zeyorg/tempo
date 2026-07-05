@@ -22,7 +22,7 @@ const TRANSITIONS: Record<TransitionType, { entering: any; exiting: any }> = {
 };
 
 const REDUCED = {
-  entering: FadeIn.duration(motion.duration.exit),
+  entering: FadeIn.duration(motion.duration.instant),
   exiting: FadeOut.duration(motion.duration.instant),
 };
 

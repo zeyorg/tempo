@@ -332,8 +332,8 @@ export function AnalyticsView({
 
       {showBreakdown && (
         <Animated.View
-          entering={FadeIn.duration(reduceMotion ? motion.duration.instant : ANALYTICS_SECTION_ENTER_MS)}
-          exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : ANALYTICS_SECTION_EXIT_MS)}
+          entering={FadeIn.duration(ANALYTICS_SECTION_ENTER_MS)}
+          exiting={FadeOut.duration(ANALYTICS_SECTION_EXIT_MS)}
         >
           <RepStatusDistribution
             clean={metrics.completedReps}
@@ -433,8 +433,8 @@ export function AnalyticsView({
           </MotionPressable>
           {showAllBadges && (
             <Animated.View
-              entering={FadeIn.duration(reduceMotion ? motion.duration.instant : ANALYTICS_SECTION_ENTER_MS)}
-              exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : ANALYTICS_SECTION_EXIT_MS)}
+              entering={FadeIn.duration(ANALYTICS_SECTION_ENTER_MS)}
+              exiting={FadeOut.duration(ANALYTICS_SECTION_EXIT_MS)}
               className="mb-5 rounded-lg bg-paper-lift px-4"
             >
               {achievements.map((achievement, index, list) => (

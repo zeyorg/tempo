@@ -40,7 +40,6 @@ const statCardStyle: ViewStyle = {
   paddingHorizontal: 16,
   paddingVertical: 12,
 };
-const REDUCED_LINE_FADE_MS = 120;
 const CELEBRATION_LINE_FADE_MS = 240;
 const LINE_A_DELAY_MS = 280;
 const LINE_B_DELAY_MS = 420;
@@ -95,10 +94,10 @@ export function RepCompleteCelebration({
     if (reduceMotion) {
       fade.value = withTiming(1, { duration: motion.duration.fast });
       scale.value = withTiming(1, { duration: motion.duration.fast });
-      lineA.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
-      lineB.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
-      lineC.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
-      lineD.value = withDelay(motion.duration.press, withTiming(1, { duration: REDUCED_LINE_FADE_MS }));
+      lineA.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineB.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineC.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineD.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
     } else {
       fade.value = withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) });
       scale.value = withSpring(1, { damping: 9, stiffness: 140 });

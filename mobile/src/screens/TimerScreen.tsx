@@ -226,7 +226,7 @@ export function TimerView({
   useEffect(() => {
     if (state === 'running' && !introVisible) {
       if (reduceMotion) {
-        haloPhase.value = motion.duration.instant;
+        haloPhase.value = 1;
         return;
       }
       haloPhase.value = withRepeat(
@@ -242,7 +242,7 @@ export function TimerView({
   useEffect(() => {
     if (!introVisible) return;
     introOpacity.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : INTRO_FADE_IN_MS, easing: Easing.out(Easing.cubic) });
-    introScale.value = withSpring(1, { damping: 8, stiffness: 160 });
+    introScale.value = reduceMotion ? 1 : withSpring(1, { damping: 8, stiffness: 160 });
     const out = setTimeout(() => {
       introOpacity.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard }, () => undefined);
     }, INTRO_VISIBLE_MS);
@@ -675,7 +675,7 @@ export function TimerView({
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
-            <Animated.View key="leave" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="leave" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
@@ -711,7 +711,7 @@ export function TimerView({
               </View>
             </Animated.View>
           ) : state === 'urge' ? (
-            <Animated.View key="urge" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="urge" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
@@ -761,7 +761,7 @@ export function TimerView({
               </Animated.Text>
             </Animated.View>
           ) : (
-            <Animated.View key="running" entering={FadeIn.duration(motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="running" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
@@ -792,7 +792,7 @@ export function TimerView({
                 </Text>
                 {returnBank ? (
                   <Animated.View
-                    entering={FadeIn.duration(TIMER_SECTION_ENTER_MS)}
+                    entering={FadeIn.duration(reduceMotion ? motion.duration.instant : TIMER_SECTION_ENTER_MS)}
                     className={
                       'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
                       (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
@@ -919,7 +919,7 @@ export function TimerView({
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
                     {showSubSixtyWarning && (
-                      <Animated.View entering={FadeIn.duration(SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(SUB_SIXTY_WARNING_EXIT_MS)}>
+                      <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_EXIT_MS)}>
                         <Text className="mt-2 text-center text-xs text-clay">
                           Under 60 s. This rep won't count toward your tally.
                         </Text>
@@ -1080,8 +1080,8 @@ export function TimerView({
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
           <Animated.View
-            entering={SlideInDown.duration(FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
-            exiting={FadeOut.duration(FINISH_EARLY_SHEET_EXIT_MS)}
+            entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
+            exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
             <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>

@@ -14,6 +14,7 @@ import { FocusArchetypeLabel } from '../types';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
 const EMBER = '#a33028';
+const PAYWALL_ENTRANCE_STAGGER_MS = 80;
 const PAYWALL_CONTINUE_DELAY_MS = 260;
 
 const PAYWALL_FEATURES = [
@@ -28,7 +29,7 @@ function PaywallEntrance({ children, index, reduceMotion }: { children: React.Re
 
   useEffect(() => {
     if (reduceMotion) { opacity.value = 1; translateY.value = 0; return; }
-    const delay = index * motion.duration.press;
+    const delay = index * PAYWALL_ENTRANCE_STAGGER_MS;
     opacity.value = withDelay(delay, withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
     translateY.value = withDelay(delay, withTiming(0, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
   }, [index, opacity, reduceMotion, translateY]);

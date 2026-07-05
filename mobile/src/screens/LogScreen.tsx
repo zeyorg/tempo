@@ -43,6 +43,8 @@ import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
+const LOG_REP_CARD_STAGGER_MS = 40;
+
 function getSessionKindLabel(session: SessionData) {
   if (session.isManual) return 'Manual Log';
   if (session.mode === 'Recovery') return 'Reset';
@@ -105,6 +107,9 @@ export function LogView({
   const [dayView, setDayView] = useState<LogDayView>(initialDayView);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
+  const repCardEntering = (index: number) =>
+    FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * LOG_REP_CARD_STAGGER_MS)
+      .duration(reduceMotion ? motion.duration.instant : motion.duration.fast);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const premium = isPremiumUser(userState.preferences);
   const categoryMatcher = useMemo(
@@ -388,7 +393,7 @@ export function LogView({
                   {section.sessions.map((session, index) => (
                     <Animated.View
                       key={`${section.dayKey}-${session.id}`}
-                      entering={FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * 40).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)}
+                      entering={repCardEntering(index)}
                       className="mb-4"
                     >
                       <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
@@ -401,7 +406,7 @@ export function LogView({
             currentSection.sessions.map((session, index) => (
               <Animated.View
                 key={`${currentSection.dayKey}-${session.id}`}
-                entering={FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * 40).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)}
+                entering={repCardEntering(index)}
                 className="mb-4"
               >
                 <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />

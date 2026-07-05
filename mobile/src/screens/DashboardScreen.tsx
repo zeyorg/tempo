@@ -29,6 +29,8 @@ const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
 const TANK_FILL_DURATION_MS = 500;
 const DASHBOARD_SECTION_ENTER_MS = 180;
+const DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS = motion.duration.press;
+const DASHBOARD_CTA_ENTER_DELAY_MS = 120;
 const TODAY_STAT_FADE_MS = 150;
 
 // Returns the first scheduled rep that is due right now (0–60 min window).
@@ -290,7 +292,7 @@ export function Dashboard({
         <View className="pb-4">
           {/* Ring + tank + stats dim when first-run banner is active */}
           <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
-          <Animated.View entering={FadeIn.duration(motion.duration.standard)} className="mb-3 items-center">
+          <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.standard)} className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -325,7 +327,7 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : 40).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="mb-3 w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -387,7 +389,7 @@ export function Dashboard({
           )}
           </View>{/* end dimming wrapper */}
 
-          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : 120).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} className="w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_CTA_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} className="w-full">
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner

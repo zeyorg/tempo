@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { APP_URL } from './helpers';
 
 test.use({
   viewport: { width: 375, height: 812 },
-  reducedMotion: 'reduce',
 });
 
 test('TEM-205 reduced-motion smoke renders the app', async ({ page }) => {
@@ -10,7 +10,7 @@ test('TEM-205 reduced-motion smoke renders the app', async ({ page }) => {
   page.on('pageerror', error => pageErrors.push(error.message));
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('http://localhost:8104', { waitUntil: 'networkidle' });
+  await page.goto(APP_URL, { waitUntil: 'networkidle' });
 
   await expect(page.locator('body')).toContainText(/Tempo|Start|Rep|Focus|Continue/i);
   await expect.poll(
