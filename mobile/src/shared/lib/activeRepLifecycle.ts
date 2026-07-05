@@ -1,6 +1,11 @@
 import type { RepOutcome, SessionData } from '../types';
 import { hasMeaningfulReturn } from './trainingMetrics';
 
+// How long past a rep's target counts as a "long unattended tail" — drives the
+// Live Activity's neutral wrap-up hint and the optional idle notification.
+// Tunable product knob.
+export const IDLE_WRAP_UP_BUFFER_SECONDS = 15 * 60;
+
 export function didReachTarget(session: Partial<SessionData>): boolean {
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
   return targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;

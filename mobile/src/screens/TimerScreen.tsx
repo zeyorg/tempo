@@ -24,6 +24,8 @@ import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
+import { IDLE_WRAP_UP_BUFFER_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
@@ -70,6 +72,7 @@ export function TimerView({
   onCancel,
   startBadge,
   urgeCategories,
+  idleReminderEnabled,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
@@ -77,6 +80,7 @@ export function TimerView({
   onCancel: () => void;
   startBadge?: { repNumber: number; consistencyLabel: string };
   urgeCategories?: string[];
+  idleReminderEnabled?: boolean;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const categoryRows = (() => {
@@ -201,6 +205,7 @@ export function TimerView({
   useEffect(() => { elapsedRef.current = elapsed; }, [elapsed]);
   useEffect(() => { stateRef.current = state; }, [state]);
 
+  const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
 
@@ -212,11 +217,22 @@ export function TimerView({
       liveActivityIdRef.current = id;
     });
 
+    // Optional, opt-in: one neutral nudge if the rep is still running well past
+    // its target. Cancelled the moment the rep ends (unmount).
+    if (idleReminderEnabled) {
+      const targetSeconds = (sessionConfig.targetDurationMinutes ?? 25) * 60;
+      scheduleIdleWrapUpNudge(targetSeconds + IDLE_WRAP_UP_BUFFER_SECONDS).then(id => {
+        idleNudgeIdRef.current = id;
+      });
+    }
+
     return () => {
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
       }
+      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
+      idleNudgeIdRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

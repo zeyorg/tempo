@@ -85,6 +85,9 @@ export interface UserPreferences {
   soundEnabled?: boolean;
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
+  // Opt-in: a single neutral notification if a rep runs well past its target
+  // unattended. Off by default -- it's the one interruption in the model.
+  idleReminderEnabled?: boolean;
   defaultEscapeRoute?: EscapeRoute;
   defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;

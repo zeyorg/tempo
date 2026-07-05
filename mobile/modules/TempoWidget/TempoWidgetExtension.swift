@@ -39,6 +39,13 @@ private func repIsOvertime(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds : Date() >= repTargetDate(s, targetSeconds)
 }
 
+// A rep left running well past its target (target + 15 min). Purely
+// informational — the neutral "open Tempo to wrap up" hint, never scoring.
+private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targetSeconds: Int) -> Bool {
+  let wrapUpDate = s.virtualStartDate.addingTimeInterval(TimeInterval(targetSeconds + 15 * 60))
+  return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
+}
+
 // Big primary number: remaining (countdown) before target, "+overtime" after.
 private struct MainTimeView: View {
   let state: TempoLiveActivityAttributes.ContentState
@@ -121,6 +128,13 @@ struct TempoLockScreenView: View {
           .font(.subheadline.weight(.semibold))
           .foregroundStyle(.primary)
           .lineLimit(1)
+
+        if repIsLongIdle(context.state, targetSeconds) {
+          Text("Open Tempo to wrap up")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
       }
 
       Spacer(minLength: 8)

@@ -88,13 +88,19 @@ class LiveActivity: Module {
         pausedElapsedSeconds: elapsedSeconds
       )
 
-      // While running and still short of target, flip to overtime at the target
-      // moment; otherwise no stale date is needed.
+      // Schedule the next re-render so time-based UI transitions happen even
+      // while backgrounded: flip countdown -> overtime at the target moment,
+      // then show the "wrap up" hint once well past target.
       let targetSeconds = activity.attributes.targetMinutes * 60
-      let remaining = targetSeconds - elapsedSeconds
-      let staleDate: Date? = (!isPaused && remaining > 0)
-        ? Date().addingTimeInterval(TimeInterval(remaining))
-        : nil
+      let wrapUpAt = targetSeconds + 15 * 60
+      var staleDate: Date? = nil
+      if !isPaused {
+        if elapsedSeconds < targetSeconds {
+          staleDate = Date().addingTimeInterval(TimeInterval(targetSeconds - elapsedSeconds))
+        } else if elapsedSeconds < wrapUpAt {
+          staleDate = Date().addingTimeInterval(TimeInterval(wrapUpAt - elapsedSeconds))
+        }
+      }
 
       let content = ActivityContent(state: state, staleDate: staleDate)
       Task { await activity.update(content) }

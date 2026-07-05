@@ -446,6 +446,13 @@ export function SettingsView({
           value={prefs.notificationsEnabled === true}
           onChange={v => updatePref({ notificationsEnabled: v, notificationsAsked: true })}
         />
+        <View className="h-px bg-rule" />
+        <Toggle
+          label="Idle rep reminder"
+          description="One gentle nudge if a rep is still running long after its target. Off by default."
+          value={prefs.idleReminderEnabled === true}
+          onChange={v => updatePref({ idleReminderEnabled: v })}
+        />
       </Card>
 
       <SettingsLabel>Scheduled reps</SettingsLabel>
