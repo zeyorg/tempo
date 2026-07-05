@@ -367,6 +367,7 @@ function TempoApp() {
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
       goal?: string;
+      durationSeconds?: number;
     },
   ) => {
     if (activeSession) {

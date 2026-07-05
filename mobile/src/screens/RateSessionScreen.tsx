@@ -65,6 +65,7 @@ export function RateSession({
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
       goal?: string;
+      durationSeconds?: number;
     },
   ) => void;
   onDiscard: () => void;
@@ -107,6 +108,17 @@ export function RateSession({
     return init;
   });
   const [showUrgeDetail, setShowUrgeDetail] = useState(false);
+
+  // Edit-on-return: duration defaults to the measured wall-clock time; the user
+  // can optionally trim a drifted/forgotten tail. Non-destructive.
+  const [durationEditing, setDurationEditing] = useState(false);
+  const [editMin, setEditMin] = useState(String(Math.floor(durationSeconds / 60)));
+  const [editSec, setEditSec] = useState(String(durationSeconds % 60));
+  const editedDurationSeconds = Math.max(
+    0,
+    (parseInt(editMin, 10) || 0) * 60 + (parseInt(editSec, 10) || 0),
+  );
+
   const saveLabel = isRecovery ? 'Save Reset' : 'Save Rep';
   const routeOptions = orderEscapeRoutesForPicker(preferences);
   const primaryRoutes = routeOptions.usual.length > 0 ? routeOptions.usual : routeOptions.more;
@@ -142,6 +154,7 @@ export function RateSession({
       reflectionNote: note.trim() || undefined,
       updatedPauses,
       goal: repTitle.trim() || activeSession.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
+      durationSeconds: editedDurationSeconds,
     });
   };
 
@@ -232,10 +245,47 @@ export function RateSession({
         {saveLabel}
       </Button>
 
-      {/* Duration */}
+      {/* Duration — measured wall-clock, optionally editable */}
       <Card className="mb-4">
-        <StatLabel>Duration</StatLabel>
-        <Text className="text-3xl font-bold text-ink">{formatDuration(durationSeconds)}</Text>
+        <View className="flex-row items-center justify-between">
+          <StatLabel>Duration</StatLabel>
+          <MotionPressable
+            onPress={() => setDurationEditing(v => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={durationEditing ? 'Done editing duration' : 'Edit duration'}
+            hitSlop={8}
+          >
+            <Text className="text-xs font-semibold text-ember">{durationEditing ? 'Done' : 'Edit'}</Text>
+          </MotionPressable>
+        </View>
+        {durationEditing ? (
+          <View className="mt-1 flex-row items-end gap-2">
+            <View className="flex-1">
+              <TextField
+                value={editMin}
+                onChangeText={t => setEditMin(t.replace(/[^0-9]/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+              />
+              <Text className="mt-1 text-center text-[11px] text-ink-faint">min</Text>
+            </View>
+            <Text className="pb-3 text-2xl font-bold text-ink-faint">:</Text>
+            <View className="flex-1">
+              <TextField
+                value={editSec}
+                onChangeText={t => {
+                  const n = t.replace(/[^0-9]/g, '');
+                  setEditSec(n === '' ? '' : String(Math.min(59, parseInt(n, 10) || 0)));
+                }}
+                keyboardType="numeric"
+                placeholder="0"
+              />
+              <Text className="mt-1 text-center text-[11px] text-ink-faint">sec</Text>
+            </View>
+          </View>
+        ) : (
+          <Text className="text-3xl font-bold text-ink">{formatDuration(editedDurationSeconds)}</Text>
+        )}
       </Card>
 
       {!isRecovery && (
