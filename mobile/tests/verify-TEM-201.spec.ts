@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const APP_URL = 'http://localhost:8301';
+const APP_URL = process.env.TEMPO_BASE_URL ?? 'http://localhost:8301';
 const STORAGE_KEY = 'tempo_user_state';
 
 function priorLevelOneRep() {
@@ -84,7 +84,7 @@ test('TEM-201 level-up and rep-complete celebrations stay readable in motion', a
   await page.screenshot({ path: 'test-results/TEM-201-level-up-effects.png', fullPage: false });
   await page.waitForTimeout(1800);
   await page.screenshot({ path: 'test-results/TEM-201-level-up-handoff.png', fullPage: false });
-  await expect(page.getByText('Level reached')).toBeVisible({ timeout: 6000 });
+  await expect(page.getByText('Focus Tank grew')).toBeVisible({ timeout: 6000 });
 
   expect(pageErrors).toEqual([]);
 });
