@@ -120,7 +120,7 @@ export function StaminaRing(props: StaminaRingProps) {
       {/* Center content (absolutely positioned over the SVG) */}
       <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
         <Text
-          className="text-[10px] font-bold uppercase tracking-widest text-ink-faint"
+          className="text-xs font-bold uppercase tracking-widest text-ink-faint"
           style={{ fontSize: labelSize, fontVariant: ['tabular-nums'] }}
         >
           Level {level} - {LEVEL_COPY[level - 1] ?? 'Starter'}

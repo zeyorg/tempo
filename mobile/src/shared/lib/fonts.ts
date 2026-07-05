@@ -6,3 +6,8 @@
 // AppRoot via useFonts() before the UI renders.
 export const DISPLAY_FONT: string = 'SourceSerif4-Regular';
 export const DISPLAY_FONT_BOLD: string = 'SourceSerif4-Bold';
+
+export const TYPE_SCALE = {
+  body: [12, 14, 16, 18, 20, 24, 30],
+  displayHero: [32, 40, 54, 80],
+} as const;

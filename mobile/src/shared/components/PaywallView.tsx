@@ -77,7 +77,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
           </View>
           <View className="min-w-0 flex-1">
             <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-            <Text className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
+            <Text className={`${compact ? 'text-xs' : 'text-sm'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
           </View>
         </View>
         <View className="ml-3 items-end">
@@ -95,7 +95,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
       {plan.badge && (
         <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
           <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
-            <Text className="text-[10px] font-medium tracking-wide text-sage" numberOfLines={1}>{plan.badge}</Text>
+            <Text className="text-xs font-medium tracking-wide text-sage" numberOfLines={1}>{plan.badge}</Text>
           </View>
         </View>
       )}
@@ -109,9 +109,9 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
     <View className="mb-2 items-center gap-1">
       <View className="flex-row items-center justify-center gap-1.5">
         <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-        <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
+        <Text className="text-xs font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
-      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
+      <Text className="text-xs text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
     </View>
   );
 }
@@ -124,15 +124,15 @@ export function FooterLinks({
   return (
     <View className="mt-1 flex-row items-center justify-center gap-2">
       <MotionPressable accessibilityRole="button" onPress={onRestorePurchases} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Restore purchases</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
       <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/terms')} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Terms</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
       <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/privacy')} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Privacy</Text>
       </MotionPressable>
     </View>
   );
@@ -157,7 +157,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
         pressScale={0.985}
         style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
-        <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
+        <Text className="text-center text-lg font-bold text-paper" numberOfLines={1}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
           <ChevronRight size={23} color={COLORS.paper} strokeWidth={2.7} />
         </View>
@@ -224,7 +224,7 @@ export function PaywallView({
               Tempo
             </Text>
             <View className="rounded-full border border-ember/70 px-2 py-0.5">
-              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
+              <Text className="text-xs font-bold uppercase tracking-widest text-ember">Premium</Text>
             </View>
           </View>
         </View>
@@ -253,8 +253,8 @@ export function PaywallView({
         </Text>
         <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
           <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-          <Text className="text-[13px] font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
-          <Text className="ml-auto text-[12px] font-semibold text-ink-mute">No charge today</Text>
+          <Text className="text-sm font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
+          <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
         </View>
       </View>
 
@@ -264,7 +264,7 @@ export function PaywallView({
 
       {/* What you unlock */}
       <View>
-        <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+        <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
           What you unlock
         </Text>
         <View>
@@ -299,7 +299,7 @@ export function PaywallView({
             className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-3'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
             pressScale={0.985}
           >
-            <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
+            <Text className={`${compact ? 'text-sm' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
             <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
           </MotionPressable>
         )}
@@ -309,7 +309,7 @@ export function PaywallView({
       <View className="mt-4">
         <TrustRow selectedPlan={selectedPlan} />
         <PaywallContinueButton label={continueLabel} onPress={onContinue} />
-        <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+        <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
         </Text>
         <FooterLinks />

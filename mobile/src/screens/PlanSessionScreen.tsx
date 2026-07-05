@@ -292,14 +292,14 @@ export function PlanSession({
                       backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
                     }}
                   >
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: COLORS.paperLift, letterSpacing: 0.45 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.paperLift, letterSpacing: 0.45 }}>
                       {suggestionBadgeLabel.toUpperCase()}
                     </Text>
                   </View>
                 )}
                 {isNew && (
                   <View style={{ position: 'absolute', top: -8, right: -8, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: CELEBRATION_PALETTE.gold }}>
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: COLORS.ink, letterSpacing: 0.4 }}>NEW</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink, letterSpacing: 0.4 }}>NEW</Text>
                   </View>
                 )}
               </View>
@@ -358,8 +358,8 @@ export function PlanSession({
                   )
                 ))}
               </View>
-              <Text className={'mt-1 text-[13px] font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
-              <Text className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">
+              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
+              <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
                 {item.tag}
               </Text>
             </MotionPressable>
@@ -372,7 +372,7 @@ export function PlanSession({
         <View className="mb-2 flex-row items-center justify-between">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color={tankTone.icon} />
-            <Text className={`text-[11px] font-bold uppercase tracking-wider ${tankTone.text}`}>
+            <Text className={`text-xs font-bold uppercase tracking-wider ${tankTone.text}`}>
               Focus Tank
             </Text>
           </View>
@@ -396,16 +396,16 @@ export function PlanSession({
 
         {/* Footer: percentage + warning label */}
         <View className="flex-row items-center justify-between">
-          <Text className="text-[11px] text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {currentPct}% → {afterPct}% remaining
           </Text>
           {tankOverdraw && (
-            <Text className="text-[10px] font-bold uppercase tracking-wide text-rust">
+            <Text className="text-xs font-bold uppercase tracking-wide text-rust">
               {tankEmpty ? 'Tank empty' : 'Tank near empty'}
             </Text>
           )}
           {tankShowWarn && (
-            <Text className="text-[10px] font-semibold uppercase tracking-wide text-ember">
+            <Text className="text-xs font-semibold uppercase tracking-wide text-ember">
               High drain
             </Text>
           )}
@@ -452,7 +452,7 @@ export function PlanSession({
             >
               {goal || 'What are you working on?'}
             </Text>
-            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+            <Text className="ml-3 text-xs font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
           </MotionPressable>
         )}
       </View>

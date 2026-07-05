@@ -104,7 +104,7 @@ export function NotificationPrimer({
           <Bell size={38} color="#5c8567" strokeWidth={1.8} />
         </Animated.View>
 
-        <Text className="mb-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
           FIRST REP COMPLETE
         </Text>
         <Text

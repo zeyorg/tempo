@@ -70,7 +70,7 @@ export function RepCard({
       {/* Header strip — datestamp + status */}
       <View className="flex-row items-center justify-between border-b border-rule bg-paper px-5 py-3">
         <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{time}</Text>
-        <Text className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${pill.className}`}>
+        <Text className={`rounded-full border px-2.5 py-1 text-xs font-bold uppercase tracking-wider ${pill.className}`}>
           {pill.label}
         </Text>
       </View>
@@ -86,7 +86,7 @@ export function RepCard({
         </Text>
         <View className="mb-4 flex-row items-center gap-2">
           <Activity size={12} color={COLORS.inkSoft} />
-          <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-mute">
+          <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">
             {kindLabel(session)}
             {session.mode && session.mode !== 'Recovery' ? ` · ${session.mode}` : ''}
             {session.depth && session.mode !== 'Recovery' ? ` · ${session.depth}` : ''}
@@ -99,7 +99,7 @@ export function RepCard({
             style={categoryColor ? { borderColor: `${categoryColor}66`, backgroundColor: `${categoryColor}1A` } : undefined}
           >
             {categoryColor && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: categoryColor }} />}
-            <Text className="text-[11px] font-semibold text-ink-mute">{categoryLabel}</Text>
+            <Text className="text-xs font-semibold text-ink-mute">{categoryLabel}</Text>
           </View>
         )}
 
@@ -117,7 +117,7 @@ export function RepCard({
         {route && (
           <View className="mt-3 flex-row items-center gap-1.5 self-start rounded-full border border-clay/40 bg-clay/10 px-2.5 py-1">
             <RouteIcon size={11} color="#a37a4f" />
-            <Text className="text-[11px] font-semibold text-clay">Route: {route}</Text>
+            <Text className="text-xs font-semibold text-clay">Route: {route}</Text>
           </View>
         )}
 
@@ -126,7 +126,7 @@ export function RepCard({
           <View className="mt-3 flex-row flex-wrap gap-2">
             {session.reflectionTags.slice(0, 4).map(tag => (
               <View key={tag} className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-                <Text className="text-[11px] font-semibold text-ink-mute">{tag}</Text>
+                <Text className="text-xs font-semibold text-ink-mute">{tag}</Text>
               </View>
             ))}
           </View>
@@ -146,7 +146,7 @@ export function RepCard({
 function Stat({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: 'ember' }) {
   return (
     <View className="flex-1 items-start rounded-lg border border-rule bg-paper px-2.5 py-2">
-      <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">{label}</Text>
       <Text
         className={
           'mt-0.5 text-base font-bold ' +

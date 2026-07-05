@@ -107,7 +107,7 @@ export function SignInView({
           </Pressable>
 
           {/* TEMP DIAGNOSTIC — remove once the OTA-update investigation is closed. */}
-          <Text style={{ color: '#a33028', fontSize: 10, marginTop: 56 }} selectable>
+          <Text style={{ color: '#a33028', fontSize: 12, marginTop: 56 }} selectable>
             DEBUG: {_updatesInfo}
           </Text>
 

@@ -336,7 +336,7 @@ export function LevelUpCelebration({
                 medallionStyle,
               ]}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: CELEBRATION_PALETTE.levelLabel, marginBottom: -2 }}>LV</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 1.5, color: CELEBRATION_PALETTE.levelLabel, marginBottom: -2 }}>LV</Text>
               <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 54, color: PAPER, lineHeight: 58 }}>{payload.nextLevel}</Text>
             </Animated.View>
           </View>
@@ -349,7 +349,7 @@ export function LevelUpCelebration({
               <ChevronUp size={15} color={EMBER} strokeWidth={2.6} style={{ marginBottom: -7 }} />
               <ChevronUp size={15} color="rgba(163,48,40,0.45)" strokeWidth={2.6} />
             </View>
-            <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 2.4, textTransform: 'uppercase', color: CELEBRATION_PALETTE.kicker }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 2.4, textTransform: 'uppercase', color: CELEBRATION_PALETTE.kicker }}>
               {payload.isMax ? 'Peak reached' : 'Stamina up'}
             </Text>
           </Animated.View>
@@ -367,7 +367,7 @@ export function LevelUpCelebration({
           </Animated.Text>
           <Animated.Text
             style={[
-              { fontSize: 11, fontWeight: '700', letterSpacing: 1.3, textTransform: 'uppercase', color: CELEBRATION_PALETTE.progressLabel, fontVariant: ['tabular-nums'], textAlign: 'center' },
+              { fontSize: 12, fontWeight: '700', letterSpacing: 1.3, textTransform: 'uppercase', color: CELEBRATION_PALETTE.progressLabel, fontVariant: ['tabular-nums'], textAlign: 'center' },
               d,
             ]}
           >
@@ -376,7 +376,7 @@ export function LevelUpCelebration({
         </View>
 
         <Animated.Text
-          style={[{ position: 'absolute', bottom: insets.bottom + 24, alignSelf: 'center', fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: CELEBRATION_PALETTE.dismiss }, fStyle]}
+          style={[{ position: 'absolute', bottom: insets.bottom + 24, alignSelf: 'center', fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: CELEBRATION_PALETTE.dismiss }, fStyle]}
         >
           Tap to continue
         </Animated.Text>

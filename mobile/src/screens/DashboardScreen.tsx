@@ -338,12 +338,12 @@ export function Dashboard({
             >
               <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink">
+                  <Text className="text-xs font-bold uppercase tracking-widest text-ink">
                     Focus tank
                   </Text>
                   <Text className="font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                     <Text className="text-sm">{capacityRemaining}%</Text>
-                    <Text className="text-[11px] font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
+                    <Text className="text-xs font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
                   </Text>
                 </View>
               </View>
@@ -405,7 +405,7 @@ export function Dashboard({
             <>
               <View className="mb-3 border-y border-rule/70 py-3">
                 <View className="flex-1">
-                  <Text className="text-[12px] font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
+                  <Text className="text-xs font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
                   <Text className="mt-1 text-base font-semibold leading-5 text-ink-mute">{recoveryActionLine}</Text>
                 </View>
               </View>
@@ -420,7 +420,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     Start Reset
                   </Text>
@@ -448,7 +448,7 @@ export function Dashboard({
                   <View className="flex-1">
                     {dueRep ? (
                       <>
-                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
                         <Text className="mt-1 text-base font-semibold text-ink">{dueRep.label?.trim() || dueRep.category || 'Focus rep'}</Text>
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {getModeLabel(dueRep.mode ?? quickRep.mode)} · {dueRep.depth ?? 'Deep'}
@@ -456,7 +456,7 @@ export function Dashboard({
                       </>
                     ) : (
                       <>
-                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
                         <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {likelyEscapeRoute
@@ -467,10 +467,10 @@ export function Dashboard({
                     )}
                   </View>
                   <View className="items-end">
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 40, fontVariant: ['tabular-nums'] }}>
                       {(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}m
                     </Text>
-                    <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+                    <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
                       {getModeLabel(dueRep?.mode ?? quickRep.mode)}
                     </Text>
                   </View>
@@ -488,7 +488,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     {startLabel}
                   </Text>
@@ -653,12 +653,12 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
                 </View>
                 {status === 'now' && (
                   <View className="rounded-full bg-ember/15 px-2 py-0.5">
-                    <Text className="text-[10px] font-bold uppercase tracking-wide text-ember">Now</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wide text-ember">Now</Text>
                   </View>
                 )}
                 {typeof status === 'number' && (
                   <View className="rounded-full bg-clay/15 px-2 py-0.5">
-                    <Text className="text-[10px] font-bold uppercase tracking-wide text-clay">In {status}m</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wide text-clay">In {status}m</Text>
                   </View>
                 )}
               </View>
@@ -785,7 +785,7 @@ function ConsistencyChip({ label, compactLabel }: { label: string; compactLabel:
       className="flex-row items-center gap-1 rounded-full border border-clay/25 bg-paper px-2.5 py-1"
     >
       <CalendarDays size={13} color="#a37a4f" />
-      <Text className="text-[12px] font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
+      <Text className="text-xs font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
     </View>
   );
 }
@@ -838,7 +838,7 @@ function DashboardChallengeCard({
       <View className="gap-1.5">
         <View className="flex-row items-center justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
             <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold leading-5 text-ink">
               {challenge.definition.name}
             </Text>
@@ -907,18 +907,18 @@ function FirstRunBanner({
       <View className="mb-3 border-y border-rule/70 py-3">
         <View className="flex-row items-start justify-between gap-4">
           <View className="flex-1">
-            <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
+            <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
             <Text className="mt-1 text-base font-semibold text-ink">Start here.</Text>
             <Text className="mt-1 text-sm leading-5 text-ink-mute">{routeLine}</Text>
           </View>
           <View className="items-end">
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 40, fontVariant: ['tabular-nums'] }}
             >
               {duration}m
             </Text>
-            <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
               {getModeLabel(quickRep.mode)}
             </Text>
           </View>
@@ -974,7 +974,7 @@ function FirstRunBanner({
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
           >
             Start your first rep
           </Text>

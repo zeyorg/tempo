@@ -121,7 +121,7 @@ function ReadoutStat({ value, label }: { value: string; label: string }) {
   return (
     <View className="flex-1">
       <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
-      <Text className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
     </View>
   );
 }
@@ -208,7 +208,7 @@ export function DevToolsView({
             </Button>
             <Button variant="secondary" onPress={() => onLogRep(repOpts())} className="flex-1">Log 1 now</Button>
           </View>
-          <Text className="mt-3 text-[11px] leading-4 text-ink-faint">
+          <Text className="mt-3 text-xs leading-4 text-ink-faint">
             Reps land on today. Only Deep, non-escaped reps at or above your level's target train your level.
           </Text>
         </Card>
@@ -261,7 +261,7 @@ export function DevToolsView({
         </Card>
 
         {Platform.OS === 'web' && (
-          <AppText className="px-1 text-[11px] leading-5 text-ink-mute">
+          <AppText className="px-1 text-xs leading-5 text-ink-mute">
             Web preview shares state with the app. Alerts fall back to the browser confirm dialog.
           </AppText>
         )}

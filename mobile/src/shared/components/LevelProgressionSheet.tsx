@@ -46,7 +46,7 @@ function LevelNode({ isPast, isCurrent, level }: LevelNodeProps) {
           elevation: 4,
         }}
       >
-        <Text style={{ color: '#f8f2e6', fontSize: 13, fontFamily: DISPLAY_FONT_BOLD }}>
+        <Text style={{ color: '#f8f2e6', fontSize: 14, fontFamily: DISPLAY_FONT_BOLD }}>
           {level}
         </Text>
       </View>
@@ -65,7 +65,7 @@ function LevelNode({ isPast, isCurrent, level }: LevelNodeProps) {
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: '#3d3530', fontSize: 11, fontWeight: '600' }}>{level}</Text>
+      <Text style={{ color: '#3d3530', fontSize: 12, fontWeight: '600' }}>{level}</Text>
     </View>
   );
 }
@@ -102,7 +102,7 @@ export function LevelProgressionSheet({
           <View style={{ paddingHorizontal: 24, paddingTop: 18, paddingBottom: 16 }}>
             <Text
               style={{
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: '700',
                 letterSpacing: 1.8,
                 color: '#a33028',
@@ -115,14 +115,14 @@ export function LevelProgressionSheet({
             <Text
               style={{
                 fontFamily: DISPLAY_FONT,
-                fontSize: 26,
+                fontSize: 24,
                 color: '#1e1714',
                 lineHeight: 32,
               }}
             >
               Level Progression
             </Text>
-            <Text style={{ fontSize: 13, color: '#3d3530', marginTop: 5, lineHeight: 19 }}>
+            <Text style={{ fontSize: 14, color: '#3d3530', marginTop: 5, lineHeight: 19 }}>
               Every live rep at your target duration counts, whether finished clean or returned from an urge. Advance by doing the work. Your quality over time determines if you hold the level.
             </Text>
           </View>
@@ -202,7 +202,7 @@ export function LevelProgressionSheet({
                             <View style={{ flex: 1, paddingRight: 12 }}>
                               <Text
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: '700',
                                   letterSpacing: 1.5,
                                   textTransform: 'uppercase',
@@ -222,7 +222,7 @@ export function LevelProgressionSheet({
                               <Text
                                 style={{
                                   fontFamily: DISPLAY_FONT,
-                                  fontSize: 38,
+                                  fontSize: 40,
                                   color: '#1e1714',
                                   lineHeight: 42,
                                 }}
@@ -231,7 +231,7 @@ export function LevelProgressionSheet({
                               </Text>
                               <Text
                                 style={{
-                                  fontSize: 9,
+                                  fontSize: 12,
                                   fontWeight: '700',
                                   textTransform: 'uppercase',
                                   letterSpacing: 1.2,
@@ -269,7 +269,7 @@ export function LevelProgressionSheet({
                               </View>
                             </>
                           ) : (
-                            <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '600', color: '#5c8567' }}>
                               Peak tier. Keep training
                             </Text>
                           )}
@@ -288,7 +288,7 @@ export function LevelProgressionSheet({
                             }}
                           >
                             <Zap size={11} color="#5c8567" fill="#5c8567" />
-                            <Text style={{ fontSize: 11, color: '#5c8567', flex: 1, lineHeight: 16 }}>
+                            <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 16 }}>
                               Focus Tank grows with your trained range
                             </Text>
                           </View>
@@ -305,7 +305,7 @@ export function LevelProgressionSheet({
                           >
                             <Text
                               style={{
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight: '600',
                                 color: '#1e1714',
                                 flex: 1,
@@ -326,7 +326,7 @@ export function LevelProgressionSheet({
                               </Text>
                               <Text
                                 style={{
-                                  fontSize: 9,
+                                  fontSize: 12,
                                   fontWeight: '700',
                                   textTransform: 'uppercase',
                                   letterSpacing: 1,
@@ -337,7 +337,7 @@ export function LevelProgressionSheet({
                               </Text>
                             </View>
                           </View>
-                          <Text style={{ fontSize: 11, color: '#3d3530', marginTop: 2, lineHeight: 16 }}>
+                          <Text style={{ fontSize: 12, color: '#3d3530', marginTop: 2, lineHeight: 16 }}>
                             {isPast
                               ? 'Completed'
                               : isMax
@@ -366,7 +366,7 @@ export function LevelProgressionSheet({
             >
               <Text
                 style={{
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: '700',
                   textTransform: 'uppercase',
                   letterSpacing: 1.5,

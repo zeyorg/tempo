@@ -149,7 +149,7 @@ export function RepCompleteCelebration({
         >
           <OutcomeIcon outcome={outcome} color={meta.color} />
         </Animated.View>
-        <Text className="mb-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
+        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
         <Text
           className="mb-5 text-3xl font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, lineHeight: 38, paddingBottom: 4 }}
@@ -180,8 +180,8 @@ export function RepCompleteCelebration({
           >
             <Trophy size={20} color={COLORS.rust} strokeWidth={2.4} />
             <View style={{ flexShrink: 1 }}>
-              <Text className="text-[11px] font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
-              <Text className="mt-0.5 text-[13px] leading-[18px] text-ink-mute">{personalBest.detail}</Text>
+              <Text className="text-xs font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
+              <Text className="mt-0.5 text-sm leading-[18px] text-ink-mute">{personalBest.detail}</Text>
             </View>
           </Animated.View>
         )}

@@ -59,7 +59,7 @@ export function FocusTankSheet({
       grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <View className="mb-1.5 flex-row items-center gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
             <MotionPressable
               pressScale={0.88}
               onPress={() => setShowInfo(true)}
@@ -70,7 +70,7 @@ export function FocusTankSheet({
               <Info size={11} color="#5c8567" />
             </MotionPressable>
           </View>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 31 }}>
             {headerTitle}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
