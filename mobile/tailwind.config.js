@@ -16,7 +16,7 @@ module.exports = {
         ember: '#a33028',
         'ember-deep': '#8c2824',
         sage: '#5c8567',
-        'sage-deep': '#4f7259',
+        'sage-deep': '#3d6648',
         clay: '#a37a4f',
         rust: '#c2380a',
       },

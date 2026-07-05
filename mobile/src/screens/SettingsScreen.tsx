@@ -71,7 +71,7 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
   }, [progress, reduceMotion, value]);
 
   const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], [COLORS.ruleSoft, '#5c8567']),
+    backgroundColor: interpolateColor(progress.value, [0, 1], [COLORS.ruleSoft, COLORS.sage]),
   }));
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * 20 }],

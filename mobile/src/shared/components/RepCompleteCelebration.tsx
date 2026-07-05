@@ -30,7 +30,7 @@ const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; col
   returned: { title: 'The comeback is the rep', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
   logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: COLORS.inkSoft, bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
   recovery: { title: 'Reset saved', eyebrow: 'RECOVERED', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
-  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: COLORS.rust, bgColor: 'rgba(163, 48, 40, 0.1)', borderColor: '#a33028' },
+  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: COLORS.rust, bgColor: 'rgba(194, 56, 10, 0.1)', borderColor: COLORS.rust },
 };
 
 const statCardStyle: ViewStyle = {

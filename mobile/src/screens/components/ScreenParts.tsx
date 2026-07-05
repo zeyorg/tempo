@@ -101,7 +101,7 @@ export function SkillStageRow({ stage, index }: { stage: SkillStage; index: numb
     <View className="rounded-lg border border-rule p-4">
       <Text className="font-bold text-ink" numberOfLines={1}>{index}. {stage.title}</Text>
       <Text className="mt-1 text-sm text-ink-faint" numberOfLines={2}>{stage.description}</Text>
-      <Icon size={16} color={stage.unlocked ? '#5c8567' : COLORS.inkSoft} />
+      <Icon size={16} color={stage.unlocked ? COLORS.sage : COLORS.inkSoft} />
     </View>
   );
 }

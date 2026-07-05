@@ -10,7 +10,7 @@ export const COLORS = {
   ember: '#a33028',
   emberDeep: '#8c2824',
   sage: '#5c8567',
-  sageDeep: '#4f7259',
+  sageDeep: '#3d6648',
   clay: '#a37a4f',
   rust: '#c2380a',
 } as const;
