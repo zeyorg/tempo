@@ -804,7 +804,7 @@ export function TimerView({
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
+                      'min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
@@ -825,7 +825,7 @@ export function TimerView({
                     onPress={addMinute}
                     accessibilityRole="button"
                     accessibilityLabel="Extend target by 1 minute"
-                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
+                    className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
                   >
                     <Plus size={13} color="#9a918a" />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
