@@ -80,6 +80,11 @@ struct ResumeRepIntent: LiveActivityIntent {
 @available(iOS 17.0, *)
 struct LogUrgeIntent: LiveActivityIntent {
   static var title: LocalizedStringResource = "I Want To Escape"
+  // The widget can't run the real urge-surf breathing screen itself -- that
+  // only exists in the app. Rather than the tap just silently freezing the
+  // widget's timer, force Tempo to the foreground so consumePendingAction
+  // can route straight into triggerUrgeSurf() the instant it opens.
+  static var openAppWhenRun: Bool = true
 
   @Parameter(title: "Activity ID")
   var activityId: String

@@ -14,7 +14,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vickiyao.tempo",
       "appleTeamId": "3879GPB4L5",
-      "buildNumber": "12",
+      "buildNumber": "13",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
@@ -83,10 +83,10 @@
             }
           }
         },
-        "projectId": "f9b720e6-063c-4597-a470-e6e5be01dcbb"
+        "projectId": "ce94a770-650e-479e-82f5-81182e2304e6"
       }
     },
-    "owner": "tempofocus",
+    "owner": "focus-tempo",
     "runtimeVersion": {
       "policy": "appVersion"
     }

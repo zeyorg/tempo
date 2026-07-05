@@ -844,8 +844,16 @@ function TempoApp() {
           urgeCategories={userState.preferences?.urgeCategories}
           preferences={userState.preferences}
           onDiscard={() => {
-            setActiveSession(null);
-            navigate('dashboard', 'back');
+            // Manual log entries have no timer to return to -- back means discard.
+            // Timer-originated reps (finished/left early) should resume exactly
+            // where they left off rather than losing the rep entirely.
+            if (activeSession.isManual) {
+              setActiveSession(null);
+              navigate('dashboard', 'back');
+              return;
+            }
+            setActiveSession({ ...activeSession, endTime: undefined, outcome: undefined });
+            navigate('timer', 'back');
           }}
         />
       );

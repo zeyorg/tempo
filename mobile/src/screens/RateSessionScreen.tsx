@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
+import { ArrowLeft, BookmarkPlus, Check, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -176,7 +176,7 @@ export function RateSession({
   return (
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
-        <IconButton icon={ArrowLeft} label="Discard" onPress={onDiscard} />
+        <IconButton icon={ArrowLeft} label="Back" onPress={onDiscard} />
         <Text className="text-lg font-bold text-ink">{saveLabel}</Text>
         <View className="h-10 w-10" />
       </View>
@@ -270,7 +270,7 @@ export function RateSession({
             accessibilityLabel={durationEditing ? 'Done editing duration' : 'Edit duration'}
             hitSlop={8}
           >
-            <Text className="text-xs font-semibold text-ember">{durationEditing ? 'Done' : 'Edit'}</Text>
+            {durationEditing ? <Check size={16} color="#a33028" /> : <Pencil size={14} color="#a33028" />}
           </MotionPressable>
         </View>
         {durationEditing ? (

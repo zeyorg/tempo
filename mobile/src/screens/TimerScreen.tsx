@@ -90,7 +90,10 @@ export function TimerView({
     const mid = Math.ceil(effectiveCategories.length / 2);
     return [effectiveCategories.slice(0, mid), effectiveCategories.slice(mid)].filter(r => r.length > 0);
   })();
-  const [elapsed, setElapsed] = useState(0);
+  // Seeded from sessionConfig.durationSeconds when returning to a rep that was
+  // already in progress (e.g. the user backed out of the rate screen) -- 0 for
+  // a fresh rep, since durationSeconds is only ever set once a rep has ended.
+  const [elapsed, setElapsed] = useState(() => sessionConfig.durationSeconds ?? 0);
   const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
   const [pauseStart, setPauseStart] = useState<number | null>(null);
@@ -175,7 +178,7 @@ export function TimerView({
   // Live Activity's native tick. Paused/urge time is excluded — banked into
   // accumulatedMs when a running segment ends.
   const runStartRef = useRef<number | null>(null);
-  const accumulatedMsRef = useRef(0);
+  const accumulatedMsRef = useRef((sessionConfig.durationSeconds ?? 0) * 1000);
   useEffect(() => {
     if (introVisible) return;
     if (state !== 'running') {
@@ -194,12 +197,26 @@ export function TimerView({
     };
     tick();
     const id = setInterval(tick, 1000);
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') tick(); });
+    // On returning to foreground, also force a fresh Live Activity push. The
+    // widget's countdown->overtime flip while backgrounded depends on iOS
+    // honoring `staleDate` and reloading the timeline at that exact moment,
+    // which isn't guaranteed -- this resync guarantees the widget is correct
+    // the instant the user actually looks at it, independent of that.
+    const sub = AppState.addEventListener('change', s => {
+      if (s !== 'active') return;
+      tick();
+      const laId = liveActivityIdRef.current;
+      if (Platform.OS === 'ios' && !isRecovery && laId) {
+        const start = runStartRef.current ?? Date.now();
+        const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
+        updateLiveActivity(laId, freshElapsed, false);
+      }
+    });
     return () => {
       clearInterval(id);
       sub.remove();
     };
-  }, [state, introVisible]);
+  }, [state, introVisible, isRecovery]);
 
   // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
   const liveActivityIdRef = useRef<string | null>(null);
@@ -221,12 +238,17 @@ export function TimerView({
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
 
+    const initialElapsed = sessionConfig.durationSeconds ?? 0;
     startLiveActivity(
       sessionConfig.goal || 'Focus rep',
       startBadge?.repNumber ?? 1,
       sessionConfig.targetDurationMinutes ?? 25,
     ).then(id => {
       liveActivityIdRef.current = id;
+      // startActivity always seeds virtualStartDate at "now" (elapsed 0) --
+      // when resuming a rep already in progress, immediately correct that so
+      // the widget doesn't briefly show 0:00 for a rep that's actually minutes in.
+      if (id && initialElapsed > 0) updateLiveActivity(id, initialElapsed, false);
     });
 
     // Optional, opt-in: one neutral nudge if the rep is still running well past
@@ -252,11 +274,22 @@ export function TimerView({
   // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
   // started, so it only needs a push when the rep's running/paused state
   // actually changes -- not on a timer.
+  //
+  // Computed directly from the wall-clock refs rather than elapsedRef: the
+  // wall-clock effect above banks accumulatedMsRef synchronously the instant
+  // `state` changes, but elapsedRef only catches up via its own effect on the
+  // *next* commit (once `elapsed` state has re-rendered). Reading elapsedRef
+  // here would push a value that's one transition stale, which is exactly
+  // the drift the widget showed after a few pause/urge/resume cycles.
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
     const id = liveActivityIdRef.current;
     if (!id) return;
-    updateLiveActivity(id, elapsedRef.current, state !== 'running');
+    const isPaused = state !== 'running';
+    const freshElapsed = isPaused
+      ? Math.floor(accumulatedMsRef.current / 1000)
+      : Math.floor((accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))) / 1000);
+    updateLiveActivity(id, freshElapsed, isPaused);
   }, [state, isRecovery]);
 
   // Push once when the rep crosses its target so the Live Activity flips from
