@@ -88,6 +88,11 @@ export interface UserPreferences {
   // Opt-in: a single neutral notification if a rep runs well past its target
   // unattended. Off by default -- it's the one interruption in the model.
   idleReminderEnabled?: boolean;
+  // On by default: a non-scoring "did an urge pull you away?" prompt when the
+  // user returns from backgrounding the app while unlocked (never fires for
+  // locking the phone). Never fails or downgrades a rep -- the user supplies
+  // the verdict.
+  leaveMirrorEnabled?: boolean;
   defaultEscapeRoute?: EscapeRoute;
   defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;

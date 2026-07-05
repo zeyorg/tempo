@@ -453,6 +453,13 @@ export function SettingsView({
           value={prefs.idleReminderEnabled === true}
           onChange={v => updatePref({ idleReminderEnabled: v })}
         />
+        <View className="h-px bg-rule" />
+        <Toggle
+          label="Urge check on return"
+          description="If you leave the app and come back, a quick optional check: did an urge pull you away? Never affects a rep's score."
+          value={prefs.leaveMirrorEnabled !== false}
+          onChange={v => updatePref({ leaveMirrorEnabled: v })}
+        />
       </Card>
 
       <SettingsLabel>Scheduled reps</SettingsLabel>

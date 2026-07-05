@@ -822,6 +822,7 @@ function TempoApp() {
           startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, consistencyLabel: consistency.label }}
           urgeCategories={userState.preferences?.urgeCategories}
           idleReminderEnabled={userState.preferences?.idleReminderEnabled === true}
+          leaveMirrorEnabled={userState.preferences?.leaveMirrorEnabled !== false}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
             navigate('rate');

@@ -25,7 +25,8 @@ import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
 import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
-import { IDLE_WRAP_UP_BUFFER_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
@@ -73,6 +74,7 @@ export function TimerView({
   startBadge,
   urgeCategories,
   idleReminderEnabled,
+  leaveMirrorEnabled,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
@@ -81,6 +83,7 @@ export function TimerView({
   startBadge?: { repNumber: number; consistencyLabel: string };
   urgeCategories?: string[];
   idleReminderEnabled?: boolean;
+  leaveMirrorEnabled?: boolean;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const categoryRows = (() => {
@@ -259,6 +262,56 @@ export function TimerView({
     const id = liveActivityIdRef.current;
     if (id) updateLiveActivity(id, elapsed, state !== 'running');
   }, [elapsed, target, state, isRecovery]);
+
+  // Leave-mirror: a non-scoring "did an urge pull you away?" check when the
+  // user returns from backgrounding the app while UNLOCKED (they actively
+  // tapped away). Locking the phone never fires this -- that's still
+  // focusing. Fires at most once per rep, and only proposes logging an urge;
+  // it can never fail or downgrade the rep itself.
+  // ponytail: isDeviceLocked() is iOS-only (no Kotlin side yet) -- on Android
+  // it always reports "not locked", so every sufficiently long backgrounding
+  // is treated as unlocked-away there. Add DeviceLockState.kt for parity if
+  // Android leave-mirror false-positive rate turns out to matter.
+  const leaveStartRef = useRef<number | null>(null);
+  const leaveMirrorShownRef = useRef(false);
+  useEffect(() => {
+    if (isRecovery || leaveMirrorEnabled === false) return;
+
+    const onChange = (next: string) => {
+      if (next === 'background') {
+        if (isDeviceLocked()) return; // phone-down: still focusing
+        leaveStartRef.current = Date.now();
+        return;
+      }
+      if (next !== 'active' || leaveStartRef.current === null) return;
+      const awaySeconds = Math.floor((Date.now() - leaveStartRef.current) / 1000);
+      leaveStartRef.current = null;
+      if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
+      if (leaveMirrorShownRef.current) return;
+      if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
+      leaveMirrorShownRef.current = true;
+      Alert.alert(
+        'Did an urge pull you away?',
+        'Log it if that pulled you off track. No effect on your rep either way.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Log it',
+            onPress: () => {
+              fireHaptic('urge');
+              setPauseStart(Date.now());
+              setSelectedCategory(null);
+              setUrgeLeft(30);
+              setState('urge');
+            },
+          },
+        ],
+      );
+    };
+
+    const sub = AppState.addEventListener('change', onChange);
+    return () => sub.remove();
+  }, [isRecovery, leaveMirrorEnabled]);
 
   useEffect(() => {
     if (state !== 'urge' || urgeLeft <= 0) return;
