@@ -58,7 +58,7 @@ test('TEM-201 level-up and rep-complete celebrations stay readable in motion', a
   page.on('pageerror', error => pageErrors.push(error.message));
 
   await seedReadyState(page);
-  await page.goto(APP_URL, { waitUntil: 'networkidle' });
+  await page.goto(APP_URL);
 
   await page.getByRole('button', { name: /Start Rep|Start your first rep/ }).first().click({ force: true });
   await expect(page.getByText('Pre-rep ritual')).toBeVisible({ timeout: 10000 });
