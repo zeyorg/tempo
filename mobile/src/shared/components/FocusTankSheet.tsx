@@ -75,7 +75,7 @@ export function FocusTankSheet({
             {headerTitle}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
-            {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
+            {breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity
           </Text>
         </View>
       }
@@ -97,7 +97,7 @@ export function FocusTankSheet({
 
         <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
           <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
-            <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity</Text>
+            <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity</Text>
             <Text style={{ color: capacityFill.color }}> - {breakdown.remainingPercent}% left</Text>
           </Text>
           {onSeeReps && (
@@ -151,7 +151,7 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
           tone={row.intensityDeltaRaw < 0 ? 'good' : row.intensityDeltaRaw > 0 ? 'warm' : 'muted'}
         />
         <MetricLine
-          label="Post-rep rating"
+          label="Energy state"
           value={row.ratingsDelta === null ? 'not rated' : formatSignedPoints(row.ratingsDelta)}
           tone={row.ratingsDelta === null ? 'muted' : row.ratingsDelta < 0 ? 'good' : row.ratingsDelta > 0 ? 'warm' : 'muted'}
         />
