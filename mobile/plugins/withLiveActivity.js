@@ -7,20 +7,16 @@
 //   3. Adds the TempoWidget extension target to the Xcode project
 //   4. Sets build settings (bundle ID, deployment target, Swift version)
 //   5. Embeds the extension in the main app target
-//   6. Adds the shared App Group entitlement to both targets, so the
-//      LiveActivityIntent buttons (running in the widget extension's process)
-//      can hand a pending action back to the main app via shared UserDefaults.
 //
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
 
-const { withDangerousMod, withXcodeProject, withInfoPlist, withEntitlementsPlist } = require('expo/config-plugins');
+const { withDangerousMod, withXcodeProject, withInfoPlist } = require('expo/config-plugins');
 const path = require('path');
 const fs = require('fs');
 
 const WIDGET_TARGET = 'TempoWidget';
 const DEPLOYMENT_TARGET = '16.4';
-const APP_GROUP = 'group.com.vickiyao.tempo';
 const GOOGLE_MODULAR_PODS = [
   "  pod 'GoogleUtilities', :modular_headers => true",
   "  pod 'RecaptchaInterop', :modular_headers => true",
@@ -41,16 +37,6 @@ function withLiveActivityInfoPlist(config) {
   return withInfoPlist(config, (config) => {
     config.modResults.NSSupportsLiveActivities = true;
     config.modResults.NSSupportsLiveActivitiesFrequentUpdates = true;
-    return config;
-  });
-}
-
-function withLiveActivityAppGroup(config) {
-  return withEntitlementsPlist(config, (config) => {
-    const existing = config.modResults['com.apple.security.application-groups'] || [];
-    if (!existing.includes(APP_GROUP)) {
-      config.modResults['com.apple.security.application-groups'] = [...existing, APP_GROUP];
-    }
     return config;
   });
 }
@@ -115,25 +101,6 @@ function withLiveActivityXcode(config) {
       fs.copyFileSync(path.join(srcDir, file), path.join(dstDir, file));
     }
 
-    // ── Widget entitlements (App Group, shared with the main app) ──
-    const entitlementsFileName = `${WIDGET_TARGET}.entitlements`;
-    fs.writeFileSync(
-      path.join(dstDir, entitlementsFileName),
-      [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-        '<plist version="1.0">',
-        '<dict>',
-        '\t<key>com.apple.security.application-groups</key>',
-        '\t<array>',
-        `\t\t<string>${APP_GROUP}</string>`,
-        '\t</array>',
-        '</dict>',
-        '</plist>',
-        '',
-      ].join('\n'),
-    );
-
     // ── Add target ──
     const widgetTarget = project.addTarget(
       WIDGET_TARGET,
@@ -184,7 +151,6 @@ function withLiveActivityXcode(config) {
           IPHONEOS_DEPLOYMENT_TARGET: DEPLOYMENT_TARGET,
           TARGETED_DEVICE_FAMILY: '"1,2"',
           INFOPLIST_FILE: `${WIDGET_TARGET}/TempoWidget-Info.plist`,
-          CODE_SIGN_ENTITLEMENTS: `${WIDGET_TARGET}/${entitlementsFileName}`,
           SKIP_INSTALL: 'YES',
           APPLICATION_EXTENSION_API_ONLY: 'YES',
           ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: 'NO',
@@ -200,7 +166,6 @@ function withLiveActivityXcode(config) {
 
 module.exports = function withLiveActivity(config) {
   config = withLiveActivityInfoPlist(config);
-  config = withLiveActivityAppGroup(config);
   config = withGoogleSignInPodfile(config);
   config = withLiveActivityXcode(config);
   return config;

@@ -28,8 +28,11 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
   public var startTime: Date
 }
 
-// Must match the App Group in mobile/plugins/withLiveActivity.js.
-private let tempoAppGroupId = "group.com.vickiyao.tempo"
+// Plain UserDefaults.standard is fine here (no App Group entitlement needed):
+// LiveActivityIntent.perform() runs in the MAIN APP's own process, so this is
+// same-process communication with consumePendingAction() below, not
+// cross-process. An App Group would only be needed if perform() ran in the
+// widget extension's process, which it doesn't.
 private let pendingActionKey = "tempo.pendingLiveActivityAction"
 
 private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
@@ -60,7 +63,7 @@ struct ResumeRepIntent: LiveActivityIntent {
       state.isPaused = false
       await activity.update(ActivityContent(state: state, staleDate: nil))
     }
-    UserDefaults(suiteName: tempoAppGroupId)?.set("resume", forKey: pendingActionKey)
+    UserDefaults.standard.set("resume", forKey: pendingActionKey)
     return .result()
   }
 }
@@ -84,7 +87,7 @@ struct LogUrgeIntent: LiveActivityIntent {
       state.isPaused = true
       await activity.update(ActivityContent(state: state, staleDate: nil))
     }
-    UserDefaults(suiteName: tempoAppGroupId)?.set("urge", forKey: pendingActionKey)
+    UserDefaults.standard.set("urge", forKey: pendingActionKey)
     return .result()
   }
 }
@@ -99,9 +102,9 @@ class LiveActivity: Module {
     // Reads and clears a pending action left by ResumeRepIntent/LogUrgeIntent's
     // perform() above (a lock-screen button tap). Returns "resume", "urge", or nil.
     Function("consumePendingAction") { () -> String? in
-      let defaults = UserDefaults(suiteName: tempoAppGroupId)
-      let action = defaults?.string(forKey: pendingActionKey)
-      defaults?.removeObject(forKey: pendingActionKey)
+      let defaults = UserDefaults.standard
+      let action = defaults.string(forKey: pendingActionKey)
+      defaults.removeObject(forKey: pendingActionKey)
       return action
     }
 
