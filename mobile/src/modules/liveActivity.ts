@@ -5,6 +5,7 @@ type LiveActivityMod = {
   startActivity(goal: string, repNumber: number, targetMinutes: number): Promise<string | null>;
   updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean): void;
   endActivity(activityId: string): void;
+  consumePendingAction(): string | null;
 };
 
 let _mod: LiveActivityMod | null = null;
@@ -44,4 +45,10 @@ export function updateLiveActivity(
 
 export function endLiveActivity(activityId: string): void {
   getMod()?.endActivity(activityId);
+}
+
+// Reads and clears a pending action left by a lock-screen button tap
+// (Resume / "I want to escape"). Returns 'resume', 'urge', or null.
+export function consumePendingLiveActivityAction(): string | null {
+  return getMod()?.consumePendingAction() ?? null;
 }

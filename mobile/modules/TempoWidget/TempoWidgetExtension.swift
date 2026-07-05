@@ -13,6 +13,7 @@ private func formatRemaining(_ seconds: Int) -> String {
 // Exact tokens from mobile/tailwind.config.js -- keep in sync.
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
+private let sage = Color(red: 0x5c / 255, green: 0x85 / 255, blue: 0x67 / 255)
 
 // The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
 // assets/TempoLogo.svg (see TempoLogoAsset.swift).
@@ -103,52 +104,84 @@ private struct TempoIconTile: View {
   }
 }
 
+// Resume (while paused) or "I want to escape" (while running) -- the escape
+// route present right at the instinctive lock-screen phone-grab moment.
+// iOS 17+ only (LiveActivityIntent); older iOS just doesn't show this row.
+@available(iOS 17.0, *)
+private struct LockScreenActionRow: View {
+  let context: ActivityViewContext<TempoLiveActivityAttributes>
+
+  var body: some View {
+    if context.state.isPaused {
+      Button(intent: ResumeRepIntent(activityId: context.activityID)) {
+        Label("Resume", systemImage: "play.fill")
+          .font(.footnote.weight(.semibold))
+          .frame(maxWidth: .infinity)
+      }
+      .tint(sage)
+    } else {
+      Button(intent: LogUrgeIntent(activityId: context.activityID)) {
+        Label("I want to escape", systemImage: "hand.raised.fill")
+          .font(.footnote.weight(.semibold))
+          .frame(maxWidth: .infinity)
+      }
+      .tint(ember)
+    }
+  }
+}
+
 struct TempoLockScreenView: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
     let targetSeconds = context.attributes.targetMinutes * 60
-    HStack(spacing: 12) {
-      TempoIconTile(size: 46)
+    VStack(spacing: 10) {
+      HStack(spacing: 12) {
+        TempoIconTile(size: 46)
 
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 5) {
-          Text("Rep \(context.attributes.repNumber)")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-          if context.state.isPaused {
-            Text("PAUSED")
-              .font(.system(size: 9, weight: .heavy))
-              .tracking(0.5)
-              .foregroundStyle(ember)
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(spacing: 5) {
+            Text("Rep \(context.attributes.repNumber)")
+              .font(.caption2.weight(.semibold))
+              .foregroundStyle(.secondary)
+            if context.state.isPaused {
+              Text("PAUSED")
+                .font(.system(size: 9, weight: .heavy))
+                .tracking(0.5)
+                .foregroundStyle(ember)
+            }
+          }
+
+          Text(context.attributes.goal)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+
+          if repIsLongIdle(context.state, targetSeconds) {
+            Text("Open Tempo to wrap up")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
           }
         }
 
-        Text(context.attributes.goal)
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.primary)
-          .lineLimit(1)
+        Spacer(minLength: 8)
 
-        if repIsLongIdle(context.state, targetSeconds) {
-          Text("Open Tempo to wrap up")
-            .font(.caption2)
+        VStack(alignment: .trailing, spacing: 0) {
+          MainTimeView(state: context.state, targetSeconds: targetSeconds)
+            .font(.system(.title, design: .monospaced).weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .opacity(context.state.isPaused ? 0.55 : 1)
+          TotalElapsedView(state: context.state)
+            .font(.system(.caption2, design: .monospaced))
+            .monospacedDigit()
             .foregroundStyle(.secondary)
-            .lineLimit(1)
         }
       }
 
-      Spacer(minLength: 8)
-
-      VStack(alignment: .trailing, spacing: 0) {
-        MainTimeView(state: context.state, targetSeconds: targetSeconds)
-          .font(.system(.title, design: .monospaced).weight(.semibold))
-          .monospacedDigit()
-          .foregroundStyle(.primary)
-          .opacity(context.state.isPaused ? 0.55 : 1)
-        TotalElapsedView(state: context.state)
-          .font(.system(.caption2, design: .monospaced))
-          .monospacedDigit()
-          .foregroundStyle(.secondary)
+      if #available(iOS 17.0, *) {
+        LockScreenActionRow(context: context)
       }
     }
     .padding(.vertical, 12)

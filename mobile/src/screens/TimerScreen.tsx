@@ -23,7 +23,7 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { consumePendingLiveActivityAction, endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
 import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { isDeviceLocked } from '../modules/deviceLockState';
@@ -208,6 +208,14 @@ export function TimerView({
   useEffect(() => { elapsedRef.current = elapsed; }, [elapsed]);
   useEffect(() => { stateRef.current = state; }, [state]);
 
+  // Always-latest ref for action functions read from event listeners
+  // (AppState changes, lock-screen pending actions) that must never close
+  // over a stale pauseStart/elapsed from the render that registered them.
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; triggerUrgeSurf: () => void }>({
+    resumeFromPause: () => {},
+    triggerUrgeSurf: () => {},
+  });
+
   const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
@@ -275,17 +283,34 @@ export function TimerView({
   const leaveStartRef = useRef<number | null>(null);
   const leaveMirrorShownRef = useRef(false);
   useEffect(() => {
-    if (isRecovery || leaveMirrorEnabled === false) return;
+    if (isRecovery) return;
 
     const onChange = (next: string) => {
       if (next === 'background') {
-        if (isDeviceLocked()) return; // phone-down: still focusing
-        leaveStartRef.current = Date.now();
+        if (leaveMirrorEnabled !== false && !isRecovery && !isDeviceLocked()) {
+          leaveStartRef.current = Date.now();
+        }
         return;
       }
-      if (next !== 'active' || leaveStartRef.current === null) return;
+      if (next !== 'active') return;
+
+      // A lock-screen button tap (Resume / "I want to escape") always takes
+      // priority over the leave-mirror's own guess about what happened --
+      // the user already told us explicitly.
+      const pending = consumePendingLiveActivityAction();
+      let handledByPendingAction = false;
+      if (pending === 'resume' && stateRef.current === 'paused') {
+        latestActionsRef.current.resumeFromPause();
+        handledByPendingAction = true;
+      } else if (pending === 'urge' && stateRef.current === 'running') {
+        latestActionsRef.current.triggerUrgeSurf();
+        handledByPendingAction = true;
+      }
+
+      if (leaveStartRef.current === null) return;
       const awaySeconds = Math.floor((Date.now() - leaveStartRef.current) / 1000);
       leaveStartRef.current = null;
+      if (handledByPendingAction) return;
       if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
       if (leaveMirrorShownRef.current) return;
       if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
@@ -295,16 +320,7 @@ export function TimerView({
         'Log it if that pulled you off track. No effect on your rep either way.',
         [
           { text: 'Not now', style: 'cancel' },
-          {
-            text: 'Log it',
-            onPress: () => {
-              fireHaptic('urge');
-              setPauseStart(Date.now());
-              setSelectedCategory(null);
-              setUrgeLeft(30);
-              setState('urge');
-            },
-          },
+          { text: 'Log it', onPress: () => latestActionsRef.current.triggerUrgeSurf() },
         ],
       );
     };
@@ -499,6 +515,18 @@ export function TimerView({
     setState('running');
     fireHaptic('return');
   };
+
+  // Shared by the manual "I want to escape" button, the leave-mirror prompt,
+  // and a lock-screen button tap -- one accurate urge-surf entry point.
+  const triggerUrgeSurf = () => {
+    fireHaptic('urge');
+    setPauseStart(Date.now());
+    setSelectedCategory(null);
+    setUrgeLeft(30);
+    setState('urge');
+  };
+
+  latestActionsRef.current = { resumeFromPause, triggerUrgeSurf };
 
   const triggerLeave = () => {
     if (pauseStart) {
@@ -828,12 +856,7 @@ export function TimerView({
               {/* TEM-55: Urge zone — hidden during recovery (no urge mechanic applies) */}
               {!isRecovery && (
                 <MotionPressable
-                  onPress={() => {
-                    fireHaptic('urge');
-                    setPauseStart(Date.now());
-                    setSelectedCategory(null);
-                    setState('urge');
-                  }}
+                  onPress={triggerUrgeSurf}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
                   className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"

@@ -1,5 +1,6 @@
 internal import ExpoModulesCore
 import ActivityKit
+import AppIntents
 import Foundation
 
 // Shared between the main app (this file) and the widget extension at
@@ -27,12 +28,82 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
   public var startTime: Date
 }
 
+// Must match the App Group in mobile/plugins/withLiveActivity.js.
+private let tempoAppGroupId = "group.com.vickiyao.tempo"
+private let pendingActionKey = "tempo.pendingLiveActivityAction"
+
+private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
+  Activity<TempoLiveActivityAttributes>.activities.first { $0.id == id }
+}
+
+// Interactive Live Activity buttons. Despite modules/TempoWidget/ also
+// declaring types named ResumeRepIntent/LogUrgeIntent (needed only so
+// Button(intent:) type-checks in the widget's SwiftUI code), iOS always runs
+// LiveActivityIntent.perform() in the MAIN APP's process, never the widget
+// extension's -- confirmed against community ActivityKit writeups, since
+// Apple's own docs don't state this explicitly. The widget's copies are
+// inert placeholders and must never contain real logic.
+@available(iOS 17.0, *)
+struct ResumeRepIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Resume Rep"
+
+  @Parameter(title: "Activity ID")
+  var activityId: String
+
+  init() {}
+  init(activityId: String) { self.activityId = activityId }
+
+  func perform() async throws -> some IntentResult {
+    if let activity = runningActivity(id: activityId) {
+      var state = activity.content.state
+      state.virtualStartDate = Date().addingTimeInterval(-Double(state.pausedElapsedSeconds))
+      state.isPaused = false
+      await activity.update(ActivityContent(state: state, staleDate: nil))
+    }
+    UserDefaults(suiteName: tempoAppGroupId)?.set("resume", forKey: pendingActionKey)
+    return .result()
+  }
+}
+
+@available(iOS 17.0, *)
+struct LogUrgeIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "I Want To Escape"
+
+  @Parameter(title: "Activity ID")
+  var activityId: String
+
+  init() {}
+  init(activityId: String) { self.activityId = activityId }
+
+  func perform() async throws -> some IntentResult {
+    if let activity = runningActivity(id: activityId) {
+      var state = activity.content.state
+      state.pausedElapsedSeconds = state.isPaused
+        ? state.pausedElapsedSeconds
+        : Int(Date().timeIntervalSince(state.virtualStartDate))
+      state.isPaused = true
+      await activity.update(ActivityContent(state: state, staleDate: nil))
+    }
+    UserDefaults(suiteName: tempoAppGroupId)?.set("urge", forKey: pendingActionKey)
+    return .result()
+  }
+}
+
 class LiveActivity: Module {
   // Maps activity ID → Activity so we can update/end it later
   private var activities: [String: Any] = [:]
 
   func definition() -> ModuleDefinition {
     Name("LiveActivity")
+
+    // Reads and clears a pending action left by ResumeRepIntent/LogUrgeIntent's
+    // perform() above (a lock-screen button tap). Returns "resume", "urge", or nil.
+    Function("consumePendingAction") { () -> String? in
+      let defaults = UserDefaults(suiteName: tempoAppGroupId)
+      let action = defaults?.string(forKey: pendingActionKey)
+      defaults?.removeObject(forKey: pendingActionKey)
+      return action
+    }
 
     // Returns true if Live Activities are enabled on this device
     Function("isSupported") { () -> Bool in
