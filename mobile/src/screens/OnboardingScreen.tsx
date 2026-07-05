@@ -492,7 +492,7 @@ export function Onboarding({
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
             <View className="pt-4">
-              <View className="mb-6 flex-row items-start gap-3.5">
+              <View className="mb-6 flex-row items-start gap-4">
                 <View className="mt-1 h-[52px] w-[52px] items-center justify-center rounded-full border border-sage/30 bg-sage/10">
                   <RotateCcw size={26} color={SAGE} strokeWidth={1.9} />
                 </View>
@@ -858,7 +858,7 @@ function FocusBaselineReveal({
         </View>
 
         {/* Focus Tank row */}
-        <View className="flex-row items-center gap-3.5 border-b border-rule px-5 py-4">
+        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
           <View className="h-10 w-10 items-center justify-center rounded-xl bg-ember/10">
             <Target size={19} color={EMBER} strokeWidth={1.9} />
           </View>
@@ -879,7 +879,7 @@ function FocusBaselineReveal({
         </View>
 
         {/* Return loop row */}
-        <View className="flex-row items-center gap-3.5 border-b border-rule px-5 py-4">
+        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
           <View className="h-10 w-10 items-center justify-center rounded-xl bg-sage/10">
             <RotateCcw size={19} color={SAGE} strokeWidth={1.9} />
           </View>
@@ -937,7 +937,7 @@ function FocusBaselineReveal({
       </MotionPressable>
 
       {showCalc && (
-        <View className="mb-8 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
+        <View className="mb-8 gap-3 rounded-xl border border-rule bg-paper-lift px-5 py-4">
           <CalcRow label="Frequency" value={freqDisplay} />
           <CalcRow label="Goal" value={goalLabel ?? 'Not set'} />
           <CalcRow
@@ -1053,7 +1053,7 @@ function PaywallExitDrawer({
             onPress={onChooseWeekly}
             accessibilityRole="button"
             accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
-            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
+            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-4"
             pressScale={0.985}
           >
             <View className="flex-row items-center justify-between gap-3">
@@ -1073,7 +1073,7 @@ function PaywallExitDrawer({
           </MotionPressable>
         ) : null}
 
-        <View className="gap-2.5">
+        <View className="gap-3">
           {onChooseWeekly && weeklyPlan ? (
             <MotionPressable
               onPress={onChooseWeekly}
@@ -1189,7 +1189,7 @@ function TrialConfirmationStep({
         ))}
       </View>
 
-      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-3.5'} rounded-lg bg-sage/10`}>
+      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg bg-sage/10`}>
         <View className="flex-row items-center gap-2">
           <ShieldCheck size={16} color={SAGE} strokeWidth={2} />
           <Text className="text-[13px] font-bold text-sage">No charge today</Text>
@@ -1257,7 +1257,7 @@ function TrainingProfile({
 
   return (
     <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
-      <View className={`${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} rounded-lg bg-paper-lift/70`}>
+      <View className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} rounded-lg bg-paper-lift/70`}>
         {showArchetype && archetypeLabel && (
           <>
             <TrainingProfileCell

@@ -280,12 +280,12 @@ export function PlanSession({
                   <View
                     style={{
                       position: 'absolute',
-                      top: -9,
+                      top: -8,
                       left: '50%',
                       transform: [{ translateX: -28 }],
                       minWidth: 56,
                       alignItems: 'center',
-                      paddingHorizontal: 5,
+                      paddingHorizontal: 4,
                       paddingVertical: 1,
                       borderRadius: 7,
                       backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
@@ -297,18 +297,18 @@ export function PlanSession({
                   </View>
                 )}
                 {isNew && (
-                  <View style={{ position: 'absolute', top: -7, right: -7, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
+                  <View style={{ position: 'absolute', top: -8, right: -8, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
                     <Text style={{ fontSize: 7, fontWeight: '800', color: '#3a2410', letterSpacing: 0.4 }}>NEW</Text>
                   </View>
                 )}
               </View>
-              <View style={{ height: 6 }}>
+              <View style={{ height: 8 }}>
                 {isTrainingTarget && (
                   <View
                     style={{
                       marginTop: 2,
                       width: 28,
-                      height: 3,
+                      height: 4,
                       borderRadius: 2,
                       backgroundColor: isActive ? '#a33028' : '#5c8567',
                     }}

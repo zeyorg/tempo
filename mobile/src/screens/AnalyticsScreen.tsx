@@ -1426,7 +1426,7 @@ function HeroSummary({
         </>
       )}
 
-      <View className="mt-4 flex-row gap-2.5">
+      <View className="mt-4 flex-row gap-3">
         <SnapshotCard
           icon={Route}
           value={routeReady ? topRoute || 'Not yet' : 'Not yet'}
@@ -1453,7 +1453,7 @@ function HeroSummary({
       </View>
 
       {showFuseInfo && (
-        <View className="mt-2 rounded-lg border border-sage/30 bg-sage/10 px-3 py-2.5">
+        <View className="mt-2 rounded-lg border border-sage/30 bg-sage/10 px-3 py-3">
           <Text className="text-xs leading-5 text-ink-mute">
             Average time before the first urge across your last {Math.max(firstUrgeDataPoints, MIN_PATTERN_URGES)} timed sessions. Later is better - it means early urges are giving you more room.
           </Text>
@@ -1768,7 +1768,7 @@ function ChallengeRow({ view }: { view: ActiveChallengeView }) {
         <Text className="text-sm font-semibold text-ink" numberOfLines={1}>{view.definition.name}</Text>
         <Text className="text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{view.progress}/{view.target}</Text>
       </View>
-      <Text className="mb-2.5 text-xs leading-5 text-ink-faint" numberOfLines={2}>{view.definition.description}</Text>
+      <Text className="mb-3 text-xs leading-5 text-ink-faint" numberOfLines={2}>{view.definition.description}</Text>
       <View className="flex-row gap-1">
         {Array.from({ length: view.target }).map((_, i) => (
           <View

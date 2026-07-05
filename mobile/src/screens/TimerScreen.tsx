@@ -655,7 +655,7 @@ export function TimerView({
                   onPress={() => leaveEarly('hadToGo')}
                   accessibilityRole="button"
                   accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-5"
+                  className="w-full min-h-24 items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-4"
                 >
                   <Text className="text-[15px] font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
                   <Text className="text-xs text-ink-faint text-center mt-1">Saved, not Escaped.</Text>
@@ -665,7 +665,7 @@ export function TimerView({
                   onPress={() => leaveEarly('gaveIn')}
                   accessibilityRole="button"
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-5"
+                  className="w-full min-h-24 items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-4"
                 >
                   <Text className="text-[15px] font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
                   <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
@@ -804,7 +804,7 @@ export function TimerView({
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5 ' +
+                      'min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
@@ -825,7 +825,7 @@ export function TimerView({
                     onPress={addMinute}
                     accessibilityRole="button"
                     accessibilityLabel="Extend target by 1 minute"
-                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5"
+                    className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
                   >
                     <Plus size={13} color="#9a918a" />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
@@ -1053,7 +1053,7 @@ export function TimerView({
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
               accessibilityRole="button"
-              className="mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
+              className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
               pressScale={0.985}
             >
               <Text className="text-base font-bold text-paper">Finish rep</Text>

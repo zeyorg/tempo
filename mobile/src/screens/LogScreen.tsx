@@ -278,7 +278,7 @@ export function LogView({
           {selectedEscapeRoutes.length > 0 && (
             <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
               <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
-              <View className="gap-2.5">
+              <View className="gap-3">
                 <View className="flex-row items-center justify-between gap-4">
                   <Text className="text-xs text-ink-faint">{selectedEscapeRoutes.length > 1 ? 'Routes' : 'Route'}</Text>
                   <Text className="flex-1 text-right text-xs font-medium text-ink">{selectedEscapeRoutes.join(', ')}</Text>

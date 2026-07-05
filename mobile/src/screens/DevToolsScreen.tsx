@@ -59,7 +59,7 @@ function Stepper({
         >
           <Minus size={16} color="#2a2521" />
         </MotionPressable>
-        <View className="min-w-[88px] flex-1 items-center justify-center rounded-lg border border-rule bg-paper py-2.5">
+        <View className="min-w-[88px] flex-1 items-center justify-center rounded-lg border border-rule bg-paper py-3">
           <Text className="text-lg font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
             {value}{suffix ? ` ${suffix}` : ''}
           </Text>
@@ -103,7 +103,7 @@ function Segment<T extends string>({
               onPress={() => onChange(option)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              className={'flex-1 items-center rounded-lg border py-2.5 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+              className={'flex-1 items-center rounded-lg border py-3 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
             >
               <Text className={'text-sm font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>
                 {toLabel ? toLabel(option) : option}

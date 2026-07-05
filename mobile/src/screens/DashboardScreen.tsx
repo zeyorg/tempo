@@ -255,7 +255,7 @@ export function Dashboard({
               }
             }}>
             <View className="flex-row items-center">
-              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <TempoLogo size={36} />
               </View>
               <Text
@@ -623,7 +623,7 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
         const status = repStatus(rep);
         const isDue = status === 'now';
         return (
-          <View key={rep.id} className={`rounded-xl border px-3 py-2.5 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
+          <View key={rep.id} className={`rounded-xl border px-3 py-3 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
             <View className="flex-row items-center justify-between gap-3">
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
@@ -997,7 +997,7 @@ function PostRecoveryNudge({
 }) {
   return (
     <View className="mb-4 mt-1 w-full rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
-      <View className="mb-2.5 flex-row items-start justify-between">
+      <View className="mb-3 flex-row items-start justify-between">
         <Text className="flex-1 pr-2 text-sm font-semibold leading-5 text-sage">
           Pressure's lower. Ready for a short one?
         </Text>

@@ -42,7 +42,7 @@ export function ConfirmSheet({
         <MotionPressable
           onPress={onConfirm}
           accessibilityRole="button"
-          className={`mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] ${destructive ? 'bg-rust' : 'bg-ember'}`}
+          className={`mb-3 min-h-[52px] items-center justify-center rounded-[14px] ${destructive ? 'bg-rust' : 'bg-ember'}`}
           pressScale={0.985}
         >
           <Text className="text-base font-bold text-paper">{confirmLabel}</Text>
