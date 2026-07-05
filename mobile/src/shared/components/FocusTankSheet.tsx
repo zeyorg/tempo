@@ -4,7 +4,7 @@ import { MotionPressable } from './MotionPressable';
 import { Info } from 'lucide-react-native';
 import { FocusTankInfoModal } from './FocusTankInfoModal';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
-import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
+import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints, getFocusTankCapacityFill } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
 import { DraggableSheet } from './DraggableSheet';
 
@@ -38,6 +38,7 @@ export function FocusTankSheet({
   );
   const headerTitle = title ?? "Today's Focus Load";
   const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';
+  const capacityFill = getFocusTankCapacityFill(breakdown.remainingPercent);
 
   return (
     <>
@@ -97,7 +98,7 @@ export function FocusTankSheet({
         <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
           <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
             <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity</Text>
-            <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
+            <Text style={{ color: capacityFill.color }}> - {breakdown.remainingPercent}% left</Text>
           </Text>
           {onSeeReps && (
             <MotionPressable

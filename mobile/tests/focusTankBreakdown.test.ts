@@ -1,4 +1,4 @@
-import { buildFocusTankBreakdown, formatSignedPoints } from '../src/shared/lib/focusTankBreakdown';
+import { buildFocusTankBreakdown, formatSignedPoints, getFocusTankCapacityFill } from '../src/shared/lib/focusTankBreakdown';
 import { SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -119,4 +119,12 @@ test('signed point formatting keeps zero neutral', () => {
   assert.strictEqual(formatSignedPoints(5), '+5 pts');
   assert.strictEqual(formatSignedPoints(-3), '-3 pts');
   assert.strictEqual(formatSignedPoints(0), '0 pts');
+});
+
+test('focus tank capacity fill preserves threshold boundaries', () => {
+  assert.deepStrictEqual(getFocusTankCapacityFill(60), { tier: 'good', color: '#5c8567' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(59), { tier: 'warm', color: '#a37a4f' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(30), { tier: 'warm', color: '#a37a4f' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(29), { tier: 'low', color: '#c2380a' });
+  assert.deepStrictEqual(getFocusTankCapacityFill(0), { tier: 'low', color: '#c2380a' });
 });
