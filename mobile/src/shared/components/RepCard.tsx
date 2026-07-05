@@ -8,6 +8,7 @@ import { resolveSessionCategoryColor, resolveSessionCategoryLabel } from '../lib
 import { RepCategory, SessionData } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { COLORS } from '../lib/colors';
 
 function statusPill(session: SessionData): { label: string; className: string } {
   if (session.isManual) return { label: 'history', className: 'border-rule bg-paper-lift text-ink-mute' };
@@ -84,7 +85,7 @@ export function RepCard({
           {session.goal || 'Focus rep'}
         </Text>
         <View className="mb-4 flex-row items-center gap-2">
-          <Activity size={12} color="#867f78" />
+          <Activity size={12} color={COLORS.inkSoft} />
           <Text className="text-[11px] font-semibold uppercase tracking-wide text-ink-mute">
             {kindLabel(session)}
             {session.mode && session.mode !== 'Recovery' ? ` · ${session.mode}` : ''}

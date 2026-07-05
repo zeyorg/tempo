@@ -30,6 +30,7 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -639,7 +640,7 @@ export function TimerView({
         <Animated.View
           pointerEvents="none"
           style={[
-            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f7f4f0' },
+            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper },
             introBackdropStyle,
           ]}
         >
@@ -680,7 +681,7 @@ export function TimerView({
                 Leaving early
               </Text>
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: '#2a2521', marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
+                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: COLORS.ink, marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
               >
                 What happened?
               </Text>
@@ -734,7 +735,7 @@ export function TimerView({
                       fontSize: 72,
                       fontWeight: '300',
                       lineHeight: 80,
-                      color: urgeLeft === 0 ? '#5c8567' : '#2a2521',
+                      color: urgeLeft === 0 ? '#5c8567' : COLORS.ink,
                     }}
                   >
                     {urgeLeft}s
@@ -743,13 +744,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: COLORS.inkSoft }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -846,7 +847,7 @@ export function TimerView({
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
-                    <Minus size={13} color="#9a918a" />
+                    <Minus size={13} color={COLORS.inkSoft} />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                 )}
@@ -856,7 +857,7 @@ export function TimerView({
                   accessibilityLabel="Pause"
                   className="h-[44px] flex-1 items-center justify-center rounded-2xl border border-rule bg-paper-lift"
                 >
-                  <Pause size={20} color="#2a2521" />
+                  <Pause size={20} color={COLORS.ink} />
                 </MotionPressable>
                 {target > 0 && (
                   <MotionPressable
@@ -865,7 +866,7 @@ export function TimerView({
                     accessibilityLabel="Extend target by 1 minute"
                     className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
                   >
-                    <Plus size={13} color="#9a918a" />
+                    <Plus size={13} color={COLORS.inkSoft} />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                 )}
@@ -898,7 +899,7 @@ export function TimerView({
                   hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
                   className="flex-row items-center justify-center gap-1.5 py-3"
                 >
-                  <BookmarkPlus size={14} color="#9a918a" />
+                  <BookmarkPlus size={14} color={COLORS.inkSoft} />
                   <Text className="text-xs font-medium text-ink-faint">
                     {parkedThoughts.length > 0
                       ? `Park a thought · ${parkedThoughts.length} parked`
@@ -957,7 +958,7 @@ export function TimerView({
                       accessibilityLabel="Fewer urges"
                       className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                     >
-                      <Minus size={14} color="#2a2521" />
+                      <Minus size={14} color={COLORS.ink} />
                     </MotionPressable>
                     <Text className="min-w-[64px] text-center text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                       {devUrges} urge{devUrges === 1 ? '' : 's'}
@@ -968,7 +969,7 @@ export function TimerView({
                       accessibilityLabel="More urges"
                       className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                     >
-                      <Plus size={14} color="#2a2521" />
+                      <Plus size={14} color={COLORS.ink} />
                     </MotionPressable>
                     <MotionPressable
                       onPress={() => devFinish(devOutcome)}
@@ -1061,7 +1062,7 @@ export function TimerView({
                 className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl bg-ember px-4 py-3"
                 pressScale={0.985}
               >
-                <Play size={18} color="#f7f4f0" />
+                <Play size={18} color={COLORS.paper} />
                 <Text className="text-base font-bold text-paper">Resume</Text>
               </MotionPressable>
             </View>
@@ -1313,7 +1314,7 @@ function CountdownDisplay({
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? '#4a7c59' : '#2a2521' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink }}
           numberOfLines={1}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}

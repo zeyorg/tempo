@@ -12,6 +12,7 @@ import {
   type OAuthProvider,
 } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
+import { COLORS } from '../shared/lib/colors';
 
 // TEMP DIAGNOSTIC — remove once the OTA-update investigation is closed.
 let _updatesInfo = 'native module unavailable';
@@ -134,7 +135,7 @@ export function SignInView({
             <View style={styles.inputContainer}>
               <TextInput
                 placeholder="sample@gmail.com"
-                placeholderTextColor="#7f756a"
+                placeholderTextColor={COLORS.inkSoft}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
@@ -149,7 +150,7 @@ export function SignInView({
               <View style={styles.inputSecureFieldContainer}>
                 <TextInput
                   placeholder="Enter your password"
-                  placeholderTextColor="#7f756a"
+                  placeholderTextColor={COLORS.inkSoft}
                   secureTextEntry={!passwordVisible}
                   autoCapitalize="none"
                   autoComplete="password"

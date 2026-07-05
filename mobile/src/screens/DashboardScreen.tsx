@@ -24,6 +24,7 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
@@ -49,7 +50,7 @@ function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
 
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
-    shadowColor: '#2a1a18',
+    shadowColor: COLORS.ink,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 14,
@@ -80,10 +81,10 @@ const dashboardStyles = StyleSheet.create({
     elevation: 1,
   },
   resetButtonShadow: {
-    backgroundColor: '#4f7259',
+    backgroundColor: COLORS.sageDeep,
     borderRadius: 13,
     paddingBottom: 5,
-    shadowColor: '#3d5c47',
+    shadowColor: COLORS.sageDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
     shadowRadius: 8,
@@ -354,7 +355,7 @@ export function Dashboard({
                       {
                         height: 7,
                         borderRadius: 999,
-                        backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                        backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : COLORS.rust,
                       },
                       dashboardStyles.focusFill,
                     ]}
@@ -436,7 +437,7 @@ export function Dashboard({
                 pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
-                <SlidersHorizontal size={15} color="#2a2521" />
+                <SlidersHorizontal size={15} color={COLORS.ink} />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
             </>
@@ -506,7 +507,7 @@ export function Dashboard({
                 pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
-                <SlidersHorizontal size={15} color="#2a2521" />
+                <SlidersHorizontal size={15} color={COLORS.ink} />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
             </>
@@ -574,7 +575,7 @@ export function Dashboard({
             pressScale={0.97}
             style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
-            <Moon size={16} color="#6b6560" />
+            <Moon size={16} color={COLORS.inkSoft} />
             <Text className="text-sm font-bold text-ink">Close Day</Text>
           </MotionPressable>
         </View>
@@ -646,7 +647,7 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
                   <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
                   {onEdit && (
                     <MotionPressable onPress={() => onEdit(rep)} accessibilityRole="button" accessibilityLabel="Edit scheduled rep" className="h-7 w-7 items-center justify-center">
-                      <Pencil size={14} color="#6a635d" />
+                      <Pencil size={14} color={COLORS.inkSoft} />
                     </MotionPressable>
                   )}
                 </View>
@@ -696,7 +697,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
       <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
         <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
           <MotionPressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
-            <ArrowLeft size={20} color="#2a2521" />
+            <ArrowLeft size={20} color={COLORS.ink} />
           </MotionPressable>
           <Text className="text-base font-bold text-ink">Edit scheduled rep</Text>
         </View>
@@ -707,7 +708,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
               value={draft.label ?? ''}
               onChangeText={v => setDraft(prev => ({ ...prev, label: v }))}
               placeholder="What are you working on?"
-              placeholderTextColor="#a09890"
+              placeholderTextColor={COLORS.inkSoft}
               className="text-sm text-ink"
               style={{ minHeight: 36 }}
             />
@@ -846,7 +847,7 @@ function DashboardChallengeCard({
             <Text className="text-xs font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
               {challenge.progress}/{challenge.target}
             </Text>
-            <ChevronRight size={14} color="#867f78" />
+            <ChevronRight size={14} color={COLORS.inkSoft} />
           </View>
         </View>
         <View className="flex-row gap-1.5">

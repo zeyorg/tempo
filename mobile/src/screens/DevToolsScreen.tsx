@@ -8,6 +8,7 @@ import { DevOutcome, SeedRepOpts } from '../shared/lib/devTools';
 import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getDailyCapacityRemaining } from '../shared/lib/load';
+import { COLORS } from '../shared/lib/colors';
 
 // Alert.alert buttons are unreliable on RN-web; fall back to window.confirm there so
 // dev confirmations work in the web preview too.
@@ -57,7 +58,7 @@ function Stepper({
           accessibilityLabel={`Decrease ${label}`}
           className={'h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift ' + (atMin ? 'opacity-40' : '')}
         >
-          <Minus size={16} color="#2a2521" />
+          <Minus size={16} color={COLORS.ink} />
         </MotionPressable>
         <View className="min-w-[88px] flex-1 items-center justify-center rounded-lg border border-rule bg-paper py-3">
           <Text className="text-lg font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
@@ -71,7 +72,7 @@ function Stepper({
           accessibilityLabel={`Increase ${label}`}
           className={'h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift ' + (atMax ? 'opacity-40' : '')}
         >
-          <Plus size={16} color="#2a2521" />
+          <Plus size={16} color={COLORS.ink} />
         </MotionPressable>
       </View>
     </View>
