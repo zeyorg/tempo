@@ -66,7 +66,7 @@ export function LevelUpSheet({
               marginBottom: 18,
             }}
           >
-            Level reached
+            Focus Tank grew
           </Text>
 
           {/* Before → after transition */}

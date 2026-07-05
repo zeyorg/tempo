@@ -283,7 +283,7 @@ export function LevelUpCelebration({
   if (!visible || !payload) return null;
 
   const subtitle = payload.isMax
-    ? `${payload.newTarget} min · longest rep unlocked`
+    ? `${payload.newTarget} min target · longest rep ever`
     : `${payload.newTarget} min target · new length unlocked`;
 
   // Tap only fast-forwards, and only after the guard window — it can never skip the moment.

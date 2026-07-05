@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View, Platform } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
@@ -13,20 +13,6 @@ import {
 } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
-
-// TEMP DIAGNOSTIC — remove once the OTA-update investigation is closed.
-let _updatesInfo = 'native module unavailable';
-try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const Updates = Platform.OS === 'web' ? null : require('expo-updates');
-  if (Updates) {
-    _updatesInfo = Updates.isEmbeddedLaunch
-      ? `embedded build (no OTA applied) · runtime ${Updates.runtimeVersion}`
-      : `OTA update ${Updates.updateId ?? '?'} · created ${Updates.createdAt ?? '?'}`;
-  }
-} catch (e: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-  _updatesInfo = `expo-updates threw: ${e?.message ?? e}`;
-}
 
 export function SignInView({
   onBack,
@@ -105,11 +91,6 @@ export function SignInView({
           <Pressable accessibilityRole="button" accessibilityLabel="Back to profile" onPress={onBack} style={styles.backButton}>
             <Ionicons name="chevron-back" size={24} color="#1e1714" />
           </Pressable>
-
-          {/* TEMP DIAGNOSTIC — remove once the OTA-update investigation is closed. */}
-          <Text style={{ color: '#a33028', fontSize: 10, marginTop: 56 }} selectable>
-            DEBUG: {_updatesInfo}
-          </Text>
 
           <View style={styles.heading}>
             <Text style={[styles.headingLabel, { letterSpacing: -0.5, fontSize: screen.rf(40), fontFamily: DISPLAY_FONT_BOLD }]}>
