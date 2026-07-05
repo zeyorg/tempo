@@ -146,7 +146,6 @@ function TempoApp() {
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
-  const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
   const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
@@ -303,7 +302,6 @@ function TempoApp() {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
     setLastSavedReward(undefined);
-    setAutoEndMessage(null);
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
@@ -853,7 +851,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -893,8 +891,6 @@ function TempoApp() {
                 onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
                 onOpenChallenge={() => setScreen('profile')}
                 openLadderSignal={openLadderSignal}
-                autoEndMessage={autoEndMessage}
-                onDismissAutoEndMessage={() => setAutoEndMessage(null)}
                 showPostRecoveryNudge={showPostRecoveryNudge}
                 onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
                 onSaveScheduledRep={rep =>

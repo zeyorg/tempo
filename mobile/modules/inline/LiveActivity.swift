@@ -34,9 +34,18 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
 // cross-process. An App Group would only be needed if perform() ran in the
 // widget extension's process, which it doesn't.
 private let pendingActionKey = "tempo.pendingLiveActivityAction"
+// Correlates the pending action with the specific rep it was for, so a tap
+// that never got consumed (e.g. the app was killed, not just backgrounded)
+// can't leak into a later, unrelated rep on the next cold launch.
+private let pendingActionActivityIdKey = "tempo.pendingLiveActivityActionActivityId"
 
 private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
   Activity<TempoLiveActivityAttributes>.activities.first { $0.id == id }
+}
+
+private func recordPendingAction(_ action: String, activityId: String) {
+  UserDefaults.standard.set(action, forKey: pendingActionKey)
+  UserDefaults.standard.set(activityId, forKey: pendingActionActivityIdKey)
 }
 
 // Interactive Live Activity buttons. Despite modules/TempoWidget/ also
@@ -63,7 +72,7 @@ struct ResumeRepIntent: LiveActivityIntent {
       state.isPaused = false
       await activity.update(ActivityContent(state: state, staleDate: nil))
     }
-    UserDefaults.standard.set("resume", forKey: pendingActionKey)
+    recordPendingAction("resume", activityId: activityId)
     return .result()
   }
 }
@@ -87,7 +96,7 @@ struct LogUrgeIntent: LiveActivityIntent {
       state.isPaused = true
       await activity.update(ActivityContent(state: state, staleDate: nil))
     }
-    UserDefaults.standard.set("urge", forKey: pendingActionKey)
+    recordPendingAction("urge", activityId: activityId)
     return .result()
   }
 }
@@ -100,11 +109,17 @@ class LiveActivity: Module {
     Name("LiveActivity")
 
     // Reads and clears a pending action left by ResumeRepIntent/LogUrgeIntent's
-    // perform() above (a lock-screen button tap). Returns "resume", "urge", or nil.
-    Function("consumePendingAction") { () -> String? in
+    // perform() above (a lock-screen button tap). Only returns it if it was
+    // recorded for THIS activityId -- an action left over from a rep that
+    // ended or whose app process was killed before it could be consumed must
+    // never apply to a later, unrelated rep. Returns "resume", "urge", or nil.
+    Function("consumePendingAction") { (activityId: String) -> String? in
       let defaults = UserDefaults.standard
       let action = defaults.string(forKey: pendingActionKey)
+      let forActivityId = defaults.string(forKey: pendingActionActivityIdKey)
       defaults.removeObject(forKey: pendingActionKey)
+      defaults.removeObject(forKey: pendingActionActivityIdKey)
+      guard forActivityId == activityId else { return nil }
       return action
     }
 

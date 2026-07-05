@@ -142,8 +142,6 @@ export function Dashboard({
   onOpenDevTools,
   onOpenChallenge,
   openLadderSignal,
-  autoEndMessage,
-  onDismissAutoEndMessage,
   showPostRecoveryNudge,
   onDismissPostRecoveryNudge,
   onStartPostRecoveryRep,
@@ -162,8 +160,6 @@ export function Dashboard({
   onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
   openLadderSignal?: number;
-  autoEndMessage?: string | null;
-  onDismissAutoEndMessage?: () => void;
   showPostRecoveryNudge?: boolean;
   onDismissPostRecoveryNudge?: () => void;
   onStartPostRecoveryRep?: (durationMinutes: number) => void;
@@ -362,21 +358,6 @@ export function Dashboard({
               urges={todayUrges}
             />
           </Animated.View>
-
-          {autoEndMessage && (
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="flex-1 pr-2 text-sm text-ink-mute">{autoEndMessage}</Text>
-              <MotionPressable
-                pressScale={0.92}
-                onPress={onDismissAutoEndMessage}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss auto-end message"
-              >
-                <Text className="text-xs text-ink-faint">×</Text>
-              </MotionPressable>
-            </View>
-          )}
           </View>{/* end dimming wrapper */}
 
           <Animated.View entering={FadeIn.delay(120).duration(160)} className="w-full">

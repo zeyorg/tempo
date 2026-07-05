@@ -8,15 +8,13 @@ export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'F
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
-  type: 'urge' | 'valid' | 'background';
+  type: 'urge' | 'valid';
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
-  /** Set on background pauses by the check-in overlay (TEM-23). null until user responds. */
-  reason?: 'distraction' | 'valid' | null;
 }
 
 export interface ParkedThought {

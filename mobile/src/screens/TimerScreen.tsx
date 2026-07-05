@@ -211,8 +211,9 @@ export function TimerView({
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
   // over a stale pauseStart/elapsed from the render that registered them.
-  const latestActionsRef = useRef<{ resumeFromPause: () => void; triggerUrgeSurf: () => void }>({
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void }>({
     resumeFromPause: () => {},
+    returnFocus: () => {},
     triggerUrgeSurf: () => {},
   });
 
@@ -296,11 +297,19 @@ export function TimerView({
 
       // A lock-screen button tap (Resume / "I want to escape") always takes
       // priority over the leave-mirror's own guess about what happened --
-      // the user already told us explicitly.
-      const pending = consumePendingLiveActivityAction();
+      // the user already told us explicitly. The Live Activity shows "Resume"
+      // whenever isPaused is true, which covers BOTH the manual 'paused'
+      // state and 'urge' (isPaused = state !== 'running') -- resume needs to
+      // handle both, routing to the matching in-app action for each.
+      const pending = liveActivityIdRef.current
+        ? consumePendingLiveActivityAction(liveActivityIdRef.current)
+        : null;
       let handledByPendingAction = false;
       if (pending === 'resume' && stateRef.current === 'paused') {
         latestActionsRef.current.resumeFromPause();
+        handledByPendingAction = true;
+      } else if (pending === 'resume' && stateRef.current === 'urge') {
+        latestActionsRef.current.returnFocus();
         handledByPendingAction = true;
       } else if (pending === 'urge' && stateRef.current === 'running') {
         latestActionsRef.current.triggerUrgeSurf();
@@ -526,7 +535,7 @@ export function TimerView({
     setState('urge');
   };
 
-  latestActionsRef.current = { resumeFromPause, triggerUrgeSurf };
+  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf };
 
   const triggerLeave = () => {
     if (pauseStart) {
