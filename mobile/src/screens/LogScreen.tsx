@@ -285,7 +285,7 @@ export function LogView({
 
           {selectedEscapeRoutes.length > 0 && (
             <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
-              <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
+              <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ember/70">Escape</Text>
               <View className="gap-3">
                 <View className="flex-row items-center justify-between gap-4">
                   <Text className="text-xs text-ink-faint">{selectedEscapeRoutes.length > 1 ? 'Routes' : 'Route'}</Text>
@@ -297,11 +297,11 @@ export function LogView({
 
           {!!selected.reflectionTags?.length && (
             <View className="mt-4">
-              <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Conditions</Text>
+              <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Conditions</Text>
               <View className="flex-row flex-wrap gap-1.5">
                 {selected.reflectionTags.map(tag => (
                   <View key={tag} className="rounded-full border border-rule bg-paper px-2.5 py-1">
-                    <Text className="text-[11px] text-ink-mute">{tag}</Text>
+                    <Text className="text-xs text-ink-mute">{tag}</Text>
                   </View>
                 ))}
               </View>
@@ -329,7 +329,7 @@ export function LogView({
               return (
                 <View key={idx} className={`py-2 ${last ? '' : 'border-b border-rule'}`}>
                   <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
-                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                  <Text className="mt-0.5 text-xs text-ink-faint">at {timeLabel}</Text>
                 </View>
               );
             })}
@@ -353,7 +353,7 @@ export function LogView({
     <Screen>
       <View className="mb-5 flex-row items-center justify-between">
         <View>
-          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
+          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 30, lineHeight: 37 }}>Your reps</Text>
         </View>
         {allLoggable.length > 0 && (
           <View className="flex-row items-center gap-2">
@@ -626,7 +626,7 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
             accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
             className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? activeClass.button : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[11px] font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
+            <Text className={`text-xs font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
               {LOG_OUTCOME_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
@@ -643,7 +643,7 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
     <View className="mb-3 rounded-[18px] border border-rule bg-paper-lift px-4 py-3">
       <View className="mb-2 flex-row items-start gap-3">
         <View className="min-w-0 flex-1 pr-1">
-          <Text className="text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
+          <Text className="text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={1}>Short, medium, or long reps</Text>
         </View>
         <View className="min-h-10 min-w-[88px] items-center justify-center rounded-full border border-clay/25 bg-paper px-3 py-1.5">
@@ -672,7 +672,7 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         {LOG_DURATION_FILTERS.map((filter, index) => (
           <Text
             key={filter}
-            className={`text-[10px] font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
+            className={`text-xs font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
             style={[
               styles.durationTickLabel,
               index === 0
@@ -759,8 +759,8 @@ function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideI
 function DaySectionHeader({ label, count }: { label: string; count: number }) {
   return (
     <View className="mb-3 mt-1 flex-row items-baseline gap-2">
-      <Text className="text-[13px] font-bold uppercase tracking-wide text-ink">{label}</Text>
-      <Text className="text-[11px] font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
+      <Text className="text-sm font-bold uppercase tracking-wide text-ink">{label}</Text>
+      <Text className="text-xs font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
     </View>
   );
 }
@@ -904,7 +904,7 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
             accessibilityLabel={LOG_EFFORT_FILTER_LABELS[f]}
             className={`min-h-9 flex-1 items-center justify-center rounded-full border px-0.5 py-1.5 ${active ? 'border-sage bg-sage/20' : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[10px] font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
+            <Text className={`text-xs font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
               {LOG_EFFORT_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
@@ -917,7 +917,7 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
 function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange: (tag: ReflectionTag) => void }) {
   return (
     <View className="mb-3">
-      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
+      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
       <View className="flex-row flex-wrap gap-2">
         {REFLECTION_TAGS.map(tag => {
           const active = value.includes(tag);
@@ -930,7 +930,7 @@ function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange
               accessibilityLabel={tag}
               className={`min-h-9 rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
             >
-              <Text className={`text-[11px] font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+              <Text className={`text-xs font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
                 {tag}
               </Text>
             </MotionPressable>
@@ -957,7 +957,7 @@ function LogCategoryFilterBar({
   if (!premium) {
     return (
       <View className="mb-3">
-        <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+        <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
         <MotionPressable
           onPress={onLockedPress}
           accessibilityRole="button"
@@ -973,7 +973,7 @@ function LogCategoryFilterBar({
 
   return (
     <View className="mb-3">
-      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
       <View className="flex-row flex-wrap gap-2">
         <CategoryFilterChip label="Any" active={!value} onPress={() => onChange(null)} />
         {categories.map(category => (
@@ -1018,7 +1018,7 @@ function CategoryFilterChip({
       }
     >
       {color && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />}
-      <Text className={`text-[11px] font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
+      <Text className={`text-xs font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
     </MotionPressable>
   );
 }
@@ -1036,7 +1036,7 @@ function RepLogEmptyState() {
         </AppText>
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
+      <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
       <View className="rounded-2xl border border-dashed border-rule bg-paper-lift p-5 opacity-70">
         <View className="mb-3 flex-row items-start justify-between gap-3">
           <View className="flex-1 flex-row items-center gap-3">
@@ -1045,18 +1045,18 @@ function RepLogEmptyState() {
             </View>
             <View className="flex-1">
               <Text className="text-sm font-medium text-ink-mute">10 minutes ago</Text>
-              <Text className="mt-1 text-[10px] font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
+              <Text className="mt-1 text-xs font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
             </View>
           </View>
-          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sage">complete</Text>
+          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-sage">complete</Text>
         </View>
         <Text className="mb-3 text-xl font-semibold text-ink-mute">Untangle the auth flow</Text>
         <View className="mb-3 flex-row flex-wrap gap-1.5">
           <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-[11px] font-semibold text-ink-mute">Clear goal</Text>
+            <Text className="text-xs font-semibold text-ink-mute">Clear goal</Text>
           </View>
           <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-[11px] font-semibold text-ink-mute">Good momentum</Text>
+            <Text className="text-xs font-semibold text-ink-mute">Good momentum</Text>
           </View>
         </View>
         <View className="flex-row justify-between border-t border-rule pt-4">

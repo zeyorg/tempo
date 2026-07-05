@@ -178,7 +178,7 @@ export function RecoveryView({
         <View className="mb-2 flex-row items-center justify-between">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color="#5c8567" />
-            <Text className="text-[11px] font-bold uppercase tracking-wider text-sage">
+            <Text className="text-xs font-bold uppercase tracking-wider text-sage">
               Focus Tank
             </Text>
           </View>
@@ -200,10 +200,10 @@ export function RecoveryView({
         </View>
 
         <View className="flex-row items-center justify-between">
-          <Text className="text-[11px] text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {tankPreview.currentPct}% {'->'} {tankPreview.afterPct}% remaining
           </Text>
-          <Text className="text-[10px] font-semibold uppercase tracking-wide text-sage">
+          <Text className="text-xs font-semibold uppercase tracking-wide text-sage">
             Restores capacity
           </Text>
         </View>

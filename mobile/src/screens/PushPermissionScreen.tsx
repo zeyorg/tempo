@@ -129,7 +129,7 @@ export function PushPermissionScreen({
           {/* Headline */}
           <Text
             className="text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, marginBottom: 8 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 32, lineHeight: 40, marginBottom: 8 }}
           >
             {headline}
           </Text>
@@ -148,7 +148,7 @@ export function PushPermissionScreen({
                 <Bell size={11} color={EMBER} strokeWidth={2} />
               </View>
               <Text className="text-xs font-bold text-ink">Tempo</Text>
-              <Text className="ml-auto text-[10px] text-ink-faint">now</Text>
+              <Text className="ml-auto text-xs text-ink-faint">now</Text>
             </View>
             <Text className="text-sm font-bold text-ink">Time to train</Text>
             <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">

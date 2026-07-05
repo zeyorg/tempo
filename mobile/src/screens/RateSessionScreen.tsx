@@ -254,7 +254,7 @@ export function RateSession({
       {/* Duration */}
       <Card className="mb-4">
         <StatLabel>Duration</StatLabel>
-        <Text className="text-3xl font-bold text-ink">{formatDuration(durationSeconds)}</Text>
+        <Text className="text-3xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatDuration(durationSeconds)}</Text>
       </Card>
 
       {!isRecovery && (
@@ -353,7 +353,7 @@ export function RateSession({
                     key={p.startTime}
                     className={`py-3 ${idx < urgePauses.length - 1 ? 'border-b border-rule' : ''}`}
                   >
-                    <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                    <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
                       At {label}
                     </Text>
                     <View className="mb-2 flex-row flex-wrap gap-2">
@@ -438,7 +438,7 @@ export function RateSession({
               return (
                 <View key={idx} className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
                   <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
-                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                  <Text className="mt-0.5 text-xs text-ink-faint">at {timeLabel}</Text>
                 </View>
               );
             })}

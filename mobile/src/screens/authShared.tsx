@@ -319,7 +319,7 @@ export const authStyles = StyleSheet.create({
   },
   comingSoonText: {
     color: COLORS.inkSoft,
-    fontSize: 11,
+    fontSize: 12,
   },
   footerText: {
     textAlign: 'center',

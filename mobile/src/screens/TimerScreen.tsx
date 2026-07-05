@@ -645,7 +645,7 @@ export function TimerView({
           ]}
         >
           <Animated.View style={introContentStyle}>
-            <Text className="mb-3 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
+            <Text className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
             <Text
               className="mb-6 text-center text-5xl font-extrabold text-ink"
               style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
@@ -677,7 +677,7 @@ export function TimerView({
 
           {state === 'leave' ? (
             <Animated.View key="leave" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
-              <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+              <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
               <Text
@@ -696,7 +696,7 @@ export function TimerView({
                   accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
                   className="w-full min-h-24 items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-4"
                 >
-                  <Text className="text-[15px] font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
+                  <Text className="text-base font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
                   <Text className="text-xs text-ink-faint text-center mt-1">Saved, not Escaped.</Text>
                 </MotionPressable>
 
@@ -706,7 +706,7 @@ export function TimerView({
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
                   className="w-full min-h-24 items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-4"
                 >
-                  <Text className="text-[15px] font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
+                  <Text className="text-base font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
                   <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
@@ -732,7 +732,7 @@ export function TimerView({
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
-                      fontSize: 72,
+                      fontSize: 80,
                       fontWeight: '300',
                       lineHeight: 80,
                       color: urgeLeft === 0 ? '#5c8567' : COLORS.ink,
@@ -744,13 +744,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: COLORS.inkSoft }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoft }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -785,10 +785,10 @@ export function TimerView({
                 )}
               </View>
               <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
-                <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
-                <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {returnBank ? (
@@ -932,7 +932,7 @@ export function TimerView({
 
               {ENABLE_DEV_TIMER_CONTROLS && (
                 <View className="mt-4 rounded-xl border border-dashed border-rule/70 bg-paper-lift p-3">
-                  <Text className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
+                  <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
                   <View className="mb-2 flex-row gap-2">
                     {(['clean', 'returned', 'escaped'] as DevTimerOutcome[]).map(o => {
                       const active = devOutcome === o;
@@ -988,7 +988,7 @@ export function TimerView({
           {state === 'urge' && (
             <View>
               <View className="mb-4" style={{ paddingTop: 4 }}>
-                <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+                <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
                 <View className="gap-2">
@@ -1135,7 +1135,7 @@ export function TimerView({
           className="bg-paper items-center justify-center px-7"
         >
           <View className="mb-8 items-center">
-            <Text className="mb-3 text-[12px] font-semibold uppercase tracking-[3px] text-clay text-center">
+            <Text className="mb-3 text-xs font-semibold uppercase tracking-[3px] text-clay text-center">
               {backgroundReturnCopy.eyebrow}
             </Text>
             <Text className="mb-3 text-3xl font-bold text-ink text-center" style={{ fontFamily: DISPLAY_FONT, lineHeight: 38 }}>
@@ -1168,7 +1168,7 @@ export function TimerView({
                 className="min-h-[68px] rounded-2xl border border-clay/50 bg-clay/10 px-5 py-4 items-center justify-center w-full"
                 pressScale={0.985}
               >
-                <Text className="text-[15px] font-bold text-clay text-center leading-5">
+                <Text className="text-base font-bold text-clay text-center leading-5">
                   Surf urge
                 </Text>
                 <Text className="mt-1 text-xs font-semibold text-clay/80 text-center">
@@ -1183,7 +1183,7 @@ export function TimerView({
               className="min-h-[56px] rounded-2xl border border-rule bg-paper-lift px-5 py-4 items-center justify-center w-full"
               pressScale={0.985}
             >
-              <Text className="text-[15px] font-semibold text-ember text-center leading-5">
+              <Text className="text-base font-semibold text-ember text-center leading-5">
                 {backgroundReturnCopy.endLabel}
               </Text>
             </MotionPressable>

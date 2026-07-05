@@ -649,12 +649,12 @@ export function SettingsView({
         </Modal>
       </Card>
       {Platform.OS === 'web' && (
-        <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
+        <AppText className="mb-5 px-1 text-xs leading-5 text-ink-mute">
           Note: reminders only fire on the iOS/Android app. The web preview is for layout.
         </AppText>
       )}
 
-      <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
+      <AppText className="mb-5 px-1 text-xs leading-5 text-ink-mute">
         More settings below. Scroll for data export and reset.
       </AppText>
 

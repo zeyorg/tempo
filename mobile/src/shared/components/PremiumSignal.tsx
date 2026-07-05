@@ -20,7 +20,7 @@ export function PremiumSignalBadge({ label = 'Premium' }: { label?: string }) {
   return (
     <View className="flex-row items-center gap-1.5 rounded-full border border-ember/25 bg-ember/10 px-2.5 py-1">
       <Sparkles size={11} color={EMBER} strokeWidth={2.5} />
-      <Text className="text-[10px] font-black uppercase tracking-wide text-ember">{label}</Text>
+      <Text className="text-xs font-black uppercase tracking-wide text-ember">{label}</Text>
     </View>
   );
 }

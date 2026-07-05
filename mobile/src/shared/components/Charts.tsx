@@ -319,7 +319,7 @@ export function LineChart({
             transform: [{ translateX: -38 }, { translateY: -46 }],
           }}
         >
-          <Text className="text-[10px] font-bold text-ink">{activeLabel}</Text>
+          <Text className="text-xs font-bold text-ink">{activeLabel}</Text>
           <Text className="text-xs font-extrabold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
             {Math.round(activeValue * 100)}%
           </Text>
