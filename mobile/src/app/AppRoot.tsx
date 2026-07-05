@@ -1,6 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -12,17 +12,10 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelActiveRepReturnNudge, cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleActiveRepReturnNudge, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
-import {
-  BACKGROUND_AUTO_END_SECONDS,
-  BACKGROUND_RETURN_NOTIFICATION_SECONDS,
-  shouldScheduleBackgroundReturnNudge,
-  shouldShowBackgroundCheck,
-  shouldStartAwayTracking,
-} from '../shared/lib/activeRepLifecycle';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -153,8 +146,6 @@ function TempoApp() {
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
-  const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
-  const [autoEndTriggered, setAutoEndTriggered] = useState(false);
   const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
@@ -194,10 +185,6 @@ function TempoApp() {
     transform: [{ translateX: -tabOffsetX.value }],
     opacity: 1 - tabGhostOpacity.value,
   }));
-  const bgStartRef = useRef<number | null>(null);
-  const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bgReturnNudgeIdRef = useRef<string | null>(null);
-  const bgReturnNudgeGenRef = useRef(0);
 
 
   useEffect(() => {
@@ -282,138 +269,6 @@ function TempoApp() {
       setScreen('dashboard');
     }
   }, [loading, userState.onboardingComplete, screen]);
-
-  // AppState listener: detect true backgrounding during an active rep.
-  // iOS can emit transient "inactive" states while the app is still visible.
-  useEffect(() => {
-    if (Platform.OS === 'web' || screen !== 'timer') return;
-
-    const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (shouldStartAwayTracking(nextState)) {
-        if (bgStartRef.current !== null) return;
-        bgStartRef.current = Date.now();
-        bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
-        if (shouldScheduleBackgroundReturnNudge(userState.preferences)) {
-          const nudgeGen = ++bgReturnNudgeGenRef.current;
-          scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
-            if (nudgeGen !== bgReturnNudgeGenRef.current) {
-              cancelActiveRepReturnNudge(id);
-            } else {
-              bgReturnNudgeIdRef.current = id;
-            }
-          });
-        }
-      } else if (nextState === 'active' && bgStartRef.current !== null) {
-        if (bgAutoEndTimerRef.current) {
-          clearTimeout(bgAutoEndTimerRef.current);
-          bgAutoEndTimerRef.current = null;
-        }
-        bgReturnNudgeGenRef.current++;
-        const pendingNudgeId = bgReturnNudgeIdRef.current;
-        bgReturnNudgeIdRef.current = null;
-        cancelActiveRepReturnNudge(pendingNudgeId);
-        const bgStart = bgStartRef.current;
-        const durationSeconds = Math.floor((Date.now() - bgStart) / 1000);
-        bgStartRef.current = null;
-
-        if (!shouldShowBackgroundCheck(durationSeconds)) return;
-
-        setActiveSession(prev =>
-          prev
-            ? {
-                ...prev,
-                pauses: [
-                  ...(prev.pauses || []),
-                  { type: 'background', startTime: bgStart, durationSeconds, reason: null },
-                ],
-              }
-            : prev,
-        );
-        setPendingBackgroundCheck({ durationSeconds, startTime: bgStart });
-      }
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-
-    return () => {
-      subscription.remove();
-      bgReturnNudgeGenRef.current++;
-      if (bgAutoEndTimerRef.current) {
-        clearTimeout(bgAutoEndTimerRef.current);
-        bgAutoEndTimerRef.current = null;
-      }
-      const pendingNudgeId = bgReturnNudgeIdRef.current;
-      bgReturnNudgeIdRef.current = null;
-      cancelActiveRepReturnNudge(pendingNudgeId);
-      bgStartRef.current = null;
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen]);
-
-  // Dev/web-only hook so Playwright can visualize the native AppState return gate.
-  useEffect(() => {
-    if (!__DEV__ || Platform.OS !== 'web' || screen !== 'timer') return;
-    const win = globalThis as any;
-    if (!win?.addEventListener) return;
-
-    const handleSimulatedBackgroundCheck = (event: any) => {
-      const rawDuration = Number(event?.detail?.durationSeconds);
-      const durationSeconds = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.floor(rawDuration) : 4 * 60;
-      const startTime = Date.now() - durationSeconds * 1000;
-      setActiveSession(prev =>
-        prev
-          ? {
-              ...prev,
-              pauses: [
-                ...(prev.pauses || []),
-                { type: 'background', startTime, durationSeconds, reason: null },
-              ],
-            }
-          : prev,
-      );
-      setPendingBackgroundCheck({ durationSeconds, startTime });
-    };
-
-    win.addEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
-    return () => win.removeEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
-  }, [screen]);
-
-  // Auto-end rep when backgrounded for >30 minutes
-  useEffect(() => {
-    if (!autoEndTriggered) return;
-    setAutoEndTriggered(false);
-    bgReturnNudgeGenRef.current++;
-    const pendingNudgeId = bgReturnNudgeIdRef.current;
-    bgReturnNudgeIdRef.current = null;
-    cancelActiveRepReturnNudge(pendingNudgeId);
-    if (!activeSession) return;
-
-    const bgStart = bgStartRef.current ?? Date.now();
-    const repDurationSeconds = Math.max(0, Math.floor((bgStart - (activeSession.startTime ?? bgStart)) / 1000));
-    const bgDurationSeconds = Math.floor((Date.now() - bgStart) / 1000);
-
-    const savedSession: SessionData = {
-      ...(activeSession as SessionData),
-      endTime: bgStart,
-      durationSeconds: repDurationSeconds,
-      outcome: 'failed',
-      wasAutoEnded: true,
-      pauses: [
-        ...(activeSession.pauses || []),
-        { type: 'background', startTime: bgStart, durationSeconds: bgDurationSeconds, reason: null },
-      ],
-    };
-
-    const repMinutes = Math.max(1, Math.round(repDurationSeconds / 60));
-    const minuteLabel = repMinutes === 1 ? '1 min' : `${repMinutes} min`;
-    setAutoEndMessage(`Away for ${minuteLabel} — rep ended. Starting the next one is the return.`);
-
-    setUserState(prev => ({ ...prev, sessions: [...prev.sessions, savedSession] }));
-    setActiveSession(null);
-    setPendingBackgroundCheck(null);
-    bgStartRef.current = null;
-    setScreen('dashboard');
-  }, [autoEndTriggered, activeSession]);
 
   // Reset log day filter when user navigates away from the log tab, so returning
   // to REPS manually always starts at today rather than a chart-tapped day.
@@ -977,11 +832,6 @@ function TempoApp() {
             setActiveSession(null);
             navigate('dashboard', 'back');
           }}
-          pendingBackgroundCheck={pendingBackgroundCheck}
-          onDismissBackgroundCheck={() => setPendingBackgroundCheck(null)}
-          onLeaveFromBackground={() => {
-            setPendingBackgroundCheck(null);
-          }}
         />
       );
     }
@@ -1000,7 +850,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 

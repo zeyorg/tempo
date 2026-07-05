@@ -93,11 +93,6 @@ export function RateSession({
     }
   };
 
-  const distractionBackgroundCount = useMemo(
-    () => (activeSession.pauses || []).filter(p => p.type === 'background' && p.reason === 'distraction').length,
-    [activeSession.pauses],
-  );
-
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [showMoreRoutes, setShowMoreRoutes] = useState(false);
@@ -222,13 +217,6 @@ export function RateSession({
             })}
           </View>
         </View>
-      )}
-
-      {/* Repeated backgrounding note */}
-      {!isRecovery && selectedOutcome !== 'failed' && distractionBackgroundCount >= 3 && (
-        <Text className="mb-4 text-sm text-ink-mute">
-          You stepped away {distractionBackgroundCount} times in this rep.
-        </Text>
       )}
 
       {isRecovery && (

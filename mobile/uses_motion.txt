@@ -1,0 +1,2 @@
+src/screens/OnboardingScreen.tsx
+src/screens/SettingsScreen.tsx

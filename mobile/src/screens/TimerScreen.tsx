@@ -28,7 +28,6 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
-import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -39,65 +38,6 @@ type DevTimerOutcome = 'clean' | 'returned' | 'escaped';
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
   return `${Math.ceil(seconds / 60)} min`;
-}
-
-function formatAwayDuration(seconds: number): string {
-  if (seconds >= 60) {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins} min ${secs} sec`;
-  }
-  return `${seconds} sec`;
-}
-
-function getBackgroundReturnCopy(durationSeconds: number) {
-  const zone = getBackgroundReturnZone(durationSeconds);
-  if (zone === 'likelyEscape') {
-    return {
-      zone,
-      eyebrow: 'LONG DRIFT',
-      title: 'Did the rep break?',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Be honest. This is how Tempo learns.`,
-      primaryLabel: 'I returned',
-      primarySub: 'Continue the rep',
-      surfSub: 'Still feel pulled away',
-      endLabel: 'Log as escaped',
-    };
-  }
-  if (zone === 'autoEnded') {
-    return {
-      zone,
-      eyebrow: 'REP ENDED',
-      title: 'This rep already ended.',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Log it honestly, then start the next return.`,
-      primaryLabel: 'Log as escaped',
-      primarySub: 'Close this ended rep',
-      surfSub: undefined,
-      endLabel: 'Review dashboard',
-    };
-  }
-  if (zone === 'strong') {
-    return {
-      zone,
-      eyebrow: 'RETURN GATE',
-      title: 'Caught the drift.',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Choose the honest return.`,
-      primaryLabel: 'Continue rep',
-      primarySub: "I'm back",
-      surfSub: 'Still pulled away',
-      endLabel: 'I gave in',
-    };
-  }
-  return {
-    zone,
-    eyebrow: 'QUICK DRIFT',
-    title: "You're back.",
-    body: `Away for ${formatAwayDuration(durationSeconds)}. If you already returned, keep the rep moving.`,
-    primaryLabel: 'Continue rep',
-    primarySub: "I'm back",
-    surfSub: 'Need help staying back',
-    endLabel: 'End rep',
-  };
 }
 
 function buildPauseBlock({
@@ -130,9 +70,6 @@ export function TimerView({
   onCancel,
   startBadge,
   urgeCategories,
-  pendingBackgroundCheck,
-  onDismissBackgroundCheck,
-  onLeaveFromBackground,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
@@ -140,9 +77,6 @@ export function TimerView({
   onCancel: () => void;
   startBadge?: { repNumber: number; consistencyLabel: string };
   urgeCategories?: string[];
-  pendingBackgroundCheck?: { durationSeconds: number; startTime: number } | null;
-  onDismissBackgroundCheck?: () => void;
-  onLeaveFromBackground?: () => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const categoryRows = (() => {
@@ -537,55 +471,6 @@ export function TimerView({
     }
   };
 
-  const markBackgroundCheck = (reason: 'valid' | 'distraction') => {
-    if (!pendingBackgroundCheck) return pauses;
-    const hasPause = pauses.some(p => p.type === 'background' && p.startTime === pendingBackgroundCheck.startTime);
-    const marked = hasPause
-      ? pauses.map(p =>
-          p.type === 'background' && p.startTime === pendingBackgroundCheck.startTime
-            ? { ...p, durationSeconds: pendingBackgroundCheck.durationSeconds, reason }
-            : p,
-        )
-      : [
-          ...pauses,
-          {
-            type: 'background' as const,
-            startTime: pendingBackgroundCheck.startTime,
-            durationSeconds: pendingBackgroundCheck.durationSeconds,
-            reason,
-          },
-        ];
-    setPauses(marked);
-    return marked;
-  };
-
-  const continueAfterBackground = () => {
-    markBackgroundCheck('valid');
-    onDismissBackgroundCheck?.();
-    fireHaptic('return');
-  };
-
-  const surfAfterBackground = () => {
-    markBackgroundCheck('distraction');
-    onDismissBackgroundCheck?.();
-    setPauseStart(Date.now());
-    setSelectedCategory(null);
-    setUrgeLeft(30);
-    setState('urge');
-    fireHaptic('urge');
-  };
-
-  const endAfterBackground = () => {
-    const finalPauses = markBackgroundCheck('distraction');
-    onLeaveFromBackground?.();
-    fireHaptic('complete');
-    if (onLeaveEarly) {
-      onLeaveEarly(elapsed, finalPauses, 'failed', parkedThoughts, targetMinutes);
-    } else {
-      onFinish(elapsed, finalPauses, parkedThoughts, targetMinutes);
-    }
-  };
-
   const addMinute = () => {
     setTargetMinutes(prev => prev + 1);
     setTargetReached(false);
@@ -632,9 +517,6 @@ export function TimerView({
   const timerMeta = target > 0
     ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
-  const backgroundReturnCopy = pendingBackgroundCheck
-    ? getBackgroundReturnCopy(pendingBackgroundCheck.durationSeconds)
-    : null;
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -1122,76 +1004,6 @@ export function TimerView({
         onCancel={() => setLeaveConfirmVisible(false)}
       />
 
-      {backgroundReturnCopy != null && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 100,
-            paddingTop: insets.top + 24,
-            paddingBottom: insets.bottom + 24,
-          }}
-          className="bg-paper items-center justify-center px-7"
-        >
-          <View className="mb-8 items-center">
-            <Text className="mb-3 text-[12px] font-semibold uppercase tracking-[3px] text-clay text-center">
-              {backgroundReturnCopy.eyebrow}
-            </Text>
-            <Text className="mb-3 text-3xl font-bold text-ink text-center" style={{ fontFamily: DISPLAY_FONT, lineHeight: 38 }}>
-              {backgroundReturnCopy.title}
-            </Text>
-            <Text className="max-w-[300px] text-sm leading-6 text-ink-mute text-center">
-              {backgroundReturnCopy.body}
-            </Text>
-          </View>
-          <View className="w-full gap-3">
-            <MotionPressable
-              onPress={backgroundReturnCopy.zone === 'autoEnded' ? endAfterBackground : continueAfterBackground}
-              accessibilityRole="button"
-              accessibilityLabel={backgroundReturnCopy.primaryLabel}
-              className="min-h-[72px] rounded-2xl bg-sage px-5 py-4 items-center justify-center w-full"
-              pressScale={0.985}
-            >
-              <Text className="text-base font-bold text-paper text-center leading-5">
-                {backgroundReturnCopy.primaryLabel}
-              </Text>
-              <Text className="mt-1 text-xs font-semibold text-paper/80 text-center">
-                {backgroundReturnCopy.primarySub}
-              </Text>
-            </MotionPressable>
-            {backgroundReturnCopy.zone !== 'autoEnded' && (
-              <MotionPressable
-                onPress={surfAfterBackground}
-                accessibilityRole="button"
-                accessibilityLabel="Surf the urge"
-                className="min-h-[68px] rounded-2xl border border-clay/50 bg-clay/10 px-5 py-4 items-center justify-center w-full"
-                pressScale={0.985}
-              >
-                <Text className="text-[15px] font-bold text-clay text-center leading-5">
-                  Surf urge
-                </Text>
-                <Text className="mt-1 text-xs font-semibold text-clay/80 text-center">
-                  {backgroundReturnCopy.surfSub}
-                </Text>
-              </MotionPressable>
-            )}
-            <MotionPressable
-              onPress={endAfterBackground}
-              accessibilityRole="button"
-              accessibilityLabel={backgroundReturnCopy.endLabel}
-              className="min-h-[56px] rounded-2xl border border-rule bg-paper-lift px-5 py-4 items-center justify-center w-full"
-              pressScale={0.985}
-            >
-              <Text className="text-[15px] font-semibold text-ember text-center leading-5">
-                {backgroundReturnCopy.endLabel}
-              </Text>
-            </MotionPressable>
-          </View>
-        </View>
-      )}
     </SafeAreaView>
   );
 }
