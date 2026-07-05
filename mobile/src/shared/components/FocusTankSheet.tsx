@@ -138,7 +138,7 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
     <View className="rounded-lg border border-rule bg-paper-lift px-4 py-3">
       <View className="mb-3 flex-row items-start justify-between gap-3">
         <Text className="flex-1 text-sm font-semibold text-ink" style={TABULAR_NUMS}>{row.label}</Text>
-        <View className="rounded-lg bg-ember/10 px-2.5 py-1">
+        <View className="rounded-lg bg-ember/10 px-3 py-1">
           <Text className="text-sm font-bold text-ember" style={TABULAR_NUMS}>{row.totalCost} pts</Text>
         </View>
       </View>

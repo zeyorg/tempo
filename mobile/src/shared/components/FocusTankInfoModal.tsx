@@ -57,8 +57,8 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Rep Cost */}
-          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+          <View className="mb-3 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
               Rep Cost · per minute
             </Text>
             <View className="mb-1.5 flex-row gap-1.5">
@@ -72,8 +72,8 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Ratings */}
-          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+          <View className="mb-3 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
               Post-Rep Energy
             </Text>
             <View className="flex-row gap-2">
@@ -96,7 +96,7 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Recovery */}
-          <View className="mb-2.5 rounded-xl border border-sage/25 bg-sage/8 p-4">
+          <View className="mb-3 rounded-xl border border-sage/25 bg-sage/8 p-4">
             <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-sage">
               Recovery
             </Text>
@@ -113,7 +113,7 @@ export function FocusTankInfoModal({
 
           {/* Tank Size */}
           <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
               Tank Size
             </Text>
             <View className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-rule">

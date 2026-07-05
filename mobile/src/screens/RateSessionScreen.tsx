@@ -429,7 +429,7 @@ export function RateSession({
               const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
               const last = idx === activeSession.parkedThoughts!.length - 1;
               return (
-                <View key={idx} className={`py-2.5 ${last ? '' : 'border-b border-rule'}`}>
+                <View key={idx} className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
                   <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
                   <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
                 </View>

@@ -139,7 +139,7 @@ export function PushPermissionScreen({
           </View>
 
           {/* Mock iOS notification pill */}
-          <View className="mt-7 rounded-xl border border-rule bg-paper-lift px-3 py-2.5">
+          <View className="mt-7 rounded-xl border border-rule bg-paper-lift px-3 py-3">
             <View className="mb-1 flex-row items-center gap-2">
               <View className="h-5 w-5 items-center justify-center rounded-md bg-ember/15">
                 <Bell size={11} color={EMBER} strokeWidth={2} />

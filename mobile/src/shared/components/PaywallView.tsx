@@ -41,7 +41,7 @@ function PaywallFeature({ icon: Icon, iconColor, label, detail, compact, primary
 }) {
   return (
     <View>
-      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4') : (compact ? 'gap-3 pb-2.5' : 'gap-3.5 pb-3.5')}`}>
+      <View className={`flex-row items-start ${compact ? 'gap-3 pb-3' : 'gap-4 pb-4'}`}>
         <View
           className={`mt-0.5 items-center justify-center rounded-xl ${primary ? (compact ? 'h-9 w-9' : 'h-10 w-10') : (compact ? 'h-8 w-8' : 'h-9 w-9')}`}
           style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
@@ -65,7 +65,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
         onPress={onPress}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-3.5'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
+        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
         pressScale={0.985}
       >
         <View className="min-w-0 flex-1 flex-row items-center gap-3">
@@ -248,7 +248,7 @@ export function PaywallView({
         <Text className="mt-1 text-ink-mute" style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}>
           {headlineSub}
         </Text>
-        <View className={`${compact ? 'mt-2.5' : 'mt-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-2.5`}>
+        <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
           <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
           <Text className="text-[13px] font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
           <Text className="ml-auto text-[12px] font-semibold text-ink-mute">No charge today</Text>
@@ -261,7 +261,7 @@ export function PaywallView({
 
       {/* What you unlock */}
       <View>
-        <Text className={`${compact ? 'mb-2.5' : 'mb-3'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
+        <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
           What you unlock
         </Text>
         <View>
@@ -277,7 +277,7 @@ export function PaywallView({
       </View>
 
       {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-2.5 gap-2' : 'mt-3.5 gap-2.5'}`}>
+      <View className={`${planCompact ? 'mt-3 gap-2' : 'mt-4 gap-3'}`}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
@@ -293,7 +293,7 @@ export function PaywallView({
             onPress={() => { setShowWeeklyPlan(true); onViewAllPlans?.(); }}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
-            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
+            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-3'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
             pressScale={0.985}
           >
             <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
