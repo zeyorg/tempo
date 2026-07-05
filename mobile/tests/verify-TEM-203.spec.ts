@@ -1,11 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const BASE_URL = process.env.TEMPO_BASE_URL ?? 'http://localhost:8102';
 const STORAGE_KEY = 'tempo_user_state';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const EXPECT_TIMEOUT = 15000;
+const BASE_DAY = new Date('2026-07-05T00:00:00.000Z').getTime();
 
 function rep(id: string, daysAgo: number, outcome: 'completed' | 'returned' | 'failed') {
-  const startTime = Date.now() - daysAgo * DAY_MS + 9 * 60 * 60 * 1000;
+  const startTime = BASE_DAY - daysAgo * DAY_MS + 9 * 60 * 60 * 1000;
   const hadUrge = outcome !== 'completed';
   return {
     id,
@@ -32,7 +34,7 @@ function rep(id: string, daysAgo: number, outcome: 'completed' | 'returned' | 'f
   };
 }
 
-async function seedApp(page: import('@playwright/test').Page) {
+async function seedApp(page: Page) {
   await page.addInitScript(([key, value]) => {
     window.localStorage.setItem(key, JSON.stringify(value));
   }, [STORAGE_KEY, {
@@ -69,52 +71,60 @@ async function seedApp(page: import('@playwright/test').Page) {
   }]);
 }
 
+async function expectProofScreenshot(page: Page, name: string) {
+  await expect(page).toHaveScreenshot(name, {
+    animations: 'disabled',
+    fullPage: false,
+    maxDiffPixelRatio: 0.03,
+  });
+}
+
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
 test('TEM-203 typography surfaces render at phone width', async ({ page }) => {
   await seedApp(page);
   await page.goto(BASE_URL);
-  await expect(page.getByRole('tab', { name: 'You' })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText('Scheduled reps')).toBeVisible();
-  await page.screenshot({ path: 'test-results/TEM-203-dashboard.png', fullPage: false });
+  await expect(page.getByRole('tab', { name: 'You' })).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expect(page.getByText('Scheduled reps')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-dashboard.png');
 
   await page.getByRole('button', { name: 'Plan session' }).first().click();
-  await expect(page.getByText('Set the rep before the clock.')).toBeVisible();
-  await page.screenshot({ path: 'test-results/TEM-203-plan.png', fullPage: false });
+  await expect(page.getByText('Set the rep before the clock.')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-plan.png');
 
   await page.goto(BASE_URL);
-  await expect(page.getByRole('tab', { name: 'You' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'You' })).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await page.getByRole('tab', { name: 'You' }).click();
-  await expect(page.getByText('Training Profile')).toBeVisible();
-  await page.screenshot({ path: 'test-results/TEM-203-analytics.png', fullPage: false });
+  await expect(page.getByText('Training Profile')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-analytics.png');
 
   await page.getByRole('button', { name: 'Open settings' }).click();
-  await expect(page.getByText('How you train')).toBeVisible();
-  await page.screenshot({ path: 'test-results/TEM-203-settings.png', fullPage: false });
+  await expect(page.getByText('How you train')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-settings.png');
 
   await page.goto(BASE_URL);
-  await expect(page.getByRole('tab', { name: 'Reps' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Reps' })).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await page.getByRole('tab', { name: 'Reps' }).click();
-  await expect(page.getByText('Your reps')).toBeVisible();
+  await expect(page.getByText('Your reps')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await page.getByRole('button', { name: 'Filters' }).click();
-  await expect(page.getByText('Rep length')).toBeVisible();
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: 'test-results/TEM-203-log-filters.png', fullPage: false });
+  await expect(page.getByText('Rep length')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expect(page.getByRole('tab', { name: 'Clean' })).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-log-filters.png');
 });
 
 test('TEM-203 onboarding typography path renders at phone width', async ({ page }) => {
   await page.goto(BASE_URL);
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
-  await expect(page.getByRole('button', { name: "Let's go" })).toBeVisible({ timeout: 15000 });
-  await page.screenshot({ path: 'test-results/TEM-203-onboarding-welcome.png', fullPage: false });
+  await expect(page.getByRole('button', { name: "Let's go" })).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-onboarding-welcome.png');
 
   await page.getByRole('button', { name: "Let's go" }).click();
-  await expect(page.getByText('Why are you')).toBeVisible();
+  await expect(page.getByText('Why are you')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await page.getByRole('button', { name: /Deep work/ }).click();
-  await page.screenshot({ path: 'test-results/TEM-203-onboarding-goal.png', fullPage: false });
+  await expectProofScreenshot(page, 'TEM-203-onboarding-goal.png');
 
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('How often will you train?')).toBeVisible();
-  await page.screenshot({ path: 'test-results/TEM-203-onboarding-rhythm.png', fullPage: false });
+  await expect(page.getByText('How often will you train?')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expectProofScreenshot(page, 'TEM-203-onboarding-rhythm.png');
 });

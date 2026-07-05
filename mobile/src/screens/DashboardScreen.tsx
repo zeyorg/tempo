@@ -16,7 +16,7 @@ import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/chal
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
@@ -270,7 +270,7 @@ export function Dashboard({
               </View>
               <Text
                 className="text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: 24, lineHeight: 30, paddingBottom: 2 }}
+                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, paddingBottom: 2 }}
               >
                 Tempo
               </Text>
@@ -420,7 +420,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     Start Reset
                   </Text>
@@ -467,7 +467,7 @@ export function Dashboard({
                     )}
                   </View>
                   <View className="items-end">
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 40, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
                       {(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}m
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
@@ -488,7 +488,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     {startLabel}
                   </Text>
@@ -914,7 +914,7 @@ function FirstRunBanner({
           <View className="items-end">
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontSize: 40, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
             >
               {duration}m
             </Text>
@@ -974,7 +974,7 @@ function FirstRunBanner({
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
           >
             Start your first rep
           </Text>

@@ -14,7 +14,7 @@ import { ensureRepCategories } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
 import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { CELEBRATION_PALETTE, COLORS } from '../shared/lib/colors';
@@ -282,9 +282,8 @@ export function PlanSession({
                     style={{
                       position: 'absolute',
                       top: -8,
-                      left: '50%',
-                      transform: [{ translateX: -28 }],
-                      minWidth: 56,
+                      left: 0,
+                      right: 0,
                       alignItems: 'center',
                       paddingHorizontal: 4,
                       paddingVertical: 1,
@@ -519,8 +518,8 @@ export function PlanSession({
                 <Text className="text-lg text-ink">−h</Text>
               </MotionPressable>
               <Text
-                className="text-2xl font-bold text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
+                className="font-bold text-ink"
+                style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Tall, fontVariant: ['tabular-nums'], paddingBottom: 4 }}
               >
                 {String(schedHour).padStart(2, '0')}:{String(schedMinute).padStart(2, '0')}
               </Text>

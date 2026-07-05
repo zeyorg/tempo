@@ -57,7 +57,7 @@ import { ScheduledRep, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DonutChart, LineChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
@@ -633,7 +633,7 @@ function ProfileHeader({
         </View>
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 32 }}>You</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30Tight }}>You</Text>
             <PlanBadge premium={premium ?? false} onPress={!premium ? onUpgrade : undefined} />
           </View>
           <Text className="mt-0.5 text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">Training Profile</Text>
@@ -748,14 +748,14 @@ function StaminaCard({
             gapDegrees={4}
           >
             <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Level</Text>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] }}>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, fontVariant: ['tabular-nums'] }}>
               {stamina.level}
             </Text>
           </SegmentedProgressArc>
           <View className="flex-1">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
-                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>
                   {isMaxLevel ? 'Max level' : `${stamina.currentDurationTarget}-min range`}
                 </Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
@@ -888,7 +888,7 @@ function RepStatusDistribution({ clean, returned, escaped, total }: { clean: num
         {total > 0 ? (
           <DonutChart slices={rows.map(row => ({ key: row.key, value: row.value, color: row.color }))}>
             <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Total</Text>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 28, fontVariant: ['tabular-nums'] }}>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
               {total}
             </Text>
           </DonutChart>
@@ -1040,7 +1040,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
             <View className="flex-row items-center justify-between gap-3">
               <View>
                 <Text className="text-xs font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
-                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24 }}>What Tempo can show you</Text>
+                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20 }}>What Tempo can show you</Text>
               </View>
               <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
                 <Text className="text-xs font-bold text-ink-mute">example</Text>
@@ -1084,7 +1084,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               </View>
               <Text
                 className="text-center text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 27 }}
+                style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24 }}
               >
                 See when and why you escape
               </Text>
@@ -1150,7 +1150,7 @@ function PremiumTrendsCard({
       <Card className="mb-4 p-4">
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 29 }}>Return rate</Text>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Return rate</Text>
             <Text className="mt-1 text-xs leading-4 text-ink-mute">{subtitle}</Text>
           </View>
           {rangeReturnRate !== null && (
@@ -1158,7 +1158,7 @@ function PremiumTrendsCard({
               className="min-w-[68px] text-right text-2xl font-bold text-ink"
               numberOfLines={1}
               allowFontScaling={false}
-              style={{ fontVariant: ['tabular-nums'], lineHeight: 28 }}
+              style={{ fontVariant: ['tabular-nums'], lineHeight: TYPE_STYLES.body24.lineHeight }}
             >
               {Math.round(rangeReturnRate * 100)}%
             </Text>
@@ -1207,7 +1207,7 @@ function PremiumTrendsCard({
       </Card>
       <Card className="mb-5 p-4">
         <View className="mb-4">
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 27 }}>Average rep duration</Text>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Average rep duration</Text>
           <Text className="mt-1 text-xs leading-4 text-ink-mute">How long your countable focus reps lasted, averaged by week.</Text>
         </View>
         {durationFourWeeksAgo === null || durationThisWeek === null ? (
@@ -1309,12 +1309,12 @@ function FreeReturnLoopCard({
             </View>
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 40, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40Tall, fontVariant: ['tabular-nums'] }}
             >
               {returns}
             </Text>
             <View className="flex-1">
-              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 18, lineHeight: 22, color: COLORS.ink }}>
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18, color: COLORS.ink }}>
                 returned rep{returns === 1 ? '' : 's'}
               </Text>
               <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
@@ -1324,7 +1324,7 @@ function FreeReturnLoopCard({
           </View>
         ) : (
           <View>
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 31 }}>
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Roomy }}>
               The comeback is the rep.
             </Text>
             <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
@@ -1396,12 +1396,12 @@ function HeroSummary({
               </View>
               <Text
                 className="text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 40, lineHeight: 50, fontVariant: ['tabular-nums'] }}
+                style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40Tall, fontVariant: ['tabular-nums'] }}
               >
                 {returns}
               </Text>
               <View className="flex-1">
-                <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 18, lineHeight: 22, color: COLORS.ink }}>
+                <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18, color: COLORS.ink }}>
                   returned rep{returns === 1 ? '' : 's'}
                 </Text>
                 <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
@@ -1437,7 +1437,7 @@ function HeroSummary({
         </>
       ) : (
         <>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 31 }}>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Roomy }}>
             The comeback is the rep.
           </Text>
           <AppText className="mt-1.5 text-sm leading-5 text-ink-mute">
@@ -1627,7 +1627,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
         <View key={m.key} className={`py-3 ${i === trend.metrics.length - 1 ? '' : 'border-b border-rule'}`}>
           <View className="mb-3 flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 20, lineHeight: 24, color: COLORS.ink }}>{m.label}</Text>
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20, color: COLORS.ink }}>{m.label}</Text>
               <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{m.caption}</Text>
             </View>
             <View className="items-end">
@@ -1635,8 +1635,7 @@ function ProgressTrendCard({ trend }: { trend: ProgressTrend }) {
                 className="text-ink"
                 style={{
                   fontFamily: DISPLAY_FONT_BOLD,
-                  fontSize: 24,
-                  lineHeight: 27,
+                  ...TYPE_STYLES.body24,
                   fontVariant: ['tabular-nums'],
                 }}
               >
@@ -1704,7 +1703,7 @@ function WeeklyGraph({
     <Card className="mb-5 p-4">
       <View className="mb-4">
         <View className="flex-row items-center justify-between gap-3">
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 30 }}>Training load</Text>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Loose }}>Training load</Text>
           {premium ? (
             <View className="flex-row items-center gap-1">
               <MotionPressable
@@ -2084,7 +2083,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                     outerRadius={49}
                     slices={routeRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
                   >
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 25, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
                       {Math.round(insights.topRoute.share * 100)}%
                     </Text>
                     <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Top</Text>
@@ -2205,7 +2204,7 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                 outerRadius={47}
                 slices={categoryRows.map(row => ({ key: row.key, value: row.value, color: row.color }))}
               >
-                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 25, fontVariant: ['tabular-nums'] }}>
+                <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
                   {insights.totalUrges}
                 </Text>
                 <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Urges</Text>

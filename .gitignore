@@ -12,6 +12,7 @@ coverage/
 
 # Agent verification artifacts
 *.png
+!mobile/tests/**/*-snapshots/*.png
 *.jpg
 *.jpeg
 !mobile/assets/**/*.png

@@ -12,7 +12,7 @@ import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPr
 import { DraggableSheet } from '../shared/components/DraggableSheet';
 import { PaywallView, PaywallContinueButton, FooterLinks } from '../shared/components/PaywallView';
 import { TempoLogo } from '../shared/components/TempoLogo';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
@@ -467,7 +467,7 @@ export function Onboarding({
                 </View>
                 <Text
                   className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 12 }}
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 12 }}
                 >
                   {'Why are you\ntraining focus?'}
                 </Text>
@@ -500,7 +500,7 @@ export function Onboarding({
                 <View className="min-w-0 flex-1">
                   <Text
                     className="text-ink"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 34, marginBottom: 8 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 8 }}
                   >
                     {'A muscle grows\non a schedule.'}
                   </Text>
@@ -545,7 +545,7 @@ export function Onboarding({
                   <View className="min-w-0 flex-1">
                     <Text
                       className="text-ink"
-                      style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: escapeCompact ? 21 : 23, lineHeight: escapeCompact ? 25 : 27, paddingBottom: 2 }}
+                      style={{ fontFamily: DISPLAY_FONT_BOLD, ...(escapeCompact ? TYPE_STYLES.body20 : TYPE_STYLES.body24), paddingBottom: 2 }}
                     >
                       What pulls you out?
                     </Text>
@@ -754,7 +754,7 @@ function CalculatingOverlay({
     <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
         className="mb-4 text-center text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30 }}
+        style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
       >
         Building your Focus Baseline...
       </Text>
@@ -807,7 +807,7 @@ function FocusBaselineReveal({
         </Text>
         <Text
           className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 40, lineHeight: 44 }}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40 }}
         >
           The {archetypeResult.label}
         </Text>
@@ -833,7 +833,7 @@ function FocusBaselineReveal({
         <View className="mb-1 flex-row items-end gap-2">
           <Text
             className="text-ember"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40, fontVariant: ['tabular-nums'] }}
           >
             ~{returns}
           </Text>
@@ -976,7 +976,7 @@ function RepEndRow({
         </Text>
       </View>
       <AppText
-        className="min-w-0 flex-1 pt-0.5 text-[12.5px] leading-[18px]"
+        className="min-w-0 flex-1 pt-0.5 text-xs leading-[18px]"
         style={{ color: COLORS.inkSoft, opacity: empty ? 0.7 : 1 }}
       >
         {detail}
@@ -1028,7 +1028,7 @@ function PaywallExitDrawer({
             <Text className="text-xs font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
             <Text
               className="mt-1 text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
             >
               Want a smaller first step?
             </Text>
@@ -1171,7 +1171,7 @@ function TrialConfirmationStep({
 
       <Text
         className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 29 : 34, lineHeight: compact ? 33 : 38, paddingBottom: 2 }}
+        style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
       >
         How your trial works.
       </Text>
@@ -1325,7 +1325,7 @@ function TrainingProfileCell({
       <Icon size={compact ? 15 : 17} color={color} strokeWidth={1.9} />
       <View className="min-w-0 flex-1">
         <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" numberOfLines={1}>{label}</Text>
-        <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} mt-0.5 font-bold`} style={{ color }} numberOfLines={1}>{value}</Text>
+        <Text className="mt-0.5 text-sm font-bold" style={{ color }} numberOfLines={1}>{value}</Text>
       </View>
     </View>
   );
@@ -1648,7 +1648,7 @@ function GuidedRep({
           <Text className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 32, lineHeight: 40, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display32, paddingBottom: 2 }}
           >
             {"Let's do your first\nrep together."}
           </Text>
@@ -1668,7 +1668,7 @@ function GuidedRep({
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Animated.View style={pulseStyle}>
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                   numberOfLines={1}
                 >
                   {formatClock(Math.max(0, remaining))}
@@ -1722,7 +1722,7 @@ function GuidedRep({
             >
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                 numberOfLines={1}
               >
                 {formatClock(Math.max(0, remaining))}
@@ -1773,7 +1773,7 @@ function GuidedRep({
                 ]}
               >
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 80, fontWeight: '300', lineHeight: 80, color: surfReady ? '#5c8567' : COLORS.ink }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80Tight, fontWeight: '300', color: surfReady ? '#5c8567' : COLORS.ink }}
                 >
                   {surfLeft}s
                 </Text>
@@ -1827,7 +1827,7 @@ function GuidedRep({
           </View>
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 32 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
           >
             You came back.
           </Text>
@@ -2088,7 +2088,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 28 : 34, lineHeight: compact ? 34 : 41 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32) }}
           >
             {'Focus is a muscle.\nTrain it like one.'}
           </Text>
