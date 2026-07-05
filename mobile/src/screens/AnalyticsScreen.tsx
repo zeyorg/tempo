@@ -530,7 +530,7 @@ function CategoryAnalyticsCard({
   if (rows.length === 0) {
     return (
       <View className="mb-5 rounded-2xl border border-rule bg-paper-lift p-4">
-        <Text className="text-sm text-ink-mute">Tag reps with a category in Plan rep to see breakdowns here.</Text>
+        <Text className="text-sm text-ink-mute">Tag reps with a category when you plan a rep to see breakdowns here.</Text>
       </View>
     );
   }
