@@ -1,5 +1,6 @@
 import { getModeLabel } from '../constants/session';
 import { SessionData } from '../types';
+import { COLORS } from './colors';
 import { getStartOfToday } from './dateTime';
 import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession } from './load';
 
@@ -29,6 +30,14 @@ export interface FocusTankBreakdown {
   usedPoints: number;
   capacityPoints: number;
   remainingPercent: number;
+}
+
+export type FocusTankCapacityTier = 'good' | 'warm' | 'low';
+
+export function getFocusTankCapacityFill(remainingPercent: number): { tier: FocusTankCapacityTier; color: string } {
+  if (remainingPercent >= 60) return { tier: 'good', color: COLORS.sage };
+  if (remainingPercent >= 30) return { tier: 'warm', color: COLORS.clay };
+  return { tier: 'low', color: COLORS.rust };
 }
 
 export { getStartOfToday } from './dateTime';

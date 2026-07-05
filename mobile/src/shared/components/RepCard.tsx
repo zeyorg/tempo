@@ -117,7 +117,7 @@ export function RepCard({
         {route && (
           <View className="mt-3 flex-row items-center gap-1.5 self-start rounded-full border border-clay/40 bg-clay/10 px-2.5 py-1">
             <RouteIcon size={11} color="#a37a4f" />
-            <Text className="text-xs font-semibold text-clay">Route: {route}</Text>
+            <Text className="text-xs font-semibold text-clay">Took: {route}</Text>
           </View>
         )}
 

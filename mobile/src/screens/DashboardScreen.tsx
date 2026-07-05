@@ -14,6 +14,7 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
+import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
@@ -182,6 +183,7 @@ export function Dashboard({
   const consistency = getWeeklyConsistency(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const tankCapacityFill = getFocusTankCapacityFill(capacityRemaining);
   const dailyCap = getDailyCapacityPoints(userState.sessions);
   const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
   const tomorrow = userState.tomorrowsTask;
@@ -355,7 +357,7 @@ export function Dashboard({
                       {
                         height: 7,
                         borderRadius: 999,
-                        backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : COLORS.rust,
+                        backgroundColor: tankCapacityFill.color,
                       },
                       dashboardStyles.focusFill,
                     ]}

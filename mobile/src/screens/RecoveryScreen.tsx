@@ -4,6 +4,7 @@ import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
 import { formatDuration } from '../shared/lib/format';
 import { getStartOfToday } from '../shared/lib/dateTime';
+import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -63,6 +64,9 @@ export function RecoveryView({
     const currentPts = Math.max(0, capacityPts - usedPts);
     const afterPts = Math.max(0, capacityPts - afterUsedPts);
     const restoredPts = Math.max(0, afterPts - currentPts);
+    const currentPct = capacityPts > 0 ? Math.round((currentPts / capacityPts) * 100) : 0;
+    const afterPct = capacityPts > 0 ? Math.round((afterPts / capacityPts) * 100) : 0;
+    const currentFill = getFocusTankCapacityFill(currentPct);
     const rawRestorePts = Math.round(duration * 0.75);
     const capPts = Math.round(positiveLoad * 0.3);
     const availableRestorePts = Math.max(0, capPts - Math.round(existingRecovery));
@@ -92,8 +96,9 @@ export function RecoveryView({
       currentPts,
       capState,
       restoredPts,
-      currentPct: capacityPts > 0 ? Math.round((currentPts / capacityPts) * 100) : 0,
-      afterPct: capacityPts > 0 ? Math.round((afterPts / capacityPts) * 100) : 0,
+      currentFill,
+      currentPct,
+      afterPct,
     };
   }, [duration, userState.sessions]);
 
@@ -184,7 +189,7 @@ export function RecoveryView({
 
         <View className="mb-1.5 h-2 flex-row overflow-hidden rounded-full bg-rule">
           {tankPreview.currentPts > 0 && (
-            <View style={{ flex: tankPreview.currentPts }} className="bg-sage" />
+            <View style={{ flex: tankPreview.currentPts, backgroundColor: tankPreview.currentFill.color }} />
           )}
           {tankPreview.restoredPts > 0 && (
             <View style={{ flex: tankPreview.restoredPts }} className="bg-sage/40" />
