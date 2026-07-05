@@ -12,6 +12,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Bell } from 'lucide-react-native';
 import { DISPLAY_FONT } from '../lib/fonts';
+import { motion, useReducedMotionPreference } from '../lib/motion';
+
+const NOTIFICATION_LINE_FADE_MS = 240;
+const NOTIFICATION_LINE_A_DELAY_MS = 320;
+const NOTIFICATION_LINE_B_DELAY_MS = 480;
 
 function fmtTrainingTime(t?: string): string {
   if (!t) return '9:00 AM';
@@ -35,6 +40,7 @@ export function NotificationPrimer({
   onDismiss: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotionPreference();
   const fade = useSharedValue(0);
   const scale = useSharedValue(0.4);
   const lineA = useSharedValue(0);
@@ -48,11 +54,18 @@ export function NotificationPrimer({
       lineB.value = 0;
       return;
     }
-    fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+    if (reduceMotion) {
+      fade.value = withTiming(1, { duration: motion.duration.instant });
+      scale.value = withTiming(1, { duration: motion.duration.instant });
+      lineA.value = withTiming(1, { duration: motion.duration.instant });
+      lineB.value = withTiming(1, { duration: motion.duration.instant });
+      return;
+    }
+    fade.value = withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) });
     scale.value = withSpring(1, { damping: 9, stiffness: 140 });
-    lineA.value = withDelay(320, withTiming(1, { duration: 240 }));
-    lineB.value = withDelay(480, withTiming(1, { duration: 240 }));
-  }, [visible, fade, scale, lineA, lineB]);
+    lineA.value = withDelay(NOTIFICATION_LINE_A_DELAY_MS, withTiming(1, { duration: NOTIFICATION_LINE_FADE_MS }));
+    lineB.value = withDelay(NOTIFICATION_LINE_B_DELAY_MS, withTiming(1, { duration: NOTIFICATION_LINE_FADE_MS }));
+  }, [visible, reduceMotion, fade, scale, lineA, lineB]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));

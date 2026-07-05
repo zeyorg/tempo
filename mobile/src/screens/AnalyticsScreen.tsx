@@ -63,6 +63,7 @@ import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import {
   aggregateReturnRateByWeek,
   aggregateReturnRateByWindow,
@@ -79,6 +80,9 @@ const CLAY = '#a37a4f';
 const RUST = '#c2380a';
 const INK_MUTE = '#2e2622';
 const RULE = '#ddd4c4';
+const PROGRESS_FILL_DURATION_MS = 400;
+const ANALYTICS_SECTION_ENTER_MS = 180;
+const ANALYTICS_SECTION_EXIT_MS = 130;
 
 const SKILL_PATH_UNLOCK_REPS = 20;
 const MIN_RETURN_RATE_ATTEMPTS = 3;
@@ -159,11 +163,15 @@ function percent(value: number): `${number}%` {
 }
 
 function ProgressBar({ value, color = EMBER, track = 'bg-paper-lift' }: { value: number; color?: string; track?: string }) {
+  const reduceMotion = useReducedMotionPreference();
   const fillWidth = useSharedValue(0);
 
   useEffect(() => {
-    fillWidth.value = withTiming(clamp(value) * 100, { duration: 400 });
-  }, [value]);
+    const width = clamp(value) * 100;
+    fillWidth.value = reduceMotion
+      ? width
+      : withTiming(width, { duration: PROGRESS_FILL_DURATION_MS });
+  }, [value, reduceMotion, fillWidth]);
 
   const fillStyle = useAnimatedStyle(() => ({
     width: `${fillWidth.value}%` as `${number}%`,
@@ -219,14 +227,18 @@ export function AnalyticsView({
 
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showAllBadges, setShowAllBadges] = useState(false);
+  const reduceMotion = useReducedMotionPreference();
   const breakdownChevronRot = useSharedValue(0);
   const breakdownChevronStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${breakdownChevronRot.value}deg` }],
   }));
 
   useEffect(() => {
-    breakdownChevronRot.value = withTiming(showBreakdown ? 180 : 0, { duration: 220 });
-  }, [showBreakdown]);
+    const rotation = showBreakdown ? 180 : 0;
+    breakdownChevronRot.value = reduceMotion
+      ? rotation
+      : withTiming(rotation, { duration: motion.duration.standard });
+  }, [showBreakdown, reduceMotion, breakdownChevronRot]);
   const [levelSheetOpen, setLevelSheetOpen] = useState(false);
   const [focusTankSheetOpen, setFocusTankSheetOpen] = useState(false);
   // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
@@ -319,7 +331,10 @@ export function AnalyticsView({
       </MotionPressable>
 
       {showBreakdown && (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)}>
+        <Animated.View
+          entering={FadeIn.duration(ANALYTICS_SECTION_ENTER_MS)}
+          exiting={FadeOut.duration(ANALYTICS_SECTION_EXIT_MS)}
+        >
           <RepStatusDistribution
             clean={metrics.completedReps}
             returned={metrics.returnedReps}
@@ -417,7 +432,11 @@ export function AnalyticsView({
             <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Hide' : `See all ${achievements.length}`}</Text>
           </MotionPressable>
           {showAllBadges && (
-            <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)} className="mb-5 rounded-lg bg-paper-lift px-4">
+            <Animated.View
+              entering={FadeIn.duration(ANALYTICS_SECTION_ENTER_MS)}
+              exiting={FadeOut.duration(ANALYTICS_SECTION_EXIT_MS)}
+              className="mb-5 rounded-lg bg-paper-lift px-4"
+            >
               {achievements.map((achievement, index, list) => (
                 <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
               ))}

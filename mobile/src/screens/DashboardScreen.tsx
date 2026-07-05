@@ -23,9 +23,15 @@ import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
+const TANK_FILL_DURATION_MS = 500;
+const DASHBOARD_SECTION_ENTER_MS = 180;
+const DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS = motion.duration.press;
+const DASHBOARD_CTA_ENTER_DELAY_MS = 120;
+const TODAY_STAT_FADE_MS = 150;
 
 // Returns the first scheduled rep that is due right now (0–60 min window).
 function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
@@ -224,6 +230,7 @@ export function Dashboard({
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
+  const reduceMotion = useReducedMotionPreference();
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
@@ -232,8 +239,10 @@ export function Dashboard({
 
   const tankFillWidth = useSharedValue(capacityRemaining);
   useEffect(() => {
-    tankFillWidth.value = withTiming(capacityRemaining, { duration: 500 });
-  }, [capacityRemaining]);
+    tankFillWidth.value = reduceMotion
+      ? capacityRemaining
+      : withTiming(capacityRemaining, { duration: TANK_FILL_DURATION_MS });
+  }, [capacityRemaining, reduceMotion, tankFillWidth]);
   const tankFillStyle = useAnimatedStyle(() => ({
     width: `${tankFillWidth.value}%` as any,
   }));
@@ -283,7 +292,7 @@ export function Dashboard({
         <View className="pb-4">
           {/* Ring + tank + stats dim when first-run banner is active */}
           <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
-          <Animated.View entering={FadeIn.duration(220)} className="mb-3 items-center">
+          <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.standard)} className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -318,7 +327,7 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(40).duration(180)} className="mb-3 w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -355,11 +364,12 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(80).duration(180)} className="w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : motion.duration.press).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="w-full">
             <TodaySummaryStrip
               focusCount={today.focusCount}
               returned={today.returned}
               urges={todayUrges}
+              reduceMotion={reduceMotion}
             />
           </Animated.View>
 
@@ -379,7 +389,7 @@ export function Dashboard({
           )}
           </View>{/* end dimming wrapper */}
 
-          <Animated.View entering={FadeIn.delay(120).duration(160)} className="w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_CTA_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} className="w-full">
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
@@ -783,22 +793,25 @@ function TodaySummaryStrip({
   focusCount,
   returned,
   urges,
+  reduceMotion,
 }: {
   focusCount: number;
   returned: number;
   urges: number;
+  reduceMotion: boolean;
 }) {
+  const fade = FadeIn.duration(reduceMotion ? motion.duration.instant : TODAY_STAT_FADE_MS);
   return (
     <View className="mb-3 flex-row items-baseline justify-center" style={{ flexWrap: 'wrap' }}>
-      <Animated.View key={focusCount} entering={FadeIn.duration(150)}>
+      <Animated.View key={focusCount} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{focusCount}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
-      <Animated.View key={`r${returned}`} entering={FadeIn.duration(150)}>
+      <Animated.View key={`r${returned}`} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{returned}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {returned === 1 ? 'return' : 'returns'} · </Text>
-      <Animated.View key={`u${urges}`} entering={FadeIn.duration(150)}>
+      <Animated.View key={`u${urges}`} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{urges}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {urges === 1 ? 'urge' : 'urges'}</Text>

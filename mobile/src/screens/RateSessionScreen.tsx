@@ -21,17 +21,23 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
+  const reduceMotion = useReducedMotionPreference();
   const selScale = useSharedValue(1);
   useEffect(() => {
     if (active) {
+      if (reduceMotion) {
+        selScale.value = 1;
+        return;
+      }
       selScale.value = withSequence(
         withSpring(1.04, { damping: 10, stiffness: 300 }),
-        withTiming(1, { duration: 220 }),
+        withTiming(1, { duration: motion.duration.standard }),
       );
     }
-  }, [active, selScale]);
+  }, [active, reduceMotion, selScale]);
   const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
