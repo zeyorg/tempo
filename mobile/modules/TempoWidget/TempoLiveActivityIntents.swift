@@ -24,6 +24,21 @@ struct ResumeRepIntent: LiveActivityIntent {
 }
 
 @available(iOS 17.0, *)
+struct PauseRepIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Pause Rep"
+
+  @Parameter(title: "Activity ID")
+  var activityId: String
+
+  init() {}
+  init(activityId: String) { self.activityId = activityId }
+
+  func perform() async throws -> some IntentResult {
+    .result()
+  }
+}
+
+@available(iOS 17.0, *)
 struct LogUrgeIntent: LiveActivityIntent {
   static var title: LocalizedStringResource = "I Want To Escape"
 

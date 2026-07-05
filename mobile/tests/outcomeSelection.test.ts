@@ -161,3 +161,28 @@ test('an urge without a meaningful return derives as failed', () => {
   });
   assert.strictEqual(deriveLiveRepOutcome(s), 'failed');
 });
+
+// A deliberate Finish rep / I'm done early always pre-sets outcome: 'returned'
+// when the rep had an urge (see AppRoot's onFinish handler) -- finishing the
+// task voluntarily is itself proof of the comeback, so it must not get
+// re-judged as Escaped just because the meaningful-return bank window hadn't
+// elapsed yet. Same pauses as the 'failed' case above, only the preset differs.
+test('a pre-set returned outcome is trusted even without a meaningful-return bank window', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 6 * 60,
+    targetDurationMinutes: 15,
+    outcome: 'returned',
+    pauses: [
+      {
+        type: 'urge',
+        startTime: now - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
+      },
+    ],
+  });
+  assert.strictEqual(hasMeaningfulReturn(s), false);
+  assert.strictEqual(deriveLiveRepOutcome(s), 'returned');
+});

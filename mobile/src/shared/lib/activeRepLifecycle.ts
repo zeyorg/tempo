@@ -22,6 +22,11 @@ export function didReachTarget(session: Partial<SessionData>): boolean {
 // non-scoring prompt.
 export function deriveLiveRepOutcome(activeSession: Partial<SessionData>): RepOutcome {
   if (activeSession.outcome === 'failed') return 'failed';
+  // Trust a pre-set 'returned' the same way 'failed' is trusted above -- set by
+  // the deliberate Finish rep / I'm done early path, which is itself proof of
+  // the comeback (same reasoning as "reaching target" below), so it isn't
+  // subject to re-derivation via the meaningful-return bank window.
+  if (activeSession.outcome === 'returned') return 'returned';
 
   const pauses = activeSession.pauses || [];
   const hasUrgePause = pauses.some(p => p.type === 'urge');

@@ -77,6 +77,33 @@ struct ResumeRepIntent: LiveActivityIntent {
   }
 }
 
+// Plain pause from the lock screen -- distinct from LogUrgeIntent so a user
+// who just wants to step away doesn't get that step logged as an urge (which
+// would pollute return/escape-route data with something that was never an urge).
+@available(iOS 17.0, *)
+struct PauseRepIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Pause Rep"
+
+  @Parameter(title: "Activity ID")
+  var activityId: String
+
+  init() {}
+  init(activityId: String) { self.activityId = activityId }
+
+  func perform() async throws -> some IntentResult {
+    if let activity = runningActivity(id: activityId) {
+      var state = activity.content.state
+      state.pausedElapsedSeconds = state.isPaused
+        ? state.pausedElapsedSeconds
+        : Int(Date().timeIntervalSince(state.virtualStartDate))
+      state.isPaused = true
+      await activity.update(ActivityContent(state: state, staleDate: nil))
+    }
+    recordPendingAction("pause", activityId: activityId)
+    return .result()
+  }
+}
+
 @available(iOS 17.0, *)
 struct LogUrgeIntent: LiveActivityIntent {
   static var title: LocalizedStringResource = "I Want To Escape"

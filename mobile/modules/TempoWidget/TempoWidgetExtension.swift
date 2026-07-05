@@ -14,6 +14,7 @@ private func formatRemaining(_ seconds: Int) -> String {
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
 private let sage = Color(red: 0x5c / 255, green: 0x85 / 255, blue: 0x67 / 255)
+private let inkMute = Color(red: 0x2e / 255, green: 0x26 / 255, blue: 0x22 / 255)
 
 // The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
 // assets/TempoLogo.svg (see TempoLogoAsset.swift).
@@ -104,8 +105,10 @@ private struct TempoIconTile: View {
   }
 }
 
-// Resume (while paused) or "I want to escape" (while running) -- the escape
-// route present right at the instinctive lock-screen phone-grab moment.
+// Resume (while paused), or Pause + "I want to escape" side by side (while
+// running) -- pause is a plain step-away with no scoring effect, kept distinct
+// from the escape route so it never gets logged as an urge. Present right at
+// the instinctive lock-screen phone-grab moment.
 // iOS 17+ only (LiveActivityIntent); older iOS just doesn't show this row.
 @available(iOS 17.0, *)
 private struct LockScreenActionRow: View {
@@ -120,12 +123,21 @@ private struct LockScreenActionRow: View {
       }
       .tint(sage)
     } else {
-      Button(intent: LogUrgeIntent(activityId: context.activityID)) {
-        Label("I want to escape", systemImage: "hand.raised.fill")
-          .font(.footnote.weight(.semibold))
-          .frame(maxWidth: .infinity)
+      HStack(spacing: 8) {
+        Button(intent: PauseRepIntent(activityId: context.activityID)) {
+          Label("Pause", systemImage: "pause.fill")
+            .font(.footnote.weight(.semibold))
+            .frame(maxWidth: .infinity)
+        }
+        .tint(inkMute)
+
+        Button(intent: LogUrgeIntent(activityId: context.activityID)) {
+          Label("I want to escape", systemImage: "hand.raised.fill")
+            .font(.footnote.weight(.semibold))
+            .frame(maxWidth: .infinity)
+        }
+        .tint(ember)
       }
-      .tint(ember)
     }
   }
 }

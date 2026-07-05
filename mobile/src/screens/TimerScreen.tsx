@@ -15,7 +15,6 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { AppText, Button, IconButton, StatLabel } from '../components';
@@ -99,7 +98,10 @@ export function TimerView({
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [urgeLeft, setUrgeLeft] = useState(30);
-  const [introVisible, setIntroVisible] = useState(Boolean(startBadge));
+  // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
+  // resuming one already in progress (e.g. backing out of Rate Session), and
+  // that resume should land straight on the running timer, not replay the intro.
+  const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
   const [targetReached, setTargetReached] = useState(false);
   const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
@@ -160,8 +162,10 @@ export function TimerView({
 
   useEffect(() => {
     if (!introVisible) return;
-    introOpacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) });
-    introScale.value = withSpring(1, { damping: 8, stiffness: 160 });
+    // Appears instantly (no fade/scale-in) -- it should just be there the
+    // moment the rep starts. Only the timed dismissal below still animates.
+    introOpacity.value = 1;
+    introScale.value = 1;
     const out = setTimeout(() => {
       introOpacity.value = withTiming(0, { duration: 220 }, () => undefined);
     }, 900);
@@ -228,10 +232,12 @@ export function TimerView({
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
   // over a stale pauseStart/elapsed from the render that registered them.
-  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void }>({
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (awaySeconds: number) => void }>({
     resumeFromPause: () => {},
     returnFocus: () => {},
     triggerUrgeSurf: () => {},
+    startPause: () => {},
+    logPastUrge: () => {},
   });
 
   const idleNudgeIdRef = useRef<string | null>(null);
@@ -347,6 +353,9 @@ export function TimerView({
       } else if (pending === 'urge' && stateRef.current === 'running') {
         latestActionsRef.current.triggerUrgeSurf();
         handledByPendingAction = true;
+      } else if (pending === 'pause' && stateRef.current === 'running') {
+        latestActionsRef.current.startPause();
+        handledByPendingAction = true;
       }
 
       if (leaveStartRef.current === null) return;
@@ -362,7 +371,7 @@ export function TimerView({
         'Log it if that pulled you off track. No effect on your rep either way.',
         [
           { text: 'Not now', style: 'cancel' },
-          { text: 'Log it', onPress: () => latestActionsRef.current.triggerUrgeSurf() },
+          { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
         ],
       );
     };
@@ -558,8 +567,8 @@ export function TimerView({
     fireHaptic('return');
   };
 
-  // Shared by the manual "I want to escape" button, the leave-mirror prompt,
-  // and a lock-screen button tap -- one accurate urge-surf entry point.
+  // Shared by the manual "I want to escape" button and a lock-screen button
+  // tap -- one accurate urge-surf entry point.
   const triggerUrgeSurf = () => {
     fireHaptic('urge');
     setPauseStart(Date.now());
@@ -568,7 +577,31 @@ export function TimerView({
     setState('urge');
   };
 
-  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf };
+  // Leave-mirror "Log it": the user is already back by the time this fires
+  // (the prompt only shows on return), so there's nothing left to surf --
+  // routing through triggerUrgeSurf would send them into a 30s breathing
+  // screen for a moment that's already over. Just record the away period as
+  // an urge pause after the fact, with a brief pulse instead of a full screen.
+  const logPastUrge = (awaySeconds: number) => {
+    const pausedAt = Math.max(0, elapsedRef.current - awaySeconds);
+    setPauses(prev => [
+      ...prev,
+      {
+        type: 'urge',
+        startTime: Date.now() - awaySeconds * 1000,
+        durationSeconds: awaySeconds,
+        pausedAtElapsedSeconds: pausedAt,
+        returnedToFocusAtElapsedSeconds: elapsedRef.current,
+      },
+    ]);
+    fireHaptic('return');
+    pulse.value = withSequence(
+      withTiming(1.04, { duration: 360, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 640, easing: Easing.out(Easing.quad) }),
+    );
+  };
+
+  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf, startPause, logPastUrge };
 
   const triggerLeave = () => {
     if (pauseStart) {
@@ -901,10 +934,10 @@ export function TimerView({
                   onPress={triggerUrgeSurf}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
-                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
+                  className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-center text-sm font-semibold text-ember">I want to escape</Text>
+                  <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
                 </MotionPressable>
               )}
 
@@ -1105,7 +1138,9 @@ export function TimerView({
           >
             <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
             <Text className="mb-5 text-sm leading-5 text-ink-mute">
-              Elapsed {formatClock(elapsed)} · Task complete, no urges. Logs as a clean rep.
+              Elapsed {formatClock(elapsed)} · {pauses.some(p => p.type === 'urge')
+                ? 'You handled an urge and came back. Logs as Returned.'
+                : 'Task complete, no urges. Logs as a clean rep.'}
             </Text>
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}

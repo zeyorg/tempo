@@ -822,7 +822,13 @@ function TempoApp() {
           idleReminderEnabled={userState.preferences?.idleReminderEnabled === true}
           leaveMirrorEnabled={userState.preferences?.leaveMirrorEnabled !== false}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+            // Finishing the rep deliberately (target hit or "I'm done early") is
+            // itself proof of the comeback, same as reaching target already is --
+            // an urge earlier in the rep should never get silently re-judged as
+            // Escaped just because the meaningful-return bank window hadn't
+            // elapsed yet when the user chose to stop.
+            const hadUrge = pauses.some(p => p.type === 'urge');
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' } : {}) });
             navigate('rate');
           }}
           onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
