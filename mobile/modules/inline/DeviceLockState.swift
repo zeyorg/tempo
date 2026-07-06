@@ -10,7 +10,15 @@ import UIKit
 // reflects the right state in the vast majority of cases. There is no public
 // API to ask "is the phone locked right now" directly.
 class DeviceLockState: Module {
-  private var locked = false
+  // Written from NotificationCenter's .main-queue observers below, read from
+  // Function("isLocked") on the JS thread -- the lock keeps both sides safe
+  // without forcing isLocked() onto the main queue.
+  private let lock = NSLock()
+  private var _locked = false
+  private var locked: Bool {
+    get { lock.lock(); defer { lock.unlock() }; return _locked }
+    set { lock.lock(); _locked = newValue; lock.unlock() }
+  }
 
   func definition() -> ModuleDefinition {
     Name("DeviceLockState")

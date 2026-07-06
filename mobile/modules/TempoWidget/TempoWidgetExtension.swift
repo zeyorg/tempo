@@ -60,6 +60,7 @@ private struct MainTimeView: View {
         Text("+")
         if state.isPaused {
           Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
+            .frame(minWidth: 62, alignment: .trailing)
         } else {
           Text(timerInterval: td...Date.distantFuture, countsDown: false)
             .frame(minWidth: 62, alignment: .trailing)
@@ -67,6 +68,7 @@ private struct MainTimeView: View {
       }
     } else if state.isPaused {
       Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
+        .frame(minWidth: 62, alignment: .trailing)
     } else {
       Text(timerInterval: state.virtualStartDate...td, countsDown: true)
         .frame(minWidth: 62, alignment: .trailing)
@@ -81,6 +83,7 @@ private struct TotalElapsedView: View {
   var body: some View {
     if state.isPaused {
       Text(formatRemaining(state.pausedElapsedSeconds))
+        .frame(minWidth: 48, alignment: .trailing)
     } else {
       Text(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)
         .frame(minWidth: 48, alignment: .trailing)

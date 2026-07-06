@@ -48,6 +48,20 @@ private func recordPendingAction(_ action: String, activityId: String) {
   UserDefaults.standard.set(activityId, forKey: pendingActionActivityIdKey)
 }
 
+// Shared by PauseRepIntent and LogUrgeIntent, which both freeze the Live
+// Activity's timer on the current elapsed snapshot -- they differ only in
+// which pending action they record afterward.
+@available(iOS 17.0, *)
+private func snapshotPause(activityId: String) async {
+  guard let activity = runningActivity(id: activityId) else { return }
+  var state = activity.content.state
+  state.pausedElapsedSeconds = state.isPaused
+    ? state.pausedElapsedSeconds
+    : Int(Date().timeIntervalSince(state.virtualStartDate))
+  state.isPaused = true
+  await activity.update(ActivityContent(state: state, staleDate: nil))
+}
+
 // Interactive Live Activity buttons. Despite modules/TempoWidget/ also
 // declaring types named ResumeRepIntent/LogUrgeIntent (needed only so
 // Button(intent:) type-checks in the widget's SwiftUI code), iOS always runs
@@ -91,14 +105,7 @@ struct PauseRepIntent: LiveActivityIntent {
   init(activityId: String) { self.activityId = activityId }
 
   func perform() async throws -> some IntentResult {
-    if let activity = runningActivity(id: activityId) {
-      var state = activity.content.state
-      state.pausedElapsedSeconds = state.isPaused
-        ? state.pausedElapsedSeconds
-        : Int(Date().timeIntervalSince(state.virtualStartDate))
-      state.isPaused = true
-      await activity.update(ActivityContent(state: state, staleDate: nil))
-    }
+    await snapshotPause(activityId: activityId)
     recordPendingAction("pause", activityId: activityId)
     return .result()
   }
@@ -120,14 +127,7 @@ struct LogUrgeIntent: LiveActivityIntent {
   init(activityId: String) { self.activityId = activityId }
 
   func perform() async throws -> some IntentResult {
-    if let activity = runningActivity(id: activityId) {
-      var state = activity.content.state
-      state.pausedElapsedSeconds = state.isPaused
-        ? state.pausedElapsedSeconds
-        : Int(Date().timeIntervalSince(state.virtualStartDate))
-      state.isPaused = true
-      await activity.update(ActivityContent(state: state, staleDate: nil))
-    }
+    await snapshotPause(activityId: activityId)
     recordPendingAction("urge", activityId: activityId)
     return .result()
   }

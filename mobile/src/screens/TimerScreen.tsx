@@ -323,7 +323,10 @@ export function TimerView({
   const leaveStartRef = useRef<number | null>(null);
   const leaveMirrorShownRef = useRef(false);
   useEffect(() => {
-    if (isRecovery) return;
+    // Web's Alert.alert with multiple buttons is unreliable (the "Log it"
+    // callback may never fire), and isDeviceLocked() always reports false
+    // there anyway, so this whole flow is native-only.
+    if (isRecovery || Platform.OS === 'web') return;
 
     const onChange = (next: string) => {
       if (next === 'background') {
