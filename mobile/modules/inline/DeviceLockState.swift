@@ -20,21 +20,27 @@ class DeviceLockState: Module {
     set { lock.lock(); _locked = newValue; lock.unlock() }
   }
 
+  private var observers: [NSObjectProtocol] = []
+
+  deinit {
+    observers.forEach(NotificationCenter.default.removeObserver)
+  }
+
   func definition() -> ModuleDefinition {
     Name("DeviceLockState")
 
     OnCreate {
-      NotificationCenter.default.addObserver(
+      self.observers.append(NotificationCenter.default.addObserver(
         forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
         object: nil,
         queue: .main
-      ) { [weak self] _ in self?.locked = true }
+      ) { [weak self] _ in self?.locked = true })
 
-      NotificationCenter.default.addObserver(
+      self.observers.append(NotificationCenter.default.addObserver(
         forName: UIApplication.protectedDataDidBecomeAvailableNotification,
         object: nil,
         queue: .main
-      ) { [weak self] _ in self?.locked = false }
+      ) { [weak self] _ in self?.locked = false })
     }
 
     Function("isLocked") { () -> Bool in

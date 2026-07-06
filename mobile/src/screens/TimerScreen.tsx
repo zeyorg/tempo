@@ -248,11 +248,13 @@ export function TimerView({
 
     let cancelled = false;
     const initialElapsed = sessionConfig.durationSeconds ?? 0;
-    const initialTargetMinutes = sessionConfig.targetDurationMinutes ?? 25;
+    // Seeded from the same targetMinutes state the screen itself uses (which
+    // falls back to 0 for an untargeted rep, not a default duration) so the
+    // widget's countdown/overtime mode matches the in-app ring from the start.
     startLiveActivity(
       sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       startBadge?.repNumber ?? 1,
-      initialTargetMinutes,
+      targetMinutes,
       isRecovery,
     ).then(id => {
       // The effect may have already cleaned up (fast start-then-discard) by
@@ -271,7 +273,7 @@ export function TimerView({
       // start and null out an otherwise-valid liveActivityIdRef.
       if (id && initialElapsed > 0) {
         try {
-          updateLiveActivity(id, initialElapsed, false, initialTargetMinutes);
+          updateLiveActivity(id, initialElapsed, false, targetMinutes);
         } catch {
           // Correction failed; the activity itself is still valid/running.
         }
