@@ -2,13 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Linking, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronDown, ChevronRight, Clock3, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Clock3, RotateCcw, ShieldCheck, Target, X, type LucideIcon } from 'lucide-react-native';
 import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
+import {
+  PREMIUM_GATE_ARCHETYPE_SUBHEAD,
+  PREMIUM_GATE_CTA_LABEL,
+  PREMIUM_GATE_FEATURE_GROUPS,
+  PREMIUM_GATE_HEADLINE,
+  PREMIUM_GATE_SUBHEAD,
+} from '../constants/premiumGate';
 import { FocusArchetypeLabel } from '../types';
 import { COLORS } from '../lib/colors';
 
@@ -18,11 +25,12 @@ const EMBER = '#a33028';
 const PAYWALL_ENTRANCE_STAGGER_MS = 80;
 const PAYWALL_CONTINUE_DELAY_MS = 260;
 
-const PAYWALL_FEATURES = [
-  { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
-  { icon: Target, iconColor: CLAY, label: 'Find when you escape', detail: 'Spot your hardest hours and strongest return windows.', primary: false },
-  { icon: Clock3, iconColor: EMBER, label: 'Train at the right time', detail: 'Find the windows where focus comes back fastest.', primary: false },
-] as const;
+const PAYWALL_FEATURE_ICON_META = {
+  Trends: { icon: RotateCcw, iconColor: SAGE },
+  'Urge Patterns': { icon: Target, iconColor: CLAY },
+  Records: { icon: ShieldCheck, iconColor: SAGE },
+  History: { icon: Clock3, iconColor: EMBER },
+} as const satisfies Record<(typeof PREMIUM_GATE_FEATURE_GROUPS)[number]['title'], { icon: LucideIcon; iconColor: string }>;
 
 function PaywallEntrance({ children, index, reduceMotion }: { children: React.ReactNode; index: number; reduceMotion: boolean }) {
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
@@ -40,7 +48,7 @@ function PaywallEntrance({ children, index, reduceMotion }: { children: React.Re
 }
 
 function PaywallFeature({ icon: Icon, iconColor, label, detail, compact, primary = false, showDivider = false }: {
-  icon: typeof Clock3; iconColor: string; label: string; detail: string; compact: boolean; primary?: boolean; showDivider?: boolean;
+  icon: LucideIcon; iconColor: string; label: string; detail: string; compact: boolean; primary?: boolean; showDivider?: boolean;
 }) {
   return (
     <View>
@@ -177,7 +185,7 @@ export function PaywallView({
   onContinue,
   onClose,
   onViewAllPlans,
-  continueLabel = 'Start 7-day free trial',
+  continueLabel = PREMIUM_GATE_CTA_LABEL,
 }: {
   archetypeLabel?: FocusArchetypeLabel | null;
   selectedPlan: PaywallPlan;
@@ -196,10 +204,8 @@ export function PaywallView({
   const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
   const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
 
-  const headlineMain = archetypeLabel ? `You're a ${archetypeLabel}.` : `Train the return.`;
-  const headlineSub = archetypeLabel
-    ? `Premium reveals when you escape, when you return, and when you focus best.`
-    : `Premium shows what breaks your focus and what brings you back.`;
+  const headlineMain = archetypeLabel ? `Your ${archetypeLabel} training map.` : PREMIUM_GATE_HEADLINE;
+  const headlineSub = archetypeLabel ? PREMIUM_GATE_ARCHETYPE_SUBHEAD : PREMIUM_GATE_SUBHEAD;
 
   return (
     <ScrollView
@@ -265,17 +271,24 @@ export function PaywallView({
       {/* What you unlock */}
       <View>
         <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
-          What you unlock
+          What Premium unlocks
         </Text>
         <View>
-          {PAYWALL_FEATURES.map((feature, index) => (
-            <PaywallFeature
-              key={feature.label}
-              compact={compact}
-              showDivider={index === 0}
-              {...feature}
-            />
-          ))}
+          {PREMIUM_GATE_FEATURE_GROUPS.map((feature, index) => {
+            const meta = PAYWALL_FEATURE_ICON_META[feature.title];
+            return (
+              <PaywallFeature
+                key={feature.title}
+                compact={compact}
+                showDivider={index < PREMIUM_GATE_FEATURE_GROUPS.length - 1}
+                primary={index === 0}
+                icon={meta.icon}
+                iconColor={meta.iconColor}
+                label={feature.title}
+                detail={feature.detail}
+              />
+            );
+          })}
         </View>
       </View>
 
