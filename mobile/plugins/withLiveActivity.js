@@ -16,7 +16,9 @@ const path = require('path');
 const fs = require('fs');
 
 const WIDGET_TARGET = 'TempoWidget';
-const DEPLOYMENT_TARGET = '16.4';
+// Matches the actual minimum used throughout LiveActivity.swift / TempoWidgetExtension.swift
+// (base Live Activity APIs gate at 16.2; interactive buttons gate separately at 17.0 via @available).
+const DEPLOYMENT_TARGET = '16.2';
 const GOOGLE_MODULAR_PODS = [
   "  pod 'GoogleUtilities', :modular_headers => true",
   "  pod 'RecaptchaInterop', :modular_headers => true",

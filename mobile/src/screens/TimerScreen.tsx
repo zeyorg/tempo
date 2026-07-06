@@ -255,6 +255,11 @@ export function TimerView({
       // when resuming a rep already in progress, immediately correct that so
       // the widget doesn't briefly show 0:00 for a rep that's actually minutes in.
       if (id && initialElapsed > 0) updateLiveActivity(id, initialElapsed, false);
+    }).catch(() => {
+      // Treat a rejected start the same as the existing null-result case
+      // (disabled/unsupported Live Activities) -- the rep still runs fine
+      // without one.
+      liveActivityIdRef.current = null;
     });
 
     // Optional, opt-in: one neutral nudge if the rep is still running well past
