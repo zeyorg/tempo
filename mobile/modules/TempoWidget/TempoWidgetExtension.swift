@@ -61,17 +61,28 @@ private struct MainTimeView: View {
         Text("+")
         if state.isPaused {
           Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
+            .monospacedDigit()
             .frame(minWidth: 62, alignment: .trailing)
         } else {
+          // Text(timerInterval:) reserves extra invisible width internally
+          // (to avoid jitter as digits tick) wider than the glyphs need --
+          // .fixedSize() collapses it back to its actual rendered width
+          // first, so the trailing frame below hugs the real right edge
+          // instead of centering the digits inside the reserved space.
           Text(timerInterval: td...Date.distantFuture, countsDown: false)
+            .monospacedDigit()
+            .fixedSize()
             .frame(minWidth: 62, alignment: .trailing)
         }
       }
     } else if state.isPaused {
       Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
+        .monospacedDigit()
         .frame(minWidth: 62, alignment: .trailing)
     } else {
       Text(timerInterval: state.virtualStartDate...td, countsDown: true)
+        .monospacedDigit()
+        .fixedSize()
         .frame(minWidth: 62, alignment: .trailing)
     }
   }
@@ -84,9 +95,12 @@ private struct TotalElapsedView: View {
   var body: some View {
     if state.isPaused {
       Text(formatRemaining(state.pausedElapsedSeconds))
+        .monospacedDigit()
         .frame(minWidth: 48, alignment: .trailing)
     } else {
       Text(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)
+        .monospacedDigit()
+        .fixedSize()
         .frame(minWidth: 48, alignment: .trailing)
     }
   }
