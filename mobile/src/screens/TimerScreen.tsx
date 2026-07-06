@@ -949,6 +949,8 @@ export function TimerView({
                       style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
                       className="text-ink"
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.5}
                     >
                       {formatClock(elapsed)}
                     </Text>
@@ -1406,10 +1408,10 @@ function CountdownDisplay({
   pulseStyle: AnimatedStyle<ViewStyle>;
 }) {
   const past = remaining < 0;
-  const overSec = Math.abs(remaining);
-  const overMinutes = Math.floor(overSec / 60);
-  const overSeconds = overSec % 60;
-  const overText = `+${overMinutes}:${String(overSeconds).padStart(2, '0')}`;
+  // '+' folds into the same numberOfLines={1}/adjustsFontSizeToFit text run as
+  // the digits, so an hour-plus overtime shrinks as one unit instead of the
+  // digits wrapping/overflowing past the 300x300 ring on their own.
+  const overText = `+${formatClock(Math.abs(remaining))}`;
 
   return (
     <>
@@ -1417,6 +1419,8 @@ function CountdownDisplay({
         <Text
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}
         </Text>

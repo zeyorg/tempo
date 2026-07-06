@@ -4,10 +4,16 @@ import WidgetKit
 
 // MARK: - Helpers
 
+// Mirrors Text(timerInterval:)'s own default showsHours behavior (Apple docs:
+// "include an hours component if there are more than 60 minutes left") so the
+// paused (plain-string) and running (system-rendered) numbers never disagree
+// on format at the same duration.
 private func formatRemaining(_ seconds: Int) -> String {
-  let m = seconds / 60
-  let s = seconds % 60
-  return String(format: "%d:%02d", m, s)
+  let clamped = max(0, seconds)
+  let h = clamped / 3600
+  let m = (clamped % 3600) / 60
+  let s = clamped % 60
+  return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
 }
 
 // Exact tokens from mobile/tailwind.config.js -- keep in sync.
@@ -59,56 +65,63 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
 // bound it: it silently claimed more space, ate into the row's Spacer, and
 // dragged the whole trailing block toward center only while running. An exact
 // `width` (not `minWidth`) forces both states into an identical box no matter
-// what either Text wants internally, which is the actual fix.
-private let timeColumnWidth: CGFloat = 76
-private let elapsedColumnWidth: CGFloat = 58
+// what either Text wants internally.
+//
+// That exact width only covers "same box, same position" -- it says nothing
+// about content that outgrows the box (an hour-plus rep in overtime). For
+// that, `.lineLimit(1)` + `.minimumScaleFactor(_:)` let the digits shrink to
+// fit the fixed box instead of wrapping/clipping, so the box itself can stay
+// small for the common case (seconds/minutes) while still surviving the rare
+// double-digit-hour case. Column widths are parameterized (not one shared
+// constant) because MainTimeView/TotalElapsedView are reused at three very
+// different font sizes -- lock screen (.title), Dynamic Island compact
+// (.caption), and Dynamic Island expanded (.title2) -- and a single width
+// sized for one would either cramp or waste space at the others.
 
 // Big primary number: remaining (countdown) before target, "+overtime" after.
 private struct MainTimeView: View {
   let state: TempoLiveActivityAttributes.ContentState
   let targetSeconds: Int
+  var columnWidth: CGFloat = 76
 
   var body: some View {
     let td = repTargetDate(state, targetSeconds)
+    let text: Text
     if repIsOvertime(state, targetSeconds) {
-      HStack(spacing: 1) {
-        Text("+")
-        if state.isPaused {
-          Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
-            .monospacedDigit()
-            .frame(width: timeColumnWidth, alignment: .trailing)
-        } else {
-          Text("\(timerInterval: td...Date.distantFuture, countsDown: false)")
-            .monospacedDigit()
-            .frame(width: timeColumnWidth, alignment: .trailing)
-        }
-      }
+      // "+" concatenated into the same Text as the digits (rather than a
+      // sibling in an HStack) so minimumScaleFactor shrinks both as one atomic
+      // unit -- otherwise the "+" wouldn't shrink with the digits and could
+      // end up mismatched or clipped on its own once the digits scale down.
+      text = state.isPaused
+        ? Text("+") + Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
+        : Text("+") + Text("\(timerInterval: td...Date.distantFuture, countsDown: false)")
     } else if state.isPaused {
-      Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
-        .monospacedDigit()
-        .frame(width: timeColumnWidth, alignment: .trailing)
+      text = Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
     } else {
-      Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
-        .monospacedDigit()
-        .frame(width: timeColumnWidth, alignment: .trailing)
+      text = Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
     }
+    return text
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.55)
+      .frame(width: columnWidth, alignment: .trailing)
   }
 }
 
 // Small secondary number: total elapsed (target + overtime), e.g. 15:30.
 private struct TotalElapsedView: View {
   let state: TempoLiveActivityAttributes.ContentState
+  var columnWidth: CGFloat = 58
 
   var body: some View {
-    if state.isPaused {
-      Text(formatRemaining(state.pausedElapsedSeconds))
-        .monospacedDigit()
-        .frame(width: elapsedColumnWidth, alignment: .trailing)
-    } else {
-      Text("\(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)")
-        .monospacedDigit()
-        .frame(width: elapsedColumnWidth, alignment: .trailing)
-    }
+    let text = state.isPaused
+      ? Text(formatRemaining(state.pausedElapsedSeconds))
+      : Text("\(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)")
+    return text
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.55)
+      .frame(width: columnWidth, alignment: .trailing)
   }
 }
 
@@ -214,12 +227,15 @@ struct TempoLockScreenView: View {
         Spacer(minLength: 8)
 
         VStack(alignment: .trailing, spacing: 0) {
-          MainTimeView(state: context.state, targetSeconds: targetSeconds)
+          // Widths sized for the common case at full .title scale (single-digit
+          // hour + "+", e.g. "+1:23:45"); minimumScaleFactor above absorbs the
+          // rare double-digit-hour overtime by shrinking instead of clipping.
+          MainTimeView(state: context.state, targetSeconds: targetSeconds, columnWidth: 108)
             .font(.system(.title, design: .monospaced).weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(ink)
             .opacity(context.state.isPaused ? 0.55 : 1)
-          TotalElapsedView(state: context.state)
+          TotalElapsedView(state: context.state, columnWidth: 78)
             .font(.system(.caption2, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(inkMute)
@@ -252,12 +268,14 @@ struct TempoDynamicIslandCompact: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
+    // Compact leading is the tightest real estate in the whole widget --
+    // narrow column, small font, relying entirely on minimumScaleFactor
+    // (set inside MainTimeView) once overtime crosses into hours.
+    MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 46)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .monospacedDigit()
       .foregroundColor(ember)
       .opacity(context.state.isPaused ? 0.55 : 1)
-      .frame(minWidth: 48)
   }
 }
 
@@ -292,11 +310,11 @@ struct TempoDynamicIslandExpanded: View {
       Spacer()
 
       VStack(alignment: .trailing, spacing: 0) {
-        MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
+        MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 92)
           .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .opacity(context.state.isPaused ? 0.55 : 1)
-        TotalElapsedView(state: context.state)
+        TotalElapsedView(state: context.state, columnWidth: 66)
           .font(.system(.caption2, design: .monospaced))
           .monospacedDigit()
           .foregroundColor(.secondary)
