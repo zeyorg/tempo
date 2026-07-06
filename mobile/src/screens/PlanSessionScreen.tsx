@@ -10,7 +10,7 @@ import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/typ
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
-import { ensureRepCategories } from '../shared/lib/categories';
+import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -376,13 +376,14 @@ export function PlanSession({
               const selected = isScheduledRepTemplateApplied(rep);
               const title = rep.label || `${rep.durationMinutes}m rep`;
               const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${rep.durationMinutes}m / ${getScheduledRepModeLabel(rep)}`;
+              const repCategory = findCategoryByName(categories, rep.category);
               return (
                 <MotionPressable
                   key={rep.id}
                   onPress={() => applyScheduledRepTemplate(rep)}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${selected ? ', selected, tap again to restore draft' : ''}`}
+                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${repCategory ? `, ${repCategory.name}` : ''}${selected ? ', selected, tap again to restore draft' : ''}`}
                   className={
                     'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
                     (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
@@ -393,7 +394,18 @@ export function PlanSession({
                     {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
                   </View>
                   <View className="flex-1">
-                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                    <View className="flex-row items-center gap-1.5">
+                      <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                      {repCategory && (
+                        <View
+                          className="flex-row items-center gap-1 self-start rounded-full border px-1.5 py-0.5"
+                          style={{ borderColor: `${repCategory.color}66`, backgroundColor: `${repCategory.color}1A` }}
+                        >
+                          <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: repCategory.color }} />
+                          <Text className="text-[10px] font-semibold text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
+                        </View>
+                      )}
+                    </View>
                     <Text
                       className="mt-0.5 text-xs text-ink-mute"
                       numberOfLines={2}
