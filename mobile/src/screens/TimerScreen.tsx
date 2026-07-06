@@ -210,24 +210,26 @@ export function TimerView({
       if (s !== 'active') return;
       tick();
       const laId = liveActivityIdRef.current;
-      if (Platform.OS === 'ios' && !isRecovery && laId) {
+      if (Platform.OS === 'ios' && laId) {
         const start = runStartRef.current ?? Date.now();
         const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
-        updateLiveActivity(laId, freshElapsed, false);
+        updateLiveActivity(laId, freshElapsed, false, targetMinutesRef.current);
       }
     });
     return () => {
       clearInterval(id);
       sub.remove();
     };
-  }, [state, introVisible, isRecovery]);
+  }, [state, introVisible]);
 
   // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
   const liveActivityIdRef = useRef<string | null>(null);
   const elapsedRef = useRef(elapsed);
   const stateRef = useRef(state);
+  const targetMinutesRef = useRef(targetMinutes);
   useEffect(() => { elapsedRef.current = elapsed; }, [elapsed]);
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { targetMinutesRef.current = targetMinutes; }, [targetMinutes]);
 
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
@@ -242,14 +244,16 @@ export function TimerView({
 
   const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'ios' || isRecovery) return;
+    if (Platform.OS !== 'ios') return;
 
     let cancelled = false;
     const initialElapsed = sessionConfig.durationSeconds ?? 0;
+    const initialTargetMinutes = sessionConfig.targetDurationMinutes ?? 25;
     startLiveActivity(
-      sessionConfig.goal || 'Focus rep',
+      sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       startBadge?.repNumber ?? 1,
-      sessionConfig.targetDurationMinutes ?? 25,
+      initialTargetMinutes,
+      isRecovery,
     ).then(id => {
       // The effect may have already cleaned up (fast start-then-discard) by
       // the time this resolves -- assigning to the ref here would orphan a
@@ -267,7 +271,7 @@ export function TimerView({
       // start and null out an otherwise-valid liveActivityIdRef.
       if (id && initialElapsed > 0) {
         try {
-          updateLiveActivity(id, initialElapsed, false);
+          updateLiveActivity(id, initialElapsed, false, initialTargetMinutes);
         } catch {
           // Correction failed; the activity itself is still valid/running.
         }
@@ -323,7 +327,8 @@ export function TimerView({
 
   // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
   // started, so it only needs a push when the rep's running/paused state
-  // actually changes -- not on a timer.
+  // actually changes, or the target is edited (the +/-1 min controls) --
+  // not on a timer.
   //
   // Computed directly from the wall-clock refs rather than elapsedRef: the
   // wall-clock effect above banks accumulatedMsRef synchronously the instant
@@ -332,28 +337,28 @@ export function TimerView({
   // here would push a value that's one transition stale, which is exactly
   // the drift the widget showed after a few pause/urge/resume cycles.
   useEffect(() => {
-    if (Platform.OS !== 'ios' || isRecovery) return;
+    if (Platform.OS !== 'ios') return;
     const id = liveActivityIdRef.current;
     if (!id) return;
     const isPaused = state !== 'running';
     const freshElapsed = isPaused
       ? Math.floor(accumulatedMsRef.current / 1000)
       : Math.floor((accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))) / 1000);
-    updateLiveActivity(id, freshElapsed, isPaused);
-  }, [state, isRecovery]);
+    updateLiveActivity(id, freshElapsed, isPaused, targetMinutes);
+  }, [state, targetMinutes]);
 
   // Push once when the rep crosses its target so the Live Activity flips from
   // countdown to "+overtime" immediately while foregrounded. (When backgrounded,
   // the activity's staleDate handles the same flip natively.)
   const laPastTargetRef = useRef(false);
   useEffect(() => {
-    if (Platform.OS !== 'ios' || isRecovery) return;
+    if (Platform.OS !== 'ios') return;
     const past = target > 0 && elapsed >= target;
     if (past === laPastTargetRef.current) return;
     laPastTargetRef.current = past;
     const id = liveActivityIdRef.current;
-    if (id) updateLiveActivity(id, elapsed, state !== 'running');
-  }, [elapsed, target, state, isRecovery]);
+    if (id) updateLiveActivity(id, elapsed, state !== 'running', targetMinutes);
+  }, [elapsed, target, state, targetMinutes]);
 
   // Leave-mirror: a non-scoring "did an urge pull you away?" check when the
   // user returns from backgrounding the app while UNLOCKED (they actively
@@ -369,27 +374,31 @@ export function TimerView({
   useEffect(() => {
     // Web's Alert.alert with multiple buttons is unreliable (the "Log it"
     // callback may never fire), and isDeviceLocked() always reports false
-    // there anyway, so this whole flow is native-only.
-    if (isRecovery || Platform.OS === 'web') return;
+    // there anyway, so this whole flow is native-only. Lock-screen pending
+    // action consumption below still applies to recovery (it now gets the
+    // same Live Activity); only the leave-mirror tracking/prompt further
+    // down is gated to non-recovery, since "did an urge pull you away?"
+    // doesn't apply to a reset.
+    if (Platform.OS === 'web') return;
 
     const onChange = (next: string) => {
       if (next === 'background') {
         // Only while actually running -- a manual pause or urge-surf already
         // has its own open pause block; layering a leave-mirror urge on top
         // of that would create overlapping pause data on return.
-        if (leaveMirrorEnabled !== false && stateRef.current === 'running' && !isRecovery && !isDeviceLocked()) {
+        if (!isRecovery && leaveMirrorEnabled !== false && stateRef.current === 'running' && !isDeviceLocked()) {
           leaveStartRef.current = Date.now();
         }
         return;
       }
       if (next !== 'active') return;
 
-      // A lock-screen button tap (Resume / "I want to escape") always takes
-      // priority over the leave-mirror's own guess about what happened --
-      // the user already told us explicitly. The Live Activity shows "Resume"
-      // whenever isPaused is true, which covers BOTH the manual 'paused'
-      // state and 'urge' (isPaused = state !== 'running') -- resume needs to
-      // handle both, routing to the matching in-app action for each.
+      // A lock-screen button tap (Resume / Pause / "I want to escape") always
+      // takes priority over the leave-mirror's own guess about what happened
+      // -- the user already told us explicitly. The Live Activity shows
+      // "Resume" whenever isPaused is true, which covers BOTH the manual
+      // 'paused' state and 'urge' (isPaused = state !== 'running') -- resume
+      // needs to handle both, routing to the matching in-app action for each.
       const pending = liveActivityIdRef.current
         ? consumePendingLiveActivityAction(liveActivityIdRef.current)
         : null;
@@ -408,6 +417,9 @@ export function TimerView({
         handledByPendingAction = true;
       }
 
+      // Everything below is the leave-mirror's own guess -- urge-specific,
+      // recovery-exempt.
+      if (isRecovery) return;
       if (leaveStartRef.current === null) return;
       const awaySeconds = Math.floor((Date.now() - leaveStartRef.current) / 1000);
       leaveStartRef.current = null;

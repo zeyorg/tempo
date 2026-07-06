@@ -111,7 +111,9 @@ private struct TempoIconTile: View {
 // Resume (while paused), or Pause + "I want to escape" side by side (while
 // running) -- pause is a plain step-away with no scoring effect, kept distinct
 // from the escape route so it never gets logged as an urge. Present right at
-// the instinctive lock-screen phone-grab moment.
+// the instinctive lock-screen phone-grab moment. Recovery resets get the same
+// Pause action but never the escape button -- there's no urge to surf during
+// a reset.
 // iOS 17+ only (LiveActivityIntent); older iOS just doesn't show this row.
 @available(iOS 17.0, *)
 private struct LockScreenActionRow: View {
@@ -125,6 +127,13 @@ private struct LockScreenActionRow: View {
           .frame(maxWidth: .infinity)
       }
       .tint(sage)
+    } else if context.attributes.isRecovery {
+      Button(intent: PauseRepIntent(activityId: context.activityID)) {
+        Label("Pause", systemImage: "pause.fill")
+          .font(.footnote.weight(.semibold))
+          .frame(maxWidth: .infinity)
+      }
+      .tint(inkMute)
     } else {
       HStack(spacing: 8) {
         Button(intent: PauseRepIntent(activityId: context.activityID)) {
@@ -149,14 +158,14 @@ struct TempoLockScreenView: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    let targetSeconds = context.attributes.targetMinutes * 60
+    let targetSeconds = context.state.targetMinutes * 60
     VStack(spacing: 10) {
       HStack(spacing: 12) {
         TempoIconTile(size: 46)
 
         VStack(alignment: .leading, spacing: 2) {
           HStack(spacing: 5) {
-            Text("Rep \(context.attributes.repNumber)")
+            Text(context.attributes.isRecovery ? "Recovery" : "Rep \(context.attributes.repNumber)")
               .font(.caption2.weight(.semibold))
               .foregroundStyle(.secondary)
             if context.state.isPaused {
@@ -210,7 +219,7 @@ struct TempoDynamicIslandCompact: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
   var body: some View {
-    MainTimeView(state: context.state, targetSeconds: context.attributes.targetMinutes * 60)
+    MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .monospacedDigit()
       .foregroundColor(ember)
@@ -228,7 +237,9 @@ struct TempoDynamicIslandExpanded: View {
 
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 5) {
-          Text("Rep \(context.attributes.repNumber) · \(context.attributes.targetMinutes)m")
+          Text(context.attributes.isRecovery
+            ? "Recovery · \(context.state.targetMinutes)m"
+            : "Rep \(context.attributes.repNumber) · \(context.state.targetMinutes)m")
             .font(.caption.weight(.semibold))
             .foregroundColor(.primary)
           if context.state.isPaused {
@@ -248,7 +259,7 @@ struct TempoDynamicIslandExpanded: View {
       Spacer()
 
       VStack(alignment: .trailing, spacing: 0) {
-        MainTimeView(state: context.state, targetSeconds: context.attributes.targetMinutes * 60)
+        MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
           .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .opacity(context.state.isPaused ? 0.55 : 1)

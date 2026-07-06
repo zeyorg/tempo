@@ -8,10 +8,11 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
     public var virtualStartDate: Date
     public var isPaused: Bool
     public var pausedElapsedSeconds: Int
+    public var targetMinutes: Int
   }
 
   public var goal: String
   public var repNumber: Int
-  public var targetMinutes: Int
   public var startTime: Date
+  public var isRecovery: Bool
 }

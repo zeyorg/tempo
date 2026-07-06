@@ -20,12 +20,18 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
     public var virtualStartDate: Date
     public var isPaused: Bool
     public var pausedElapsedSeconds: Int
+    // Mutable (unlike the Attributes below) so editing the target mid-rep --
+    // the +/-1 min controls -- can push an update instead of leaving the
+    // lock-screen countdown stuck on the value the rep started with.
+    public var targetMinutes: Int
   }
 
   public var goal: String
   public var repNumber: Int
-  public var targetMinutes: Int
   public var startTime: Date
+  // Recovery resets get the same lock-screen timer as a regular rep, minus
+  // the escape route -- there's no urge mechanic to surf during a reset.
+  public var isRecovery: Bool
 }
 
 // Plain UserDefaults.standard is fine here (no App Group entitlement needed):
@@ -164,20 +170,21 @@ class LiveActivity: Module {
     }
 
     // Starts a Live Activity and returns its ID, or nil on failure
-    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int) -> String? in
+    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool) -> String? in
       guard #available(iOS 16.2, *) else { return nil }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
 
       let attributes = TempoLiveActivityAttributes(
         goal: goal,
         repNumber: repNumber,
-        targetMinutes: targetMinutes,
-        startTime: Date()
+        startTime: Date(),
+        isRecovery: isRecovery
       )
       let initialState = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date(),
         isPaused: false,
-        pausedElapsedSeconds: 0
+        pausedElapsedSeconds: 0,
+        targetMinutes: targetMinutes
       )
 
       // Re-render at the target moment so the countdown flips to overtime even
@@ -195,10 +202,11 @@ class LiveActivity: Module {
       return activity.id
     }
 
-    // Pushes a state update. Called on rep-state transitions (pause/resume/urge)
-    // and when the rep crosses its target -- not on a timer; the visual tick is
-    // native. elapsedSeconds is the app's authoritative focus time.
-    Function("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool) in
+    // Pushes a state update. Called on rep-state transitions (pause/resume/urge),
+    // when the rep crosses its target, and when the target itself is edited
+    // (the +/-1 min controls) -- not on a timer; the visual tick is native.
+    // elapsedSeconds is the app's authoritative focus time.
+    Function("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int) in
       guard #available(iOS 16.2, *) else { return }
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
@@ -206,13 +214,14 @@ class LiveActivity: Module {
       let state = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date().addingTimeInterval(-Double(elapsedSeconds)),
         isPaused: isPaused,
-        pausedElapsedSeconds: elapsedSeconds
+        pausedElapsedSeconds: elapsedSeconds,
+        targetMinutes: targetMinutes
       )
 
       // Schedule the next re-render so time-based UI transitions happen even
       // while backgrounded: flip countdown -> overtime at the target moment,
       // then show the "wrap up" hint once well past target.
-      let targetSeconds = activity.attributes.targetMinutes * 60
+      let targetSeconds = targetMinutes * 60
       let wrapUpAt = targetSeconds + 15 * 60
       var staleDate: Date? = nil
       if !isPaused {
@@ -236,7 +245,8 @@ class LiveActivity: Module {
       let final = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date(),
         isPaused: true,
-        pausedElapsedSeconds: 0
+        pausedElapsedSeconds: 0,
+        targetMinutes: activity.content.state.targetMinutes
       )
       Task {
         await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
