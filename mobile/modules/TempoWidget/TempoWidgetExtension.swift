@@ -64,7 +64,16 @@ private struct MainTimeView: View {
             .monospacedDigit()
             .frame(minWidth: 62, alignment: .trailing)
         } else {
-          Text(timerInterval: td...Date.distantFuture, countsDown: false)
+          // Text(timerInterval:) used directly (not interpolated into a string
+          // literal) greedily expands to fill all available width in its
+          // container -- a documented SwiftUI quirk (see Apple Developer
+          // Forums thread 735125) that threw off trailing alignment vs. the
+          // paused state's plain Text. The interpolated form below calls the
+          // exact same appendInterpolation(timerInterval:...) API but sizes
+          // itself to its content like a normal Text, fixing the alignment
+          // without touching the widget's own rendering (unlike .fixedSize(),
+          // which broke the running-state render entirely on-device).
+          Text("\(timerInterval: td...Date.distantFuture, countsDown: false)")
             .monospacedDigit()
             .frame(minWidth: 62, alignment: .trailing)
         }
@@ -74,7 +83,7 @@ private struct MainTimeView: View {
         .monospacedDigit()
         .frame(minWidth: 62, alignment: .trailing)
     } else {
-      Text(timerInterval: state.virtualStartDate...td, countsDown: true)
+      Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
         .monospacedDigit()
         .frame(minWidth: 62, alignment: .trailing)
     }
@@ -91,7 +100,7 @@ private struct TotalElapsedView: View {
         .monospacedDigit()
         .frame(minWidth: 48, alignment: .trailing)
     } else {
-      Text(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)
+      Text("\(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)")
         .monospacedDigit()
         .frame(minWidth: 48, alignment: .trailing)
     }
