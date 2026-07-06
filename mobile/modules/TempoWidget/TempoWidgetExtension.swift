@@ -125,19 +125,6 @@ private struct MainTimeView: View {
   }
 }
 
-// Small secondary number: total elapsed (target + overtime), e.g. 15:30.
-private struct TotalElapsedView: View {
-  let state: TempoLiveActivityAttributes.ContentState
-  var columnWidth: CGFloat = 66
-
-  var body: some View {
-    let elapsed = state.isPaused
-      ? state.pausedElapsedSeconds
-      : max(0, Int(Date().timeIntervalSince(state.virtualStartDate)))
-    StaticTimeView(text: formatRemaining(elapsed), columnWidth: columnWidth)
-  }
-}
-
 // MARK: - Lock Screen / StandBy view
 
 // The mark itself has no background baked into TempoLogo.svg -- sits directly
@@ -239,20 +226,14 @@ struct TempoLockScreenView: View {
 
         Spacer(minLength: 8)
 
-        VStack(alignment: .trailing, spacing: 0) {
-          // No minimumScaleFactor cushion anymore (see the comment above these
-          // views), so these need to comfortably fit the realistic max at full
-          // .title scale directly -- single-digit hour + "+", e.g. "+1:23:45".
-          MainTimeView(state: context.state, targetSeconds: targetSeconds, columnWidth: 128)
-            .font(.system(.title, design: .monospaced).weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(ink)
-            .opacity(context.state.isPaused ? 0.55 : 1)
-          TotalElapsedView(state: context.state, columnWidth: 90)
-            .font(.system(.caption2, design: .monospaced))
-            .monospacedDigit()
-            .foregroundStyle(inkMute)
-        }
+        // No minimumScaleFactor cushion (see the comment above MainTimeView),
+        // so this needs to comfortably fit the realistic max at full .title
+        // scale directly -- single-digit hour + "+", e.g. "+1:23:45".
+        MainTimeView(state: context.state, targetSeconds: targetSeconds, columnWidth: 128)
+          .font(.system(.title, design: .monospaced).weight(.semibold))
+          .monospacedDigit()
+          .foregroundStyle(ink)
+          .opacity(context.state.isPaused ? 0.55 : 1)
       }
       // The parent VStack has no explicit alignment (defaults to .center).
       // The action-button row below forces the whole card to full width via
@@ -321,16 +302,10 @@ struct TempoDynamicIslandExpanded: View {
 
       Spacer()
 
-      VStack(alignment: .trailing, spacing: 0) {
-        MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 108)
-          .font(.system(.title2, design: .monospaced).weight(.semibold))
-          .monospacedDigit()
-          .opacity(context.state.isPaused ? 0.55 : 1)
-        TotalElapsedView(state: context.state, columnWidth: 76)
-          .font(.system(.caption2, design: .monospaced))
-          .monospacedDigit()
-          .foregroundColor(.secondary)
-      }
+      MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 108)
+        .font(.system(.title2, design: .monospaced).weight(.semibold))
+        .monospacedDigit()
+        .opacity(context.state.isPaused ? 0.55 : 1)
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
