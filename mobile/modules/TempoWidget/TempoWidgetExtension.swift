@@ -55,20 +55,26 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
 }
 
-// Text(timerInterval:) sizes its digit reservation off the ENTIRE span of the
-// range, not the current value -- it has to know upfront whether it'll ever
-// need an hours column so the layout doesn't jump mid-tick (e.g. 59:59 ->
-// 1:00:00). An open-ended range bounded by Date.distantFuture (~2000 years
-// out) forced the running "total elapsed" and "overtime" numbers to reserve
-// room for an astronomically large hour count -- far beyond anything
-// minimumScaleFactor's floor could shrink back down to fit a fixed column --
-// so they silently ignored the declared frame while a bounded range (the
-// plain countdown) rendered correctly. Capping open-ended count-up ranges to
-// a generous-but-finite ceiling keeps the reservation sane and matches what
-// this display actually supports (double-digit hours); a rep running longer
-// than this just freezes its display at the ceiling, which is fine -- no
-// real rep runs 99 hours.
-private let openEndedTimerCeiling: TimeInterval = 99 * 3600
+// Text(timerInterval:) reserves its digit width for the WORST CASE value
+// across the ENTIRE given range, not the current value -- it has to know
+// upfront whether it'll ever need an hours column so the layout doesn't jump
+// mid-tick (e.g. 59:59 -> 1:00:00). Crucially, the ticking glyphs don't
+// appear to hug the trailing edge of that reservation the way a plain Text
+// does, so whenever the reserved worst case is much wider than what's
+// actually showing, a visible gap opens up between the digits and the box's
+// true right edge -- this is why MainTimeView's countdown branch (bounded to
+// virtualStartDate...td, i.e. the rep's own target -- so "worst case" is
+// close to "current value" for most of the countdown) renders correctly,
+// while a flat Date.distantFuture or even a flat 99-hour ceiling badly
+// overshoots the actual value early in a rep (e.g. "0:07" reserved against a
+// 99-hour worst case). Scaling the overtime ceiling to the rep's own target
+// keeps the reservation close to what's plausible for that rep instead of a
+// one-size-fits-all constant, while still capping at a sane absolute ceiling
+// (double-digit hours) for the rare very-long or untargeted rep.
+private func overtimeCeiling(_ targetSeconds: Int) -> TimeInterval {
+  guard targetSeconds > 0 else { return 6 * 3600 } // untargeted: no natural scale, use a generous flat default
+  return min(max(TimeInterval(targetSeconds) * 2, 1800), 99 * 3600)
+}
 
 // `.frame(minWidth:)` is a floor, not a cap -- if a view's own ideal width is
 // already larger than minWidth, the frame just grows to that ideal instead of
@@ -109,7 +115,7 @@ private struct MainTimeView: View {
       // end up mismatched or clipped on its own once the digits scale down.
       text = state.isPaused
         ? Text("+") + Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
-        : Text("+") + Text("\(timerInterval: td...td.addingTimeInterval(openEndedTimerCeiling), countsDown: false)")
+        : Text("+") + Text("\(timerInterval: td...td.addingTimeInterval(overtimeCeiling(targetSeconds)), countsDown: false)")
     } else if state.isPaused {
       text = Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
     } else {
@@ -126,12 +132,22 @@ private struct MainTimeView: View {
 // Small secondary number: total elapsed (target + overtime), e.g. 15:30.
 private struct TotalElapsedView: View {
   let state: TempoLiveActivityAttributes.ContentState
+  let targetSeconds: Int
   var columnWidth: CGFloat = 58
 
   var body: some View {
+    let td = repTargetDate(state, targetSeconds)
+    // Before target is hit, elapsed's own worst case IS the target (elapsed
+    // caps out at target the instant remaining hits 0) -- the exact same
+    // bound MainTimeView's countdown already uses, so reusing it here keeps
+    // the two numbers' reservations (and therefore alignment) in sync. Only
+    // once in overtime does elapsed need to keep growing past that.
+    let upperBound = repIsOvertime(state, targetSeconds)
+      ? td.addingTimeInterval(overtimeCeiling(targetSeconds))
+      : td
     let text = state.isPaused
       ? Text(formatRemaining(state.pausedElapsedSeconds))
-      : Text("\(timerInterval: state.virtualStartDate...state.virtualStartDate.addingTimeInterval(openEndedTimerCeiling), countsDown: false)")
+      : Text("\(timerInterval: state.virtualStartDate...upperBound, countsDown: false)")
     return text
       .monospacedDigit()
       .lineLimit(1)
@@ -250,7 +266,7 @@ struct TempoLockScreenView: View {
             .monospacedDigit()
             .foregroundStyle(ink)
             .opacity(context.state.isPaused ? 0.55 : 1)
-          TotalElapsedView(state: context.state, columnWidth: 78)
+          TotalElapsedView(state: context.state, targetSeconds: targetSeconds, columnWidth: 78)
             .font(.system(.caption2, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(inkMute)
@@ -329,7 +345,7 @@ struct TempoDynamicIslandExpanded: View {
           .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .opacity(context.state.isPaused ? 0.55 : 1)
-        TotalElapsedView(state: context.state, columnWidth: 66)
+        TotalElapsedView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 66)
           .font(.system(.caption2, design: .monospaced))
           .monospacedDigit()
           .foregroundColor(.secondary)
