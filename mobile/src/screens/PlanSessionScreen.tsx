@@ -16,7 +16,9 @@ import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { COLORS } from '../shared/lib/colors';
+import { isPremiumUser } from '../shared/lib/premium';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
