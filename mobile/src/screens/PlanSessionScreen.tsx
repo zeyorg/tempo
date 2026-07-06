@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
-import { ArrowLeft, CalendarDays, Check, Pencil, Target, Waves, Zap } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
@@ -42,6 +42,16 @@ const INTENSITY_STOPS: {
 
 const modeToStop = (m?: SessionMode, depth?: 'Deep' | 'Shallow'): IntensityStop =>
   depth === 'Shallow' ? 'Shallow' : m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
+
+type TemplateRestoreState = {
+  goal: string;
+  editingGoal: boolean;
+  stop: IntensityStop;
+  duration: number;
+  selectedCategory: string | null;
+  manual: boolean;
+  showSchedulePanel: boolean;
+};
 
 function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
@@ -107,6 +117,8 @@ export function PlanSession({
   );
   const canUseScheduledRepTemplates = isPremiumUser(userState.preferences) && templateReps.length > 0;
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [scheduledTemplatesExpanded, setScheduledTemplatesExpanded] = useState(false);
+  const templateRestoreRef = useRef<TemplateRestoreState | null>(null);
   const allDurations = useMemo(
     () => Array.from(new Set([...ladder, ...customDurations])).sort((a, b) => a - b),
     [ladder, customDurations],
@@ -143,6 +155,28 @@ export function PlanSession({
     ),
     [categories, selectedCategory],
   );
+
+  const isScheduledRepTemplateApplied = (rep: ScheduledRep) => (
+    selectedTemplateId === rep.id &&
+    !manual &&
+    goal === (rep.label || '') &&
+    duration === rep.durationMinutes &&
+    stop === modeToStop(rep.mode, rep.depth) &&
+    activeSelectedCategory === (rep.category || null)
+  );
+
+  const appliedTemplateId = useMemo(
+    () => templateReps.find(rep => isScheduledRepTemplateApplied(rep))?.id ?? null,
+    [activeSelectedCategory, duration, goal, manual, selectedTemplateId, stop, templateReps],
+  );
+
+  const visibleTemplateReps = useMemo(() => {
+    if (scheduledTemplatesExpanded) return templateReps;
+    const collapsed = templateReps.slice(0, 3);
+    if (!appliedTemplateId || collapsed.some(rep => rep.id === appliedTemplateId)) return collapsed;
+    const selected = templateReps.find(rep => rep.id === appliedTemplateId);
+    return selected ? [...collapsed.slice(0, 2), selected] : collapsed;
+  }, [appliedTemplateId, scheduledTemplatesExpanded, templateReps]);
 
   const [showSchedulePanel, setShowSchedulePanel] = useState(false);
   const [schedHour, setSchedHour] = useState(9);
@@ -185,6 +219,34 @@ export function PlanSession({
   const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
 
   const applyScheduledRepTemplate = (rep: ScheduledRep) => {
+    if (isScheduledRepTemplateApplied(rep)) {
+      const restore = templateRestoreRef.current;
+      if (restore) {
+        setGoal(restore.goal);
+        setEditingGoal(restore.editingGoal);
+        setStop(restore.stop);
+        setDuration(restore.duration);
+        setSelectedCategory(restore.selectedCategory);
+        setManual(restore.manual);
+        setShowSchedulePanel(restore.showSchedulePanel);
+      }
+      templateRestoreRef.current = null;
+      setSelectedTemplateId(null);
+      return;
+    }
+
+    if (!selectedTemplateId) {
+      templateRestoreRef.current = {
+        goal,
+        editingGoal,
+        stop,
+        duration,
+        selectedCategory,
+        manual,
+        showSchedulePanel,
+      };
+    }
+
     setSelectedTemplateId(rep.id);
     setGoal(rep.label || '');
     setEditingGoal(true);
@@ -268,6 +330,67 @@ export function PlanSession({
         <View className="h-10 w-10" />
       </View>
 
+      {canUseScheduledRepTemplates && (
+        <View className="mb-5 rounded-xl border border-rule bg-paper-lift p-4">
+          <View className="mb-3 flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-2">
+              <CalendarDays size={15} color={COLORS.sage} />
+              <StatLabel className="mb-0">Use scheduled rep</StatLabel>
+            </View>
+            <Text className="text-xs font-semibold text-ink-faint">Optional template</Text>
+          </View>
+          <View className="gap-2">
+            {visibleTemplateReps.map(rep => {
+              const selected = isScheduledRepTemplateApplied(rep);
+              const title = rep.label || `${rep.durationMinutes}m rep`;
+              const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${rep.durationMinutes}m / ${getScheduledRepModeLabel(rep)}`;
+              return (
+                <MotionPressable
+                  key={rep.id}
+                  onPress={() => applyScheduledRepTemplate(rep)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${selected ? ', selected, tap again to restore draft' : ''}`}
+                  className={
+                    'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
+                    (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
+                  }
+                  pressScale={0.99}
+                >
+                  <View className={'h-8 w-8 items-center justify-center rounded-lg ' + (selected ? 'bg-ember' : 'bg-sage/15')}>
+                    {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                    <Text
+                      className="mt-0.5 text-xs text-ink-mute"
+                      numberOfLines={2}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {detail}
+                    </Text>
+                  </View>
+                </MotionPressable>
+              );
+            })}
+          </View>
+          {templateReps.length > 3 && (
+            <MotionPressable
+              onPress={() => setScheduledTemplatesExpanded(prev => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={scheduledTemplatesExpanded ? 'Collapse scheduled rep templates' : `Show all ${templateReps.length} scheduled rep templates`}
+              className="mt-3 flex-row items-center justify-center gap-1.5 rounded-lg border border-rule bg-paper px-3 py-2"
+            >
+              <Text className="text-xs font-bold text-ink-mute">
+                {scheduledTemplatesExpanded ? 'Show fewer' : `Show all ${templateReps.length}`}
+              </Text>
+              {scheduledTemplatesExpanded ? <ChevronUp size={13} color={COLORS.inkMute} /> : <ChevronDown size={13} color={COLORS.inkMute} />}
+            </MotionPressable>
+          )}
+          <Text className="mt-3 text-xs text-ink-faint">Templates fill the form only. Tap the selected template again to restore your draft.</Text>
+        </View>
+      )}
+
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
         {allDurations.map(item => {
@@ -339,48 +462,6 @@ export function PlanSession({
           <Text className="font-semibold text-ink-mute">Custom…</Text>
         </MotionPressable>
       </View>
-
-      {canUseScheduledRepTemplates && (
-        <View className="mb-5 rounded-xl border border-rule bg-paper-lift p-4">
-          <View className="mb-3 flex-row items-center justify-between gap-3">
-            <View className="flex-row items-center gap-2">
-              <CalendarDays size={15} color={COLORS.sage} />
-              <StatLabel className="mb-0">Use scheduled rep</StatLabel>
-            </View>
-            <Text className="text-xs font-semibold text-ink-faint">Template only</Text>
-          </View>
-          <View className="gap-2">
-            {templateReps.map(rep => {
-              const selected = selectedTemplateId === rep.id;
-              const title = rep.label || `${rep.durationMinutes}m rep`;
-              const detail = `${formatScheduledRepDays(rep, ' · ')} · ${formatScheduledRepTime(rep)} · ${rep.durationMinutes}m · ${getScheduledRepModeLabel(rep)}`;
-              return (
-                <MotionPressable
-                  key={rep.id}
-                  onPress={() => applyScheduledRepTemplate(rep)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}`}
-                  className={
-                    'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
-                    (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
-                  }
-                  pressScale={0.99}
-                >
-                  <View className={'h-8 w-8 items-center justify-center rounded-lg ' + (selected ? 'bg-ember' : 'bg-sage/15')}>
-                    {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
-                    <Text className="mt-0.5 text-xs text-ink-mute" numberOfLines={2}>{detail}</Text>
-                  </View>
-                </MotionPressable>
-              );
-            })}
-          </View>
-          <Text className="mt-3 text-xs text-ink-faint">Starting from a template keeps the scheduled rep unchanged.</Text>
-        </View>
-      )}
 
       <StatLabel>Effort</StatLabel>
       <View className="mb-2 flex-row gap-1.5">
