@@ -55,6 +55,21 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
 }
 
+// Text(timerInterval:) sizes its digit reservation off the ENTIRE span of the
+// range, not the current value -- it has to know upfront whether it'll ever
+// need an hours column so the layout doesn't jump mid-tick (e.g. 59:59 ->
+// 1:00:00). An open-ended range bounded by Date.distantFuture (~2000 years
+// out) forced the running "total elapsed" and "overtime" numbers to reserve
+// room for an astronomically large hour count -- far beyond anything
+// minimumScaleFactor's floor could shrink back down to fit a fixed column --
+// so they silently ignored the declared frame while a bounded range (the
+// plain countdown) rendered correctly. Capping open-ended count-up ranges to
+// a generous-but-finite ceiling keeps the reservation sane and matches what
+// this display actually supports (double-digit hours); a rep running longer
+// than this just freezes its display at the ceiling, which is fine -- no
+// real rep runs 99 hours.
+private let openEndedTimerCeiling: TimeInterval = 99 * 3600
+
 // `.frame(minWidth:)` is a floor, not a cap -- if a view's own ideal width is
 // already larger than minWidth, the frame just grows to that ideal instead of
 // clamping to it. A static Text(String) (paused state) has a small ideal
@@ -94,7 +109,7 @@ private struct MainTimeView: View {
       // end up mismatched or clipped on its own once the digits scale down.
       text = state.isPaused
         ? Text("+") + Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
-        : Text("+") + Text("\(timerInterval: td...Date.distantFuture, countsDown: false)")
+        : Text("+") + Text("\(timerInterval: td...td.addingTimeInterval(openEndedTimerCeiling), countsDown: false)")
     } else if state.isPaused {
       text = Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
     } else {
@@ -116,7 +131,7 @@ private struct TotalElapsedView: View {
   var body: some View {
     let text = state.isPaused
       ? Text(formatRemaining(state.pausedElapsedSeconds))
-      : Text("\(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)")
+      : Text("\(timerInterval: state.virtualStartDate...state.virtualStartDate.addingTimeInterval(openEndedTimerCeiling), countsDown: false)")
     return text
       .monospacedDigit()
       .lineLimit(1)
