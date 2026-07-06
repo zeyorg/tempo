@@ -25,6 +25,7 @@ export function SignUpView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
   const screen = useResponsive();
 
   const handleSignUp = async () => {
@@ -39,6 +40,11 @@ export function SignUpView({
     setLoading(true);
     const result = await signUpOrLinkEmail(trimmedEmail, password);
     if (result.ok) {
+      if (result.needsEmailConfirmation) {
+        setLoading(false);
+        setAwaitingVerification(true);
+        return;
+      }
       await onSuccess(); // keeps the button in its loading state through the push+nav
       setLoading(false);
       return;
@@ -57,6 +63,49 @@ export function SignUpView({
     if (result.ok) await onSuccess();
     else setError(result.message);
   };
+
+  if (awaitingVerification) {
+    return (
+      <GridBackground cellSize={55} lineColor="#ddd4c4" showVignette={true} showTopFade={false}>
+        <SafeAreaView style={styles.container}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.scrollContainer,
+              { paddingTop: screen.rv<number>({ compact: 56, medium: 64, expanded: 72 }) },
+            ]}
+          >
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to sign in" onPress={onSignIn} style={styles.backButton}>
+              <Ionicons name="chevron-back" size={24} color="#1e1714" />
+            </Pressable>
+
+            <View style={styles.heading}>
+              <Text style={[styles.headingLabel, { letterSpacing: -0.5, fontSize: screen.rf(40), fontFamily: DISPLAY_FONT_BOLD }]}>
+                Check Your Email
+              </Text>
+              <Text
+                style={[
+                  styles.headingSubtitle,
+                  { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: screen.rf(13), medium: 15, expanded: 17 }) },
+                ]}
+              >
+                We sent a verification link to {email.trim()}. Tap it to activate your account, then sign in.
+              </Text>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to Sign In"
+              onPress={onSignIn}
+              style={[styles.signUpButton, { marginTop: screen.rv<number>({ compact: 26, medium: 24, expanded: 28 }) }]}
+            >
+              <Text style={[styles.signUpButtonText, { fontSize: screen.rf(15), fontFamily: DISPLAY_FONT_BOLD }]}>Back to Sign In</Text>
+            </Pressable>
+          </ScrollView>
+        </SafeAreaView>
+      </GridBackground>
+    );
+  }
 
   return (
     <GridBackground cellSize={55} lineColor="#ddd4c4" showVignette={true} showTopFade={false}>

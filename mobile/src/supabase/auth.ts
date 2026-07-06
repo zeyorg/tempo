@@ -16,7 +16,9 @@ export type OAuthProvider = 'apple' | 'google';
 export const PASSWORD_REDIRECT_URL = 'tempo://reset-password';
 
 export type AuthOutcome =
-  | { ok: true }
+  // needsEmailConfirmation is set when Supabase's "Confirm email" setting is on:
+  // the account exists but has no active session until the user taps the link.
+  | { ok: true; needsEmailConfirmation?: boolean }
   // emailTaken lets the UI offer a "Sign in instead" path without parsing strings.
   | { ok: false; message: string; emailTaken?: boolean };
 
@@ -61,32 +63,37 @@ export function isAnonymousUser(user: User | null | undefined): boolean {
 /**
  * Create a permanent account. If the current user is anonymous, upgrade them
  * in place (updateUser) so their id — and every session/profile row keyed to
- * it — is preserved. Otherwise fall back to a fresh signUp. `mailer_autoconfirm`
- * is on for this project, so either path is instant (no email confirmation).
+ * it — is preserved. Otherwise fall back to a fresh signUp. Whether either path
+ * requires the user to click a verification link depends on the project's
+ * "Confirm email" auth setting: when off (dev default), both are instant; when
+ * on, `needsEmailConfirmation` tells the UI to show a "check your inbox" state.
  */
 export async function signUpOrLinkEmail(email: string, password: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
 
   const { data } = await supabase.auth.getUser();
   if (isAnonymousUser(data.user)) {
-    const { error } = await supabase.auth.updateUser({ email, password });
+    const { data: updateData, error } = await supabase.auth.updateUser({ email, password });
     if (error) {
       if (isEmailTaken(error)) {
         return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
       }
       return authError(error, 'Sign-up failed. Please try again.');
     }
-    return { ok: true };
+    // "Confirm email" on: the change is pending until the link is tapped, so
+    // the user's email stays unset on their record in the meantime.
+    return { ok: true, needsEmailConfirmation: updateData.user?.email !== email };
   }
 
-  const { error } = await supabase.auth.signUp({ email, password });
+  const { data: signUpData, error } = await supabase.auth.signUp({ email, password });
   if (error) {
     if (isEmailTaken(error)) {
       return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
     }
     return authError(error, 'Sign-up failed. Please try again.');
   }
-  return { ok: true };
+  // "Confirm email" on: signUp returns a user with no session until verified.
+  return { ok: true, needsEmailConfirmation: !signUpData.session };
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthOutcome> {
