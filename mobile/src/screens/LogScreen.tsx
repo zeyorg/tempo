@@ -40,7 +40,7 @@ import { ReflectionTag, RepCategory, SessionData, UserState } from '../shared/ty
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
-import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -353,7 +353,7 @@ export function LogView({
     <Screen>
       <View className="mb-5 flex-row items-center justify-between">
         <View>
-          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 30, lineHeight: 37 }}>Your reps</Text>
+          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body30Tall }}>Your reps</Text>
         </View>
         {allLoggable.length > 0 && (
           <View className="flex-row items-center gap-2">

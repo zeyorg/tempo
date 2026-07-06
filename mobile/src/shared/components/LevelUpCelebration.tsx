@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { ArrowRight, ChevronUp } from 'lucide-react-native';
 import { LevelUpPayload } from '../lib/stamina';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { fireHaptic } from '../lib/haptics';
 import { useReducedMotionPreference } from '../lib/motion';
 import { CELEBRATION_PALETTE } from '../lib/colors';
@@ -337,7 +337,7 @@ export function LevelUpCelebration({
               ]}
             >
               <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 1.5, color: CELEBRATION_PALETTE.levelLabel, marginBottom: -2 }}>LV</Text>
-              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 54, color: PAPER, lineHeight: 58 }}>{payload.nextLevel}</Text>
+              <Text style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display54, color: PAPER }}>{payload.nextLevel}</Text>
             </Animated.View>
           </View>
         </View>
@@ -362,7 +362,7 @@ export function LevelUpCelebration({
             </Animated.View>
           )}
 
-          <Animated.Text style={[{ fontFamily: DISPLAY_FONT, fontSize: 32, color: PAPER, lineHeight: 38, marginBottom: 8 }, c]}>
+          <Animated.Text style={[{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, color: PAPER, marginBottom: 8 }, c]}>
             {payload.nextName}
           </Animated.Text>
           <Animated.Text
