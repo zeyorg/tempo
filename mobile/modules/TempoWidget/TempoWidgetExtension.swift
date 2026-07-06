@@ -49,6 +49,20 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
 }
 
+// `.frame(minWidth:)` is a floor, not a cap -- if a view's own ideal width is
+// already larger than minWidth, the frame just grows to that ideal instead of
+// clamping to it. A static Text(String) (paused state) has a small ideal
+// width, so minWidth padded it up correctly. But Text(timerInterval:) -- even
+// interpolated into a string literal -- reports a larger ideal width because
+// iOS reserves room to redraw its digits live without re-invoking this view
+// (see Apple Developer Forums thread 735125), so minWidth never actually
+// bound it: it silently claimed more space, ate into the row's Spacer, and
+// dragged the whole trailing block toward center only while running. An exact
+// `width` (not `minWidth`) forces both states into an identical box no matter
+// what either Text wants internally, which is the actual fix.
+private let timeColumnWidth: CGFloat = 76
+private let elapsedColumnWidth: CGFloat = 58
+
 // Big primary number: remaining (countdown) before target, "+overtime" after.
 private struct MainTimeView: View {
   let state: TempoLiveActivityAttributes.ContentState
@@ -62,30 +76,21 @@ private struct MainTimeView: View {
         if state.isPaused {
           Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
             .monospacedDigit()
-            .frame(minWidth: 62, alignment: .trailing)
+            .frame(width: timeColumnWidth, alignment: .trailing)
         } else {
-          // Text(timerInterval:) used directly (not interpolated into a string
-          // literal) greedily expands to fill all available width in its
-          // container -- a documented SwiftUI quirk (see Apple Developer
-          // Forums thread 735125) that threw off trailing alignment vs. the
-          // paused state's plain Text. The interpolated form below calls the
-          // exact same appendInterpolation(timerInterval:...) API but sizes
-          // itself to its content like a normal Text, fixing the alignment
-          // without touching the widget's own rendering (unlike .fixedSize(),
-          // which broke the running-state render entirely on-device).
           Text("\(timerInterval: td...Date.distantFuture, countsDown: false)")
             .monospacedDigit()
-            .frame(minWidth: 62, alignment: .trailing)
+            .frame(width: timeColumnWidth, alignment: .trailing)
         }
       }
     } else if state.isPaused {
       Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
         .monospacedDigit()
-        .frame(minWidth: 62, alignment: .trailing)
+        .frame(width: timeColumnWidth, alignment: .trailing)
     } else {
       Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
         .monospacedDigit()
-        .frame(minWidth: 62, alignment: .trailing)
+        .frame(width: timeColumnWidth, alignment: .trailing)
     }
   }
 }
@@ -98,11 +103,11 @@ private struct TotalElapsedView: View {
     if state.isPaused {
       Text(formatRemaining(state.pausedElapsedSeconds))
         .monospacedDigit()
-        .frame(minWidth: 48, alignment: .trailing)
+        .frame(width: elapsedColumnWidth, alignment: .trailing)
     } else {
       Text("\(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)")
         .monospacedDigit()
-        .frame(minWidth: 48, alignment: .trailing)
+        .frame(width: elapsedColumnWidth, alignment: .trailing)
     }
   }
 }
