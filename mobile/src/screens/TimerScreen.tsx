@@ -943,19 +943,6 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
-              {/* Finish rep — prominent once target hit */}
-              {!isRecovery && (targetReached || target === 0) && (
-                <MotionPressable
-                  onPress={finish}
-                  accessibilityRole="button"
-                  accessibilityLabel="Finish rep"
-                  className="mb-3 min-h-[56px] items-center justify-center rounded-2xl bg-sage px-4 py-3"
-                  pressScale={0.985}
-                >
-                  <Text className="text-base font-bold text-paper">Finish rep</Text>
-                </MotionPressable>
-              )}
-
               {/* TEM-56: Timer management zone — [– 1m] [Pause] [+ 1m] */}
               <View className="mb-3 flex-row items-center gap-3">
                 {target > 0 && (
@@ -1025,9 +1012,19 @@ export function TimerView({
                 </MotionPressable>
                 {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
                 {/* TEM-141: inline sub-60s warning on first tap when elapsed < 60 */}
-                {/* Recovery has no target-hit celebration state, so this is its only exit — shown for the whole reset, not just pre-target */}
-                {(isRecovery || (target > 0 && !targetReached)) && (
-                  <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
+                {/* Target reached replaces the lower early-finish slot so the controls don't jump vertically. */}
+                <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
+                  {!isRecovery && (targetReached || target === 0) ? (
+                    <MotionPressable
+                      onPress={finish}
+                      accessibilityRole="button"
+                      accessibilityLabel="Finish wrap"
+                      className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/70 bg-paper px-4"
+                      pressScale={0.985}
+                    >
+                      <Text className="text-sm font-semibold text-sage">Finish wrap</Text>
+                    </MotionPressable>
+                  ) : (
                     <MotionPressable
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
@@ -1037,15 +1034,15 @@ export function TimerView({
                     >
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
-                    {showSubSixtyWarning && (
-                      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
-                        <Text className="mt-2 text-center text-xs text-clay">
-                          Under 60 s. This rep won't count toward your tally.
-                        </Text>
-                      </Animated.View>
-                    )}
-                  </View>
-                )}
+                  )}
+                  {showSubSixtyWarning && !targetReached && (
+                    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
+                      <Text className="mt-2 text-center text-xs text-clay">
+                        Under 60 s. This rep won't count toward your tally.
+                      </Text>
+                    </Animated.View>
+                  )}
+                </View>
               </View>
 
               {ENABLE_DEV_TIMER_CONTROLS && (
@@ -1366,7 +1363,7 @@ function CountdownDisplay({
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? '#4a7c59' : '#2a2521' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
           numberOfLines={1}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}
