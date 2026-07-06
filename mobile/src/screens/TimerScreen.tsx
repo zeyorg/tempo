@@ -271,25 +271,31 @@ export function TimerView({
       liveActivityIdRef.current = null;
     });
 
-    // Optional, opt-in: one neutral nudge if the rep is still running well past
-    // its target. Cancelled the moment the rep ends (unmount).
-    if (idleReminderEnabled) {
-      const targetSeconds = (sessionConfig.targetDurationMinutes ?? 25) * 60;
-      scheduleIdleWrapUpNudge(targetSeconds + IDLE_WRAP_UP_BUFFER_SECONDS).then(id => {
-        idleNudgeIdRef.current = id;
-      });
-    }
-
     return () => {
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
       }
-      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
-      idleNudgeIdRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Optional, opt-in: one neutral nudge if the rep is still running well past
+  // its target. Kept in its own effect (rather than the mount effect above)
+  // so extending/shortening the target via the +/-1 min buttons reschedules
+  // it against the new target instead of firing at the stale original time.
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled) return;
+    const targetSeconds = targetMinutes * 60;
+    const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
+    scheduleIdleWrapUpNudge(remaining).then(id => {
+      idleNudgeIdRef.current = id;
+    });
+    return () => {
+      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
+      idleNudgeIdRef.current = null;
+    };
+  }, [idleReminderEnabled, isRecovery, targetMinutes]);
 
   // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
   // started, so it only needs a push when the rep's running/paused state
@@ -344,7 +350,10 @@ export function TimerView({
 
     const onChange = (next: string) => {
       if (next === 'background') {
-        if (leaveMirrorEnabled !== false && !isRecovery && !isDeviceLocked()) {
+        // Only while actually running -- a manual pause or urge-surf already
+        // has its own open pause block; layering a leave-mirror urge on top
+        // of that would create overlapping pause data on return.
+        if (leaveMirrorEnabled !== false && stateRef.current === 'running' && !isRecovery && !isDeviceLocked()) {
           leaveStartRef.current = Date.now();
         }
         return;
