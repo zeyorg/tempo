@@ -148,7 +148,13 @@ function TempoApp() {
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
-  const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
+  const [planDraft, setPlanDraft] = useState<{
+    goal: string;
+    category: string | null;
+    duration?: number;
+    mode?: SessionMode;
+    depth?: 'Deep' | 'Shallow';
+  } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const [ratingPromptPending, setRatingPromptPending] = useState(false);
@@ -660,6 +666,9 @@ function TempoApp() {
           userState={userState}
           initialGoal={planDraft?.goal}
           initialCategory={planDraft?.category}
+          initialDuration={planDraft?.duration}
+          initialMode={planDraft?.mode}
+          initialDepth={planDraft?.depth}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
             setPlanDraft(null);
             setLastSavedReward(undefined);
@@ -715,6 +724,18 @@ function TempoApp() {
           }}
           onBack={() => {
             const backToRecovery = pendingSession?.mode === 'Recovery';
+            // Preserve what the user already set up (goal, category, duration,
+            // intensity) so backing out of the ritual to edit something doesn't
+            // throw the whole plan away and reset to recommendation defaults.
+            if (pendingSession && !backToRecovery) {
+              setPlanDraft({
+                goal: pendingSession.goal ?? '',
+                category: pendingSession.category ?? null,
+                duration: pendingSession.targetDurationMinutes,
+                mode: pendingSession.mode,
+                depth: pendingSession.depth,
+              });
+            }
             setPendingSession(null);
             navigate(backToRecovery ? 'recovery' : 'customize', 'back');
           }}

@@ -43,6 +43,11 @@ const INTENSITY_STOPS: {
 const modeToStop = (m: SessionMode): IntensityStop =>
   m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
 
+// mode alone is ambiguous ('Light' mode covers both the Shallow and Light
+// stops, split by depth) -- restoring a previously-picked stop needs both.
+const stopFromModeDepth = (mode: SessionMode, depth: 'Deep' | 'Shallow'): IntensityStop =>
+  INTENSITY_STOPS.find(s => s.mode === mode && s.depth === depth)?.stop ?? modeToStop(mode);
+
 function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
     return initialRecommendation;
@@ -57,6 +62,9 @@ export function PlanSession({
   initialRecommendation,
   initialGoal,
   initialCategory,
+  initialDuration,
+  initialMode,
+  initialDepth,
   onStart,
   onCancel,
   onLadderSeen,
@@ -68,6 +76,9 @@ export function PlanSession({
   initialRecommendation?: SessionRecommendation;
   initialGoal?: string;
   initialCategory?: string | null;
+  initialDuration?: number;
+  initialMode?: SessionMode;
+  initialDepth?: 'Deep' | 'Shallow';
   onStart: (
     goal: string,
     type: SessionType,
@@ -91,7 +102,11 @@ export function PlanSession({
   const stamina = useMemo(() => getStaminaTracking(userState.sessions), [userState.sessions]);
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
-  const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
+  const [stop, setStop] = useState<IntensityStop>(
+    initialMode && initialDepth
+      ? stopFromModeDepth(initialMode, initialDepth)
+      : defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode),
+  );
 
   // Duration chips: a cumulative ladder that grows with your stamina level (never fluctuates with the
   // recommendation), unioned with any custom durations the user has added.
@@ -106,7 +121,7 @@ export function PlanSession({
     () => snapToLadder(defaults.durationMinutes, allDurations),
     [defaults.durationMinutes, allDurations],
   );
-  const [duration, setDuration] = useState(recommendedDuration);
+  const [duration, setDuration] = useState(initialDuration ?? recommendedDuration);
 
   // One-time "new" highlight on the duration(s) unlocked since the user last opened this menu.
   const [newlyUnlocked] = useState<Set<number>>(() => {

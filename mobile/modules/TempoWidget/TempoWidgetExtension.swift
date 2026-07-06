@@ -132,7 +132,10 @@ private struct LockScreenActionRow: View {
           .font(.footnote.weight(.semibold))
           .frame(maxWidth: .infinity)
       }
-      .tint(paper)
+      // .primary is a system-adaptive color (near-black in light mode, near-white
+      // in dark) -- a fixed color here disappears whichever appearance it doesn't
+      // match, since unlike sage/ember this button has no saturated color of its own.
+      .tint(.primary)
     } else {
       HStack(spacing: 8) {
         Button(intent: PauseRepIntent(activityId: context.activityID)) {
@@ -140,7 +143,7 @@ private struct LockScreenActionRow: View {
             .font(.footnote.weight(.semibold))
             .frame(maxWidth: .infinity)
         }
-        .tint(paper)
+        .tint(.primary)
 
         Button(intent: LogUrgeIntent(activityId: context.activityID)) {
           Label("I want to escape", systemImage: "hand.raised.fill")
