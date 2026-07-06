@@ -17,7 +17,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
 import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
-import { CELEBRATION_PALETTE, COLORS } from '../shared/lib/colors';
+import { COLORS } from '../shared/lib/colors';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
@@ -281,25 +281,14 @@ export function PlanSession({
                   <View
                     style={{
                       position: 'absolute',
-                      top: -8,
-                      left: 0,
-                      right: 0,
-                      alignItems: 'center',
-                      paddingHorizontal: 4,
-                      paddingVertical: 1,
-                      borderRadius: 7,
+                      top: -3,
+                      right: -3,
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
                       backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
                     }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.paperLift, letterSpacing: 0.45 }}>
-                      {suggestionBadgeLabel.toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                {isNew && (
-                  <View style={{ position: 'absolute', top: -8, right: -8, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: CELEBRATION_PALETTE.gold }}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.ink, letterSpacing: 0.4 }}>NEW</Text>
-                  </View>
+                  />
                 )}
               </View>
               <View style={{ height: 8 }}>
