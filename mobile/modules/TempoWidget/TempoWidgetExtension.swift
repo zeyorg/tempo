@@ -13,7 +13,6 @@ private func formatRemaining(_ seconds: Int) -> String {
 // Exact tokens from mobile/tailwind.config.js -- keep in sync.
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
-private let paperLift = Color(red: 0xfd / 255, green: 0xf8 / 255, blue: 0xf0 / 255)
 private let sage = Color(red: 0x5c / 255, green: 0x85 / 255, blue: 0x67 / 255)
 private let ink = Color(red: 0x1e / 255, green: 0x17 / 255, blue: 0x14 / 255)
 private let inkMute = Color(red: 0x2e / 255, green: 0x26 / 255, blue: 0x22 / 255)
@@ -95,19 +94,15 @@ private struct TotalElapsedView: View {
 
 // MARK: - Lock Screen / StandBy view
 
-// App-icon-style tile: the Tempo mark on a slightly-lifted rounded square,
-// distinct from the card's own cream background (same paper/paper-lift
-// elevation pairing the rest of the app uses for a card sitting on a screen).
+// The mark itself has no background baked into TempoLogo.svg -- sits directly
+// on the card's own cream background rather than a separate boxed tile.
 private struct TempoIconTile: View {
   var size: CGFloat = 46
 
   var body: some View {
-    RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-      .fill(paperLift)
+    TempoMark()
+      .padding(size * 0.13)
       .frame(width: size, height: size)
-      .overlay(
-        TempoMark().padding(size * 0.13)
-      )
   }
 }
 
