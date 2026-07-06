@@ -1070,11 +1070,11 @@ export function TimerView({
                     <MotionPressable
                       onPress={finish}
                       accessibilityRole="button"
-                      accessibilityLabel="Finish wrap"
-                      className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/70 bg-paper px-4"
+                      accessibilityLabel="Finish rep"
+                      className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
                       pressScale={0.985}
                     >
-                      <Text className="text-sm font-semibold text-sage">Finish wrap</Text>
+                      <Text className="text-sm font-semibold text-sage">Finish rep</Text>
                     </MotionPressable>
                   ) : (
                     <MotionPressable
