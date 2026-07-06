@@ -244,12 +244,20 @@ export function TimerView({
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery) return;
 
+    let cancelled = false;
     const initialElapsed = sessionConfig.durationSeconds ?? 0;
     startLiveActivity(
       sessionConfig.goal || 'Focus rep',
       startBadge?.repNumber ?? 1,
       sessionConfig.targetDurationMinutes ?? 25,
     ).then(id => {
+      // The effect may have already cleaned up (fast start-then-discard) by
+      // the time this resolves -- assigning to the ref here would orphan a
+      // real Activity that cleanup already had its one chance to end.
+      if (cancelled) {
+        if (id) endLiveActivity(id);
+        return;
+      }
       liveActivityIdRef.current = id;
       // startActivity always seeds virtualStartDate at "now" (elapsed 0) --
       // when resuming a rep already in progress, immediately correct that so
@@ -265,6 +273,7 @@ export function TimerView({
         }
       }
     }).catch(() => {
+      if (cancelled) return;
       // Only a genuine startActivity rejection reaches here now. Treat it
       // the same as the existing null-result case (disabled/unsupported
       // Live Activities) -- the rep still runs fine without one.
@@ -272,6 +281,7 @@ export function TimerView({
     });
 
     return () => {
+      cancelled = true;
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
@@ -285,7 +295,12 @@ export function TimerView({
   // so extending/shortening the target via the +/-1 min buttons reschedules
   // it against the new target instead of firing at the stale original time.
   useEffect(() => {
-    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled) return;
+    // Paused and urge-surf time is excluded from the wall-clock elapsed bank
+    // (see the running-segment effect above), so a nudge scheduled against
+    // "now" while running would drift out of sync with real focus time the
+    // moment the rep leaves 'running' -- gate on it and let re-entering
+    // 'running' reschedule against the then-current elapsed.
+    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled || state !== 'running') return;
     let cancelled = false;
     const targetSeconds = targetMinutes * 60;
     const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
@@ -304,7 +319,7 @@ export function TimerView({
       cancelIdleWrapUpNudge(idleNudgeIdRef.current);
       idleNudgeIdRef.current = null;
     };
-  }, [idleReminderEnabled, isRecovery, targetMinutes]);
+  }, [idleReminderEnabled, isRecovery, state, targetMinutes]);
 
   // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
   // started, so it only needs a push when the rep's running/paused state
@@ -1172,7 +1187,7 @@ export function TimerView({
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
             <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
-            <Text className="mb-5 text-sm leading-5 text-ink-mute">
+            <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
               Elapsed {formatClock(elapsed)} · {pauses.some(p => p.type === 'urge')
                 ? 'You handled an urge and came back. Logs as Returned.'
                 : 'Task complete, no urges. Logs as a clean rep.'}
