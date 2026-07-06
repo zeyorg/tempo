@@ -300,7 +300,7 @@ export function TimerView({
     // "now" while running would drift out of sync with real focus time the
     // moment the rep leaves 'running' -- gate on it and let re-entering
     // 'running' reschedule against the then-current elapsed.
-    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled || state !== 'running') return;
+    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
     let cancelled = false;
     const targetSeconds = targetMinutes * 60;
     const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
