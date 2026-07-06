@@ -675,8 +675,8 @@ function TempoApp() {
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
-          onManageCategories={(goal, category) => {
-            setPlanDraft({ goal, category });
+          onManageCategories={(goal, category, duration, mode, depth) => {
+            setPlanDraft({ goal, category, duration, mode, depth });
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}

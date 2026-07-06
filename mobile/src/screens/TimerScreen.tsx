@@ -685,15 +685,26 @@ export function TimerView({
   // screen for a moment that's already over. Just record the away period as
   // an urge pause after the fact, with a brief pulse instead of a full screen.
   const logPastUrge = (awaySeconds: number) => {
-    const pausedAt = Math.max(0, elapsedRef.current - awaySeconds);
+    // The wall clock kept ticking through the away period since there was no
+    // open pause block for it -- back the away time out of the banked elapsed
+    // now, or the rep's saved duration/target credit would silently include
+    // time the user just told us they were pulled away for.
+    const currentElapsed = Math.floor(
+      (accumulatedMsRef.current + (runStartRef.current ? Date.now() - runStartRef.current : 0)) / 1000,
+    );
+    const adjustedElapsed = Math.max(0, currentElapsed - awaySeconds);
+    accumulatedMsRef.current = adjustedElapsed * 1000;
+    if (stateRef.current === 'running') runStartRef.current = Date.now();
+    elapsedRef.current = adjustedElapsed;
+    setElapsed(adjustedElapsed);
     setPauses(prev => [
       ...prev,
       {
         type: 'urge',
         startTime: Date.now() - awaySeconds * 1000,
         durationSeconds: awaySeconds,
-        pausedAtElapsedSeconds: pausedAt,
-        returnedToFocusAtElapsedSeconds: elapsedRef.current,
+        pausedAtElapsedSeconds: adjustedElapsed,
+        returnedToFocusAtElapsedSeconds: adjustedElapsed,
       },
     ]);
     fireHaptic('return');
@@ -1052,7 +1063,10 @@ export function TimerView({
                 {/* TEM-141: inline sub-60s warning on first tap when elapsed < 60 */}
                 {/* Target reached replaces the lower early-finish slot so the controls don't jump vertically. */}
                 <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
-                  {!isRecovery && (targetReached || target === 0) ? (
+                  {/* target === 0 (untargeted) alone doesn't mean "done" -- guard it with the
+                      same sub-60s threshold as confirmEarlyFinish, or an untargeted rep finished
+                      seconds in would skip both the warning and the confirmation sheet. */}
+                  {!isRecovery && (targetReached || (target === 0 && elapsed >= 60)) ? (
                     <MotionPressable
                       onPress={finish}
                       accessibilityRole="button"

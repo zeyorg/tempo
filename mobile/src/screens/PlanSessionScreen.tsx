@@ -103,7 +103,13 @@ export function PlanSession({
   ) => void;
   onCancel: () => void;
   onLadderSeen?: (level: number) => void;
-  onManageCategories?: (goal: string, category: string | null) => void;
+  onManageCategories?: (
+    goal: string,
+    category: string | null,
+    duration?: number,
+    mode?: SessionMode,
+    depth?: 'Deep' | 'Shallow',
+  ) => void;
   onUpgrade?: (plan: PaywallPlan) => void;
   onScheduleRep?: (rep: ScheduledRep) => void;
 }) {
@@ -123,7 +129,16 @@ export function PlanSession({
   // Duration chips: a cumulative ladder that grows with your stamina level (never fluctuates with the
   // recommendation), unioned with any custom durations the user has added.
   const ladder = useMemo(() => getDurationLadder(stamina), [stamina]);
-  const [customDurations, setCustomDurations] = useState<number[]>(() => userState.preferences?.customDurations || []);
+  const [customDurations, setCustomDurations] = useState<number[]>(() => {
+    const saved = userState.preferences?.customDurations || [];
+    // A restored initialDuration (backing out of the Ritual screen) can be a
+    // custom value never saved to preferences -- without adding it here, no
+    // chip in the list below would match it, so nothing renders as selected.
+    if (initialDuration && !ladder.includes(initialDuration) && !saved.includes(initialDuration)) {
+      return [...saved, initialDuration].sort((a, b) => a - b);
+    }
+    return saved;
+  });
   const templateReps = useMemo(
     () => (userState.preferences?.scheduledReps || []).slice().sort((a, b) => {
       const firstDayA = a.daysOfWeek[0] ?? 7;
@@ -613,7 +628,7 @@ export function PlanSession({
         selectedName={activeSelectedCategory}
         onSelect={setSelectedCategory}
         preferences={userState.preferences}
-        onManage={() => onManageCategories?.(goal, activeSelectedCategory)}
+        onManage={() => onManageCategories?.(goal, activeSelectedCategory, duration, current.mode, current.depth)}
         onLockedPress={() => setPaywallOpen(true)}
       />
 

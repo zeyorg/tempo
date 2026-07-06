@@ -116,6 +116,15 @@ export function RateSession({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery]);
 
+  // A manually-picked "Returned" can go stale if the user trims the duration
+  // afterward -- re-validate it against the edited duration even past the
+  // manual-set point, since only 'returned' has a duration-dependent guard.
+  useEffect(() => {
+    if (isRecovery || selectedOutcome !== 'returned') return;
+    if (!hasMeaningfulReturn(sessionForOutcome)) setSelectedOutcome('failed');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editedDurationSeconds, isRecovery, selectedOutcome]);
+
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
