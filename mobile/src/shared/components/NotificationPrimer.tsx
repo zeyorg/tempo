@@ -108,7 +108,7 @@ export function NotificationPrimer({
           FIRST REP COMPLETE
         </Text>
         <Text
-          className="mb-4 text-center text-3xl font-bold text-ink"
+          className="mb-4 text-center font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
           Same time tomorrow?

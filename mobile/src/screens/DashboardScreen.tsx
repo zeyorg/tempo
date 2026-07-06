@@ -461,7 +461,7 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.primaryButtonShadow}>
-                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+                <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
                 <MotionPressable
                   onPress={startAction}
                   accessibilityRole="button"
@@ -946,7 +946,7 @@ function FirstRunBanner({
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
-        <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+        <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
         <MotionPressable
           onPress={onStart}
           accessibilityRole="button"

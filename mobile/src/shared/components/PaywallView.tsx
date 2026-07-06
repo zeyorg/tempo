@@ -84,7 +84,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
             {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
           </View>
           <View className="min-w-0 flex-1">
-            <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+            <Text className={`${compact ? 'text-xs' : 'text-sm'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
             <Text className={`${compact ? 'text-xs' : 'text-sm'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
           </View>
         </View>

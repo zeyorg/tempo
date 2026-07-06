@@ -151,7 +151,7 @@ export function RepCompleteCelebration({
         </Animated.View>
         <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
         <Text
-          className="mb-5 text-3xl font-bold text-ink"
+          className="mb-5 font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
           {meta.title}

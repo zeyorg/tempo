@@ -96,7 +96,7 @@ export function LevelUpSheet({
             <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: payload.isMax ? 0 : 12 }}>
               <Text style={{ fontSize: 14, color: '#2e2622', fontWeight: '600' }}>New target</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: 4 }}>
-                <Text style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body30, color: '#1e1714', fontVariant: ['tabular-nums'] }}>
+                <Text style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body30Tight, color: '#1e1714', fontVariant: ['tabular-nums'] }}>
                   {payload.newTarget}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: '#3d3530' }}>

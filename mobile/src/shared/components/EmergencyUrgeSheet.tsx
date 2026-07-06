@@ -89,7 +89,7 @@ export function EmergencyUrgeSheet({
             className="mb-2 h-20 w-20 items-center justify-center rounded-full border border-ember/40 bg-ember/10"
           >
             <Text
-              className="text-3xl font-semibold text-ember"
+              className="font-semibold text-ember"
               style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display32, paddingBottom: 4 }}
             >
               {seconds}
