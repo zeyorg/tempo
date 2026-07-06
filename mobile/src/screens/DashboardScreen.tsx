@@ -82,9 +82,8 @@ const dashboardStyles = StyleSheet.create({
     elevation: 1,
   },
   resetButtonShadow: {
-    backgroundColor: COLORS.sageDeep,
+    height: 73,
     borderRadius: 13,
-    paddingBottom: 5,
     shadowColor: COLORS.sageDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
@@ -413,12 +412,13 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.resetButtonShadow}>
+                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: COLORS.sageDeep }} />
                 <MotionPressable
                   onPress={onRecoveryClick}
                   accessibilityRole="button"
                   accessibilityLabel="Start a recovery reset"
-                  className="h-[68px] w-full items-center justify-center rounded-xl bg-sage px-6"
                   sinkDepth={5}
+                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: COLORS.sage, paddingHorizontal: 24 }}
                 >
                   <Text
                     className="text-center text-paper"
