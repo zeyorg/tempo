@@ -55,27 +55,6 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
 }
 
-// Text(timerInterval:) reserves its digit width for the WORST CASE value
-// across the ENTIRE given range, not the current value -- it has to know
-// upfront whether it'll ever need an hours column so the layout doesn't jump
-// mid-tick (e.g. 59:59 -> 1:00:00). Crucially, the ticking glyphs don't
-// appear to hug the trailing edge of that reservation the way a plain Text
-// does, so whenever the reserved worst case is much wider than what's
-// actually showing, a visible gap opens up between the digits and the box's
-// true right edge -- this is why MainTimeView's countdown branch (bounded to
-// virtualStartDate...td, i.e. the rep's own target -- so "worst case" is
-// close to "current value" for most of the countdown) renders correctly,
-// while a flat Date.distantFuture or even a flat 99-hour ceiling badly
-// overshoots the actual value early in a rep (e.g. "0:07" reserved against a
-// 99-hour worst case). Scaling the overtime ceiling to the rep's own target
-// keeps the reservation close to what's plausible for that rep instead of a
-// one-size-fits-all constant, while still capping at a sane absolute ceiling
-// (double-digit hours) for the rare very-long or untargeted rep.
-private func overtimeCeiling(_ targetSeconds: Int) -> TimeInterval {
-  guard targetSeconds > 0 else { return 6 * 3600 } // untargeted: no natural scale, use a generous flat default
-  return min(max(TimeInterval(targetSeconds) * 2, 1800), 99 * 3600)
-}
-
 // `.frame(minWidth:)` is a floor, not a cap -- if a view's own ideal width is
 // already larger than minWidth, the frame just grows to that ideal instead of
 // clamping to it. A static Text(String) (paused state) has a small ideal
@@ -83,32 +62,44 @@ private func overtimeCeiling(_ targetSeconds: Int) -> TimeInterval {
 // interpolated into a string literal -- reports a larger ideal width because
 // iOS reserves room to redraw its digits live without re-invoking this view
 // (see Apple Developer Forums thread 735125), so minWidth never actually
-// bound it: it silently claimed more space, ate into the row's Spacer, and
-// dragged the whole trailing block toward center only while running. An exact
-// `width` (not `minWidth`) forces both states into an identical box no matter
-// what either Text wants internally.
+// bound it. An exact `width` fixed that for the countDOWN number.
 //
-// `.minimumScaleFactor` looked like the obvious companion (shrink to fit
-// instead of clip), but it made things WORSE specifically for count-up
-// (countsDown: false) text: the shrink is a scale transform anchored at the
-// center of the view's own (inflated) ideal box, not at the frame's trailing
-// edge. Since Text(timerInterval:) reports its ideal width as the WORST CASE
-// across the entire range, that box is often much wider than the frame we
-// gave it -- scaling it down from ITS OWN center pulls the visible digits
-// away from the frame's right edge instead of keeping them pinned there.
-// Static text (paused) and countsDown: true (the countdown, whose ideal
-// width tracks its current value closely all the way through) never needed
-// meaningful shrinking, so this never showed up for them -- only for
-// countsDown: false, whose ideal is almost always much larger than its
-// current early-rep value. Dropping minimumScaleFactor and relying on the
-// tight, correctly-bounded width alone (accepting a rare truncation via
-// lineLimit(1) instead of a shrink, for the pathological case) is what
-// actually keeps the box's own edges -- not a scaled-down copy of them --
-// aligned. Column widths are parameterized (not one shared constant)
-// because MainTimeView/TotalElapsedView are reused at three very different
-// font sizes -- lock screen (.title), Dynamic Island compact (.caption),
-// and Dynamic Island expanded (.title2) -- and a single width sized for one
-// would either cramp or waste space at the others.
+// The countUP number (countsDown: false) never responded to ANY of it,
+// through five separate, isolated experiments: an exact width, adding
+// minimumScaleFactor, removing minimumScaleFactor again, widening the
+// column, and re-bounding the range from Date.distantFuture down to the
+// rep's own target. Every one produced a byte-identical result on-device.
+// The single variable that was NEVER changed across all five, and the only
+// one that differs from the countDOWN number (which has always rendered
+// correctly with the exact same frame/lineLimit setup): countsDown: false
+// itself. Text(timerInterval:) with countsDown: false has long-documented,
+// still-unresolved alignment bugs in widgets/Live Activities specifically
+// (Apple Developer Forums threads 713446, 758531) that plainly don't
+// respond to layout modifiers the way the countdown direction does -- the
+// widely-used community workaround is to stop asking iOS to live-render
+// count-up digits at all and fall back to a plain, non-ticking string.
+//
+// So both count-up displays below (overtime's "+" number, and total
+// elapsed) are now computed once per render as a plain Text instead of
+// Text(timerInterval:). The tradeoff: they no longer tick up every single
+// second on their own while the phone is locked and untouched -- they only
+// refresh when the activity content is actually pushed (starting, pausing,
+// resuming, logging an urge, or the app coming back to the foreground).
+// That's the one remaining lever after exhausting everything else; a
+// number that's occasionally a few seconds behind between events but
+// always in the right place beats one that ticks perfectly but visibly
+// drifts out of position on every single rep.
+private struct StaticTimeView: View {
+  let text: String
+  var columnWidth: CGFloat
+
+  var body: some View {
+    Text(text)
+      .monospacedDigit()
+      .lineLimit(1)
+      .frame(width: columnWidth, alignment: .trailing)
+  }
+}
 
 // Big primary number: remaining (countdown) before target, "+overtime" after.
 private struct MainTimeView: View {
@@ -118,46 +109,32 @@ private struct MainTimeView: View {
 
   var body: some View {
     let td = repTargetDate(state, targetSeconds)
-    let text: Text
     if repIsOvertime(state, targetSeconds) {
-      text = state.isPaused
-        ? Text("+") + Text(formatRemaining(max(0, state.pausedElapsedSeconds - targetSeconds)))
-        : Text("+") + Text("\(timerInterval: td...td.addingTimeInterval(overtimeCeiling(targetSeconds)), countsDown: false)")
+      let overSeconds = state.isPaused
+        ? max(0, state.pausedElapsedSeconds - targetSeconds)
+        : max(0, Int(Date().timeIntervalSince(td)))
+      StaticTimeView(text: "+\(formatRemaining(overSeconds))", columnWidth: columnWidth)
     } else if state.isPaused {
-      text = Text(formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
+      StaticTimeView(text: formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)), columnWidth: columnWidth)
     } else {
-      text = Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
+      Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
+        .monospacedDigit()
+        .lineLimit(1)
+        .frame(width: columnWidth, alignment: .trailing)
     }
-    return text
-      .monospacedDigit()
-      .lineLimit(1)
-      .frame(width: columnWidth, alignment: .trailing)
   }
 }
 
 // Small secondary number: total elapsed (target + overtime), e.g. 15:30.
 private struct TotalElapsedView: View {
   let state: TempoLiveActivityAttributes.ContentState
-  let targetSeconds: Int
   var columnWidth: CGFloat = 66
 
   var body: some View {
-    let td = repTargetDate(state, targetSeconds)
-    // Before target is hit, elapsed's own worst case IS the target (elapsed
-    // caps out at target the instant remaining hits 0) -- the exact same
-    // bound MainTimeView's countdown already uses, so reusing it here keeps
-    // the two numbers' reservations (and therefore alignment) in sync. Only
-    // once in overtime does elapsed need to keep growing past that.
-    let upperBound = repIsOvertime(state, targetSeconds)
-      ? td.addingTimeInterval(overtimeCeiling(targetSeconds))
-      : td
-    let text = state.isPaused
-      ? Text(formatRemaining(state.pausedElapsedSeconds))
-      : Text("\(timerInterval: state.virtualStartDate...upperBound, countsDown: false)")
-    return text
-      .monospacedDigit()
-      .lineLimit(1)
-      .frame(width: columnWidth, alignment: .trailing)
+    let elapsed = state.isPaused
+      ? state.pausedElapsedSeconds
+      : max(0, Int(Date().timeIntervalSince(state.virtualStartDate)))
+    StaticTimeView(text: formatRemaining(elapsed), columnWidth: columnWidth)
   }
 }
 
@@ -271,7 +248,7 @@ struct TempoLockScreenView: View {
             .monospacedDigit()
             .foregroundStyle(ink)
             .opacity(context.state.isPaused ? 0.55 : 1)
-          TotalElapsedView(state: context.state, targetSeconds: targetSeconds, columnWidth: 90)
+          TotalElapsedView(state: context.state, columnWidth: 90)
             .font(.system(.caption2, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(inkMute)
@@ -349,7 +326,7 @@ struct TempoDynamicIslandExpanded: View {
           .font(.system(.title2, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .opacity(context.state.isPaused ? 0.55 : 1)
-        TotalElapsedView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 76)
+        TotalElapsedView(state: context.state, columnWidth: 76)
           .font(.system(.caption2, design: .monospaced))
           .monospacedDigit()
           .foregroundColor(.secondary)
