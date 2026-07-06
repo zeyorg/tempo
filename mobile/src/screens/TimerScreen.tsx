@@ -783,13 +783,15 @@ export function TimerView({
         </Animated.View>
       )}
 
-      <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
-        <IconButton
-          icon={Square}
-          label="Leave early"
-          onPress={() => setLeaveConfirmVisible(true)}
-        />
-      </View>
+      {!isRecovery && (
+        <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
+          <IconButton
+            icon={Square}
+            label="Leave early"
+            onPress={() => setLeaveConfirmVisible(true)}
+          />
+        </View>
+      )}
 
       <View style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}>
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
@@ -1023,12 +1025,13 @@ export function TimerView({
                 </MotionPressable>
                 {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
                 {/* TEM-141: inline sub-60s warning on first tap when elapsed < 60 */}
-                {!isRecovery && target > 0 && !targetReached && (
+                {/* Recovery has no target-hit celebration state, so this is its only exit — shown for the whole reset, not just pre-target */}
+                {(isRecovery || (target > 0 && !targetReached)) && (
                   <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
                     <MotionPressable
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
-                      accessibilityLabel="I'm done early. Finish the rep now"
+                      accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
                       pressScale={0.985}
                     >
@@ -1200,11 +1203,13 @@ export function TimerView({
             exiting={FadeOut.duration(130)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
-            <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
+            <Text className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
             <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              Elapsed {formatClock(elapsed)} · {pauses.some(p => p.type === 'urge')
-                ? 'You handled an urge and came back. Logs as Returned.'
-                : 'Task complete, no urges. Logs as a clean rep.'}
+              Elapsed {formatClock(elapsed)} · {isRecovery
+                ? 'Ends the reset now.'
+                : pauses.some(p => p.type === 'urge')
+                  ? 'You handled an urge and came back. Logs as Returned.'
+                  : 'Task complete, no urges. Logs as a clean rep.'}
             </Text>
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
@@ -1212,7 +1217,7 @@ export function TimerView({
               className="mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
               pressScale={0.985}
             >
-              <Text className="text-base font-bold text-paper">Finish rep</Text>
+              <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
             </MotionPressable>
             <MotionPressable
               onPress={() => setFinishEarlyVisible(false)}
