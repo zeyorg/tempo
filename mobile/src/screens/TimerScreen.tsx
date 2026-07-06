@@ -254,11 +254,20 @@ export function TimerView({
       // startActivity always seeds virtualStartDate at "now" (elapsed 0) --
       // when resuming a rep already in progress, immediately correct that so
       // the widget doesn't briefly show 0:00 for a rep that's actually minutes in.
-      if (id && initialElapsed > 0) updateLiveActivity(id, initialElapsed, false);
+      // Wrapped separately from the .catch below so a failure here (the
+      // activity is already running) can never be mistaken for a failed
+      // start and null out an otherwise-valid liveActivityIdRef.
+      if (id && initialElapsed > 0) {
+        try {
+          updateLiveActivity(id, initialElapsed, false);
+        } catch {
+          // Correction failed; the activity itself is still valid/running.
+        }
+      }
     }).catch(() => {
-      // Treat a rejected start the same as the existing null-result case
-      // (disabled/unsupported Live Activities) -- the rep still runs fine
-      // without one.
+      // Only a genuine startActivity rejection reaches here now. Treat it
+      // the same as the existing null-result case (disabled/unsupported
+      // Live Activities) -- the rep still runs fine without one.
       liveActivityIdRef.current = null;
     });
 
