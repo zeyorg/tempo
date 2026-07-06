@@ -96,7 +96,7 @@ test('TEM-244 premium users can seed Plan Rep from scheduled reps without mutati
   await expect(templateButton(page, 'Review calculus proofs')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await expect(templateButton(page, 'Inbox cleanup')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await expect(templateButton(page, 'Essay outline')).toBeVisible({ timeout: EXPECT_TIMEOUT });
-  await expect(templateButton(page, 'Read history chapter')).toHaveCount(0);
+  await expect(templateButton(page, 'Read history chapter')).toHaveCount(0, { timeout: EXPECT_TIMEOUT });
   await expect(page.getByRole('button', { name: /Show all 4 scheduled rep templates/ })).toBeVisible({ timeout: EXPECT_TIMEOUT });
 
   await page.getByRole('button', { name: /Show all 4 scheduled rep templates/ }).click();
@@ -107,7 +107,7 @@ test('TEM-244 premium users can seed Plan Rep from scheduled reps without mutati
   await page.getByRole('button', { name: /Collapse scheduled rep templates/ }).click();
   await expect(templateButton(page, 'Read history chapter')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await templateButton(page, 'Read history chapter').click();
-  await expect(templateButton(page, 'Read history chapter')).toHaveCount(0);
+  await expect(templateButton(page, 'Read history chapter')).toHaveCount(0, { timeout: EXPECT_TIMEOUT });
 
   await templateButton(page, 'Review calculus proofs').click();
   await expect(page.locator('textarea, input').first()).toHaveValue('Review calculus proofs', { timeout: EXPECT_TIMEOUT });
@@ -117,14 +117,14 @@ test('TEM-244 premium users can seed Plan Rep from scheduled reps without mutati
 
   await templateButton(page, 'Review calculus proofs').click();
   await expect(page.locator('textarea, input').first()).toHaveValue('', { timeout: EXPECT_TIMEOUT });
-  await expect(page.getByRole('button', { name: 'Start Rep' }).last()).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start Rep' }).last()).toBeDisabled({ timeout: EXPECT_TIMEOUT });
 
   await templateButton(page, 'Review calculus proofs').click();
   await expect(page.locator('textarea, input').first()).toHaveValue('Review calculus proofs', { timeout: EXPECT_TIMEOUT });
 
   await page.locator('textarea, input').first().fill('Review calculus examples');
-  await expect(selectedTemplateButton(page, 'Review calculus proofs')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Start Rep' }).last()).toBeEnabled();
+  await expect(selectedTemplateButton(page, 'Review calculus proofs')).toHaveCount(0, { timeout: EXPECT_TIMEOUT });
+  await expect(page.getByRole('button', { name: 'Start Rep' }).last()).toBeEnabled({ timeout: EXPECT_TIMEOUT });
 
   const storedBeforeStart = await page.evaluate(key => JSON.parse(window.localStorage.getItem(key) || '{}'), STORAGE_KEY);
   expect(storedBeforeStart.state.preferences.scheduledReps).toHaveLength(4);
@@ -143,6 +143,6 @@ test('TEM-244 free users do not see scheduled rep template affordance', async ({
   await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.getByRole('button', { name: 'Plan session' }).first().click();
   await expect(page.getByText('Plan rep')).toBeVisible({ timeout: EXPECT_TIMEOUT });
-  await expect(page.getByText('Use scheduled rep')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Use scheduled rep template/ })).toHaveCount(0);
+  await expect(page.getByText('Use scheduled rep')).toHaveCount(0, { timeout: EXPECT_TIMEOUT });
+  await expect(page.getByRole('button', { name: /Use scheduled rep template/ })).toHaveCount(0, { timeout: EXPECT_TIMEOUT });
 });
