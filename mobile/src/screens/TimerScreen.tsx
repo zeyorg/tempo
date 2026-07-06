@@ -286,12 +286,21 @@ export function TimerView({
   // it against the new target instead of firing at the stale original time.
   useEffect(() => {
     if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled) return;
+    let cancelled = false;
     const targetSeconds = targetMinutes * 60;
     const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
     scheduleIdleWrapUpNudge(remaining).then(id => {
+      // The effect may have already cleaned up (target changed again, or
+      // unmounted) by the time this resolves -- assigning to the ref here
+      // would silently un-cancel a nudge the cleanup below already cancelled.
+      if (cancelled) {
+        cancelIdleWrapUpNudge(id);
+        return;
+      }
       idleNudgeIdRef.current = id;
     });
     return () => {
+      cancelled = true;
       cancelIdleWrapUpNudge(idleNudgeIdRef.current);
       idleNudgeIdRef.current = null;
     };
