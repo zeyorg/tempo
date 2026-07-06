@@ -64,14 +64,8 @@ private struct MainTimeView: View {
             .monospacedDigit()
             .frame(minWidth: 62, alignment: .trailing)
         } else {
-          // Text(timerInterval:) reserves extra invisible width internally
-          // (to avoid jitter as digits tick) wider than the glyphs need --
-          // .fixedSize() collapses it back to its actual rendered width
-          // first, so the trailing frame below hugs the real right edge
-          // instead of centering the digits inside the reserved space.
           Text(timerInterval: td...Date.distantFuture, countsDown: false)
             .monospacedDigit()
-            .fixedSize()
             .frame(minWidth: 62, alignment: .trailing)
         }
       }
@@ -82,7 +76,6 @@ private struct MainTimeView: View {
     } else {
       Text(timerInterval: state.virtualStartDate...td, countsDown: true)
         .monospacedDigit()
-        .fixedSize()
         .frame(minWidth: 62, alignment: .trailing)
     }
   }
@@ -100,7 +93,6 @@ private struct TotalElapsedView: View {
     } else {
       Text(timerInterval: state.virtualStartDate...Date.distantFuture, countsDown: false)
         .monospacedDigit()
-        .fixedSize()
         .frame(minWidth: 48, alignment: .trailing)
     }
   }
