@@ -220,6 +220,17 @@ struct TempoLockScreenView: View {
             .foregroundStyle(inkMute)
         }
       }
+      // The parent VStack has no explicit alignment (defaults to .center).
+      // The action-button row below forces the whole card to full width via
+      // its own maxWidth: .infinity buttons, but without this, this row would
+      // just size to its own content and then get centered in that width --
+      // and since the trailing timer block's ideal width isn't identical
+      // between paused/running, the row's centering point (and thus the whole
+      // number block) shifted between states. Forcing this row to fill width
+      // too removes the slack it would otherwise be centered within, so the
+      // leading side stays pinned left and the Spacer always has real room to
+      // push the numbers flush right, in both states.
+      .frame(maxWidth: .infinity, alignment: .leading)
 
       if #available(iOS 17.0, *) {
         LockScreenActionRow(context: context)
