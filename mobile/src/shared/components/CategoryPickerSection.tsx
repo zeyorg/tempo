@@ -6,6 +6,7 @@ import { isPremiumUser } from '../lib/premium';
 import { RepCategory, UserPreferences } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { PremiumLockedRow } from './PremiumSignal';
+import { COLORS } from '../lib/colors';
 
 export function CategoryPickerSection({
   categories,
@@ -51,7 +52,7 @@ export function CategoryPickerSection({
             accessibilityLabel="Manage categories"
             className="flex-row items-center gap-1 rounded-md px-2 py-1"
           >
-            <Settings2 size={12} color="#6a635d" />
+            <Settings2 size={12} color={COLORS.inkSoft} />
             <Text className="text-xs font-semibold text-ink-mute">Manage</Text>
           </MotionPressable>
         )}

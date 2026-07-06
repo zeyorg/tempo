@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 import { signInWithAppleNative, signInWithGoogleNative, signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
+import { COLORS } from '../shared/lib/colors';
 
 const MIN_PASSWORD_LENGTH = 12; // matches the project's server-side password_min_length
 
@@ -95,7 +96,7 @@ export function SignUpView({
             <View style={styles.inputContainer}>
               <TextInput
                 placeholder="sample@gmail.com"
-                placeholderTextColor="#7f756a"
+                placeholderTextColor={COLORS.inkSoft}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
@@ -110,7 +111,7 @@ export function SignUpView({
               <View style={styles.inputSecureFieldContainer}>
                 <TextInput
                   placeholder="Enter your password"
-                  placeholderTextColor="#7f756a"
+                  placeholderTextColor={COLORS.inkSoft}
                   secureTextEntry={!passwordVisible}
                   autoCapitalize="none"
                   autoComplete="password-new"

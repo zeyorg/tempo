@@ -58,7 +58,7 @@ export function LevelUpSheet({
         <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: Math.max(28, insets.bottom + 12) }}>
           <Text
             style={{
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: '700',
               letterSpacing: 1.8,
               color: EMBER,
@@ -66,14 +66,14 @@ export function LevelUpSheet({
               marginBottom: 18,
             }}
           >
-            Level reached
+            Focus Tank grew
           </Text>
 
           {/* Before → after transition */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 16, marginBottom: 18 }}>
             <View style={{ alignItems: 'center', rowGap: 6 }}>
               <MiniNode level={payload.prevLevel} dimmed />
-              <Text style={{ fontSize: 11, color: '#3d3530' }}>{payload.prevName}</Text>
+              <Text style={{ fontSize: 12, color: '#3d3530' }}>{payload.prevName}</Text>
             </View>
             <ArrowRight size={20} color={EMBER} strokeWidth={2.4} />
             <View style={{ alignItems: 'center', rowGap: 6 }}>
@@ -94,19 +94,19 @@ export function LevelUpSheet({
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: payload.isMax ? 0 : 12 }}>
-              <Text style={{ fontSize: 13, color: '#2e2622', fontWeight: '600' }}>New target</Text>
+              <Text style={{ fontSize: 14, color: '#2e2622', fontWeight: '600' }}>New target</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: 4 }}>
                 <Text style={{ fontFamily: DISPLAY_FONT, fontSize: 30, color: '#1e1714', fontVariant: ['tabular-nums'] }}>
                   {payload.newTarget}
                 </Text>
-                <Text style={{ fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: '#3d3530' }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: '#3d3530' }}>
                   min reps
                 </Text>
               </View>
             </View>
 
             {payload.isMax ? (
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#5c8567' }}>Peak tier. No further advancement</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: '#5c8567' }}>Peak tier. No further advancement</Text>
             ) : (
               <>
                 <Text style={{ fontSize: 12, color: '#2e2622', marginBottom: 8 }}>

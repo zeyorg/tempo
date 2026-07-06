@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { BarChart3, RotateCcw } from 'lucide-react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { DonutChart } from './Charts';
+import { COLORS } from '../lib/colors';
 
 const EMBER = '#a33028';
 const SAGE = '#5c8567';
@@ -48,9 +49,9 @@ function MiniReturnRateChart({ height }: { height: number }) {
         return <Path key={ratio} d={`M${padX},${y} L${width - padX},${y}`} stroke={RULE} strokeWidth={1} opacity={0.7} />;
       })}
       <Path d={area} fill={`url(#${gradientId})`} />
-      <Path d={line} fill="none" stroke="#3d6648" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={line} fill="none" stroke={COLORS.sageDeep} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
       {points.map((point, index) => (
-        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill="#3d6648" />
+        <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={COLORS.sageDeep} />
       ))}
     </Svg>
   );
@@ -71,16 +72,16 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
 
       <View className={`${compact ? 'p-2.5' : 'p-3'}`} pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <View className="mb-1.5">
-          <Text className="text-[9px] font-bold uppercase tracking-widest text-ember">Sample premium insight</Text>
+          <Text className="text-xs font-bold uppercase tracking-widest text-ember">Sample premium insight</Text>
         </View>
 
         <View className="rounded-xl border border-rule bg-paper px-2.5 py-1.5">
           <View className="mb-0.5 flex-row items-center justify-between gap-4">
             <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
               <RotateCcw size={11} color={SAGE} />
-              <Text className="text-[10px] font-bold text-ink" numberOfLines={1}>Return rate by week</Text>
+              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Return rate by week</Text>
             </View>
-            <Text className="text-[12px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
+            <Text className="text-xs font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
           </View>
           <MiniReturnRateChart height={compact ? 36 : 68} />
         </View>
@@ -90,9 +91,9 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
             <View className="mb-0.5 flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5">
                 <BarChart3 size={11} color={EMBER} />
-                <Text className="text-[10px] font-bold text-ink">When urges hit</Text>
+                <Text className="text-xs font-bold text-ink">When urges hit</Text>
               </View>
-              <Text className="text-[9px] font-semibold text-ember">Peak 9pm</Text>
+              <Text className="text-xs font-semibold text-ember">Peak 9pm</Text>
             </View>
             <View className="h-[36px] flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3">
               {URGE_BARS.map((count, index) => {
@@ -115,13 +116,13 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
           </View>
 
           <View className="w-[34%] rounded-xl border border-rule bg-paper px-1.5 py-1.5">
-            <Text className="text-center text-[9px] font-bold text-ink" numberOfLines={1}>Urge distribution</Text>
+            <Text className="text-center text-xs font-bold text-ink" numberOfLines={1}>Urge distribution</Text>
             <View className="mt-0.5 items-center">
               <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 44 : 64} innerRadius={compact ? 14 : 20} outerRadius={compact ? 20 : 30}>
-                <Text className="text-[10px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>38%</Text>
+                <Text className="text-xs font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>38%</Text>
               </DonutChart>
             </View>
-            <Text className="-mt-0.5 text-center text-[8px] font-bold text-ink-faint" numberOfLines={1}>Top route: Phone</Text>
+            <Text className="-mt-0.5 text-center text-xs font-bold text-ink-faint" numberOfLines={1}>Top route: Phone</Text>
           </View>
         </View>
       </View>

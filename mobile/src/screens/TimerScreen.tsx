@@ -30,8 +30,28 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const RUNNING_HALO_DURATION_MS = 4000;
+const RUNNING_HALO_RESET_MS = 400;
+const INTRO_VISIBLE_MS = 900;
+const INTRO_DONE_MS = 1200;
+const URGE_RESET_MS = 300;
+const URGE_BREATH_DURATION_MS = 4000;
+const BREATH_LABEL_FADE_MS = 150;
+const URGE_COPY_FADE_OUT_MS = 200;
+const URGE_COPY_FADE_IN_MS = 240;
+const RETURN_PULSE_UP_MS = 360;
+const RETURN_PULSE_DOWN_MS = 640;
+const TIMER_SECTION_ENTER_MS = 180;
+const SUB_SIXTY_WARNING_ENTER_MS = 150;
+const SUB_SIXTY_WARNING_EXIT_MS = 100;
+const FINISH_EARLY_SHEET_ENTER_MS = 280;
+const FINISH_EARLY_SHEET_EXIT_MS = 130;
+const FINISH_EARLY_SHEET_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
 const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
@@ -112,6 +132,7 @@ export function TimerView({
   const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
+  const reduceMotion = useReducedMotionPreference();
 
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
@@ -150,15 +171,19 @@ export function TimerView({
 
   useEffect(() => {
     if (state === 'running' && !introVisible) {
+      if (reduceMotion) {
+        haloPhase.value = 1;
+        return;
+      }
       haloPhase.value = withRepeat(
-        withTiming(1, { duration: 4000, easing: Easing.inOut(Easing.quad) }),
+        withTiming(1, { duration: RUNNING_HALO_DURATION_MS, easing: Easing.inOut(Easing.quad) }),
         -1,
         true,
       );
     } else {
-      haloPhase.value = withTiming(0, { duration: 400 });
+      haloPhase.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : RUNNING_HALO_RESET_MS });
     }
-  }, [state, introVisible, haloPhase]);
+  }, [state, introVisible, reduceMotion, haloPhase]);
 
   useEffect(() => {
     if (!introVisible) return;
@@ -167,14 +192,14 @@ export function TimerView({
     introOpacity.value = 1;
     introScale.value = 1;
     const out = setTimeout(() => {
-      introOpacity.value = withTiming(0, { duration: 220 }, () => undefined);
-    }, 900);
-    const done = setTimeout(() => setIntroVisible(false), 1200);
+      introOpacity.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard }, () => undefined);
+    }, INTRO_VISIBLE_MS);
+    const done = setTimeout(() => setIntroVisible(false), INTRO_DONE_MS);
     return () => {
       clearTimeout(out);
       clearTimeout(done);
     };
-  }, [introVisible, introOpacity, introScale]);
+  }, [introVisible, reduceMotion, introOpacity, introScale]);
 
   // Wall-clock elapsed: the running segment is timestamped, so focus time keeps
   // advancing while the app is backgrounded (JS timers suspend, but we recompute
@@ -457,18 +482,22 @@ export function TimerView({
   // Drive urge breathing circle animation
   useEffect(() => {
     if (state !== 'urge') {
-      urgeBreath.value = withTiming(1, { duration: 300 });
+      urgeBreath.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : URGE_RESET_MS });
+      return;
+    }
+    if (reduceMotion) {
+      urgeBreath.value = 1;
       return;
     }
     urgeBreath.value = withRepeat(
       withSequence(
-        withTiming(1.18, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
-        withTiming(1.0, { duration: 4000, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1.18, { duration: URGE_BREATH_DURATION_MS, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1.0, { duration: URGE_BREATH_DURATION_MS, easing: Easing.inOut(Easing.cubic) }),
       ),
       -1,
       false,
     );
-  }, [state, urgeBreath]);
+  }, [state, reduceMotion, urgeBreath]);
 
   // Sync breath phase label with the 4s breathing cycle
   useEffect(() => {
@@ -478,14 +507,19 @@ export function TimerView({
     prevUrgePhaseRef.current = -1;
     urgeCopyOpacity.value = 1;
     const id = setInterval(() => {
+      if (reduceMotion) {
+        breathLabelOpacity.value = 1;
+        setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
+        return;
+      }
       breathLabelOpacity.value = withSequence(
-        withTiming(0, { duration: 150 }),
-        withTiming(1, { duration: 150 }),
+        withTiming(0, { duration: BREATH_LABEL_FADE_MS }),
+        withTiming(1, { duration: BREATH_LABEL_FADE_MS }),
       );
       setBreathPhase(p => (p === 'in' ? 'out' : 'in'));
-    }, 4000);
+    }, URGE_BREATH_DURATION_MS);
     return () => clearInterval(id);
-  }, [state, breathLabelOpacity, urgeCopyOpacity]);
+  }, [state, reduceMotion, breathLabelOpacity, urgeCopyOpacity]);
 
   // Fade micro-copy when the phase bucket changes
   useEffect(() => {
@@ -497,8 +531,8 @@ export function TimerView({
     }
     if (phase !== prevUrgePhaseRef.current) {
       urgeCopyOpacity.value = withSequence(
-        withTiming(0, { duration: 200 }),
-        withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: reduceMotion ? motion.duration.instant : URGE_COPY_FADE_OUT_MS }),
+        withTiming(1, { duration: reduceMotion ? motion.duration.instant : URGE_COPY_FADE_IN_MS, easing: Easing.out(Easing.cubic) }),
       );
       prevUrgePhaseRef.current = phase;
     }
@@ -602,9 +636,13 @@ export function TimerView({
     setUrgeLeft(30);
     setSelectedCategory(null);
     fireHaptic('return');
+    if (reduceMotion) {
+      pulse.value = 1;
+      return;
+    }
     pulse.value = withSequence(
-      withTiming(1.04, { duration: 360, easing: Easing.out(Easing.cubic) }),
-      withTiming(1, { duration: 640, easing: Easing.out(Easing.quad) }),
+      withTiming(1.04, { duration: RETURN_PULSE_UP_MS, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: RETURN_PULSE_DOWN_MS, easing: Easing.out(Easing.quad) }),
     );
   };
 
@@ -760,12 +798,12 @@ export function TimerView({
         <Animated.View
           pointerEvents="none"
           style={[
-            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f7f4f0' },
+            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper },
             introBackdropStyle,
           ]}
         >
           <Animated.View style={introContentStyle}>
-            <Text className="mb-3 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
+            <Text className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
             <Text
               className="mb-6 text-center text-5xl font-extrabold text-ink"
               style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
@@ -798,12 +836,12 @@ export function TimerView({
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
           {state === 'leave' ? (
-            <Animated.View key="leave" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
-              <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+            <Animated.View key="leave" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
+              <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">
                 Leaving early
               </Text>
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: '#2a2521', marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
+                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: COLORS.ink, marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
               >
                 What happened?
               </Text>
@@ -816,9 +854,9 @@ export function TimerView({
                   onPress={() => leaveEarly('hadToGo')}
                   accessibilityRole="button"
                   accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-5"
+                  className="w-full min-h-24 items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-4"
                 >
-                  <Text className="text-[15px] font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
+                  <Text className="text-base font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
                   <Text className="text-xs text-ink-faint text-center mt-1">Saved, not Escaped.</Text>
                 </MotionPressable>
 
@@ -826,15 +864,15 @@ export function TimerView({
                   onPress={() => leaveEarly('gaveIn')}
                   accessibilityRole="button"
                   accessibilityLabel="Gave in to the urge. Logged as Escaped."
-                  className="w-full min-h-[72px] items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-5"
+                  className="w-full min-h-24 items-center justify-center rounded-2xl border border-clay bg-paper-lift px-5 py-4"
                 >
-                  <Text className="text-[15px] font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
+                  <Text className="text-base font-semibold text-clay text-center leading-5">Gave in to the urge</Text>
                   <Text className="text-xs text-clay/60 text-center mt-1">Logged as Escaped.</Text>
                 </MotionPressable>
               </View>
             </Animated.View>
           ) : state === 'urge' ? (
-            <Animated.View key="urge" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="urge" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <Text
                 style={{ fontSize: 14, letterSpacing: 3.5, marginBottom: 16, color: urgeReadyToReturn ? '#5c8567' : '#a37a4f' }}
                 className="font-bold uppercase"
@@ -854,10 +892,10 @@ export function TimerView({
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
-                      fontSize: 72,
+                      fontSize: 80,
                       fontWeight: '300',
                       lineHeight: 80,
-                      color: urgeLeft === 0 ? '#5c8567' : '#2a2521',
+                      color: urgeLeft === 0 ? '#5c8567' : COLORS.ink,
                     }}
                   >
                     {urgeLeft}s
@@ -866,13 +904,13 @@ export function TimerView({
               </View>
 
               <Animated.Text
-                style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+                style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoft }]}
                 className="font-bold uppercase"
               >
                 {urgeReadyToReturn ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
               </Animated.Text>
               <Animated.Text
-                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }]}
+                style={[urgeCopyStyle, { maxWidth: 280, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }]}
               >
                 {urgeLeft > 20
                   ? "Notice it. Don't fight it."
@@ -884,7 +922,7 @@ export function TimerView({
               </Animated.Text>
             </Animated.View>
           ) : (
-            <Animated.View key="running" entering={FadeIn.duration(160)} style={{ width: '100%', alignItems: 'center' }}>
+            <Animated.View key="running" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>
               <View style={{ width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }}>
                 <TimerProgressRing
                   elapsed={elapsed}
@@ -907,15 +945,15 @@ export function TimerView({
                 )}
               </View>
               <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
-                <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
-                <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
+                <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
                 {returnBank ? (
                   <Animated.View
-                    entering={FadeIn.duration(180)}
+                    entering={FadeIn.duration(reduceMotion ? motion.duration.instant : TIMER_SECTION_ENTER_MS)}
                     className={
                       'mt-3 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
                       (returnBank.banked ? 'border-sage/40 bg-sage/10' : 'border-clay/40 bg-clay/10')
@@ -952,11 +990,11 @@ export function TimerView({
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5 ' +
+                      'min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
-                    <Minus size={13} color="#9a918a" />
+                    <Minus size={13} color={COLORS.inkSoft} />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                 )}
@@ -966,16 +1004,16 @@ export function TimerView({
                   accessibilityLabel="Pause"
                   className="h-[44px] flex-1 items-center justify-center rounded-2xl border border-rule bg-paper-lift"
                 >
-                  <Pause size={20} color="#2a2521" />
+                  <Pause size={20} color={COLORS.ink} />
                 </MotionPressable>
                 {target > 0 && (
                   <MotionPressable
                     onPress={addMinute}
                     accessibilityRole="button"
                     accessibilityLabel="Extend target by 1 minute"
-                    className="flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2.5"
+                    className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
                   >
-                    <Plus size={13} color="#9a918a" />
+                    <Plus size={13} color={COLORS.inkSoft} />
                     <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
                   </MotionPressable>
                 )}
@@ -1003,7 +1041,7 @@ export function TimerView({
                   hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}
                   className="flex-row items-center justify-center gap-1.5 py-3"
                 >
-                  <BookmarkPlus size={14} color="#9a918a" />
+                  <BookmarkPlus size={14} color={COLORS.inkSoft} />
                   <Text className="text-xs font-medium text-ink-faint">
                     {parkedThoughts.length > 0
                       ? `Park a thought · ${parkedThoughts.length} parked`
@@ -1036,7 +1074,7 @@ export function TimerView({
                     </MotionPressable>
                   )}
                   {showSubSixtyWarning && !targetReached && (
-                    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
+                    <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_EXIT_MS)}>
                       <Text className="mt-2 text-center text-xs text-clay">
                         Under 60 s. This rep won't count toward your tally.
                       </Text>
@@ -1047,7 +1085,7 @@ export function TimerView({
 
               {ENABLE_DEV_TIMER_CONTROLS && (
                 <View className="mt-4 rounded-xl border border-dashed border-rule/70 bg-paper-lift p-3">
-                  <Text className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
+                  <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
                   <View className="mb-2 flex-row gap-2">
                     {(['clean', 'returned', 'escaped'] as DevTimerOutcome[]).map(o => {
                       const active = devOutcome === o;
@@ -1073,7 +1111,7 @@ export function TimerView({
                       accessibilityLabel="Fewer urges"
                       className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                     >
-                      <Minus size={14} color="#2a2521" />
+                      <Minus size={14} color={COLORS.ink} />
                     </MotionPressable>
                     <Text className="min-w-[64px] text-center text-xs font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                       {devUrges} urge{devUrges === 1 ? '' : 's'}
@@ -1084,7 +1122,7 @@ export function TimerView({
                       accessibilityLabel="More urges"
                       className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                     >
-                      <Plus size={14} color="#2a2521" />
+                      <Plus size={14} color={COLORS.ink} />
                     </MotionPressable>
                     <MotionPressable
                       onPress={() => devFinish(devOutcome)}
@@ -1103,7 +1141,7 @@ export function TimerView({
           {state === 'urge' && (
             <View>
               <View className="mb-4" style={{ paddingTop: 4 }}>
-                <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+                <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
                   Escape route
                 </Text>
                 <View className="gap-2">
@@ -1177,7 +1215,7 @@ export function TimerView({
                 className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl bg-ember px-4 py-3"
                 pressScale={0.985}
               >
-                <Play size={18} color="#f7f4f0" />
+                <Play size={18} color={COLORS.paper} />
                 <Text className="text-base font-bold text-paper">Resume</Text>
               </MotionPressable>
             </View>
@@ -1196,8 +1234,8 @@ export function TimerView({
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
           <Animated.View
-            entering={SlideInDown.duration(280).easing(Easing.bezier(0.22, 1, 0.36, 1))}
-            exiting={FadeOut.duration(130)}
+            entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
+            exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
             <Text className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
@@ -1211,7 +1249,7 @@ export function TimerView({
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
               accessibilityRole="button"
-              className="mb-2.5 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
+              className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
               pressScale={0.985}
             >
               <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
@@ -1363,7 +1401,7 @@ function CountdownDisplay({
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
           numberOfLines={1}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}

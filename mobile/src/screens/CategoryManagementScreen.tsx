@@ -7,6 +7,7 @@ import { moveCategory } from '../shared/lib/categories';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { RepCategory } from '../shared/types';
 import { createId } from '../id';
+import { COLORS } from '../shared/lib/colors';
 
 function ColorSwatch({
   color,
@@ -207,7 +208,7 @@ export function CategoryManagementView({
           accessibilityLabel="Add category"
           className="mb-5 min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule bg-paper-lift px-4 py-3"
         >
-          <Plus size={16} color="#6a635d" />
+          <Plus size={16} color={COLORS.inkSoft} />
           <Text className="text-sm font-semibold text-ink-mute">Add category</Text>
         </MotionPressable>
       )}

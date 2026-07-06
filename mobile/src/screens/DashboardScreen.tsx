@@ -14,18 +14,26 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
+import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking } from '../shared/lib/stamina';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
+const TANK_FILL_DURATION_MS = 500;
+const DASHBOARD_SECTION_ENTER_MS = 180;
+const DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS = motion.duration.press;
+const DASHBOARD_CTA_ENTER_DELAY_MS = 120;
+const TODAY_STAT_FADE_MS = 150;
 
 // Returns the first scheduled rep that is due right now (0–60 min window).
 function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
@@ -43,7 +51,7 @@ function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
 
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
-    shadowColor: '#2a1a18',
+    shadowColor: COLORS.ink,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 14,
@@ -74,10 +82,9 @@ const dashboardStyles = StyleSheet.create({
     elevation: 1,
   },
   resetButtonShadow: {
-    backgroundColor: '#4f7259',
+    height: 73,
     borderRadius: 13,
-    paddingBottom: 5,
-    shadowColor: '#3d5c47',
+    shadowColor: COLORS.sageDeep,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
     shadowRadius: 8,
@@ -171,6 +178,7 @@ export function Dashboard({
   const consistency = getWeeklyConsistency(userState.sessions);
   const stamina = getStaminaTracking(userState.sessions);
   const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const tankCapacityFill = getFocusTankCapacityFill(capacityRemaining);
   const dailyCap = getDailyCapacityPoints(userState.sessions);
   const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
   const tomorrow = userState.tomorrowsTask;
@@ -220,6 +228,7 @@ export function Dashboard({
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
+  const reduceMotion = useReducedMotionPreference();
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
@@ -228,8 +237,10 @@ export function Dashboard({
 
   const tankFillWidth = useSharedValue(capacityRemaining);
   useEffect(() => {
-    tankFillWidth.value = withTiming(capacityRemaining, { duration: 500 });
-  }, [capacityRemaining]);
+    tankFillWidth.value = reduceMotion
+      ? capacityRemaining
+      : withTiming(capacityRemaining, { duration: TANK_FILL_DURATION_MS });
+  }, [capacityRemaining, reduceMotion, tankFillWidth]);
   const tankFillStyle = useAnimatedStyle(() => ({
     width: `${tankFillWidth.value}%` as any,
   }));
@@ -251,12 +262,12 @@ export function Dashboard({
               }
             }}>
             <View className="flex-row items-center">
-              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: -2, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <TempoLogo size={36} />
               </View>
               <Text
                 className="text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: 24, lineHeight: 30, paddingBottom: 2 }}
+                style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...TYPE_STYLES.body24Loose, paddingBottom: 2 }}
               >
                 Tempo
               </Text>
@@ -279,7 +290,7 @@ export function Dashboard({
         <View className="pb-4">
           {/* Ring + tank + stats dim when first-run banner is active */}
           <View style={showFirstRun ? { opacity: 0.35 } : undefined}>
-          <Animated.View entering={FadeIn.duration(220)} className="mb-3 items-center">
+          <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.standard)} className="mb-3 items-center">
             <MotionPressable
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
@@ -314,7 +325,7 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(40).duration(180)} className="mb-3 w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
             <MotionPressable
               onPress={() => setShowFocusTankSheet(true)}
@@ -324,12 +335,12 @@ export function Dashboard({
             >
               <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-ink">
+                  <Text className="text-xs font-bold uppercase tracking-widest text-ink">
                     Focus tank
                   </Text>
                   <Text className="font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                     <Text className="text-sm">{capacityRemaining}%</Text>
-                    <Text className="text-[11px] font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
+                    <Text className="text-xs font-normal text-ink-mute"> · {ptsRemaining} of {dailyCap} pts</Text>
                   </Text>
                 </View>
               </View>
@@ -341,7 +352,7 @@ export function Dashboard({
                       {
                         height: 7,
                         borderRadius: 999,
-                        backgroundColor: capacityRemaining >= 60 ? '#5c8567' : capacityRemaining >= 30 ? '#a37a4f' : '#b04a2a',
+                        backgroundColor: tankCapacityFill.color,
                       },
                       dashboardStyles.focusFill,
                     ]}
@@ -351,16 +362,17 @@ export function Dashboard({
             </MotionPressable>
           </Animated.View>
 
-          <Animated.View entering={FadeIn.delay(80).duration(180)} className="w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : motion.duration.press).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="w-full">
             <TodaySummaryStrip
               focusCount={today.focusCount}
               returned={today.returned}
               urges={todayUrges}
+              reduceMotion={reduceMotion}
             />
           </Animated.View>
           </View>{/* end dimming wrapper */}
 
-          <Animated.View entering={FadeIn.delay(120).duration(160)} className="w-full">
+          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_CTA_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} className="w-full">
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
@@ -375,22 +387,23 @@ export function Dashboard({
             <>
               <View className="mb-3 border-y border-rule/70 py-3">
                 <View className="flex-1">
-                  <Text className="text-[12px] font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
+                  <Text className="text-xs font-semibold uppercase tracking-wide text-clay">Recovery suggested</Text>
                   <Text className="mt-1 text-base font-semibold leading-5 text-ink-mute">{recoveryActionLine}</Text>
                 </View>
               </View>
 
               <View style={dashboardStyles.resetButtonShadow}>
+                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: COLORS.sageDeep }} />
                 <MotionPressable
                   onPress={onRecoveryClick}
                   accessibilityRole="button"
                   accessibilityLabel="Start a recovery reset"
-                  className="h-[68px] w-full items-center justify-center rounded-xl bg-sage px-6"
                   sinkDepth={5}
+                  style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: COLORS.sage, paddingHorizontal: 24 }}
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     Start Reset
                   </Text>
@@ -407,7 +420,7 @@ export function Dashboard({
                 pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
-                <SlidersHorizontal size={15} color="#2a2521" />
+                <SlidersHorizontal size={15} color={COLORS.ink} />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
             </>
@@ -418,7 +431,7 @@ export function Dashboard({
                   <View className="flex-1">
                     {dueRep ? (
                       <>
-                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-ember">Scheduled rep</Text>
                         <Text className="mt-1 text-base font-semibold text-ink">{dueRep.label?.trim() || dueRep.category || 'Focus rep'}</Text>
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {getModeLabel(dueRep.mode ?? quickRep.mode)} · {dueRep.depth ?? 'Deep'}
@@ -426,7 +439,7 @@ export function Dashboard({
                       </>
                     ) : (
                       <>
-                        <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
+                        <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Next rep</Text>
                         <Text className="mt-1 text-base font-semibold text-ink">{contextLine}</Text>
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {likelyEscapeRoute
@@ -437,10 +450,10 @@ export function Dashboard({
                     )}
                   </View>
                   <View className="items-end">
-                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}>
+                    <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
                       {(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}m
                     </Text>
-                    <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+                    <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
                       {getModeLabel(dueRep?.mode ?? quickRep.mode)}
                     </Text>
                   </View>
@@ -458,7 +471,7 @@ export function Dashboard({
                 >
                   <Text
                     className="text-center text-paper"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
                   >
                     {startLabel}
                   </Text>
@@ -477,7 +490,7 @@ export function Dashboard({
                 pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
-                <SlidersHorizontal size={15} color="#2a2521" />
+                <SlidersHorizontal size={15} color={COLORS.ink} />
                 <Text className="text-sm font-bold text-ink">Plan session</Text>
               </MotionPressable>
             </>
@@ -545,7 +558,7 @@ export function Dashboard({
             pressScale={0.97}
             style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
-            <Moon size={16} color="#6b6560" />
+            <Moon size={16} color={COLORS.inkSoft} />
             <Text className="text-sm font-bold text-ink">Close Day</Text>
           </MotionPressable>
         </View>
@@ -604,7 +617,7 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
         const status = repStatus(rep);
         const isDue = status === 'now';
         return (
-          <View key={rep.id} className={`rounded-xl border px-3 py-2.5 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
+          <View key={rep.id} className={`rounded-xl border px-3 py-3 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
             <View className="flex-row items-center justify-between gap-3">
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
@@ -617,18 +630,18 @@ function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: 
                   <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
                   {onEdit && (
                     <MotionPressable onPress={() => onEdit(rep)} accessibilityRole="button" accessibilityLabel="Edit scheduled rep" className="h-7 w-7 items-center justify-center">
-                      <Pencil size={14} color="#6a635d" />
+                      <Pencil size={14} color={COLORS.inkSoft} />
                     </MotionPressable>
                   )}
                 </View>
                 {status === 'now' && (
                   <View className="rounded-full bg-ember/15 px-2 py-0.5">
-                    <Text className="text-[10px] font-bold uppercase tracking-wide text-ember">Now</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wide text-ember">Now</Text>
                   </View>
                 )}
                 {typeof status === 'number' && (
                   <View className="rounded-full bg-clay/15 px-2 py-0.5">
-                    <Text className="text-[10px] font-bold uppercase tracking-wide text-clay">In {status}m</Text>
+                    <Text className="text-xs font-bold uppercase tracking-wide text-clay">In {status}m</Text>
                   </View>
                 )}
               </View>
@@ -667,7 +680,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
       <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
         <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
           <MotionPressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
-            <ArrowLeft size={20} color="#2a2521" />
+            <ArrowLeft size={20} color={COLORS.ink} />
           </MotionPressable>
           <Text className="text-base font-bold text-ink">Edit scheduled rep</Text>
         </View>
@@ -678,7 +691,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
               value={draft.label ?? ''}
               onChangeText={v => setDraft(prev => ({ ...prev, label: v }))}
               placeholder="What are you working on?"
-              placeholderTextColor="#a09890"
+              placeholderTextColor={COLORS.inkSoft}
               className="text-sm text-ink"
               style={{ minHeight: 36 }}
             />
@@ -755,7 +768,7 @@ function ConsistencyChip({ label, compactLabel }: { label: string; compactLabel:
       className="flex-row items-center gap-1 rounded-full border border-clay/25 bg-paper px-2.5 py-1"
     >
       <CalendarDays size={13} color="#a37a4f" />
-      <Text className="text-[12px] font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
+      <Text className="text-xs font-semibold text-clay" style={{ fontVariant: ['tabular-nums'] }}>{compactLabel}</Text>
     </View>
   );
 }
@@ -764,22 +777,25 @@ function TodaySummaryStrip({
   focusCount,
   returned,
   urges,
+  reduceMotion,
 }: {
   focusCount: number;
   returned: number;
   urges: number;
+  reduceMotion: boolean;
 }) {
+  const fade = FadeIn.duration(reduceMotion ? motion.duration.instant : TODAY_STAT_FADE_MS);
   return (
     <View className="mb-3 flex-row items-baseline justify-center" style={{ flexWrap: 'wrap' }}>
-      <Animated.View key={focusCount} entering={FadeIn.duration(150)}>
+      <Animated.View key={focusCount} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{focusCount}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {focusCount === 1 ? 'rep' : 'reps'} · </Text>
-      <Animated.View key={`r${returned}`} entering={FadeIn.duration(150)}>
+      <Animated.View key={`r${returned}`} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{returned}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {returned === 1 ? 'return' : 'returns'} · </Text>
-      <Animated.View key={`u${urges}`} entering={FadeIn.duration(150)}>
+      <Animated.View key={`u${urges}`} entering={fade}>
         <Text className="text-sm font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{urges}</Text>
       </Animated.View>
       <Text className="text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}> {urges === 1 ? 'urge' : 'urges'}</Text>
@@ -805,7 +821,7 @@ function DashboardChallengeCard({
       <View className="gap-1.5">
         <View className="flex-row items-center justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Challenge</Text>
             <Text numberOfLines={1} className="mt-0.5 text-sm font-semibold leading-5 text-ink">
               {challenge.definition.name}
             </Text>
@@ -814,7 +830,7 @@ function DashboardChallengeCard({
             <Text className="text-xs font-semibold text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
               {challenge.progress}/{challenge.target}
             </Text>
-            <ChevronRight size={14} color="#867f78" />
+            <ChevronRight size={14} color={COLORS.inkSoft} />
           </View>
         </View>
         <View className="flex-row gap-1.5">
@@ -874,18 +890,18 @@ function FirstRunBanner({
       <View className="mb-3 border-y border-rule/70 py-3">
         <View className="flex-row items-start justify-between gap-4">
           <View className="flex-1">
-            <Text className="text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
+            <Text className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Your first rep</Text>
             <Text className="mt-1 text-base font-semibold text-ink">Start here.</Text>
             <Text className="mt-1 text-sm leading-5 text-ink-mute">{routeLine}</Text>
           </View>
           <View className="items-end">
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontSize: 38, lineHeight: 40, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
             >
               {duration}m
             </Text>
-            <Text className="mt-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
               {getModeLabel(quickRep.mode)}
             </Text>
           </View>
@@ -941,7 +957,7 @@ function FirstRunBanner({
         >
           <Text
             className="text-center text-paper"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 22, lineHeight: 28, letterSpacing: 0.2, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, letterSpacing: 0.2, paddingBottom: 2 }}
           >
             Start your first rep
           </Text>
@@ -978,7 +994,7 @@ function PostRecoveryNudge({
 }) {
   return (
     <View className="mb-4 mt-1 w-full rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
-      <View className="mb-2.5 flex-row items-start justify-between">
+      <View className="mb-3 flex-row items-start justify-between">
         <Text className="flex-1 pr-2 text-sm font-semibold leading-5 text-sage">
           Pressure's lower. Ready for a short one?
         </Text>

@@ -41,6 +41,10 @@ import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
+
+const LOG_REP_CARD_STAGGER_MS = 40;
 
 function getSessionKindLabel(session: SessionData) {
   if (session.isManual) return 'Manual Log';
@@ -103,6 +107,10 @@ export function LogView({
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [dayView, setDayView] = useState<LogDayView>(initialDayView);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const reduceMotion = useReducedMotionPreference();
+  const repCardEntering = (index: number) =>
+    FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * LOG_REP_CARD_STAGGER_MS)
+      .duration(reduceMotion ? motion.duration.instant : motion.duration.fast);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const premium = isPremiumUser(userState.preferences);
   const categoryMatcher = useMemo(
@@ -277,8 +285,8 @@ export function LogView({
 
           {selectedEscapeRoutes.length > 0 && (
             <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
-              <Text className="mb-3 text-[10px] font-bold uppercase tracking-widest text-ember/70">Escape</Text>
-              <View className="gap-2.5">
+              <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ember/70">Escape</Text>
+              <View className="gap-3">
                 <View className="flex-row items-center justify-between gap-4">
                   <Text className="text-xs text-ink-faint">{selectedEscapeRoutes.length > 1 ? 'Routes' : 'Route'}</Text>
                   <Text className="flex-1 text-right text-xs font-medium text-ink">{selectedEscapeRoutes.join(', ')}</Text>
@@ -289,11 +297,11 @@ export function LogView({
 
           {!!selected.reflectionTags?.length && (
             <View className="mt-4">
-              <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-ink-faint">Conditions</Text>
+              <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Conditions</Text>
               <View className="flex-row flex-wrap gap-1.5">
                 {selected.reflectionTags.map(tag => (
                   <View key={tag} className="rounded-full border border-rule bg-paper px-2.5 py-1">
-                    <Text className="text-[11px] text-ink-mute">{tag}</Text>
+                    <Text className="text-xs text-ink-mute">{tag}</Text>
                   </View>
                 ))}
               </View>
@@ -310,7 +318,7 @@ export function LogView({
         {selected.parkedThoughts && selected.parkedThoughts.length > 0 && (
           <Card className="mt-5 rounded-2xl border-rule bg-paper-lift">
             <View className="mb-3 flex-row items-center gap-1.5">
-              <BookmarkPlus size={13} color="#9a918a" />
+              <BookmarkPlus size={13} color={COLORS.inkSoft} />
               <StatLabel className="mb-0">Parked thoughts · {selected.parkedThoughts.length}</StatLabel>
             </View>
             {selected.parkedThoughts.map((pt, idx) => {
@@ -321,7 +329,7 @@ export function LogView({
               return (
                 <View key={idx} className={`py-2 ${last ? '' : 'border-b border-rule'}`}>
                   <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
-                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                  <Text className="mt-0.5 text-xs text-ink-faint">at {timeLabel}</Text>
                 </View>
               );
             })}
@@ -345,7 +353,7 @@ export function LogView({
     <Screen>
       <View className="mb-5 flex-row items-center justify-between">
         <View>
-          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 31, lineHeight: 37 }}>Your reps</Text>
+          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, fontSize: 30, lineHeight: 37 }}>Your reps</Text>
         </View>
         {allLoggable.length > 0 && (
           <View className="flex-row items-center gap-2">
@@ -386,7 +394,7 @@ export function LogView({
                   {section.sessions.map((session, index) => (
                     <Animated.View
                       key={`${section.dayKey}-${session.id}`}
-                      entering={FadeIn.delay(Math.min(index, 5) * 40).duration(160)}
+                      entering={repCardEntering(index)}
                       className="mb-4"
                     >
                       <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
@@ -399,7 +407,7 @@ export function LogView({
             currentSection.sessions.map((session, index) => (
               <Animated.View
                 key={`${currentSection.dayKey}-${session.id}`}
-                entering={FadeIn.delay(Math.min(index, 5) * 40).duration(160)}
+                entering={repCardEntering(index)}
                 className="mb-4"
               >
                 <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
@@ -506,7 +514,7 @@ function FilterSheet({
               accessibilityLabel="Close filters"
               className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift"
             >
-              <X size={18} color="#2a2521" />
+              <X size={18} color={COLORS.ink} />
             </MotionPressable>
           </View>
 
@@ -618,7 +626,7 @@ function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onC
             accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
             className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? activeClass.button : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[11px] font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
+            <Text className={`text-xs font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
               {LOG_OUTCOME_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
@@ -635,7 +643,7 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
     <View className="mb-3 rounded-[18px] border border-rule bg-paper-lift px-4 py-3">
       <View className="mb-2 flex-row items-start gap-3">
         <View className="min-w-0 flex-1 pr-1">
-          <Text className="text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
+          <Text className="text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={1}>Short, medium, or long reps</Text>
         </View>
         <View className="min-h-10 min-w-[88px] items-center justify-center rounded-full border border-clay/25 bg-paper px-3 py-1.5">
@@ -654,8 +662,8 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         minimumValue={0}
         maximumValue={LOG_DURATION_FILTERS.length - 1}
         step={1}
-        minimumTrackTintColor="#7a4b39"
-        maximumTrackTintColor="#d9d2ca"
+        minimumTrackTintColor={COLORS.clay}
+        maximumTrackTintColor={COLORS.ruleSoft}
         style={{ width: '100%', height: 32 }}
         accessibilityLabel={`Rep length filter, ${formatDurationFilterLabel(value)}`}
       />
@@ -664,7 +672,7 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         {LOG_DURATION_FILTERS.map((filter, index) => (
           <Text
             key={filter}
-            className={`text-[10px] font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
+            className={`text-xs font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
             style={[
               styles.durationTickLabel,
               index === 0
@@ -709,7 +717,7 @@ function LogDayBar({
     <View className="mb-4 flex-row gap-2">
       {isAll ? (
         <View className="min-h-11 flex-1 flex-row items-center justify-center rounded-full border border-rule bg-paper-lift px-3">
-          <Calendar size={15} color="#867f78" />
+          <Calendar size={15} color={COLORS.inkSoft} />
           <Text className="ml-2 text-sm font-semibold text-ink">Past week</Text>
         </View>
       ) : (
@@ -743,7 +751,7 @@ function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideI
       hitSlop={6}
       className={`h-9 w-9 items-center justify-center rounded-full ${disabled ? 'opacity-25' : ''}`}
     >
-      <Icon size={18} color="#2a2521" />
+      <Icon size={18} color={COLORS.ink} />
     </MotionPressable>
   );
 }
@@ -751,8 +759,8 @@ function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideI
 function DaySectionHeader({ label, count }: { label: string; count: number }) {
   return (
     <View className="mb-3 mt-1 flex-row items-baseline gap-2">
-      <Text className="text-[13px] font-bold uppercase tracking-wide text-ink">{label}</Text>
-      <Text className="text-[11px] font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
+      <Text className="text-sm font-bold uppercase tracking-wide text-ink">{label}</Text>
+      <Text className="text-xs font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
     </View>
   );
 }
@@ -775,7 +783,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onC
     return (
       <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-          <Calendar size={24} color="#867f78" />
+          <Calendar size={24} color={COLORS.inkSoft} />
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? `No matching sessions ${phrase}`}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
@@ -791,7 +799,7 @@ function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onC
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-        <Calendar size={24} color="#867f78" />
+        <Calendar size={24} color={COLORS.inkSoft} />
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">
         {activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`)}
@@ -825,7 +833,7 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
     return (
       <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-          <Icon size={24} color="#867f78" />
+          <Icon size={24} color={COLORS.inkSoft} />
         </View>
         <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? 'No matching sessions this week'}</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
@@ -841,7 +849,7 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
   return (
     <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
       <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-        <Icon size={24} color="#867f78" />
+        <Icon size={24} color={COLORS.inkSoft} />
       </View>
       <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps` : title)}</Text>
       <AppText className="text-center text-sm leading-5 text-ink-mute">{activeDurationLabel ? 'Try another rep-length bucket to widen the view.' : body}</AppText>
@@ -874,7 +882,7 @@ function FilterToggleButton({
         hasActive ? 'border-ember bg-ember' : isOpen ? 'border-ink/20 bg-paper-lift' : 'border-rule bg-paper-lift'
       }`}
     >
-      <SlidersHorizontal size={13} color={hasActive ? '#faf7f4' : '#5a5248'} strokeWidth={2.2} />
+      <SlidersHorizontal size={13} color={hasActive ? COLORS.paperLift : COLORS.inkFaint} strokeWidth={2.2} />
       <Text className={`text-xs font-bold ${hasActive ? 'text-paper' : 'text-ink-mute'}`}>
         {hasActive ? `Filters (${activeCount})` : 'Filters'}
       </Text>
@@ -896,7 +904,7 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
             accessibilityLabel={LOG_EFFORT_FILTER_LABELS[f]}
             className={`min-h-9 flex-1 items-center justify-center rounded-full border px-0.5 py-1.5 ${active ? 'border-sage bg-sage/20' : 'border-rule bg-paper-lift'}`}
           >
-            <Text className={`text-[10px] font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
+            <Text className={`text-xs font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
               {LOG_EFFORT_FILTER_LABELS[f]}
             </Text>
           </MotionPressable>
@@ -909,7 +917,7 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
 function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange: (tag: ReflectionTag) => void }) {
   return (
     <View className="mb-3">
-      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
+      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
       <View className="flex-row flex-wrap gap-2">
         {REFLECTION_TAGS.map(tag => {
           const active = value.includes(tag);
@@ -922,7 +930,7 @@ function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange
               accessibilityLabel={tag}
               className={`min-h-9 rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
             >
-              <Text className={`text-[11px] font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+              <Text className={`text-xs font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
                 {tag}
               </Text>
             </MotionPressable>
@@ -949,7 +957,7 @@ function LogCategoryFilterBar({
   if (!premium) {
     return (
       <View className="mb-3">
-        <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+        <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
         <MotionPressable
           onPress={onLockedPress}
           accessibilityRole="button"
@@ -965,7 +973,7 @@ function LogCategoryFilterBar({
 
   return (
     <View className="mb-3">
-      <Text className="mb-2 text-[11px] font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
       <View className="flex-row flex-wrap gap-2">
         <CategoryFilterChip label="Any" active={!value} onPress={() => onChange(null)} />
         {categories.map(category => (
@@ -1010,7 +1018,7 @@ function CategoryFilterChip({
       }
     >
       {color && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />}
-      <Text className={`text-[11px] font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
+      <Text className={`text-xs font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
     </MotionPressable>
   );
 }
@@ -1020,7 +1028,7 @@ function RepLogEmptyState() {
     <View>
       <View className="mb-5 items-center rounded-2xl border border-ember/30 bg-ember/10 px-5 py-8">
         <View className="mb-4 h-16 w-16 items-center justify-center rounded-full border-2 border-ember/40 bg-paper">
-          <Dumbbell size={28} color="#c75a2c" />
+          <Dumbbell size={28} color={COLORS.rust} />
         </View>
         <Text className="mb-2 text-center text-2xl font-semibold text-ink">No reps logged yet</Text>
         <AppText className="text-center text-sm leading-5 text-ink-mute" >
@@ -1028,27 +1036,27 @@ function RepLogEmptyState() {
         </AppText>
       </View>
 
-      <Text className="mb-3 text-[11px] font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
+      <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
       <View className="rounded-2xl border border-dashed border-rule bg-paper-lift p-5 opacity-70">
         <View className="mb-3 flex-row items-start justify-between gap-3">
           <View className="flex-1 flex-row items-center gap-3">
             <View className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift">
-              <Activity size={20} color="#867f78" />
+              <Activity size={20} color={COLORS.inkSoft} />
             </View>
             <View className="flex-1">
               <Text className="text-sm font-medium text-ink-mute">10 minutes ago</Text>
-              <Text className="mt-1 text-[10px] font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
+              <Text className="mt-1 text-xs font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
             </View>
           </View>
-          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-sage">complete</Text>
+          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-sage">complete</Text>
         </View>
         <Text className="mb-3 text-xl font-semibold text-ink-mute">Untangle the auth flow</Text>
         <View className="mb-3 flex-row flex-wrap gap-1.5">
           <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-[11px] font-semibold text-ink-mute">Clear goal</Text>
+            <Text className="text-xs font-semibold text-ink-mute">Clear goal</Text>
           </View>
           <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-[11px] font-semibold text-ink-mute">Good momentum</Text>
+            <Text className="text-xs font-semibold text-ink-mute">Good momentum</Text>
           </View>
         </View>
         <View className="flex-row justify-between border-t border-rule pt-4">

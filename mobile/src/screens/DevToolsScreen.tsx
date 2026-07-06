@@ -8,6 +8,7 @@ import { DevOutcome, SeedRepOpts } from '../shared/lib/devTools';
 import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getDailyCapacityRemaining } from '../shared/lib/load';
+import { COLORS } from '../shared/lib/colors';
 
 // Alert.alert buttons are unreliable on RN-web; fall back to window.confirm there so
 // dev confirmations work in the web preview too.
@@ -57,9 +58,9 @@ function Stepper({
           accessibilityLabel={`Decrease ${label}`}
           className={'h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift ' + (atMin ? 'opacity-40' : '')}
         >
-          <Minus size={16} color="#2a2521" />
+          <Minus size={16} color={COLORS.ink} />
         </MotionPressable>
-        <View className="min-w-[88px] flex-1 items-center justify-center rounded-lg border border-rule bg-paper py-2.5">
+        <View className="min-w-[88px] flex-1 items-center justify-center rounded-lg border border-rule bg-paper py-3">
           <Text className="text-lg font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
             {value}{suffix ? ` ${suffix}` : ''}
           </Text>
@@ -71,7 +72,7 @@ function Stepper({
           accessibilityLabel={`Increase ${label}`}
           className={'h-11 w-11 items-center justify-center rounded-lg border border-rule bg-paper-lift ' + (atMax ? 'opacity-40' : '')}
         >
-          <Plus size={16} color="#2a2521" />
+          <Plus size={16} color={COLORS.ink} />
         </MotionPressable>
       </View>
     </View>
@@ -103,7 +104,7 @@ function Segment<T extends string>({
               onPress={() => onChange(option)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              className={'flex-1 items-center rounded-lg border py-2.5 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+              className={'flex-1 items-center rounded-lg border py-3 ' + (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
             >
               <Text className={'text-sm font-semibold ' + (active ? 'text-ember' : 'text-ink-mute')}>
                 {toLabel ? toLabel(option) : option}
@@ -120,7 +121,7 @@ function ReadoutStat({ value, label }: { value: string; label: string }) {
   return (
     <View className="flex-1">
       <Text className="text-2xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{value}</Text>
-      <Text className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
+      <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">{label}</Text>
     </View>
   );
 }
@@ -207,7 +208,7 @@ export function DevToolsView({
             </Button>
             <Button variant="secondary" onPress={() => onLogRep(repOpts())} className="flex-1">Log 1 now</Button>
           </View>
-          <Text className="mt-3 text-[11px] leading-4 text-ink-faint">
+          <Text className="mt-3 text-xs leading-4 text-ink-faint">
             Reps land on today. Only Deep, non-escaped reps at or above your level's target train your level.
           </Text>
         </Card>
@@ -260,7 +261,7 @@ export function DevToolsView({
         </Card>
 
         {Platform.OS === 'web' && (
-          <AppText className="px-1 text-[11px] leading-5 text-ink-mute">
+          <AppText className="px-1 text-xs leading-5 text-ink-mute">
             Web preview shares state with the app. Alerts fall back to the browser confirm dialog.
           </AppText>
         )}

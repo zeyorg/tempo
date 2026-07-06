@@ -13,7 +13,8 @@ import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT } from '../lib/fonts';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
+import { COLORS } from '../lib/colors';
 
 export type CelebrationOutcome = 'completed' | 'returned' | 'logged' | 'recovery' | 'challenge';
 
@@ -27,9 +28,9 @@ export interface CelebrationStats {
 const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; color: string; bgColor: string; borderColor: string }> = {
   completed: { title: 'Rep complete', eyebrow: 'CLEAN', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
   returned: { title: 'The comeback is the rep', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
-  logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: '#6a635d', bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
+  logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: COLORS.inkSoft, bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
   recovery: { title: 'Reset saved', eyebrow: 'RECOVERED', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
-  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: '#c75a2c', bgColor: 'rgba(163, 48, 40, 0.1)', borderColor: '#a33028' },
+  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: COLORS.rust, bgColor: 'rgba(194, 56, 10, 0.1)', borderColor: COLORS.rust },
 };
 
 const statCardStyle: ViewStyle = {
@@ -40,6 +41,11 @@ const statCardStyle: ViewStyle = {
   paddingHorizontal: 16,
   paddingVertical: 12,
 };
+const CELEBRATION_LINE_FADE_MS = 240;
+const LINE_A_DELAY_MS = 280;
+const LINE_B_DELAY_MS = 420;
+const LINE_C_DELAY_MS = 560;
+const LINE_D_DELAY_MS = 700;
 
 function OutcomeIcon({ outcome, color }: { outcome: CelebrationOutcome; color: string }) {
   if (outcome === 'returned') return <Waves size={42} color={color} strokeWidth={2.5} />;
@@ -87,19 +93,19 @@ export function RepCompleteCelebration({
       return;
     }
     if (reduceMotion) {
-      fade.value = withTiming(1, { duration: 160 });
-      scale.value = withTiming(1, { duration: 160 });
-      lineA.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineB.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineC.value = withDelay(80, withTiming(1, { duration: 120 }));
-      lineD.value = withDelay(80, withTiming(1, { duration: 120 }));
+      fade.value = withTiming(1, { duration: motion.duration.fast });
+      scale.value = withTiming(1, { duration: motion.duration.fast });
+      lineA.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineB.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineC.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      lineD.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
     } else {
-      fade.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+      fade.value = withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) });
       scale.value = withSpring(1, { damping: 9, stiffness: 140 });
-      lineA.value = withDelay(280, withTiming(1, { duration: 240 }));
-      lineB.value = withDelay(420, withTiming(1, { duration: 240 }));
-      lineC.value = withDelay(560, withTiming(1, { duration: 240 }));
-      lineD.value = withDelay(700, withTiming(1, { duration: 240 }));
+      lineA.value = withDelay(LINE_A_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineB.value = withDelay(LINE_B_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineC.value = withDelay(LINE_C_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      lineD.value = withDelay(LINE_D_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
     }
 
     const timer = setTimeout(onDismiss, autoDismissMs);
@@ -143,7 +149,7 @@ export function RepCompleteCelebration({
         >
           <OutcomeIcon outcome={outcome} color={meta.color} />
         </Animated.View>
-        <Text className="mb-1 text-[11px] font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
+        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
         <Text
           className="mb-5 text-3xl font-bold text-ink"
           style={{ fontFamily: DISPLAY_FONT, lineHeight: 38, paddingBottom: 4 }}
@@ -172,10 +178,10 @@ export function RepCompleteCelebration({
             ]}
             pointerEvents="none"
           >
-            <Trophy size={20} color="#c75a2c" strokeWidth={2.4} />
+            <Trophy size={20} color={COLORS.rust} strokeWidth={2.4} />
             <View style={{ flexShrink: 1 }}>
-              <Text className="text-[11px] font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
-              <Text className="mt-0.5 text-[13px] leading-[18px] text-ink-mute">{personalBest.detail}</Text>
+              <Text className="text-xs font-bold uppercase tracking-widest text-ember">{personalBest.label}</Text>
+              <Text className="mt-0.5 text-sm leading-[18px] text-ink-mute">{personalBest.detail}</Text>
             </View>
           </Animated.View>
         )}

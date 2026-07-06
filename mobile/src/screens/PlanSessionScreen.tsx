@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
-import { ArrowLeft, CalendarDays, Pencil, Target, Waves, Zap } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
@@ -14,9 +14,11 @@ import { ensureRepCategories } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
-import { SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { COLORS } from '../shared/lib/colors';
+import { isPremiumUser } from '../shared/lib/premium';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
@@ -40,8 +42,18 @@ const INTENSITY_STOPS: {
   { stop: 'Deep', mode: 'Intense', depth: 'Deep', depthMarks: 3, tag: 'Push', line: 'High drain. Hardest task, smallest window. Earn the next tier.' },
 ];
 
-const modeToStop = (m: SessionMode): IntensityStop =>
-  m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
+const modeToStop = (m?: SessionMode, depth?: 'Deep' | 'Shallow'): IntensityStop =>
+  depth === 'Shallow' ? 'Shallow' : m === 'Intense' ? 'Deep' : m === 'Moderate' ? 'Moderate' : 'Light';
+
+type TemplateRestoreState = {
+  goal: string;
+  editingGoal: boolean;
+  stop: IntensityStop;
+  duration: number;
+  selectedCategory: string | null;
+  manual: boolean;
+  showSchedulePanel: boolean;
+};
 
 // mode alone is ambiguous ('Light' mode covers both the Shallow and Light
 // stops, split by depth) -- restoring a previously-picked stop needs both.
@@ -112,6 +124,18 @@ export function PlanSession({
   // recommendation), unioned with any custom durations the user has added.
   const ladder = useMemo(() => getDurationLadder(stamina), [stamina]);
   const [customDurations, setCustomDurations] = useState<number[]>(() => userState.preferences?.customDurations || []);
+  const templateReps = useMemo(
+    () => (userState.preferences?.scheduledReps || []).slice().sort((a, b) => {
+      const firstDayA = a.daysOfWeek[0] ?? 7;
+      const firstDayB = b.daysOfWeek[0] ?? 7;
+      return (firstDayA - firstDayB) || (a.hour - b.hour) || (a.minute - b.minute);
+    }),
+    [userState.preferences?.scheduledReps],
+  );
+  const canUseScheduledRepTemplates = isPremiumUser(userState.preferences) && templateReps.length > 0;
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [scheduledTemplatesExpanded, setScheduledTemplatesExpanded] = useState(false);
+  const templateRestoreRef = useRef<TemplateRestoreState | null>(null);
   const allDurations = useMemo(
     () => Array.from(new Set([...ladder, ...customDurations])).sort((a, b) => a - b),
     [ladder, customDurations],
@@ -148,6 +172,28 @@ export function PlanSession({
     ),
     [categories, selectedCategory],
   );
+
+  const isScheduledRepTemplateApplied = (rep: ScheduledRep) => (
+    selectedTemplateId === rep.id &&
+    !manual &&
+    goal === (rep.label || '') &&
+    duration === rep.durationMinutes &&
+    stop === modeToStop(rep.mode, rep.depth) &&
+    activeSelectedCategory === (rep.category || null)
+  );
+
+  const appliedTemplateId = useMemo(
+    () => templateReps.find(rep => isScheduledRepTemplateApplied(rep))?.id ?? null,
+    [activeSelectedCategory, duration, goal, manual, selectedTemplateId, stop, templateReps],
+  );
+
+  const visibleTemplateReps = useMemo(() => {
+    if (scheduledTemplatesExpanded) return templateReps;
+    const collapsed = templateReps.slice(0, 3);
+    if (!appliedTemplateId || collapsed.some(rep => rep.id === appliedTemplateId)) return collapsed;
+    const selected = templateReps.find(rep => rep.id === appliedTemplateId);
+    return selected ? [...collapsed.slice(0, 2), selected] : collapsed;
+  }, [appliedTemplateId, scheduledTemplatesExpanded, templateReps]);
 
   const [showSchedulePanel, setShowSchedulePanel] = useState(false);
   const [schedHour, setSchedHour] = useState(9);
@@ -188,6 +234,48 @@ export function PlanSession({
   const title = manual ? 'Log past rep' : 'Plan rep';
   const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
   const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
+
+  const applyScheduledRepTemplate = (rep: ScheduledRep) => {
+    if (isScheduledRepTemplateApplied(rep)) {
+      const restore = templateRestoreRef.current;
+      if (restore) {
+        setGoal(restore.goal);
+        setEditingGoal(restore.editingGoal);
+        setStop(restore.stop);
+        setDuration(restore.duration);
+        setSelectedCategory(restore.selectedCategory);
+        setManual(restore.manual);
+        setShowSchedulePanel(restore.showSchedulePanel);
+      }
+      templateRestoreRef.current = null;
+      setSelectedTemplateId(null);
+      return;
+    }
+
+    if (!selectedTemplateId) {
+      templateRestoreRef.current = {
+        goal,
+        editingGoal,
+        stop,
+        duration,
+        selectedCategory,
+        manual,
+        showSchedulePanel,
+      };
+    }
+
+    setSelectedTemplateId(rep.id);
+    setGoal(rep.label || '');
+    setEditingGoal(true);
+    setStop(modeToStop(rep.mode, rep.depth));
+    setDuration(rep.durationMinutes);
+    if (!allDurations.includes(rep.durationMinutes)) {
+      setCustomDurations(prev => Array.from(new Set([...prev, rep.durationMinutes])).sort((a, b) => a - b));
+    }
+    setSelectedCategory(rep.category || null);
+    setManual(false);
+    setShowSchedulePanel(false);
+  };
 
   // Focus Tank drain preview
   const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions), [userState.sessions]);
@@ -259,6 +347,67 @@ export function PlanSession({
         <View className="h-10 w-10" />
       </View>
 
+      {canUseScheduledRepTemplates && (
+        <View className="mb-5 rounded-xl border border-rule bg-paper-lift p-4">
+          <View className="mb-3 flex-row items-center justify-between gap-3">
+            <View className="flex-row items-center gap-2">
+              <CalendarDays size={15} color={COLORS.sage} />
+              <StatLabel className="mb-0">Use scheduled rep</StatLabel>
+            </View>
+            <Text className="text-xs font-semibold text-ink-faint">Optional template</Text>
+          </View>
+          <View className="gap-2">
+            {visibleTemplateReps.map(rep => {
+              const selected = isScheduledRepTemplateApplied(rep);
+              const title = rep.label || `${rep.durationMinutes}m rep`;
+              const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${rep.durationMinutes}m / ${getScheduledRepModeLabel(rep)}`;
+              return (
+                <MotionPressable
+                  key={rep.id}
+                  onPress={() => applyScheduledRepTemplate(rep)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${selected ? ', selected, tap again to restore draft' : ''}`}
+                  className={
+                    'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
+                    (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
+                  }
+                  pressScale={0.99}
+                >
+                  <View className={'h-8 w-8 items-center justify-center rounded-lg ' + (selected ? 'bg-ember' : 'bg-sage/15')}>
+                    {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                    <Text
+                      className="mt-0.5 text-xs text-ink-mute"
+                      numberOfLines={2}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {detail}
+                    </Text>
+                  </View>
+                </MotionPressable>
+              );
+            })}
+          </View>
+          {templateReps.length > 3 && (
+            <MotionPressable
+              onPress={() => setScheduledTemplatesExpanded(prev => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={scheduledTemplatesExpanded ? 'Collapse scheduled rep templates' : `Show all ${templateReps.length} scheduled rep templates`}
+              className="mt-3 flex-row items-center justify-center gap-1.5 rounded-lg border border-rule bg-paper px-3 py-2"
+            >
+              <Text className="text-xs font-bold text-ink-mute">
+                {scheduledTemplatesExpanded ? 'Show fewer' : `Show all ${templateReps.length}`}
+              </Text>
+              {scheduledTemplatesExpanded ? <ChevronUp size={13} color={COLORS.inkMute} /> : <ChevronDown size={13} color={COLORS.inkMute} />}
+            </MotionPressable>
+          )}
+          <Text className="mt-3 text-xs text-ink-faint">Templates fill the form only. Tap the selected template again to restore your draft.</Text>
+        </View>
+      )}
+
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
         {allDurations.map(item => {
@@ -295,35 +444,23 @@ export function PlanSession({
                   <View
                     style={{
                       position: 'absolute',
-                      top: -9,
-                      left: '50%',
-                      transform: [{ translateX: -28 }],
-                      minWidth: 56,
-                      alignItems: 'center',
-                      paddingHorizontal: 5,
-                      paddingVertical: 1,
-                      borderRadius: 7,
+                      top: -3,
+                      right: -3,
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
                       backgroundColor: isScheduledSuggestion ? '#5c8567' : '#a37a4f',
                     }}
-                  >
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#fffaf0', letterSpacing: 0.45 }}>
-                      {suggestionBadgeLabel.toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                {isNew && (
-                  <View style={{ position: 'absolute', top: -7, right: -7, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: '#d8a24a' }}>
-                    <Text style={{ fontSize: 7, fontWeight: '800', color: '#3a2410', letterSpacing: 0.4 }}>NEW</Text>
-                  </View>
+                  />
                 )}
               </View>
-              <View style={{ height: 6 }}>
+              <View style={{ height: 8 }}>
                 {isTrainingTarget && (
                   <View
                     style={{
                       marginTop: 2,
                       width: 28,
-                      height: 3,
+                      height: 4,
                       borderRadius: 2,
                       backgroundColor: isActive ? '#a33028' : '#5c8567',
                     }}
@@ -362,18 +499,18 @@ export function PlanSession({
               <View className="h-4 flex-row gap-0.5">
                 {getPlanSessionEffortIconNames(item.depthMarks).map((iconName, i) => (
                   iconName === 'Waves' ? (
-                    <Waves key={iconName} size={16} color={isActive ? '#c75a2c' : '#b8b1aa'} />
+                    <Waves key={iconName} size={16} color={isActive ? COLORS.rust : COLORS.ruleSoft} />
                   ) : (
                     <Zap
                       key={`${iconName}-${i}`}
                       size={16}
-                      color={isActive ? '#c75a2c' : '#b8b1aa'}
+                      color={isActive ? COLORS.rust : COLORS.ruleSoft}
                     />
                   )
                 ))}
               </View>
-              <Text className={'mt-1 text-[13px] font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
-              <Text className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-faint">
+              <Text className={'mt-1 text-sm font-bold ' + (isActive ? 'text-ember' : 'text-ink')}>{item.stop}</Text>
+              <Text className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-faint">
                 {item.tag}
               </Text>
             </MotionPressable>
@@ -386,7 +523,7 @@ export function PlanSession({
         <View className="mb-2 flex-row items-center justify-between">
           <View className="flex-row items-center gap-1.5">
             <Zap size={12} color={tankTone.icon} />
-            <Text className={`text-[11px] font-bold uppercase tracking-wider ${tankTone.text}`}>
+            <Text className={`text-xs font-bold uppercase tracking-wider ${tankTone.text}`}>
               Focus Tank
             </Text>
           </View>
@@ -410,16 +547,16 @@ export function PlanSession({
 
         {/* Footer: percentage + warning label */}
         <View className="flex-row items-center justify-between">
-          <Text className="text-[11px] text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
             {currentPct}% → {afterPct}% remaining
           </Text>
           {tankOverdraw && (
-            <Text className="text-[10px] font-bold uppercase tracking-wide text-rust">
+            <Text className="text-xs font-bold uppercase tracking-wide text-rust">
               {tankEmpty ? 'Tank empty' : 'Tank near empty'}
             </Text>
           )}
           {tankShowWarn && (
-            <Text className="text-[10px] font-semibold uppercase tracking-wide text-ember">
+            <Text className="text-xs font-semibold uppercase tracking-wide text-ember">
               High drain
             </Text>
           )}
@@ -429,7 +566,7 @@ export function PlanSession({
       <View className="mb-5 rounded-2xl border border-ember/30 bg-ember/10 p-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-11 w-11 items-center justify-center rounded-xl bg-paper">
-            <Target size={21} color="#c75a2c" />
+            <Target size={21} color={COLORS.rust} />
           </View>
           <View className="flex-1">
             <Text className="text-xl font-bold text-ink">Set the rep before the clock.</Text>
@@ -446,7 +583,7 @@ export function PlanSession({
               accessibilityRole="button"
               accessibilityLabel="Edit goal"
             >
-              <Pencil size={12} color="#6a635d" />
+              <Pencil size={12} color={COLORS.inkSoft} />
               <Text className="text-xs font-semibold text-ink-mute">Edit</Text>
             </MotionPressable>
           )}
@@ -466,7 +603,7 @@ export function PlanSession({
             >
               {goal || 'What are you working on?'}
             </Text>
-            <Text className="ml-3 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
+            <Text className="ml-3 text-xs font-semibold uppercase tracking-wide text-ink-faint">Tap to edit</Text>
           </MotionPressable>
         )}
       </View>
@@ -533,8 +670,8 @@ export function PlanSession({
                 <Text className="text-lg text-ink">−h</Text>
               </MotionPressable>
               <Text
-                className="text-2xl font-bold text-ink"
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 32, paddingBottom: 4 }}
+                className="font-bold text-ink"
+                style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Tall, fontVariant: ['tabular-nums'], paddingBottom: 4 }}
               >
                 {String(schedHour).padStart(2, '0')}:{String(schedMinute).padStart(2, '0')}
               </Text>

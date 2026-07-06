@@ -4,7 +4,7 @@ import { MotionPressable } from './MotionPressable';
 import { Info } from 'lucide-react-native';
 import { FocusTankInfoModal } from './FocusTankInfoModal';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
-import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints } from '../lib/focusTankBreakdown';
+import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints, getFocusTankCapacityFill } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
 import { DraggableSheet } from './DraggableSheet';
 
@@ -38,6 +38,7 @@ export function FocusTankSheet({
   );
   const headerTitle = title ?? "Today's Focus Load";
   const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';
+  const capacityFill = getFocusTankCapacityFill(breakdown.remainingPercent);
 
   return (
     <>
@@ -59,7 +60,7 @@ export function FocusTankSheet({
       grip={
         <View className="border-b border-rule px-6 pb-4 pt-3">
           <View className="mb-1.5 flex-row items-center gap-1.5">
-            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
             <MotionPressable
               pressScale={0.88}
               onPress={() => setShowInfo(true)}
@@ -70,11 +71,11 @@ export function FocusTankSheet({
               <Info size={11} color="#5c8567" />
             </MotionPressable>
           </View>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 25, lineHeight: 31 }}>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 31 }}>
             {headerTitle}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
-            {breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity
+            {breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity
           </Text>
         </View>
       }
@@ -96,8 +97,8 @@ export function FocusTankSheet({
 
         <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
           <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
-            <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} pts daily capacity</Text>
-            <Text className="text-ink-mute"> - {breakdown.remainingPercent}% left</Text>
+            <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity</Text>
+            <Text style={{ color: capacityFill.color }}> - {breakdown.remainingPercent}% left</Text>
           </Text>
           {onSeeReps && (
             <MotionPressable
@@ -138,7 +139,7 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
     <View className="rounded-lg border border-rule bg-paper-lift px-4 py-3">
       <View className="mb-3 flex-row items-start justify-between gap-3">
         <Text className="flex-1 text-sm font-semibold text-ink" style={TABULAR_NUMS}>{row.label}</Text>
-        <View className="rounded-lg bg-ember/10 px-2.5 py-1">
+        <View className="rounded-lg bg-ember/10 px-3 py-1">
           <Text className="text-sm font-bold text-ember" style={TABULAR_NUMS}>{row.totalCost} pts</Text>
         </View>
       </View>
@@ -150,7 +151,7 @@ function FocusLoadRow({ row }: { row: FocusTankBreakdownRow }) {
           tone={row.intensityDeltaRaw < 0 ? 'good' : row.intensityDeltaRaw > 0 ? 'warm' : 'muted'}
         />
         <MetricLine
-          label="Post-rep rating"
+          label="Energy state"
           value={row.ratingsDelta === null ? 'not rated' : formatSignedPoints(row.ratingsDelta)}
           tone={row.ratingsDelta === null ? 'muted' : row.ratingsDelta < 0 ? 'good' : row.ratingsDelta > 0 ? 'warm' : 'muted'}
         />

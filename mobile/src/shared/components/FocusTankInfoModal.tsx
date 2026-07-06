@@ -57,8 +57,8 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Rep Cost */}
-          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+          <View className="mb-3 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
               Rep Cost · per minute
             </Text>
             <View className="mb-1.5 flex-row gap-1.5">
@@ -72,21 +72,21 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Ratings */}
-          <View className="mb-2.5 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+          <View className="mb-3 rounded-xl border border-rule bg-paper-lift p-4">
+            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
               Post-Rep Energy
             </Text>
             <View className="flex-row gap-2">
               <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-sage/70">Energized</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-sage/70">Energized</Text>
                 <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>−20%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-rule bg-paper px-2 py-2">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
                 <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>0%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-2 py-2">
-                <Text className="text-[10px] font-bold uppercase tracking-widest text-ember/70">Drained</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-ember/70">Drained</Text>
                 <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>+20%</Text>
               </View>
             </View>
@@ -96,8 +96,8 @@ export function FocusTankInfoModal({
           </View>
 
           {/* Recovery */}
-          <View className="mb-2.5 rounded-xl border border-sage/25 bg-sage/8 p-4">
-            <Text className="mb-2 text-[10px] font-bold uppercase tracking-widest text-sage">
+          <View className="mb-3 rounded-xl border border-sage/25 bg-sage/8 p-4">
+            <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-sage">
               Recovery
             </Text>
             <View className="flex-row items-baseline gap-1.5">
@@ -113,7 +113,7 @@ export function FocusTankInfoModal({
 
           {/* Tank Size */}
           <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-4">
-            <Text className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-faint">
+            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
               Tank Size
             </Text>
             <View className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-rule">
@@ -125,11 +125,11 @@ export function FocusTankInfoModal({
             <View className="mb-2 flex-row justify-between">
               <View>
                 <Text className="text-xs font-bold text-sage">120 pts</Text>
-                <Text className="text-[10px] text-ink-faint">Level 1</Text>
+                <Text className="text-xs text-ink-faint">Level 1</Text>
               </View>
               <View className="items-end">
                 <Text className="text-xs font-bold text-sage">240 pts</Text>
-                <Text className="text-[10px] text-ink-faint">Max level</Text>
+                <Text className="text-xs text-ink-faint">Max level</Text>
               </View>
             </View>
             <Text className="text-xs leading-4 text-ink-faint">
@@ -164,7 +164,7 @@ function ModeChip({ label, value, color }: { label: string; value: string; color
   const s = styles[color];
   return (
     <View className={`flex-1 items-center rounded-lg border px-2 py-2 ${s.border} ${s.bg}`}>
-      <Text className={`text-[10px] font-bold uppercase tracking-widest ${s.sub}`}>{label}</Text>
+      <Text className={`text-xs font-bold uppercase tracking-widest ${s.sub}`}>{label}</Text>
       <Text className={`mt-0.5 font-bold ${s.text}`} style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24 }}>
         {value}
       </Text>

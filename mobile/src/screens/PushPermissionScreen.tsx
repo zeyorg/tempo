@@ -5,8 +5,10 @@ import { ArrowUp, Bell, CalendarDays, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 const EMBER = '#a33028';
+const PUSH_TIP_DIALOG_DELAY_MS = 400;
 
 
 type NotificationPermissionResult = {
@@ -64,6 +66,7 @@ export function PushPermissionScreen({
   trainingFrequency?: number;
 }) {
   const [requesting, setRequesting] = useState(false);
+  const reduceMotion = useReducedMotionPreference();
 
   const tipOpacity = useSharedValue(0);
   const tipTranslateY = useSharedValue(8);
@@ -85,11 +88,11 @@ export function PushPermissionScreen({
     setRequesting(true);
 
     // Animate the "Tap Allow" tip before the OS dialog fires
-    tipOpacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-    tipTranslateY.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+    tipOpacity.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard, easing: Easing.out(Easing.cubic) });
+    tipTranslateY.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard, easing: Easing.out(Easing.cubic) });
 
     // Small delay so the tip is visible before the OS dialog appears
-    await new Promise(resolve => setTimeout(resolve, 400));
+    await new Promise(resolve => setTimeout(resolve, PUSH_TIP_DIALOG_DELAY_MS));
 
     const result = await requestNativeNotificationPermission();
 
@@ -126,7 +129,7 @@ export function PushPermissionScreen({
           {/* Headline */}
           <Text
             className="text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, marginBottom: 8 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 32, lineHeight: 40, marginBottom: 8 }}
           >
             {headline}
           </Text>
@@ -139,13 +142,13 @@ export function PushPermissionScreen({
           </View>
 
           {/* Mock iOS notification pill */}
-          <View className="mt-7 rounded-xl border border-rule bg-paper-lift px-3 py-2.5">
+          <View className="mt-7 rounded-xl border border-rule bg-paper-lift px-3 py-3">
             <View className="mb-1 flex-row items-center gap-2">
               <View className="h-5 w-5 items-center justify-center rounded-md bg-ember/15">
                 <Bell size={11} color={EMBER} strokeWidth={2} />
               </View>
               <Text className="text-xs font-bold text-ink">Tempo</Text>
-              <Text className="ml-auto text-[10px] text-ink-faint">now</Text>
+              <Text className="ml-auto text-xs text-ink-faint">now</Text>
             </View>
             <Text className="text-sm font-bold text-ink">Time to train</Text>
             <AppText className="mt-0.5 text-xs leading-4 text-ink-mute">

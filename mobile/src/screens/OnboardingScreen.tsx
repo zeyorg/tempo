@@ -12,7 +12,7 @@ import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPr
 import { DraggableSheet } from '../shared/components/DraggableSheet';
 import { PaywallView, PaywallContinueButton, FooterLinks } from '../shared/components/PaywallView';
 import { TempoLogo } from '../shared/components/TempoLogo';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
@@ -20,6 +20,7 @@ import { useReducedMotionPreference } from '../shared/lib/motion';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
+import { COLORS } from '../shared/lib/colors';
 
 const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
@@ -81,7 +82,7 @@ function OnboardingSelectionRow({
   Icon,
   onPress,
   iconActiveColor = EMBER,
-  iconInactiveColor = '#867f78',
+  iconInactiveColor = COLORS.inkSoft,
 }: {
   label: string;
   detail?: string;
@@ -114,11 +115,11 @@ function OnboardingSelectionRow({
         <Icon size={18} color={active ? iconActiveColor : iconInactiveColor} strokeWidth={2} />
       </View>
       <View className="min-w-0 flex-1">
-        <Text className={`text-[18px] font-bold leading-[22px] ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={detail ? 1 : 2}>
+        <Text className={`text-lg font-bold leading-[22px] ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={detail ? 1 : 2}>
           {label}
         </Text>
         {detail ? (
-          <Text className="mt-1 text-[12px] leading-4 text-ink-mute" numberOfLines={1}>
+          <Text className="mt-1 text-xs leading-4 text-ink-mute" numberOfLines={1}>
             {detail}
           </Text>
         ) : null}
@@ -165,7 +166,7 @@ function OtherRouteButton({
       selectionMode="multi-select"
       Icon={Plus}
       onPress={() => onPress('Other')}
-      iconInactiveColor="#a09890"
+      iconInactiveColor={COLORS.inkSoft}
     />
   );
 }
@@ -466,7 +467,7 @@ export function Onboarding({
                 </View>
                 <Text
                   className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 30, lineHeight: 38, marginBottom: 12 }}
+                  style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 12 }}
                 >
                   {'Why are you\ntraining focus?'}
                 </Text>
@@ -492,18 +493,18 @@ export function Onboarding({
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
             <View className="pt-4">
-              <View className="mb-6 flex-row items-start gap-3.5">
+              <View className="mb-6 flex-row items-start gap-4">
                 <View className="mt-1 h-[52px] w-[52px] items-center justify-center rounded-full border border-sage/30 bg-sage/10">
                   <RotateCcw size={26} color={SAGE} strokeWidth={1.9} />
                 </View>
                 <View className="min-w-0 flex-1">
                   <Text
                     className="text-ink"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 28, lineHeight: 34, marginBottom: 8 }}
+                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 8 }}
                   >
                     {'A muscle grows\non a schedule.'}
                   </Text>
-                  <AppText className="text-[15px] leading-6 text-ink-mute">
+                  <AppText className="text-base leading-6 text-ink-mute">
                     Pick your training rhythm.
                   </AppText>
                 </View>
@@ -533,7 +534,7 @@ export function Onboarding({
                   <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
                     <HeartCrack size={escapeCompact ? 16 : 18} color="#c2380a" strokeWidth={1.9} />
                   </View>
-                  <AppText className={`${escapeCompact ? 'text-[13px] leading-5' : 'text-sm leading-5'} flex-1 text-ink-mute`}>
+                  <AppText className={`${escapeCompact ? 'text-sm leading-5' : 'text-sm leading-5'} flex-1 text-ink-mute`}>
                     Around minute 7, something pulls you.
                   </AppText>
                 </View>
@@ -544,12 +545,12 @@ export function Onboarding({
                   <View className="min-w-0 flex-1">
                     <Text
                       className="text-ink"
-                      style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: escapeCompact ? 21 : 23, lineHeight: escapeCompact ? 25 : 27, paddingBottom: 2 }}
+                      style={{ fontFamily: DISPLAY_FONT_BOLD, ...(escapeCompact ? TYPE_STYLES.body20 : TYPE_STYLES.body24), paddingBottom: 2 }}
                     >
                       What pulls you out?
                     </Text>
                     {!escapeCompact && (
-                      <AppText className="mt-1 text-[12px] leading-4 text-ink-mute">
+                      <AppText className="mt-1 text-xs leading-4 text-ink-mute">
                         Tempo will pre-fill your urge sheet.
                       </AppText>
                     )}
@@ -557,8 +558,8 @@ export function Onboarding({
                 </View>
               </View>
               <View className="mb-2 flex-row items-baseline justify-between">
-                <Text className="text-[15px] font-bold text-ink">Your escape routes</Text>
-                <Text className="text-[11px] font-semibold text-ink-faint">Select all that apply</Text>
+                <Text className="text-base font-bold text-ink">Your escape routes</Text>
+                <Text className="text-xs font-semibold text-ink-faint">Select all that apply</Text>
               </View>
               <View className="mb-2 gap-3">
                 {shuffledEscapeRoutes.map(item => (
@@ -628,7 +629,7 @@ export function Onboarding({
               />
               <View className="mt-4">
                 <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
-                <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+                <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
                   {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
                 </Text>
                 <FooterLinks />
@@ -753,7 +754,7 @@ function CalculatingOverlay({
     <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
         className="mb-4 text-center text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 24, lineHeight: 30 }}
+        style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
       >
         Building your Focus Baseline...
       </Text>
@@ -801,16 +802,16 @@ function FocusBaselineReveal({
     <View className="pt-4">
       {/* Archetype reveal — hero moment */}
       <View className="mb-6">
-        <Text className="mb-2 text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+        <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
           Your focus archetype
         </Text>
         <Text
           className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 38, lineHeight: 44 }}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40 }}
         >
           The {archetypeResult.label}
         </Text>
-        <AppText className="mt-3 text-[14px] leading-[21px] text-ink-mute">
+        <AppText className="mt-3 text-sm leading-[21px] text-ink-mute">
           {archetypeResult.blurb}
         </AppText>
 
@@ -819,7 +820,7 @@ function FocusBaselineReveal({
           <View className="mt-3 flex-row flex-wrap gap-1.5">
             {escapeRoutes.map(route => (
               <View key={route} className="rounded-md border border-rule bg-paper-lift px-2.5 py-1">
-                <Text className="text-[11px] font-semibold text-ink-mute">{route}</Text>
+                <Text className="text-xs font-semibold text-ink-mute">{route}</Text>
               </View>
             ))}
           </View>
@@ -832,19 +833,19 @@ function FocusBaselineReveal({
         <View className="mb-1 flex-row items-end gap-2">
           <Text
             className="text-ember"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 40, lineHeight: 44, fontVariant: ['tabular-nums'] }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40, fontVariant: ['tabular-nums'] }}
           >
             ~{returns}
           </Text>
-          <Text className="mb-1 text-[15px] font-semibold text-ember/80">returns</Text>
+          <Text className="mb-1 text-base font-semibold text-ember/80">returns</Text>
         </View>
-        <Text className="text-[13px] font-semibold leading-5 text-ink">
+        <Text className="text-sm font-semibold leading-5 text-ink">
           possible in your first month training {freqDisplay}.
         </Text>
-        <AppText className="mt-1.5 text-[12px] leading-4 text-ink-faint">
+        <AppText className="mt-1.5 text-xs leading-4 text-ink-faint">
           A target, not a promise. You earn each one.
         </AppText>
-        <AppText className="mt-1 text-[11px] leading-[15px] text-ink-faint">
+        <AppText className="mt-1 text-xs leading-[15px] text-ink-faint">
           Roughly {Math.round(returns / 4)} per week on your schedule.
         </AppText>
       </View>
@@ -852,20 +853,20 @@ function FocusBaselineReveal({
       {/* Training profile — zero-state chrome */}
       <View className="mb-5 rounded-2xl border border-rule bg-paper-lift">
         <View className="border-b border-rule px-5 py-3">
-          <Text className="text-[11px] font-bold uppercase tracking-widest text-ink-faint">
+          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">
             Your training profile
           </Text>
         </View>
 
         {/* Focus Tank row */}
-        <View className="flex-row items-center gap-3.5 border-b border-rule px-5 py-4">
+        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
           <View className="h-10 w-10 items-center justify-center rounded-xl bg-ember/10">
             <Target size={19} color={EMBER} strokeWidth={1.9} />
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
-            <Text className="mt-0.5 text-[15px] font-bold text-ink">Level 1</Text>
-            <AppText className="mt-0.5 text-[11px] leading-[15px] text-ink-mute">
+            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+            <Text className="mt-0.5 text-base font-bold text-ink">Level 1</Text>
+            <AppText className="mt-0.5 text-xs leading-[15px] text-ink-mute">
               Your daily focus budget. Reps spend it, rest refills it.
             </AppText>
           </View>
@@ -874,27 +875,27 @@ function FocusBaselineReveal({
             <View className="h-2 w-24 overflow-hidden rounded-full bg-paper">
               <View className="h-full w-full rounded-full bg-ember/25" />
             </View>
-            <Text className="text-[10px] text-ink-mute">full to start</Text>
+            <Text className="text-xs text-ink-mute">full to start</Text>
           </View>
         </View>
 
         {/* Return loop row */}
-        <View className="flex-row items-center gap-3.5 border-b border-rule px-5 py-4">
+        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
           <View className="h-10 w-10 items-center justify-center rounded-xl bg-sage/10">
             <RotateCcw size={19} color={SAGE} strokeWidth={1.9} />
           </View>
           <View className="min-w-0 flex-1">
-            <Text className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">Return loop</Text>
-            <Text className="mt-0.5 text-[15px] font-bold text-ink">0 returns</Text>
+            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Return loop</Text>
+            <Text className="mt-0.5 text-base font-bold text-ink">0 returns</Text>
           </View>
-          <AppText className="max-w-[100px] text-right text-[12px] leading-[17px] text-ink-mute">
+          <AppText className="max-w-[100px] text-right text-xs leading-[17px] text-ink-mute">
             First comeback lands here.
           </AppText>
         </View>
 
         {/* How reps end — vocabulary */}
         <View className="px-5 py-4">
-          <Text className="mb-3 text-[11px] font-bold uppercase tracking-wide text-ink-faint">
+          <Text className="mb-3 text-xs font-bold uppercase tracking-wide text-ink-faint">
             How reps end
           </Text>
           <View className="gap-3">
@@ -906,7 +907,7 @@ function FocusBaselineReveal({
       </View>
 
       {/* Footer note */}
-      <AppText className="mb-5 text-center text-[12px] leading-[17px] text-ink-faint">
+      <AppText className="mb-5 text-center text-xs leading-[17px] text-ink-faint">
         This fills in as you train.
       </AppText>
 
@@ -927,17 +928,17 @@ function FocusBaselineReveal({
         className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
         pressScale={0.97}
       >
-        <Info size={14} color="#867f78" strokeWidth={2} />
-        <Text className="text-[13px] font-semibold text-ink-mute">How we calculated this</Text>
+        <Info size={14} color={COLORS.inkSoft} strokeWidth={2} />
+        <Text className="text-sm font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
-          <ChevronUp size={14} color="#867f78" strokeWidth={2.2} />
+          <ChevronUp size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
         ) : (
-          <ChevronDown size={14} color="#867f78" strokeWidth={2.2} />
+          <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
         )}
       </MotionPressable>
 
       {showCalc && (
-        <View className="mb-8 gap-2.5 rounded-xl border border-rule bg-paper-lift px-5 py-4">
+        <View className="mb-8 gap-3 rounded-xl border border-rule bg-paper-lift px-5 py-4">
           <CalcRow label="Frequency" value={freqDisplay} />
           <CalcRow label="Goal" value={goalLabel ?? 'Not set'} />
           <CalcRow
@@ -968,15 +969,15 @@ function RepEndRow({
         style={{ backgroundColor: `${color}${empty ? '18' : '22'}` }}
       >
         <Text
-          className="text-[11px] font-bold"
+          className="text-xs font-bold"
           style={{ color, opacity: empty ? 0.55 : 1, minWidth: 58, textAlign: 'center' }}
         >
           {label}
         </Text>
       </View>
       <AppText
-        className="min-w-0 flex-1 pt-0.5 text-[12.5px] leading-[18px]"
-        style={{ color: '#6a635d', opacity: empty ? 0.7 : 1 }}
+        className="min-w-0 flex-1 pt-0.5 text-xs leading-[18px]"
+        style={{ color: COLORS.inkSoft, opacity: empty ? 0.7 : 1 }}
       >
         {detail}
       </AppText>
@@ -987,8 +988,8 @@ function RepEndRow({
 function CalcRow({ label, value }: { label: string; value: string }) {
   return (
     <View className="flex-row items-start gap-2">
-      <Text className="w-24 text-[12px] font-bold text-ink-faint">{label}</Text>
-      <AppText className="min-w-0 flex-1 text-[12px] leading-4 text-ink-mute">{value}</AppText>
+      <Text className="w-24 text-xs font-bold text-ink-faint">{label}</Text>
+      <AppText className="min-w-0 flex-1 text-xs leading-4 text-ink-mute">{value}</AppText>
     </View>
   );
 }
@@ -1024,10 +1025,10 @@ function PaywallExitDrawer({
       <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
         <View className="flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-[11px] font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
+            <Text className="text-xs font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
             <Text
               className="mt-1 text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 23 : 26, lineHeight: compact ? 28 : 31 }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
             >
               Want a smaller first step?
             </Text>
@@ -1040,11 +1041,11 @@ function PaywallExitDrawer({
             className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
             pressScale={0.96}
           >
-            <X size={18} color="#867f78" strokeWidth={2} />
+            <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
           </MotionPressable>
         </View>
 
-        <AppText className={`${compact ? 'text-[13px] leading-5' : 'text-sm leading-6'} text-ink-mute`}>
+        <AppText className={`${compact ? 'text-sm leading-5' : 'text-sm leading-6'} text-ink-mute`}>
           You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
         </AppText>
 
@@ -1053,27 +1054,27 @@ function PaywallExitDrawer({
             onPress={onChooseWeekly}
             accessibilityRole="button"
             accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
-            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-3.5"
+            className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-4"
             pressScale={0.985}
           >
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1">
-                <Text className="text-[15px] font-bold text-ink">Weekly trial</Text>
-                <Text className="mt-0.5 text-[12px] leading-4 text-ink-mute">
+                <Text className="text-base font-bold text-ink">Weekly trial</Text>
+                <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
                   7 days free, then {weeklyPlan.billing}. Cancel anytime.
                 </Text>
               </View>
               <View className="items-end">
-                <Text className="text-[21px] text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
+                <Text className="text-xl text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
                   {weeklyPlan.primaryPrice}
                 </Text>
-                <Text className="-mt-1 text-[11px] text-ink-faint">{weeklyPlan.primaryCadence}</Text>
+                <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>
               </View>
             </View>
           </MotionPressable>
         ) : null}
 
-        <View className="gap-2.5">
+        <View className="gap-3">
           {onChooseWeekly && weeklyPlan ? (
             <MotionPressable
               onPress={onChooseWeekly}
@@ -1082,7 +1083,7 @@ function PaywallExitDrawer({
               className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
               pressScale={0.985}
             >
-              <Text className="text-[16px] font-bold text-paper">Start 7-day trial</Text>
+              <Text className="text-base font-bold text-paper">Start 7-day trial</Text>
             </MotionPressable>
           ) : null}
           <MotionPressable
@@ -1092,7 +1093,7 @@ function PaywallExitDrawer({
             className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
             pressScale={0.985}
           >
-            <Text className="text-[14px] font-bold text-ink-mute">Continue with free access</Text>
+            <Text className="text-sm font-bold text-ink-mute">Continue with free access</Text>
           </MotionPressable>
           <MotionPressable
             onPress={onReturnToPlans}
@@ -1101,11 +1102,11 @@ function PaywallExitDrawer({
             className="items-center justify-center px-4 py-1"
             pressScale={0.985}
           >
-            <Text className="text-[13px] font-bold text-ink-faint">See annual and monthly plans</Text>
+            <Text className="text-sm font-bold text-ink-faint">See annual and monthly plans</Text>
           </MotionPressable>
         </View>
 
-        <Text className="text-center text-[11px] leading-4 text-ink-faint">
+        <Text className="text-center text-xs leading-4 text-ink-faint">
           7-day trial applies before billing starts. No charge today.
         </Text>
       </View>
@@ -1164,17 +1165,17 @@ function TrialConfirmationStep({
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
           pressScale={0.96}
         >
-          <X size={19} color="#867f78" strokeWidth={1.9} />
+          <X size={19} color={COLORS.inkSoft} strokeWidth={1.9} />
         </MotionPressable>
       </View>
 
       <Text
         className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 29 : 34, lineHeight: compact ? 33 : 38, paddingBottom: 2 }}
+        style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
       >
         How your trial works.
       </Text>
-      <AppText className={`${compact ? 'mt-1 text-[12px] leading-4' : 'mt-2 text-sm leading-5'} text-ink-mute`}>
+      <AppText className={`${compact ? 'mt-1 text-xs leading-4' : 'mt-2 text-sm leading-5'} text-ink-mute`}>
         Review the trial, reminder, and billing details before the final tap.
       </AppText>
 
@@ -1189,12 +1190,12 @@ function TrialConfirmationStep({
         ))}
       </View>
 
-      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-3.5'} rounded-lg bg-sage/10`}>
+      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg bg-sage/10`}>
         <View className="flex-row items-center gap-2">
           <ShieldCheck size={16} color={SAGE} strokeWidth={2} />
-          <Text className="text-[13px] font-bold text-sage">No charge today</Text>
+          <Text className="text-sm font-bold text-sage">No charge today</Text>
         </View>
-        <AppText className="mt-1.5 text-[12px] leading-4 text-ink-mute">
+        <AppText className="mt-1.5 text-xs leading-4 text-ink-mute">
           {plan.finePrint}. Purchase wiring is not live yet, so this records your intended plan for onboarding.
         </AppText>
       </View>
@@ -1228,10 +1229,10 @@ function TrialTimelineBeat({
         {!isLast ? <View className={`${compact ? 'h-9' : 'h-11'} w-px bg-rule`} /> : null}
       </View>
       <View className={`${isLast ? '' : compact ? 'pb-3' : 'pb-4'} min-w-0 flex-1 pl-3`}>
-        <Text className={`${compact ? 'text-[15px] leading-5' : 'text-[16px] leading-6'} text-ink`}>
+        <Text className={`${compact ? 'text-base leading-5' : 'text-base leading-6'} text-ink`}>
           <Text className="font-bold">{beat.label}:</Text> <Text className="font-semibold">{beat.title}</Text>
         </Text>
-        <AppText className={`${compact ? 'text-[12px] leading-4' : 'text-[13px] leading-[18px]'} mt-0.5 text-ink-mute`}>
+        <AppText className={`${compact ? 'text-xs leading-4' : 'text-sm leading-[18px]'} mt-0.5 text-ink-mute`}>
           {beat.detail}
         </AppText>
       </View>
@@ -1257,7 +1258,7 @@ function TrainingProfile({
 
   return (
     <View className={`${compact ? 'mt-2.5' : 'mt-3.5'}`}>
-      <View className={`${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} rounded-lg bg-paper-lift/70`}>
+      <View className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} rounded-lg bg-paper-lift/70`}>
         {showArchetype && archetypeLabel && (
           <>
             <TrainingProfileCell
@@ -1289,7 +1290,7 @@ function TrainingProfile({
         </View>
       </View>
       <View className={`${compact ? 'mt-2' : 'mt-3'} flex-row items-center justify-between px-1`}>
-        <Text className="text-[10px] font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
+        <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint" numberOfLines={1}>
           This week's reps
         </Text>
         <View className="flex-row items-center gap-1.5">
@@ -1297,7 +1298,7 @@ function TrainingProfile({
             <View
               key={index}
               className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: index < repCount ? SAGE : '#d1cabf' }}
+              style={{ backgroundColor: index < repCount ? SAGE : COLORS.ruleSoft }}
             />
           ))}
         </View>
@@ -1323,8 +1324,8 @@ function TrainingProfileCell({
     <View className="min-w-0 flex-1 flex-row items-center gap-2">
       <Icon size={compact ? 15 : 17} color={color} strokeWidth={1.9} />
       <View className="min-w-0 flex-1">
-        <Text className="text-[10px] font-bold uppercase tracking-wide text-ink-faint" numberOfLines={1}>{label}</Text>
-        <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} mt-0.5 font-bold`} style={{ color }} numberOfLines={1}>{value}</Text>
+        <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint" numberOfLines={1}>{label}</Text>
+        <Text className="mt-0.5 text-sm font-bold" style={{ color }} numberOfLines={1}>{value}</Text>
       </View>
     </View>
   );
@@ -1345,9 +1346,9 @@ function FrequencySlider({
   return (
     <View>
       <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-[13px] text-ink-mute">1× / week</Text>
-        <Text className="text-[17px] font-bold text-ember">{label}</Text>
-        <Text className="text-[13px] text-ink-mute">Daily</Text>
+        <Text className="text-sm text-ink-mute">1× / week</Text>
+        <Text className="text-lg font-bold text-ember">{label}</Text>
+        <Text className="text-sm text-ink-mute">Daily</Text>
       </View>
       <RNSlider
         minimumValue={1}
@@ -1364,8 +1365,8 @@ function FrequencySlider({
         {[1, 2, 3, 4, 5, 6, 7].map(d => (
           <Text
             key={d}
-            className="text-[10px]"
-            style={{ color: days === d ? EMBER : '#b8a898', fontWeight: days === d ? '700' : '400' }}
+            className="text-xs"
+            style={{ color: days === d ? EMBER : COLORS.ruleSoft, fontWeight: days === d ? '700' : '400' }}
           >
             {d}
           </Text>
@@ -1644,14 +1645,14 @@ function GuidedRep({
     <View style={{ flex: 1 }}>
       {phase === 'intro' && (
         <Animated.View style={[enterStyle, { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }]}>
-          <Text className="mb-3 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
+          <Text className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 34, lineHeight: 40, paddingBottom: 2 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display32, paddingBottom: 2 }}
           >
             {"Let's do your first\nrep together."}
           </Text>
-          <AppText className="mt-3 max-w-[300px] text-center text-[15px] leading-6 text-ink-mute">
+          <AppText className="mt-3 max-w-[300px] text-center text-base leading-6 text-ink-mute">
             Takes about 20 seconds. We'll throw one distraction at you so you can practice coming back.
           </AppText>
           <View style={{ width: '100%', maxWidth: 320, marginTop: 28 }}>
@@ -1667,7 +1668,7 @@ function GuidedRep({
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Animated.View style={pulseStyle}>
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                   numberOfLines={1}
                 >
                   {formatClock(Math.max(0, remaining))}
@@ -1675,10 +1676,10 @@ function GuidedRep({
               </Animated.View>
             </View>
             <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
-              <Text className="mt-3 text-center text-[13px] font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                 Rep time
               </Text>
-              <Text className="mt-2 text-center text-[22px] font-medium leading-7 text-ink" numberOfLines={2}>
+              <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={2}>
                 You're in a rep
               </Text>
               <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
@@ -1705,12 +1706,12 @@ function GuidedRep({
             <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26 }]}>
               <View className="flex-row items-center justify-center gap-2">
                 <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
-                <Text className="text-[12px] font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
+                <Text className="text-xs font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
               </View>
-              <Text className="mt-2 max-w-[300px] text-center text-[20px] font-semibold leading-7 text-ink">
+              <Text className="mt-2 max-w-[300px] text-center text-xl font-semibold leading-7 text-ink">
                 A distraction is pulling you off your rep.
               </Text>
-              <Text className="mt-1.5 text-center text-[14px] leading-5 text-ink-mute">
+              <Text className="mt-1.5 text-center text-sm leading-5 text-ink-mute">
                 Right now it's {primaryRoute}.
               </Text>
             </Animated.View>
@@ -1721,7 +1722,7 @@ function GuidedRep({
             >
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: '#2a2521' }}
+                style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: COLORS.ink }}
                 numberOfLines={1}
               >
                 {formatClock(Math.max(0, remaining))}
@@ -1746,7 +1747,7 @@ function GuidedRep({
                 className="min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                 pressScale={0.97}
               >
-                <Text className="text-center text-[15px] font-bold text-paper">I want to escape</Text>
+                <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
               </MotionPressable>
             </Animated.View>
           </View>
@@ -1772,7 +1773,7 @@ function GuidedRep({
                 ]}
               >
                 <Text
-                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: 72, fontWeight: '300', lineHeight: 80, color: surfReady ? '#5c8567' : '#2a2521' }}
+                  style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80Tight, fontWeight: '300', color: surfReady ? '#5c8567' : COLORS.ink }}
                 >
                   {surfLeft}s
                 </Text>
@@ -1780,12 +1781,12 @@ function GuidedRep({
             </View>
 
             <Animated.Text
-              style={[breathLabelStyle, { marginTop: 16, fontSize: 15, letterSpacing: 3, color: '#6a635d' }]}
+              style={[breathLabelStyle, { marginTop: 16, fontSize: 16, letterSpacing: 3, color: COLORS.inkSoft }]}
               className="font-bold uppercase"
             >
               {surfReady ? 'Come back' : breathPhase === 'in' ? 'Breathe in' : 'Breathe out'}
             </Animated.Text>
-            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 15, lineHeight: 23, color: '#6a635d', minHeight: 72 }}>
+            <Text style={{ maxWidth: 290, marginTop: 12, textAlign: 'center', fontSize: 16, lineHeight: 23, color: COLORS.inkSoft, minHeight: 72 }}>
               {surfLeft > 10
                 ? 'Urge surf: breathe with the circle and ride it out.'
                 : surfLeft > 4
@@ -1797,7 +1798,7 @@ function GuidedRep({
           </View>
 
           <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            <Text className="mb-2 text-center text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+            <Text className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">
               Your pull
             </Text>
             <View className="mb-4 flex-row justify-center">
@@ -1826,17 +1827,17 @@ function GuidedRep({
           </View>
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 26, lineHeight: 32 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
           >
             You came back.
           </Text>
-          <AppText className="mt-3 max-w-[300px] text-center text-[14px] leading-5 text-ink-mute">
+          <AppText className="mt-3 max-w-[300px] text-center text-sm leading-5 text-ink-mute">
             That's the loop. We'll count the real one when you start training.
           </AppText>
           {/* Leveling hook: ties the rep just done to the payoff. The next screen's Focus Tank pays it off. */}
           <View className="mt-5 max-w-[320px] flex-row items-start gap-2.5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
             <TrendingUp size={18} color={EMBER} strokeWidth={2} />
-            <AppText className="min-w-0 flex-1 text-[13px] leading-[19px] text-ink-mute">
+            <AppText className="min-w-0 flex-1 text-sm leading-[19px] text-ink-mute">
               Every rep you finish, or come back to, levels you up. Higher levels unlock longer reps.
             </AppText>
           </View>
@@ -2087,13 +2088,13 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 28 : 34, lineHeight: compact ? 34 : 41 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32) }}
           >
             {'Focus is a muscle.\nTrain it like one.'}
           </Text>
         </Animated.View>
         <Animated.View style={subStyle} className="items-center">
-          <AppText className="mt-4 text-center text-[15px] leading-[21px] text-ink-mute">
+          <AppText className="mt-4 text-center text-base leading-[21px] text-ink-mute">
             {'Tempo counts the comeback,\nnot the clock.'}
           </AppText>
         </Animated.View>

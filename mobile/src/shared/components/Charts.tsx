@@ -8,12 +8,14 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
+import { COLORS } from '../lib/colors';
 
-const PAPER = '#f7f4f0';
-const RULE = '#d1cabf';
+const PAPER = COLORS.paper;
+const RULE = COLORS.ruleSoft;
 const UI_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const CHART_ENTRANCE_DURATION_MS = 420;
 
 export type DonutChartSlice = {
   key: string;
@@ -30,8 +32,8 @@ function useChartEntrance(delay = 0) {
   useEffect(() => {
     entrance.value = 0;
     entrance.value = reduceMotion
-      ? 1
-      : withDelay(delay, withTiming(1, { duration: 420, easing: easeOut }));
+      ? withTiming(1, { duration: motion.duration.instant })
+      : withDelay(delay, withTiming(1, { duration: CHART_ENTRANCE_DURATION_MS, easing: easeOut }));
   }, [delay, reduceMotion, entrance]);
 
   return useAnimatedStyle(() => ({
@@ -275,7 +277,7 @@ export function LineChart({
                 strokeWidth={1}
                 opacity={0.75}
               />
-              <SvgText x={labelWidth} y={y + 4} fill="#2a2521" fontFamily={UI_FONT} fontSize={11} fontWeight="700" textAnchor="end">
+              <SvgText x={labelWidth} y={y + 4} fill={COLORS.ink} fontFamily={UI_FONT} fontSize={11} fontWeight="700" textAnchor="end">
                 {label}
               </SvgText>
             </G>
@@ -317,7 +319,7 @@ export function LineChart({
             transform: [{ translateX: -38 }, { translateY: -46 }],
           }}
         >
-          <Text className="text-[10px] font-bold text-ink">{activeLabel}</Text>
+          <Text className="text-xs font-bold text-ink">{activeLabel}</Text>
           <Text className="text-xs font-extrabold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
             {Math.round(activeValue * 100)}%
           </Text>

@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { arc as d3Arc } from 'd3-shape';
 import { DISPLAY_FONT } from '../lib/fonts';
+import { COLORS } from '../lib/colors';
 
 const DEFAULT_SIZE = 260;
 const SEGMENT_GAP = 8;
@@ -70,7 +71,7 @@ export function StaminaRing(props: StaminaRingProps) {
           cx={size / 2}
           cy={size / 2}
           r={radius - innerRingInset}
-          stroke="#5c8567"
+          stroke={COLORS.sage}
           strokeWidth={innerRingStroke}
           fill="transparent"
           opacity={0.85}
@@ -81,7 +82,7 @@ export function StaminaRing(props: StaminaRingProps) {
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke="#a33028"
+            stroke={COLORS.ember}
             strokeWidth={stroke}
             fill="transparent"
             strokeLinecap="round"
@@ -108,8 +109,8 @@ export function StaminaRing(props: StaminaRingProps) {
               : '';
             return (
               <React.Fragment key={idx}>
-                <Path d={basePath} fill="#d1cabf" />
-                {!!fillPath && <Path d={fillPath} fill="#a33028" />}
+                <Path d={basePath} fill={COLORS.ruleSoft} />
+                {!!fillPath && <Path d={fillPath} fill={COLORS.ember} />}
               </React.Fragment>
             );
           })}
@@ -119,7 +120,7 @@ export function StaminaRing(props: StaminaRingProps) {
       {/* Center content (absolutely positioned over the SVG) */}
       <View pointerEvents="none" style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
         <Text
-          className="text-[10px] font-bold uppercase tracking-widest text-ink-faint"
+          className="text-xs font-bold uppercase tracking-widest text-ink-faint"
           style={{ fontSize: labelSize, fontVariant: ['tabular-nums'] }}
         >
           Level {level} - {LEVEL_COPY[level - 1] ?? 'Starter'}

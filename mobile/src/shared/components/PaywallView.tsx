@@ -7,13 +7,16 @@ import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
-import { useReducedMotionPreference } from '../lib/motion';
+import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import { FocusArchetypeLabel } from '../types';
+import { COLORS } from '../lib/colors';
 
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
 const EMBER = '#a33028';
+const PAYWALL_ENTRANCE_STAGGER_MS = 80;
+const PAYWALL_CONTINUE_DELAY_MS = 260;
 
 const PAYWALL_FEATURES = [
   { icon: RotateCcw, iconColor: SAGE, label: "See if you're improving", detail: 'Track return rate, urges, and consistency over time.', primary: true },
@@ -27,9 +30,9 @@ function PaywallEntrance({ children, index, reduceMotion }: { children: React.Re
 
   useEffect(() => {
     if (reduceMotion) { opacity.value = 1; translateY.value = 0; return; }
-    const delay = index * 80;
-    opacity.value = withDelay(delay, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-    translateY.value = withDelay(delay, withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    const delay = index * PAYWALL_ENTRANCE_STAGGER_MS;
+    opacity.value = withDelay(delay, withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
+    translateY.value = withDelay(delay, withTiming(0, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
   }, [index, opacity, reduceMotion, translateY]);
 
   const style = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: translateY.value }] }));
@@ -41,7 +44,7 @@ function PaywallFeature({ icon: Icon, iconColor, label, detail, compact, primary
 }) {
   return (
     <View>
-      <View className={`flex-row items-start ${primary ? (compact ? 'gap-3 pb-3' : 'gap-3.5 pb-4') : (compact ? 'gap-3 pb-2.5' : 'gap-3.5 pb-3.5')}`}>
+      <View className={`flex-row items-start ${compact ? 'gap-3 pb-3' : 'gap-4 pb-4'}`}>
         <View
           className={`mt-0.5 items-center justify-center rounded-xl ${primary ? (compact ? 'h-9 w-9' : 'h-10 w-10') : (compact ? 'h-8 w-8' : 'h-9 w-9')}`}
           style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
@@ -65,7 +68,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
         onPress={onPress}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-3.5'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
+        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
         pressScale={0.985}
       >
         <View className="min-w-0 flex-1 flex-row items-center gap-3">
@@ -74,7 +77,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
           </View>
           <View className="min-w-0 flex-1">
             <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-            <Text className={`${compact ? 'text-xs' : 'text-[13px]'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
+            <Text className={`${compact ? 'text-xs' : 'text-sm'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
           </View>
         </View>
         <View className="ml-3 items-end">
@@ -92,7 +95,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
       {plan.badge && (
         <View style={{ position: 'absolute', top: 0, right: 26, zIndex: 1, transform: [{ translateY: -7 }] }}>
           <View className="rounded-full border border-sage/60 bg-paper px-2.5 py-0.5">
-            <Text className="text-[10px] font-medium tracking-wide text-sage" numberOfLines={1}>{plan.badge}</Text>
+            <Text className="text-xs font-medium tracking-wide text-sage" numberOfLines={1}>{plan.badge}</Text>
           </View>
         </View>
       )}
@@ -106,9 +109,9 @@ function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
     <View className="mb-2 items-center gap-1">
       <View className="flex-row items-center justify-center gap-1.5">
         <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-        <Text className="text-[12px] font-bold text-ink-mute">No commitment · cancel anytime</Text>
+        <Text className="text-xs font-bold text-ink-mute">No commitment · cancel anytime</Text>
       </View>
-      <Text className="text-[11px] text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
+      <Text className="text-xs text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
     </View>
   );
 }
@@ -121,15 +124,15 @@ export function FooterLinks({
   return (
     <View className="mt-1 flex-row items-center justify-center gap-2">
       <MotionPressable accessibilityRole="button" onPress={onRestorePurchases} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Restore purchases</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Restore purchases</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
       <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/terms')} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Terms</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Terms</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
       <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/privacy')} hitSlop={8}>
-        <Text className="text-[10px] font-semibold text-ink-faint">Privacy</Text>
+        <Text className="text-xs font-semibold text-ink-faint">Privacy</Text>
       </MotionPressable>
     </View>
   );
@@ -141,7 +144,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
 
   useEffect(() => {
     if (reduceMotion) { opacity.value = 1; return; }
-    opacity.value = withDelay(260, withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
+    opacity.value = withDelay(PAYWALL_CONTINUE_DELAY_MS, withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) }));
   }, [opacity, reduceMotion]);
 
   const entranceStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -154,9 +157,9 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
         pressScale={0.985}
         style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
-        <Text className="text-center text-[17px] font-bold text-paper" numberOfLines={1}>{label}</Text>
+        <Text className="text-center text-lg font-bold text-paper" numberOfLines={1}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
-          <ChevronRight size={23} color="#f7f4f0" strokeWidth={2.7} />
+          <ChevronRight size={23} color={COLORS.paper} strokeWidth={2.7} />
         </View>
       </MotionPressable>
     </Animated.View>
@@ -221,7 +224,7 @@ export function PaywallView({
               Tempo
             </Text>
             <View className="rounded-full border border-ember/70 px-2 py-0.5">
-              <Text className="text-[10px] font-bold uppercase tracking-widest text-ember">Premium</Text>
+              <Text className="text-xs font-bold uppercase tracking-widest text-ember">Premium</Text>
             </View>
           </View>
         </View>
@@ -233,7 +236,7 @@ export function PaywallView({
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift`}
           pressScale={0.96}
         >
-          <X size={18} color="#867f78" strokeWidth={2} />
+          <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
         </MotionPressable>
       </View>
 
@@ -248,10 +251,10 @@ export function PaywallView({
         <Text className="mt-1 text-ink-mute" style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}>
           {headlineSub}
         </Text>
-        <View className={`${compact ? 'mt-2.5' : 'mt-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-2.5`}>
+        <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
           <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-          <Text className="text-[13px] font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
-          <Text className="ml-auto text-[12px] font-semibold text-ink-mute">No charge today</Text>
+          <Text className="text-sm font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
+          <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
         </View>
       </View>
 
@@ -261,7 +264,7 @@ export function PaywallView({
 
       {/* What you unlock */}
       <View>
-        <Text className={`${compact ? 'mb-2.5' : 'mb-3'} text-[10px] font-bold uppercase tracking-widest text-ink-faint`}>
+        <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
           What you unlock
         </Text>
         <View>
@@ -277,7 +280,7 @@ export function PaywallView({
       </View>
 
       {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-2.5 gap-2' : 'mt-3.5 gap-2.5'}`}>
+      <View className={`${planCompact ? 'mt-3 gap-2' : 'mt-4 gap-3'}`}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
@@ -293,11 +296,11 @@ export function PaywallView({
             onPress={() => { setShowWeeklyPlan(true); onViewAllPlans?.(); }}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
-            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-2.5'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
+            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-3'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
             pressScale={0.985}
           >
-            <Text className={`${compact ? 'text-[13px]' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
-            <ChevronDown size={14} color="#6a635d" strokeWidth={2.2} />
+            <Text className={`${compact ? 'text-sm' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
+            <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
           </MotionPressable>
         )}
       </View>
@@ -306,7 +309,7 @@ export function PaywallView({
       <View className="mt-4">
         <TrustRow selectedPlan={selectedPlan} />
         <PaywallContinueButton label={continueLabel} onPress={onContinue} />
-        <Text className="mt-2 text-center text-[11px] leading-4 text-ink-faint">
+        <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
         </Text>
         <FooterLinks />

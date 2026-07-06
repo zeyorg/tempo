@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { ArrowLeft, Moon } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { COLORS } from '../shared/lib/colors';
 
 export function ShutdownRitual({
   onComplete,
@@ -37,7 +38,7 @@ export function ShutdownRitual({
 
       <View className="mb-5 rounded-2xl border border-rule bg-paper-lift p-3">
         <View className="mb-3 h-10 w-10 items-center justify-center rounded-xl bg-paper">
-          <Moon size={22} color="#6e6863" />
+          <Moon size={22} color={COLORS.inkSoft} />
         </View>
         <Text
           className="text-3xl font-semibold text-ink"

@@ -21,17 +21,24 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
+import { COLORS } from '../shared/lib/colors';
 
 function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
+  const reduceMotion = useReducedMotionPreference();
   const selScale = useSharedValue(1);
   useEffect(() => {
     if (active) {
+      if (reduceMotion) {
+        selScale.value = 1;
+        return;
+      }
       selScale.value = withSequence(
         withSpring(1.04, { damping: 10, stiffness: 300 }),
-        withTiming(1, { duration: 220 }),
+        withTiming(1, { duration: motion.duration.standard }),
       );
     }
-  }, [active, selScale]);
+  }, [active, reduceMotion, selScale]);
   const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
@@ -299,7 +306,9 @@ export function RateSession({
             </View>
           </View>
         ) : (
-          <Text className="text-3xl font-bold text-ink">{formatDuration(editedDurationSeconds)}</Text>
+          <Text className="text-3xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatDuration(editedDurationSeconds)}
+          </Text>
         )}
       </Card>
 
@@ -352,7 +361,7 @@ export function RateSession({
                   accessibilityState={{ expanded: showMoreRoutes }}
                   className="mt-3 flex-row items-center gap-2 self-start rounded-full border border-rule bg-paper-lift px-4 py-2"
                 >
-                  <Plus size={13} color="#6a635d" />
+                  <Plus size={13} color={COLORS.inkSoft} />
                   <Text className="text-sm font-semibold text-ink-mute">{showMoreRoutes ? 'Hide routes' : 'More routes'}</Text>
                 </MotionPressable>
               )}
@@ -399,7 +408,7 @@ export function RateSession({
                     key={p.startTime}
                     className={`py-3 ${idx < urgePauses.length - 1 ? 'border-b border-rule' : ''}`}
                   >
-                    <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+                    <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
                       At {label}
                     </Text>
                     <View className="mb-2 flex-row flex-wrap gap-2">
@@ -470,7 +479,7 @@ export function RateSession({
       {!isRecovery && activeSession.parkedThoughts && activeSession.parkedThoughts.length > 0 && (
         <View className="mb-5">
           <View className="mb-2 flex-row items-center gap-1.5">
-            <BookmarkPlus size={13} color="#9a918a" />
+            <BookmarkPlus size={13} color={COLORS.inkSoft} />
             <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">
               Parked thoughts · {activeSession.parkedThoughts.length}
             </Text>
@@ -482,9 +491,9 @@ export function RateSession({
               const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
               const last = idx === activeSession.parkedThoughts!.length - 1;
               return (
-                <View key={idx} className={`py-2.5 ${last ? '' : 'border-b border-rule'}`}>
+                <View key={idx} className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
                   <Text className="text-sm leading-5 text-ink">{pt.text}</Text>
-                  <Text className="mt-0.5 text-[10px] text-ink-faint">at {timeLabel}</Text>
+                  <Text className="mt-0.5 text-xs text-ink-faint">at {timeLabel}</Text>
                 </View>
               );
             })}
@@ -499,7 +508,7 @@ export function RateSession({
           accessibilityRole="button"
           className="mb-3 flex-row items-center justify-center gap-2 self-center rounded-full border border-rule bg-paper-lift px-4 py-2"
         >
-          <Plus size={13} color="#6e6863" />
+          <Plus size={13} color={COLORS.inkSoft} />
           <Text className="text-xs font-semibold text-ink-mute">Add reflection</Text>
         </MotionPressable>
       )}

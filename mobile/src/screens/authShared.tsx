@@ -1,3 +1,4 @@
+import { COLORS } from '../shared/lib/colors';
 // Shared chrome for the Reacticx V2 auth screens (Sign Up / Sign In / Reset
 // Password): the Skia grid background, responsive helper, and the common
 // input/button/footer styles. Extracted verbatim from the original SignUpScreen
@@ -54,7 +55,7 @@ export const GridBackground: React.FC<IGridBackground> = ({
   cellSize = 60,
   lineColor = '#ddd4c4',
   lineWidth = StyleSheet.hairlineWidth,
-  backgroundColor = '#f2eee4',
+  backgroundColor = COLORS.paper,
   showVignette = true,
   showTopFade = true,
   showBottomFade = true,
@@ -110,19 +111,19 @@ export const GridBackground: React.FC<IGridBackground> = ({
 
         {showTopFade && (
           <Rect x={0} y={0} width={width} height={height * 0.35}>
-            <LinearGradient start={vec(0, 0)} end={vec(0, height * 0.35)} colors={['#f2eee4ff', '#f2eee400']} />
+            <LinearGradient start={vec(0, 0)} end={vec(0, height * 0.35)} colors={[`${COLORS.paper}ff`, `${COLORS.paper}00`]} />
           </Rect>
         )}
 
         {showVignette && (
           <Rect x={0} y={0} width={width} height={height}>
-            <RadialGradient c={vec(width / 2, height * 0.7)} r={Math.max(width, height) * 0.6} colors={['#00000000', '#a37a4f33']} />
+            <RadialGradient c={vec(width / 2, height * 0.7)} r={Math.max(width, height) * 0.6} colors={['#00000000', `${COLORS.clay}33`]} />
           </Rect>
         )}
 
         {showBottomFade && (
           <Rect x={0} y={height * 0.1} width={width} height={height * 0.9}>
-            <LinearGradient start={vec(0, height * 0.1)} end={vec(0, height)} colors={['#f2eee400', '#f2eee4ff']} />
+            <LinearGradient start={vec(0, height * 0.1)} end={vec(0, height)} colors={[`${COLORS.paper}00`, `${COLORS.paper}ff`]} />
           </Rect>
         )}
       </Canvas>
@@ -205,7 +206,7 @@ export const authStyles = StyleSheet.create({
   },
   backButton: {
     alignItems: 'center',
-    backgroundColor: '#fbf6ea',
+    backgroundColor: COLORS.paperLift,
     borderColor: '#ddd4c4',
     borderRadius: 999,
     borderWidth: 1,
@@ -234,7 +235,7 @@ export const authStyles = StyleSheet.create({
   },
   inputContainer: {
     height: 50,
-    backgroundColor: '#fbf6ea',
+    backgroundColor: COLORS.paperLift,
     borderColor: '#ddd4c4',
     borderRadius: 10,
     borderWidth: 1,
@@ -264,7 +265,7 @@ export const authStyles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   successText: {
-    color: '#3f6f54',
+    color: COLORS.sageDeep,
     letterSpacing: -0.2,
   },
   forgotPassword: {
@@ -317,8 +318,8 @@ export const authStyles = StyleSheet.create({
     fontSize: 16,
   },
   comingSoonText: {
-    color: '#7f756a',
-    fontSize: 11,
+    color: COLORS.inkSoft,
+    fontSize: 12,
   },
   footerText: {
     textAlign: 'center',

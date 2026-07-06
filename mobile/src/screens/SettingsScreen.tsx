@@ -21,6 +21,7 @@ import { ensureRepCategories } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { openAppStoreReviewPage } from '../shared/lib/rating';
+import { COLORS } from '../shared/lib/colors';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -70,7 +71,7 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
   }, [progress, reduceMotion, value]);
 
   const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], ['#d1cabf', '#5c8567']),
+    backgroundColor: interpolateColor(progress.value, [0, 1], [COLORS.ruleSoft, COLORS.sage]),
   }));
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * 20 }],
@@ -104,7 +105,7 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
               height: 24,
               width: 24,
               borderRadius: 999,
-              backgroundColor: '#f7f4f0',
+              backgroundColor: COLORS.paper,
             },
             thumbStyle,
           ]}
@@ -391,7 +392,7 @@ export function SettingsView({
       <Card className="mb-5">
         <View className="mb-3 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-            <RouteIcon size={16} color="#b04a2a" />
+            <RouteIcon size={16} color={COLORS.rust} />
           </View>
           <View className="flex-1">
             {usualRoutes.length > 0 ? (
@@ -491,7 +492,7 @@ export function SettingsView({
                     accessibilityLabel="Edit scheduled rep"
                     className="h-8 w-8 items-center justify-center"
                   >
-                    <Pencil size={16} color="#6a635d" />
+                    <Pencil size={16} color={COLORS.inkSoft} />
                   </MotionPressable>
                   <MotionPressable
                     onPress={() => removeRep(rep.id)}
@@ -499,7 +500,7 @@ export function SettingsView({
                     accessibilityLabel="Delete scheduled rep"
                     className="h-8 w-8 items-center justify-center"
                   >
-                    <Trash2 size={16} color="#b04a2a" />
+                    <Trash2 size={16} color={COLORS.rust} />
                   </MotionPressable>
                 </View>
               </View>
@@ -519,7 +520,7 @@ export function SettingsView({
           accessibilityLabel={premium ? 'Add scheduled rep' : 'Scheduled reps, Premium feature'}
           className={`mt-3 flex-row items-center justify-center gap-2 rounded-xl border py-3 ${premium ? 'border-dashed border-rule' : 'border-ember/30 bg-ember/8'}`}
         >
-          {premium ? <Plus size={16} color="#2a2521" /> : <PremiumSignalIcon size={14} />}
+          {premium ? <Plus size={16} color={COLORS.ink} /> : <PremiumSignalIcon size={14} />}
           <Text className={`text-sm font-bold ${premium ? 'text-ink' : 'text-ember'}`}>{premium ? 'Add scheduled rep' : 'Train with scheduled reps'}</Text>
         </MotionPressable>
 
@@ -532,7 +533,7 @@ export function SettingsView({
           <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
             <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">
               <MotionPressable onPress={() => { setShowAdd(false); resetDraftState(); }} accessibilityRole="button" accessibilityLabel="Back" className="h-9 w-9 items-center justify-center">
-                <ArrowLeft size={20} color="#2a2521" />
+                <ArrowLeft size={20} color={COLORS.ink} />
               </MotionPressable>
               <Text className="text-base font-bold text-ink">{editingRepId ? 'Edit scheduled rep' : 'Add scheduled rep'}</Text>
             </View>
@@ -662,12 +663,12 @@ export function SettingsView({
         </Modal>
       </Card>
       {Platform.OS === 'web' && (
-        <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
+        <AppText className="mb-5 px-1 text-xs leading-5 text-ink-mute">
           Note: reminders only fire on the iOS/Android app. The web preview is for layout.
         </AppText>
       )}
 
-      <AppText className="mb-5 px-1 text-[11px] leading-5 text-ink-mute">
+      <AppText className="mb-5 px-1 text-xs leading-5 text-ink-mute">
         More settings below. Scroll for data export and reset.
       </AppText>
 
@@ -716,7 +717,7 @@ export function SettingsView({
               </View>
             ) : premium ? (
               <View className="mt-0.5 h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-                <Download size={16} color="#2a2521" />
+                <Download size={16} color={COLORS.ink} />
               </View>
             ) : (
               <PremiumSignalIcon size={14} />
@@ -745,7 +746,7 @@ export function SettingsView({
           className="flex-row items-center gap-3 py-3"
         >
           <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
-            <Trash2 size={16} color="#b04a2a" />
+            <Trash2 size={16} color={COLORS.rust} />
           </View>
           <View>
             <Text className="text-sm font-semibold text-rust">Reset training history</Text>
