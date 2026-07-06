@@ -14,7 +14,6 @@ private func formatRemaining(_ seconds: Int) -> String {
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
 private let sage = Color(red: 0x5c / 255, green: 0x85 / 255, blue: 0x67 / 255)
-private let inkMute = Color(red: 0x2e / 255, green: 0x26 / 255, blue: 0x22 / 255)
 
 // The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
 // assets/TempoLogo.svg (see TempoLogoAsset.swift).
@@ -133,7 +132,7 @@ private struct LockScreenActionRow: View {
           .font(.footnote.weight(.semibold))
           .frame(maxWidth: .infinity)
       }
-      .tint(inkMute)
+      .tint(paper)
     } else {
       HStack(spacing: 8) {
         Button(intent: PauseRepIntent(activityId: context.activityID)) {
@@ -141,7 +140,7 @@ private struct LockScreenActionRow: View {
             .font(.footnote.weight(.semibold))
             .frame(maxWidth: .infinity)
         }
-        .tint(inkMute)
+        .tint(paper)
 
         Button(intent: LogUrgeIntent(activityId: context.activityID)) {
           Label("I want to escape", systemImage: "hand.raised.fill")
