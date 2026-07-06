@@ -13,7 +13,10 @@ private func formatRemaining(_ seconds: Int) -> String {
 // Exact tokens from mobile/tailwind.config.js -- keep in sync.
 private let ember = Color(red: 0xa3 / 255, green: 0x30 / 255, blue: 0x28 / 255)
 private let paper = Color(red: 0xf8 / 255, green: 0xf2 / 255, blue: 0xe6 / 255)
+private let paperLift = Color(red: 0xfd / 255, green: 0xf8 / 255, blue: 0xf0 / 255)
 private let sage = Color(red: 0x5c / 255, green: 0x85 / 255, blue: 0x67 / 255)
+private let ink = Color(red: 0x1e / 255, green: 0x17 / 255, blue: 0x14 / 255)
+private let inkMute = Color(red: 0x2e / 255, green: 0x26 / 255, blue: 0x22 / 255)
 
 // The real Tempo mark. TempoLogoAsset.image decodes the exact logo from
 // assets/TempoLogo.svg (see TempoLogoAsset.swift).
@@ -92,14 +95,15 @@ private struct TotalElapsedView: View {
 
 // MARK: - Lock Screen / StandBy view
 
-// App-icon-style tile: the Tempo mark on a paper-white rounded square, sitting
-// on the Live Activity's Liquid Glass background (like Granola's logo tile).
+// App-icon-style tile: the Tempo mark on a slightly-lifted rounded square,
+// distinct from the card's own cream background (same paper/paper-lift
+// elevation pairing the rest of the app uses for a card sitting on a screen).
 private struct TempoIconTile: View {
   var size: CGFloat = 46
 
   var body: some View {
     RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-      .fill(paper)
+      .fill(paperLift)
       .frame(width: size, height: size)
       .overlay(
         TempoMark().padding(size * 0.13)
@@ -132,10 +136,11 @@ private struct LockScreenActionRow: View {
           .font(.footnote.weight(.semibold))
           .frame(maxWidth: .infinity)
       }
-      // .primary is a system-adaptive color (near-black in light mode, near-white
-      // in dark) -- a fixed color here disappears whichever appearance it doesn't
-      // match, since unlike sage/ember this button has no saturated color of its own.
-      .tint(.primary)
+      // The card background is a fixed cream (activityBackgroundTint(paper)
+      // below), not the system's adaptive material, so this needs a fixed dark
+      // tint too -- .primary would still flip white in system dark mode and
+      // disappear against a card that no longer follows system appearance.
+      .tint(ink)
     } else {
       HStack(spacing: 8) {
         Button(intent: PauseRepIntent(activityId: context.activityID)) {
@@ -143,7 +148,7 @@ private struct LockScreenActionRow: View {
             .font(.footnote.weight(.semibold))
             .frame(maxWidth: .infinity)
         }
-        .tint(.primary)
+        .tint(ink)
 
         Button(intent: LogUrgeIntent(activityId: context.activityID)) {
           Label("I want to escape", systemImage: "hand.raised.fill")
@@ -169,7 +174,7 @@ struct TempoLockScreenView: View {
           HStack(spacing: 5) {
             Text(context.attributes.isRecovery ? "Recovery" : "Rep \(context.attributes.repNumber)")
               .font(.caption2.weight(.semibold))
-              .foregroundStyle(.secondary)
+              .foregroundStyle(inkMute)
             if context.state.isPaused {
               Text("PAUSED")
                 .font(.system(size: 9, weight: .heavy))
@@ -180,13 +185,13 @@ struct TempoLockScreenView: View {
 
           Text(context.attributes.goal)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(ink)
             .lineLimit(1)
 
           if repIsLongIdle(context.state, targetSeconds) {
             Text("Open Tempo to wrap up")
               .font(.caption2)
-              .foregroundStyle(.secondary)
+              .foregroundStyle(inkMute)
               .lineLimit(1)
           }
         }
@@ -197,12 +202,12 @@ struct TempoLockScreenView: View {
           MainTimeView(state: context.state, targetSeconds: targetSeconds)
             .font(.system(.title, design: .monospaced).weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.primary)
+            .foregroundStyle(ink)
             .opacity(context.state.isPaused ? 0.55 : 1)
           TotalElapsedView(state: context.state)
             .font(.system(.caption2, design: .monospaced))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(inkMute)
         }
       }
 
@@ -282,10 +287,13 @@ struct TempoWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TempoLiveActivityAttributes.self) { context in
       TempoLockScreenView(context: context)
-        // nil = fall back to the system's default material background, which
-        // is Liquid Glass on iOS 26 (matches Granola). Setting an opaque tint
-        // here is what made the card look like a flat paper rectangle before.
-        .activityBackgroundTint(nil)
+        // Fixed cream in both light and dark mode, deliberately -- the
+        // system's own default (nil) is genuine Liquid Glass on iOS 26, but
+        // reads as a cold synthetic white rather than matching the app's warm
+        // paper tone. All lock-screen text/tints above are fixed ink colors
+        // to match, since they'd otherwise still follow system appearance
+        // even though this background no longer does.
+        .activityBackgroundTint(paper)
         .activitySystemActionForegroundColor(ember)
     } dynamicIsland: { context in
       DynamicIsland {
