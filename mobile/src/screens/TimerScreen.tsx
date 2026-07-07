@@ -685,6 +685,15 @@ export function TimerView({
   // screen for a moment that's already over. Just record the away period as
   // an urge pause after the fact, with a brief pulse instead of a full screen.
   const logPastUrge = (awaySeconds: number) => {
+    // This Alert's onPress is a stale callback that can fire well after it
+    // was raised -- e.g. the user leaves it unanswered, gets pulled away
+    // again, taps a lock-screen action that changes state via the pending-
+    // action path, then finally answers the old prompt. The away-time
+    // accounting below only makes sense for the 'running' segment it was
+    // raised against; if state has since moved on, applying it now would
+    // mutate elapsed/accumulatedMs out from under whatever state transition
+    // already happened, so just drop the stale answer instead.
+    if (stateRef.current !== 'running') return;
     // The wall clock kept ticking through the away period since there was no
     // open pause block for it -- back the away time out of the banked elapsed
     // now, or the rep's saved duration/target credit would silently include
