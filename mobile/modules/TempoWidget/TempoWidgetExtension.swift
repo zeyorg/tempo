@@ -55,57 +55,71 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
   return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
 }
 
-// `.frame(minWidth:)` is a floor, not a cap -- if a view's own ideal width is
-// already larger than minWidth, the frame just grows to that ideal instead of
-// clamping to it. A static Text(String) (paused state) has a small ideal
-// width, so minWidth padded it up correctly. But Text(timerInterval:) -- even
-// interpolated into a string literal -- reports a larger ideal width because
-// iOS reserves room to redraw its digits live without re-invoking this view
-// (see Apple Developer Forums thread 735125), so minWidth never actually
-// bound it. An exact `width` fixed that for the countDOWN number.
+// EARLIER ATTEMPTS (kept for anyone re-litigating this) all tried to force an
+// explicit `.frame(width:, alignment: .trailing)` around the number to match:
+// `minWidth` (a floor, not a cap -- a view whose own ideal width already
+// exceeds it just grows past it, so it never actually bound Text(timerInterval:),
+// which reports an inflated ideal width so iOS can redraw its digits live
+// without re-invoking this view -- see Apple Developer Forums thread 735125),
+// an exact `width`, minimumScaleFactor added then removed, a wider column, and
+// re-bounding the range from Date.distantFuture down to the rep's own target.
+// The countDOWN direction responded to an exact width+trailing frame; the
+// countUP direction (countsDown: false) never did, through five isolated
+// experiments producing a byte-identical result every time. countsDown: false
+// has long-documented, still-unresolved alignment bugs in widgets/Live
+// Activities specifically (Apple Developer Forums threads 713446, 758531) --
+// confirmed by an Apple DTS engineer on 758531, whose own suggested
+// workaround (fixed width) still exhibits "empty space... when the timer
+// displays fewer digits," i.e. exactly this symptom.
 //
-// The countUP number (countsDown: false) never responded to ANY of it,
-// through five separate, isolated experiments: an exact width, adding
-// minimumScaleFactor, removing minimumScaleFactor again, widening the
-// column, and re-bounding the range from Date.distantFuture down to the
-// rep's own target. Every one produced a byte-identical result on-device.
-// The single variable that was NEVER changed across all five, and the only
-// one that differs from the countDOWN number (which has always rendered
-// correctly with the exact same frame/lineLimit setup): countsDown: false
-// itself. Text(timerInterval:) with countsDown: false has long-documented,
-// still-unresolved alignment bugs in widgets/Live Activities specifically
-// (Apple Developer Forums threads 713446, 758531) that plainly don't
-// respond to layout modifiers the way the countdown direction does -- the
-// widely-used community workaround is to stop asking iOS to live-render
-// count-up digits at all and fall back to a plain, non-ticking string.
+// The actual fix isn't a better frame -- it's not fighting for a frame at
+// all. Every one of the above attempts tried to make the number's TRAILING
+// edge line up with something (a column width, a card edge). That's the
+// single ingredient every broken variant shared. Apps that don't have this
+// problem (checked Granola's Live Activity as a working reference) don't
+// right-anchor a live number in its own box next to other content -- the
+// number is just the last thing in a natural reading flow, so only its
+// LEADING edge is ever pinned to anything, and its trailing edge is free to
+// grow or shrink into open space with nothing depending on its exact width.
 //
-// So both count-up displays below (overtime's "+" number, and total
-// elapsed) are now computed once per render as a plain Text instead of
-// Text(timerInterval:). The tradeoff: they no longer tick up every single
-// second on their own while the phone is locked and untouched -- they only
-// refresh when the activity content is actually pushed (starting, pausing,
-// resuming, logging an urge, or the app coming back to the foreground).
-// That's the one remaining lever after exhausting everything else; a
-// number that's occasionally a few seconds behind between events but
-// always in the right place beats one that ticks perfectly but visibly
-// drifts out of position on every single rep.
+// So neither TimeView below applies a frame or alignment to the number
+// itself anymore. Both are placed as a plain, naturally-sized leading
+// element followed by a Spacer() and then fixed-size sibling content (see
+// TempoLockScreenView) -- so there is exactly one anchor point (leading),
+// never two competing ones. This applies to the overtime "+" number (which
+// is also static text -- see below for why) and, just as importantly, to
+// the still-live countDOWN number: even though the countdown mostly renders
+// correctly, TEM-252 documented a rare drift the instant remaining time
+// crosses the 60-minute format boundary while backgrounded. Removing its
+// frame doesn't change the underlying OS quirk, but it removes the one
+// thing an observer could visibly disagree with -- there's no longer a
+// precise trailing position for it to visibly miss.
+//
+// The overtime "+" number is still computed once per render as a plain
+// Text instead of Text(timerInterval:) -- the countUP direction's bug isn't
+// about frames at all (Apple DTS confirmed it happens even with a frame,
+// even without one), so static text is still the only reliable fix there.
+// The tradeoff: it no longer ticks up every single second on its own while
+// the phone is locked and untouched -- it only refreshes when the activity
+// content is actually pushed (starting, pausing, resuming, logging an urge,
+// or the app coming back to the foreground).
 private struct StaticTimeView: View {
   let text: String
-  var columnWidth: CGFloat
 
   var body: some View {
     Text(text)
       .monospacedDigit()
       .lineLimit(1)
-      .frame(width: columnWidth, alignment: .trailing)
   }
 }
 
 // Big primary number: remaining (countdown) before target, "+overtime" after.
+// Deliberately carries no frame/alignment of its own -- see the comment
+// above StaticTimeView for why. Callers place this as a naturally-sized
+// leading element followed by a Spacer(), never boxed to a fixed width.
 private struct MainTimeView: View {
   let state: TempoLiveActivityAttributes.ContentState
   let targetSeconds: Int
-  var columnWidth: CGFloat = 92
 
   var body: some View {
     let td = repTargetDate(state, targetSeconds)
@@ -113,14 +127,13 @@ private struct MainTimeView: View {
       let overSeconds = state.isPaused
         ? max(0, state.pausedElapsedSeconds - targetSeconds)
         : max(0, Int(Date().timeIntervalSince(td)))
-      StaticTimeView(text: "+\(formatRemaining(overSeconds))", columnWidth: columnWidth)
+      StaticTimeView(text: "+\(formatRemaining(overSeconds))")
     } else if state.isPaused {
-      StaticTimeView(text: formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)), columnWidth: columnWidth)
+      StaticTimeView(text: formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
     } else {
       Text("\(timerInterval: state.virtualStartDate...td, countsDown: true)")
         .monospacedDigit()
         .lineLimit(1)
-        .frame(width: columnWidth, alignment: .trailing)
     }
   }
 }
@@ -139,51 +152,55 @@ private struct TempoIconTile: View {
   }
 }
 
-// Resume (while paused), or Pause + "I want to escape" side by side (while
-// running) -- pause is a plain step-away with no scoring effect, kept distinct
-// from the escape route so it never gets logged as an urge. Present right at
-// the instinctive lock-screen phone-grab moment. Recovery resets get the same
-// Pause action but never the escape button -- there's no urge to surf during
-// a reset.
-// iOS 17+ only (LiveActivityIntent); older iOS just doesn't show this row.
+// Square icon-only buttons sitting beside the timer instead of a full-width
+// labeled row below it -- keeps them fixed-size siblings the timer's Spacer
+// can measure against, rather than a second block whose own width has to
+// agree with the timer's (see the comment above StaticTimeView). Resume
+// (while paused), or Pause + "I want to escape" side by side (while running)
+// -- pause is a plain step-away with no scoring effect, kept distinct from
+// the escape route so it never gets logged as an urge. Recovery resets get
+// the same Pause action but never the escape button -- there's no urge to
+// surf during a reset.
+// iOS 17+ only (LiveActivityIntent); older iOS just doesn't show these.
 @available(iOS 17.0, *)
-private struct LockScreenActionRow: View {
+private struct LockScreenActionButtons: View {
   let context: ActivityViewContext<TempoLiveActivityAttributes>
 
-  var body: some View {
-    if context.state.isPaused {
-      Button(intent: ResumeRepIntent(activityId: context.activityID)) {
-        Label("Resume", systemImage: "play.fill")
-          .font(.footnote.weight(.semibold))
-          .frame(maxWidth: .infinity)
-      }
-      .tint(sage)
-    } else if context.attributes.isRecovery {
-      Button(intent: PauseRepIntent(activityId: context.activityID)) {
-        Label("Pause", systemImage: "pause.fill")
-          .font(.footnote.weight(.semibold))
-          .frame(maxWidth: .infinity)
-      }
-      // The card background is a fixed cream (activityBackgroundTint(paper)
-      // below), not the system's adaptive material, so this needs a fixed dark
-      // tint too -- .primary would still flip white in system dark mode and
-      // disappear against a card that no longer follows system appearance.
-      .tint(ink)
-    } else {
-      HStack(spacing: 8) {
-        Button(intent: PauseRepIntent(activityId: context.activityID)) {
-          Label("Pause", systemImage: "pause.fill")
-            .font(.footnote.weight(.semibold))
-            .frame(maxWidth: .infinity)
-        }
-        .tint(ink)
+  private static let size: CGFloat = 38
 
-        Button(intent: LogUrgeIntent(activityId: context.activityID)) {
-          Label("I want to escape", systemImage: "hand.raised.fill")
-            .font(.footnote.weight(.semibold))
-            .frame(maxWidth: .infinity)
+  var body: some View {
+    HStack(spacing: 8) {
+      if context.state.isPaused {
+        Button(intent: ResumeRepIntent(activityId: context.activityID)) {
+          Image(systemName: "play.fill")
+            .font(.system(size: 15, weight: .semibold))
+            .frame(width: Self.size, height: Self.size)
         }
-        .tint(ember)
+        .tint(sage)
+        .accessibilityLabel("Resume")
+      } else {
+        Button(intent: PauseRepIntent(activityId: context.activityID)) {
+          Image(systemName: "pause.fill")
+            .font(.system(size: 15, weight: .semibold))
+            .frame(width: Self.size, height: Self.size)
+        }
+        // The card background is a fixed cream (activityBackgroundTint(paper)
+        // below), not the system's adaptive material, so this needs a fixed
+        // dark tint too -- .primary would still flip white in system dark
+        // mode and disappear against a card that no longer follows system
+        // appearance.
+        .tint(ink)
+        .accessibilityLabel("Pause")
+
+        if !context.attributes.isRecovery {
+          Button(intent: LogUrgeIntent(activityId: context.activityID)) {
+            Image(systemName: "hand.raised.fill")
+              .font(.system(size: 15, weight: .semibold))
+              .frame(width: Self.size, height: Self.size)
+          }
+          .tint(ember)
+          .accessibilityLabel("I want to escape")
+        }
       }
     }
   }
@@ -194,9 +211,9 @@ struct TempoLockScreenView: View {
 
   var body: some View {
     let targetSeconds = context.state.targetMinutes * 60
-    VStack(spacing: 10) {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 12) {
-        TempoIconTile(size: 46)
+        TempoIconTile(size: 40)
 
         VStack(alignment: .leading, spacing: 2) {
           HStack(spacing: 5) {
@@ -223,32 +240,25 @@ struct TempoLockScreenView: View {
               .lineLimit(1)
           }
         }
+      }
 
-        Spacer(minLength: 8)
-
-        // No minimumScaleFactor cushion (see the comment above MainTimeView),
-        // so this needs to comfortably fit the realistic max at full .title
-        // scale directly -- single-digit hour + "+", e.g. "+1:23:45".
-        MainTimeView(state: context.state, targetSeconds: targetSeconds, columnWidth: 128)
+      // The timer is a plain, naturally-sized leading element -- its own
+      // leading edge is the only thing pinned to anything (the row's start).
+      // The Spacer absorbs whatever's left before the fixed-size action
+      // buttons, so nothing needs the timer's exact width to lay itself out
+      // (see the comment above StaticTimeView).
+      HStack(spacing: 10) {
+        MainTimeView(state: context.state, targetSeconds: targetSeconds)
           .font(.system(.title, design: .monospaced).weight(.semibold))
           .monospacedDigit()
           .foregroundStyle(ink)
           .opacity(context.state.isPaused ? 0.55 : 1)
-      }
-      // The parent VStack has no explicit alignment (defaults to .center).
-      // The action-button row below forces the whole card to full width via
-      // its own maxWidth: .infinity buttons, but without this, this row would
-      // just size to its own content and then get centered in that width --
-      // and since the trailing timer block's ideal width isn't identical
-      // between paused/running, the row's centering point (and thus the whole
-      // number block) shifted between states. Forcing this row to fill width
-      // too removes the slack it would otherwise be centered within, so the
-      // leading side stays pinned left and the Spacer always has real room to
-      // push the numbers flush right, in both states.
-      .frame(maxWidth: .infinity, alignment: .leading)
 
-      if #available(iOS 17.0, *) {
-        LockScreenActionRow(context: context)
+        Spacer(minLength: 8)
+
+        if #available(iOS 17.0, *) {
+          LockScreenActionButtons(context: context)
+        }
       }
     }
     .padding(.vertical, 12)
@@ -263,8 +273,9 @@ struct TempoDynamicIslandCompact: View {
 
   var body: some View {
     // Compact leading is the tightest real estate in the whole widget --
-    // narrow column, small font.
-    MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 54)
+    // small font, and its own isolated Dynamic Island region with nothing
+    // else beside it to disagree with.
+    MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
       .font(.system(.caption, design: .monospaced).weight(.medium))
       .monospacedDigit()
       .foregroundColor(ember)
@@ -302,7 +313,10 @@ struct TempoDynamicIslandExpanded: View {
 
       Spacer()
 
-      MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60, columnWidth: 108)
+      // No competing frame on the number itself -- it's naturally sized and
+      // simply the last thing the Spacer above pushed to the trailing side
+      // (see the comment above StaticTimeView).
+      MainTimeView(state: context.state, targetSeconds: context.state.targetMinutes * 60)
         .font(.system(.title2, design: .monospaced).weight(.semibold))
         .monospacedDigit()
         .opacity(context.state.isPaused ? 0.55 : 1)
