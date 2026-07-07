@@ -54,6 +54,37 @@ private func recordPendingAction(_ action: String, activityId: String) {
   UserDefaults.standard.set(activityId, forKey: pendingActionActivityIdKey)
 }
 
+// Serializes every ContentState push for a given activity ID so concurrent
+// sources -- JS-triggered updateActivity/endActivity calls and lock-screen
+// App Intent taps (which run in this same process, see the comment on
+// ResumeRepIntent below) -- can never land out of call order. Previously
+// every call spawned its own detached, un-awaited Task, so whichever
+// finished last per the OS's own scheduling "won" even if it was the
+// older call -- e.g. a lock-screen pause landing, then getting silently
+// reverted moments later by a slightly-delayed, stale foreground-resync
+// push that was actually queued first.
+actor ActivityUpdateSerializer {
+  static let shared = ActivityUpdateSerializer()
+  private var chains: [String: Task<Void, Never>] = [:]
+
+  @discardableResult
+  func enqueue(activityId: String, _ work: @escaping () async -> Void) -> Task<Void, Never> {
+    let previous = chains[activityId]
+    let task = Task {
+      _ = await previous?.value
+      await work()
+    }
+    chains[activityId] = task
+    return task
+  }
+
+  // Called once an activity is fully ended so the dictionary doesn't grow
+  // unbounded across a long app session with many reps.
+  func clear(activityId: String) {
+    chains.removeValue(forKey: activityId)
+  }
+}
+
 // Shared by PauseRepIntent and LogUrgeIntent, which both freeze the Live
 // Activity's timer on the current elapsed snapshot -- they differ only in
 // which pending action they record afterward.
@@ -65,7 +96,11 @@ private func snapshotPause(activityId: String) async {
     ? state.pausedElapsedSeconds
     : Int(Date().timeIntervalSince(state.virtualStartDate))
   state.isPaused = true
-  await activity.update(ActivityContent(state: state, staleDate: nil))
+  let content = ActivityContent(state: state, staleDate: nil)
+  let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+    await activity.update(content)
+  }
+  await task.value
 }
 
 // Interactive Live Activity buttons. Despite modules/TempoWidget/ also
@@ -90,7 +125,11 @@ struct ResumeRepIntent: LiveActivityIntent {
       var state = activity.content.state
       state.virtualStartDate = Date().addingTimeInterval(-Double(state.pausedElapsedSeconds))
       state.isPaused = false
-      await activity.update(ActivityContent(state: state, staleDate: nil))
+      let content = ActivityContent(state: state, staleDate: nil)
+      let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+        await activity.update(content)
+      }
+      await task.value
     }
     recordPendingAction("resume", activityId: activityId)
     return .result()
@@ -169,10 +208,24 @@ class LiveActivity: Module {
       return false
     }
 
-    // Starts a Live Activity and returns its ID, or nil on failure
-    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool) -> String? in
+    // Starts a Live Activity and returns its ID, or nil on failure.
+    // initialElapsedSeconds seeds virtualStartDate directly (0 for a fresh
+    // rep, nonzero when resuming one already in progress) so the widget
+    // never has to be corrected by a second, separately-raced updateActivity
+    // call afterward -- that used to leave a real window where the widget
+    // ticked from elapsed-0 until whichever native push happened to land
+    // second (not guaranteed to be the correcting one).
+    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool, initialElapsedSeconds: Int) -> String? in
       guard #available(iOS 16.2, *) else { return nil }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
+
+      let initialElapsed = max(0, initialElapsedSeconds)
+      let initialState = TempoLiveActivityAttributes.ContentState(
+        virtualStartDate: Date().addingTimeInterval(-Double(initialElapsed)),
+        isPaused: false,
+        pausedElapsedSeconds: initialElapsed,
+        targetMinutes: targetMinutes
+      )
 
       let attributes = TempoLiveActivityAttributes(
         goal: goal,
@@ -180,16 +233,21 @@ class LiveActivity: Module {
         startTime: Date(),
         isRecovery: isRecovery
       )
-      let initialState = TempoLiveActivityAttributes.ContentState(
-        virtualStartDate: Date(),
-        isPaused: false,
-        pausedElapsedSeconds: 0,
-        targetMinutes: targetMinutes
-      )
 
-      // Re-render at the target moment so the countdown flips to overtime even
-      // if the app is backgrounded and can't push an update at that instant.
-      let staleDate = Date().addingTimeInterval(TimeInterval(targetMinutes * 60))
+      // Same staleDate math as updateActivity below -- re-render at the
+      // target-crossing moment (or the wrap-up moment if already past
+      // target) so the countdown flips to overtime even if the app is
+      // backgrounded and can't push a fresh update at that instant. Must
+      // account for initialElapsed directly since a resumed rep can start
+      // already minutes in, or even already past target.
+      let targetSeconds = targetMinutes * 60
+      let wrapUpAt = targetSeconds + 15 * 60
+      var staleDate: Date? = nil
+      if initialElapsed < targetSeconds {
+        staleDate = Date().addingTimeInterval(TimeInterval(targetSeconds - initialElapsed))
+      } else if initialElapsed < wrapUpAt {
+        staleDate = Date().addingTimeInterval(TimeInterval(wrapUpAt - initialElapsed))
+      }
 
       let content = ActivityContent(state: initialState, staleDate: staleDate)
       guard let activity = try? Activity<TempoLiveActivityAttributes>.request(
@@ -233,7 +291,11 @@ class LiveActivity: Module {
       }
 
       let content = ActivityContent(state: state, staleDate: staleDate)
-      Task { await activity.update(content) }
+      Task {
+        await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+          await activity.update(content)
+        }
+      }
     }
 
     // Ends a Live Activity and removes it from the Dynamic Island / lock screen
@@ -249,7 +311,14 @@ class LiveActivity: Module {
         targetMinutes: activity.content.state.targetMinutes
       )
       Task {
-        await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
+        // Awaits any update already queued for this activity (including one
+        // just fired moments ago) before ending it, so a final in-flight
+        // push can never land after the activity has already dismissed.
+        let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+          await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
+        }
+        await task.value
+        await ActivityUpdateSerializer.shared.clear(activityId: activityId)
       }
     }
   }

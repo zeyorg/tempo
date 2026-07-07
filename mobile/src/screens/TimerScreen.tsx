@@ -276,11 +276,19 @@ export function TimerView({
     // Seeded from the same targetMinutes state the screen itself uses (which
     // falls back to 0 for an untargeted rep, not a default duration) so the
     // widget's countdown/overtime mode matches the in-app ring from the start.
+    // initialElapsed is passed straight into startActivity's own initial
+    // ContentState instead of seeding at elapsed 0 and correcting with a
+    // second, separately-raced updateActivity call afterward -- when
+    // resuming a rep already in progress, that used to leave a real window
+    // where the widget ticked from the wrong starting point until whichever
+    // of the two native pushes happened to land second (not guaranteed to
+    // be the correct one).
     startLiveActivity(
       sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       startBadge?.repNumber ?? 1,
       targetMinutes,
       isRecovery,
+      initialElapsed,
     ).then(id => {
       // The effect may have already cleaned up (fast start-then-discard) by
       // the time this resolves -- assigning to the ref here would orphan a
@@ -290,19 +298,6 @@ export function TimerView({
         return;
       }
       liveActivityIdRef.current = id;
-      // startActivity always seeds virtualStartDate at "now" (elapsed 0) --
-      // when resuming a rep already in progress, immediately correct that so
-      // the widget doesn't briefly show 0:00 for a rep that's actually minutes in.
-      // Wrapped separately from the .catch below so a failure here (the
-      // activity is already running) can never be mistaken for a failed
-      // start and null out an otherwise-valid liveActivityIdRef.
-      if (id && initialElapsed > 0) {
-        try {
-          updateLiveActivity(id, initialElapsed, false, targetMinutes);
-        } catch {
-          // Correction failed; the activity itself is still valid/running.
-        }
-      }
     }).catch(() => {
       if (cancelled) return;
       // Only a genuine startActivity rejection reaches here now. Treat it

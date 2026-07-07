@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 type LiveActivityMod = {
   isSupported(): boolean;
-  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean): Promise<string | null>;
+  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number): Promise<string | null>;
   updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): void;
   endActivity(activityId: string): void;
   consumePendingAction(activityId: string): string | null;
@@ -30,10 +30,11 @@ export async function startLiveActivity(
   repNumber: number,
   targetMinutes: number,
   isRecovery: boolean,
+  initialElapsedSeconds = 0,
 ): Promise<string | null> {
   const mod = getMod();
   if (!mod || !mod.isSupported()) return null;
-  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery);
+  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds);
 }
 
 export function updateLiveActivity(
