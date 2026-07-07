@@ -132,11 +132,20 @@ export function shouldShowSubSixtyWarning(elapsed: number, isRecovery: boolean, 
 }
 
 // Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
-// wall-clock. Once the target's already been reached, the floor becomes the
-// target itself rather than 0 -- otherwise subtracting away time can pull
-// elapsed back below target, making a rep that was already in overtime look
-// like it reset to still counting down instead of staying in "+overtime".
+// wall-clock -- but only the portion of it that was genuine pre-target
+// distraction. If the rep had already reached target before the away period
+// even started, none of that time gets deducted: the goal was already
+// secured, so stepping away during overtime doesn't undo it. Without this
+// check, a long stretch of overtime (e.g. +10 minutes) could be nearly
+// wiped out by a single "Log it" tap, since the away period and the
+// overtime accumulated over the same stretch of wall-clock time. When the
+// away period does start before target, the target itself is still the
+// floor (not 0) -- otherwise subtracting away time could pull elapsed back
+// below target, making a rep that reached overtime look like it reset to
+// still counting down.
 export function subtractAwayTimeFromElapsed(currentElapsed: number, awaySeconds: number, target: number): number {
+  const elapsedWhenAwayStarted = currentElapsed - awaySeconds;
+  if (target > 0 && elapsedWhenAwayStarted >= target) return currentElapsed;
   const floor = target > 0 && currentElapsed >= target ? target : 0;
   return Math.max(floor, currentElapsed - awaySeconds);
 }
