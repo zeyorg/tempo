@@ -131,6 +131,16 @@ export function shouldShowSubSixtyWarning(elapsed: number, isRecovery: boolean, 
   return !isRecovery && elapsed < 60 && !warningAlreadyShown;
 }
 
+// Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
+// wall-clock. Once the target's already been reached, the floor becomes the
+// target itself rather than 0 -- otherwise subtracting away time can pull
+// elapsed back below target, making a rep that was already in overtime look
+// like it reset to still counting down instead of staying in "+overtime".
+export function subtractAwayTimeFromElapsed(currentElapsed: number, awaySeconds: number, target: number): number {
+  const floor = target > 0 && currentElapsed >= target ? target : 0;
+  return Math.max(floor, currentElapsed - awaySeconds);
+}
+
 export function inferRepOutcome(activeSession: Partial<SessionData>, canCountAsReturned: boolean): RepOutcome {
   if (activeSession.mode === 'Recovery') return 'completed';
   const durationSeconds = activeSession.durationSeconds || 0;

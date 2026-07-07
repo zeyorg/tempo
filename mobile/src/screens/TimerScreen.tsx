@@ -29,7 +29,7 @@ import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
-import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -692,7 +692,7 @@ export function TimerView({
     const currentElapsed = Math.floor(
       (accumulatedMsRef.current + (runStartRef.current ? Date.now() - runStartRef.current : 0)) / 1000,
     );
-    const adjustedElapsed = Math.max(0, currentElapsed - awaySeconds);
+    const adjustedElapsed = subtractAwayTimeFromElapsed(currentElapsed, awaySeconds, target);
     accumulatedMsRef.current = adjustedElapsed * 1000;
     if (stateRef.current === 'running') runStartRef.current = Date.now();
     elapsedRef.current = adjustedElapsed;
