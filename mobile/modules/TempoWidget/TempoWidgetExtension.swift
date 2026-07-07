@@ -86,23 +86,21 @@ private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targ
 // itself anymore. Both are placed as a plain, naturally-sized leading
 // element followed by a Spacer() and then fixed-size sibling content (see
 // TempoLockScreenView) -- so there is exactly one anchor point (leading),
-// never two competing ones. This applies to the overtime "+" number (which
-// is also static text -- see below for why) and, just as importantly, to
-// the still-live countDOWN number: even though the countdown mostly renders
-// correctly, TEM-252 documented a rare drift the instant remaining time
-// crosses the 60-minute format boundary while backgrounded. Removing its
-// frame doesn't change the underlying OS quirk, but it removes the one
-// thing an observer could visibly disagree with -- there's no longer a
-// precise trailing position for it to visibly miss.
+// never two competing ones. This applies to the still-live countDOWN
+// number: even though the countdown mostly renders correctly, TEM-252
+// documented a rare drift the instant remaining time crosses the 60-minute
+// format boundary while backgrounded. Removing its frame doesn't change the
+// underlying OS quirk, but it removes the one thing an observer could
+// visibly disagree with -- there's no longer a precise trailing position
+// for it to visibly miss.
 //
-// The overtime "+" number is still computed once per render as a plain
-// Text instead of Text(timerInterval:) -- the countUP direction's bug isn't
-// about frames at all (Apple DTS confirmed it happens even with a frame,
-// even without one), so static text is still the only reliable fix there.
-// The tradeoff: it no longer ticks up every single second on its own while
-// the phone is locked and untouched -- it only refreshes when the activity
-// content is actually pushed (starting, pausing, resuming, logging an urge,
-// or the app coming back to the foreground).
+// Given that, the overtime "+" number (running, not paused) went back to
+// the live Text(timerInterval:countsDown: false) primitive instead of
+// static text -- worth re-testing since the earlier five failed attempts
+// all still had SOME frame/alignment on it, and the DTS-confirmed bug
+// (thread 758531) was specifically triggered by a frame. If it still
+// misbehaves without one, the fallback is StaticTimeView (still used
+// for the paused+overtime case, which should never tick anyway).
 private struct StaticTimeView: View {
   let text: String
 
@@ -124,10 +122,25 @@ private struct MainTimeView: View {
   var body: some View {
     let td = repTargetDate(state, targetSeconds)
     if repIsOvertime(state, targetSeconds) {
-      let overSeconds = state.isPaused
-        ? max(0, state.pausedElapsedSeconds - targetSeconds)
-        : max(0, Int(Date().timeIntervalSince(td)))
-      StaticTimeView(text: "+\(formatRemaining(overSeconds))")
+      if state.isPaused {
+        let overSeconds = max(0, state.pausedElapsedSeconds - targetSeconds)
+        StaticTimeView(text: "+\(formatRemaining(overSeconds))")
+      } else {
+        // Re-trying the live count-up primitive now that nothing carries a
+        // frame/alignment for it to fight (see the comment above
+        // StaticTimeView) -- the confirmed Apple bug was specifically about
+        // countsDown: false ignoring an explicit frame, so now that there's
+        // no frame anywhere in this view, it may tick correctly on its own.
+        // Ticks natively off td (the target-crossing moment) with no JS/app
+        // involvement, so it stays in lockstep with the app's own elapsed
+        // math for as long as virtualStartDate itself is accurate -- which
+        // the startActivity seeding fix and ActivityUpdateSerializer above
+        // now guarantee. Upper-bounded generously (24h past target) since
+        // overtime has no natural ceiling.
+        Text("+\(timerInterval: td...td.addingTimeInterval(24 * 60 * 60), countsDown: false)")
+          .monospacedDigit()
+          .lineLimit(1)
+      }
     } else if state.isPaused {
       StaticTimeView(text: formatRemaining(max(0, targetSeconds - state.pausedElapsedSeconds)))
     } else {
