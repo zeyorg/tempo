@@ -99,7 +99,13 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
 export async function signInWithEmail(email: string, password: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return authError(error, 'Incorrect email or password.');
+  if (error) {
+    // Only reachable once "Confirm email" is on; otherwise no account is ever unconfirmed.
+    if (error.code === 'email_not_confirmed') {
+      return { ok: false, message: 'Check your email to verify your account before signing in.' };
+    }
+    return authError(error, 'Incorrect email or password.');
+  }
   return { ok: true };
 }
 
