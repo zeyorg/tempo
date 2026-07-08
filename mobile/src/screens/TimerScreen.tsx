@@ -30,7 +30,6 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
-import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
