@@ -90,3 +90,25 @@ export async function pushState(state: UserState): Promise<void> {
     if (error) console.warn('[tempo] session delete-reconcile failed:', error.message);
   }
 }
+
+/** True once `localOwnerId` has been verified (by a successful pull) to
+ *  belong to the currently signed-in user, or was never linked to any
+ *  account. False for "not signed in" / "pull failed" (caller should treat
+ *  local data as still unverified and retry later) as well as for a
+ *  confirmed mismatch (a different account's leftovers are on this device). */
+export type AccountReconciliation =
+  | { verified: true; remote: UserState; userId: string; sameOwner: boolean }
+  | { verified: false };
+
+/** Single source of truth for the TEM-243 account-isolation decision: pulls
+ *  the signed-in user's cloud state and reports whether the device's cached
+ *  data (`localOwnerId`) belongs to that same account. Used by every call
+ *  site that reconciles local state with the cloud (sign-in, and the
+ *  foreground retry) so the safety rule can't drift between them. */
+export async function fetchAccountReconciliation(
+  localOwnerId: string | null
+): Promise<AccountReconciliation> {
+  const [remote, userId] = await Promise.all([pullState(), getSyncUserId()]);
+  if (!remote || !userId) return { verified: false };
+  return { verified: true, remote, userId, sameOwner: !localOwnerId || localOwnerId === userId };
+}

@@ -586,13 +586,13 @@ function PlanBadge({ premium, onPress }: { premium: boolean; onPress?: () => voi
   const inner = (
     <View className={`rounded-full px-2 py-0.5 ${premium ? 'border border-ember/40 bg-ember/10' : 'border border-rule bg-paper-lift'}`}>
       <Text className={`text-xs font-bold tracking-widest ${premium ? 'text-ember' : 'text-ink-faint'}`}>
-        {premium ? '✦ PRO' : 'FREE'}
+        {premium ? '✦ PREMIUM' : 'FREE'}
       </Text>
     </View>
   );
   if (!onPress) return inner;
   return (
-    <MotionPressable onPress={onPress} pressScale={0.95} accessibilityRole="button" accessibilityLabel={premium ? 'Pro plan active' : 'Upgrade to Pro'}>
+    <MotionPressable onPress={onPress} pressScale={0.95} accessibilityRole="button" accessibilityLabel={premium ? 'Premium plan active' : 'Upgrade to Premium'}>
       {inner}
     </MotionPressable>
   );

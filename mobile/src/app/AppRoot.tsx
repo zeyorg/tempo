@@ -34,7 +34,7 @@ import {
 import { loadUserState, saveUserState } from '../storage';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
-import { pullState, pushState } from '../supabase/sync';
+import { pushState, fetchAccountReconciliation } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut } from '../supabase/auth';
 import * as Linking from 'expo-linking';
@@ -137,6 +137,10 @@ function TempoApp() {
   const [loading, setLoading] = useState(true);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
+  // Which account the local cache currently belongs to (TEM-243 guard against
+  // one account's data blending into another when signing into a different
+  // account on the same device). Null = local-only, never linked to an account.
+  const ownerIdRef = useRef<string | null>(null);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
@@ -193,8 +197,9 @@ function TempoApp() {
 
 
   useEffect(() => {
-    loadUserState().then(saved => {
-      const base = saved || EMPTY_STATE;
+    loadUserState().then(loaded => {
+      const base = loaded?.state || EMPTY_STATE;
+      ownerIdRef.current = loaded?.ownerId ?? null;
       const repCategories = base.repCategories ?? createDefaultCategories();
       setUserState({ ...base, repCategories });
       setLoading(false);
@@ -202,11 +207,11 @@ function TempoApp() {
   }, []);
 
   useEffect(() => {
-    if (!loading) saveUserState(userState);
+    if (!loading) saveUserState(userState, ownerIdRef.current);
   }, [loading, userState]);
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
-  useCloudSync(userState, setUserState, loading);
+  useCloudSync(userState, setUserState, loading, ownerIdRef);
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
   useEffect(() => {
@@ -220,15 +225,36 @@ function TempoApp() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // After a successful sign-in: pull cloud → merge (local wins) → save → push merged.
+  // Guards against a double sign-in race: if a newer handleSignedIn call
+  // starts before an older one's pull resolves, the older call's result is
+  // stale (it decided sameOwner/ownerId against an account that may no
+  // longer be the one signed in) and must be dropped, not applied.
+  const signInTokenRef = useRef(0);
+
+  // After a successful sign-in: reconcile local cache with the cloud via the
+  // shared TEM-243 decision (see fetchAccountReconciliation). Same account
+  // (or local data never linked to any account) → merge local-wins and push
+  // the union back. Different account → adopt the cloud copy verbatim and
+  // skip the push, so we never blend or delete another account's real data.
+  // Unverifiable (offline/signed-out) → leave ownerId/local state untouched;
+  // useCloudSync's foreground listener retries reconciliation later.
   const handleSignedIn = useCallback(async () => {
-    const remote = await pullState();
+    const token = ++signInTokenRef.current;
+    const result = await fetchAccountReconciliation(ownerIdRef.current);
+    if (signInTokenRef.current !== token) return; // superseded by a newer sign-in
+    if (!result.verified) {
+      navigate('profile', 'back');
+      return;
+    }
+    const { remote, userId, sameOwner } = result;
     setUserState(prev => {
-      const merged = remote ? mergeState(prev, remote) : prev;
-      saveUserState(merged);
-      // Push the merged union (never empty/default) back so cloud reflects local reps.
-      pushState(merged).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
-      return merged;
+      const next = sameOwner ? mergeState(prev, remote) : remote;
+      ownerIdRef.current = userId;
+      saveUserState(next, userId);
+      if (sameOwner) {
+        pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
+      }
+      return next;
     });
     navigate('profile', 'back');
   }, [navigate]);
