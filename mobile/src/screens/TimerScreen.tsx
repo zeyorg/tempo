@@ -86,6 +86,31 @@ function buildPauseBlock({
   };
 }
 
+// Everything needed to seed TimerView's live in-progress state when AppRoot
+// resumes a rep/reset that survived a cold relaunch (TEM-251) -- a superset of
+// what sessionConfig alone can carry, since sessionConfig only reflects state
+// as of the last finish/leave/cancel, not the live pause/urge/target state a
+// running rep otherwise only ever keeps to itself.
+export interface TimerResumeState {
+  repState: 'running' | 'paused' | 'urge';
+  accumulatedMs: number;
+  runStartMs: number | null;
+  pauseStart: number | null;
+  parkedThoughts: ParkedThought[];
+  priorLiveActivityId: string | null;
+}
+
+export interface TimerProgressSnapshot {
+  repState: 'running' | 'paused' | 'urge';
+  accumulatedMs: number;
+  runStartMs: number | null;
+  pauses: PauseBlock[];
+  pauseStart: number | null;
+  parkedThoughts: ParkedThought[];
+  targetMinutes: number;
+  liveActivityId: string | null;
+}
+
 export function TimerView({
   sessionConfig,
   onFinish,
@@ -95,6 +120,8 @@ export function TimerView({
   urgeCategories,
   idleReminderEnabled,
   leaveMirrorEnabled,
+  resumeState,
+  onProgressChange,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
@@ -104,6 +131,12 @@ export function TimerView({
   urgeCategories?: string[];
   idleReminderEnabled?: boolean;
   leaveMirrorEnabled?: boolean;
+  // Present only when AppRoot is resuming a rep that survived a cold relaunch.
+  resumeState?: TimerResumeState;
+  // Fired whenever live in-progress state changes, so AppRoot (the storage
+  // coordinator) can persist it (TEM-251). Absent is fine -- persistence is
+  // additive, not required for the timer to function.
+  onProgressChange?: (snapshot: TimerProgressSnapshot) => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const categoryRows = (() => {
@@ -114,9 +147,9 @@ export function TimerView({
   // already in progress (e.g. the user backed out of the rate screen) -- 0 for
   // a fresh rep, since durationSeconds is only ever set once a rep has ended.
   const [elapsed, setElapsed] = useState(() => sessionConfig.durationSeconds ?? 0);
-  const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
+  const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>(resumeState?.repState ?? 'running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
-  const [pauseStart, setPauseStart] = useState<number | null>(null);
+  const [pauseStart, setPauseStart] = useState<number | null>(resumeState?.pauseStart ?? null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [urgeLeft, setUrgeLeft] = useState(30);
   // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
@@ -124,7 +157,7 @@ export function TimerView({
   // that resume should land straight on the running timer, not replay the intro.
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
   const [targetReached, setTargetReached] = useState(false);
-  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
+  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(resumeState?.parkedThoughts ?? []);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
@@ -207,8 +240,8 @@ export function TimerView({
   // from the timestamp on every foreground) and stays in lock-step with the
   // Live Activity's native tick. Paused/urge time is excluded — banked into
   // accumulatedMs when a running segment ends.
-  const runStartRef = useRef<number | null>(null);
-  const accumulatedMsRef = useRef((sessionConfig.durationSeconds ?? 0) * 1000);
+  const runStartRef = useRef<number | null>(resumeState ? resumeState.runStartMs : null);
+  const accumulatedMsRef = useRef(resumeState ? resumeState.accumulatedMs : (sessionConfig.durationSeconds ?? 0) * 1000);
   useEffect(() => {
     if (introVisible) return;
     if (state !== 'running') {
@@ -227,24 +260,17 @@ export function TimerView({
     };
     tick();
     const id = setInterval(tick, 1000);
-    // On returning to foreground, also force a fresh Live Activity push. The
-    // widget's countdown->overtime flip while backgrounded depends on iOS
-    // honoring `staleDate` and reloading the timeline at that exact moment,
-    // which isn't guaranteed -- this resync guarantees the widget is correct
-    // the instant the user actually looks at it, independent of that.
-    const sub = AppState.addEventListener('change', s => {
-      if (s !== 'active') return;
-      tick();
-      const laId = liveActivityIdRef.current;
-      if (Platform.OS === 'ios' && laId) {
-        const start = runStartRef.current ?? Date.now();
-        const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
-        updateLiveActivity(laId, freshElapsed, false, targetMinutesRef.current);
-      }
-    });
+    // The foreground Live Activity resync used to live here as its own
+    // AppState listener (registered only while running), racing the pending
+    // lock-screen-action listener below on the same 'active' event with no
+    // defined ordering (TEM-253) -- e.g. a lock-screen Pause tap could be
+    // silently overwritten by this resync's stale isPaused:false a beat
+    // later. It's now folded into that single listener (see
+    // latestActionsRef.current.resyncOnForeground below), invoked only when
+    // no pending action applied this tick, so there's exactly one handler
+    // and a defined order instead of two racing ones.
     return () => {
       clearInterval(id);
-      sub.remove();
     };
   }, [state, introVisible]);
 
@@ -260,19 +286,54 @@ export function TimerView({
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
   // over a stale pauseStart/elapsed from the render that registered them.
-  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (awaySeconds: number) => void }>({
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (awaySeconds: number) => void; resyncOnForeground: () => void }>({
     resumeFromPause: () => {},
     returnFocus: () => {},
     triggerUrgeSurf: () => {},
     startPause: () => {},
     logPastUrge: () => {},
+    resyncOnForeground: () => {},
   });
+
+  // Reports the current live in-progress snapshot to AppRoot (TEM-251), which
+  // owns actually persisting it -- see the class-level comment on
+  // TimerProgressSnapshot. Computed the same way the wall-clock effect and the
+  // Live Activity push effect already compute freshElapsed, so this can be
+  // called from anywhere (including right after startActivity resolves)
+  // without waiting for a render to catch up.
+  const reportProgress = () => {
+    if (!onProgressChange) return;
+    const running = state === 'running';
+    const accumulatedMs = running
+      ? accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))
+      : accumulatedMsRef.current;
+    onProgressChange({
+      // 'leave' is a transient UI-only step on the way to onLeaveEarly firing
+      // (see triggerLeave) -- never a state a resume needs to reconstruct.
+      repState: state === 'leave' ? 'paused' : state,
+      accumulatedMs,
+      runStartMs: running ? runStartRef.current ?? Date.now() : null,
+      pauses,
+      pauseStart,
+      parkedThoughts,
+      targetMinutes,
+      liveActivityId: liveActivityIdRef.current,
+    });
+  };
 
   const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
 
     let cancelled = false;
+    // A resumed rep (TEM-251) already had its own Live Activity before the app
+    // was killed -- ActivityKit keeps it alive independent of our process, so
+    // it's still showing stale content on the lock screen right now. End it
+    // before starting its replacement below, or the user would see two
+    // concurrent Live Activities for what's conceptually one rep.
+    if (resumeState?.priorLiveActivityId) {
+      endLiveActivity(resumeState.priorLiveActivityId);
+    }
     const initialElapsed = sessionConfig.durationSeconds ?? 0;
     // Seeded from the same targetMinutes state the screen itself uses (which
     // falls back to 0 for an untargeted rep, not a default duration) so the
@@ -305,6 +366,7 @@ export function TimerView({
       targetMinutes,
       isRecovery,
       initialElapsed,
+      IDLE_WRAP_UP_BUFFER_SECONDS,
     ).then(id => {
       // The effect may have already cleaned up (fast start-then-discard) by
       // the time this resolves -- assigning to the ref here would orphan a
@@ -314,6 +376,10 @@ export function TimerView({
         return;
       }
       liveActivityIdRef.current = id;
+      // Reports the freshly-started activity's ID right away (TEM-251) so a
+      // kill moments later still has something to reconcile against, rather
+      // than waiting for the next unrelated state/pause/target change.
+      reportProgress();
     }).catch(() => {
       if (cancelled) return;
       // Only a genuine startActivity rejection reaches here now. Treat it
@@ -383,7 +449,7 @@ export function TimerView({
     const freshElapsed = isPaused
       ? Math.floor(accumulatedMsRef.current / 1000)
       : Math.floor((accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))) / 1000);
-    updateLiveActivity(id, freshElapsed, isPaused, targetMinutes);
+    updateLiveActivity(id, freshElapsed, isPaused, targetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
   }, [state, targetMinutes]);
 
   // Push once when the rep crosses its target so the Live Activity flips from
@@ -396,8 +462,18 @@ export function TimerView({
     if (past === laPastTargetRef.current) return;
     laPastTargetRef.current = past;
     const id = liveActivityIdRef.current;
-    if (id) updateLiveActivity(id, elapsed, state !== 'running', targetMinutes);
+    if (id) updateLiveActivity(id, elapsed, state !== 'running', targetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
   }, [elapsed, target, state, targetMinutes]);
+
+  // Persists the live in-progress snapshot (TEM-251) whenever anything a
+  // resume would need to reconstruct changes. Deliberately excludes `elapsed`
+  // itself -- it ticks every second while running, and accumulatedMs/runStartMs
+  // (read fresh inside reportProgress) already recompute it from wall-clock
+  // timestamps on resume, so persisting on every tick would be pure waste.
+  useEffect(() => {
+    reportProgress();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes]);
 
   // Leave-mirror: a non-scoring "did an urge pull you away?" check when the
   // user returns from backgrounding the app while UNLOCKED (they actively
@@ -454,6 +530,18 @@ export function TimerView({
       } else if (pending === 'pause' && stateRef.current === 'running') {
         latestActionsRef.current.startPause();
         handledByPendingAction = true;
+      }
+
+      // The wall-clock resync's own Live Activity push only runs when no
+      // pending lock-screen action just applied (TEM-253) -- otherwise its
+      // unconditional isPaused:false could race the action's own correct
+      // push on this exact same 'active' event, with no guaranteed order
+      // between the two. Consolidating into this one listener (instead of a
+      // second, separately-registered AppState listener) makes the ordering
+      // explicit: resolve any pending action first, only resync if nothing
+      // else already handled this tick.
+      if (!handledByPendingAction) {
+        latestActionsRef.current.resyncOnForeground();
       }
 
       // Everything below is the leave-mirror's own guess -- urge-specific,
@@ -630,8 +718,18 @@ export function TimerView({
     }
   };
 
+  // Reentrancy guard for returnFocus/resumeFromPause (TEM-254): reset every
+  // time a new pause/urge segment starts (startPause/triggerUrgeSurf below),
+  // consumed the first time either function actually pushes a pause block for
+  // it. A genuine same-tick double-invocation of one of these -- not just a
+  // fast physical double-tap, which React's render-then-dispatch cycle
+  // already protects against -- would otherwise read the same non-null
+  // pauseStart twice and push two pause blocks for a single resume.
+  const pauseConsumedRef = useRef(false);
+
   const returnFocus = () => {
-    if (pauseStart) {
+    if (pauseStart && !pauseConsumedRef.current) {
+      pauseConsumedRef.current = true;
       setPauses(prev => [
         ...prev,
         buildPauseBlock({
@@ -661,11 +759,13 @@ export function TimerView({
   const startPause = () => {
     setState('paused');
     setPauseStart(Date.now());
+    pauseConsumedRef.current = false;
     fireHaptic('urge');
   };
 
   const resumeFromPause = () => {
-    if (pauseStart) {
+    if (pauseStart && !pauseConsumedRef.current) {
+      pauseConsumedRef.current = true;
       setPauses(prev => [
         ...prev,
         buildPauseBlock({
@@ -686,9 +786,26 @@ export function TimerView({
   const triggerUrgeSurf = () => {
     fireHaptic('urge');
     setPauseStart(Date.now());
+    pauseConsumedRef.current = false;
     setSelectedCategory(null);
     setUrgeLeft(30);
     setState('urge');
+  };
+
+  // Moved out of the wall-clock effect (TEM-253) so it can be invoked from
+  // the single consolidated AppState listener only when no pending
+  // lock-screen action already handled this foreground tick -- see the
+  // comment where it's called for why two separately-registered listeners
+  // used to race here.
+  const resyncOnForeground = () => {
+    if (stateRef.current !== 'running') return;
+    const start = runStartRef.current ?? Date.now();
+    const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
+    setElapsed(freshElapsed);
+    const laId = liveActivityIdRef.current;
+    if (Platform.OS === 'ios' && laId) {
+      updateLiveActivity(laId, freshElapsed, false, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+    }
   };
 
   // Leave-mirror "Log it": the user is already back by the time this fires
@@ -735,7 +852,7 @@ export function TimerView({
     );
   };
 
-  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf, startPause, logPastUrge };
+  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf, startPause, logPastUrge, resyncOnForeground };
 
   const triggerLeave = () => {
     if (pauseStart) {

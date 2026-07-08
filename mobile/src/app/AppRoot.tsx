@@ -32,6 +32,10 @@ import {
   UserState,
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
+import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
+import { isSessionTooStaleToResume, recomputeResumedElapsedSeconds } from '../shared/lib/activeRepPersistence';
+import { endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
+import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
 import { pullState, pushState } from '../supabase/sync';
@@ -138,6 +142,11 @@ function TempoApp() {
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
+  // Present only for the one render where AppRoot resumes a rep/reset that
+  // survived a cold relaunch (TEM-251) -- seeds TimerView's live in-progress
+  // state (pause/urge/target) that `activeSession` alone can't carry, since
+  // activeSession only reflects state as of the last finish/leave/cancel.
+  const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string } } | null>(null);
@@ -191,6 +200,74 @@ function TempoApp() {
     opacity: 1 - tabGhostOpacity.value,
   }));
 
+
+  // Resumes a rep/reset that survived a cold relaunch (TEM-251), or -- if
+  // there's nothing to resume -- sweeps any Live Activity ActivityKit is
+  // still running with no matching persisted session, so an orphan left by a
+  // killed app (or a cleared AsyncStorage) can never linger indefinitely.
+  // Runs once, after userState has loaded; guarded by a ref rather than an
+  // empty dep array so it can still await loadActiveRep() without an
+  // exhaustive-deps fight over `loading`.
+  const resumeAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (loading || resumeAttemptedRef.current) return;
+    resumeAttemptedRef.current = true;
+    loadActiveRep().then(persisted => {
+      if (!persisted || persisted.screen !== 'timer') {
+        if (persisted) saveActiveRep(null);
+        endOrphanedLiveActivities(null);
+        return;
+      }
+      const now = Date.now();
+      const sessionStartTime = persisted.sessionConfig.startTime ?? persisted.savedAt;
+      if (isSessionTooStaleToResume({ sessionStartTime, now })) {
+        // Too old to trust silently resuming at its stale elapsed time
+        // (product decision, TEM-251, see activeRepPersistence.ts) -- discard
+        // it the same way any rep that never reached Rate Session already is,
+        // and clean up its Live Activity rather than leaving it stranded.
+        if (persisted.liveActivityId) endLiveActivity(persisted.liveActivityId);
+        else endOrphanedLiveActivities(null);
+        saveActiveRep(null);
+        return;
+      }
+      const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
+        accumulatedMs: persisted.accumulatedMs,
+        runStartMs: persisted.runStartMs,
+        now,
+      });
+      setActiveSession({
+        ...persisted.sessionConfig,
+        durationSeconds: resumedElapsedSeconds,
+        pauses: persisted.pauses,
+      });
+      setTimerResumeState({
+        repState: persisted.repState,
+        accumulatedMs: resumedElapsedSeconds * 1000,
+        runStartMs: persisted.repState === 'running' ? now : null,
+        pauseStart: persisted.pauseStart,
+        parkedThoughts: persisted.parkedThoughts,
+        priorLiveActivityId: persisted.liveActivityId,
+      });
+      setScreen('timer');
+    });
+  }, [loading]);
+
+  const handleTimerProgressChange = useCallback((snapshot: TimerProgressSnapshot) => {
+    saveActiveRep({
+      version: 1,
+      screen: 'timer',
+      sessionConfig: activeSession ?? {},
+      repState: snapshot.repState,
+      accumulatedMs: snapshot.accumulatedMs,
+      runStartMs: snapshot.runStartMs,
+      pauses: snapshot.pauses,
+      pauseStart: snapshot.pauseStart,
+      parkedThoughts: snapshot.parkedThoughts,
+      targetMinutes: snapshot.targetMinutes,
+      liveActivityId: snapshot.liveActivityId,
+      savedAt: Date.now(),
+    });
+  }, [activeSession]);
 
   useEffect(() => {
     loadUserState().then(saved => {
@@ -842,6 +919,8 @@ function TempoApp() {
           urgeCategories={userState.preferences?.urgeCategories}
           idleReminderEnabled={userState.preferences?.idleReminderEnabled === true}
           leaveMirrorEnabled={userState.preferences?.leaveMirrorEnabled !== false}
+          resumeState={timerResumeState}
+          onProgressChange={handleTimerProgressChange}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
             // Finishing the rep deliberately (target hit or "I'm done early") is
             // itself proof of the comeback, same as reaching target already is --
@@ -850,14 +929,22 @@ function TempoApp() {
             // elapsed yet when the user chose to stop.
             const hadUrge = pauses.some(p => p.type === 'urge');
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' } : {}) });
+            // Rating isn't a live-ticking timer -- the persisted in-progress
+            // snapshot (TEM-251) no longer applies once we leave the timer.
+            setTimerResumeState(undefined);
+            saveActiveRep(null);
             navigate('rate');
           }}
           onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
             setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(targetDurationMinutes !== undefined ? { targetDurationMinutes } : {}), ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+            setTimerResumeState(undefined);
+            saveActiveRep(null);
             navigate('rate');
           }}
           onCancel={() => {
             setActiveSession(null);
+            setTimerResumeState(undefined);
+            saveActiveRep(null);
             navigate('dashboard', 'back');
           }}
         />

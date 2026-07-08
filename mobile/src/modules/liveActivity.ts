@@ -4,9 +4,10 @@ type PushTokenEvent = { activityId: string; token: string };
 
 type LiveActivityMod = {
   isSupported(): boolean;
-  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number): Promise<string | null>;
-  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): Promise<void>;
+  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number, wrapUpBufferSeconds: number): Promise<string | null>;
+  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number, wrapUpBufferSeconds: number): Promise<void>;
   endActivity(activityId: string): Promise<void>;
+  endOrphanedActivities(keepActivityId: string | null): Promise<void>;
   consumePendingAction(activityId: string): string | null;
   addListener(eventName: 'onPushToken', listener: (event: PushTokenEvent) => void): { remove(): void };
 };
@@ -34,10 +35,11 @@ export async function startLiveActivity(
   targetMinutes: number,
   isRecovery: boolean,
   initialElapsedSeconds = 0,
+  wrapUpBufferSeconds: number,
 ): Promise<string | null> {
   const mod = getMod();
   if (!mod || !mod.isSupported()) return null;
-  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds);
+  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds, wrapUpBufferSeconds);
 }
 
 export function updateLiveActivity(
@@ -45,12 +47,22 @@ export function updateLiveActivity(
   elapsedSeconds: number,
   isPaused: boolean,
   targetMinutes: number,
+  wrapUpBufferSeconds: number,
 ): void {
-  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused, targetMinutes);
+  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused, targetMinutes, wrapUpBufferSeconds);
 }
 
 export function endLiveActivity(activityId: string): void {
   getMod()?.endActivity(activityId);
+}
+
+// Ends every Tempo Live Activity the OS still has running except
+// keepActivityId (TEM-251) -- the sweep used when there's no persisted
+// session to resume into, so a Live Activity orphaned by a killed app (or a
+// cleared AsyncStorage) can never linger indefinitely. Pass null to end all
+// of them.
+export function endOrphanedLiveActivities(keepActivityId: string | null): void {
+  getMod()?.endOrphanedActivities(keepActivityId);
 }
 
 // Reads and clears a pending action left by a lock-screen button tap
