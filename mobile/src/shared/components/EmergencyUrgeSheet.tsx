@@ -6,7 +6,7 @@ import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DraggableSheet } from './DraggableSheet';
-import { DISPLAY_FONT } from '../lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 
 const EMERGENCY_BREATH_DURATION_MS = 2000;
 
@@ -89,8 +89,8 @@ export function EmergencyUrgeSheet({
             className="mb-2 h-20 w-20 items-center justify-center rounded-full border border-ember/40 bg-ember/10"
           >
             <Text
-              className="text-3xl font-semibold text-ember"
-              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 40, paddingBottom: 4 }}
+              className="font-semibold text-ember"
+              style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display32, paddingBottom: 4 }}
             >
               {seconds}
             </Text>

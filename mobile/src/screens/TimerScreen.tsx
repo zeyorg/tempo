@@ -28,8 +28,9 @@ import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../s
 import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
+import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -856,7 +857,7 @@ export function TimerView({
                 Leaving early
               </Text>
               <Text
-                style={{ fontFamily: DISPLAY_FONT, fontSize: 32, fontWeight: '300', color: COLORS.ink, marginBottom: 8, textAlign: 'center', lineHeight: 40 }}
+                style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, fontWeight: '300', color: COLORS.ink, marginBottom: 8, textAlign: 'center' }}
               >
                 What happened?
               </Text>
@@ -907,9 +908,8 @@ export function TimerView({
                     style={{
                       fontFamily: DISPLAY_FONT,
                       fontVariant: ['tabular-nums'],
-                      fontSize: 80,
+                      ...TYPE_STYLES.display80Tight,
                       fontWeight: '300',
-                      lineHeight: 80,
                       color: urgeLeft === 0 ? '#5c8567' : COLORS.ink,
                     }}
                   >
@@ -950,7 +950,7 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
-                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300' }}
                       className="text-ink"
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -1421,7 +1421,7 @@ function CountdownDisplay({
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink }}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}

@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Info } from 'lucide-react-native';
-import { DISPLAY_FONT } from '../lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 
 export function FocusTankInfoModal({
   visible,
@@ -47,7 +47,7 @@ export function FocusTankInfoModal({
             </View>
             <Text
               className="text-center text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontSize: 20, lineHeight: 26 }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body20 }}
             >
               What is the Focus Tank?
             </Text>
@@ -79,15 +79,15 @@ export function FocusTankInfoModal({
             <View className="flex-row gap-2">
               <View className="flex-1 items-center rounded-lg border border-sage/30 bg-sage/10 px-2 py-2">
                 <Text className="text-xs font-bold uppercase tracking-widest text-sage/70">Energized</Text>
-                <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>−20%</Text>
+                <Text className="mt-0.5 font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>−20%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-rule bg-paper px-2 py-2">
                 <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Stable</Text>
-                <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>0%</Text>
+                <Text className="mt-0.5 font-bold text-ink-mute" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>0%</Text>
               </View>
               <View className="flex-1 items-center rounded-lg border border-ember/30 bg-ember/10 px-2 py-2">
                 <Text className="text-xs font-bold uppercase tracking-widest text-ember/70">Drained</Text>
-                <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, fontSize: 16, lineHeight: 22 }}>+20%</Text>
+                <Text className="mt-0.5 font-bold text-ember" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body16 }}>+20%</Text>
               </View>
             </View>
             <Text className="mt-2.5 text-xs leading-4 text-ink-faint">
@@ -101,7 +101,7 @@ export function FocusTankInfoModal({
               Recovery
             </Text>
             <View className="flex-row items-baseline gap-1.5">
-              <Text className="font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, fontSize: 20, lineHeight: 24 }}>
+              <Text className="font-bold text-sage" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body20 }}>
                 −0.75
               </Text>
               <Text className="text-sm font-semibold text-sage/70">pts / min</Text>
@@ -165,7 +165,7 @@ function ModeChip({ label, value, color }: { label: string; value: string; color
   return (
     <View className={`flex-1 items-center rounded-lg border px-2 py-2 ${s.border} ${s.bg}`}>
       <Text className={`text-xs font-bold uppercase tracking-widest ${s.sub}`}>{label}</Text>
-      <Text className={`mt-0.5 font-bold ${s.text}`} style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24 }}>
+      <Text className={`mt-0.5 font-bold ${s.text}`} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body18 }}>
         {value}
       </Text>
     </View>

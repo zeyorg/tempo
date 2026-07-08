@@ -11,7 +11,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Bell } from 'lucide-react-native';
-import { DISPLAY_FONT } from '../lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 
 const NOTIFICATION_LINE_FADE_MS = 240;
@@ -108,8 +108,8 @@ export function NotificationPrimer({
           FIRST REP COMPLETE
         </Text>
         <Text
-          className="mb-4 text-center text-3xl font-bold text-ink"
-          style={{ fontFamily: DISPLAY_FONT, lineHeight: 38, paddingBottom: 4 }}
+          className="mb-4 text-center font-bold text-ink"
+          style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
           Same time tomorrow?
         </Text>
@@ -132,7 +132,7 @@ export function NotificationPrimer({
           >
             <Text
               className="text-center text-paper"
-              style={{ fontFamily: DISPLAY_FONT, fontSize: 18, lineHeight: 24, letterSpacing: 0.1 }}
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body18, letterSpacing: 0.1 }}
             >
               Enable reminders
             </Text>

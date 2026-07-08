@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Clock3, RotateCcw, ShieldCheck, Target, X, t
 import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import {
@@ -84,7 +84,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
             {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
           </View>
           <View className="min-w-0 flex-1">
-            <Text className={`${compact ? 'text-sm' : 'text-[14.5px]'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+            <Text className={`${compact ? 'text-xs' : 'text-sm'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
             <Text className={`${compact ? 'text-xs' : 'text-sm'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
           </View>
         </View>
@@ -92,7 +92,7 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
           <View className="flex-row items-baseline gap-0.5">
             <Text
               className={selected ? 'text-ink' : 'text-ink-mute'}
-              style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 22 : 25, lineHeight: compact ? 26 : 29, fontVariant: ['tabular-nums'] }}
+              style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body24Loose), fontVariant: ['tabular-nums'] }}
             >
               {plan.primaryPrice}
             </Text>
@@ -218,14 +218,14 @@ export function PaywallView({
         <View className="flex-row items-center">
           <View
             className="items-center justify-center"
-            style={{ width: compact ? 64 : 76, height: compact ? 64 : 76, marginLeft: -7, marginRight: -2 }}
+            style={{ width: compact ? 64 : 80, height: compact ? 64 : 80, marginLeft: -8, marginRight: 0 }}
           >
             <TempoLogo size={compact ? 34 : 40} />
           </View>
           <View className="flex-row items-baseline gap-2">
             <Text
               className="text-ink"
-              style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, paddingBottom: 1 }}
+              style={{ fontFamily: DISPLAY_FONT, fontWeight: '500', ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30), paddingBottom: 1 }}
             >
               Tempo
             </Text>
@@ -250,7 +250,7 @@ export function PaywallView({
       <View className={compact ? 'mb-3' : 'mb-4'}>
         <Text
           className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: compact ? 24 : 30, lineHeight: compact ? 29 : 36, paddingBottom: 2 }}
+          style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24Loose : TYPE_STYLES.body30Tall), paddingBottom: 2 }}
         >
           {headlineMain}
         </Text>

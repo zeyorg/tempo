@@ -4,7 +4,7 @@ import { MotionPressable } from './MotionPressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowRight, Zap } from 'lucide-react-native';
 import { LevelUpPayload } from '../lib/stamina';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
 
 const EMBER = '#a33028';
@@ -96,7 +96,7 @@ export function LevelUpSheet({
             <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: payload.isMax ? 0 : 12 }}>
               <Text style={{ fontSize: 14, color: '#2e2622', fontWeight: '600' }}>New target</Text>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', columnGap: 4 }}>
-                <Text style={{ fontFamily: DISPLAY_FONT, fontSize: 30, color: '#1e1714', fontVariant: ['tabular-nums'] }}>
+                <Text style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body30Tight, color: '#1e1714', fontVariant: ['tabular-nums'] }}>
                   {payload.newTarget}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: '#3d3530' }}>
@@ -114,7 +114,7 @@ export function LevelUpSheet({
                 </Text>
                 <View style={{ flexDirection: 'row', columnGap: 5 }}>
                   {Array.from({ length: payload.nextCompletionsRequired }).map((_, i) => (
-                    <View key={i} style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: '#ddd4c4' }} />
+                    <View key={i} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: '#ddd4c4' }} />
                   ))}
                 </View>
               </>

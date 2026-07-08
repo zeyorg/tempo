@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Check, Zap } from 'lucide-react-native';
 import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
 
 interface LevelNodeProps {
@@ -115,9 +115,8 @@ export function LevelProgressionSheet({
             <Text
               style={{
                 fontFamily: DISPLAY_FONT,
-                fontSize: 24,
+                ...TYPE_STYLES.body24Tall,
                 color: '#1e1714',
-                lineHeight: 32,
               }}
             >
               Level Progression
@@ -213,7 +212,7 @@ export function LevelProgressionSheet({
                                 You are here
                               </Text>
                               <Text
-                                style={{ fontSize: 20, fontWeight: '700', color: '#1e1714', lineHeight: 24 }}
+                                style={{ ...TYPE_STYLES.body20, fontWeight: '700', color: '#1e1714' }}
                               >
                                 {levelName}
                               </Text>
@@ -222,9 +221,8 @@ export function LevelProgressionSheet({
                               <Text
                                 style={{
                                   fontFamily: DISPLAY_FONT,
-                                  fontSize: 40,
+                                  ...TYPE_STYLES.display40Tight,
                                   color: '#1e1714',
-                                  lineHeight: 42,
                                 }}
                               >
                                 {lvl.durationTarget}
@@ -260,7 +258,7 @@ export function LevelProgressionSheet({
                                     key={i}
                                     style={{
                                       flex: 1,
-                                      height: 7,
+                                      height: 8,
                                       borderRadius: 4,
                                       backgroundColor: i < completionsHit ? '#a33028' : '#ddd4c4',
                                     }}

@@ -4,7 +4,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { ArrowUp, Bell, CalendarDays, RotateCcw } from 'lucide-react-native';
 import { AppText, Button, Screen } from '../components';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
 const EMBER = '#a33028';
@@ -129,7 +129,7 @@ export function PushPermissionScreen({
           {/* Headline */}
           <Text
             className="text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, fontSize: 32, lineHeight: 40, marginBottom: 8 }}
+            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display32, marginBottom: 8 }}
           >
             {headline}
           </Text>

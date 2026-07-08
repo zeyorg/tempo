@@ -66,7 +66,7 @@ const dashboardStyles = StyleSheet.create({
     borderBottomColor: 'rgba(30, 23, 20, 0.12)',
   },
   primaryButtonShadow: {
-    height: 73,
+    height: 72,
     borderRadius: 13,
     shadowColor: '#8c2824',
     shadowOffset: { width: 0, height: 4 },
@@ -345,12 +345,12 @@ export function Dashboard({
                 </View>
               </View>
               <View className="pb-1">
-                <View className="h-[7px] w-full overflow-hidden rounded-full bg-rule" style={dashboardStyles.focusTrack}>
+                <View className="h-2 w-full overflow-hidden rounded-full bg-rule" style={dashboardStyles.focusTrack}>
                   <Animated.View
                     style={[
                       tankFillStyle,
                       {
-                        height: 7,
+                        height: 8,
                         borderRadius: 999,
                         backgroundColor: tankCapacityFill.color,
                       },
@@ -461,7 +461,7 @@ export function Dashboard({
               </View>
 
               <View style={dashboardStyles.primaryButtonShadow}>
-                <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+                <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
                 <MotionPressable
                   onPress={startAction}
                   accessibilityRole="button"
@@ -946,7 +946,7 @@ function FirstRunBanner({
       </View>
 
       <View style={dashboardStyles.primaryButtonShadow}>
-        <View style={{ position: 'absolute', top: 5, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
+        <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />
         <MotionPressable
           onPress={onStart}
           accessibilityRole="button"

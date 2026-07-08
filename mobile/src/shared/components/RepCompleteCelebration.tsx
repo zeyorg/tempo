@@ -12,7 +12,7 @@ import { Check, Heart, Trophy, Waves } from 'lucide-react-native';
 import { RepCategory, SessionData } from '../types';
 import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
-import { DISPLAY_FONT } from '../lib/fonts';
+import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { COLORS } from '../lib/colors';
 
@@ -151,8 +151,8 @@ export function RepCompleteCelebration({
         </Animated.View>
         <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">{meta.eyebrow}</Text>
         <Text
-          className="mb-5 text-3xl font-bold text-ink"
-          style={{ fontFamily: DISPLAY_FONT, lineHeight: 38, paddingBottom: 4 }}
+          className="mb-5 font-bold text-ink"
+          style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display32, paddingBottom: 4 }}
         >
           {meta.title}
         </Text>

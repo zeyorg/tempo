@@ -3,7 +3,7 @@ import { ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-na
 import { MotionPressable } from './MotionPressable';
 import { Info } from 'lucide-react-native';
 import { FocusTankInfoModal } from './FocusTankInfoModal';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { buildFocusTankBreakdown, buildFocusTankBreakdownForDay, FocusTankBreakdownRow, formatSignedPoints, getFocusTankCapacityFill } from '../lib/focusTankBreakdown';
 import { SessionData } from '../types';
 import { DraggableSheet } from './DraggableSheet';
@@ -71,7 +71,7 @@ export function FocusTankSheet({
               <Info size={11} color="#5c8567" />
             </MotionPressable>
           </View>
-          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, fontSize: 24, lineHeight: 31 }}>
+          <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Roomy }}>
             {headerTitle}
           </Text>
           <Text className="mt-1 text-sm leading-5 text-ink-mute" style={TABULAR_NUMS}>
