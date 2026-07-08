@@ -61,8 +61,14 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/font
 import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { PaywallPlan } from '../shared/constants/paywall';
+import {
+  PREMIUM_GATE_CTA_LABEL,
+  PREMIUM_GATE_LOCKED_ANALYTICS_BODY,
+  PREMIUM_GATE_LOCKED_ANALYTICS_TITLE,
+} from '../shared/constants/premiumGate';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import {
   aggregateReturnRateByWeek,
@@ -1025,11 +1031,11 @@ function LockedPreviewChartDeck() {
 function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
   return (
     <View className="mb-5">
-      <SectionHeader title="Premium analytics" />
+      <SectionHeader title={PREMIUM_GATE_LOCKED_ANALYTICS_TITLE} />
       <MotionPressable
         onPress={onUnlock}
         accessibilityRole="button"
-        accessibilityLabel="Example analytics preview. Unlock deeper analytics."
+        accessibilityLabel="Locked Premium analytics preview. Start training with data."
         className="h-[680px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
         pressScale={0.995}
       >
@@ -1039,8 +1045,8 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           <Card className="mb-3 border-rule bg-paper">
             <View className="flex-row items-center justify-between gap-3">
               <View>
-                <Text className="text-xs font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
-                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20 }}>What Tempo can show you</Text>
+                <Text className="text-xs font-bold uppercase tracking-widest text-ember">Locked analytics preview</Text>
+                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20 }}>Training data, not just stats</Text>
               </View>
               <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
                 <Text className="text-xs font-bold text-ink-mute">example</Text>
@@ -1049,7 +1055,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           </Card>
           <LockedPreviewChartDeck />
           <SectionHeader title="Trends" />
-          <Text className="mb-2 text-xs text-ink-faint">Sampled from the real analytics cards.</Text>
+          <Text className="mb-2 text-xs text-ink-faint">Return rate, duration, and consistency signals from sample reps.</Text>
           <PremiumTrendsCard
             premium
             returnRateTrend30={getPreviewReturnRateTrend()}
@@ -1061,7 +1067,8 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
           />
           <SectionHeader title="Urge patterns" />
           {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
-          <SectionHeader title="By category" />
+          <SectionHeader title="History" />
+          <Text className="mb-2 text-xs text-ink-faint">Past reps grouped by route so you can see where training gets spent.</Text>
           <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
           <SectionHeader title="Records" />
           <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
@@ -1088,9 +1095,9 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               >
                 See when and why you escape
               </Text>
-              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">Example reps preview trends, routes, and the times urges hit hardest.</Text>
+              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
               <View className="mt-3 rounded-full bg-ember px-4 py-2">
-                <Text className="text-xs font-black text-paper">Unlock deeper analytics</Text>
+                <Text className="text-xs font-black text-paper">{PREMIUM_GATE_CTA_LABEL}</Text>
               </View>
             </View>
           </View>
@@ -1996,34 +2003,25 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
       {onUnlock && (
         <>
       <View className="mb-2 flex-row items-center justify-between gap-3">
-        <SectionLabel>What Tempo can show you</SectionLabel>
+        <SectionLabel>{PREMIUM_GATE_LOCKED_ANALYTICS_TITLE}</SectionLabel>
         <PremiumSignalBadge label="Preview" />
       </View>
       <MotionPressable
         onPress={onUnlock}
         accessibilityRole="button"
-        accessibilityLabel="Example analytics preview. Unlock deeper analytics."
+        accessibilityLabel="Locked Premium analytics preview. Start training with data."
         className="overflow-hidden rounded-[24px] border border-ember/25 bg-ember/8"
         pressScale={0.995}
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
         <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/12" />
         <View className="p-3">
-          <View className="mb-3 flex-row items-center justify-between rounded-2xl border border-ember/20 bg-paper px-3 py-3">
-            <View className="flex-1 pr-3">
-              <Text className="text-xs font-bold uppercase tracking-widest text-ember">Preview based on example reps</Text>
-              <Text className="mt-1 text-base font-black text-ink">Example analytics preview</Text>
-            </View>
-            <PremiumSignalIcon size={16} />
-          </View>
-          <View className="gap-2 opacity-90" pointerEvents="none" importantForAccessibility="no-hide-descendants">
-            <LockedPreviewChartDeck />
-          </View>
-          <View className="mt-1 items-center rounded-2xl border border-ember/25 bg-paper/90 px-4 py-4">
+          <PremiumAnalyticsPreview compact />
+          <View className="mt-2 items-center rounded-2xl border border-ember/25 bg-paper/90 px-4 py-4">
             <Text className="text-center text-base font-black text-ink">See the pattern after your reps stack up</Text>
-            <Text className="mt-1 text-center text-xs leading-5 text-ink-mute">This preview uses example reps, not hidden personal data.</Text>
+            <Text className="mt-1 text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
             <View className="mt-3 rounded-full bg-ember px-4 py-2">
-              <Text className="text-xs font-black text-paper">Unlock deeper analytics</Text>
+              <Text className="text-xs font-black text-paper">{PREMIUM_GATE_CTA_LABEL}</Text>
             </View>
           </View>
         </View>
