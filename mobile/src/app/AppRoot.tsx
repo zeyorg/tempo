@@ -1,6 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -12,17 +12,10 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelActiveRepReturnNudge, cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleActiveRepReturnNudge, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
-import {
-  BACKGROUND_AUTO_END_SECONDS,
-  BACKGROUND_RETURN_NOTIFICATION_SECONDS,
-  shouldScheduleBackgroundReturnNudge,
-  shouldShowBackgroundCheck,
-  shouldStartAwayTracking,
-} from '../shared/lib/activeRepLifecycle';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -153,12 +146,15 @@ function TempoApp() {
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
-  const [pendingBackgroundCheck, setPendingBackgroundCheck] = useState<{ durationSeconds: number; startTime: number } | null>(null);
-  const [autoEndTriggered, setAutoEndTriggered] = useState(false);
-  const [autoEndMessage, setAutoEndMessage] = useState<string | null>(null);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
-  const [planDraft, setPlanDraft] = useState<{ goal: string; category: string | null } | null>(null);
+  const [planDraft, setPlanDraft] = useState<{
+    goal: string;
+    category: string | null;
+    duration?: number;
+    mode?: SessionMode;
+    depth?: 'Deep' | 'Shallow';
+  } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const [ratingPromptPending, setRatingPromptPending] = useState(false);
@@ -194,10 +190,6 @@ function TempoApp() {
     transform: [{ translateX: -tabOffsetX.value }],
     opacity: 1 - tabGhostOpacity.value,
   }));
-  const bgStartRef = useRef<number | null>(null);
-  const bgAutoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bgReturnNudgeIdRef = useRef<string | null>(null);
-  const bgReturnNudgeGenRef = useRef(0);
 
 
   useEffect(() => {
@@ -283,138 +275,6 @@ function TempoApp() {
     }
   }, [loading, userState.onboardingComplete, screen]);
 
-  // AppState listener: detect true backgrounding during an active rep.
-  // iOS can emit transient "inactive" states while the app is still visible.
-  useEffect(() => {
-    if (Platform.OS === 'web' || screen !== 'timer') return;
-
-    const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (shouldStartAwayTracking(nextState)) {
-        if (bgStartRef.current !== null) return;
-        bgStartRef.current = Date.now();
-        bgAutoEndTimerRef.current = setTimeout(() => setAutoEndTriggered(true), BACKGROUND_AUTO_END_SECONDS * 1000);
-        if (shouldScheduleBackgroundReturnNudge(userState.preferences)) {
-          const nudgeGen = ++bgReturnNudgeGenRef.current;
-          scheduleActiveRepReturnNudge(BACKGROUND_RETURN_NOTIFICATION_SECONDS).then(id => {
-            if (nudgeGen !== bgReturnNudgeGenRef.current) {
-              cancelActiveRepReturnNudge(id);
-            } else {
-              bgReturnNudgeIdRef.current = id;
-            }
-          });
-        }
-      } else if (nextState === 'active' && bgStartRef.current !== null) {
-        if (bgAutoEndTimerRef.current) {
-          clearTimeout(bgAutoEndTimerRef.current);
-          bgAutoEndTimerRef.current = null;
-        }
-        bgReturnNudgeGenRef.current++;
-        const pendingNudgeId = bgReturnNudgeIdRef.current;
-        bgReturnNudgeIdRef.current = null;
-        cancelActiveRepReturnNudge(pendingNudgeId);
-        const bgStart = bgStartRef.current;
-        const durationSeconds = Math.floor((Date.now() - bgStart) / 1000);
-        bgStartRef.current = null;
-
-        if (!shouldShowBackgroundCheck(durationSeconds)) return;
-
-        setActiveSession(prev =>
-          prev
-            ? {
-                ...prev,
-                pauses: [
-                  ...(prev.pauses || []),
-                  { type: 'background', startTime: bgStart, durationSeconds, reason: null },
-                ],
-              }
-            : prev,
-        );
-        setPendingBackgroundCheck({ durationSeconds, startTime: bgStart });
-      }
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-
-    return () => {
-      subscription.remove();
-      bgReturnNudgeGenRef.current++;
-      if (bgAutoEndTimerRef.current) {
-        clearTimeout(bgAutoEndTimerRef.current);
-        bgAutoEndTimerRef.current = null;
-      }
-      const pendingNudgeId = bgReturnNudgeIdRef.current;
-      bgReturnNudgeIdRef.current = null;
-      cancelActiveRepReturnNudge(pendingNudgeId);
-      bgStartRef.current = null;
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen]);
-
-  // Dev/web-only hook so Playwright can visualize the native AppState return gate.
-  useEffect(() => {
-    if (!__DEV__ || Platform.OS !== 'web' || screen !== 'timer') return;
-    const win = globalThis as any;
-    if (!win?.addEventListener) return;
-
-    const handleSimulatedBackgroundCheck = (event: any) => {
-      const rawDuration = Number(event?.detail?.durationSeconds);
-      const durationSeconds = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.floor(rawDuration) : 4 * 60;
-      const startTime = Date.now() - durationSeconds * 1000;
-      setActiveSession(prev =>
-        prev
-          ? {
-              ...prev,
-              pauses: [
-                ...(prev.pauses || []),
-                { type: 'background', startTime, durationSeconds, reason: null },
-              ],
-            }
-          : prev,
-      );
-      setPendingBackgroundCheck({ durationSeconds, startTime });
-    };
-
-    win.addEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
-    return () => win.removeEventListener('tempo:simulate-background-check', handleSimulatedBackgroundCheck);
-  }, [screen]);
-
-  // Auto-end rep when backgrounded for >30 minutes
-  useEffect(() => {
-    if (!autoEndTriggered) return;
-    setAutoEndTriggered(false);
-    bgReturnNudgeGenRef.current++;
-    const pendingNudgeId = bgReturnNudgeIdRef.current;
-    bgReturnNudgeIdRef.current = null;
-    cancelActiveRepReturnNudge(pendingNudgeId);
-    if (!activeSession) return;
-
-    const bgStart = bgStartRef.current ?? Date.now();
-    const repDurationSeconds = Math.max(0, Math.floor((bgStart - (activeSession.startTime ?? bgStart)) / 1000));
-    const bgDurationSeconds = Math.floor((Date.now() - bgStart) / 1000);
-
-    const savedSession: SessionData = {
-      ...(activeSession as SessionData),
-      endTime: bgStart,
-      durationSeconds: repDurationSeconds,
-      outcome: 'failed',
-      wasAutoEnded: true,
-      pauses: [
-        ...(activeSession.pauses || []),
-        { type: 'background', startTime: bgStart, durationSeconds: bgDurationSeconds, reason: null },
-      ],
-    };
-
-    const repMinutes = Math.max(1, Math.round(repDurationSeconds / 60));
-    const minuteLabel = repMinutes === 1 ? '1 min' : `${repMinutes} min`;
-    setAutoEndMessage(`Away for ${minuteLabel} — rep ended. Starting the next one is the return.`);
-
-    setUserState(prev => ({ ...prev, sessions: [...prev.sessions, savedSession] }));
-    setActiveSession(null);
-    setPendingBackgroundCheck(null);
-    bgStartRef.current = null;
-    setScreen('dashboard');
-  }, [autoEndTriggered, activeSession]);
-
   // Reset log day filter when user navigates away from the log tab, so returning
   // to REPS manually always starts at today rather than a chart-tapped day.
   useEffect(() => {
@@ -448,7 +308,6 @@ function TempoApp() {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
     setLastSavedReward(undefined);
-    setAutoEndMessage(null);
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
@@ -512,6 +371,7 @@ function TempoApp() {
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
       goal?: string;
+      durationSeconds?: number;
     },
   ) => {
     if (activeSession) {
@@ -806,14 +666,17 @@ function TempoApp() {
           userState={userState}
           initialGoal={planDraft?.goal}
           initialCategory={planDraft?.category}
+          initialDuration={planDraft?.duration}
+          initialMode={planDraft?.mode}
+          initialDepth={planDraft?.depth}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
             setPlanDraft(null);
             setLastSavedReward(undefined);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
-          onManageCategories={(goal, category) => {
-            setPlanDraft({ goal, category });
+          onManageCategories={(goal, category, duration, mode, depth) => {
+            setPlanDraft({ goal, category, duration, mode, depth });
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}
@@ -861,6 +724,18 @@ function TempoApp() {
           }}
           onBack={() => {
             const backToRecovery = pendingSession?.mode === 'Recovery';
+            // Preserve what the user already set up (goal, category, duration,
+            // intensity) so backing out of the ritual to edit something doesn't
+            // throw the whole plan away and reset to recommendation defaults.
+            if (pendingSession && !backToRecovery) {
+              setPlanDraft({
+                goal: pendingSession.goal ?? '',
+                category: pendingSession.category ?? null,
+                duration: pendingSession.targetDurationMinutes,
+                mode: pendingSession.mode,
+                depth: pendingSession.depth,
+              });
+            }
             setPendingSession(null);
             navigate(backToRecovery ? 'recovery' : 'customize', 'back');
           }}
@@ -965,8 +840,16 @@ function TempoApp() {
           sessionConfig={activeSession}
           startBadge={activeSession.mode === 'Recovery' ? undefined : { repNumber: today.focusCount + 1, consistencyLabel: consistency.label }}
           urgeCategories={userState.preferences?.urgeCategories}
+          idleReminderEnabled={userState.preferences?.idleReminderEnabled === true}
+          leaveMirrorEnabled={userState.preferences?.leaveMirrorEnabled !== false}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+            // Finishing the rep deliberately (target hit or "I'm done early") is
+            // itself proof of the comeback, same as reaching target already is --
+            // an urge earlier in the rep should never get silently re-judged as
+            // Escaped just because the meaningful-return bank window hadn't
+            // elapsed yet when the user chose to stop.
+            const hadUrge = pauses.some(p => p.type === 'urge');
+            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' } : {}) });
             navigate('rate');
           }}
           onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
@@ -976,11 +859,6 @@ function TempoApp() {
           onCancel={() => {
             setActiveSession(null);
             navigate('dashboard', 'back');
-          }}
-          pendingBackgroundCheck={pendingBackgroundCheck}
-          onDismissBackgroundCheck={() => setPendingBackgroundCheck(null)}
-          onLeaveFromBackground={() => {
-            setPendingBackgroundCheck(null);
           }}
         />
       );
@@ -993,14 +871,22 @@ function TempoApp() {
           urgeCategories={userState.preferences?.urgeCategories}
           preferences={userState.preferences}
           onDiscard={() => {
-            setActiveSession(null);
-            navigate('dashboard', 'back');
+            // Manual log entries have no timer to return to -- back means discard.
+            // Timer-originated reps (finished/left early) should resume exactly
+            // where they left off rather than losing the rep entirely.
+            if (activeSession.isManual) {
+              setActiveSession(null);
+              navigate('dashboard', 'back');
+              return;
+            }
+            setActiveSession({ ...activeSession, endTime: undefined, outcome: undefined });
+            navigate('timer', 'back');
           }}
         />
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, autoEndMessage, pendingBackgroundCheck, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -1040,8 +926,6 @@ function TempoApp() {
                 onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
                 onOpenChallenge={() => setScreen('profile')}
                 openLadderSignal={openLadderSignal}
-                autoEndMessage={autoEndMessage}
-                onDismissAutoEndMessage={() => setAutoEndMessage(null)}
                 showPostRecoveryNudge={showPostRecoveryNudge}
                 onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
                 onSaveScheduledRep={rep =>

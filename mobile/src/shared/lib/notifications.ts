@@ -117,15 +117,17 @@ export async function scheduleRepReminders(reps: ScheduledRep[], trainedRange?: 
   }
 }
 
-export async function scheduleActiveRepReturnNudge(delaySeconds: number): Promise<string | null> {
+// Neutral, non-judgmental idle nudge fired after a rep has run well past its
+// target unattended. Informational only — never implies the user escaped.
+export async function scheduleIdleWrapUpNudge(delaySeconds: number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const N = await getNotifs();
   if (!N) return null;
   try {
     return await N.scheduleNotificationAsync({
       content: {
-        title: 'Return before escape wins',
-        body: 'Come back, then choose: continue, surf, or end honestly.',
+        title: 'Your rep is still running',
+        body: 'Open Tempo when you want to wrap it up.',
       },
       trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds, repeats: false },
     });
@@ -134,7 +136,7 @@ export async function scheduleActiveRepReturnNudge(delaySeconds: number): Promis
   }
 }
 
-export async function cancelActiveRepReturnNudge(notificationId: string | null): Promise<void> {
+export async function cancelIdleWrapUpNudge(notificationId: string | null): Promise<void> {
   if (!notificationId) return;
   const N = await getNotifs();
   if (!N) return;

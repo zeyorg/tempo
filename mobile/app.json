@@ -7,12 +7,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "tempo",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f4f0"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -20,9 +14,12 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vickiyao.tempo",
       "appleTeamId": "3879GPB4L5",
-      "buildNumber": "1",
+      "buildNumber": "16",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -32,7 +29,12 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4f0"
       },
-      "permissions": []
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "plugins": [
       "expo-font",
@@ -49,11 +51,26 @@
           "iosUrlScheme": "com.googleusercontent.apps.756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c"
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-audio",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f4f0"
+        }
+      ]
     ],
+    "experiments": {
+      "inlineModules": {
+        "watchedDirectories": [
+          "./modules/inline"
+        ]
+      }
+    },
     "extra": {
       "eas": {
-        "projectId": "14e45770-d2f5-4d1d-8c46-b627e72d80e3",
         "build": {
           "experimental": {
             "ios": {
@@ -65,15 +82,16 @@
               ]
             }
           }
-        }
+        },
+        "projectId": "bbdeca52-eee4-488f-b3d8-2a7bb12a8b21"
       }
     },
-    "owner": "zzeeyy",
+    "owner": "tempo-app",
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/14e45770-d2f5-4d1d-8c46-b627e72d80e3"
+      "url": "https://u.expo.dev/bbdeca52-eee4-488f-b3d8-2a7bb12a8b21"
     }
   }
 }

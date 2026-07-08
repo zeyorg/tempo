@@ -2,9 +2,10 @@ import { Platform } from 'react-native';
 
 type LiveActivityMod = {
   isSupported(): boolean;
-  startActivity(goal: string, repNumber: number, targetMinutes: number): Promise<string | null>;
-  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean): void;
-  endActivity(activityId: string): void;
+  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number): Promise<string | null>;
+  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): Promise<void>;
+  endActivity(activityId: string): Promise<void>;
+  consumePendingAction(activityId: string): string | null;
 };
 
 let _mod: LiveActivityMod | null = null;
@@ -28,20 +29,31 @@ export async function startLiveActivity(
   goal: string,
   repNumber: number,
   targetMinutes: number,
+  isRecovery: boolean,
+  initialElapsedSeconds = 0,
 ): Promise<string | null> {
   const mod = getMod();
-  if (!mod?.isSupported()) return null;
-  return mod.startActivity(goal, repNumber, targetMinutes);
+  if (!mod || !mod.isSupported()) return null;
+  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds);
 }
 
 export function updateLiveActivity(
   activityId: string,
   elapsedSeconds: number,
   isPaused: boolean,
+  targetMinutes: number,
 ): void {
-  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused);
+  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused, targetMinutes);
 }
 
 export function endLiveActivity(activityId: string): void {
   getMod()?.endActivity(activityId);
+}
+
+// Reads and clears a pending action left by a lock-screen button tap
+// (Resume / "I want to escape"), scoped to the given activity so a stale
+// action from an ended/killed rep can't apply to a different one. Returns
+// 'resume', 'urge', or null.
+export function consumePendingLiveActivityAction(activityId: string): string | null {
+  return getMod()?.consumePendingAction(activityId) ?? null;
 }

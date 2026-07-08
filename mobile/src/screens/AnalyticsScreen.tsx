@@ -1071,7 +1071,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
         <BlurView
           intensity={24}
           tint="light"
-          style={[StyleSheet.absoluteFillObject, { borderRadius: 28, overflow: 'hidden' }]}
+          style={[StyleSheet.absoluteFill, { borderRadius: 28, overflow: 'hidden' }]}
           pointerEvents="none"
         >
           <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">

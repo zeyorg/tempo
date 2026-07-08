@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
     } : null),
   },
   sheetBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(30, 23, 20, 0.25)',
   },
   sheetPanel: {

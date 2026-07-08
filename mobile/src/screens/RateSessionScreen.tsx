@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, BookmarkPlus, Plus } from 'lucide-react-native';
+import { ArrowLeft, BookmarkPlus, Check, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -72,6 +72,7 @@ export function RateSession({
       outcome?: RepOutcome;
       updatedPauses?: PauseBlock[];
       goal?: string;
+      durationSeconds?: number;
     },
   ) => void;
   onDiscard: () => void;
@@ -87,23 +88,52 @@ export function RateSession({
   );
   const hadUrge = urgePauses.length > 0;
 
-  const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
-    isRecovery ? 'completed' : deriveLiveRepOutcome(activeSession),
+  // Edit-on-return: duration defaults to the measured wall-clock time; the user
+  // can optionally trim a drifted/forgotten tail. Non-destructive.
+  const [durationEditing, setDurationEditing] = useState(false);
+  const [editMin, setEditMin] = useState(String(Math.floor(durationSeconds / 60)));
+  const [editSec, setEditSec] = useState(String(durationSeconds % 60));
+  const editedDurationSeconds = Math.max(
+    0,
+    (parseInt(editMin, 10) || 0) * 60 + (parseInt(editSec, 10) || 0),
   );
+  // The session as it will actually be saved -- outcome derivation and the
+  // "meaningful return" guard must both read the edited duration, not the
+  // original measured one, or trimming the tail after the outcome was first
+  // derived leaves a stale outcome saved against the new duration.
+  const sessionForOutcome = { ...activeSession, durationSeconds: editedDurationSeconds } as SessionData;
+
+  const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
+    isRecovery ? 'completed' : deriveLiveRepOutcome(sessionForOutcome),
+  );
+  const outcomeManuallySetRef = useRef(false);
+
+  // Re-derive the outcome whenever the edited duration changes, unless the
+  // user has already made an explicit choice via handleOutcomeSelect.
+  useEffect(() => {
+    if (isRecovery || outcomeManuallySetRef.current) return;
+    setSelectedOutcome(deriveLiveRepOutcome(sessionForOutcome));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editedDurationSeconds, isRecovery]);
+
+  // A manually-picked "Returned" can go stale if the user trims the duration
+  // afterward -- re-validate it against the edited duration even past the
+  // manual-set point, since only 'returned' has a duration-dependent guard.
+  useEffect(() => {
+    if (isRecovery || selectedOutcome !== 'returned') return;
+    if (!hasMeaningfulReturn(sessionForOutcome)) setSelectedOutcome('failed');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editedDurationSeconds, isRecovery, selectedOutcome]);
 
   const handleOutcomeSelect = (o: RepOutcome) => {
+    outcomeManuallySetRef.current = true;
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
-    if (o === 'returned' && !hasMeaningfulReturn(activeSession as SessionData)) {
+    if (o === 'returned' && !hasMeaningfulReturn(sessionForOutcome)) {
       setSelectedOutcome('failed');
     } else {
       setSelectedOutcome(o);
     }
   };
-
-  const distractionBackgroundCount = useMemo(
-    () => (activeSession.pauses || []).filter(p => p.type === 'background' && p.reason === 'distraction').length,
-    [activeSession.pauses],
-  );
 
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
@@ -119,6 +149,7 @@ export function RateSession({
     return init;
   });
   const [showUrgeDetail, setShowUrgeDetail] = useState(false);
+
   const saveLabel = isRecovery ? 'Save Reset' : 'Save Rep';
   const routeOptions = orderEscapeRoutesForPicker(preferences);
   const primaryRoutes = routeOptions.usual.length > 0 ? routeOptions.usual : routeOptions.more;
@@ -154,13 +185,14 @@ export function RateSession({
       reflectionNote: note.trim() || undefined,
       updatedPauses,
       goal: repTitle.trim() || activeSession.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
+      durationSeconds: editedDurationSeconds,
     });
   };
 
   return (
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
-        <IconButton icon={ArrowLeft} label="Discard" onPress={onDiscard} />
+        <IconButton icon={ArrowLeft} label="Back" onPress={onDiscard} />
         <Text className="text-lg font-bold text-ink">{saveLabel}</Text>
         <View className="h-10 w-10" />
       </View>
@@ -231,13 +263,6 @@ export function RateSession({
         </View>
       )}
 
-      {/* Repeated backgrounding note */}
-      {!isRecovery && selectedOutcome !== 'failed' && distractionBackgroundCount >= 3 && (
-        <Text className="mb-4 text-sm text-ink-mute">
-          You stepped away {distractionBackgroundCount} times in this rep.
-        </Text>
-      )}
-
       {isRecovery && (
         <Text className="mb-4 text-sm text-ink-mute">Nice reset. You're ready for the next rep.</Text>
       )}
@@ -251,10 +276,49 @@ export function RateSession({
         {saveLabel}
       </Button>
 
-      {/* Duration */}
+      {/* Duration — measured wall-clock, optionally editable */}
       <Card className="mb-4">
-        <StatLabel>Duration</StatLabel>
-        <Text className="text-3xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatDuration(durationSeconds)}</Text>
+        <View className="flex-row items-center justify-between">
+          <StatLabel>Duration</StatLabel>
+          <MotionPressable
+            onPress={() => setDurationEditing(v => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={durationEditing ? 'Done editing duration' : 'Edit duration'}
+            hitSlop={8}
+          >
+            {durationEditing ? <Check size={16} color="#a33028" /> : <Pencil size={14} color="#a33028" />}
+          </MotionPressable>
+        </View>
+        {durationEditing ? (
+          <View className="mt-1 flex-row items-end gap-2">
+            <View className="flex-1">
+              <TextField
+                value={editMin}
+                onChangeText={t => setEditMin(t.replace(/[^0-9]/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+              />
+              <Text className="mt-1 text-center text-[11px] text-ink-faint">min</Text>
+            </View>
+            <Text className="pb-3 text-2xl font-bold text-ink-faint">:</Text>
+            <View className="flex-1">
+              <TextField
+                value={editSec}
+                onChangeText={t => {
+                  const n = t.replace(/[^0-9]/g, '');
+                  setEditSec(n === '' ? '' : String(Math.min(59, parseInt(n, 10) || 0)));
+                }}
+                keyboardType="numeric"
+                placeholder="0"
+              />
+              <Text className="mt-1 text-center text-[11px] text-ink-faint">sec</Text>
+            </View>
+          </View>
+        ) : (
+          <Text className="text-3xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+            {formatDuration(editedDurationSeconds)}
+          </Text>
+        )}
       </Card>
 
       {!isRecovery && (

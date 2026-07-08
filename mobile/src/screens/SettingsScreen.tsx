@@ -17,7 +17,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
-import { ensureRepCategories } from '../shared/lib/categories';
+import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { openAppStoreReviewPage } from '../shared/lib/rating';
@@ -447,6 +447,20 @@ export function SettingsView({
           value={prefs.notificationsEnabled === true}
           onChange={v => updatePref({ notificationsEnabled: v, notificationsAsked: true })}
         />
+        <View className="h-px bg-rule" />
+        <Toggle
+          label="Idle rep reminder"
+          description="One gentle nudge if a rep is still running long after its target. Off by default."
+          value={prefs.idleReminderEnabled === true}
+          onChange={v => updatePref({ idleReminderEnabled: v })}
+        />
+        <View className="h-px bg-rule" />
+        <Toggle
+          label="Urge check on return"
+          description="If you leave the app and come back, a quick optional check: did an urge pull you away? Never affects a rep's score."
+          value={prefs.leaveMirrorEnabled !== false}
+          onChange={v => updatePref({ leaveMirrorEnabled: v })}
+        />
       </Card>
 
       <SettingsLabel>Scheduled reps</SettingsLabel>
@@ -455,13 +469,25 @@ export function SettingsView({
           <Text className="mb-3 text-sm text-ink-mute">No scheduled reps yet. Add one to plan the exact rep before it starts.</Text>
         )}
         {scheduledReps.map((rep, idx) => {
+          const repCategory = findCategoryByName(categories, rep.category);
           return (
             <View key={rep.id} className={`py-3 ${idx === scheduledReps.length - 1 ? '' : 'border-b border-rule'}`}>
               <View className="flex-row items-center justify-between gap-3">
                 <View className="flex-1">
-                  <Text className="text-sm font-bold text-ink">
-                    {rep.label?.trim() || rep.category || 'Focus rep'}
-                  </Text>
+                  <View className="flex-row items-center gap-1.5">
+                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>
+                      {rep.label?.trim() || rep.category || 'Focus rep'}
+                    </Text>
+                    {repCategory && (
+                      <View
+                        className="flex-row items-center gap-1 self-start rounded-full border px-1.5 py-0.5"
+                        style={{ borderColor: `${repCategory.color}66`, backgroundColor: `${repCategory.color}1A` }}
+                      >
+                        <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: repCategory.color }} />
+                        <Text className="text-[10px] font-semibold text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text className="mt-0.5 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                     {formatScheduledRepTime(rep)} · {rep.durationMinutes}m · {formatScheduledRepDays(rep, ' · ')}
                   </Text>

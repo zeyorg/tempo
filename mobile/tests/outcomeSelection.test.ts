@@ -1,12 +1,5 @@
 import { getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
-import {
-  deriveLiveRepOutcome,
-  getBackgroundReturnZone,
-  shouldAutoEndBackgroundedRep,
-  shouldScheduleBackgroundReturnNudge,
-  shouldShowBackgroundCheck,
-  shouldStartAwayTracking,
-} from '../src/shared/lib/activeRepLifecycle';
+import { deriveLiveRepOutcome } from '../src/shared/lib/activeRepLifecycle';
 import { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -119,61 +112,77 @@ test('escaped outcome — selecting Clean overrides to completed', () => {
   assert.strictEqual(applyOutcomeGuard('completed', s), 'completed');
 });
 
-test('inactive app state does not start away tracking', () => {
-  assert.strictEqual(shouldStartAwayTracking('inactive'), false);
-  assert.strictEqual(shouldStartAwayTracking('background'), true);
-});
-
-test('background return nudge only schedules when notifications are enabled', () => {
-  assert.strictEqual(shouldScheduleBackgroundReturnNudge(undefined), false);
-  assert.strictEqual(shouldScheduleBackgroundReturnNudge({ notificationsEnabled: false }), false);
-  assert.strictEqual(shouldScheduleBackgroundReturnNudge({ notificationsEnabled: true }), true);
-});
-
-test('background check thresholds distinguish quick drift, check-in zones, and auto-end', () => {
-  assert.strictEqual(shouldShowBackgroundCheck(29), false);
-  assert.strictEqual(shouldShowBackgroundCheck(30), true);
-  assert.strictEqual(getBackgroundReturnZone(30), 'soft');
-  assert.strictEqual(getBackgroundReturnZone(2 * 60), 'strong');
-  assert.strictEqual(getBackgroundReturnZone(10 * 60), 'likelyEscape');
-  assert.strictEqual(getBackgroundReturnZone(1799), 'likelyEscape');
-  assert.strictEqual(getBackgroundReturnZone(1800), 'autoEnded');
-  assert.strictEqual(shouldAutoEndBackgroundedRep(1799), false);
-  assert.strictEqual(shouldAutoEndBackgroundedRep(1800), true);
-});
-
-test('background check-in does not downgrade a completed target rep', () => {
+// Backgrounding is no longer an escape signal: it never downgrades a rep,
+// whether the target was reached or not. Only the intentional urge signal
+// (and an explicit 'failed' outcome) can produce a non-completed result.
+test('backgrounding never downgrades a completed target rep', () => {
   const now = Date.now();
   const s = makeSession({
     durationSeconds: 15 * 60,
     targetDurationMinutes: 15,
     pauses: [
-      {
-        type: 'background',
-        startTime: now - 2 * 60 * 1000,
-        durationSeconds: 2 * 60,
-        reason: null,
-      },
+      { type: 'background', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60, reason: null },
     ],
   });
-
   assert.strictEqual(deriveLiveRepOutcome(s), 'completed');
 });
 
-test('background check-in before the target defaults to Escaped', () => {
+test('backgrounding before the target no longer downgrades to Escaped', () => {
   const now = Date.now();
   const s = makeSession({
     durationSeconds: 2 * 60,
     targetDurationMinutes: 15,
     pauses: [
+      { type: 'background', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60, reason: null },
+    ],
+  });
+  assert.strictEqual(deriveLiveRepOutcome(s), 'completed');
+});
+
+test('an explicit failed outcome is still respected', () => {
+  const s = makeSession({ outcome: 'failed', pauses: [] });
+  assert.strictEqual(deriveLiveRepOutcome(s), 'failed');
+});
+
+test('an urge without a meaningful return derives as failed', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 6 * 60,
+    targetDurationMinutes: 15,
+    pauses: [
       {
-        type: 'background',
-        startTime: now - 2 * 60 * 1000,
-        durationSeconds: 2 * 60,
-        reason: null,
+        type: 'urge',
+        startTime: now - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
       },
     ],
   });
-
   assert.strictEqual(deriveLiveRepOutcome(s), 'failed');
+});
+
+// A deliberate Finish rep / I'm done early always pre-sets outcome: 'returned'
+// when the rep had an urge (see AppRoot's onFinish handler) -- finishing the
+// task voluntarily is itself proof of the comeback, so it must not get
+// re-judged as Escaped just because the meaningful-return bank window hadn't
+// elapsed yet. Same pauses as the 'failed' case above, only the preset differs.
+test('a pre-set returned outcome is trusted even without a meaningful-return bank window', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 6 * 60,
+    targetDurationMinutes: 15,
+    outcome: 'returned',
+    pauses: [
+      {
+        type: 'urge',
+        startTime: now - 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
+      },
+    ],
+  });
+  assert.strictEqual(hasMeaningfulReturn(s), false);
+  assert.strictEqual(deriveLiveRepOutcome(s), 'returned');
 });

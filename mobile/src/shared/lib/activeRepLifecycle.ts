@@ -1,58 +1,38 @@
-import type { AppStateStatus } from 'react-native';
-import type { RepOutcome, SessionData, UserPreferences } from '../types';
+import type { RepOutcome, SessionData } from '../types';
 import { hasMeaningfulReturn } from './trainingMetrics';
 
-export const BACKGROUND_CHECK_THRESHOLD_SECONDS = 30;
-export const BACKGROUND_STRONG_CHECK_SECONDS = 2 * 60;
-export const BACKGROUND_RETURN_NOTIFICATION_SECONDS = 3 * 60;
-export const BACKGROUND_LIKELY_ESCAPE_SECONDS = 10 * 60;
-export const BACKGROUND_AUTO_END_SECONDS = 30 * 60;
+// How long past a rep's target counts as a "long unattended tail" — drives the
+// Live Activity's neutral wrap-up hint and the optional idle notification.
+// Tunable product knob.
+export const IDLE_WRAP_UP_BUFFER_SECONDS = 15 * 60;
 
-export type BackgroundReturnZone = 'soft' | 'strong' | 'likelyEscape' | 'autoEnded';
-
-export function shouldStartAwayTracking(nextState: AppStateStatus): boolean {
-  return nextState === 'background';
-}
-
-export function shouldShowBackgroundCheck(durationSeconds: number): boolean {
-  return durationSeconds >= BACKGROUND_CHECK_THRESHOLD_SECONDS;
-}
-
-export function shouldScheduleBackgroundReturnNudge(preferences?: UserPreferences): boolean {
-  return preferences?.notificationsEnabled === true;
-}
-
-export function shouldAutoEndBackgroundedRep(durationSeconds: number): boolean {
-  return durationSeconds >= BACKGROUND_AUTO_END_SECONDS;
-}
-
-export function getBackgroundReturnZone(durationSeconds: number): BackgroundReturnZone {
-  if (durationSeconds >= BACKGROUND_AUTO_END_SECONDS) return 'autoEnded';
-  if (durationSeconds >= BACKGROUND_LIKELY_ESCAPE_SECONDS) return 'likelyEscape';
-  if (durationSeconds >= BACKGROUND_STRONG_CHECK_SECONDS) return 'strong';
-  return 'soft';
-}
+// Minimum time away (unlocked-backgrounded) before the leave-mirror can fire
+// on return. Ignores quick glances at another app. Tunable product knob.
+export const LEAVE_MIRROR_MIN_AWAY_SECONDS = 60;
 
 export function didReachTarget(session: Partial<SessionData>): boolean {
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
   return targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;
 }
 
+// A rep's outcome is driven purely by the intentional urge signal now.
+// Backgrounding is never treated as an escape (we can't reliably tell "put the
+// phone down to focus" from "switched to another app"), so it never downgrades
+// a rep. The leave-mirror captures un-self-reported urges separately, as a
+// non-scoring prompt.
 export function deriveLiveRepOutcome(activeSession: Partial<SessionData>): RepOutcome {
   if (activeSession.outcome === 'failed') return 'failed';
+  // Trust a pre-set 'returned' the same way 'failed' is trusted above -- set by
+  // the deliberate Finish rep / I'm done early path, which is itself proof of
+  // the comeback (same reasoning as "reaching target" below), so it isn't
+  // subject to re-derivation via the meaningful-return bank window.
+  if (activeSession.outcome === 'returned') return 'returned';
 
   const pauses = activeSession.pauses || [];
   const hasUrgePause = pauses.some(p => p.type === 'urge');
-  const hasMeaningfulBackgroundPause = pauses.some(
-    p => p.type === 'background' && (p.durationSeconds ?? 0) >= BACKGROUND_CHECK_THRESHOLD_SECONDS,
-  );
 
   if (hasUrgePause) {
     return hasMeaningfulReturn(activeSession as SessionData) ? 'returned' : 'failed';
-  }
-
-  if (hasMeaningfulBackgroundPause && !didReachTarget(activeSession)) {
-    return 'failed';
   }
 
   return 'completed';

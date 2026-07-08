@@ -8,15 +8,13 @@ export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'F
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
-  type: 'urge' | 'valid' | 'background';
+  type: 'urge' | 'valid';
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
-  /** Set on background pauses by the check-in overlay (TEM-23). null until user responds. */
-  reason?: 'distraction' | 'valid' | null;
 }
 
 export interface ParkedThought {
@@ -85,6 +83,14 @@ export interface UserPreferences {
   soundEnabled?: boolean;
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
+  // Opt-in: a single neutral notification if a rep runs well past its target
+  // unattended. Off by default -- it's the one interruption in the model.
+  idleReminderEnabled?: boolean;
+  // On by default: a non-scoring "did an urge pull you away?" prompt when the
+  // user returns from backgrounding the app while unlocked (never fires for
+  // locking the phone). Never fails or downgrades a rep -- the user supplies
+  // the verdict.
+  leaveMirrorEnabled?: boolean;
   defaultEscapeRoute?: EscapeRoute;
   defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;

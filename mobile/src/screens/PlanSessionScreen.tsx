@@ -10,7 +10,7 @@ import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/typ
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
-import { ensureRepCategories } from '../shared/lib/categories';
+import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -55,6 +55,11 @@ type TemplateRestoreState = {
   showSchedulePanel: boolean;
 };
 
+// mode alone is ambiguous ('Light' mode covers both the Shallow and Light
+// stops, split by depth) -- restoring a previously-picked stop needs both.
+const stopFromModeDepth = (mode: SessionMode, depth: 'Deep' | 'Shallow'): IntensityStop =>
+  INTENSITY_STOPS.find(s => s.mode === mode && s.depth === depth)?.stop ?? modeToStop(mode);
+
 function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
     return initialRecommendation;
@@ -69,6 +74,9 @@ export function PlanSession({
   initialRecommendation,
   initialGoal,
   initialCategory,
+  initialDuration,
+  initialMode,
+  initialDepth,
   onStart,
   onCancel,
   onLadderSeen,
@@ -80,6 +88,9 @@ export function PlanSession({
   initialRecommendation?: SessionRecommendation;
   initialGoal?: string;
   initialCategory?: string | null;
+  initialDuration?: number;
+  initialMode?: SessionMode;
+  initialDepth?: 'Deep' | 'Shallow';
   onStart: (
     goal: string,
     type: SessionType,
@@ -92,7 +103,13 @@ export function PlanSession({
   ) => void;
   onCancel: () => void;
   onLadderSeen?: (level: number) => void;
-  onManageCategories?: (goal: string, category: string | null) => void;
+  onManageCategories?: (
+    goal: string,
+    category: string | null,
+    duration?: number,
+    mode?: SessionMode,
+    depth?: 'Deep' | 'Shallow',
+  ) => void;
   onUpgrade?: (plan: PaywallPlan) => void;
   onScheduleRep?: (rep: ScheduledRep) => void;
 }) {
@@ -103,12 +120,25 @@ export function PlanSession({
   const stamina = useMemo(() => getStaminaTracking(userState.sessions), [userState.sessions]);
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
-  const [stop, setStop] = useState<IntensityStop>(defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode));
+  const [stop, setStop] = useState<IntensityStop>(
+    initialMode && initialDepth
+      ? stopFromModeDepth(initialMode, initialDepth)
+      : defaults.mode === 'Recovery' ? 'Light' : modeToStop(defaults.mode),
+  );
 
   // Duration chips: a cumulative ladder that grows with your stamina level (never fluctuates with the
   // recommendation), unioned with any custom durations the user has added.
   const ladder = useMemo(() => getDurationLadder(stamina), [stamina]);
-  const [customDurations, setCustomDurations] = useState<number[]>(() => userState.preferences?.customDurations || []);
+  const [customDurations, setCustomDurations] = useState<number[]>(() => {
+    const saved = userState.preferences?.customDurations || [];
+    // A restored initialDuration (backing out of the Ritual screen) can be a
+    // custom value never saved to preferences -- without adding it here, no
+    // chip in the list below would match it, so nothing renders as selected.
+    if (initialDuration && !ladder.includes(initialDuration) && !saved.includes(initialDuration)) {
+      return [...saved, initialDuration].sort((a, b) => a - b);
+    }
+    return saved;
+  });
   const templateReps = useMemo(
     () => (userState.preferences?.scheduledReps || []).slice().sort((a, b) => {
       const firstDayA = a.daysOfWeek[0] ?? 7;
@@ -130,7 +160,7 @@ export function PlanSession({
     () => snapToLadder(defaults.durationMinutes, allDurations),
     [defaults.durationMinutes, allDurations],
   );
-  const [duration, setDuration] = useState(recommendedDuration);
+  const [duration, setDuration] = useState(initialDuration ?? recommendedDuration);
 
   // One-time "new" highlight on the duration(s) unlocked since the user last opened this menu.
   const [newlyUnlocked] = useState<Set<number>>(() => {
@@ -346,13 +376,14 @@ export function PlanSession({
               const selected = isScheduledRepTemplateApplied(rep);
               const title = rep.label || `${rep.durationMinutes}m rep`;
               const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${rep.durationMinutes}m / ${getScheduledRepModeLabel(rep)}`;
+              const repCategory = findCategoryByName(categories, rep.category);
               return (
                 <MotionPressable
                   key={rep.id}
                   onPress={() => applyScheduledRepTemplate(rep)}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${selected ? ', selected, tap again to restore draft' : ''}`}
+                  accessibilityLabel={`Use scheduled rep template, ${title}, ${detail}${repCategory ? `, ${repCategory.name}` : ''}${selected ? ', selected, tap again to restore draft' : ''}`}
                   className={
                     'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
                     (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
@@ -363,7 +394,18 @@ export function PlanSession({
                     {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
                   </View>
                   <View className="flex-1">
-                    <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                    <View className="flex-row items-center gap-1.5">
+                      <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
+                      {repCategory && (
+                        <View
+                          className="flex-row items-center gap-1 self-start rounded-full border px-1.5 py-0.5"
+                          style={{ borderColor: `${repCategory.color}66`, backgroundColor: `${repCategory.color}1A` }}
+                        >
+                          <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: repCategory.color }} />
+                          <Text className="text-[10px] font-semibold text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
+                        </View>
+                      )}
+                    </View>
                     <Text
                       className="mt-0.5 text-xs text-ink-mute"
                       numberOfLines={2}
@@ -598,7 +640,7 @@ export function PlanSession({
         selectedName={activeSelectedCategory}
         onSelect={setSelectedCategory}
         preferences={userState.preferences}
-        onManage={() => onManageCategories?.(goal, activeSelectedCategory)}
+        onManage={() => onManageCategories?.(goal, activeSelectedCategory, duration, current.mode, current.depth)}
         onLockedPress={() => setPaywallOpen(true)}
       />
 

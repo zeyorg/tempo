@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -15,7 +15,6 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { AppText, Button, IconButton, StatLabel } from '../components';
@@ -23,12 +22,14 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { consumePendingLiveActivityAction, endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
+import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
-import { shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
-import { getBackgroundReturnZone } from '../shared/lib/activeRepLifecycle';
+import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -36,7 +37,6 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const RUNNING_HALO_DURATION_MS = 4000;
 const RUNNING_HALO_RESET_MS = 400;
-const INTRO_FADE_IN_MS = 180;
 const INTRO_VISIBLE_MS = 900;
 const INTRO_DONE_MS = 1200;
 const URGE_RESET_MS = 300;
@@ -60,65 +60,6 @@ type DevTimerOutcome = 'clean' | 'returned' | 'escaped';
 function formatBankRemaining(seconds: number): string {
   if (seconds <= 60) return 'under a min';
   return `${Math.ceil(seconds / 60)} min`;
-}
-
-function formatAwayDuration(seconds: number): string {
-  if (seconds >= 60) {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins} min ${secs} sec`;
-  }
-  return `${seconds} sec`;
-}
-
-function getBackgroundReturnCopy(durationSeconds: number) {
-  const zone = getBackgroundReturnZone(durationSeconds);
-  if (zone === 'likelyEscape') {
-    return {
-      zone,
-      eyebrow: 'LONG DRIFT',
-      title: 'Did the rep break?',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Mark what happened, then make the next return.`,
-      primaryLabel: 'I returned',
-      primarySub: 'Continue the rep',
-      surfSub: 'Still feel pulled away',
-      endLabel: 'Log as escaped',
-    };
-  }
-  if (zone === 'autoEnded') {
-    return {
-      zone,
-      eyebrow: 'REP ENDED',
-      title: 'This rep already ended.',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Log it honestly, then start the next return.`,
-      primaryLabel: 'Log as escaped',
-      primarySub: 'Close this ended rep',
-      surfSub: undefined,
-      endLabel: 'Review dashboard',
-    };
-  }
-  if (zone === 'strong') {
-    return {
-      zone,
-      eyebrow: 'RETURN GATE',
-      title: 'Caught the drift.',
-      body: `You were away for ${formatAwayDuration(durationSeconds)}. Choose the honest return.`,
-      primaryLabel: 'Continue rep',
-      primarySub: "I'm back",
-      surfSub: 'Still pulled away',
-      endLabel: 'I gave in',
-    };
-  }
-  return {
-    zone,
-    eyebrow: 'QUICK DRIFT',
-    title: 'Quick return.',
-    body: `Away for ${formatAwayDuration(durationSeconds)}. Keep the rep moving.`,
-    primaryLabel: 'Continue rep',
-    primarySub: "I'm back",
-    surfSub: 'Need help staying back',
-    endLabel: 'End rep',
-  };
 }
 
 function buildPauseBlock({
@@ -151,9 +92,8 @@ export function TimerView({
   onCancel,
   startBadge,
   urgeCategories,
-  pendingBackgroundCheck,
-  onDismissBackgroundCheck,
-  onLeaveFromBackground,
+  idleReminderEnabled,
+  leaveMirrorEnabled,
 }: {
   sessionConfig: Partial<SessionData>;
   onFinish: (durationSeconds: number, pauses: PauseBlock[], parkedThoughts: ParkedThought[], targetDurationMinutes: number) => void;
@@ -161,22 +101,27 @@ export function TimerView({
   onCancel: () => void;
   startBadge?: { repNumber: number; consistencyLabel: string };
   urgeCategories?: string[];
-  pendingBackgroundCheck?: { durationSeconds: number; startTime: number } | null;
-  onDismissBackgroundCheck?: () => void;
-  onLeaveFromBackground?: () => void;
+  idleReminderEnabled?: boolean;
+  leaveMirrorEnabled?: boolean;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const categoryRows = (() => {
     const mid = Math.ceil(effectiveCategories.length / 2);
     return [effectiveCategories.slice(0, mid), effectiveCategories.slice(mid)].filter(r => r.length > 0);
   })();
-  const [elapsed, setElapsed] = useState(0);
+  // Seeded from sessionConfig.durationSeconds when returning to a rep that was
+  // already in progress (e.g. the user backed out of the rate screen) -- 0 for
+  // a fresh rep, since durationSeconds is only ever set once a rep has ended.
+  const [elapsed, setElapsed] = useState(() => sessionConfig.durationSeconds ?? 0);
   const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>('running');
   const [pauses, setPauses] = useState<PauseBlock[]>([]);
   const [pauseStart, setPauseStart] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [urgeLeft, setUrgeLeft] = useState(30);
-  const [introVisible, setIntroVisible] = useState(Boolean(startBadge));
+  // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
+  // resuming one already in progress (e.g. backing out of Rate Session), and
+  // that resume should land straight on the running timer, not replay the intro.
+  const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
   const [targetReached, setTargetReached] = useState(false);
   const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>([]);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
@@ -242,8 +187,10 @@ export function TimerView({
 
   useEffect(() => {
     if (!introVisible) return;
-    introOpacity.value = withTiming(1, { duration: reduceMotion ? motion.duration.instant : INTRO_FADE_IN_MS, easing: Easing.out(Easing.cubic) });
-    introScale.value = reduceMotion ? 1 : withSpring(1, { damping: 8, stiffness: 160 });
+    // Appears instantly (no fade/scale-in) -- it should just be there the
+    // moment the rep starts. Only the timed dismissal below still animates.
+    introOpacity.value = 1;
+    introScale.value = 1;
     const out = setTimeout(() => {
       introOpacity.value = withTiming(0, { duration: reduceMotion ? motion.duration.instant : motion.duration.standard }, () => undefined);
     }, INTRO_VISIBLE_MS);
@@ -254,39 +201,113 @@ export function TimerView({
     };
   }, [introVisible, reduceMotion, introOpacity, introScale]);
 
+  // Wall-clock elapsed: the running segment is timestamped, so focus time keeps
+  // advancing while the app is backgrounded (JS timers suspend, but we recompute
+  // from the timestamp on every foreground) and stays in lock-step with the
+  // Live Activity's native tick. Paused/urge time is excluded — banked into
+  // accumulatedMs when a running segment ends.
+  const runStartRef = useRef<number | null>(null);
+  const accumulatedMsRef = useRef((sessionConfig.durationSeconds ?? 0) * 1000);
   useEffect(() => {
-    if (state !== 'running' || introVisible) return;
-    const id = setInterval(() => setElapsed(v => v + 1), 1000);
-    return () => clearInterval(id);
+    if (introVisible) return;
+    if (state !== 'running') {
+      // Leaving a running segment: bank the elapsed wall-clock into the total.
+      if (runStartRef.current !== null) {
+        accumulatedMsRef.current += Date.now() - runStartRef.current;
+        runStartRef.current = null;
+        setElapsed(Math.floor(accumulatedMsRef.current / 1000));
+      }
+      return;
+    }
+    if (runStartRef.current === null) runStartRef.current = Date.now();
+    const tick = () => {
+      const start = runStartRef.current ?? Date.now();
+      setElapsed(Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    // On returning to foreground, also force a fresh Live Activity push. The
+    // widget's countdown->overtime flip while backgrounded depends on iOS
+    // honoring `staleDate` and reloading the timeline at that exact moment,
+    // which isn't guaranteed -- this resync guarantees the widget is correct
+    // the instant the user actually looks at it, independent of that.
+    const sub = AppState.addEventListener('change', s => {
+      if (s !== 'active') return;
+      tick();
+      const laId = liveActivityIdRef.current;
+      if (Platform.OS === 'ios' && laId) {
+        const start = runStartRef.current ?? Date.now();
+        const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
+        updateLiveActivity(laId, freshElapsed, false, targetMinutesRef.current);
+      }
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, [state, introVisible]);
 
   // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
   const liveActivityIdRef = useRef<string | null>(null);
   const elapsedRef = useRef(elapsed);
   const stateRef = useRef(state);
+  const targetMinutesRef = useRef(targetMinutes);
   useEffect(() => { elapsedRef.current = elapsed; }, [elapsed]);
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { targetMinutesRef.current = targetMinutes; }, [targetMinutes]);
 
+  // Always-latest ref for action functions read from event listeners
+  // (AppState changes, lock-screen pending actions) that must never close
+  // over a stale pauseStart/elapsed from the render that registered them.
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (awaySeconds: number) => void }>({
+    resumeFromPause: () => {},
+    returnFocus: () => {},
+    triggerUrgeSurf: () => {},
+    startPause: () => {},
+    logPastUrge: () => {},
+  });
+
+  const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (Platform.OS !== 'ios' || isRecovery) return;
+    if (Platform.OS !== 'ios') return;
 
-    let updateTimer: ReturnType<typeof setInterval> | null = null;
-
+    let cancelled = false;
+    const initialElapsed = sessionConfig.durationSeconds ?? 0;
+    // Seeded from the same targetMinutes state the screen itself uses (which
+    // falls back to 0 for an untargeted rep, not a default duration) so the
+    // widget's countdown/overtime mode matches the in-app ring from the start.
+    // initialElapsed is passed straight into startActivity's own initial
+    // ContentState instead of seeding at elapsed 0 and correcting with a
+    // second, separately-raced updateActivity call afterward -- when
+    // resuming a rep already in progress, that used to leave a real window
+    // where the widget ticked from the wrong starting point until whichever
+    // of the two native pushes happened to land second (not guaranteed to
+    // be the correct one).
     startLiveActivity(
-      sessionConfig.goal || 'Focus rep',
+      sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       startBadge?.repNumber ?? 1,
-      sessionConfig.targetDurationMinutes ?? 25,
+      targetMinutes,
+      isRecovery,
+      initialElapsed,
     ).then(id => {
-      if (!id) return;
+      // The effect may have already cleaned up (fast start-then-discard) by
+      // the time this resolves -- assigning to the ref here would orphan a
+      // real Activity that cleanup already had its one chance to end.
+      if (cancelled) {
+        if (id) endLiveActivity(id);
+        return;
+      }
       liveActivityIdRef.current = id;
-      // Push elapsed update every 30 s (ActivityKit throttles more frequent pushes)
-      updateTimer = setInterval(() => {
-        updateLiveActivity(id, elapsedRef.current, stateRef.current !== 'running');
-      }, 30_000);
+    }).catch(() => {
+      if (cancelled) return;
+      // Only a genuine startActivity rejection reaches here now. Treat it
+      // the same as the existing null-result case (disabled/unsupported
+      // Live Activities) -- the rep still runs fine without one.
+      liveActivityIdRef.current = null;
     });
 
     return () => {
-      if (updateTimer) clearInterval(updateTimer);
+      cancelled = true;
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
@@ -294,6 +315,154 @@ export function TimerView({
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Optional, opt-in: one neutral nudge if the rep is still running well past
+  // its target. Kept in its own effect (rather than the mount effect above)
+  // so extending/shortening the target via the +/-1 min buttons reschedules
+  // it against the new target instead of firing at the stale original time.
+  useEffect(() => {
+    // Paused and urge-surf time is excluded from the wall-clock elapsed bank
+    // (see the running-segment effect above), so a nudge scheduled against
+    // "now" while running would drift out of sync with real focus time the
+    // moment the rep leaves 'running' -- gate on it and let re-entering
+    // 'running' reschedule against the then-current elapsed.
+    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
+    let cancelled = false;
+    const targetSeconds = targetMinutes * 60;
+    const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
+    scheduleIdleWrapUpNudge(remaining).then(id => {
+      // The effect may have already cleaned up (target changed again, or
+      // unmounted) by the time this resolves -- assigning to the ref here
+      // would silently un-cancel a nudge the cleanup below already cancelled.
+      if (cancelled) {
+        cancelIdleWrapUpNudge(id);
+        return;
+      }
+      idleNudgeIdRef.current = id;
+    });
+    return () => {
+      cancelled = true;
+      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
+      idleNudgeIdRef.current = null;
+    };
+  }, [idleReminderEnabled, isRecovery, state, targetMinutes]);
+
+  // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
+  // started, so it only needs a push when the rep's running/paused state
+  // actually changes, or the target is edited (the +/-1 min controls) --
+  // not on a timer.
+  //
+  // Computed directly from the wall-clock refs rather than elapsedRef: the
+  // wall-clock effect above banks accumulatedMsRef synchronously the instant
+  // `state` changes, but elapsedRef only catches up via its own effect on the
+  // *next* commit (once `elapsed` state has re-rendered). Reading elapsedRef
+  // here would push a value that's one transition stale, which is exactly
+  // the drift the widget showed after a few pause/urge/resume cycles.
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const id = liveActivityIdRef.current;
+    if (!id) return;
+    const isPaused = state !== 'running';
+    const freshElapsed = isPaused
+      ? Math.floor(accumulatedMsRef.current / 1000)
+      : Math.floor((accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))) / 1000);
+    updateLiveActivity(id, freshElapsed, isPaused, targetMinutes);
+  }, [state, targetMinutes]);
+
+  // Push once when the rep crosses its target so the Live Activity flips from
+  // countdown to "+overtime" immediately while foregrounded. (When backgrounded,
+  // the activity's staleDate handles the same flip natively.)
+  const laPastTargetRef = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const past = target > 0 && elapsed >= target;
+    if (past === laPastTargetRef.current) return;
+    laPastTargetRef.current = past;
+    const id = liveActivityIdRef.current;
+    if (id) updateLiveActivity(id, elapsed, state !== 'running', targetMinutes);
+  }, [elapsed, target, state, targetMinutes]);
+
+  // Leave-mirror: a non-scoring "did an urge pull you away?" check when the
+  // user returns from backgrounding the app while UNLOCKED (they actively
+  // tapped away). Locking the phone never fires this -- that's still
+  // focusing. Fires at most once per rep, and only proposes logging an urge;
+  // it can never fail or downgrade the rep itself.
+  // ponytail: isDeviceLocked() is iOS-only (no Kotlin side yet) -- on Android
+  // it always reports "not locked", so every sufficiently long backgrounding
+  // is treated as unlocked-away there. Add DeviceLockState.kt for parity if
+  // Android leave-mirror false-positive rate turns out to matter.
+  const leaveStartRef = useRef<number | null>(null);
+  const leaveMirrorShownRef = useRef(false);
+  useEffect(() => {
+    // Web's Alert.alert with multiple buttons is unreliable (the "Log it"
+    // callback may never fire), and isDeviceLocked() always reports false
+    // there anyway, so this whole flow is native-only. Lock-screen pending
+    // action consumption below still applies to recovery (it now gets the
+    // same Live Activity); only the leave-mirror tracking/prompt further
+    // down is gated to non-recovery, since "did an urge pull you away?"
+    // doesn't apply to a reset.
+    if (Platform.OS === 'web') return;
+
+    const onChange = (next: string) => {
+      if (next === 'background') {
+        // Only while actually running -- a manual pause or urge-surf already
+        // has its own open pause block; layering a leave-mirror urge on top
+        // of that would create overlapping pause data on return.
+        if (!isRecovery && leaveMirrorEnabled !== false && stateRef.current === 'running' && !isDeviceLocked()) {
+          leaveStartRef.current = Date.now();
+        }
+        return;
+      }
+      if (next !== 'active') return;
+
+      // A lock-screen button tap (Resume / Pause / "I want to escape") always
+      // takes priority over the leave-mirror's own guess about what happened
+      // -- the user already told us explicitly. The Live Activity shows
+      // "Resume" whenever isPaused is true, which covers BOTH the manual
+      // 'paused' state and 'urge' (isPaused = state !== 'running') -- resume
+      // needs to handle both, routing to the matching in-app action for each.
+      const pending = liveActivityIdRef.current
+        ? consumePendingLiveActivityAction(liveActivityIdRef.current)
+        : null;
+      let handledByPendingAction = false;
+      if (pending === 'resume' && stateRef.current === 'paused') {
+        latestActionsRef.current.resumeFromPause();
+        handledByPendingAction = true;
+      } else if (pending === 'resume' && stateRef.current === 'urge') {
+        latestActionsRef.current.returnFocus();
+        handledByPendingAction = true;
+      } else if (pending === 'urge' && stateRef.current === 'running') {
+        latestActionsRef.current.triggerUrgeSurf();
+        handledByPendingAction = true;
+      } else if (pending === 'pause' && stateRef.current === 'running') {
+        latestActionsRef.current.startPause();
+        handledByPendingAction = true;
+      }
+
+      // Everything below is the leave-mirror's own guess -- urge-specific,
+      // recovery-exempt.
+      if (isRecovery) return;
+      if (leaveStartRef.current === null) return;
+      const awaySeconds = Math.floor((Date.now() - leaveStartRef.current) / 1000);
+      leaveStartRef.current = null;
+      if (handledByPendingAction) return;
+      if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
+      if (leaveMirrorShownRef.current) return;
+      if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
+      leaveMirrorShownRef.current = true;
+      Alert.alert(
+        'Did an urge pull you away?',
+        'Log it if that pulled you off track. No effect on your rep either way.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
+        ],
+      );
+    };
+
+    const sub = AppState.addEventListener('change', onChange);
+    return () => sub.remove();
+  }, [isRecovery, leaveMirrorEnabled]);
 
   useEffect(() => {
     if (state !== 'urge' || urgeLeft <= 0) return;
@@ -495,6 +664,62 @@ export function TimerView({
     fireHaptic('return');
   };
 
+  // Shared by the manual "I want to escape" button and a lock-screen button
+  // tap -- one accurate urge-surf entry point.
+  const triggerUrgeSurf = () => {
+    fireHaptic('urge');
+    setPauseStart(Date.now());
+    setSelectedCategory(null);
+    setUrgeLeft(30);
+    setState('urge');
+  };
+
+  // Leave-mirror "Log it": the user is already back by the time this fires
+  // (the prompt only shows on return), so there's nothing left to surf --
+  // routing through triggerUrgeSurf would send them into a 30s breathing
+  // screen for a moment that's already over. Just record the away period as
+  // an urge pause after the fact, with a brief pulse instead of a full screen.
+  const logPastUrge = (awaySeconds: number) => {
+    // This Alert's onPress is a stale callback that can fire well after it
+    // was raised -- e.g. the user leaves it unanswered, gets pulled away
+    // again, taps a lock-screen action that changes state via the pending-
+    // action path, then finally answers the old prompt. The away-time
+    // accounting below only makes sense for the 'running' segment it was
+    // raised against; if state has since moved on, applying it now would
+    // mutate elapsed/accumulatedMs out from under whatever state transition
+    // already happened, so just drop the stale answer instead.
+    if (stateRef.current !== 'running') return;
+    // The wall clock kept ticking through the away period since there was no
+    // open pause block for it -- back the away time out of the banked elapsed
+    // now, or the rep's saved duration/target credit would silently include
+    // time the user just told us they were pulled away for.
+    const currentElapsed = Math.floor(
+      (accumulatedMsRef.current + (runStartRef.current ? Date.now() - runStartRef.current : 0)) / 1000,
+    );
+    const adjustedElapsed = subtractAwayTimeFromElapsed(currentElapsed, awaySeconds, target);
+    accumulatedMsRef.current = adjustedElapsed * 1000;
+    if (stateRef.current === 'running') runStartRef.current = Date.now();
+    elapsedRef.current = adjustedElapsed;
+    setElapsed(adjustedElapsed);
+    setPauses(prev => [
+      ...prev,
+      {
+        type: 'urge',
+        startTime: Date.now() - awaySeconds * 1000,
+        durationSeconds: awaySeconds,
+        pausedAtElapsedSeconds: adjustedElapsed,
+        returnedToFocusAtElapsedSeconds: adjustedElapsed,
+      },
+    ]);
+    fireHaptic('return');
+    pulse.value = withSequence(
+      withTiming(1.04, { duration: 360, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 640, easing: Easing.out(Easing.quad) }),
+    );
+  };
+
+  latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf, startPause, logPastUrge };
+
   const triggerLeave = () => {
     if (pauseStart) {
       setPauses(prev => [
@@ -532,55 +757,6 @@ export function TimerView({
       onLeaveEarly(elapsed, pauses, outcome, parkedThoughts, targetMinutes);
     } else {
       onFinish(elapsed, pauses, parkedThoughts, targetMinutes);
-    }
-  };
-
-  const markBackgroundCheck = (reason: 'valid' | 'distraction') => {
-    if (!pendingBackgroundCheck) return pauses;
-    const hasPause = pauses.some(p => p.type === 'background' && p.startTime === pendingBackgroundCheck.startTime);
-    const marked = hasPause
-      ? pauses.map(p =>
-          p.type === 'background' && p.startTime === pendingBackgroundCheck.startTime
-            ? { ...p, durationSeconds: pendingBackgroundCheck.durationSeconds, reason }
-            : p,
-        )
-      : [
-          ...pauses,
-          {
-            type: 'background' as const,
-            startTime: pendingBackgroundCheck.startTime,
-            durationSeconds: pendingBackgroundCheck.durationSeconds,
-            reason,
-          },
-        ];
-    setPauses(marked);
-    return marked;
-  };
-
-  const continueAfterBackground = () => {
-    markBackgroundCheck('valid');
-    onDismissBackgroundCheck?.();
-    fireHaptic('return');
-  };
-
-  const surfAfterBackground = () => {
-    markBackgroundCheck('distraction');
-    onDismissBackgroundCheck?.();
-    setPauseStart(Date.now());
-    setSelectedCategory(null);
-    setUrgeLeft(30);
-    setState('urge');
-    fireHaptic('urge');
-  };
-
-  const endAfterBackground = () => {
-    const finalPauses = markBackgroundCheck('distraction');
-    onLeaveFromBackground?.();
-    fireHaptic('complete');
-    if (onLeaveEarly) {
-      onLeaveEarly(elapsed, finalPauses, 'failed', parkedThoughts, targetMinutes);
-    } else {
-      onFinish(elapsed, finalPauses, parkedThoughts, targetMinutes);
     }
   };
 
@@ -630,9 +806,6 @@ export function TimerView({
   const timerMeta = target > 0
     ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
-  const backgroundReturnCopy = pendingBackgroundCheck
-    ? getBackgroundReturnCopy(pendingBackgroundCheck.durationSeconds)
-    : null;
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
@@ -663,13 +836,15 @@ export function TimerView({
         </Animated.View>
       )}
 
-      <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
-        <IconButton
-          icon={Square}
-          label="Leave early"
-          onPress={() => setLeaveConfirmVisible(true)}
-        />
-      </View>
+      {!isRecovery && (
+        <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
+          <IconButton
+            icon={Square}
+            label="Leave early"
+            onPress={() => setLeaveConfirmVisible(true)}
+          />
+        </View>
+      )}
 
       <View style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}>
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
@@ -778,6 +953,8 @@ export function TimerView({
                       style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300' }}
                       className="text-ink"
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.5}
                     >
                       {formatClock(elapsed)}
                     </Text>
@@ -821,19 +998,6 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
-              {/* Finish rep — prominent once target hit */}
-              {!isRecovery && (targetReached || target === 0) && (
-                <MotionPressable
-                  onPress={finish}
-                  accessibilityRole="button"
-                  accessibilityLabel="Finish rep"
-                  className="mb-3 min-h-[56px] items-center justify-center rounded-2xl bg-sage px-4 py-3"
-                  pressScale={0.985}
-                >
-                  <Text className="text-base font-bold text-paper">Finish rep</Text>
-                </MotionPressable>
-              )}
-
               {/* TEM-56: Timer management zone — [– 1m] [Pause] [+ 1m] */}
               <View className="mb-3 flex-row items-center gap-3">
                 {target > 0 && (
@@ -875,18 +1039,13 @@ export function TimerView({
               {/* TEM-55: Urge zone — hidden during recovery (no urge mechanic applies) */}
               {!isRecovery && (
                 <MotionPressable
-                  onPress={() => {
-                    fireHaptic('urge');
-                    setPauseStart(Date.now());
-                    setSelectedCategory(null);
-                    setState('urge');
-                  }}
+                  onPress={triggerUrgeSurf}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
-                  className="mb-3 min-h-[48px] w-full items-center justify-center rounded-2xl border border-ember/25 bg-paper-lift px-4 py-3"
+                  className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                   pressScale={0.985}
                 >
-                  <Text className="text-center text-sm font-semibold text-ember">I want to escape</Text>
+                  <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
                 </MotionPressable>
               )}
 
@@ -908,26 +1067,40 @@ export function TimerView({
                 </MotionPressable>
                 {/* TEM-54: Before target — early-finish path opens sheet (not window.confirm) */}
                 {/* TEM-141: inline sub-60s warning on first tap when elapsed < 60 */}
-                {!isRecovery && target > 0 && !targetReached && (
-                  <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
+                {/* Target reached replaces the lower early-finish slot so the controls don't jump vertically. */}
+                <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209,202,191,0.25)', marginTop: 4, paddingTop: 10 }}>
+                  {/* target === 0 (untargeted) alone doesn't mean "done" -- guard it with the
+                      same sub-60s threshold as confirmEarlyFinish, or an untargeted rep finished
+                      seconds in would skip both the warning and the confirmation sheet. */}
+                  {!isRecovery && (targetReached || (target === 0 && elapsed >= 60)) ? (
+                    <MotionPressable
+                      onPress={finish}
+                      accessibilityRole="button"
+                      accessibilityLabel="Finish rep"
+                      className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
+                      pressScale={0.985}
+                    >
+                      <Text className="text-sm font-semibold text-sage">Finish rep</Text>
+                    </MotionPressable>
+                  ) : (
                     <MotionPressable
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
-                      accessibilityLabel="I'm done early. Finish the rep now"
+                      accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
                       pressScale={0.985}
                     >
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
-                    {showSubSixtyWarning && (
-                      <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_EXIT_MS)}>
-                        <Text className="mt-2 text-center text-xs text-clay">
-                          Under 60 s. This rep won't count toward your tally.
-                        </Text>
-                      </Animated.View>
-                    )}
-                  </View>
-                )}
+                  )}
+                  {showSubSixtyWarning && !targetReached && (
+                    <Animated.View entering={FadeIn.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_ENTER_MS)} exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : SUB_SIXTY_WARNING_EXIT_MS)}>
+                      <Text className="mt-2 text-center text-xs text-clay">
+                        Under 60 s. This rep won't count toward your tally.
+                      </Text>
+                    </Animated.View>
+                  )}
+                </View>
               </View>
 
               {ENABLE_DEV_TIMER_CONTROLS && (
@@ -1085,9 +1258,13 @@ export function TimerView({
             exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
-            <Text className="mb-1 text-lg font-bold text-ink">Finish this rep early?</Text>
-            <Text className="mb-5 text-sm leading-5 text-ink-mute">
-              Elapsed {formatClock(elapsed)} · Task complete, no urges. Logs as a clean rep.
+            <Text className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
+            <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+              Elapsed {formatClock(elapsed)} · {isRecovery
+                ? 'Ends the reset now.'
+                : pauses.some(p => p.type === 'urge')
+                  ? 'You handled an urge and came back. Logs as Returned.'
+                  : 'Task complete, no urges. Logs as a clean rep.'}
             </Text>
             <MotionPressable
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
@@ -1095,7 +1272,7 @@ export function TimerView({
               className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
               pressScale={0.985}
             >
-              <Text className="text-base font-bold text-paper">Finish rep</Text>
+              <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
             </MotionPressable>
             <MotionPressable
               onPress={() => setFinishEarlyVisible(false)}
@@ -1120,76 +1297,6 @@ export function TimerView({
         onCancel={() => setLeaveConfirmVisible(false)}
       />
 
-      {backgroundReturnCopy != null && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 100,
-            paddingTop: insets.top + 24,
-            paddingBottom: insets.bottom + 24,
-          }}
-          className="bg-paper items-center justify-center px-7"
-        >
-          <View className="mb-8 items-center">
-            <Text className="mb-3 text-xs font-semibold uppercase tracking-[3px] text-clay text-center">
-              {backgroundReturnCopy.eyebrow}
-            </Text>
-            <Text className="mb-3 text-3xl font-bold text-ink text-center" style={{ fontFamily: DISPLAY_FONT, lineHeight: 38 }}>
-              {backgroundReturnCopy.title}
-            </Text>
-            <Text className="max-w-[300px] text-sm leading-6 text-ink-mute text-center">
-              {backgroundReturnCopy.body}
-            </Text>
-          </View>
-          <View className="w-full gap-3">
-            <MotionPressable
-              onPress={backgroundReturnCopy.zone === 'autoEnded' ? endAfterBackground : continueAfterBackground}
-              accessibilityRole="button"
-              accessibilityLabel={backgroundReturnCopy.primaryLabel}
-              className="min-h-[72px] rounded-2xl bg-sage px-5 py-4 items-center justify-center w-full"
-              pressScale={0.985}
-            >
-              <Text className="text-base font-bold text-paper text-center leading-5">
-                {backgroundReturnCopy.primaryLabel}
-              </Text>
-              <Text className="mt-1 text-xs font-semibold text-paper/80 text-center">
-                {backgroundReturnCopy.primarySub}
-              </Text>
-            </MotionPressable>
-            {backgroundReturnCopy.zone !== 'autoEnded' && (
-              <MotionPressable
-                onPress={surfAfterBackground}
-                accessibilityRole="button"
-                accessibilityLabel="Surf the urge"
-                className="min-h-[68px] rounded-2xl border border-clay/50 bg-clay/10 px-5 py-4 items-center justify-center w-full"
-                pressScale={0.985}
-              >
-                <Text className="text-base font-bold text-clay text-center leading-5">
-                  Surf urge
-                </Text>
-                <Text className="mt-1 text-xs font-semibold text-clay/80 text-center">
-                  {backgroundReturnCopy.surfSub}
-                </Text>
-              </MotionPressable>
-            )}
-            <MotionPressable
-              onPress={endAfterBackground}
-              accessibilityRole="button"
-              accessibilityLabel={backgroundReturnCopy.endLabel}
-              className="min-h-[56px] rounded-2xl border border-rule bg-paper-lift px-5 py-4 items-center justify-center w-full"
-              pressScale={0.985}
-            >
-              <Text className="text-base font-semibold text-ember text-center leading-5">
-                {backgroundReturnCopy.endLabel}
-              </Text>
-            </MotionPressable>
-          </View>
-        </View>
-      )}
     </SafeAreaView>
   );
 }
@@ -1305,17 +1412,19 @@ function CountdownDisplay({
   pulseStyle: AnimatedStyle<ViewStyle>;
 }) {
   const past = remaining < 0;
-  const overSec = Math.abs(remaining);
-  const overMinutes = Math.floor(overSec / 60);
-  const overSeconds = overSec % 60;
-  const overText = `+${overMinutes}:${String(overSeconds).padStart(2, '0')}`;
+  // '+' folds into the same numberOfLines={1}/adjustsFontSizeToFit text run as
+  // the digits, so an hour-plus overtime shrinks as one unit instead of the
+  // digits wrapping/overflowing past the 300x300 ring on their own.
+  const overText = `+${formatClock(Math.abs(remaining))}`;
 
   return (
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], lineHeight: 96, paddingBottom: 6, fontSize: 80, fontWeight: '300', color: COLORS.ink }}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
         >
           {past ? overText : formatClock(Math.max(0, remaining))}
         </Text>

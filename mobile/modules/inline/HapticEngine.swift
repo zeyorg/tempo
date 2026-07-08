@@ -1,7 +1,7 @@
-import ExpoModules
+internal import ExpoModulesCore
 import CoreHaptics
 
-public class HapticEngine: Module {
+class HapticEngine: Module {
   private var engine: CHHapticEngine?
   private var supportsHaptics = false
 
@@ -40,7 +40,7 @@ public class HapticEngine: Module {
     } catch {}
   }
 
-  public func definition() -> ModuleDefinition {
+  func definition() -> ModuleDefinition {
     Name("HapticEngine")
 
     OnCreate { boot() }
