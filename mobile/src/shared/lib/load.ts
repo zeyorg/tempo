@@ -112,7 +112,7 @@ export function calculateWeeklyLoadScore(sessions: SessionData[]): number {
  * Calculates the absolute load points accumulated today.
  */
 export function calculateDailyLoad(sessions: SessionData[]): number {
-  const todaySessions = sessions.filter(s => s.startTime >= getStartOfToday());
+  const todaySessions = sessions.filter(s => s.startTime >= getStartOfToday() && isCountableLoadSession(s));
   return calculateNetLoad(todaySessions);
 }
 

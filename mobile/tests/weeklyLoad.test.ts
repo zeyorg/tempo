@@ -1,5 +1,5 @@
 import { getWeeklyLoadTrend } from '../src/shared/lib/analytics';
-import { isCountableLoadSession } from '../src/shared/lib/load';
+import { calculateDailyLoad, isCountableLoadSession } from '../src/shared/lib/load';
 import { buildFocusTankBreakdownForDay, getFocusLoadSessionsForDay } from '../src/shared/lib/focusTankBreakdown';
 import { startOfDay, subDays } from 'date-fns';
 import { SessionData } from '../src/shared/types';
@@ -83,6 +83,19 @@ test('per-day tank: scopes rows and used points to that day only', () => {
   assert.strictEqual(breakdown.rows.length, 1);
   assert.strictEqual(breakdown.usedPoints, 15);
   assert.ok(breakdown.capacityPoints >= 120);
+});
+
+test('calculateDailyLoad: excludes sub-60s reps and emergency urges from the live today total', () => {
+  // Regression test (TEM-256): calculateDailyLoad feeds the Dashboard/Plan/
+  // Recovery/Settings "used points" total directly -- unlike the weekly trend
+  // and per-day breakdown paths above, it used to filter only by startTime,
+  // silently including sessions the breakdown's own rows already exclude.
+  const sessions = [
+    session({ id: 'real', durationSeconds: 15 * 60 }),
+    session({ id: 'short', durationSeconds: 45 }),
+    session({ id: 'urge', isEmergencyUrge: true, durationSeconds: 300 }),
+  ];
+  assert.strictEqual(Math.round(calculateDailyLoad(sessions)), 15);
 });
 
 test('per-day tank: excludes sub-60s reps and emergency urges', () => {
