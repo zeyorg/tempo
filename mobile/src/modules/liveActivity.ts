@@ -3,8 +3,8 @@ import { Platform } from 'react-native';
 type LiveActivityMod = {
   isSupported(): boolean;
   startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number): Promise<string | null>;
-  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): void;
-  endActivity(activityId: string): void;
+  updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): Promise<void>;
+  endActivity(activityId: string): Promise<void>;
   consumePendingAction(activityId: string): string | null;
 };
 

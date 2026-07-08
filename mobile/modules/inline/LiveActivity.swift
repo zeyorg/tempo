@@ -264,7 +264,14 @@ class LiveActivity: Module {
     // when the rep crosses its target, and when the target itself is edited
     // (the +/-1 min controls) -- not on a timer; the visual tick is native.
     // elapsedSeconds is the app's authoritative focus time.
-    Function("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int) in
+    // AsyncFunction (not Function+Task) deliberately -- wrapping the enqueue
+    // call in a freshly-spawned Task defeated the serializer's whole purpose:
+    // unstructured Tasks don't preserve creation order, so two back-to-back
+    // JS calls could still reach ActivityUpdateSerializer out of order. Being
+    // async here means this call's own await enqueue(...) is reached as part
+    // of the same execution the JS invocation triggered, preserving call
+    // order into the serializer. JS still doesn't need to await it.
+    AsyncFunction("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int) in
       guard #available(iOS 16.2, *) else { return }
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
@@ -291,15 +298,13 @@ class LiveActivity: Module {
       }
 
       let content = ActivityContent(state: state, staleDate: staleDate)
-      Task {
-        await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
-          await activity.update(content)
-        }
+      await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+        await activity.update(content)
       }
     }
 
     // Ends a Live Activity and removes it from the Dynamic Island / lock screen
-    Function("endActivity") { (activityId: String) in
+    AsyncFunction("endActivity") { (activityId: String) in
       guard #available(iOS 16.2, *) else { return }
       guard let raw = activities[activityId],
             let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
@@ -310,16 +315,14 @@ class LiveActivity: Module {
         pausedElapsedSeconds: 0,
         targetMinutes: activity.content.state.targetMinutes
       )
-      Task {
-        // Awaits any update already queued for this activity (including one
-        // just fired moments ago) before ending it, so a final in-flight
-        // push can never land after the activity has already dismissed.
-        let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
-          await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
-        }
-        await task.value
-        await ActivityUpdateSerializer.shared.clear(activityId: activityId)
+      // Awaits any update already queued for this activity (including one
+      // just fired moments ago) before ending it, so a final in-flight push
+      // can never land after the activity has already dismissed.
+      let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activityId) {
+        await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
       }
+      await task.value
+      await ActivityUpdateSerializer.shared.clear(activityId: activityId)
     }
   }
 }
