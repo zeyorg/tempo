@@ -239,6 +239,12 @@ function TempoApp() {
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
         pauses: persisted.pauses,
+        // A mid-rep target edit (+/-1 min) only ever lived in TimerScreen's own
+        // `targetMinutes` state, reported here via the progress snapshot --
+        // sessionConfig.targetDurationMinutes still holds the ORIGINAL target
+        // from session start, so without this a resumed rep would silently
+        // revert any target adjustment made before the kill.
+        targetDurationMinutes: persisted.targetMinutes,
       });
       setTimerResumeState({
         repState: persisted.repState,

@@ -148,7 +148,14 @@ export function TimerView({
   // a fresh rep, since durationSeconds is only ever set once a rep has ended.
   const [elapsed, setElapsed] = useState(() => sessionConfig.durationSeconds ?? 0);
   const [state, setState] = useState<'running' | 'urge' | 'paused' | 'leave'>(resumeState?.repState ?? 'running');
-  const [pauses, setPauses] = useState<PauseBlock[]>([]);
+  // Seeded directly from sessionConfig.pauses (not left to the merge effect
+  // below alone) so a resumed rep's pause history is already correct on the
+  // very first render -- the progress-persistence effect can otherwise fire
+  // with pauses: [] before that effect's setPauses call takes effect on the
+  // next commit, and since saveActiveRep is fire-and-forget, that empty
+  // snapshot could transiently overwrite the just-restored history
+  // (CodeRabbit, TEM-251 review).
+  const [pauses, setPauses] = useState<PauseBlock[]>(() => sessionConfig.pauses ?? []);
   const [pauseStart, setPauseStart] = useState<number | null>(resumeState?.pauseStart ?? null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [urgeLeft, setUrgeLeft] = useState(30);
