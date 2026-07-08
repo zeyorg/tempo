@@ -185,6 +185,12 @@ class LiveActivity: Module {
   func definition() -> ModuleDefinition {
     Name("LiveActivity")
 
+    // Fires once a push token is available for a given activity (and again if
+    // it ever changes) so JS can hand it to the server -- the piece that lets
+    // the countdown-to-overtime flip happen via a real APNs push instead of
+    // only the best-effort staleDate re-render while backgrounded (TEM-252).
+    Events("onPushToken")
+
     // Reads and clears a pending action left by ResumeRepIntent/LogUrgeIntent's
     // perform() above (a lock-screen button tap). Only returns it if it was
     // recorded for THIS activityId -- an action left over from a rep that
@@ -253,10 +259,22 @@ class LiveActivity: Module {
       guard let activity = try? Activity<TempoLiveActivityAttributes>.request(
         attributes: attributes,
         content: content,
-        pushType: nil
+        pushType: .token
       ) else { return nil }
 
       activities[activity.id] = activity
+
+      // Unmanaged on purpose: this sequence completes on its own once the
+      // activity ends, so there's nothing to cancel -- matches how few
+      // concurrent Live Activities this app ever has (0 or 1).
+      let activityId = activity.id
+      Task {
+        for await tokenData in activity.pushTokenUpdates {
+          let token = tokenData.map { String(format: "%02x", $0) }.joined()
+          self.sendEvent("onPushToken", ["activityId": activityId, "token": token])
+        }
+      }
+
       return activity.id
     }
 

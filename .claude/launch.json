@@ -8,6 +8,14 @@
       "cwd": "mobile",
       "port": 8099,
       "autoPort": true
+    },
+    {
+      "name": "rep-detail-timeline-redesign",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8142"],
+      "cwd": ".claude/worktrees/rep-detail-timeline-redesign/mobile",
+      "port": 8142,
+      "autoPort": true
     }
   ]
 }

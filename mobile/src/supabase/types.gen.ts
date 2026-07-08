@@ -6,129 +6,338 @@ export type Json =
   | boolean
   | null
   | { [key: string]: Json | undefined }
-  | Json[];
+  | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   public: {
     Tables: {
+      live_activity_push_tokens: {
+        Row: {
+          activity_id: string
+          apns_environment: string
+          apns_status: number | null
+          created_at: string
+          device_id: string | null
+          push_token: string
+          sent_at: string | null
+          target_at: string
+          target_minutes: number
+          user_id: string | null
+          virtual_start_date: string
+        }
+        Insert: {
+          activity_id: string
+          apns_environment: string
+          apns_status?: number | null
+          created_at?: string
+          device_id?: string | null
+          push_token: string
+          sent_at?: string | null
+          target_at: string
+          target_minutes: number
+          user_id?: string | null
+          virtual_start_date: string
+        }
+        Update: {
+          activity_id?: string
+          apns_environment?: string
+          apns_status?: number | null
+          created_at?: string
+          device_id?: string | null
+          push_token?: string
+          sent_at?: string | null
+          target_at?: string
+          target_minutes?: number
+          user_id?: string | null
+          virtual_start_date?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
-          active_challenges: Json;
-          completed_challenges: Json;
-          created_at: string;
-          id: string;
-          is_pro: boolean;
-          last_shutdown_date: string | null;
-          onboarding_complete: boolean;
-          paywall_choice: string | null;
-          preferences: Json;
-          shutdown_notes: Json;
-          tomorrows_task: Json | null;
-          updated_at: string;
-        };
+          active_challenges: Json
+          completed_challenges: Json
+          created_at: string
+          id: string
+          is_pro: boolean
+          last_shutdown_date: string | null
+          onboarding_complete: boolean
+          paywall_choice: string | null
+          preferences: Json
+          shutdown_notes: Json
+          tomorrows_task: Json | null
+          updated_at: string
+        }
         Insert: {
-          active_challenges?: Json;
-          completed_challenges?: Json;
-          created_at?: string;
-          id: string;
-          is_pro?: boolean;
-          last_shutdown_date?: string | null;
-          onboarding_complete?: boolean;
-          paywall_choice?: string | null;
-          preferences?: Json;
-          shutdown_notes?: Json;
-          tomorrows_task?: Json | null;
-          updated_at?: string;
-        };
+          active_challenges?: Json
+          completed_challenges?: Json
+          created_at?: string
+          id: string
+          is_pro?: boolean
+          last_shutdown_date?: string | null
+          onboarding_complete?: boolean
+          paywall_choice?: string | null
+          preferences?: Json
+          shutdown_notes?: Json
+          tomorrows_task?: Json | null
+          updated_at?: string
+        }
         Update: {
-          active_challenges?: Json;
-          completed_challenges?: Json;
-          created_at?: string;
-          id?: string;
-          is_pro?: boolean;
-          last_shutdown_date?: string | null;
-          onboarding_complete?: boolean;
-          paywall_choice?: string | null;
-          preferences?: Json;
-          shutdown_notes?: Json;
-          tomorrows_task?: Json | null;
-          updated_at?: string;
-        };
-        Relationships: [];
-      };
+          active_challenges?: Json
+          completed_challenges?: Json
+          created_at?: string
+          id?: string
+          is_pro?: boolean
+          last_shutdown_date?: string | null
+          onboarding_complete?: boolean
+          paywall_choice?: string | null
+          preferences?: Json
+          shutdown_notes?: Json
+          tomorrows_task?: Json | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       sessions: {
         Row: {
-          actual_escape_route: string | null;
-          actual_escape_routes: Json | null;
-          created_at: string;
-          depth: string | null;
-          duration_seconds: number | null;
-          early_end_reason: string | null;
-          end_time: number | null;
-          goal: string | null;
-          id: string;
-          is_emergency_urge: boolean | null;
-          is_manual: boolean | null;
-          mode: string | null;
-          outcome: string | null;
-          parked_thoughts: Json;
-          pauses: Json;
-          predicted_escape_route: string | null;
-          rating: Json | null;
-          reflection_note: string | null;
-          reflection_tags: Json | null;
-          ritual: Json | null;
-          start_time: number | null;
-          target_duration_minutes: number | null;
-          training_signal_dismissed_at: number | null;
-          type: string | null;
-          unlogged_escape: string | null;
-          updated_at: string;
-          user_id: string;
-          was_auto_ended: boolean | null;
-        };
+          actual_escape_route: string | null
+          actual_escape_routes: Json | null
+          created_at: string
+          depth: string | null
+          duration_seconds: number | null
+          early_end_reason: string | null
+          end_time: number | null
+          goal: string | null
+          id: string
+          is_emergency_urge: boolean | null
+          is_manual: boolean | null
+          mode: string | null
+          outcome: string | null
+          parked_thoughts: Json
+          pauses: Json
+          predicted_escape_route: string | null
+          rating: Json | null
+          reflection_note: string | null
+          reflection_tags: Json | null
+          ritual: Json | null
+          start_time: number | null
+          target_duration_minutes: number | null
+          training_signal_dismissed_at: number | null
+          type: string | null
+          unlogged_escape: string | null
+          updated_at: string
+          user_id: string
+          was_auto_ended: boolean | null
+        }
         Insert: {
-          actual_escape_route?: string | null;
-          actual_escape_routes?: Json | null;
-          created_at?: string;
-          depth?: string | null;
-          duration_seconds?: number | null;
-          early_end_reason?: string | null;
-          end_time?: number | null;
-          goal?: string | null;
-          id: string;
-          is_emergency_urge?: boolean | null;
-          is_manual?: boolean | null;
-          mode?: string | null;
-          outcome?: string | null;
-          parked_thoughts?: Json;
-          pauses?: Json;
-          predicted_escape_route?: string | null;
-          rating?: Json | null;
-          reflection_note?: string | null;
-          reflection_tags?: Json | null;
-          ritual?: Json | null;
-          start_time?: number | null;
-          target_duration_minutes?: number | null;
-          training_signal_dismissed_at?: number | null;
-          type?: string | null;
-          unlogged_escape?: string | null;
-          updated_at?: string;
-          user_id: string;
-          was_auto_ended?: boolean | null;
-        };
-        Update: Partial<Database['public']['Tables']['sessions']['Insert']>;
-        Relationships: [];
-      };
-    };
-    Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
-    Enums: { [_ in never]: never };
-    CompositeTypes: { [_ in never]: never };
-  };
-};
+          actual_escape_route?: string | null
+          actual_escape_routes?: Json | null
+          created_at?: string
+          depth?: string | null
+          duration_seconds?: number | null
+          early_end_reason?: string | null
+          end_time?: number | null
+          goal?: string | null
+          id: string
+          is_emergency_urge?: boolean | null
+          is_manual?: boolean | null
+          mode?: string | null
+          outcome?: string | null
+          parked_thoughts?: Json
+          pauses?: Json
+          predicted_escape_route?: string | null
+          rating?: Json | null
+          reflection_note?: string | null
+          reflection_tags?: Json | null
+          ritual?: Json | null
+          start_time?: number | null
+          target_duration_minutes?: number | null
+          training_signal_dismissed_at?: number | null
+          type?: string | null
+          unlogged_escape?: string | null
+          updated_at?: string
+          user_id: string
+          was_auto_ended?: boolean | null
+        }
+        Update: {
+          actual_escape_route?: string | null
+          actual_escape_routes?: Json | null
+          created_at?: string
+          depth?: string | null
+          duration_seconds?: number | null
+          early_end_reason?: string | null
+          end_time?: number | null
+          goal?: string | null
+          id?: string
+          is_emergency_urge?: boolean | null
+          is_manual?: boolean | null
+          mode?: string | null
+          outcome?: string | null
+          parked_thoughts?: Json
+          pauses?: Json
+          predicted_escape_route?: string | null
+          rating?: Json | null
+          reflection_note?: string | null
+          reflection_tags?: Json | null
+          ritual?: Json | null
+          start_time?: number | null
+          target_duration_minutes?: number | null
+          training_signal_dismissed_at?: number | null
+          type?: string | null
+          unlogged_escape?: string | null
+          updated_at?: string
+          user_id?: string
+          was_auto_ended?: boolean | null
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
 
-export type SessionRow = Database['public']['Tables']['sessions']['Row'];
-export type SessionInsert = Database['public']['Tables']['sessions']['Insert'];
-export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
-export type ProfileInsert = Database['public']['Tables']['profiles']['Insert'];
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const
+
+// Convenience aliases used by mapper.ts/sync.ts -- the generator's newer
+// output dropped these in favor of the generic Tables<>/TablesInsert<> above.
+export type SessionRow = Tables<'sessions'>;
+export type SessionInsert = TablesInsert<'sessions'>;
+export type ProfileRow = Tables<'profiles'>;
+export type ProfileInsert = TablesInsert<'profiles'>;

@@ -22,7 +22,8 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { consumePendingLiveActivityAction, endLiveActivity, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
 import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { isDeviceLocked } from '../modules/deviceLockState';
@@ -283,6 +284,21 @@ export function TimerView({
     // where the widget ticked from the wrong starting point until whichever
     // of the two native pushes happened to land second (not guaranteed to
     // be the correct one).
+    // Registers the push token with the server the moment it's ready (TEM-252)
+    // so send-live-activity-push can flip countdown -> overtime even while
+    // locked. Filtered on liveActivityIdRef so a token for an already-ended
+    // activity (rare race on rapid start/stop) can't register against it.
+    const virtualStartDate = new Date(Date.now() - initialElapsed * 1000);
+    const unsubscribePushToken = onLiveActivityPushToken(event => {
+      if (event.activityId !== liveActivityIdRef.current) return;
+      registerLiveActivityPushToken({
+        activityId: event.activityId,
+        token: event.token,
+        virtualStartDate,
+        targetMinutes,
+      });
+    });
+
     startLiveActivity(
       sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       startBadge?.repNumber ?? 1,
@@ -308,6 +324,7 @@ export function TimerView({
 
     return () => {
       cancelled = true;
+      unsubscribePushToken();
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;

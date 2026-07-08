@@ -1,11 +1,14 @@
 import { Platform } from 'react-native';
 
+type PushTokenEvent = { activityId: string; token: string };
+
 type LiveActivityMod = {
   isSupported(): boolean;
   startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number): Promise<string | null>;
   updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number): Promise<void>;
   endActivity(activityId: string): Promise<void>;
   consumePendingAction(activityId: string): string | null;
+  addListener(eventName: 'onPushToken', listener: (event: PushTokenEvent) => void): { remove(): void };
 };
 
 let _mod: LiveActivityMod | null = null;
@@ -56,4 +59,14 @@ export function endLiveActivity(activityId: string): void {
 // 'resume', 'urge', or null.
 export function consumePendingLiveActivityAction(activityId: string): string | null {
   return getMod()?.consumePendingAction(activityId) ?? null;
+}
+
+// Subscribes to the native push-token event fired once a Live Activity's
+// APNs push token is ready (see LiveActivity.swift's onPushToken). Returns an
+// unsubscribe function; a no-op subscription on unsupported platforms.
+export function onLiveActivityPushToken(listener: (event: { activityId: string; token: string }) => void): () => void {
+  const mod = getMod();
+  if (!mod) return () => {};
+  const subscription = mod.addListener('onPushToken', listener);
+  return () => subscription.remove();
 }
