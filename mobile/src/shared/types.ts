@@ -27,11 +27,14 @@ export interface ParkedThought {
   capturedAtSeconds: number;
 }
 
-export interface RitualState {
-  dndOn: boolean;
-  distractingAppsClosed: boolean;
-  deskCleared: boolean;
-  threeBreaths: boolean;
+// Checked state for a ritual checklist, keyed by RitualItem.id. Generic (rather than
+// fixed keys) so a Pro user's custom checklist persists in the same shape as the default one.
+export type RitualState = Record<string, boolean>;
+
+export interface RitualItem {
+  id: string;
+  label: string;
+  sub?: string;
 }
 
 export interface RepCategory {
@@ -124,6 +127,9 @@ export interface UserPreferences {
   hasSeenOvertimeReassurance?: boolean; // set after the first over-target rep teaches that overtime is fine
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown
   ratingPromptedAt?: number; // epoch ms of the last ratingPrompted call; gates the cooldown before it can fire again
+  // Pro-only: user-edited pre-rep ritual checklist (add/remove/reorder items).
+  // Undefined or empty falls back to the default focus ritual checklist.
+  customRitualItems?: RitualItem[];
 }
 
 export interface ScheduledRep {
