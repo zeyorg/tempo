@@ -51,8 +51,8 @@ private func repIsOvertime(_ s: TempoLiveActivityAttributes.ContentState, _ targ
 // A rep left running well past its target (target + 15 min). Purely
 // informational — the neutral "open Tempo to wrap up" hint, never scoring.
 private func repIsLongIdle(_ s: TempoLiveActivityAttributes.ContentState, _ targetSeconds: Int) -> Bool {
-  let wrapUpDate = s.virtualStartDate.addingTimeInterval(TimeInterval(targetSeconds + 15 * 60))
-  return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + 15 * 60 : Date() >= wrapUpDate
+  let wrapUpDate = s.virtualStartDate.addingTimeInterval(TimeInterval(targetSeconds + s.wrapUpBufferSeconds))
+  return s.isPaused ? s.pausedElapsedSeconds >= targetSeconds + s.wrapUpBufferSeconds : Date() >= wrapUpDate
 }
 
 // EARLIER ATTEMPTS (kept for anyone re-litigating this) all tried to force an

@@ -9,6 +9,10 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
     public var isPaused: Bool
     public var pausedElapsedSeconds: Int
     public var targetMinutes: Int
+    // How long past target counts as a "long unattended tail" (TEM-254) --
+    // passed in from JS's IDLE_WRAP_UP_BUFFER_SECONDS on every push instead of
+    // each side hardcoding its own literal, so the two can never silently drift.
+    public var wrapUpBufferSeconds: Int
   }
 
   public var goal: String

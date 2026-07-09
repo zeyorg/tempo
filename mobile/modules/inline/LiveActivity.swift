@@ -24,6 +24,10 @@ public struct TempoLiveActivityAttributes: ActivityAttributes {
     // the +/-1 min controls -- can push an update instead of leaving the
     // lock-screen countdown stuck on the value the rep started with.
     public var targetMinutes: Int
+    // How long past target counts as a "long unattended tail" (TEM-254) --
+    // passed in from JS's IDLE_WRAP_UP_BUFFER_SECONDS on every push instead of
+    // each side hardcoding its own literal, so the two can never silently drift.
+    public var wrapUpBufferSeconds: Int
   }
 
   public var goal: String
@@ -221,7 +225,7 @@ class LiveActivity: Module {
     // call afterward -- that used to leave a real window where the widget
     // ticked from elapsed-0 until whichever native push happened to land
     // second (not guaranteed to be the correcting one).
-    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool, initialElapsedSeconds: Int) -> String? in
+    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool, initialElapsedSeconds: Int, wrapUpBufferSeconds: Int) -> String? in
       guard #available(iOS 16.2, *) else { return nil }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
 
@@ -230,7 +234,8 @@ class LiveActivity: Module {
         virtualStartDate: Date().addingTimeInterval(-Double(initialElapsed)),
         isPaused: false,
         pausedElapsedSeconds: initialElapsed,
-        targetMinutes: targetMinutes
+        targetMinutes: targetMinutes,
+        wrapUpBufferSeconds: wrapUpBufferSeconds
       )
 
       let attributes = TempoLiveActivityAttributes(
@@ -247,7 +252,7 @@ class LiveActivity: Module {
       // account for initialElapsed directly since a resumed rep can start
       // already minutes in, or even already past target.
       let targetSeconds = targetMinutes * 60
-      let wrapUpAt = targetSeconds + 15 * 60
+      let wrapUpAt = targetSeconds + wrapUpBufferSeconds
       var staleDate: Date? = nil
       if initialElapsed < targetSeconds {
         staleDate = Date().addingTimeInterval(TimeInterval(targetSeconds - initialElapsed))
@@ -289,23 +294,23 @@ class LiveActivity: Module {
     // async here means this call's own await enqueue(...) is reached as part
     // of the same execution the JS invocation triggered, preserving call
     // order into the serializer. JS still doesn't need to await it.
-    AsyncFunction("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int) in
+    AsyncFunction("updateActivity") { (activityId: String, elapsedSeconds: Int, isPaused: Bool, targetMinutes: Int, wrapUpBufferSeconds: Int) in
       guard #available(iOS 16.2, *) else { return }
-      guard let raw = activities[activityId],
-            let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
+      guard let activity = (activities[activityId] as? Activity<TempoLiveActivityAttributes>) ?? runningActivity(id: activityId) else { return }
 
       let state = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date().addingTimeInterval(-Double(elapsedSeconds)),
         isPaused: isPaused,
         pausedElapsedSeconds: elapsedSeconds,
-        targetMinutes: targetMinutes
+        targetMinutes: targetMinutes,
+        wrapUpBufferSeconds: wrapUpBufferSeconds
       )
 
       // Schedule the next re-render so time-based UI transitions happen even
       // while backgrounded: flip countdown -> overtime at the target moment,
       // then show the "wrap up" hint once well past target.
       let targetSeconds = targetMinutes * 60
-      let wrapUpAt = targetSeconds + 15 * 60
+      let wrapUpAt = targetSeconds + wrapUpBufferSeconds
       var staleDate: Date? = nil
       if !isPaused {
         if elapsedSeconds < targetSeconds {
@@ -321,17 +326,22 @@ class LiveActivity: Module {
       }
     }
 
-    // Ends a Live Activity and removes it from the Dynamic Island / lock screen
+    // Ends a Live Activity and removes it from the Dynamic Island / lock screen.
+    // Looks past the local `activities` dict via runningActivity(id:) (the
+    // system-wide list) so this also works for an activity this process never
+    // itself started -- e.g. one left running from before the app was killed
+    // (TEM-251): the in-memory dict is wiped on every cold launch, but
+    // ActivityKit keeps the real Activity alive independent of our process.
     AsyncFunction("endActivity") { (activityId: String) in
       guard #available(iOS 16.2, *) else { return }
-      guard let raw = activities[activityId],
-            let activity = raw as? Activity<TempoLiveActivityAttributes> else { return }
+      guard let activity = (activities[activityId] as? Activity<TempoLiveActivityAttributes>) ?? runningActivity(id: activityId) else { return }
       activities.removeValue(forKey: activityId)
       let final = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date(),
         isPaused: true,
         pausedElapsedSeconds: 0,
-        targetMinutes: activity.content.state.targetMinutes
+        targetMinutes: activity.content.state.targetMinutes,
+        wrapUpBufferSeconds: activity.content.state.wrapUpBufferSeconds
       )
       // Awaits any update already queued for this activity (including one
       // just fired moments ago) before ending it, so a final in-flight push
@@ -341,6 +351,33 @@ class LiveActivity: Module {
       }
       await task.value
       await ActivityUpdateSerializer.shared.clear(activityId: activityId)
+    }
+
+    // Ends every OTHER Tempo Live Activity still running at the OS level,
+    // keeping only keepActivityId (pass nil to end all of them). Covers the
+    // "orphan with no matching persisted session" case (TEM-251): a resumed
+    // rep's persisted snapshot only remembers its own single prior activity
+    // ID, but if AsyncStorage was ever cleared, or a stale/duplicate activity
+    // survived some other way, there is no ID at all to call endActivity(id:)
+    // with -- this sweeps the OS's own list directly instead of relying on
+    // JS to already know what to end.
+    AsyncFunction("endOrphanedActivities") { (keepActivityId: String?) in
+      guard #available(iOS 16.2, *) else { return }
+      for activity in Activity<TempoLiveActivityAttributes>.activities where activity.id != keepActivityId {
+        activities.removeValue(forKey: activity.id)
+        let final = TempoLiveActivityAttributes.ContentState(
+          virtualStartDate: Date(),
+          isPaused: true,
+          pausedElapsedSeconds: 0,
+          targetMinutes: activity.content.state.targetMinutes,
+          wrapUpBufferSeconds: activity.content.state.wrapUpBufferSeconds
+        )
+        let task = await ActivityUpdateSerializer.shared.enqueue(activityId: activity.id) {
+          await activity.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: .immediate)
+        }
+        await task.value
+        await ActivityUpdateSerializer.shared.clear(activityId: activity.id)
+      }
     }
   }
 }
