@@ -575,8 +575,8 @@ export function TimerView({
       if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
       leaveMirrorShownRef.current = true;
       Alert.alert(
-        'Did an urge pull you away?',
-        'Log it if that pulled you off track. No effect on your rep either way.',
+        'You returned to the rep',
+        'If an urge pulled you away, log the return. No effect on this rep either way.',
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
