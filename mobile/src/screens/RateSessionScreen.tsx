@@ -184,9 +184,10 @@ export function RateSession({
       setNewTagText('');
       return;
     }
-    const isNew = !tagOptions.some(t => t.toLowerCase() === trimmed.toLowerCase());
-    if (isNew) onAddCustomTag?.(trimmed);
-    setTags(prev => (prev.some(t => t.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]));
+    const existingMatch = tagOptions.find(t => t.toLowerCase() === trimmed.toLowerCase());
+    const canonical = existingMatch ?? trimmed;
+    if (!existingMatch) onAddCustomTag?.(trimmed);
+    setTags(prev => (prev.some(t => t.toLowerCase() === canonical.toLowerCase()) ? prev : [...prev, canonical]));
     setNewTagText('');
     setAddingTag(false);
   };
