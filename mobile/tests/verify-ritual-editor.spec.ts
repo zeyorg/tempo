@@ -5,11 +5,26 @@ const appUrl = `http://localhost:${port}`;
 
 test.use({ viewport: { width: 375, height: 812 } });
 
-function seededState(preferences: Record<string, unknown> = {}) {
+// 30 completed 15-min reps earns the "Skip ritual" unlock (canSkipRitual).
+function thirtyQualifyingSessions() {
+  const now = Date.now();
+  return Array.from({ length: 30 }, (_, i) => ({
+    id: `seed-${i}`,
+    startTime: now - (i + 1) * 3600_000,
+    endTime: now - (i + 1) * 3600_000 + 15 * 60_000,
+    durationSeconds: 15 * 60,
+    mode: 'Focus',
+    depth: 'Shallow',
+    type: 'planned',
+    goal: 'seeded rep',
+  }));
+}
+
+function seededState(preferences: Record<string, unknown> = {}, sessions: unknown[] = []) {
   return {
     version: 1,
     state: {
-      sessions: [],
+      sessions,
       onboardingComplete: true,
       preferences: {
         hasCompletedWarmup: true,
@@ -27,7 +42,7 @@ test.describe('TEM-250 ritual checklist editor', () => {
   test('free user tapping Edit sees the upgrade paywall, skip stays available', async ({ page }) => {
     await page.addInitScript(value => {
       localStorage.setItem('tempo_user_state', JSON.stringify(value));
-    }, seededState({ onboardingPaywallChoice: 'free' }));
+    }, seededState({ onboardingPaywallChoice: 'free' }, thirtyQualifyingSessions()));
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
 
     const start = page.getByRole('button', { name: /^Start Rep$/ }).first();
@@ -44,6 +59,11 @@ test.describe('TEM-250 ritual checklist editor', () => {
     await expect(page.getByText('Edit checklist')).toHaveCount(0);
 
     await page.screenshot({ path: 'tests/artifacts/tem250-free-paywall.png' });
+
+    // Dismiss the paywall and confirm the earned skip-ritual unlock is untouched
+    // by the Pro gate on editing -- skipping stays free regardless.
+    await page.getByLabel('Close', { exact: true }).click();
+    await expect(page.getByText('Skip ritual')).toBeVisible({ timeout: 10_000 });
   });
 
   test('pro user can add, remove, and reorder ritual checklist items, and edits persist', async ({ page }) => {
@@ -93,8 +113,10 @@ test.describe('TEM-250 ritual checklist editor', () => {
 
     await page.screenshot({ path: 'tests/artifacts/tem250-pro-checklist-updated.png' });
 
-    // Give the storage-write effect a moment to flush before reloading.
-    await page.waitForTimeout(500);
+    // Wait for the storage-write effect to flush before reloading.
+    await expect
+      .poll(async () => page.evaluate(() => localStorage.getItem('tempo_user_state')))
+      .toContain('Water bottle filled');
 
     // Reload to confirm the custom checklist persisted to storage.
     await page.reload({ waitUntil: 'domcontentloaded' });

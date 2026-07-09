@@ -324,7 +324,7 @@ export function RitualView({
             <Text className="mt-3 text-center text-xs font-semibold text-sage">The stage is set.</Text>
           ) : (
             <Text className="mt-3 text-center text-xs text-ink-faint">
-              {isRecovery ? 'Take the grounding check to begin.' : 'Check all four to begin.'}
+              {isRecovery ? 'Take the grounding check to begin.' : 'Check each one to begin.'}
             </Text>
           )}
         </View>
