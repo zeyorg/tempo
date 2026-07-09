@@ -60,6 +60,9 @@ const FINISH_EARLY_SHEET_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 // case: a long overtime string like "+1:47:57"). 240px leaves a visible
 // margin inside the ring line on every side.
 const RING_TEXT_WIDTH = 240;
+// Shared so both ring-text render paths (the untargeted-rep display and
+// CountdownDisplay) can never drift apart on a future ring-size change.
+const RING_TEXT_BOUNDS = { width: RING_TEXT_WIDTH, textAlign: 'center' as const };
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
 const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
@@ -973,7 +976,7 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
-                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', ...RING_TEXT_BOUNDS }}
                       className="text-ink"
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -1448,7 +1451,7 @@ function CountdownDisplay({
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, ...RING_TEXT_BOUNDS }}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}
