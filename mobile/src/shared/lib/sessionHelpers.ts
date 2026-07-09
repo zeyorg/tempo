@@ -131,6 +131,12 @@ export function shouldShowSubSixtyWarning(elapsed: number, isRecovery: boolean, 
   return !isRecovery && elapsed < 60 && !warningAlreadyShown;
 }
 
+export function didSessionGoOverTarget(session: Partial<SessionData>): boolean {
+  if (session.mode === 'Recovery') return false;
+  const targetSeconds = (session.targetDurationMinutes || 0) * 60;
+  return targetSeconds > 0 && (session.durationSeconds || 0) > targetSeconds;
+}
+
 // Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
 // wall-clock -- but only the portion of it that was genuine pre-target
 // distraction. If the rep had already reached target before the away period

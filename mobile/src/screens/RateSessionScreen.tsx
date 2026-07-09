@@ -16,7 +16,7 @@ import {
   UnloggedEscape,
   UserPreferences,
 } from '../shared/types';
-import { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
+import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
@@ -97,8 +97,7 @@ export function RateSession({
     0,
     (parseInt(editMin, 10) || 0) * 60 + (parseInt(editSec, 10) || 0),
   );
-  const targetSeconds = (activeSession.targetDurationMinutes || 0) * 60;
-  const wentOvertime = !isRecovery && targetSeconds > 0 && editedDurationSeconds > targetSeconds;
+  const wentOvertime = didSessionGoOverTarget({ ...activeSession, durationSeconds: editedDurationSeconds });
   const shouldShowOvertimeReassurance = wentOvertime && !preferences?.hasSeenOvertimeReassurance;
   // The session as it will actually be saved -- outcome derivation and the
   // "meaningful return" guard must both read the edited duration, not the

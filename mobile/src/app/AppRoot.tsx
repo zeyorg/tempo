@@ -78,6 +78,7 @@ import { createDefaultCategories } from '../shared/constants/categories';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 
 const IPHONE_12_CSS_WIDTH = 390;
@@ -111,12 +112,6 @@ function getCelebrationOutcome(session: SessionData, status: LastSavedReward['ou
   if (status === 'returned') return 'returned';
   if (status === 'completed') return 'completed';
   return 'logged';
-}
-
-function didSessionGoOverTarget(session: SessionData): boolean {
-  if (session.mode === 'Recovery') return false;
-  const targetSeconds = (session.targetDurationMinutes || 0) * 60;
-  return targetSeconds > 0 && (session.durationSeconds || 0) > targetSeconds;
 }
 
 function getCompletionStats(session: SessionData, todayFocusCount: number) {

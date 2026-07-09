@@ -71,6 +71,10 @@ function formatBankRemaining(seconds: number): string {
   return `${Math.ceil(seconds / 60)} min`;
 }
 
+function getNearTargetWindowSeconds(targetSeconds: number): number {
+  return Math.max(10, Math.ceil(targetSeconds * 0.1));
+}
+
 function buildPauseBlock({
   type,
   startTime,
@@ -670,7 +674,7 @@ export function TimerView({
   useEffect(() => {
     if (isRecovery || nearTargetReassuranceShownRef.current || state !== 'running' || target <= 0) return;
     const remaining = target - elapsed;
-    const nearTargetWindowSeconds = Math.max(10, Math.ceil(target * 0.1));
+    const nearTargetWindowSeconds = getNearTargetWindowSeconds(target);
     if (remaining > 0 && remaining <= nearTargetWindowSeconds) {
       nearTargetReassuranceShownRef.current = true;
       setShowNearTargetReassurance(true);
@@ -968,7 +972,7 @@ export function TimerView({
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
   const timerRemaining = target - elapsed;
   const timerPastTarget = target > 0 && timerRemaining < 0;
-  const nearTargetWindowSeconds = target > 0 ? Math.max(10, Math.ceil(target * 0.1)) : 0;
+  const nearTargetWindowSeconds = target > 0 ? getNearTargetWindowSeconds(target) : 0;
   const shouldDisplayNearTargetReassurance =
     showNearTargetReassurance && timerRemaining > 0 && timerRemaining <= nearTargetWindowSeconds;
   const timerMeta = target > 0
