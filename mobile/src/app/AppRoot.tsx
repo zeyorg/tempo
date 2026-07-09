@@ -23,6 +23,7 @@ import {
   PauseBlock,
   ReflectionTag,
   RepOutcome,
+  RitualItem,
   RitualState,
   SessionData,
   SessionMode,
@@ -840,6 +841,15 @@ function TempoApp() {
         <RitualView
           isRecovery={pendingSession?.mode === 'Recovery'}
           countableRepCount={getFocusRepMetrics(userState.sessions).totalReps}
+          preferences={userState.preferences}
+          onUpdateRitualItems={(items: RitualItem[]) => setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), customRitualItems: items },
+          }))}
+          onUpgrade={plan => setUserState(prev => ({
+            ...prev,
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+          }))}
           onStart={ritual => {
             if (!pendingSession) { setScreen('dashboard'); return; }
             const now = Date.now();

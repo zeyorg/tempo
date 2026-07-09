@@ -5,4 +5,5 @@ expo-web*.log
 .expo-export-test/
 %SystemDrive%/
 test-results/
+tests/artifacts/
 supabase/.temp/
