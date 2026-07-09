@@ -78,6 +78,7 @@ import { createDefaultCategories } from '../shared/constants/categories';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
+import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 
 const IPHONE_12_CSS_WIDTH = 390;
@@ -492,6 +493,8 @@ function TempoApp() {
         pauses: updatedPauses || activeSession.pauses,
       } as SessionData;
       const status = getRepStatus(savedSession);
+      const shouldMarkOvertimeReassuranceSeen =
+        !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
       const prevConsistency = getWeeklyConsistency(userState.sessions).daysTrainedThisWeek;
@@ -518,8 +521,15 @@ function TempoApp() {
             setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
           }, 2500);
         }
-        if (isFirstQualifyingRep) {
-          return { ...synced, preferences: { ...(synced.preferences || {}), hasFirstRealReturn: true } };
+        if (isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen) {
+          return {
+            ...synced,
+            preferences: {
+              ...(synced.preferences || {}),
+              ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
+              ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+            },
+          };
         }
         return synced;
       });

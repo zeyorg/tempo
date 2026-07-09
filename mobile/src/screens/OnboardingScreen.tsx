@@ -843,7 +843,7 @@ function FocusBaselineReveal({
           possible in your first month training {freqDisplay}.
         </Text>
         <AppText className="mt-1.5 text-xs leading-4 text-ink-faint">
-          A target, not a promise. You earn each one.
+          A target, not a promise. Going over never penalizes you or ends the rep for you.
         </AppText>
         <AppText className="mt-1 text-xs leading-[15px] text-ink-faint">
           Roughly {Math.round(returns / 4)} per week on your schedule.

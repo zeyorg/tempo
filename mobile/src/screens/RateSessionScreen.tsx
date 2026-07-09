@@ -16,7 +16,7 @@ import {
   UnloggedEscape,
   UserPreferences,
 } from '../shared/types';
-import { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
+import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
@@ -97,6 +97,8 @@ export function RateSession({
     0,
     (parseInt(editMin, 10) || 0) * 60 + (parseInt(editSec, 10) || 0),
   );
+  const wentOvertime = didSessionGoOverTarget({ ...activeSession, durationSeconds: editedDurationSeconds });
+  const shouldShowOvertimeReassurance = wentOvertime && !preferences?.hasSeenOvertimeReassurance;
   // The session as it will actually be saved -- outcome derivation and the
   // "meaningful return" guard must both read the edited duration, not the
   // original measured one, or trimming the tail after the outcome was first
@@ -229,6 +231,15 @@ export function RateSession({
               );
             })}
           </View>
+        </View>
+      )}
+
+      {shouldShowOvertimeReassurance && (
+        <View className="mb-5 rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
+          <Text className="text-sm font-semibold text-sage">Past target is okay.</Text>
+          <Text className="mt-1 text-xs leading-4 text-ink-mute">
+            Tempo kept counting until you chose to finish.
+          </Text>
         </View>
       )}
 
