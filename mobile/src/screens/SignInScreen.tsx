@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import {
   sendPasswordReset,
   signInWithAppleNative,
@@ -99,7 +99,7 @@ export function SignInView({
             <Text
               style={[
                 styles.headingSubtitle,
-                { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: screen.rf(13), medium: 15, expanded: 17 }) },
+                { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: TYPE_STYLES.body14.fontSize, medium: TYPE_STYLES.body16.fontSize, expanded: TYPE_STYLES.body18.fontSize }) },
               ]}
             >
               Sign in to pick up your training right where you left off.
@@ -152,16 +152,16 @@ export function SignInView({
             </View>
 
             <Pressable accessibilityRole="button" accessibilityLabel="Forgot password" onPress={handleForgotPassword} disabled={loading}>
-              <Text style={[styles.forgotPassword, { fontFamily: DISPLAY_FONT_BOLD, fontSize: screen.rf(13) }]}>Forgot Password?</Text>
+              <Text style={[styles.forgotPassword, { fontFamily: DISPLAY_FONT_BOLD, fontSize: TYPE_STYLES.body14.fontSize }]}>Forgot Password?</Text>
             </Pressable>
 
             {error ? (
-              <Text accessibilityLabel="Sign in error" style={[styles.errorText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(13) }]}>
+              <Text accessibilityLabel="Sign in error" style={[styles.errorText, { fontFamily: DISPLAY_FONT, fontSize: TYPE_STYLES.body14.fontSize }]}>
                 {error}
               </Text>
             ) : null}
             {notice ? (
-              <Text accessibilityLabel="Sign in notice" style={[styles.successText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(13) }]}>
+              <Text accessibilityLabel="Sign in notice" style={[styles.successText, { fontFamily: DISPLAY_FONT, fontSize: TYPE_STYLES.body14.fontSize }]}>
                 {notice}
               </Text>
             ) : null}
@@ -177,7 +177,7 @@ export function SignInView({
               { marginTop: screen.rv<number>({ compact: 26, medium: 24, expanded: 28 }), opacity: loading ? 0.7 : 1 },
             ]}
           >
-            <Text style={[styles.signUpButtonText, { fontSize: screen.rf(15), fontFamily: DISPLAY_FONT_BOLD }]}>
+            <Text style={[styles.signUpButtonText, { fontSize: TYPE_STYLES.body16.fontSize, fontFamily: DISPLAY_FONT_BOLD }]}>
               {loading ? 'Signing in…' : 'Sign In'}
             </Text>
           </Pressable>

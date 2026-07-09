@@ -484,7 +484,7 @@ export function SettingsView({
                         style={{ borderColor: `${repCategory.color}66`, backgroundColor: `${repCategory.color}1A` }}
                       >
                         <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: repCategory.color }} />
-                        <Text className="text-[10px] font-semibold text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
+                        <Text className="text-xs font-semibold text-ink-mute" numberOfLines={1}>{repCategory.name}</Text>
                       </View>
                     )}
                   </View>

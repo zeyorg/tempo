@@ -2,12 +2,11 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { DISPLAY_FONT, DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { signInWithAppleNative, signInWithGoogleNative, signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
-
-const MIN_PASSWORD_LENGTH = 12; // matches the project's server-side password_min_length
+import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
 
 export function SignUpView({
   onBack,
@@ -86,7 +85,7 @@ export function SignUpView({
               <Text
                 style={[
                   styles.headingSubtitle,
-                  { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: screen.rf(13), medium: 15, expanded: 17 }) },
+                  { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: TYPE_STYLES.body14.fontSize, medium: TYPE_STYLES.body16.fontSize, expanded: TYPE_STYLES.body18.fontSize }) },
                 ]}
               >
                 We sent a verification link to {email.trim()}. Tap it to activate your account, then sign in.
@@ -99,7 +98,7 @@ export function SignUpView({
               onPress={onSignIn}
               style={[styles.signUpButton, { marginTop: screen.rv<number>({ compact: 26, medium: 24, expanded: 28 }) }]}
             >
-              <Text style={[styles.signUpButtonText, { fontSize: screen.rf(15), fontFamily: DISPLAY_FONT_BOLD }]}>Back to Sign In</Text>
+              <Text style={[styles.signUpButtonText, { fontSize: TYPE_STYLES.body16.fontSize, fontFamily: DISPLAY_FONT_BOLD }]}>Back to Sign In</Text>
             </Pressable>
           </ScrollView>
         </SafeAreaView>
@@ -128,7 +127,7 @@ export function SignUpView({
             <Text
               style={[
                 styles.headingSubtitle,
-                { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: screen.rf(13), medium: 15, expanded: 17 }) },
+                { fontFamily: DISPLAY_FONT, fontSize: screen.rv({ compact: TYPE_STYLES.body14.fontSize, medium: TYPE_STYLES.body16.fontSize, expanded: TYPE_STYLES.body18.fontSize }) },
               ]}
             >
               Happy to see you here! Let's start by creating your account.
@@ -181,17 +180,17 @@ export function SignUpView({
             </View>
 
             {error ? (
-              <Text accessibilityLabel="Sign up error" style={[styles.errorText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(13) }]}>
+              <Text accessibilityLabel="Sign up error" style={[styles.errorText, { fontFamily: DISPLAY_FONT, fontSize: TYPE_STYLES.body14.fontSize }]}>
                 {error}
               </Text>
             ) : null}
             {emailTaken ? (
               <Pressable accessibilityRole="button" onPress={onSignIn}>
-                <Text style={[styles.loginText, { fontFamily: DISPLAY_FONT_BOLD, fontSize: screen.rf(13) }]}>Go to Sign In</Text>
+                <Text style={[styles.loginText, { fontFamily: DISPLAY_FONT_BOLD, fontSize: TYPE_STYLES.body14.fontSize }]}>Go to Sign In</Text>
               </Pressable>
             ) : null}
 
-            <Text style={[styles.tos, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(13) }]}>
+            <Text style={[styles.tos, { fontFamily: DISPLAY_FONT, fontSize: TYPE_STYLES.body14.fontSize }]}>
               I agree to the Terms and Conditions and Privacy Policy
             </Text>
           </View>
@@ -206,7 +205,7 @@ export function SignUpView({
               { marginTop: screen.rv<number>({ compact: 26, medium: 24, expanded: 28 }), opacity: loading ? 0.7 : 1 },
             ]}
           >
-            <Text style={[styles.signUpButtonText, { fontSize: screen.rf(15), fontFamily: DISPLAY_FONT_BOLD }]}>
+            <Text style={[styles.signUpButtonText, { fontSize: TYPE_STYLES.body16.fontSize, fontFamily: DISPLAY_FONT_BOLD }]}>
               {loading ? 'Creating account…' : 'Sign Up'}
             </Text>
           </Pressable>
