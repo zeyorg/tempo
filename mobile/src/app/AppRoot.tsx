@@ -999,6 +999,11 @@ function TempoApp() {
           onSave={handleSaveRating}
           urgeCategories={userState.preferences?.urgeCategories}
           preferences={userState.preferences}
+          onAddCustomTag={tag => setUserState(prev => {
+            const existing = prev.preferences?.customReflectionTags || [];
+            if (existing.some(t => t.toLowerCase() === tag.toLowerCase())) return prev;
+            return { ...prev, preferences: { ...(prev.preferences || {}), customReflectionTags: [...existing, tag] } };
+          })}
           onDiscard={() => {
             // Manual log entries have no timer to return to -- back means discard.
             // Timer-originated reps (finished/left early) should resume exactly

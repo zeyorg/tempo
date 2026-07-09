@@ -58,6 +58,7 @@ export function RateSession({
   onDiscard,
   urgeCategories,
   preferences,
+  onAddCustomTag,
 }: {
   activeSession: Partial<SessionData>;
   onSave: (
@@ -78,6 +79,9 @@ export function RateSession({
   onDiscard: () => void;
   urgeCategories?: string[];
   preferences?: UserPreferences;
+  // Persists a newly typed tag to the user's saved tag set (TEM-249). Optional
+  // so existing call sites without the wiring still compile and behave as before.
+  onAddCustomTag?: (tag: string) => void;
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const isRecovery = activeSession.mode === 'Recovery';
@@ -143,6 +147,8 @@ export function RateSession({
   const [repTitle, setRepTitle] = useState(activeSession.goal || '');
   const [note, setNote] = useState('');
   const [tags, setTags] = useState<ReflectionTag[]>([]);
+  const [addingTag, setAddingTag] = useState(false);
+  const [newTagText, setNewTagText] = useState('');
   const [showReflection, setShowReflection] = useState(false);
   const [showEscape, setShowEscape] = useState(hadUrge);
   const [pauseEdits, setPauseEdits] = useState<Record<number, { category?: string; note?: string }>>(() => {
@@ -160,6 +166,30 @@ export function RateSession({
 
   const toggleTag = (tag: ReflectionTag) =>
     setTags(prev => (prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]));
+
+  // Built-in suggestions plus whatever this user has typed in before (TEM-249),
+  // deduped case-insensitively so a custom tag that matches a built-in by name
+  // doesn't render twice.
+  const tagOptions = useMemo(() => {
+    const custom = (preferences?.customReflectionTags || []).filter(
+      t => !REFLECTION_TAGS.some(builtIn => builtIn.toLowerCase() === t.toLowerCase()),
+    );
+    return [...REFLECTION_TAGS, ...custom];
+  }, [preferences?.customReflectionTags]);
+
+  const submitNewTag = () => {
+    const trimmed = newTagText.trim();
+    if (!trimmed) {
+      setAddingTag(false);
+      setNewTagText('');
+      return;
+    }
+    const isNew = !tagOptions.some(t => t.toLowerCase() === trimmed.toLowerCase());
+    if (isNew) onAddCustomTag?.(trimmed);
+    setTags(prev => (prev.some(t => t.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed]));
+    setNewTagText('');
+    setAddingTag(false);
+  };
 
   const toggleRoute = (r: EscapeRoute) =>
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
@@ -480,7 +510,7 @@ export function RateSession({
         <View className="mb-5">
           <StatLabel>Tag this rep</StatLabel>
           <View className="flex-row flex-wrap gap-2">
-            {REFLECTION_TAGS.map(item => (
+            {tagOptions.map(item => (
               <MotionPressable
                 key={item}
                 onPress={() => toggleTag(item)}
@@ -491,7 +521,38 @@ export function RateSession({
                 <Text className={'text-sm ' + (tags.includes(item) ? 'font-semibold text-sage' : 'text-ink-mute')}>{item}</Text>
               </MotionPressable>
             ))}
+            {!addingTag && (
+              <MotionPressable
+                onPress={() => setAddingTag(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Add a custom tag"
+                className="flex-row items-center gap-1 rounded-lg border border-dashed border-rule bg-paper-lift px-3 py-2"
+              >
+                <Plus size={14} color={COLORS.inkSoft} />
+                <Text className="text-sm font-semibold text-ink-mute">Add tag</Text>
+              </MotionPressable>
+            )}
           </View>
+          {addingTag && (
+            <View className="mt-2 rounded-2xl border border-ember/25 bg-ember/5 p-4">
+              <TextField value={newTagText} onChangeText={setNewTagText} placeholder="e.g. Deep work" className="mb-3" />
+              <View className="flex-row gap-3">
+                <Button
+                  variant="ghost"
+                  onPress={() => {
+                    setAddingTag(false);
+                    setNewTagText('');
+                  }}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button variant="primary" onPress={submitNewTag} disabled={!newTagText.trim()} className="flex-1">
+                  Add
+                </Button>
+              </View>
+            </View>
+          )}
         </View>
       )}
 

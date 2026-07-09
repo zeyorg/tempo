@@ -424,6 +424,14 @@ test('matchesTagFilter: multi-select is any-match — matches if session carries
   assert.strictEqual(matchesTagFilter(tagged, ['Low energy', 'Hard task']), false);
 });
 
+// TEM-249: ReflectionTag was relaxed from a closed union to a plain string so
+// user-created tags type-check and filter identically to the built-ins.
+test('matchesTagFilter: matches a user-created custom tag same as a built-in', () => {
+  const tagged = session({ reflectionTags: ['Deep work', 'Clear goal'] });
+  assert.strictEqual(matchesTagFilter(tagged, ['Deep work']), true);
+  assert.strictEqual(matchesTagFilter(tagged, ['Different custom tag']), false);
+});
+
 test('filterLogSessions composes tag filter with other filters', () => {
   const now = Date.now();
   const sessions = [
