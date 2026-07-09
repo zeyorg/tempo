@@ -68,6 +68,8 @@ export interface SessionData {
   outcome?: RepOutcome;
   wasAutoEnded?: boolean;
   parkedThoughts?: ParkedThought[];
+  /** Focus Tank was below the low-tank threshold when this rep was started (TEM-109). */
+  wasLowFocusTankAtStart?: boolean;
 }
 
 export type SessionRating = {

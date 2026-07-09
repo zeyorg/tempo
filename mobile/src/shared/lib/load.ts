@@ -8,6 +8,11 @@ import { getStaminaTracking } from './stamina';
 export const DAILY_CAPACITY_POINTS = 240;
 export const WEEKLY_CAPACITY_POINTS = 1200;
 
+// Below this percentage, the Focus Tank is considered "low" -- the Start Rep
+// button gains visual friction (muted, not blocked) and a completed rep
+// started in this state gets a neutral post-rep acknowledgment (TEM-109).
+export const LOW_FOCUS_TANK_THRESHOLD_PERCENT = 30;
+
 // Single source of truth for per-minute load factors. Both calculateSessionLoad
 // and the Plan screen's cost preview read these via getLoadFactor, so the preview
 // can never drift from the real math. Shallow work costs a little (admin still
