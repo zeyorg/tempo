@@ -7,6 +7,7 @@ import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
+import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
@@ -418,6 +419,10 @@ function TempoApp() {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
     setLastSavedReward(undefined);
+    // Snapshot the Focus Tank at the moment the rep is actually started (not
+    // when the CTA was last rendered) so the post-rep acknowledgment (TEM-109)
+    // reflects the true state at start time.
+    const wasLowFocusTankAtStart = getDailyCapacityRemaining(userState.sessions) < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
@@ -429,6 +434,7 @@ function TempoApp() {
       isManual,
       ritual,
       predictedEscapeRoute,
+      wasLowFocusTankAtStart,
       pauses: [],
       ...(category ? { category } : {}),
       ...(isManual ? { durationSeconds: (manualDurationMins || 0) * 60, endTime: now } : {}),

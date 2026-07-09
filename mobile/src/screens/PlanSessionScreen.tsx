@@ -4,7 +4,7 @@ import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target,
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
-import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
+import { calculateDailyLoad, getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -118,6 +118,11 @@ export function PlanSession({
     [initialRecommendation, userState],
   );
   const stamina = useMemo(() => getStaminaTracking(userState.sessions), [userState.sessions]);
+  // Visual weight at the decision point (TEM-109): this is the actually-reachable
+  // "Start Rep" CTA when the tank is low, since the Dashboard's primary CTA
+  // is preempted by the Recovery suggestion once capacity drops under 30%.
+  const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const isLowFocusTank = capacityRemaining < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
   const [stop, setStop] = useState<IntensityStop>(
@@ -645,22 +650,46 @@ export function PlanSession({
       />
 
       <View className="flex-row gap-3">
-        <Button
-          disabled={!canStart}
-          onPress={() => onStart(
-            goal.trim(),
-            defaults.type,
-            current.mode,
-            current.depth,
-            duration,
-            manual,
-            manual ? duration : undefined,
-            activeSelectedCategory ?? undefined,
-          )}
-          className="flex-1"
-        >
-          {manual ? 'Log rep' : 'Start Rep'}
-        </Button>
+        {!manual && isLowFocusTank ? (
+          // Low-tank friction (TEM-109): muted, desaturated color + a label hint.
+          // Still fully tappable -- friction, not a gate.
+          <MotionPressable
+            disabled={!canStart}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canStart }}
+            onPress={() => onStart(
+              goal.trim(),
+              defaults.type,
+              current.mode,
+              current.depth,
+              duration,
+              manual,
+              manual ? duration : undefined,
+              activeSelectedCategory ?? undefined,
+            )}
+            className={`min-h-[56px] flex-1 items-center justify-center rounded-xl px-5 py-4 ${!canStart ? 'opacity-50' : ''}`}
+            style={{ backgroundColor: '#7a413d' }}
+          >
+            <Text className="text-center text-base font-bold text-paper">Start Rep · Low Tank</Text>
+          </MotionPressable>
+        ) : (
+          <Button
+            disabled={!canStart}
+            onPress={() => onStart(
+              goal.trim(),
+              defaults.type,
+              current.mode,
+              current.depth,
+              duration,
+              manual,
+              manual ? duration : undefined,
+              activeSelectedCategory ?? undefined,
+            )}
+            className="flex-1"
+          >
+            {manual ? 'Log rep' : 'Start Rep'}
+          </Button>
+        )}
         <Button variant="ghost" onPress={() => setManual(prev => !prev)} className="flex-1">
           {manual ? 'Live timer' : 'Log past rep'}
         </Button>

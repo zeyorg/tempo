@@ -103,6 +103,9 @@ export function RateSession({
   );
   const wentOvertime = didSessionGoOverTarget({ ...activeSession, durationSeconds: editedDurationSeconds });
   const shouldShowOvertimeReassurance = wentOvertime && !preferences?.hasSeenOvertimeReassurance;
+  // Post-rep acknowledgment (TEM-109): neutral observation, not a lecture, when
+  // this rep was started while the Focus Tank was already low.
+  const shouldShowLowTankAcknowledgment = !isRecovery && !!activeSession.wasLowFocusTankAtStart;
   // The session as it will actually be saved -- outcome derivation and the
   // "meaningful return" guard must both read the edited duration, not the
   // original measured one, or trimming the tail after the outcome was first
@@ -270,6 +273,14 @@ export function RateSession({
           <Text className="text-sm font-semibold text-sage">Past target is okay.</Text>
           <Text className="mt-1 text-xs leading-4 text-ink-mute">
             Tempo kept counting until you chose to finish.
+          </Text>
+        </View>
+      )}
+
+      {shouldShowLowTankAcknowledgment && (
+        <View className="mb-5 rounded-xl border border-rule bg-paper-lift px-4 py-3">
+          <Text className="text-sm leading-5 text-ink-mute">
+            You were running on low today — the pattern shows up over time.
           </Text>
         </View>
       )}
