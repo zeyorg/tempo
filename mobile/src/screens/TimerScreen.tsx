@@ -53,6 +53,13 @@ const SUB_SIXTY_WARNING_EXIT_MS = 100;
 const FINISH_EARLY_SHEET_ENTER_MS = 280;
 const FINISH_EARLY_SHEET_EXIT_MS = 130;
 const FINISH_EARLY_SHEET_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+// TimerProgressRing is a 300px ring with a 9px stroke (radius 145.5), so its
+// clear inner diameter is ~282px. Without a bounded width here, the ring's
+// big timer Text has nothing for adjustsFontSizeToFit to shrink against --
+// it just renders at full size and overflows past the ring uncropped (worst
+// case: a long overtime string like "+1:47:57"). 240px leaves a visible
+// margin inside the ring line on every side.
+const RING_TEXT_WIDTH = 240;
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
 const ENABLE_DEV_TIMER_CONTROLS = __DEV__;
@@ -966,7 +973,7 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
-                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300' }}
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
                       className="text-ink"
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -1430,14 +1437,18 @@ function CountdownDisplay({
   const past = remaining < 0;
   // '+' folds into the same numberOfLines={1}/adjustsFontSizeToFit text run as
   // the digits, so an hour-plus overtime shrinks as one unit instead of the
-  // digits wrapping/overflowing past the 300x300 ring on their own.
+  // digits wrapping/overflowing past the ring on their own. That shrink only
+  // actually engages with a bounded width (RING_TEXT_WIDTH) -- without one,
+  // adjustsFontSizeToFit has nothing to shrink against and the text just
+  // renders at full size, clipping past the ring for a long string like
+  // "+1:47:57".
   const overText = `+${formatClock(Math.abs(remaining))}`;
 
   return (
     <>
       <Animated.View style={pulseStyle}>
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.5}
