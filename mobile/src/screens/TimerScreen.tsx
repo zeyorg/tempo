@@ -973,8 +973,8 @@ export function TimerView({
           <Animated.View style={introContentStyle}>
             <Text className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-ink-mute">Now training</Text>
             <Text
-              className="mb-6 text-center text-5xl font-extrabold text-ink"
-              style={{ fontFamily: DISPLAY_FONT, lineHeight: 60, paddingBottom: 4 }}
+              className="mb-6 text-center font-extrabold text-ink"
+              style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display54, paddingBottom: 4 }}
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.72}
