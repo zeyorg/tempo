@@ -127,11 +127,13 @@ test('TEM-229 onboarding step screenshots', async ({ page }) => {
   await expect(page.getByRole('button', { name: /I want to escape/ })).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await page.getByRole('button', { name: /I want to escape/ }).click();
   await expect(page.getByText('Urge surf', { exact: true })).toBeVisible({ timeout: EXPECT_TIMEOUT });
-  await page.waitForTimeout(4500);
-  await page.getByRole('button', { name: /I'm back/ }).click();
+  const backButton = page.getByRole('button', { name: /I'm back/ });
+  await expect(backButton).toBeEnabled({ timeout: EXPECT_TIMEOUT });
+  await backButton.click();
   await expect(page.getByText('You came back.')).toBeVisible({ timeout: EXPECT_TIMEOUT });
-  await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  const continueButton = page.getByRole('button', { name: 'Continue' });
+  await expect(continueButton).toBeEnabled({ timeout: EXPECT_TIMEOUT });
+  await continueButton.click();
 
   await expect(page.getByText('Your focus archetype')).toBeVisible({ timeout: EXPECT_TIMEOUT });
   await screenshot(page, 'onboarding-06-focus-baseline');

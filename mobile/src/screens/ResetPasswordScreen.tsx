@@ -6,8 +6,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/font
 import { updatePassword } from '../supabase/auth';
 import { GridBackground, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
-
-const MIN_PASSWORD_LENGTH = 12; // matches the project's server-side password_min_length
+import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
 
 export function ResetPasswordView({
   onBack,
