@@ -48,6 +48,7 @@ const URGE_COPY_FADE_IN_MS = 240;
 const RETURN_PULSE_UP_MS = 360;
 const RETURN_PULSE_DOWN_MS = 640;
 const TIMER_SECTION_ENTER_MS = 180;
+const NEAR_TARGET_REASSURANCE_ENTER_MS = 180;
 const SUB_SIXTY_WARNING_ENTER_MS = 150;
 const SUB_SIXTY_WARNING_EXIT_MS = 100;
 const FINISH_EARLY_SHEET_ENTER_MS = 280;
@@ -176,6 +177,8 @@ export function TimerView({
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
+  const [showNearTargetReassurance, setShowNearTargetReassurance] = useState(false);
+  const nearTargetReassuranceShownRef = useRef(false);
   const [devUrges, setDevUrges] = useState(2);
   const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
   const target = targetMinutes * 60;
@@ -664,6 +667,15 @@ export function TimerView({
     }
   }, [elapsed, target, targetReached]);
 
+  useEffect(() => {
+    if (isRecovery || nearTargetReassuranceShownRef.current || state !== 'running' || target <= 0) return;
+    const remaining = target - elapsed;
+    const nearTargetWindowSeconds = Math.max(10, Math.ceil(target * 0.1));
+    if (remaining > 0 && remaining <= nearTargetWindowSeconds) {
+      nearTargetReassuranceShownRef.current = true;
+      setShowNearTargetReassurance(true);
+    }
+  }, [elapsed, isRecovery, state, target]);
 
   const finish = () => {
     fireHaptic('complete');
@@ -956,6 +968,9 @@ export function TimerView({
   const timerGoal = sessionConfig.goal || (isRecovery ? 'Recovery reset' : 'Focus rep');
   const timerRemaining = target - elapsed;
   const timerPastTarget = target > 0 && timerRemaining < 0;
+  const nearTargetWindowSeconds = target > 0 ? Math.max(10, Math.ceil(target * 0.1)) : 0;
+  const shouldDisplayNearTargetReassurance =
+    showNearTargetReassurance && timerRemaining > 0 && timerRemaining <= nearTargetWindowSeconds;
   const timerMeta = target > 0
     ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
@@ -1120,6 +1135,15 @@ export function TimerView({
                 <Text className="mt-2 text-center text-2xl font-medium leading-7 text-ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>
                   {timerGoal}
                 </Text>
+                {shouldDisplayNearTargetReassurance && (
+                  <Animated.Text
+                    entering={FadeIn.duration(reduceMotion ? motion.duration.instant : NEAR_TARGET_REASSURANCE_ENTER_MS)}
+                    className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute"
+                    numberOfLines={2}
+                  >
+                    No rush. Going over just keeps counting.
+                  </Animated.Text>
+                )}
                 {returnBank ? (
                   <Animated.View
                     entering={FadeIn.duration(reduceMotion ? motion.duration.instant : TIMER_SECTION_ENTER_MS)}
@@ -1135,11 +1159,11 @@ export function TimerView({
                         : `Stay focused ${formatBankRemaining(returnBank.remainingSeconds)} more · return in progress`}
                     </Text>
                   </Animated.View>
-                ) : (
+                ) : !shouldDisplayNearTargetReassurance ? (
                   <Text className="mt-2 px-4 text-center text-sm leading-6 text-ink-mute" numberOfLines={2}>
                     {subline}
                   </Text>
-                )}
+                ) : null}
               </View>
             </Animated.View>
           )}
@@ -1150,7 +1174,12 @@ export function TimerView({
         <View style={{ paddingTop: 24 }}>
           {state === 'running' && (
             <View>
-              {/* TEM-56: Timer management zone — [– 1m] [Pause] [+ 1m] */}
+              {/* TEM-56/TEM-248: Timer management zone - goal adjustment stays secondary to Pause. */}
+              {target > 0 && (
+                <Text className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-faint">
+                  Adjust goal
+                </Text>
+              )}
               <View className="mb-3 flex-row items-center gap-3">
                 {target > 0 && (
                   <MotionPressable
@@ -1159,12 +1188,12 @@ export function TimerView({
                     accessibilityLabel="Shorten target by 1 minute"
                     disabled={targetMinutes <= 1}
                     className={
-                      'min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2 ' +
+                      'min-h-[40px] flex-1 flex-row items-center justify-center gap-1 rounded-full border border-rule/50 bg-paper/70 py-2 ' +
                       (targetMinutes <= 1 ? 'opacity-40' : '')
                     }
                   >
-                    <Minus size={13} color={COLORS.inkSoft} />
-                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
+                    <Minus size={12} color={COLORS.inkFaint} />
+                    <Text className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
                   </MotionPressable>
                 )}
                 <MotionPressable
@@ -1180,10 +1209,10 @@ export function TimerView({
                     onPress={addMinute}
                     accessibilityRole="button"
                     accessibilityLabel="Extend target by 1 minute"
-                    className="min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-lg border border-rule/60 bg-paper py-2"
+                    className="min-h-[40px] flex-1 flex-row items-center justify-center gap-1 rounded-full border border-rule/50 bg-paper/70 py-2"
                   >
-                    <Plus size={13} color={COLORS.inkSoft} />
-                    <Text className="text-xs font-medium tracking-wide text-ink-mute">1 min</Text>
+                    <Plus size={12} color={COLORS.inkFaint} />
+                    <Text className="text-xs font-medium tracking-wide text-ink-faint">1 min</Text>
                   </MotionPressable>
                 )}
               </View>

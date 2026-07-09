@@ -113,6 +113,12 @@ function getCelebrationOutcome(session: SessionData, status: LastSavedReward['ou
   return 'logged';
 }
 
+function didSessionGoOverTarget(session: SessionData): boolean {
+  if (session.mode === 'Recovery') return false;
+  const targetSeconds = (session.targetDurationMinutes || 0) * 60;
+  return targetSeconds > 0 && (session.durationSeconds || 0) > targetSeconds;
+}
+
 function getCompletionStats(session: SessionData, todayFocusCount: number) {
   const totalSeconds = session.durationSeconds || 0;
   const minutes = Math.max(1, Math.round(totalSeconds / 60));
@@ -492,6 +498,8 @@ function TempoApp() {
         pauses: updatedPauses || activeSession.pauses,
       } as SessionData;
       const status = getRepStatus(savedSession);
+      const shouldMarkOvertimeReassuranceSeen =
+        !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
       const prevConsistency = getWeeklyConsistency(userState.sessions).daysTrainedThisWeek;
@@ -518,8 +526,15 @@ function TempoApp() {
             setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
           }, 2500);
         }
-        if (isFirstQualifyingRep) {
-          return { ...synced, preferences: { ...(synced.preferences || {}), hasFirstRealReturn: true } };
+        if (isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen) {
+          return {
+            ...synced,
+            preferences: {
+              ...(synced.preferences || {}),
+              ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
+              ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+            },
+          };
         }
         return synced;
       });

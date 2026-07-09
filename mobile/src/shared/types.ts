@@ -109,6 +109,7 @@ export interface UserPreferences {
   focusArchetype?: FocusArchetypeLabel; // cached derived label from focusArchetype.ts (recomputable)
   hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
   hasFirstRealReturn?: boolean; // set after first real-rep return; gates streak-#1 confetti + notification primer
+  hasSeenOvertimeReassurance?: boolean; // set after the first over-target rep teaches that overtime is fine
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown
   ratingPromptedAt?: number; // epoch ms of the last ratingPrompted call; gates the cooldown before it can fire again
 }
