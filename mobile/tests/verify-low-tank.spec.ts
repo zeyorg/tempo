@@ -14,7 +14,7 @@ import { expect, type Page, test } from '@playwright/test';
 // capacity, but stays tappable) and Phase 2 (RateSessionScreen shows a
 // neutral acknowledgment when the rep was started while the tank was low).
 
-const BASE_URL = process.env.TEMPO_BASE_URL ?? 'http://localhost:8108';
+const BASE_URL = process.env.TEMPO_BASE_URL ?? 'http://localhost:8099';
 const STORAGE_KEY = 'tempo_user_state';
 const EXPECT_TIMEOUT = 15000;
 

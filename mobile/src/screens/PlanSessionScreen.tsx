@@ -4,7 +4,7 @@ import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target,
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
-import { calculateDailyLoad, getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
+import { getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -299,8 +299,8 @@ export function PlanSession({
 
   // Focus Tank drain preview
   const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions), [userState.sessions]);
-  const usedPts = useMemo(() => Math.max(0, Math.round(calculateDailyLoad(userState.sessions))), [userState.sessions]);
-  const currentPts = Math.max(0, totalPts - usedPts);
+  const currentPts = Math.round((capacityRemaining / 100) * totalPts);
+  const usedPts = Math.max(0, totalPts - currentPts);
   const remainingAfterPts = Math.max(0, currentPts - estimatedCost);
   const drainCapped = Math.min(estimatedCost, currentPts);
   const usedFrac = totalPts > 0 ? usedPts / totalPts : 0;
@@ -357,6 +357,17 @@ export function PlanSession({
       if (Number.isFinite(n) && n >= 1) apply(n);
     }
   };
+
+  const handleStart = () => onStart(
+    goal.trim(),
+    defaults.type,
+    current.mode,
+    current.depth,
+    duration,
+    manual,
+    manual ? duration : undefined,
+    activeSelectedCategory ?? undefined,
+  );
 
   return (
   <>
@@ -657,36 +668,13 @@ export function PlanSession({
             disabled={!canStart}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canStart }}
-            onPress={() => onStart(
-              goal.trim(),
-              defaults.type,
-              current.mode,
-              current.depth,
-              duration,
-              manual,
-              manual ? duration : undefined,
-              activeSelectedCategory ?? undefined,
-            )}
-            className={`min-h-[56px] flex-1 items-center justify-center rounded-xl px-5 py-4 ${!canStart ? 'opacity-50' : ''}`}
-            style={{ backgroundColor: '#7a413d' }}
+            onPress={handleStart}
+            className={`min-h-[56px] flex-1 items-center justify-center rounded-xl bg-clay/80 px-5 py-4 ${!canStart ? 'opacity-50' : ''}`}
           >
             <Text className="text-center text-base font-bold text-paper">Start Rep · Low Tank</Text>
           </MotionPressable>
         ) : (
-          <Button
-            disabled={!canStart}
-            onPress={() => onStart(
-              goal.trim(),
-              defaults.type,
-              current.mode,
-              current.depth,
-              duration,
-              manual,
-              manual ? duration : undefined,
-              activeSelectedCategory ?? undefined,
-            )}
-            className="flex-1"
-          >
+          <Button disabled={!canStart} onPress={handleStart} className="flex-1">
             {manual ? 'Log rep' : 'Start Rep'}
           </Button>
         )}
