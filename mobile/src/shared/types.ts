@@ -1,7 +1,12 @@
 export type SessionType = 'Focus' | 'Recovery';
 export type SessionMode = 'Intense' | 'Moderate' | 'Light' | 'Recovery';
 export type EarlyEndReason = 'Task unclear' | 'Energy low' | 'Distracted' | 'Overestimated duration' | 'Finished early' | 'Other';
-export type ReflectionTag = 'Clear goal' | 'Phone nearby' | 'Low energy' | 'Hard task' | 'Good environment' | 'Too long' | 'Good momentum';
+// A reflection tag is any user-facing label attached to a rep at rating time.
+// REFLECTION_TAGS (shared/constants/session.ts) is the built-in suggestion
+// set; UserPreferences.customReflectionTags holds tags the user has typed in
+// themselves (TEM-249). Kept as a plain string, not a closed union, so custom
+// tags type-check alongside the built-ins.
+export type ReflectionTag = string;
 export type UnloggedEscape = 'No' | 'Checked phone' | 'Switched tab/app' | 'Changed task' | 'Zoned out';
 export type RepOutcome = 'completed' | 'returned' | 'failed';
 export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'Fatigue' | 'Anxiety' | 'Task switching' | 'Other';
@@ -95,6 +100,11 @@ export interface UserPreferences {
   defaultEscapeRoutes?: EscapeRoute[];
   customDefaultEscapeRoute?: string;
   customDurations?: number[];
+  // User-created reflection tags (TEM-249), shown alongside the built-in
+  // REFLECTION_TAGS set as selectable chips in RateSessionScreen and as
+  // filter options in LogScreen. Local-first, synced like the rest of
+  // UserState/preferences.
+  customReflectionTags?: string[];
   seenLadderLevel?: number; // highest stamina level whose unlocked duration the user has seen in Plan-rep
   scheduledReps?: ScheduledRep[];
   urgeCategories?: string[];

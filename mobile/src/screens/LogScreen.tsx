@@ -123,6 +123,15 @@ export function LogView({
   const toggleTag = (tag: ReflectionTag) =>
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
 
+  // Built-in suggestions plus any tags the user has typed in from
+  // RateSessionScreen (TEM-249), deduped case-insensitively.
+  const tagOptions = useMemo(() => {
+    const custom = (userState.preferences?.customReflectionTags || []).filter(
+      t => !REFLECTION_TAGS.some(builtIn => builtIn.toLowerCase() === t.toLowerCase()),
+    );
+    return [...REFLECTION_TAGS, ...custom];
+  }, [userState.preferences?.customReflectionTags]);
+
   const activeFilterCount = useMemo(() =>
     [filter !== 'all', outcomeFilter !== 'any', durationFilter !== 'any', effortFilter !== 'any', tagFilter.length > 0, Boolean(categoryFilter)]
       .filter(Boolean).length,
@@ -433,6 +442,7 @@ export function LogView({
         onEffortChange={setEffortFilter}
         tagFilter={tagFilter}
         onTagChange={toggleTag}
+        tagOptions={tagOptions}
         categoryFilter={categoryFilter}
         onCategoryChange={setCategoryFilter}
         categories={categories}
@@ -467,6 +477,7 @@ function FilterSheet({
   onEffortChange,
   tagFilter,
   onTagChange,
+  tagOptions,
   categoryFilter,
   onCategoryChange,
   categories,
@@ -487,6 +498,7 @@ function FilterSheet({
   onEffortChange: (filter: LogEffortFilter) => void;
   tagFilter: ReflectionTag[];
   onTagChange: (tag: ReflectionTag) => void;
+  tagOptions: ReflectionTag[];
   categoryFilter: string | null;
   onCategoryChange: (value: string | null) => void;
   categories: RepCategory[];
@@ -522,7 +534,7 @@ function FilterSheet({
           <LogOutcomeFilterBar value={outcomeFilter} onChange={onOutcomeChange} />
           <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
           <LogEffortFilterBar value={effortFilter} onChange={onEffortChange} />
-          <LogTagFilterBar value={tagFilter} onChange={onTagChange} />
+          <LogTagFilterBar value={tagFilter} onChange={onTagChange} tags={tagOptions} />
           <LogCategoryFilterBar
             value={categoryFilter}
             onChange={onCategoryChange}
@@ -914,12 +926,23 @@ function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onCha
   );
 }
 
-function LogTagFilterBar({ value, onChange }: { value: ReflectionTag[]; onChange: (tag: ReflectionTag) => void }) {
+function LogTagFilterBar({
+  value,
+  onChange,
+  tags,
+}: {
+  value: ReflectionTag[];
+  onChange: (tag: ReflectionTag) => void;
+  // Built-in REFLECTION_TAGS plus any user-created tags (TEM-249). Defaults
+  // to the built-in set alone so existing call sites keep working unchanged.
+  tags?: ReflectionTag[];
+}) {
+  const tagList = tags ?? REFLECTION_TAGS;
   return (
     <View className="mb-3">
       <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
       <View className="flex-row flex-wrap gap-2">
-        {REFLECTION_TAGS.map(tag => {
+        {tagList.map(tag => {
           const active = value.includes(tag);
           return (
             <MotionPressable
