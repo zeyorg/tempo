@@ -19,7 +19,7 @@ const supabase = createClient(
 const APNS_KEY_P8 = Deno.env.get("APNS_KEY_P8")!;
 const APNS_KEY_ID = Deno.env.get("APNS_KEY_ID")!;
 const APNS_TEAM_ID = Deno.env.get("APNS_TEAM_ID")!;
-const APNS_TOPIC = "com.vickiyao.tempo.push-type.liveactivity";
+const APNS_TOPIC = "com.tempo.focus.push-type.liveactivity";
 
 // Seconds between the Unix epoch (1970-01-01) and Apple's Cocoa reference
 // date (2001-01-01) -- Swift's default (deferredToDate) Date encoding is a
