@@ -12,7 +12,7 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tempo.focus",
+      "bundleIdentifier": "com.tempo.focustrainer",
       "appleTeamId": "3879GPB4L5",
       "buildNumber": "17",
       "infoPlist": {
