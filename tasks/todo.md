@@ -45,7 +45,8 @@
 - [x] Keep Tempo state in `AppRoot` and synchronize native tab selection with programmatic navigation.
 - [x] Preserve the existing pager and bottom navigation outside iOS.
 - [x] Remove the obsolete custom `FloatingNavBar` native module and bridge.
-- [ ] Compile and verify the real iOS 26 `UITabBarController` preview build.
+- [x] Compile the real iOS 26 `UITabBarController` preview build.
+- [ ] Verify the system tab appearance and navigation flows on the provisioned iPhone.
 
 ## Review
 
