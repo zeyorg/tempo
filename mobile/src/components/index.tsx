@@ -237,6 +237,7 @@ function BottomNavItem({
       onPress={() => onNavigate(item.key)}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
+      aria-selected={active}
       accessibilityLabel={item.label}
       hitSlop={6}
       className="min-h-[52px] flex-1 items-center px-2 pt-1 pb-2"

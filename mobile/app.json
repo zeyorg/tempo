@@ -80,7 +80,7 @@
               "appExtensions": [
                 {
                   "targetName": "TempoWidget",
-                  "bundleIdentifier": "com.vickiyao.tempo.widget"
+                  "bundleIdentifier": "com.tempo.focustrainer.widget"
                 }
               ]
             }
