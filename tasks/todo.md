@@ -15,3 +15,25 @@
 - [x] `npm run lint`
 - [x] `npm test`
 - [x] Playwright/video proof for level-up visual density and celebration contrast.
+
+## Liquid Glass Floating Nav (Phase B)
+
+- [x] Add the iOS 26+ inline native SwiftUI navigation view with Liquid Glass and native accessibility.
+- [x] Add the guarded React Native bridge and use it from `AppRoot` without changing navigation or fallback behavior.
+- [x] Add a focused platform-selection test and verify web fallback in the browser.
+- [x] Run local native-discovery/prebuild checks, lint, tests, and open a draft PR with physical-device steps.
+- [ ] Complete EAS native compilation and iOS 26 physical-device verification after provisioning is configured.
+
+## Liquid Glass Navigation Revision
+
+- [x] Replace the tinted custom selection with SwiftUI's shared Liquid Glass selection effect.
+- [x] Restore Tempo's existing Home, Reps, Reset, and You icon geometry in the native view.
+- [x] Place the iOS-native bar as a bottom overlay so content continues beneath the glass and the safe area has no empty band.
+- [x] Verify the unchanged React Native fallback at 375×812.
+- [ ] Compile the revised iOS native module in EAS and verify it on an iOS 26 device.
+
+## Review
+
+- `expo-doctor`, TypeScript, unit tests, and the 375×812 Playwright web fallback pass.
+- Expo's generated Apple modules provider contains `FloatingNavBar`.
+- Native EAS compilation and iOS 26 device verification need the missing internal-distribution provisioning profile for `com.tempo.focustrainer`.

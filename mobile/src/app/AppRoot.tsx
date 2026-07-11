@@ -5,6 +5,8 @@ import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, w
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
+import { FloatingNavBar, isFloatingNavSupported } from '../modules/floatingNavBar';
+import { shouldUseFloatingNav } from '../modules/floatingNavSupport';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
@@ -1130,7 +1132,11 @@ function TempoApp() {
       <ScreenTransition key={screen} type={transitionType}>
         {isDashboardReady && TAB_SCREENS.includes(screen) ? null : content}
       </ScreenTransition>
-      {!loading && shellScreens.includes(screen) && <BottomNav screen={screen} onNavigate={navigateTab} />}
+      {!loading && shellScreens.includes(screen) && (
+        shouldUseFloatingNav(Platform.OS, isFloatingNavSupported())
+          ? <FloatingNavBar screen={screen} onNavigate={navigateTab} />
+          : <BottomNav screen={screen} onNavigate={navigateTab} />
+      )}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
         defaultRoute={getDefaultEscapeRoutes(userState.preferences)[0]}
