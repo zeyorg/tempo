@@ -48,8 +48,17 @@
 - [x] Compile the real iOS 26 `UITabBarController` preview build.
 - [ ] Verify the system tab appearance and navigation flows on the provisioned iPhone.
 
+## Native Bar With Directional Pager
+
+- [x] Restore Tempo's original horizontal pager on iOS.
+- [x] Replace `UITabBarController` with a standalone native `UITabBar` that only controls selection.
+- [x] Keep matching outline and filled Home geometry in the native bar.
+- [x] Remove the React Navigation native-tabs dependencies and obsolete image assets.
+- [x] Pass TypeScript, unit tests, Expo Doctor, and web tab verification.
+- [ ] Compile and verify on iPhone in the user's next grouped preview build.
+
 ## Review
 
 - `expo-doctor`, TypeScript, unit tests, and the 375×812 Playwright web fallback pass.
-- The custom FloatingNavBar module has been superseded by the system native-tabs implementation.
-- Native EAS compilation and iOS 26 device verification remain required for the system tab bar.
+- The native bar no longer owns screen navigation; Tempo's pager owns directional screen movement on every platform.
+- Native compilation and iOS 26 device verification are intentionally deferred to the user's next grouped preview build.

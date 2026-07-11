@@ -5,7 +5,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, w
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
-import { TempoNativeTabs, TempoTabScreen } from '../navigation/TempoNativeTabs';
+import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
@@ -1121,18 +1121,8 @@ function TempoApp() {
 
   return (
     <View className="flex-1 bg-paper">
-      {isDashboardReady && shellScreens.includes(screen) && Platform.OS === 'ios' && (
-        <TempoNativeTabs
-          screen={screen as TempoTabScreen}
-          onNavigate={navigateTab}
-          dashboard={dashboardTab}
-          log={logTab}
-          recovery={recoveryTab}
-          profile={profileTab}
-        />
-      )}
-      {/* Non-iOS fallback keeps the existing horizontal pager. */}
-      {isDashboardReady && Platform.OS !== 'ios' && (
+      {/* All platforms share Tempo's directional horizontal pager. */}
+      {isDashboardReady && (
         <View style={{ flex: 1, overflow: 'hidden' }} onLayout={e => setPagerWidth(e.nativeEvent.layout.width)}>
           {/* Wait for true container width before rendering — avoids viewport-width stretch on web */}
           {pagerWidth > 0 && <Animated.View style={[tabTrackStyle, { flexDirection: 'row', width: pagerWidth * 4, height: '100%' }]}>
@@ -1155,8 +1145,10 @@ function TempoApp() {
       <ScreenTransition key={screen} type={transitionType}>
         {isDashboardReady && TAB_SCREENS.includes(screen) ? null : content}
       </ScreenTransition>
-      {!loading && shellScreens.includes(screen) && Platform.OS !== 'ios' && (
-        <BottomNav screen={screen} onNavigate={navigateTab} />
+      {!loading && shellScreens.includes(screen) && (
+        Platform.OS === 'ios'
+          ? <NativeTabBar screen={screen} onNavigate={navigateTab} />
+          : <BottomNav screen={screen} onNavigate={navigateTab} />
       )}
       <EmergencyUrgeSheet
         visible={emergencyOpen}
