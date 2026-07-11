@@ -16,6 +16,14 @@
       "cwd": ".claude/worktrees/rep-detail-timeline-redesign/mobile",
       "port": 8142,
       "autoPort": true
+    },
+    {
+      "name": "TEM-249-custom-reflection-tags",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8149"],
+      "cwd": ".claude/worktrees/agent-a98b39d448501caf1/mobile",
+      "port": 8149,
+      "autoPort": true
     }
   ]
 }
