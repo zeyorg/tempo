@@ -7,7 +7,7 @@ const SEED_STATE = JSON.stringify({
   preferences: { pushPermissionAsked: true, notificationsAsked: true, notificationsEnabled: false },
 });
 
-test('web keeps the React Native bottom-nav fallback and all four tabs navigate', async () => {
+test('web keeps the existing bottom-nav fallback and all four tabs navigate', async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const page = await context.newPage();
@@ -21,6 +21,6 @@ test('web keeps the React Native bottom-nav fallback and all four tabs navigate'
     await expect(tab).toHaveAttribute('aria-selected', 'true');
   }
 
-  await page.screenshot({ path: 'tests/screenshots/floating-nav-web-fallback.png' });
+  await page.screenshot({ path: 'tests/screenshots/native-tabs-web-fallback.png' });
   await browser.close();
 });

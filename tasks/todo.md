@@ -39,8 +39,16 @@
 - [x] Move the bar closer to the screen edge while retaining home-indicator clearance.
 - [ ] Compile and verify the correction in a new preview build.
 
+## Native System Tabs Replacement
+
+- [x] Replace the custom SwiftUI glass overlay with React Navigation Native Bottom Tabs.
+- [x] Keep Tempo state in `AppRoot` and synchronize native tab selection with programmatic navigation.
+- [x] Preserve the existing pager and bottom navigation outside iOS.
+- [x] Remove the obsolete custom `FloatingNavBar` native module and bridge.
+- [ ] Compile and verify the real iOS 26 `UITabBarController` preview build.
+
 ## Review
 
 - `expo-doctor`, TypeScript, unit tests, and the 375×812 Playwright web fallback pass.
-- Expo's generated Apple modules provider contains `FloatingNavBar`.
-- Native EAS compilation and iOS 26 device verification need the missing internal-distribution provisioning profile for `com.tempo.focustrainer`.
+- The custom FloatingNavBar module has been superseded by the system native-tabs implementation.
+- Native EAS compilation and iOS 26 device verification remain required for the system tab bar.
