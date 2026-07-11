@@ -1606,10 +1606,22 @@ function CountdownDisplay({
   // "+1:47:57".
   const overText = `+${formatClock(Math.abs(remaining))}`;
 
+  // On mount, iOS's adjustsFontSizeToFit sometimes measures this Text against
+  // its parent's pre-settle layout frame (the ring's box mounts inside an
+  // entering={FadeIn} Animated.View one level up) and shrinks toward
+  // minimumFontScale on the very first paint. Nothing normally forces a
+  // second measurement pass until the digits themselves change a whole
+  // second later, so the undersized render can sit visible far longer than
+  // one frame. Remounting the Text once, right after the wrapping view's own
+  // layout has committed (onLayout), gives it a clean second measurement
+  // against the real, settled frame.
+  const [settled, setSettled] = useState(false);
+
   return (
     <>
-      <Animated.View style={pulseStyle}>
+      <Animated.View style={pulseStyle} onLayout={() => setSettled(true)}>
         <Text
+          key={settled ? 'settled' : 'initial'}
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
