@@ -1,6 +1,6 @@
 import React from 'react';
-import { NativeSyntheticEvent, Platform, StyleProp, StyleSheet, ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { NativeSyntheticEvent, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NavScreen } from '../components';
 import { shouldUseFloatingNav } from './floatingNavSupport';
 
@@ -55,11 +55,15 @@ export function isFloatingNavSupported(): boolean {
 }
 
 export function FloatingNavBar({ screen, onNavigate }: { screen: string; onNavigate: (screen: NavScreen) => void }) {
+  const insets = useSafeAreaInsets();
   const NativeFloatingNavBar = getNativeView();
   if (!NativeFloatingNavBar) return null;
 
   return (
-    <SafeAreaView edges={['bottom']} style={styles.container} pointerEvents="box-none">
+    <View
+      style={[styles.container, { bottom: Math.max(insets.bottom - 14, 8) }]}
+      pointerEvents="box-none"
+    >
       <NativeFloatingNavBar
         screen={screen}
         style={styles.nav}
@@ -68,7 +72,7 @@ export function FloatingNavBar({ screen, onNavigate }: { screen: string; onNavig
           if (NAV_SCREENS.includes(selected)) onNavigate(selected);
         }}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -76,7 +80,6 @@ const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     right: 0,
-    bottom: 0,
     left: 0,
   },
   nav: {

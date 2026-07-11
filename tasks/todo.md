@@ -32,6 +32,13 @@
 - [x] Verify the unchanged React Native fallback at 375×812.
 - [ ] Compile the revised iOS native module in EAS and verify it on an iOS 26 device.
 
+## On-device Liquid Glass Correction
+
+- [x] Give every selected tab a unique glass identity and animate the native state change.
+- [x] Replace the muddy clear-on-glass selection with a lightly tinted regular glass lens.
+- [x] Move the bar closer to the screen edge while retaining home-indicator clearance.
+- [ ] Compile and verify the correction in a new preview build.
+
 ## Review
 
 - `expo-doctor`, TypeScript, unit tests, and the 375×812 Playwright web fallback pass.

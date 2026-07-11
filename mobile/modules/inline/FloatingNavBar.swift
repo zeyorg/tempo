@@ -66,6 +66,10 @@ private struct FloatingNavContent: View {
       ForEach(tabs) { tab in
         let selected = state.screen == tab.id
         Button {
+          guard state.screen != tab.id else { return }
+          withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
+            state.screen = tab.id
+          }
           state.onSelect?(tab.id)
         } label: {
           VStack(spacing: 3) {
@@ -80,8 +84,9 @@ private struct FloatingNavContent: View {
           .background {
             if selected, #available(iOS 26.0, *) {
               Capsule()
-                .glassEffect(.clear.interactive(), in: Capsule())
-                .glassEffectID("selectedTab", in: selectionNamespace)
+                .glassEffect(.regular.tint(.white.opacity(0.12)).interactive(), in: Capsule())
+                .glassEffectID(tab.id, in: selectionNamespace)
+                .glassEffectTransition(.matchedGeometry)
             }
           }
         }
@@ -91,7 +96,7 @@ private struct FloatingNavContent: View {
       }
     }
     .padding(6)
-    .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: state.screen)
+    .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: state.screen)
   }
 }
 
