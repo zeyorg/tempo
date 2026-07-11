@@ -23,7 +23,7 @@ type Props = {
 const Tab = createNativeBottomTabNavigator<TabParamList>();
 
 const tabOptions = {
-  dashboard: { label: 'Home', defaultIcon: 'target', selectedIcon: 'target' },
+  dashboard: { label: 'Home', defaultIcon: 'house', selectedIcon: 'house' },
   log: { label: 'Reps', defaultIcon: 'list.bullet', selectedIcon: 'list.bullet' },
   recovery: { label: 'Reset', defaultIcon: 'heart', selectedIcon: 'heart.fill' },
   profile: { label: 'You', defaultIcon: 'person', selectedIcon: 'person.fill' },
@@ -62,10 +62,12 @@ export function TempoNativeTabs({ screen, onNavigate, dashboard, log, recovery, 
               listeners={{ focus: () => onNavigate(name) }}
               options={{
                 tabBarLabel: options.label,
-                tabBarIcon: ({ focused }) => ({
-                  type: 'sfSymbol',
-                  name: focused ? options.selectedIcon : options.defaultIcon,
-                }),
+                tabBarIcon: ({ focused }) => name === 'dashboard'
+                  ? { type: 'image', source: require('../../assets/navigation/home-simple.png') }
+                  : {
+                      type: 'sfSymbol',
+                      name: focused ? options.selectedIcon : options.defaultIcon,
+                    },
               }}
             >
               {() => screens[name]}
