@@ -23,7 +23,7 @@ type Props = {
 const Tab = createNativeBottomTabNavigator<TabParamList>();
 
 const tabOptions = {
-  dashboard: { label: 'Home', defaultIcon: 'house', selectedIcon: 'house.fill' },
+  dashboard: { label: 'Home', defaultIcon: 'house', selectedIcon: 'house' },
   log: { label: 'Reps', defaultIcon: 'list.bullet', selectedIcon: 'list.bullet' },
   recovery: { label: 'Reset', defaultIcon: 'heart', selectedIcon: 'heart.fill' },
   profile: { label: 'You', defaultIcon: 'person', selectedIcon: 'person.fill' },
