@@ -21,6 +21,11 @@ const APNS_KEY_ID = Deno.env.get("APNS_KEY_ID")!;
 const APNS_TEAM_ID = Deno.env.get("APNS_TEAM_ID")!;
 const APNS_TOPIC = "com.tempo.focustrainer.push-type.liveactivity";
 
+// Mirrors mobile/src/shared/lib/activeRepLifecycle.ts's IDLE_WRAP_UP_BUFFER_SECONDS
+// -- this Deno function can't import from the app bundle, so keep both literals
+// in sync by hand. Used below to re-arm the pushed content's own staleDate.
+const WRAP_UP_BUFFER_SECONDS = 15 * 60;
+
 // Seconds between the Unix epoch (1970-01-01) and Apple's Cocoa reference
 // date (2001-01-01) -- Swift's default (deferredToDate) Date encoding is a
 // Double of seconds since the REFERENCE date, not Unix epoch. Getting this
@@ -131,15 +136,34 @@ async function handle(): Promise<Response> {
       ? "https://api.push.apple.com"
       : "https://api.sandbox.push.apple.com";
 
+    // stale-date is a plain Unix timestamp (like `timestamp` above), NOT run
+    // through toCocoaTimestamp -- that conversion only applies to Date fields
+    // inside content-state, which the device decodes via ActivityKit's own
+    // Codable strategy. stale-date/timestamp/dismissal-date are aps-level
+    // metadata APNs itself reads, using ordinary Unix epoch seconds.
+    const staleAt = Math.floor(new Date(row.target_at).getTime() / 1000) + WRAP_UP_BUFFER_SECONDS;
+
     const payload = {
       aps: {
         timestamp: Math.floor(Date.now() / 1000),
         event: "update",
+        "stale-date": staleAt,
         "content-state": {
           virtualStartDate: toCocoaTimestamp(row.virtual_start_date),
           isPaused: false,
           pausedElapsedSeconds: 0,
           targetMinutes: row.target_minutes,
+          // Required by ContentState's plain (no custom init) Codable
+          // conformance -- omitting it made the device fail to decode this
+          // push's content-state at all, so the widget's countdown->overtime
+          // flip push was silently dropped whenever it landed while the app
+          // was backgrounded. That left the previously-armed staleDate (set
+          // to the exact target-crossing moment) expired with nothing to
+          // clear it, which is what iOS renders as the frozen "may not be
+          // current" placeholder over the timer -- underlying elapsed time
+          // stayed correct throughout since that's computed locally from
+          // virtualStartDate, independent of this push landing.
+          wrapUpBufferSeconds: WRAP_UP_BUFFER_SECONDS,
         },
       },
     };
