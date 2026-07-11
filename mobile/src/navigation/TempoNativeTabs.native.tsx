@@ -63,7 +63,12 @@ export function TempoNativeTabs({ screen, onNavigate, dashboard, log, recovery, 
               options={{
                 tabBarLabel: options.label,
                 tabBarIcon: ({ focused }) => name === 'dashboard'
-                  ? { type: 'image', source: require('../../assets/navigation/home-simple.png') }
+                  ? {
+                      type: 'image',
+                      source: focused
+                        ? require('../../assets/navigation/home-simple-filled.png')
+                        : require('../../assets/navigation/home-simple.png'),
+                    }
                   : {
                       type: 'sfSymbol',
                       name: focused ? options.selectedIcon : options.defaultIcon,
