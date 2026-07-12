@@ -21,9 +21,17 @@ export function getValidPauseCount(session: SessionData): number {
   return session.pauses?.filter(p => p.type === 'valid').length || 0;
 }
 
-export function getLastPauseBlock(session: SessionData): PauseBlock | null {
+// The literal last pause block isn't necessarily an urge (a valid break can
+// follow the final urge), so this searches backward for the most recent urge
+// that actually carries a live-tagged category.
+export function getLastCategorizedUrge(session: SessionData): PauseBlock | null {
   const pauses = session.pauses;
-  return pauses && pauses.length > 0 ? pauses[pauses.length - 1] : null;
+  if (!pauses) return null;
+  for (let i = pauses.length - 1; i >= 0; i--) {
+    const pause = pauses[i];
+    if (pause.type === 'urge' && pause.category) return pause;
+  }
+  return null;
 }
 
 export function isCountableFocusRep(session: SessionData): boolean {

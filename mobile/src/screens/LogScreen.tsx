@@ -206,6 +206,13 @@ export function LogView({
     const canCategorize = selected.mode !== 'Recovery' && !selected.isEmergencyUrge;
     const returnedUrgeCount = selected.pauses?.filter(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number').length || 0;
     const progressSignals = getSessionProgressSignals(selected);
+    const hasReadingContent = Boolean(
+      selected.isManual ||
+      selected.earlyEndReason ||
+      progressSignals.length > 0 ||
+      selected.reflectionTags?.length ||
+      selected.reflectionNote,
+    );
 
     const handleCategoryChange = (name: string | null) => {
       const updated = { ...selected };
@@ -297,6 +304,7 @@ export function LogView({
           </Card>
         )}
 
+        {hasReadingContent && (
         <Card className="rounded-2xl border-rule bg-paper-lift">
           <StatLabel className="mb-4">Reading</StatLabel>
 
@@ -343,6 +351,7 @@ export function LogView({
             </View>
           )}
         </Card>
+        )}
 
         {selected.parkedThoughts && selected.parkedThoughts.length > 0 && (
           <Card className="mt-5 rounded-2xl border-rule bg-paper-lift">

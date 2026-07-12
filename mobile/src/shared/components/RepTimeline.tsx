@@ -11,7 +11,10 @@ import { MotionPressable } from './MotionPressable';
 import { COLORS } from '../lib/colors';
 
 const ROW_THRESHOLD = 5;
-const DETAIL_HEIGHT = 34;
+// Fallback before the detail line's own onLayout measurement lands (fires on
+// first mount regardless of open state, so this is only ever visible for a
+// single frame) -- enough for one short line.
+const DETAIL_HEIGHT_FALLBACK = 20;
 
 function isOutcomeClean(session: SessionData) {
   const status = getRepStatus(session);
@@ -38,9 +41,10 @@ function detailSentence(pause: PauseBlock) {
 
 // `standalone` drops the spine dot in favor of an inline one -- the absolute
 // dot-on-spine treatment only reads correctly when there's a line to sit on.
-function TimelineRow({ pause, standalone }: { pause: PauseBlock; standalone?: boolean }) {
+function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; session: SessionData; standalone?: boolean }) {
   const [open, setOpen] = useState(false);
   const progress = useSharedValue(0);
+  const contentHeight = useSharedValue(DETAIL_HEIGHT_FALLBACK);
   const reduceMotion = useReducedMotionPreference();
 
   const toggle = () => {
@@ -50,15 +54,13 @@ function TimelineRow({ pause, standalone }: { pause: PauseBlock; standalone?: bo
   };
 
   const detailStyle = useAnimatedStyle(() => ({
-    maxHeight: progress.value * DETAIL_HEIGHT,
+    maxHeight: progress.value * contentHeight.value,
     opacity: progress.value,
   }));
 
   const isValid = pause.type === 'valid';
   const isReturned = pause.type === 'urge' && typeof pause.returnedToFocusAtElapsedSeconds === 'number';
-  const minutesIn = Math.floor(
-    (typeof pause.pausedAtElapsedSeconds === 'number' ? pause.pausedAtElapsedSeconds : 0) / 60,
-  );
+  const minutesIn = Math.floor(elapsedSecondsOf(pause, session) / 60);
   const dotColor = isValid ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
   const dot = <View className="h-2.5 w-2.5 rounded-full border-2 border-paper" style={{ backgroundColor: dotColor }} />;
 
@@ -83,7 +85,12 @@ function TimelineRow({ pause, standalone }: { pause: PauseBlock; standalone?: bo
         </View>
       </MotionPressable>
       <Animated.View style={detailStyle} className="overflow-hidden">
-        <Text className="pt-1.5 text-xs leading-4 text-ink-faint">{detailSentence(pause)}</Text>
+        <Text
+          onLayout={e => { contentHeight.value = e.nativeEvent.layout.height; }}
+          className="pt-1.5 text-xs leading-4 text-ink-faint"
+        >
+          {detailSentence(pause)}
+        </Text>
       </Animated.View>
     </View>
   );
@@ -141,7 +148,7 @@ export function RepTimeline({ session }: { session: SessionData }) {
         <Text className="pt-1.5 pl-[18px] text-xs leading-4 text-ink-faint">Logged after the fact, no live pause data.</Text>
       </View>
     ) : (
-      <TimelineRow pause={pauses[0]} standalone />
+      <TimelineRow pause={pauses[0]} session={session} standalone />
     );
   }
 
@@ -194,7 +201,7 @@ export function RepTimeline({ session }: { session: SessionData }) {
 
       <View className="mt-3 pl-[22px]">
         <View className="absolute left-[3px] top-[3px] bottom-[3px] w-0.5 bg-rule" />
-        {visiblePauses.map((pause, index) => <TimelineRow key={index} pause={pause} />)}
+        {visiblePauses.map((pause, index) => <TimelineRow key={index} pause={pause} session={session} />)}
 
         {legacyRoute && (
           <View className="relative mb-4">
