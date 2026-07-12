@@ -19,4 +19,5 @@
 - `npm test`: pass
 - `npx expo-doctor`: 20/20 checks pass
 - `npx expo export --platform web`: pass
+- EAS iOS preview build: pass ([build ede9d356](https://expo.dev/accounts/tempo-app/projects/tempo/builds/ede9d356-c28a-46f6-846c-201bf1647038))
 - Physical-device checklist: open and dismiss Emergency urge by swiping, save one urge, toggle all four Feedback settings, leave Settings, return, and confirm their states persist.
