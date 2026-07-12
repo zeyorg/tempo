@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Slider from '@react-native-community/slider';
-import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, Clock, Dumbbell, HeartPulse, Shield, SlidersHorizontal, Target, Waves, X } from 'lucide-react-native';
+import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, Dumbbell, Eye, HeartPulse, SlidersHorizontal, Tag, Target, Undo, Waves, X, Zap } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
-import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
-import { getRepStatus, getUrgeCount, getValidPauseCount } from '../shared/lib/trainingMetrics';
+import { getRepStatus, getUrgeCount } from '../shared/lib/trainingMetrics';
+import { getSessionProgressSignals } from '../shared/lib/achievements';
+import { RepTimeline } from '../shared/components/RepTimeline';
 import {
   LOG_DAY_WINDOW,
   LOG_DURATION_FILTERS,
@@ -78,6 +79,20 @@ function getDetailStatusLabel(session: SessionData) {
   if (status === 'completed') return 'Completed rep';
   if (status === 'recovery') return 'Reset';
   return 'Escaped rep';
+}
+
+// getSessionProgressSignals() returns plain narrative strings from a small,
+// fixed set -- map by prefix to a leading icon so the Reading card reads as
+// distinct lines rather than a flat paragraph.
+function getSignalMeta(signal: string): { icon: LucideIcon; color: string } {
+  if (signal.startsWith('30-second')) return { icon: Zap, color: COLORS.inkSoft };
+  if (signal.startsWith('Awareness rep')) return { icon: Eye, color: COLORS.inkSoft };
+  if (signal.startsWith('First urge')) return { icon: Clock, color: COLORS.inkSoft };
+  if (signal.startsWith('Return rep')) return { icon: Undo, color: COLORS.sage };
+  if (signal.startsWith('Clean rep')) return { icon: CircleCheck, color: COLORS.sage };
+  if (signal.startsWith('Failed urge rep') || signal.startsWith('Failure signal')) return { icon: CircleAlert, color: COLORS.ember };
+  if (signal.startsWith('Pattern data improved')) return { icon: Tag, color: COLORS.inkSoft };
+  return { icon: Eye, color: COLORS.inkSoft };
 }
 
 export function LogView({
@@ -189,7 +204,8 @@ export function LogView({
     const selectedCategoryName =
       selected.category && activeCategoryNames.has(selected.category) ? selected.category : null;
     const canCategorize = selected.mode !== 'Recovery' && !selected.isEmergencyUrge;
-    const selectedEscapeRoutes = getActualEscapeRoutes(selected);
+    const returnedUrgeCount = selected.pauses?.filter(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number').length || 0;
+    const progressSignals = getSessionProgressSignals(selected);
 
     const handleCategoryChange = (name: string | null) => {
       const updated = { ...selected };
@@ -215,6 +231,9 @@ export function LogView({
           <AppText className="mt-3 text-xs text-ink-faint">
             {formatDistanceToNow(selected.startTime, { addSuffix: true })} / {format(selected.startTime, 'h:mm a')}
           </AppText>
+          <View className="mt-3 rounded-full border border-rule bg-paper px-2.5 py-0.5">
+            <Text className="text-xs font-medium text-ink-mute">{getModeLabel(selected.mode)}</Text>
+          </View>
           <View className="mt-5 flex-row gap-2">
             <Button variant="secondary" onPress={startEdit}>Edit</Button>
             <Button
@@ -246,9 +265,19 @@ export function LogView({
         <View className="mb-5 flex-row flex-wrap gap-4">
           <MetricCard icon={Clock} label="Actual Time" value={formatDuration(selected.durationSeconds)} />
           <MetricCard icon={Target} label="Target" value={`${selected.targetDurationMinutes || Math.floor(selected.durationSeconds / 60)}m`} />
-          <MetricCard icon={Waves} label="Urges" value={String(getUrgeCount(selected))} accent={getUrgeCount(selected) > 0 ? 'text-ember' : undefined} />
-          <MetricCard icon={Shield} label="Valid Breaks" value={String(getValidPauseCount(selected))} />
+          <MetricCard
+            icon={Waves}
+            label="Urges"
+            value={String(getUrgeCount(selected))}
+            accent={getUrgeCount(selected) > 0 ? 'text-ember' : undefined}
+            caption={returnedUrgeCount > 0 ? `${returnedUrgeCount} returned` : undefined}
+          />
         </View>
+
+        <Card className="mb-5 rounded-2xl border-rule bg-paper-lift">
+          <StatLabel className="mb-4">Timeline</StatLabel>
+          <RepTimeline session={selected} />
+        </Card>
 
         {canCategorize && (
           <Card className="mb-5 rounded-2xl border-rule bg-paper-lift">
@@ -269,7 +298,7 @@ export function LogView({
         )}
 
         <Card className="rounded-2xl border-rule bg-paper-lift">
-          <StatLabel className="mb-4">Signals</StatLabel>
+          <StatLabel className="mb-4">Reading</StatLabel>
 
           <View className="gap-3">
             {selected.isManual && (
@@ -278,31 +307,22 @@ export function LogView({
                 <Text className="text-xs text-ink-mute">Manual log</Text>
               </View>
             )}
-            <View className="flex-row items-center justify-between">
-              <Text className="text-xs text-ink-faint">Mode</Text>
-              <View className="rounded-full border border-rule bg-paper px-2.5 py-0.5">
-                <Text className="text-xs font-medium text-ink">{getModeLabel(selected.mode)}</Text>
-              </View>
-            </View>
             {selected.earlyEndReason && (
               <View className="flex-row items-center justify-between">
                 <Text className="text-xs text-ink-faint">Stopped because</Text>
                 <Text className="text-xs text-ink-mute">{selected.earlyEndReason}</Text>
               </View>
             )}
-          </View>
-
-          {selectedEscapeRoutes.length > 0 && (
-            <View className="mt-4 rounded-xl border border-ember/20 bg-ember/5 px-3 py-3">
-              <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ember/70">Escape</Text>
-              <View className="gap-3">
-                <View className="flex-row items-center justify-between gap-4">
-                  <Text className="text-xs text-ink-faint">{selectedEscapeRoutes.length > 1 ? 'Routes' : 'Route'}</Text>
-                  <Text className="flex-1 text-right text-xs font-medium text-ink">{selectedEscapeRoutes.join(', ')}</Text>
+            {progressSignals.map((signal, index) => {
+              const { icon: SignalIcon, color } = getSignalMeta(signal);
+              return (
+                <View key={index} className="flex-row items-start gap-2">
+                  <SignalIcon size={15} color={color} style={{ marginTop: 1 }} />
+                  <Text className="flex-1 text-sm leading-5 text-ink-mute">{signal}</Text>
                 </View>
-              </View>
-            </View>
-          )}
+              );
+            })}
+          </View>
 
           {!!selected.reflectionTags?.length && (
             <View className="mt-4">

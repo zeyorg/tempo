@@ -3,7 +3,8 @@ import { buildLoggedRep } from '../src/shared/lib/devTools';
 import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
-import { getFocusRepMetrics, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getLastPauseBlock, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { getSessionProgressSignals } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -454,4 +455,41 @@ test('buildLoggedRep stamps endTime at current time, not 8am anchor', () => {
   assert.ok(rep.endTime <= after, 'endTime should be <= after');
   // startTime should be durationSeconds before endTime
   assert.strictEqual(rep.endTime - rep.startTime, rep.durationSeconds * 1000);
+});
+
+test('getLastPauseBlock returns null when a session has no pauses', () => {
+  assert.strictEqual(getLastPauseBlock(session({ pauses: [] })), null);
+});
+
+test('getLastPauseBlock returns the final pause block in order', () => {
+  const first = { type: 'valid' as const, startTime: Date.now() - 5000, durationSeconds: 30 };
+  const last = { type: 'urge' as const, startTime: Date.now() - 1000, durationSeconds: 15, category: 'Phone' };
+  assert.strictEqual(getLastPauseBlock(session({ pauses: [first, last] })), last);
+});
+
+test('getSessionProgressSignals: legacy actualEscapeRoute names the pattern', () => {
+  const rep = session({ outcome: 'failed', actualEscapeRoute: 'Phone', pauses: [] });
+  const signals = getSessionProgressSignals(rep);
+  assert.ok(signals.some(s => s === 'Pattern data improved: Phone was named.'));
+});
+
+test('getSessionProgressSignals: no legacy route falls back to the last urge\'s live-tagged category', () => {
+  // outcome 'completed' keeps status off both 'failed' and 'returned' so only
+  // the unavoidable Awareness/First-urge signals precede this one -- avoids
+  // tripping the function's own signals.slice(0, 3) cap in this scenario.
+  const rep = session({
+    outcome: 'completed',
+    pauses: [{ type: 'urge', startTime: Date.now() - 1000, durationSeconds: 15, category: 'Email' }],
+  });
+  const signals = getSessionProgressSignals(rep);
+  assert.ok(signals.some(s => s === 'Pattern data improved: Email was named.'));
+});
+
+test('getSessionProgressSignals: no legacy route and no tagged category names nothing', () => {
+  const rep = session({
+    outcome: 'completed',
+    pauses: [{ type: 'urge', startTime: Date.now() - 1000, durationSeconds: 15 }],
+  });
+  const signals = getSessionProgressSignals(rep);
+  assert.ok(!signals.some(s => s.startsWith('Pattern data improved')));
 });

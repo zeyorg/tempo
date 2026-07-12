@@ -51,11 +51,13 @@ export function MetricCard({
   label,
   value,
   accent,
+  caption,
 }: {
   icon?: React.ComponentType<{ size?: number; color?: string }>;
   label: string;
   value: string;
   accent?: string;
+  caption?: string;
 }) {
   return (
     <View className="flex-1 rounded-lg border border-rule bg-paper-lift p-3" style={{ minWidth: '46%' }}>
@@ -66,6 +68,7 @@ export function MetricCard({
       <Text className={'text-lg font-bold ' + (accent || 'text-ink')} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
         {value}
       </Text>
+      {caption && <Text className="mt-0.5 text-xs text-sage" numberOfLines={1}>{caption}</Text>}
     </View>
   );
 }

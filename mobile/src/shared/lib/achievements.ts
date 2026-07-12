@@ -1,6 +1,6 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
-import { getFirstUrgeMinute, getFocusRepMetrics, getRepStatus, getSessionEscapeRoute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
+import { getFirstUrgeMinute, getFocusRepMetrics, getLastPauseBlock, getRepStatus, getSessionEscapeRoute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
 
 export type SkillStageId = 'awareness' | 'delay' | 'return' | 'friction' | 'endurance' | 'recovery';
 
@@ -235,7 +235,16 @@ export function getSessionProgressSignals(session: SessionData) {
   if (returned) signals.push('Return rep: you came back after discomfort and kept working.');
   if (status === 'failed' && urges > 0) signals.push('Failed urge rep: you noticed the urge, but the rep broke.');
   if (isClean) signals.push('Clean rep: no urge pause or escape route broke the target.');
-  if (session.actualEscapeRoute && session.actualEscapeRoute !== 'None') signals.push(`Pattern data improved: ${session.actualEscapeRoute} was named.`);
+
+  // Legacy sessions name the escape route via a dedicated post-rep question;
+  // newer sessions fold that into the live-tagged category on the urge that
+  // ended the rep, so fall back to it when the legacy field is unset.
+  const lastPause = getLastPauseBlock(session);
+  const namedPattern = session.actualEscapeRoute && session.actualEscapeRoute !== 'None'
+    ? session.actualEscapeRoute
+    : lastPause?.type === 'urge' ? lastPause.category : undefined;
+  if (namedPattern) signals.push(`Pattern data improved: ${namedPattern} was named.`);
+
   if (status === 'failed' && signals.length === 0) signals.push('Failure signal saved. Future reps can be set up against this pattern.');
 
   return signals.slice(0, 3);

@@ -1,4 +1,4 @@
-import { EscapeRoute, SessionData } from '../types';
+import { EscapeRoute, PauseBlock, SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
@@ -19,6 +19,11 @@ export function getUrgeCount(session: SessionData): number {
 
 export function getValidPauseCount(session: SessionData): number {
   return session.pauses?.filter(p => p.type === 'valid').length || 0;
+}
+
+export function getLastPauseBlock(session: SessionData): PauseBlock | null {
+  const pauses = session.pauses;
+  return pauses && pauses.length > 0 ? pauses[pauses.length - 1] : null;
 }
 
 export function isCountableFocusRep(session: SessionData): boolean {
