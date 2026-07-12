@@ -1605,31 +1605,67 @@ function CountdownDisplay({
   // renders at full size, clipping past the ring for a long string like
   // "+1:47:57".
   const overText = `+${formatClock(Math.abs(remaining))}`;
+  const text = past ? overText : formatClock(Math.max(0, remaining));
 
-  // On mount, iOS's adjustsFontSizeToFit sometimes measures this Text against
-  // its parent's pre-settle layout frame (the ring's box mounts inside an
-  // entering={FadeIn} Animated.View one level up) and shrinks toward
-  // minimumFontScale on the very first paint. Nothing normally forces a
-  // second measurement pass until the digits themselves change a whole
-  // second later, so the undersized render can sit visible far longer than
-  // one frame. Remounting the Text once, right after the wrapping view's own
-  // layout has committed (onLayout), gives it a clean second measurement
-  // against the real, settled frame.
-  const [settled, setSettled] = useState(false);
+  // formatClock only ever produces "MM:SS" (5 chars, "+MM:SS" is 6) while
+  // remaining/overtime stays under an hour -- true on every rep start,
+  // exactly the case that was rendering tiny. iOS's adjustsFontSizeToFit
+  // sometimes measures this Text against the ring's not-yet-settled parent
+  // frame (it mounts inside an entering={FadeIn} Animated.View one level up)
+  // and shrinks it toward minimumFontScale for the first couple of seconds.
+  // Forcing an early remount via onLayout (previous attempt here) did NOT
+  // fix it -- the mistimed measurement is inside iOS's own pass, not
+  // React's render timing, so remounting just repeats it. We already know
+  // these short strings fit the ring fine at full size, because that's what
+  // they render as once the bad measurement corrects itself -- so skip
+  // adjustsFontSizeToFit for them entirely and render at a fixed size from
+  // the first frame. The width-bounded, auto-shrinking Text stays,
+  // unchanged, for the rare long string ("+1:47:57") it was built for.
+  const short = text.length <= 6;
 
   return (
-    <>
-      <Animated.View style={pulseStyle} onLayout={() => setSettled(true)}>
+    <Animated.View style={pulseStyle}>
+      {short ? (
         <Text
-          key={settled ? 'settled' : 'initial'}
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, textAlign: 'center' }}
+          numberOfLines={1}
+        >
+          {text}
+        </Text>
+      ) : (
+        <Text
+          // No lineHeight/paddingBottom here (unlike the short branch above)
+          // -- those were tuned to visually center the FULL 80pt render, but
+          // adjustsFontSizeToFit only shrinks the glyphs, not an explicit
+          // lineHeight box or padding, so a long shrunk string (hours-plus
+          // overtime) sat off-center inside a box still sized for 80pt.
+          // Leaving lineHeight unset lets iOS size the line box to whatever
+          // the actually-rendered (possibly shrunk) font size is, so the
+          // parent's own centering (alignItems/justifyContent on the 300x300
+          // box in TimerScreen) centers it correctly at any scale.
+          // minimumFontScale lowered from 0.5 -- the old floor (40pt) forced
+          // very long strings ("+3:00:00", "+13:45:22") to shrink no further
+          // than that, leaving them pressed close to RING_TEXT_WIDTH's edge;
+          // 0.35 (28pt) gives multi-hour overtime room to shrink with margin.
+          //
+          // CodeRabbit suggested extracting a shared baseTextStyle across
+          // both branches (trivial/low-value nitpick). Tried it -- breaks
+          // the type-check: fontVariant's literal array type only narrows
+          // correctly against TextStyle when it's inline inside the style
+          // prop's own contextual position; pulled out into a separate
+          // object, TS infers `string[]` and rejects it against
+          // `FontVariant[]`, and `as const` there instead produces a
+          // readonly tuple that fails the same assignability check. Not
+          // worth fighting the type system for a nitpick CodeRabbit itself
+          // rated low-value -- skipped, duplication kept as-is.
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: TYPE_STYLES.display80.fontSize, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          minimumFontScale={0.35}
         >
-          {past ? overText : formatClock(Math.max(0, remaining))}
+          {text}
         </Text>
-      </Animated.View>
-    </>
+      )}
+    </Animated.View>
   );
 }
