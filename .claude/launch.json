@@ -24,6 +24,14 @@
       "cwd": ".claude/worktrees/agent-a98b39d448501caf1/mobile",
       "port": 8149,
       "autoPort": true
+    },
+    {
+      "name": "preview-main",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["expo", "start", "--web", "--port", "8161"],
+      "cwd": ".claude/worktrees/preview-main/mobile",
+      "port": 8161,
+      "autoPort": true
     }
   ]
 }

@@ -22,6 +22,7 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
+import { getTimerCountdownPresentation, getTimerTextSize } from '../shared/lib/timerCountdown';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
@@ -55,11 +56,8 @@ const FINISH_EARLY_SHEET_ENTER_MS = 280;
 const FINISH_EARLY_SHEET_EXIT_MS = 130;
 const FINISH_EARLY_SHEET_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 // TimerProgressRing is a 300px ring with a 9px stroke (radius 145.5), so its
-// clear inner diameter is ~282px. Without a bounded width here, the ring's
-// big timer Text has nothing for adjustsFontSizeToFit to shrink against --
-// it just renders at full size and overflows past the ring uncropped (worst
-// case: a long overtime string like "+1:47:57"). 240px leaves a visible
-// margin inside the ring line on every side.
+// clear inner diameter is ~282px. 240px leaves a visible margin around the
+// deterministic timer sizes, including long overtime strings.
 const RING_TEXT_WIDTH = 240;
 
 // Dev-only: lets you instantly end a live rep with a chosen outcome and injected urges.
@@ -1121,11 +1119,9 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
-                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...getTimerTextSize(formatClock(elapsed)), paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
                       className="text-ink"
                       numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.5}
                     >
                       {formatClock(elapsed)}
                     </Text>
