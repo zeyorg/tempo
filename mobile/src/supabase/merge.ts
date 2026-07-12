@@ -20,14 +20,32 @@ export function mergeSessions(local: SessionData[] = [], remote: SessionData[] =
   return unionById(local, remote);
 }
 
+// Field-level merge for preferences, local-preferred, EXCEPT onboardingPaywallChoice:
+// a fresh reinstall's onboarding always writes a defined local preferences object
+// (even a plain "Continue Free" choice), which under whole-object "local wins" would
+// silently discard a real paid entitlement already synced to the cloud. Guard against
+// that specific downgrade -- local otherwise still wins on every other field.
+function mergePreferences(
+  local?: UserState['preferences'],
+  remote?: UserState['preferences']
+): UserState['preferences'] {
+  if (!local && !remote) return undefined;
+  const merged = { ...remote, ...local };
+  const isPremium = (p?: UserState['preferences']) =>
+    Boolean(p?.onboardingPaywallChoice && p.onboardingPaywallChoice !== 'free');
+  if (isPremium(remote) && !isPremium(local)) {
+    merged.onboardingPaywallChoice = remote!.onboardingPaywallChoice;
+  }
+  return merged;
+}
+
 /** Merge cloud-pulled state into local. Local wins on conflict. */
 export function mergeState(local: UserState, remote: UserState): UserState {
   return {
     sessions: mergeSessions(local.sessions, remote.sessions),
     // Once onboarded on any device, stay onboarded.
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,
-    // Local-preferred for the rest; fall back to cloud when local is unset.
-    preferences: local.preferences ?? remote.preferences,
+    preferences: mergePreferences(local.preferences, remote.preferences),
     tomorrowsTask: local.tomorrowsTask ?? remote.tomorrowsTask,
     lastShutdownDate: local.lastShutdownDate ?? remote.lastShutdownDate,
     shutdownNotes: unionById<ShutdownNote>(local.shutdownNotes, remote.shutdownNotes),

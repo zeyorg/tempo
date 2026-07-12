@@ -27,8 +27,16 @@ export async function getSyncUserId(): Promise<string | null> {
 // pull to authorize deletions for a different user.
 let hasPulledUserId: string | null = null;
 
+// Bumped by every pullState() call (fetchAccountReconciliation calls pullState
+// internally, so it's covered too) -- lets a pushState in flight detect that a
+// newer pull/reconcile has since superseded it, so its own delete-reconcile
+// step (built from a now-stale session-id snapshot) doesn't run and delete
+// rows a later, newer push already inserted.
+let generation = 0;
+
 /** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
 export async function pullState(): Promise<UserState | null> {
+  generation += 1;
   const userId = await getSyncUserId();
   if (!userId) return null;
 
@@ -59,6 +67,9 @@ export async function pullState(): Promise<UserState | null> {
 
 /** Push local state to the cloud (upsert profile + all sessions). Fire-and-forget. */
 export async function pushState(state: UserState): Promise<void> {
+  // Snapshot BEFORE the first await -- generation must reflect the moment this
+  // call started, not whatever it happens to be once getSyncUserId() resolves.
+  const myGeneration = generation;
   const userId = await getSyncUserId();
   if (!userId) return;
 
@@ -82,7 +93,11 @@ export async function pushState(state: UserState): Promise<void> {
   // wipe the cloud before it has seen it.
   // ponytail: correct while one anon user == one device. When account-linking
   // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
-  if (hasPulledUserId === userId) {
+  // generation === myGeneration additionally guards against THIS push having
+  // been superseded by a newer pull/reconcile while its own upserts above were
+  // in flight -- without it, an older/slower push could still delete rows a
+  // newer, already-completed push just inserted.
+  if (hasPulledUserId === userId && generation === myGeneration) {
     const ids = state.sessions.map(s => s.id).filter(id => SAFE_ID_RE.test(id));
     let del = supabase.from('sessions').delete().eq('user_id', userId);
     if (ids.length > 0) del = del.not('id', 'in', `(${ids.join(',')})`);

@@ -25,7 +25,8 @@ import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
-import { IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
@@ -88,7 +89,7 @@ function buildPauseBlock({
   return {
     type,
     startTime,
-    durationSeconds: Math.floor((Date.now() - startTime) / 1000),
+    durationSeconds: Math.floor(elapsedSinceClamped(startTime) / 1000),
     pausedAtElapsedSeconds: elapsed,
     ...(returned ? { returnedToFocusAtElapsedSeconds: elapsed } : {}),
     ...(type === 'urge' && category ? { category } : {}),
@@ -167,7 +168,15 @@ export function TimerView({
   const [pauses, setPauses] = useState<PauseBlock[]>(() => sessionConfig.pauses ?? []);
   const [pauseStart, setPauseStart] = useState<number | null>(resumeState?.pauseStart ?? null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [urgeLeft, setUrgeLeft] = useState(30);
+  // Resuming mid urge-surf after a kill (TEM-251) should continue the real
+  // countdown, not restart the full 30s -- seed from how long the urge pause
+  // had already been open when the app died.
+  const [urgeLeft, setUrgeLeft] = useState(() => {
+    if (resumeState?.repState === 'urge' && resumeState.pauseStart !== null) {
+      return Math.max(0, 30 - Math.floor(elapsedSinceClamped(resumeState.pauseStart) / 1000));
+    }
+    return 30;
+  });
   // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
   // resuming one already in progress (e.g. backing out of Rate Session), and
   // that resume should land straight on the running timer, not replay the intro.
@@ -265,7 +274,7 @@ export function TimerView({
     if (state !== 'running') {
       // Leaving a running segment: bank the elapsed wall-clock into the total.
       if (runStartRef.current !== null) {
-        accumulatedMsRef.current += Date.now() - runStartRef.current;
+        accumulatedMsRef.current += elapsedSinceClamped(runStartRef.current);
         runStartRef.current = null;
         setElapsed(Math.floor(accumulatedMsRef.current / 1000));
       }
@@ -274,7 +283,7 @@ export function TimerView({
     if (runStartRef.current === null) runStartRef.current = Date.now();
     const tick = () => {
       const start = runStartRef.current ?? Date.now();
-      setElapsed(Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000));
+      setElapsed(Math.floor((accumulatedMsRef.current + elapsedSinceClamped(start)) / 1000));
     };
     tick();
     const id = setInterval(tick, 1000);
@@ -294,6 +303,13 @@ export function TimerView({
 
   // Live Activity: lock screen + Dynamic Island timer while rep is active (iOS only)
   const liveActivityIdRef = useRef<string | null>(null);
+  // Cached so a mid-rep target edit (+/-1 min) can re-register the server-side
+  // Live Activity push (TEM-252) without waiting for onLiveActivityPushToken to
+  // fire again -- otherwise the server keeps polling against the ORIGINAL
+  // target_at and can flip the widget to "+overtime" before the user's new,
+  // larger target is actually reached.
+  const pushTokenRef = useRef<string | null>(null);
+  const virtualStartDateRef = useRef<Date | null>(null);
   const elapsedRef = useRef(elapsed);
   const stateRef = useRef(state);
   const targetMinutesRef = useRef(targetMinutes);
@@ -373,8 +389,10 @@ export function TimerView({
     // locked. Filtered on liveActivityIdRef so a token for an already-ended
     // activity (rare race on rapid start/stop) can't register against it.
     const virtualStartDate = new Date(Date.now() - initialElapsed * 1000);
+    virtualStartDateRef.current = virtualStartDate;
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (event.activityId !== liveActivityIdRef.current) return;
+      pushTokenRef.current = event.token;
       registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
@@ -432,7 +450,11 @@ export function TimerView({
     // "now" while running would drift out of sync with real focus time the
     // moment the rep leaves 'running' -- gate on it and let re-entering
     // 'running' reschedule against the then-current elapsed.
-    if (Platform.OS !== 'ios' || isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
+    // Cross-platform: scheduleIdleWrapUpNudge/cancelIdleWrapUpNudge are plain
+    // expo-notifications calls with no iOS-specific dependency -- this used to
+    // be gated to iOS only, silently disabling a toggle Android users could
+    // still switch on in Settings with no indication it was doing nothing.
+    if (isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
     let cancelled = false;
     const targetSeconds = targetMinutes * 60;
     const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
@@ -471,7 +493,7 @@ export function TimerView({
     const isPaused = state !== 'running';
     const freshElapsed = isPaused
       ? Math.floor(accumulatedMsRef.current / 1000)
-      : Math.floor((accumulatedMsRef.current + (Date.now() - (runStartRef.current ?? Date.now()))) / 1000);
+      : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
     updateLiveActivity(id, freshElapsed, isPaused, targetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
   }, [state, targetMinutes]);
 
@@ -571,7 +593,7 @@ export function TimerView({
       // recovery-exempt.
       if (isRecovery) return;
       if (leaveStartRef.current === null) return;
-      const awaySeconds = Math.floor((Date.now() - leaveStartRef.current) / 1000);
+      const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartRef.current) / 1000);
       leaveStartRef.current = null;
       if (handledByPendingAction) return;
       if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
@@ -832,7 +854,7 @@ export function TimerView({
   const resyncOnForeground = () => {
     if (stateRef.current !== 'running') return;
     const start = runStartRef.current ?? Date.now();
-    const freshElapsed = Math.floor((accumulatedMsRef.current + (Date.now() - start)) / 1000);
+    const freshElapsed = Math.floor((accumulatedMsRef.current + elapsedSinceClamped(start)) / 1000);
     setElapsed(freshElapsed);
     const laId = liveActivityIdRef.current;
     if (Platform.OS === 'ios' && laId) {
@@ -860,7 +882,7 @@ export function TimerView({
     // now, or the rep's saved duration/target credit would silently include
     // time the user just told us they were pulled away for.
     const currentElapsed = Math.floor(
-      (accumulatedMsRef.current + (runStartRef.current ? Date.now() - runStartRef.current : 0)) / 1000,
+      (accumulatedMsRef.current + (runStartRef.current ? elapsedSinceClamped(runStartRef.current) : 0)) / 1000,
     );
     const adjustedElapsed = subtractAwayTimeFromElapsed(currentElapsed, awaySeconds, target);
     accumulatedMsRef.current = adjustedElapsed * 1000;
@@ -926,10 +948,24 @@ export function TimerView({
     }
   };
 
+  // Re-registers the server-side Live Activity push (TEM-252) against the new
+  // target, keyed on the same activityId -- registerLiveActivityPushToken is
+  // an upsert, so this simply overwrites the stale target_at/target_minutes
+  // rather than creating a duplicate row.
+  const rescheduleLiveActivityPush = (newTargetMinutes: number) => {
+    const activityId = liveActivityIdRef.current;
+    const token = pushTokenRef.current;
+    const virtualStartDate = virtualStartDateRef.current;
+    if (!activityId || !token || !virtualStartDate) return;
+    registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes });
+  };
+
   const addMinute = () => {
-    setTargetMinutes(prev => prev + 1);
+    const next = targetMinutes + 1;
+    setTargetMinutes(next);
     setTargetReached(false);
     fireHaptic('start');
+    rescheduleLiveActivityPush(next);
   };
 
   const subtractMinute = () => {
@@ -941,6 +977,7 @@ export function TimerView({
     if (elapsed >= next * 60) {
       setTargetReached(true);
     }
+    rescheduleLiveActivityPush(next);
   };
 
   const insets = useSafeAreaInsets();
@@ -956,7 +993,7 @@ export function TimerView({
     );
     if (returnedUrges.length === 0) return null;
     const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
-    const minimumReturnSeconds = 180;
+    const minimumReturnSeconds = getMinimumReturnSeconds(target);
     const sinceReturn = Math.max(0, elapsed - lastReturnElapsed);
     const reachedTarget = target > 0 && elapsed >= target;
     const banked = reachedTarget || sinceReturn >= minimumReturnSeconds;

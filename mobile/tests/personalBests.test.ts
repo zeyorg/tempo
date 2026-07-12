@@ -65,7 +65,11 @@ test('a longer clean rep than before sets a clean personal best', () => {
 });
 
 test('a second comeback in one day sets a returns personal best', () => {
-  const now = Date.now();
+  // Pinned "now" (2026-01-15T14:00:00 local), not the real Date.now() -- an
+  // unfixed clock made this test's pass/fail depend on how close to local
+  // midnight it happened to run (subtracting hours could cross a day
+  // boundary and put the two "same day" fixtures in different dayKey buckets).
+  const now = new Date('2026-01-15T14:00:00').getTime();
   const sameDay = (h: number) => now - h * 60 * 60 * 1000;
   const returned = (start: number): SessionData =>
     baseSession({
@@ -78,6 +82,20 @@ test('a second comeback in one day sets a returns personal best', () => {
   const fresh = returned(sameDay(1));
   const pb = detectPersonalBest(prior, fresh);
   assert.ok(pb && pb.kind === 'returns', `expected returns PR, got ${pb?.kind ?? 'null'}`);
+});
+
+test('a comeback just after midnight does not combine with one just before -- different days', () => {
+  const returned = (start: number): SessionData =>
+    baseSession({
+      startTime: start,
+      endTime: start + 15 * 60 * 1000,
+      outcome: 'returned',
+      pauses: [urgeAtMinute(3)],
+    });
+  const beforeMidnight = returned(new Date('2026-01-15T23:59:00').getTime());
+  const afterMidnight = returned(new Date('2026-01-16T00:01:00').getTime());
+  const pb = detectPersonalBest([beforeMidnight], afterMidnight);
+  assert.ok(!pb || pb.kind !== 'returns', `expected no returns PR across a day boundary, got ${pb?.kind ?? 'null'}`);
 });
 
 test('getPersonalRecords returns nothing for an account with no countable reps', () => {

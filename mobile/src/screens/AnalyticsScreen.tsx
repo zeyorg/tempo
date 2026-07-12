@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Animated, {
   FadeIn,
@@ -669,7 +669,12 @@ function ProfileHeader({
           <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail}</Text>
           {onSignOut && (
             <MotionPressable
-              onPress={onSignOut}
+              onPress={() => {
+                Alert.alert('Sign out?', "You'll need to sign in again to sync your data.", [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Sign out', style: 'destructive', onPress: onSignOut },
+                ]);
+              }}
               accessibilityRole="button"
               accessibilityLabel="Sign out"
               className="mt-3 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"

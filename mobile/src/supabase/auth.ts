@@ -153,8 +153,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
     // a generic message. OAuth error redirects carry error/error_description.
     const oauthError = returnedParams.error_description ?? returnedParams.error;
     if (typeof oauthError === 'string') {
-      console.warn('[tempo] OAuth redirect error:', oauthError);
-      return { ok: false, message: `Sign-in failed: ${oauthError}` };
+      return authError({ message: oauthError }, 'Sign-in failed. Please try again.');
     }
     console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
     return { ok: false, message: 'No authorization code returned.' };
@@ -269,8 +268,10 @@ export async function signInWithAppleNative(): Promise<AuthOutcome> {
     return { ok: true };
   } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (err?.code === 'ERR_REQUEST_CANCELED') return { ok: false, message: 'Sign-in was cancelled.' };
-    console.warn('[tempo] Apple native sign-in error:', err?.code, err?.message);
-    return { ok: false, message: `Apple sign-in failed: ${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() };
+    return authError(
+      { message: `${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() },
+      'Apple sign-in failed. Please try again.'
+    );
   }
 }
 

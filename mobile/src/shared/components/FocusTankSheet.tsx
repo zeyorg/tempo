@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MotionPressable } from './MotionPressable';
 import { Info } from 'lucide-react-native';
 import { FocusTankInfoModal } from './FocusTankInfoModal';
@@ -27,6 +28,7 @@ export function FocusTankSheet({
   onSeeReps?: () => void;
 }) {
   const [showInfo, setShowInfo] = useState(false);
+  const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   // Sheet hugs its content but is capped so it never grows unbounded; the body
   // ScrollView scrolls once content exceeds the cap. Pixel cap (not %) so the web
@@ -95,7 +97,7 @@ export function FocusTankSheet({
           )}
         </ScrollView>
 
-        <View className="border-t border-rule bg-paper px-6 pb-7 pt-4">
+        <View className="border-t border-rule bg-paper px-6 pt-4" style={{ paddingBottom: Math.max(28, insets.bottom + 12) }}>
           <Text className="text-center text-sm font-semibold text-ink" style={TABULAR_NUMS}>
             <Text>{breakdown.usedPoints}/{breakdown.capacityPoints} focus points daily capacity</Text>
             <Text style={{ color: capacityFill.color }}> - {breakdown.remainingPercent}% left</Text>

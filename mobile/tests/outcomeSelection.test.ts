@@ -1,5 +1,5 @@
-import { getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
-import { deriveLiveRepOutcome } from '../src/shared/lib/activeRepLifecycle';
+import { getMinimumReturnSeconds, getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { deriveLiveRepOutcome, elapsedSinceClamped } from '../src/shared/lib/activeRepLifecycle';
 import { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -185,4 +185,40 @@ test('a pre-set returned outcome is trusted even without a meaningful-return ban
   });
   assert.strictEqual(hasMeaningfulReturn(s), false);
   assert.strictEqual(deriveLiveRepOutcome(s), 'returned');
+});
+
+test('getMinimumReturnSeconds: short target clamps to the 90s floor', () => {
+  assert.strictEqual(getMinimumReturnSeconds(5 * 60), 90);
+});
+
+test('getMinimumReturnSeconds: 15-minute target lands at 180s (0.2 * 900)', () => {
+  assert.strictEqual(getMinimumReturnSeconds(15 * 60), 180);
+});
+
+test('getMinimumReturnSeconds: long target clamps to the 300s ceiling', () => {
+  assert.strictEqual(getMinimumReturnSeconds(60 * 60), 300);
+});
+
+test('getMinimumReturnSeconds: matches hasMeaningfulReturn\'s own threshold for a 30-minute target', () => {
+  // Regression for the TimerScreen returnBank / hasMeaningfulReturn mismatch:
+  // both must agree, not just at 15 minutes.
+  const now = Date.now();
+  const s = makeSession({
+    targetDurationMinutes: 30,
+    durationSeconds: 20 * 60,
+    pauses: [{ type: 'urge', startTime: now, durationSeconds: 30, pausedAtElapsedSeconds: 600, returnedToFocusAtElapsedSeconds: 610 }],
+  });
+  // 20*60 - 610 = 590s since return; real threshold for a 30-min target is 300s (clamped ceiling).
+  assert.strictEqual(getMinimumReturnSeconds(30 * 60), 300);
+  assert.strictEqual(hasMeaningfulReturn(s), true);
+});
+
+test('elapsedSinceClamped: normal forward clock returns the real delta', () => {
+  const now = 1_000_000;
+  assert.strictEqual(elapsedSinceClamped(now - 5000, now), 5000);
+});
+
+test('elapsedSinceClamped: a backward clock jump never goes negative', () => {
+  const now = 1_000_000;
+  assert.strictEqual(elapsedSinceClamped(now + 10_000, now), 0);
 });

@@ -83,3 +83,53 @@ test('optional null columns do not become keys on the way back', () => {
   assert.ok(!('reflectionNote' in back));
   assert.ok(!('rating' in back));
 });
+
+// Regression: a reinstall's fresh onboarding ("Continue Free") must never
+// silently overwrite a real paid entitlement already synced to the cloud --
+// mergeState's whole-object preferences merge used to let this happen.
+test('mergeState: a freshly-onboarded free local preference does not clobber a remote paid entitlement', () => {
+  const local: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'free' },
+  };
+  const remote: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'annual' },
+  };
+  const merged = mergeState(local, remote);
+  assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'annual');
+});
+
+test('mergeState: local premium still wins over a remote free/unset entitlement', () => {
+  const local: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'monthly' },
+  };
+  const remote: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'free' },
+  };
+  const merged = mergeState(local, remote);
+  assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'monthly');
+});
+
+test('mergeState: preferences merge is field-level -- a local-only field does not erase a remote-only field', () => {
+  const local: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { soundEnabled: false },
+  };
+  const remote: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { notificationsEnabled: true, onboardingPaywallChoice: 'weekly' },
+  };
+  const merged = mergeState(local, remote);
+  assert.strictEqual(merged.preferences!.soundEnabled, false);
+  assert.strictEqual(merged.preferences!.notificationsEnabled, true);
+  assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'weekly');
+});

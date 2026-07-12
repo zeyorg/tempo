@@ -76,7 +76,11 @@ $$;
 create trigger profiles_touch_updated_at before update on public.profiles for each row execute function public.touch_updated_at();
 create trigger sessions_touch_updated_at before update on public.sessions for each row execute function public.touch_updated_at();
 
--- auto-create a profile row when a user (incl. anonymous) signs up
+-- auto-create a profile row when a user signs up (anonymous users -- is_anonymous
+-- = true on the JWT -- are blocked from this table by the is_anonymous check
+-- baked into the RLS policies above, not by the separate 20260702_revoke_anon_
+-- table_grants migration, which only revokes privileges from the unauthenticated
+-- `anon` Postgres role, a different mechanism entirely)
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin

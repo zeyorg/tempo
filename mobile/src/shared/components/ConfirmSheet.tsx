@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MotionPressable } from './MotionPressable';
 import { DraggableSheet } from './DraggableSheet';
 
@@ -22,6 +23,7 @@ export function ConfirmSheet({
   onCancel: () => void;
   destructive?: boolean;
 }) {
+  const insets = useSafeAreaInsets();
   return (
     <DraggableSheet
       visible={visible}
@@ -31,7 +33,8 @@ export function ConfirmSheet({
       zIndex={80}
       backdropColor="rgba(247,244,240,0.85)"
       accessibilityLabel="Dismiss"
-      sheetClassName="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9"
+      sheetClassName="rounded-t-2xl border border-rule bg-paper-lift px-5"
+      sheetStyle={{ paddingBottom: Math.max(36, insets.bottom + 12) }}
     >
         <Text className="mb-1 text-lg font-bold text-ink">{title}</Text>
         {description ? (

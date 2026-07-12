@@ -1,6 +1,16 @@
 export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
 
+// Premium has no real IAP integration yet (App Store/Play Store purchases
+// aren't wired up) -- flip to true only once that ships. Until then, this is
+// the single choke point that stops the paywall's "Continue" handlers from
+// silently granting a real plan for free in a production build.
+export const PAYWALL_LIVE = false;
+
+export function resolvePaywallChoice(plan: PaywallChoice): PaywallChoice {
+  return PAYWALL_LIVE ? plan : 'free';
+}
+
 export type PaywallPlanOption = {
   id: PaywallPlan;
   label: string;
