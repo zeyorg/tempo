@@ -4,7 +4,7 @@
     "slug": "tempo",
     "version": "0.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/tempo-icon-cream.png",
     "userInterfaceStyle": "light",
     "scheme": "tempo",
     "assetBundlePatterns": [
@@ -29,8 +29,8 @@
       "package": "com.tempo.focus",
       "versionCode": 1,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#f7f4f0"
+        "foregroundImage": "./assets/tempo-icon-cream.png",
+        "backgroundColor": "#f8f2e6"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -86,15 +86,15 @@
             }
           }
         },
-        "projectId": "bbdeca52-eee4-488f-b3d8-2a7bb12a8b21"
+        "projectId": "d61ef324-009b-48db-b25a-f5ea0ec9b775"
       }
     },
-    "owner": "tempo-app",
+    "owner": "apptempo",
     "runtimeVersion": {
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/bbdeca52-eee4-488f-b3d8-2a7bb12a8b21"
+      "url": "https://u.expo.dev/d61ef324-009b-48db-b25a-f5ea0ec9b775"
     }
   }
 }
