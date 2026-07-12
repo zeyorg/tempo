@@ -10,6 +10,14 @@ export const IDLE_WRAP_UP_BUFFER_SECONDS = 15 * 60;
 // on return. Ignores quick glances at another app. Tunable product knob.
 export const LEAVE_MIRROR_MIN_AWAY_SECONDS = 60;
 
+// A backward device-clock adjustment (manual change, NTP correction, DST edge
+// case) must never make an elapsed/duration computation go negative -- a
+// negative delta would otherwise permanently corrupt a rep's banked duration.
+// Mirrors activeRepPersistence.ts's recomputeResumedElapsedSeconds guard.
+export function elapsedSinceClamped(ref: number, now: number = Date.now()): number {
+  return Math.max(0, now - ref);
+}
+
 export function didReachTarget(session: Partial<SessionData>): boolean {
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
   return targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;

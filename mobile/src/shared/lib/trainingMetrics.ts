@@ -55,12 +55,19 @@ export function getFirstUrgeMinute(session: SessionData): number | null {
   return Math.max(1, Math.ceil((firstUrge.startTime - session.startTime) / 60000));
 }
 
+// Shared by hasMeaningfulReturn and the timer's own live "return banked"
+// indicator (TimerScreen.tsx) so the two can never disagree about how long a
+// post-urge return must last to count as a comeback.
+export function getMinimumReturnSeconds(targetSeconds: number): number {
+  return Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
+}
+
 export function hasMeaningfulReturn(session: SessionData): boolean {
   const firstUrge = session.pauses?.find(p => p.type === 'urge');
   if (!firstUrge) return false;
 
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
-  const minimumReturnSeconds = Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
+  const minimumReturnSeconds = getMinimumReturnSeconds(targetSeconds);
 
   // Reaching the full target is itself proof of the comeback — you returned and
   // finished the block. Without this, a late urge (e.g. minute 27 of a 30-min

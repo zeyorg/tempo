@@ -11,6 +11,9 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-crypto') {
     return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
   }
+  if (request === 'react-native-url-polyfill/auto') {
+    return {};
+  }
   if (request === 'react-native') {
     return {
       Alert: { alert: () => {}, prompt: () => {} },
@@ -56,10 +59,21 @@ require.extensions['.ts'] = function loadTs(module, filename) {
   module._compile(output.outputText, filename);
 };
 
+const asyncTests = [];
 global.test = (name, fn) => {
   try {
-    fn();
-    console.log(`ok - ${name}`);
+    const result = fn();
+    if (result && typeof result.then === 'function') {
+      asyncTests.push(result.then(
+        () => console.log(`ok - ${name}`),
+        error => {
+          console.error(`not ok - ${name}`);
+          throw error;
+        },
+      ));
+    } else {
+      console.log(`ok - ${name}`);
+    }
   } catch (error) {
     console.error(`not ok - ${name}`);
     throw error;
@@ -76,3 +90,8 @@ const testFiles = fs
 for (const file of testFiles) {
   require(path.join(__dirname, file));
 }
+
+Promise.all(asyncTests).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

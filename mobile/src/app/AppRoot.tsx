@@ -37,7 +37,7 @@ import {
 import { loadUserState, saveUserState } from '../storage';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import { isSessionTooStaleToResume, recomputeResumedElapsedSeconds } from '../shared/lib/activeRepPersistence';
-import { endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
+import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
@@ -78,6 +78,7 @@ import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
+import { resolvePaywallChoice } from '../shared/constants/paywall';
 import { ensureRepCategories } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
@@ -92,6 +93,12 @@ const EMPTY_STATE: UserState = {
   shutdownNotes: [],
   onboardingComplete: false,
 };
+
+// Shared by the auth-state listener and handleSignedIn (TEM-243): a signed-in
+// but anonymous session never counts as a real account identity.
+function emailIfPermanent(user: { email?: string | null; is_anonymous?: boolean } | null | undefined): string | null {
+  return user && !user.is_anonymous ? user.email ?? null : null;
+}
 
 function getSavedDurationMinutes(session: SessionData): number {
   return session.targetDurationMinutes || Math.max(5, Math.round((session.durationSeconds || 0) / 60));
@@ -173,6 +180,8 @@ function TempoApp() {
     depth?: 'Deep' | 'Shallow';
   } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
+  const notifPrimerPendingRef = useRef(notifPrimerPending);
+  useEffect(() => { notifPrimerPendingRef.current = notifPrimerPending; }, [notifPrimerPending]);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const [ratingPromptPending, setRatingPromptPending] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
@@ -221,8 +230,22 @@ function TempoApp() {
     if (loading || resumeAttemptedRef.current) return;
     resumeAttemptedRef.current = true;
     loadActiveRep().then(persisted => {
-      if (!persisted || persisted.screen !== 'timer') {
-        if (persisted) saveActiveRep(null);
+      if (!persisted) {
+        endOrphanedLiveActivities(null);
+        return;
+      }
+      if (persisted.screen === 'rate') {
+        // A completed-but-unrated rep (TEM-251 gap): the user finished/left
+        // early and reached Rate Session, but the app was killed before they
+        // actually saved the rating. Unlike an in-progress timer, this never
+        // goes stale -- the completed session is the only record of that rep,
+        // so it's always worth surfacing rather than silently discarding.
+        setActiveSession(persisted.sessionConfig);
+        setScreen('rate');
+        return;
+      }
+      if (persisted.screen !== 'timer') {
+        saveActiveRep(null);
         endOrphanedLiveActivities(null);
         return;
       }
@@ -233,8 +256,14 @@ function TempoApp() {
         // (product decision, TEM-251, see activeRepPersistence.ts) -- discard
         // it the same way any rep that never reached Rate Session already is,
         // and clean up its Live Activity rather than leaving it stranded.
-        if (persisted.liveActivityId) endLiveActivity(persisted.liveActivityId);
-        else endOrphanedLiveActivities(null);
+        // Drain any pending lock-screen action first so a stale tap can't leak
+        // onto some future, unrelated activity id.
+        if (persisted.liveActivityId) {
+          consumePendingLiveActivityAction(persisted.liveActivityId);
+          endLiveActivity(persisted.liveActivityId);
+        } else {
+          endOrphanedLiveActivities(null);
+        }
         saveActiveRep(null);
         return;
       }
@@ -243,6 +272,25 @@ function TempoApp() {
         runStartMs: persisted.runStartMs,
         now,
       });
+      // A lock-screen action (Pause / Resume / "I want to escape") tapped while
+      // the app process was fully terminated is recorded natively but never
+      // seen by JS until now -- consume it here, before the prior Live Activity
+      // is ended below, so the user's last instruction isn't silently dropped.
+      const pendingAction = persisted.liveActivityId
+        ? consumePendingLiveActivityAction(persisted.liveActivityId)
+        : null;
+      let resumedRepState = persisted.repState;
+      if (pendingAction === 'resume' && (persisted.repState === 'paused' || persisted.repState === 'urge')) {
+        resumedRepState = 'running';
+      } else if (pendingAction === 'pause' && persisted.repState === 'running') {
+        resumedRepState = 'paused';
+      } else if (pendingAction === 'urge' && persisted.repState === 'running') {
+        resumedRepState = 'urge';
+      }
+      const resumedPauseStart =
+        (resumedRepState === 'paused' || resumedRepState === 'urge') && persisted.pauseStart === null
+          ? now
+          : persisted.pauseStart;
       setActiveSession({
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
@@ -255,10 +303,10 @@ function TempoApp() {
         targetDurationMinutes: persisted.targetMinutes,
       });
       setTimerResumeState({
-        repState: persisted.repState,
+        repState: resumedRepState,
         accumulatedMs: resumedElapsedSeconds * 1000,
-        runStartMs: persisted.repState === 'running' ? now : null,
-        pauseStart: persisted.pauseStart,
+        runStartMs: resumedRepState === 'running' ? now : null,
+        pauseStart: resumedPauseStart,
         parkedThoughts: persisted.parkedThoughts,
         priorLiveActivityId: persisted.liveActivityId,
       });
@@ -301,13 +349,15 @@ function TempoApp() {
   useCloudSync(userState, setUserState, loading, ownerIdRef);
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
+  // A new permanent-user session's email is set by handleSignedIn instead (only
+  // once account reconciliation actually verifies) -- otherwise this listener
+  // would show the new account's email immediately while userState.sessions
+  // could still be showing a previous account's not-yet-reconciled data.
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    const emailIfPermanent = (user: { email?: string | null; is_anonymous?: boolean } | null | undefined) =>
-      user && !user.is_anonymous ? user.email ?? null : null;
     supabase.auth.getUser().then(({ data }) => setAccountEmail(emailIfPermanent(data.user)));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAccountEmail(emailIfPermanent(session?.user));
+      if (!session?.user || session.user.is_anonymous) setAccountEmail(null);
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -330,10 +380,18 @@ function TempoApp() {
     const result = await fetchAccountReconciliation(ownerIdRef.current);
     if (signInTokenRef.current !== token) return; // superseded by a newer sign-in
     if (!result.verified) {
+      Alert.alert('Signed in', "We'll finish syncing your data once you're back online.");
       navigate('profile', 'back');
       return;
     }
     const { remote, userId, sameOwner } = result;
+    // Only set accountEmail now that reconciliation has actually verified --
+    // the auth-state listener deliberately skips this for a sign-in event, so
+    // the UI never shows a new account's email while userState still holds a
+    // previous, not-yet-reconciled account's data.
+    const { data } = await supabase.auth.getUser();
+    if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
+    setAccountEmail(emailIfPermanent(data.user));
     setUserState(prev => {
       const next = sameOwner ? mergeState(prev, remote) : remote;
       ownerIdRef.current = userId;
@@ -347,7 +405,13 @@ function TempoApp() {
   }, [navigate]);
 
   const handleSignOut = useCallback(async () => {
-    await authSignOut();
+    const outcome = await authSignOut();
+    if (!outcome.ok) {
+      // Signal from GoTrueClient.signOut: on a network failure the local session
+      // is left intact (not just the remote one), so don't claim success here.
+      Alert.alert('Sign-out failed', outcome.message);
+      return;
+    }
     setAccountEmail(null);
     // Local userState is intentionally preserved; anon sync resumes next launch.
   }, []);
@@ -607,6 +671,10 @@ function TempoApp() {
         }
       }
     }
+    // The rating is now saved into userState.sessions -- the persisted 'rate'
+    // snapshot (TEM-251) that protected this rep against a force-quit before
+    // Save was tapped no longer applies once we get here.
+    saveActiveRep(null);
     setActiveSession(null);
     navigate('dashboard', 'back');
   };
@@ -759,7 +827,7 @@ function TempoApp() {
               ...(prev.preferences || {}),
               trainingFrequency,
               ...(defaultRoutes ? buildDefaultEscapeRoutePatch(defaultRoutes) : {}),
-              ...(paywallChoice ? { onboardingPaywallChoice: paywallChoice } : {}),
+              ...(paywallChoice ? { onboardingPaywallChoice: resolvePaywallChoice(paywallChoice) } : {}),
               ...(trainingTime ? { trainingTime } : {}),
               ...(focusGoal ? { focusGoal } : {}),
               ...(focusArchetypeLabel ? { focusArchetype: focusArchetypeLabel } : {}),
@@ -809,7 +877,7 @@ function TempoApp() {
           }}
           onUpgrade={plan => setUserState(prev => ({
             ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
           }))}
           onLadderSeen={lvl =>
             setUserState(prev => {
@@ -849,7 +917,7 @@ function TempoApp() {
           }))}
           onUpgrade={plan => setUserState(prev => ({
             ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
           }))}
           onStart={ritual => {
             if (!pendingSession) { setScreen('dashboard'); return; }
@@ -892,7 +960,7 @@ function TempoApp() {
           }}
           onUpgrade={plan => setUserState(prev => ({
             ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan },
+            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
           }))}
           onBack={() => setScreen('profile')}
         />
@@ -987,17 +1055,48 @@ function TempoApp() {
             // Escaped just because the meaningful-return bank window hadn't
             // elapsed yet when the user chose to stop.
             const hadUrge = pauses.some(p => p.type === 'urge');
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' } : {}) });
-            // Rating isn't a live-ticking timer -- the persisted in-progress
-            // snapshot (TEM-251) no longer applies once we leave the timer.
+            const finishedSession = { ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' as const } : {}) };
+            setActiveSession(finishedSession);
+            // Rating isn't a live-ticking timer, so the in-progress fields below
+            // (repState/runStartMs/pauseStart) are irrelevant placeholders -- but
+            // the completed session itself (TEM-251) DOES still need to survive a
+            // force-quit until it's actually rated; saveActiveRep(null) here would
+            // silently lose the whole rep if the app dies before Save is tapped.
             setTimerResumeState(undefined);
-            saveActiveRep(null);
+            saveActiveRep({
+              version: 1,
+              screen: 'rate',
+              sessionConfig: finishedSession,
+              repState: 'paused',
+              accumulatedMs: durationSeconds * 1000,
+              runStartMs: null,
+              pauses,
+              pauseStart: null,
+              parkedThoughts: parkedThoughts ?? [],
+              targetMinutes: targetDurationMinutes,
+              liveActivityId: null,
+              savedAt: Date.now(),
+            });
             navigate('rate');
           }}
           onLeaveEarly={(durationSeconds, pauses, outcome, parkedThoughts, targetDurationMinutes) => {
-            setActiveSession({ ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(targetDurationMinutes !== undefined ? { targetDurationMinutes } : {}), ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) });
+            const leftSession = { ...activeSession, endTime: Date.now(), durationSeconds, pauses, ...(targetDurationMinutes !== undefined ? { targetDurationMinutes } : {}), ...(outcome !== undefined ? { outcome } : {}), ...(parkedThoughts && parkedThoughts.length > 0 ? { parkedThoughts } : {}) };
+            setActiveSession(leftSession);
             setTimerResumeState(undefined);
-            saveActiveRep(null);
+            saveActiveRep({
+              version: 1,
+              screen: 'rate',
+              sessionConfig: leftSession,
+              repState: 'paused',
+              accumulatedMs: durationSeconds * 1000,
+              runStartMs: null,
+              pauses,
+              pauseStart: null,
+              parkedThoughts: parkedThoughts ?? [],
+              targetMinutes: targetDurationMinutes ?? activeSession?.targetDurationMinutes ?? 0,
+              liveActivityId: null,
+              savedAt: Date.now(),
+            });
             navigate('rate');
           }}
           onCancel={() => {
@@ -1024,12 +1123,16 @@ function TempoApp() {
           onDiscard={() => {
             // Manual log entries have no timer to return to -- back means discard.
             // Timer-originated reps (finished/left early) should resume exactly
-            // where they left off rather than losing the rep entirely.
+            // where they left off rather than losing the rep entirely. Either
+            // way the persisted 'rate' snapshot (TEM-251) no longer describes
+            // what's on screen once we leave Rate Session, so clear it here too.
             if (activeSession.isManual) {
+              saveActiveRep(null);
               setActiveSession(null);
               navigate('dashboard', 'back');
               return;
             }
+            saveActiveRep(null);
             setActiveSession({ ...activeSession, endTime: undefined, outcome: undefined });
             navigate('timer', 'back');
           }}
@@ -1043,7 +1146,10 @@ function TempoApp() {
 
   // Fires the ambient App Store rating request (TEM-132) once the current screen has settled —
   // never call this synchronously inside a tap handler, per Apple's guidance.
-  const fireRatingPromptIfPending = () => {
+  // Memoized (not a plain function) so callers that depend on it as a stable
+  // reference -- e.g. RepCompleteCelebration's onDismiss below -- don't get a
+  // new identity on every unrelated re-render.
+  const fireRatingPromptIfPending = useCallback(() => {
     if (!ratingPromptPending) return;
     setRatingPromptPending(false);
     setTimeout(() => {
@@ -1053,7 +1159,7 @@ function TempoApp() {
         preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now() },
       }));
     }, 2000);
-  };
+  }, [ratingPromptPending]);
 
   const dashboardTab = (
     <Dashboard
@@ -1098,7 +1204,7 @@ function TempoApp() {
       onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
       onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
       initialDayView={logInitialDayView}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
       onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
     />
   );
@@ -1115,9 +1221,31 @@ function TempoApp() {
       onOpenSignIn={() => setScreen('signIn')}
       accountEmail={accountEmail}
       onSignOut={handleSignOut}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
     />
   );
+
+  // Memoized so the celebration's own auto-dismiss timer effect (keyed on this
+  // callback's identity) doesn't restart on an unrelated re-render while the
+  // celebration is visible -- e.g. the async notification-permission check
+  // inside handleSaveRating resolving mid-celebration used to reset the clock.
+  const handleCelebrationDismiss = useCallback(() => {
+    const wasRecovery = celebration?.outcome === 'recovery';
+    setCelebration(null);
+    if (notifPrimerPendingRef.current) {
+      setShowNotificationPrimer(true);
+      notifPrimerPendingRef.current = false;
+      setNotifPrimerPending(false);
+    } else if (wasRecovery) {
+      setShowPostRecoveryNudge(true);
+    } else if (levelUp) {
+      setLevelUpPhase('glow');
+    } else {
+      fireRatingPromptIfPending();
+    }
+  }, [celebration, levelUp, fireRatingPromptIfPending]);
+
+  const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 
   return (
     <View className="flex-1 bg-paper">
@@ -1164,25 +1292,12 @@ function TempoApp() {
         stats={celebration?.stats}
         personalBest={celebration?.personalBest}
         autoDismissMs={celebration?.personalBest ? 4200 : undefined}
-        onDismiss={() => {
-          const wasRecovery = celebration?.outcome === 'recovery';
-          setCelebration(null);
-          if (notifPrimerPending) {
-            setShowNotificationPrimer(true);
-            setNotifPrimerPending(false);
-          } else if (wasRecovery) {
-            setShowPostRecoveryNudge(true);
-          } else if (levelUp) {
-            setLevelUpPhase('glow');
-          } else {
-            fireRatingPromptIfPending();
-          }
-        }}
+        onDismiss={handleCelebrationDismiss}
       />
       <LevelUpCelebration
         visible={levelUpPhase === 'glow'}
         payload={levelUp}
-        onDone={() => setLevelUpPhase('milestone')}
+        onDone={handleLevelUpGlowDone}
       />
       <LevelUpSheet
         visible={levelUpPhase === 'milestone'}

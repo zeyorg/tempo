@@ -128,8 +128,15 @@ export function RateSession({
   // A manually-picked "Returned" can go stale if the user trims the duration
   // afterward -- re-validate it against the edited duration even past the
   // manual-set point, since only 'returned' has a duration-dependent guard.
+  // Scoped to manual picks only (outcomeManuallySetRef.current): a 'returned'
+  // that arrived here as a trusted preset from the deliberate Finish/"I'm done
+  // early" flow (deriveLiveRepOutcome already exempts that case, same as a
+  // pre-set 'failed') must never be silently downgraded just because this
+  // effect re-runs on a duration edit -- the effect above already re-derives
+  // (and correctly re-validates) any non-manual, non-preset 'returned' via
+  // deriveLiveRepOutcome itself.
   useEffect(() => {
-    if (isRecovery || selectedOutcome !== 'returned') return;
+    if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
     if (!hasMeaningfulReturn(sessionForOutcome)) setSelectedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery, selectedOutcome]);

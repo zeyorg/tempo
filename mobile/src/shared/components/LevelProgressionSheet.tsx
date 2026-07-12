@@ -1,5 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Zap } from 'lucide-react-native';
 import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
@@ -83,6 +84,7 @@ export function LevelProgressionSheet({
   completionsHit: number;
   completionsRequired: number;
 }) {
+  const insets = useSafeAreaInsets();
   return (
     <DraggableSheet
       visible={visible}
@@ -385,7 +387,7 @@ export function LevelProgressionSheet({
             style={{
               paddingHorizontal: 24,
               paddingTop: 14,
-              paddingBottom: 28,
+              paddingBottom: Math.max(28, insets.bottom + 12),
               borderTopWidth: 1,
               borderTopColor: '#ddd4c4',
               backgroundColor: '#f8f2e6',

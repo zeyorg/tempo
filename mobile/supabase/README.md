@@ -2,7 +2,10 @@
 
 Backend for Tempo (project ref `spzhyejksfcwwzhxldjr`). The app is **local-first**:
 AsyncStorage is the source of truth; `src/supabase/` syncs in the background
-(anonymous auth, push-on-save + push-on-foreground, pull-and-merge on boot).
+(push-on-save + push-on-foreground, pull-and-merge on boot) **once the user has
+a real account**. There is no anonymous-auth-on-boot path — `getSyncUserId()`
+returns `null` for an anonymous session, so a purely local install never
+touches Supabase until sign-up/sign-in.
 
 ## Schema
 
