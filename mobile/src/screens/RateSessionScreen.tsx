@@ -153,7 +153,11 @@ export function RateSession({
   const [addingTag, setAddingTag] = useState(false);
   const [newTagText, setNewTagText] = useState('');
   const [showReflection, setShowReflection] = useState(false);
-  const [showEscape, setShowEscape] = useState(hadUrge);
+  // Auto-prompting this when the rep already has live-tagged urge categories
+  // is redundant (the rep detail Timeline derives "what pulled you away" from
+  // the last urge's category). Leave it manually reachable via "Add an escape
+  // route" for the case with no live pause data at all.
+  const [showEscape, setShowEscape] = useState(false);
   const [pauseEdits, setPauseEdits] = useState<Record<number, { category?: string; note?: string }>>(() => {
     const init: Record<number, { category?: string; note?: string }> = {};
     urgePauses.forEach(p => { init[p.startTime] = { category: p.category, note: p.note }; });
