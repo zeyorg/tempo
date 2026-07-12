@@ -139,6 +139,23 @@ test('TEM-229 onboarding step screenshots', async ({ page }) => {
   await screenshot(page, 'onboarding-06-focus-baseline');
   await page.getByRole('button', { name: /Continue/ }).click();
 
-  await expect(page.getByText('Start training with data')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  const trialButton = page.getByRole('button', { name: 'Start 7-day free trial' });
+  await expect(trialButton).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expect(page.getByText('See whether coming back is getting easier.')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expect(page.getByText('Locked analytics preview')).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await page.waitForTimeout(500);
   await screenshot(page, 'onboarding-07-paywall');
+
+  const initialButtonBox = await trialButton.boundingBox();
+  await page.mouse.wheel(0, 1200);
+  await page.waitForTimeout(300);
+  const scrolledButtonBox = await trialButton.boundingBox();
+  expect(initialButtonBox).not.toBeNull();
+  expect(scrolledButtonBox).not.toBeNull();
+  expect(Math.abs(scrolledButtonBox!.y - initialButtonBox!.y)).toBeLessThan(2);
+  await expect(page.getByRole('button', { name: /Annual plan/ })).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await page.getByRole('button', { name: /Monthly plan/ }).click();
+  await expect(page.getByText('Monthly plan').last()).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await expect(page.getByText('$7.99', { exact: true }).last()).toBeVisible({ timeout: EXPECT_TIMEOUT });
+  await screenshot(page, 'onboarding-08-paywall-plans');
 });

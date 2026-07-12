@@ -10,7 +10,6 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import {
-  PREMIUM_GATE_ARCHETYPE_SUBHEAD,
   PREMIUM_GATE_CTA_LABEL,
   PREMIUM_GATE_FEATURE_GROUPS,
   PREMIUM_GATE_HEADLINE,
@@ -26,10 +25,9 @@ const PAYWALL_ENTRANCE_STAGGER_MS = 80;
 const PAYWALL_CONTINUE_DELAY_MS = 260;
 
 const PAYWALL_FEATURE_ICON_META = {
-  Trends: { icon: RotateCcw, iconColor: SAGE },
-  'Urge Patterns': { icon: Target, iconColor: CLAY },
-  Records: { icon: ShieldCheck, iconColor: SAGE },
-  History: { icon: Clock3, iconColor: EMBER },
+  'Return trends': { icon: RotateCcw, iconColor: SAGE },
+  'Urge patterns': { icon: Target, iconColor: CLAY },
+  'Full history': { icon: Clock3, iconColor: EMBER },
 } as const satisfies Record<(typeof PREMIUM_GATE_FEATURE_GROUPS)[number]['title'], { icon: LucideIcon; iconColor: string }>;
 
 function PaywallEntrance({ children, index, reduceMotion }: { children: React.ReactNode; index: number; reduceMotion: boolean }) {
@@ -47,24 +45,18 @@ function PaywallEntrance({ children, index, reduceMotion }: { children: React.Re
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
-function PaywallFeature({ icon: Icon, iconColor, label, detail, compact, primary = false, showDivider = false }: {
-  icon: LucideIcon; iconColor: string; label: string; detail: string; compact: boolean; primary?: boolean; showDivider?: boolean;
+function PaywallFeature({ icon: Icon, iconColor, label, detail, compact }: {
+  icon: LucideIcon; iconColor: string; label: string; detail: string; compact: boolean;
 }) {
   return (
-    <View>
-      <View className={`flex-row items-start ${compact ? 'gap-3 pb-3' : 'gap-4 pb-4'}`}>
-        <View
-          className={`mt-0.5 items-center justify-center rounded-xl ${primary ? (compact ? 'h-9 w-9' : 'h-10 w-10') : (compact ? 'h-8 w-8' : 'h-9 w-9')}`}
-          style={{ backgroundColor: `${iconColor}${primary ? '1c' : '12'}` }}
-        >
-          <Icon size={primary ? (compact ? 16 : 18) : (compact ? 15 : 17)} color={iconColor} strokeWidth={1.9} />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text className="font-bold text-ink" style={{ fontSize: primary ? (compact ? 14.5 : 15.5) : (compact ? 13.5 : 14.5) }}>{label}</Text>
-          <Text className="mt-1 text-ink-mute" style={{ fontSize: primary ? (compact ? 12 : 13) : (compact ? 11.5 : 12.5), lineHeight: primary ? 17 : 16 }}>{detail}</Text>
-        </View>
+    <View className="flex-row items-start gap-3">
+      <View className={`${compact ? 'h-8 w-8' : 'h-9 w-9'} items-center justify-center rounded-xl`} style={{ backgroundColor: `${iconColor}12` }}>
+        <Icon size={compact ? 15 : 17} color={iconColor} strokeWidth={1.9} />
       </View>
-      {showDivider && <View className="mb-4 h-px bg-rule/50" />}
+      <View className="min-w-0 flex-1">
+        <Text className="text-sm font-bold text-ink">{label}</Text>
+        <Text className="mt-0.5 text-xs leading-4 text-ink-mute">{detail}</Text>
+      </View>
     </View>
   );
 }
@@ -107,19 +99,6 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
           </View>
         </View>
       )}
-    </View>
-  );
-}
-
-function TrustRow({ selectedPlan }: { selectedPlan: PaywallPlan }) {
-  const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
-  return (
-    <View className="mb-2 items-center gap-1">
-      <View className="flex-row items-center justify-center gap-1.5">
-        <ShieldCheck size={14} color={SAGE} strokeWidth={2} />
-        <Text className="text-xs font-bold text-ink-mute">No commitment · cancel anytime</Text>
-      </View>
-      <Text className="text-xs text-ink-faint">{plan.label.replace(' plan', '')} selected</Text>
     </View>
   );
 }
@@ -175,11 +154,10 @@ export function PaywallContinueButton({ label = 'Continue', onPress }: { label?:
 }
 
 /**
- * The full paywall UI — header, preview, features, plan selection, CTA, footer.
+ * The full paywall UI: header, preview, features, plan selection, CTA, footer.
  * Used in both onboarding (inline scroll) and mid-app (full-screen modal).
  */
 export function PaywallView({
-  archetypeLabel = null,
   selectedPlan,
   onSelectPlan,
   onContinue,
@@ -203,17 +181,17 @@ export function PaywallView({
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
   const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
   const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
-
-  const headlineMain = archetypeLabel ? `Your ${archetypeLabel} training map.` : PREMIUM_GATE_HEADLINE;
-  const headlineSub = archetypeLabel ? PREMIUM_GATE_ARCHETYPE_SUBHEAD : PREMIUM_GATE_SUBHEAD;
+  const selectedPlanOption = PAYWALL_PLAN_OPTIONS[selectedPlan];
+  const stickyBarHeight = 132 + Math.max(insets.bottom, 12);
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20), paddingHorizontal: 20, paddingTop: 8 }}
-      keyboardShouldPersistTaps="handled"
-    >
-      {/* Header — logo + close */}
+    <View className="flex-1 bg-paper">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: stickyBarHeight + 24, paddingHorizontal: 20, paddingTop: 8 }}
+        keyboardShouldPersistTaps="handled"
+      >
+      {/* Header: logo + close */}
       <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
           <View
@@ -252,10 +230,10 @@ export function PaywallView({
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24Loose : TYPE_STYLES.body30Tall), paddingBottom: 2 }}
         >
-          {headlineMain}
+          {PREMIUM_GATE_HEADLINE}
         </Text>
         <Text className="mt-1 text-ink-mute" style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}>
-          {headlineSub}
+          {PREMIUM_GATE_SUBHEAD}
         </Text>
         <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
           <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
@@ -264,36 +242,25 @@ export function PaywallView({
         </View>
       </View>
 
-      <View className={compact ? 'mb-4' : 'mb-5'}>
-        <PremiumAnalyticsPreview compact />
-      </View>
-
-      {/* What you unlock */}
-      <View>
-        <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
-          What Premium unlocks
-        </Text>
-        <View>
-          {PREMIUM_GATE_FEATURE_GROUPS.map((feature, index) => {
-            const meta = PAYWALL_FEATURE_ICON_META[feature.title];
-            return (
-              <PaywallFeature
-                key={feature.title}
-                compact={compact}
-                showDivider={index < PREMIUM_GATE_FEATURE_GROUPS.length - 1}
-                primary={index === 0}
-                icon={meta.icon}
-                iconColor={meta.iconColor}
-                label={feature.title}
-                detail={feature.detail}
-              />
-            );
-          })}
+        <View className={compact ? 'mt-4' : 'mt-5'}>
+          <PremiumAnalyticsPreview compact />
         </View>
-      </View>
 
-      {/* Plan selection */}
-      <View className={`${planCompact ? 'mt-3 gap-2' : 'mt-4 gap-3'}`}>
+        {/* What you unlock */}
+        <View className={compact ? 'mt-4' : 'mt-5'}>
+          <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
+            Premium includes
+          </Text>
+          <View className={compact ? 'gap-3' : 'gap-4'}>
+            {PREMIUM_GATE_FEATURE_GROUPS.map(feature => {
+              const meta = PAYWALL_FEATURE_ICON_META[feature.title];
+              return <PaywallFeature key={feature.title} compact={compact} icon={meta.icon} iconColor={meta.iconColor} label={feature.title} detail={feature.detail} />;
+            })}
+          </View>
+        </View>
+
+        {/* Plan selection */}
+        <View className={`${planCompact ? 'mt-4 gap-2' : 'mt-5 gap-3'}`}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
@@ -316,17 +283,33 @@ export function PaywallView({
             <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
           </MotionPressable>
         )}
-      </View>
+        </View>
 
-      {/* CTA + trust + footer */}
-      <View className="mt-4">
-        <TrustRow selectedPlan={selectedPlan} />
+        <View className="mt-3">
+          <Text className="text-center text-xs leading-4 text-ink-faint">
+            {selectedPlanOption.finePrint}. Subscriptions are not live yet.
+          </Text>
+          <FooterLinks />
+        </View>
+      </ScrollView>
+
+      <View
+        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}
+      >
+        <View className="mb-2 flex-row items-end justify-between gap-3">
+          <View className="min-w-0 flex-1">
+            <Text className="text-sm font-bold text-ink">{selectedPlanOption.label}</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">No commitment · cancel anytime</Text>
+          </View>
+          <View className="flex-row items-baseline gap-0.5">
+            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
+              {PAYWALL_PLAN_OPTIONS[selectedPlan].primaryPrice}
+            </Text>
+            <Text className="text-xs text-ink-faint">{selectedPlanOption.primaryCadence}</Text>
+          </View>
+        </View>
         <PaywallContinueButton label={continueLabel} onPress={onContinue} />
-        <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
-          {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
-        </Text>
-        <FooterLinks />
       </View>
-    </ScrollView>
+    </View>
   );
 }
