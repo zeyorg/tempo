@@ -5,8 +5,8 @@ import { motion, useReducedMotionPreference } from '../lib/motion';
 import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute } from '../types';
 import { MotionPressable } from './MotionPressable';
-import { DraggableSheet } from './DraggableSheet';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
+import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
 
 const EMERGENCY_BREATH_DURATION_MS = 2000;
 
@@ -66,16 +66,14 @@ export function EmergencyUrgeSheet({
   const surfReady = seconds === 0;
 
   return (
-    <DraggableSheet
-      visible={visible}
+    <BottomSheet
+      index={visible ? 0 : -1}
+      enableDynamicSizing
+      enablePanDownToClose
+      backgroundStyle={{ backgroundColor: '#fbfaf7' }}
       onClose={onCancel}
-      fullDrag
-      pointerEventsBoxNone
-      zIndex={80}
-      backdropColor="rgba(247,244,240,0.8)"
-      accessibilityLabel="Dismiss emergency urge sheet"
-      sheetClassName="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-8"
     >
+      <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 32 }}>
         <View className="mb-3 flex-row items-center justify-between">
           <Text className="text-lg font-bold text-ink">Emergency urge</Text>
           <MotionPressable onPress={onCancel} className="rounded-lg border border-rule px-3 py-1" accessibilityRole="button">
@@ -122,6 +120,7 @@ export function EmergencyUrgeSheet({
             {surfReady ? 'Save the win' : `Save urge${elapsed > 0 ? ` · ${elapsed}s` : ''}`}
           </Text>
         </MotionPressable>
-    </DraggableSheet>
+      </BottomSheetView>
+    </BottomSheet>
   );
 }
