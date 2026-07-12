@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -9,7 +8,6 @@ import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, SessionMode, UserPreferences, UserState } from '../shared/types';
 import { createId } from '../id';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
@@ -22,6 +20,8 @@ import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABEL
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
+import { Host, Switch } from '@expo/ui';
+import { tint } from '@expo/ui/swift-ui/modifiers';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -60,58 +60,20 @@ function Pill<T extends string>({
 }
 
 function Toggle({ value, onChange, label, description }: { value: boolean; onChange: (v: boolean) => void; label: string; description?: string }) {
-  const reduceMotion = useReducedMotionPreference();
-  const progress = useSharedValue(value ? 1 : 0);
-
-  useEffect(() => {
-    progress.value = withTiming(value ? 1 : 0, {
-      duration: reduceMotion ? motion.duration.instant : motion.duration.fast,
-      easing: motion.easing.out,
-    });
-  }, [progress, reduceMotion, value]);
-
-  const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], [COLORS.ruleSoft, COLORS.sage]),
-  }));
-  const thumbStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: progress.value * 20 }],
-  }));
-
   return (
-    <MotionPressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
-      onPress={() => onChange(!value)}
-      className="flex-row items-center justify-between py-3"
-    >
+    <View className="flex-row items-center justify-between py-3">
       <View className="flex-1 pr-4">
         <Text className="text-sm font-semibold text-ink">{label}</Text>
         {description && <Text className="mt-0.5 text-xs leading-5 text-ink-mute">{description}</Text>}
       </View>
-      <Animated.View
-        style={[
-          {
-            height: 28,
-            width: 48,
-            borderRadius: 999,
-            padding: 2,
-          },
-          trackStyle,
-        ]}
-      >
-        <Animated.View
-          style={[
-            {
-              height: 24,
-              width: 24,
-              borderRadius: 999,
-              backgroundColor: COLORS.paper,
-            },
-            thumbStyle,
-          ]}
+      <Host matchContents accessibilityLabel={label}>
+        <Switch
+          value={value}
+          onValueChange={onChange}
+          modifiers={Platform.OS === 'ios' ? [tint(COLORS.sage)] : undefined}
         />
-      </Animated.View>
-    </MotionPressable>
+      </Host>
+    </View>
   );
 }
 
