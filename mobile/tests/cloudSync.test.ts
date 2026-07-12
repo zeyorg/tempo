@@ -2,7 +2,7 @@ import { mergeState, mergeSessions } from '../src/supabase/merge';
 import { sessionToRow, rowToSession } from '../src/supabase/mapper';
 import { SessionData, UserState } from '../src/shared/types';
 
-declare const test: (name: string, fn: () => void) => void;
+declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 function rep(id: string, extra: Partial<SessionData> = {}): SessionData {
@@ -132,4 +132,50 @@ test('mergeState: preferences merge is field-level -- a local-only field does no
   assert.strictEqual(merged.preferences!.soundEnabled, false);
   assert.strictEqual(merged.preferences!.notificationsEnabled, true);
   assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'weekly');
+});
+
+test('pushState skips stale delete reconciliation after a newer pull', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let resolveSessionUpsert: (value: { error: null }) => void;
+  let signalSessionUpsert: () => void;
+  const sessionUpsert = new Promise<{ error: null }>(resolve => { resolveSessionUpsert = resolve; });
+  const sessionUpsertStarted = new Promise<void>(resolve => { signalSessionUpsert = resolve; });
+  let deleteCalls = 0;
+  const sessionQuery = {
+    select: () => ({ eq: async () => ({ data: [], error: null }) }),
+    upsert: () => {
+      signalSessionUpsert();
+      return sessionUpsert;
+    },
+    delete: () => {
+      deleteCalls += 1;
+      return { eq: () => ({ not: async () => ({ error: null }) }) };
+    },
+  };
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? {
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+          upsert: async () => ({ error: null }),
+        }
+      : sessionQuery,
+  };
+
+  try {
+    const { pullState, pushState } = require('../src/supabase/sync');
+    await pullState();
+    const push = pushState({ sessions: [rep('local')], onboardingComplete: true });
+    await sessionUpsertStarted;
+    await pullState();
+    resolveSessionUpsert!({ error: null });
+    await push;
+    assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
 });

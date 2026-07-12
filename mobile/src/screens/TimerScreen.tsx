@@ -397,7 +397,7 @@ export function TimerView({
         activityId: event.activityId,
         token: event.token,
         virtualStartDate,
-        targetMinutes,
+        targetMinutes: targetMinutesRef.current,
       });
     });
 

@@ -180,6 +180,8 @@ function TempoApp() {
     depth?: 'Deep' | 'Shallow';
   } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
+  const notifPrimerPendingRef = useRef(notifPrimerPending);
+  useEffect(() => { notifPrimerPendingRef.current = notifPrimerPending; }, [notifPrimerPending]);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
   const [ratingPromptPending, setRatingPromptPending] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
@@ -285,6 +287,10 @@ function TempoApp() {
       } else if (pendingAction === 'urge' && persisted.repState === 'running') {
         resumedRepState = 'urge';
       }
+      const resumedPauseStart =
+        (resumedRepState === 'paused' || resumedRepState === 'urge') && persisted.pauseStart === null
+          ? now
+          : persisted.pauseStart;
       setActiveSession({
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
@@ -300,7 +306,7 @@ function TempoApp() {
         repState: resumedRepState,
         accumulatedMs: resumedElapsedSeconds * 1000,
         runStartMs: resumedRepState === 'running' ? now : null,
-        pauseStart: persisted.pauseStart,
+        pauseStart: resumedPauseStart,
         parkedThoughts: persisted.parkedThoughts,
         priorLiveActivityId: persisted.liveActivityId,
       });
@@ -384,6 +390,7 @@ function TempoApp() {
     // the UI never shows a new account's email while userState still holds a
     // previous, not-yet-reconciled account's data.
     const { data } = await supabase.auth.getUser();
+    if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
     setAccountEmail(emailIfPermanent(data.user));
     setUserState(prev => {
       const next = sameOwner ? mergeState(prev, remote) : remote;
@@ -1197,7 +1204,7 @@ function TempoApp() {
       onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
       onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
       initialDayView={logInitialDayView}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
       onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
     />
   );
@@ -1214,7 +1221,7 @@ function TempoApp() {
       onOpenSignIn={() => setScreen('signIn')}
       accountEmail={accountEmail}
       onSignOut={handleSignOut}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: plan } }))}
+      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
     />
   );
 
@@ -1225,8 +1232,9 @@ function TempoApp() {
   const handleCelebrationDismiss = useCallback(() => {
     const wasRecovery = celebration?.outcome === 'recovery';
     setCelebration(null);
-    if (notifPrimerPending) {
+    if (notifPrimerPendingRef.current) {
       setShowNotificationPrimer(true);
+      notifPrimerPendingRef.current = false;
       setNotifPrimerPending(false);
     } else if (wasRecovery) {
       setShowPostRecoveryNudge(true);
@@ -1235,7 +1243,7 @@ function TempoApp() {
     } else {
       fireRatingPromptIfPending();
     }
-  }, [celebration, notifPrimerPending, levelUp, fireRatingPromptIfPending]);
+  }, [celebration, levelUp, fireRatingPromptIfPending]);
 
   const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 
