@@ -5,7 +5,7 @@
 - Replaced the custom `DraggableSheet` presentation with `@expo/ui/community/bottom-sheet`.
 - The existing React Native content, Tempo colors, countdown, route selection, and save callbacks remain unchanged.
 - SwiftUI now owns the iOS presentation, backdrop, drag indicator, and swipe-to-dismiss gesture.
-- The sheet background is explicitly `paper-lift` (`#fbfaf7`) so native presentation does not introduce system-default chrome into the content surface.
+- The sheet passes `paper-lift` (`#fbfaf7`) through `backgroundStyle`; Expo UI 57's iOS wrapper converts that color to SwiftUI's `presentationBackground`.
 
 ## Settings switches: adopted
 
