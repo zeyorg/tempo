@@ -1647,6 +1647,17 @@ function CountdownDisplay({
           // very long strings ("+3:00:00", "+13:45:22") to shrink no further
           // than that, leaving them pressed close to RING_TEXT_WIDTH's edge;
           // 0.35 (28pt) gives multi-hour overtime room to shrink with margin.
+          //
+          // CodeRabbit suggested extracting a shared baseTextStyle across
+          // both branches (trivial/low-value nitpick). Tried it -- breaks
+          // the type-check: fontVariant's literal array type only narrows
+          // correctly against TextStyle when it's inline inside the style
+          // prop's own contextual position; pulled out into a separate
+          // object, TS infers `string[]` and rejects it against
+          // `FontVariant[]`, and `as const` there instead produces a
+          // readonly tuple that fails the same assignability check. Not
+          // worth fighting the type system for a nitpick CodeRabbit itself
+          // rated low-value -- skipped, duplication kept as-is.
           style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: TYPE_STYLES.display80.fontSize, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
