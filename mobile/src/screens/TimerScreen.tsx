@@ -1634,10 +1634,23 @@ function CountdownDisplay({
         </Text>
       ) : (
         <Text
-          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
+          // No lineHeight/paddingBottom here (unlike the short branch above)
+          // -- those were tuned to visually center the FULL 80pt render, but
+          // adjustsFontSizeToFit only shrinks the glyphs, not an explicit
+          // lineHeight box or padding, so a long shrunk string (hours-plus
+          // overtime) sat off-center inside a box still sized for 80pt.
+          // Leaving lineHeight unset lets iOS size the line box to whatever
+          // the actually-rendered (possibly shrunk) font size is, so the
+          // parent's own centering (alignItems/justifyContent on the 300x300
+          // box in TimerScreen) centers it correctly at any scale.
+          // minimumFontScale lowered from 0.5 -- the old floor (40pt) forced
+          // very long strings ("+3:00:00", "+13:45:22") to shrink no further
+          // than that, leaving them pressed close to RING_TEXT_WIDTH's edge;
+          // 0.35 (28pt) gives multi-hour overtime room to shrink with margin.
+          style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], fontSize: TYPE_STYLES.display80.fontSize, fontWeight: '300', color: past ? COLORS.sage : COLORS.ink, width: RING_TEXT_WIDTH, textAlign: 'center' }}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.5}
+          minimumFontScale={0.35}
         >
           {text}
         </Text>
