@@ -113,6 +113,7 @@ export function TextField({
   placeholder,
   multiline = false,
   keyboardType,
+  accessibilityLabel,
   className = '',
 }: {
   value: string;
@@ -121,6 +122,7 @@ export function TextField({
   placeholder?: string;
   multiline?: boolean;
   keyboardType?: 'default' | 'numeric';
+  accessibilityLabel?: string;
   className?: string;
 }) {
   return (
@@ -129,6 +131,7 @@ export function TextField({
       onChangeText={onChangeText}
       onBlur={onBlur}
       placeholder={placeholder}
+      accessibilityLabel={accessibilityLabel}
       placeholderTextColor="#a8a39d"
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}

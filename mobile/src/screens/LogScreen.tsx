@@ -37,13 +37,15 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { PaywallPlan } from '../shared/constants/paywall';
-import { ReflectionTag, RepCategory, SessionData, UserState } from '../shared/types';
+import { ReflectionTag, RepCategory, RepOutcome, SessionData, UserState } from '../shared/types';
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
+import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
+import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
 
@@ -112,7 +114,11 @@ export function LogView({
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [editGoal, setEditGoal] = useState('');
-  const [editMinutes, setEditMinutes] = useState('');
+  const [editActualHours, setEditActualHours] = useState('');
+  const [editActualMinutes, setEditActualMinutes] = useState('');
+  const [editTargetHours, setEditTargetHours] = useState('');
+  const [editTargetMinutes, setEditTargetMinutes] = useState('');
+  const [editOutcome, setEditOutcome] = useState<RepOutcome>('completed');
   const [filter, setFilter] = useState<LogFilter>('all');
   const [outcomeFilter, setOutcomeFilter] = useState<LogOutcomeFilter>('any');
   const [durationFilter, setDurationFilter] = useState<LogDurationFilter>('any');
@@ -186,15 +192,34 @@ export function LogView({
   if (selected) {
     const startEdit = () => {
       setEditGoal(selected.goal);
-      setEditMinutes(String(Math.round(selected.durationSeconds / 60)));
+      const actual = splitRepMinutes(selected.durationSeconds / 60);
+      const target = splitRepMinutes(selected.targetDurationMinutes || 0);
+      setEditActualHours(actual.hours);
+      setEditActualMinutes(actual.minutes);
+      setEditTargetHours(target.hours);
+      setEditTargetMinutes(target.minutes);
+      setEditOutcome(selected.outcome || (getRepStatus(selected) === 'returned' ? 'returned' : getRepStatus(selected) === 'failed' ? 'failed' : 'completed'));
     };
     const cancelEdit = () => {
       setEditGoal('');
-      setEditMinutes('');
+      setEditActualHours('');
+      setEditActualMinutes('');
+      setEditTargetHours('');
+      setEditTargetMinutes('');
     };
     const saveEdit = () => {
-      const minutes = Math.max(1, Number(editMinutes) || Math.round(selected.durationSeconds / 60));
-      const updated = { ...selected, goal: editGoal.trim() || selected.goal, durationSeconds: minutes * 60 };
+      const updated = applyRepEdits(selected, {
+        goal: editGoal,
+        actualHours: editActualHours,
+        actualMinutes: editActualMinutes,
+        targetHours: editTargetHours,
+        targetMinutes: editTargetMinutes,
+        outcome: editOutcome,
+      });
+      if (editOutcome === 'returned' && !hasMeaningfulReturn(updated)) {
+        Alert.alert('Add a real return first', 'Returned reps need an urge and a recorded return. Choose Escaped or adjust the rep details.');
+        return;
+      }
       onUpdateSession(updated);
       setSelected(updated);
       cancelEdit();
@@ -259,11 +284,69 @@ export function LogView({
 
         {editGoal !== '' && (
           <Card className="mb-5">
-            <StatLabel>Edit Rep</StatLabel>
-            <TextField value={editGoal} onChangeText={setEditGoal} multiline />
-            <TextField value={editMinutes} onChangeText={setEditMinutes} keyboardType="numeric" className="mt-3" />
+            <StatLabel>Edit rep</StatLabel>
+            <Text className="mb-2 text-sm font-semibold text-ink">What were you doing?</Text>
+            <TextField value={editGoal} onChangeText={setEditGoal} placeholder="Focus rep" accessibilityLabel="Rep goal" multiline />
+
+            <View className="mt-5">
+              <Text className="mb-2 text-sm font-semibold text-ink">Actual time</Text>
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Text className="mb-1 text-xs text-ink-faint">Hours</Text>
+                  <TextField value={editActualHours} onChangeText={setEditActualHours} keyboardType="numeric" accessibilityLabel="Actual time hours" />
+                </View>
+                <View className="flex-1">
+                  <Text className="mb-1 text-xs text-ink-faint">Minutes</Text>
+                  <TextField value={editActualMinutes} onChangeText={setEditActualMinutes} keyboardType="numeric" accessibilityLabel="Actual time minutes" />
+                </View>
+              </View>
+            </View>
+
+            {selected.mode !== 'Recovery' && (
+              <View className="mt-5">
+                <Text className="mb-2 text-sm font-semibold text-ink">Status</Text>
+                <View className="flex-row gap-2">
+                  {(['completed', 'returned', 'failed'] as RepOutcome[]).map(outcome => {
+                    const active = editOutcome === outcome;
+                    const labels: Record<RepOutcome, string> = { completed: 'Clean', returned: 'Returned', failed: 'Escaped' };
+                    const activeClass: Record<RepOutcome, string> = {
+                      completed: 'border-sage bg-sage/10 text-sage',
+                      returned: 'border-clay bg-clay/10 text-clay',
+                      failed: 'border-ember bg-ember/15 text-ember',
+                    };
+                    return (
+                      <MotionPressable
+                        key={outcome}
+                        onPress={() => setEditOutcome(outcome)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        className={`flex-1 items-center rounded-xl border py-3 ${active ? activeClass[outcome] : 'border-rule bg-paper-lift'}`}
+                      >
+                        <Text className={`text-sm font-semibold ${active ? '' : 'text-ink-faint'}`}>{labels[outcome]}</Text>
+                      </MotionPressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            <View className="mt-5">
+              <Text className="mb-1 text-sm font-semibold text-ink">Target time</Text>
+              <Text className="mb-2 text-xs text-ink-faint">Set both to 0 to remove the target.</Text>
+              <View className="flex-row gap-3">
+                <View className="flex-1">
+                  <Text className="mb-1 text-xs text-ink-faint">Hours</Text>
+                  <TextField value={editTargetHours} onChangeText={setEditTargetHours} keyboardType="numeric" accessibilityLabel="Target time hours" />
+                </View>
+                <View className="flex-1">
+                  <Text className="mb-1 text-xs text-ink-faint">Minutes</Text>
+                  <TextField value={editTargetMinutes} onChangeText={setEditTargetMinutes} keyboardType="numeric" accessibilityLabel="Target time minutes" />
+                </View>
+              </View>
+            </View>
+
             <View className="mt-3 flex-row gap-3">
-              <Button variant="teal" onPress={saveEdit} className="flex-1">Save</Button>
+              <Button variant="teal" onPress={saveEdit} className="flex-1">Save changes</Button>
               <Button variant="secondary" onPress={cancelEdit} className="flex-1">Cancel</Button>
             </View>
           </Card>
@@ -271,7 +354,7 @@ export function LogView({
 
         <View className="mb-5 flex-row flex-wrap gap-4">
           <MetricCard icon={Clock} label="Actual Time" value={formatDuration(selected.durationSeconds)} />
-          <MetricCard icon={Target} label="Target" value={`${selected.targetDurationMinutes || Math.floor(selected.durationSeconds / 60)}m`} />
+          <MetricCard icon={Target} label="Target" value={selected.targetDurationMinutes ? formatDuration(selected.targetDurationMinutes * 60) : 'No target'} />
           <MetricCard
             icon={Waves}
             label="Urges"
