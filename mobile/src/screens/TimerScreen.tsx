@@ -22,7 +22,6 @@ import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/ty
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { formatClock } from '../shared/lib/dateTime';
-import { getTimerCountdownPresentation, getTimerTextSize } from '../shared/lib/timerCountdown';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
@@ -1119,9 +1118,11 @@ export function TimerView({
                 ) : (
                   <Animated.View style={pulseStyle}>
                     <Text
-                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...getTimerTextSize(formatClock(elapsed)), paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
+                      style={{ fontFamily: DISPLAY_FONT, fontVariant: ['tabular-nums'], ...TYPE_STYLES.display80, paddingBottom: 6, fontWeight: '300', width: RING_TEXT_WIDTH, textAlign: 'center' }}
                       className="text-ink"
                       numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.5}
                     >
                       {formatClock(elapsed)}
                     </Text>
