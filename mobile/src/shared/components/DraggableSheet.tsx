@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, useWindowDimensions, View, ViewStyle } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -132,7 +132,7 @@ export function DraggableSheet({
     </View>
   ) : null;
 
-  return (
+  const sheet = (
     <View
       pointerEvents={pointerEventsBoxNone ? 'box-none' : 'auto'}
       style={[
@@ -176,4 +176,16 @@ export function DraggableSheet({
       </Animated.View>
     </View>
   );
+
+  // The iOS tab bar is a native sibling of the React screen tree, so a sheet's
+  // local zIndex cannot cover it. A transparent native modal owns the top layer.
+  if (Platform.OS === 'ios') {
+    return (
+      <Modal transparent visible animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
+        {sheet}
+      </Modal>
+    );
+  }
+
+  return sheet;
 }
