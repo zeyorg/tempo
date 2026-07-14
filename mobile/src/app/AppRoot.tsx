@@ -332,13 +332,23 @@ function TempoApp() {
   }, [activeSession]);
 
   useEffect(() => {
-    loadUserState().then(loaded => {
-      const base = loaded?.state || EMPTY_STATE;
-      ownerIdRef.current = loaded?.ownerId ?? null;
-      const repCategories = base.repCategories ?? createDefaultCategories();
-      setUserState({ ...base, repCategories });
-      setLoading(false);
-    });
+    loadUserState()
+      .then(loaded => {
+        const base = loaded?.state || EMPTY_STATE;
+        ownerIdRef.current = loaded?.ownerId ?? null;
+        const repCategories = base.repCategories ?? createDefaultCategories();
+        setUserState({ ...base, repCategories });
+        setLoading(false);
+      })
+      .catch(err => {
+        // Without this catch, a rejected loadUserState() left `loading` stuck
+        // true forever -- an indefinite blank screen with no crash report,
+        // since it's an unhandled rejection rather than a thrown render error.
+        console.error('[AppRoot] loadUserState failed, falling back to empty state:', err);
+        const repCategories = createDefaultCategories();
+        setUserState({ ...EMPTY_STATE, repCategories });
+        setLoading(false);
+      });
   }, []);
 
   useEffect(() => {

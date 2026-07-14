@@ -372,7 +372,11 @@ export function Dashboard({
           </Animated.View>
           </View>{/* end dimming wrapper */}
 
-          <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_CTA_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} className="w-full">
+          <Animated.View
+            key={showFirstRun ? 'first-run' : recoveryActionLine ? `recovery:${recoveryActionLine}` : dueRep ? `due:${dueRep.id}` : 'next'}
+            entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_CTA_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : motion.duration.fast)}
+            className="w-full"
+          >
           {/* First-run banner: replaces the normal CTA area until the first rep is started or dismissed */}
           {showFirstRun ? (
             <FirstRunBanner
