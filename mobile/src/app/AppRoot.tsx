@@ -43,7 +43,7 @@ import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
 import { pushState, fetchAccountReconciliation } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
-import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut } from '../supabase/auth';
+import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import * as Linking from 'expo-linking';
 import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
@@ -425,6 +425,29 @@ function TempoApp() {
     setAccountEmail(null);
     // Local userState is intentionally preserved; anon sync resumes next launch.
   }, []);
+
+  const handleDeleteAccount = useCallback(async () => {
+    const outcome = await deleteAccount();
+    if (!outcome.ok) {
+      Alert.alert('Delete failed', outcome.message);
+      return;
+    }
+    // Account + all cloud data are already gone server-side (cascading FKs).
+    // Reset local state to fresh-install: prefs synced to this account are
+    // gone too, so keeping them locally would be stale, orphaned data.
+    ownerIdRef.current = null;
+    setLastSavedReward(undefined);
+    setUserState(EMPTY_STATE);
+    await saveUserState(EMPTY_STATE, null);
+    // Local-only cleanup: admin.deleteUser already invalidated the session
+    // server-side, so this call's own success/failure doesn't matter -- it
+    // just clears the persisted session from SecureStore/localStorage. The
+    // onAuthStateChange listener also clears accountEmail; setting it here
+    // too keeps the UI in sync in case that listener is ever removed.
+    await supabase.auth.signOut().catch(() => {});
+    setAccountEmail(null);
+    navigate('profile', 'back');
+  }, [navigate]);
 
   // Deep-link handler: route Supabase password-reset links to the Reset Password
   // screen. detectSessionInUrl is off in our client, so establish the recovery
@@ -972,6 +995,8 @@ function TempoApp() {
             ...prev,
             preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
           }))}
+          accountEmail={accountEmail}
+          onDeleteAccount={handleDeleteAccount}
           onBack={() => setScreen('profile')}
         />
       );

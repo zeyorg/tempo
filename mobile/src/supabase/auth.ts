@@ -130,6 +130,17 @@ export async function signOut(): Promise<AuthOutcome> {
   return { ok: true };
 }
 
+/** Permanently deletes the caller's account server-side (auth.users row +
+ *  cascading profiles/sessions/live_activity_push_tokens). Irreversible.
+ *  Caller identity comes from the session JWT supabase-js attaches
+ *  automatically to functions.invoke -- never send a user id in the body. */
+export async function deleteAccount(): Promise<AuthOutcome> {
+  if (!isSupabaseConfigured) return NOT_CONFIGURED;
+  const { error } = await supabase.functions.invoke('delete-account');
+  if (error) return authError(error, 'Could not delete your account. Please try again.');
+  return { ok: true };
+}
+
 export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const redirectTo = Linking.createURL('auth-callback');
