@@ -59,25 +59,14 @@ require.extensions['.ts'] = function loadTs(module, filename) {
   module._compile(output.outputText, filename);
 };
 
-const asyncTests = [];
+// Tests are registered (queued) here at require-time but run one at a time,
+// in order, below -- NOT fired concurrently. Some tests (e.g. cloudSync.test.ts)
+// monkey-patch the shared supabase client singleton for the duration of the
+// test; running tests concurrently let one test's patch stomp another's
+// mid-flight (surfaced when a second file started doing the same thing).
+const queuedTests = [];
 global.test = (name, fn) => {
-  try {
-    const result = fn();
-    if (result && typeof result.then === 'function') {
-      asyncTests.push(result.then(
-        () => console.log(`ok - ${name}`),
-        error => {
-          console.error(`not ok - ${name}`);
-          throw error;
-        },
-      ));
-    } else {
-      console.log(`ok - ${name}`);
-    }
-  } catch (error) {
-    console.error(`not ok - ${name}`);
-    throw error;
-  }
+  queuedTests.push({ name, fn });
 };
 
 global.assert = assert;
@@ -91,7 +80,17 @@ for (const file of testFiles) {
   require(path.join(__dirname, file));
 }
 
-Promise.all(asyncTests).catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+(async () => {
+  let failed = false;
+  for (const { name, fn } of queuedTests) {
+    try {
+      await fn();
+      console.log(`ok - ${name}`);
+    } catch (error) {
+      console.error(`not ok - ${name}`);
+      console.error(error);
+      failed = true;
+    }
+  }
+  if (failed) process.exitCode = 1;
+})();

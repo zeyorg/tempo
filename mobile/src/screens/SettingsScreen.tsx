@@ -21,7 +21,26 @@ import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/
 import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { Host, Switch } from '@expo/ui';
-import { tint } from '@expo/ui/swift-ui/modifiers';
+
+// @expo/ui's root import (Host, Switch above) is universal and web-safe, but
+// the swift-ui/modifiers subpath is native-only: its module touches a native
+// module at import time unconditionally, which throws and blackscreens the
+// entire web bundle if statically imported (even though tint() is only ever
+// called on iOS). Lazy-require it, same pattern as getGoogleSignInModule /
+// getAppleAuthModule in supabase/auth.ts, so the web bundle never evaluates it.
+let _swiftUiModifiersMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+function getTintModifier(color: string): any[] | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (Platform.OS !== 'ios') return undefined;
+  if (_swiftUiModifiersMod === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      _swiftUiModifiersMod = require('@expo/ui/swift-ui/modifiers');
+    } catch {
+      _swiftUiModifiersMod = null;
+    }
+  }
+  return _swiftUiModifiersMod ? [_swiftUiModifiersMod.tint(color)] : undefined;
+}
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -70,7 +89,7 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
         <Switch
           value={value}
           onValueChange={onChange}
-          modifiers={Platform.OS === 'ios' ? [tint(COLORS.sage)] : undefined}
+          modifiers={getTintModifier(COLORS.sage)}
         />
       </Host>
     </View>
@@ -85,6 +104,8 @@ export function SettingsView({
   onBack,
   onManageCategories,
   onUpgrade,
+  accountEmail,
+  onDeleteAccount,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -93,6 +114,8 @@ export function SettingsView({
   onBack?: () => void;
   onManageCategories?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
+  accountEmail?: string | null;
+  onDeleteAccount?: () => void | Promise<void>;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
@@ -100,6 +123,7 @@ export function SettingsView({
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -645,6 +669,67 @@ export function SettingsView({
       <AppText className="mb-5 px-1 text-xs leading-5 text-ink-mute">
         More settings below. Scroll for data export and reset.
       </AppText>
+
+      {accountEmail && onDeleteAccount && (
+        <>
+          <SettingsLabel>Account</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={() => {
+                if (deleteLoading) return;
+                Alert.alert(
+                  'Delete your account?',
+                  `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Continue',
+                      style: 'destructive',
+                      onPress: () => {
+                        Alert.alert(
+                          'Are you sure?',
+                          'Your account and all its data will be permanently deleted. There is no way to recover it.',
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            {
+                              text: 'Delete account',
+                              style: 'destructive',
+                              onPress: async () => {
+                                setDeleteLoading(true);
+                                try {
+                                  await onDeleteAccount();
+                                } finally {
+                                  setDeleteLoading(false);
+                                }
+                              },
+                            },
+                          ],
+                        );
+                      },
+                    },
+                  ],
+                );
+              }}
+              disabled={deleteLoading}
+              accessibilityRole="button"
+              accessibilityLabel="Delete account"
+              className="flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
+                {deleteLoading ? (
+                  <ActivityIndicator size="small" color={COLORS.rust} />
+                ) : (
+                  <Trash2 size={16} color={COLORS.rust} />
+                )}
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-rust">Delete account</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+              </View>
+            </MotionPressable>
+          </Card>
+        </>
+      )}
 
       <SettingsLabel>Your data</SettingsLabel>
       <Card className="mb-5">
