@@ -21,7 +21,26 @@ import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/
 import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { Host, Switch } from '@expo/ui';
-import { tint } from '@expo/ui/swift-ui/modifiers';
+
+// @expo/ui's root import (Host, Switch above) is universal and web-safe, but
+// the swift-ui/modifiers subpath is native-only: its module touches a native
+// module at import time unconditionally, which throws and blackscreens the
+// entire web bundle if statically imported (even though tint() is only ever
+// called on iOS). Lazy-require it, same pattern as getGoogleSignInModule /
+// getAppleAuthModule in supabase/auth.ts, so the web bundle never evaluates it.
+let _swiftUiModifiersMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+function getTintModifier(color: string): any[] | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (Platform.OS !== 'ios') return undefined;
+  if (_swiftUiModifiersMod === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      _swiftUiModifiersMod = require('@expo/ui/swift-ui/modifiers');
+    } catch {
+      _swiftUiModifiersMod = null;
+    }
+  }
+  return _swiftUiModifiersMod ? [_swiftUiModifiersMod.tint(color)] : undefined;
+}
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
@@ -70,7 +89,7 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
         <Switch
           value={value}
           onValueChange={onChange}
-          modifiers={Platform.OS === 'ios' ? [tint(COLORS.sage)] : undefined}
+          modifiers={getTintModifier(COLORS.sage)}
         />
       </Host>
     </View>
