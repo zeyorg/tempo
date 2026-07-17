@@ -175,16 +175,21 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const stamina = getStaminaTracking(sessions);
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];
+  const recentCountable = sessions.filter(isCountableFocusRep);
+
   // A completed reset (any length) clears the slate: only signals since the
-  // last one should be able to re-trigger the recovery recommendation.
+  // last one should be able to re-trigger the recovery recommendation. This
+  // scoped list feeds the recovery trigger only -- lastCountable below stays
+  // unscoped so duration/mode suggestions still reflect what actually
+  // happened last, reset or no reset.
   const lastResetEnd = [...sessions].reverse().find(s => s.mode === 'Recovery')?.endTime ?? 0;
-  const recentCountable = sessions.filter(isCountableFocusRep).filter(s => s.startTime >= lastResetEnd);
-  const recentTags = recentCountable.slice(-4).flatMap(s => s.reflectionTags || []);
+  const recentSinceReset = recentCountable.filter(s => s.startTime >= lastResetEnd);
+  const recentTags = recentSinceReset.slice(-4).flatMap(s => s.reflectionTags || []);
 
   const hasRecentLowEnergy = recentTags.includes('Low energy');
   const hasRecentTooLong = recentTags.includes('Too long');
   const hasRecentPhone = recentTags.includes('Phone nearby');
-  const recentFailures = recentCountable.slice(-5).filter(s => getRepStatus(s) === 'failed').length;
+  const recentFailures = recentSinceReset.slice(-5).filter(s => getRepStatus(s) === 'failed').length;
 
   // Recovery: tank empty, sustained low energy, or repeated failures.
   if (capacity < 30 || hasRecentLowEnergy || recentFailures >= 2) {

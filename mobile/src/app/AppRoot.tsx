@@ -1257,17 +1257,20 @@ function TempoApp() {
   // celebration is visible -- e.g. the async notification-permission check
   // inside handleSaveRating resolving mid-celebration used to reset the clock.
   const handleCelebrationDismiss = useCallback(() => {
+    const wasRecovery = celebration?.outcome === 'recovery';
     setCelebration(null);
     if (notifPrimerPendingRef.current) {
       setShowNotificationPrimer(true);
       notifPrimerPendingRef.current = false;
       setNotifPrimerPending(false);
+    } else if (wasRecovery) {
+      // Reset dismiss doesn't chain into level-up/rating prompts.
     } else if (levelUp) {
       setLevelUpPhase('glow');
     } else {
       fireRatingPromptIfPending();
     }
-  }, [levelUp, fireRatingPromptIfPending]);
+  }, [celebration, levelUp, fireRatingPromptIfPending]);
 
   const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 
