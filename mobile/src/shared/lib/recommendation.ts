@@ -175,7 +175,10 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const stamina = getStaminaTracking(sessions);
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];
-  const recentCountable = sessions.filter(isCountableFocusRep);
+  // A completed reset (any length) clears the slate: only signals since the
+  // last one should be able to re-trigger the recovery recommendation.
+  const lastResetEnd = [...sessions].reverse().find(s => s.mode === 'Recovery')?.endTime ?? 0;
+  const recentCountable = sessions.filter(isCountableFocusRep).filter(s => s.startTime >= lastResetEnd);
   const recentTags = recentCountable.slice(-4).flatMap(s => s.reflectionTags || []);
 
   const hasRecentLowEnergy = recentTags.includes('Low energy');

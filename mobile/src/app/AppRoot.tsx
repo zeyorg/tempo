@@ -169,7 +169,6 @@ function TempoApp() {
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const [showPostRecoveryNudge, setShowPostRecoveryNudge] = useState(false);
   const [logInitialDayView, setLogInitialDayView] = useState(0);
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
   const [planDraft, setPlanDraft] = useState<{
@@ -1175,7 +1174,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, showPostRecoveryNudge, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -1211,8 +1210,6 @@ function TempoApp() {
       onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
       onOpenChallenge={() => setScreen('profile')}
       openLadderSignal={openLadderSignal}
-      showPostRecoveryNudge={showPostRecoveryNudge}
-      onDismissPostRecoveryNudge={() => setShowPostRecoveryNudge(false)}
       onSaveScheduledRep={rep =>
         setUserState(prev => {
           const prefs = prev.preferences || {};
@@ -1225,11 +1222,6 @@ function TempoApp() {
           };
         })
       }
-      onStartPostRecoveryRep={(durationMinutes: number) => {
-        setShowPostRecoveryNudge(false);
-        setLastSavedReward(undefined);
-        handleStartSession('Focus rep', 'Focus', 'Moderate', 'Deep', durationMinutes, false, undefined, undefined, undefined, false);
-      }}
     />
   );
 
@@ -1265,20 +1257,17 @@ function TempoApp() {
   // celebration is visible -- e.g. the async notification-permission check
   // inside handleSaveRating resolving mid-celebration used to reset the clock.
   const handleCelebrationDismiss = useCallback(() => {
-    const wasRecovery = celebration?.outcome === 'recovery';
     setCelebration(null);
     if (notifPrimerPendingRef.current) {
       setShowNotificationPrimer(true);
       notifPrimerPendingRef.current = false;
       setNotifPrimerPending(false);
-    } else if (wasRecovery) {
-      setShowPostRecoveryNudge(true);
     } else if (levelUp) {
       setLevelUpPhase('glow');
     } else {
       fireRatingPromptIfPending();
     }
-  }, [celebration, levelUp, fireRatingPromptIfPending]);
+  }, [levelUp, fireRatingPromptIfPending]);
 
   const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 
