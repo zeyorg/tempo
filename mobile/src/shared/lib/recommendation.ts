@@ -18,6 +18,13 @@ export const QUICK_REP_GOAL = 'Focus rep';
 
 // ── Private helpers ───────────────────────────────────────────────────────────
 
+function findLast<T>(items: T[], predicate: (item: T) => boolean): T | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (predicate(items[i])) return items[i];
+  }
+  return undefined;
+}
+
 // Median duration (minutes) of the last 10 countable focus reps.
 // Returns null when fewer than 3 exist — not enough history to trust a pattern.
 function getRecentMedianDuration(sessions: UserState['sessions']): number | null {
@@ -118,7 +125,7 @@ function computeSuggestedMode(
   if (duration >= 60 || duration < 25) return 'Light';
 
   // 3. Hard-easy alternation: never follow a hard or moderate session with another.
-  const lastCountable = [...sessions].reverse().find(isCountableFocusRep);
+  const lastCountable = findLast(sessions, isCountableFocusRep);
   const lastMode = lastCountable?.mode;
   if (lastMode === 'Intense' || lastMode === 'Moderate') return 'Light';
 
@@ -176,12 +183,20 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];
   const recentCountable = sessions.filter(isCountableFocusRep);
-  const recentTags = recentCountable.slice(-4).flatMap(s => s.reflectionTags || []);
+
+  // A completed reset (any length) clears the slate: only signals since the
+  // last one should be able to re-trigger the recovery recommendation. This
+  // scoped list feeds the recovery trigger only -- lastCountable below stays
+  // unscoped so duration/mode suggestions still reflect what actually
+  // happened last, reset or no reset.
+  const lastResetEnd = findLast(sessions, s => s.mode === 'Recovery')?.endTime ?? 0;
+  const recentSinceReset = recentCountable.filter(s => s.startTime >= lastResetEnd);
+  const recentTags = recentSinceReset.slice(-4).flatMap(s => s.reflectionTags || []);
 
   const hasRecentLowEnergy = recentTags.includes('Low energy');
   const hasRecentTooLong = recentTags.includes('Too long');
   const hasRecentPhone = recentTags.includes('Phone nearby');
-  const recentFailures = recentCountable.slice(-5).filter(s => getRepStatus(s) === 'failed').length;
+  const recentFailures = recentSinceReset.slice(-5).filter(s => getRepStatus(s) === 'failed').length;
 
   // Recovery: tank empty, sustained low energy, or repeated failures.
   if (capacity < 30 || hasRecentLowEnergy || recentFailures >= 2) {

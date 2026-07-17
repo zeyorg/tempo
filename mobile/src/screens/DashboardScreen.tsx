@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -149,9 +149,6 @@ export function Dashboard({
   onOpenDevTools,
   onOpenChallenge,
   openLadderSignal,
-  showPostRecoveryNudge,
-  onDismissPostRecoveryNudge,
-  onStartPostRecoveryRep,
   onSaveScheduledRep,
 }: {
   userState: UserState;
@@ -167,9 +164,6 @@ export function Dashboard({
   onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
   openLadderSignal?: number;
-  showPostRecoveryNudge?: boolean;
-  onDismissPostRecoveryNudge?: () => void;
-  onStartPostRecoveryRep?: (durationMinutes: number) => void;
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
 }) {
   const recommended = getRecommendedSession(userState);
@@ -515,13 +509,6 @@ export function Dashboard({
                 onEdit={onSaveScheduledRep ? rep => setEditingRep(rep) : undefined}
               />
             </View>
-          )}
-
-          {showPostRecoveryNudge && onStartPostRecoveryRep && (
-            <PostRecoveryNudge
-              onStart={onStartPostRecoveryRep}
-              onDismiss={onDismissPostRecoveryNudge}
-            />
           )}
 
           {stamina.recentlySoftened && (
@@ -987,51 +974,4 @@ function FirstRunBanner({
 function todayKeyLocal(): string {
   const d = new Date();
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-}
-
-function PostRecoveryNudge({
-  onStart,
-  onDismiss,
-}: {
-  onStart: (durationMinutes: number) => void;
-  onDismiss?: () => void;
-}) {
-  return (
-    <View className="mb-4 mt-1 w-full rounded-xl border border-sage/30 bg-sage/10 px-4 py-3">
-      <View className="mb-3 flex-row items-start justify-between">
-        <Text className="flex-1 pr-2 text-sm font-semibold leading-5 text-sage">
-          Pressure's lower. Ready for a short one?
-        </Text>
-        {onDismiss && (
-          <MotionPressable
-            pressScale={0.92}
-            onPress={onDismiss}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Dismiss next-rep offer"
-          >
-            <Text className="text-base leading-5 text-sage/60">×</Text>
-          </MotionPressable>
-        )}
-      </View>
-      <View className="flex-row gap-2">
-        <Pressable
-          onPress={() => onStart(5)}
-          accessibilityRole="button"
-          accessibilityLabel="Start 5 minute rep"
-          className="flex-1 items-center justify-center rounded-lg border border-sage bg-sage px-3 py-2"
-        >
-          <Text className="text-sm font-bold text-paper">5m rep</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => onStart(10)}
-          accessibilityRole="button"
-          accessibilityLabel="Start 10 minute rep"
-          className="flex-1 items-center justify-center rounded-lg border border-sage/50 bg-paper px-3 py-2"
-        >
-          <Text className="text-sm font-semibold text-sage">10m rep</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
 }

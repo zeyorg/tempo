@@ -167,6 +167,58 @@ test('low capacity recommends recovery', () => {
   assert.strictEqual(getRecommendedSession(userState).kind, 'recovery');
 });
 
+test('a completed reset of any length clears the repeated-failure recovery trigger', () => {
+  const now = Date.now();
+  const failed1 = session({ id: 'f1', startTime: now - 30 * 60 * 1000, endTime: now - 29 * 60 * 1000, outcome: 'failed' });
+  const failed2 = session({ id: 'f2', startTime: now - 20 * 60 * 1000, endTime: now - 19 * 60 * 1000, outcome: 'failed' });
+  const tenSecondReset = session({
+    id: 'reset-1',
+    type: 'Recovery',
+    mode: 'Recovery',
+    depth: 'Shallow',
+    startTime: now - 10 * 1000,
+    endTime: now,
+    durationSeconds: 10,
+    targetDurationMinutes: 1,
+    goal: 'Let attention reset.',
+  });
+
+  const beforeReset: UserState = { trainingGoal: 'Hard Work', sessions: [failed1, failed2], onboardingComplete: true };
+  const afterReset: UserState = { trainingGoal: 'Hard Work', sessions: [failed1, failed2, tenSecondReset], onboardingComplete: true };
+
+  assert.strictEqual(getRecommendedSession(beforeReset).kind, 'recovery');
+  assert.notStrictEqual(getRecommendedSession(afterReset).kind, 'recovery');
+});
+
+test('a reset does not erase the overestimated-last signal from the real last rep', () => {
+  const now = Date.now();
+  const overestimatedRep = session({
+    id: 'r1',
+    outcome: 'completed',
+    earlyEndReason: 'Overestimated duration',
+    startTime: now - 20 * 60 * 1000,
+    endTime: now - 19 * 60 * 1000,
+  });
+  const tenSecondReset = session({
+    id: 'reset-1',
+    type: 'Recovery',
+    mode: 'Recovery',
+    depth: 'Shallow',
+    startTime: now - 10 * 1000,
+    endTime: now,
+    durationSeconds: 10,
+    targetDurationMinutes: 1,
+    goal: 'Let attention reset.',
+  });
+
+  const overestimatedWhy = 'Tempo is keeping the next rep small because your last rep ended from low energy or an overestimated target.';
+  const beforeReset: UserState = { trainingGoal: 'Hard Work', sessions: [overestimatedRep], onboardingComplete: true };
+  const afterReset: UserState = { trainingGoal: 'Hard Work', sessions: [overestimatedRep, tenSecondReset], onboardingComplete: true };
+
+  assert.strictEqual(getRecommendedSession(beforeReset).why, overestimatedWhy);
+  assert.strictEqual(getRecommendedSession(afterReset).why, overestimatedWhy);
+});
+
 test('quick rep stays a focus rep even when recovery is recommended', () => {
   const now = Date.now();
   const heavySessions = Array.from({ length: 6 }, (_, index) =>
