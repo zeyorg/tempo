@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { signInWithAppleNative, signInWithGoogleNative, signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
@@ -191,7 +192,20 @@ export function SignUpView({
             ) : null}
 
             <Text style={[styles.tos, { fontFamily: DISPLAY_FONT, fontSize: TYPE_STYLES.body14.fontSize }]}>
-              I agree to the Terms and Conditions and Privacy Policy
+              I agree to the{' '}
+              <Text
+                style={{ fontFamily: DISPLAY_FONT_BOLD, textDecorationLine: 'underline' }}
+                onPress={() => WebBrowser.openBrowserAsync('https://focustempo.app/terms.html')}
+              >
+                Terms and Conditions
+              </Text>{' '}
+              and{' '}
+              <Text
+                style={{ fontFamily: DISPLAY_FONT_BOLD, textDecorationLine: 'underline' }}
+                onPress={() => WebBrowser.openBrowserAsync('https://focustempo.app/privacy.html')}
+              >
+                Privacy Policy
+              </Text>
             </Text>
           </View>
 

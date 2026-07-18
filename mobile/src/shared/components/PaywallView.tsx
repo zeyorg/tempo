@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronDown, ChevronRight, Clock3, RotateCcw, ShieldCheck, Target, X, type LucideIcon } from 'lucide-react-native';
@@ -114,11 +115,11 @@ export function FooterLinks({
         <Text className="text-xs font-semibold text-ink-faint">Restore purchases</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/terms')} hitSlop={8}>
+      <MotionPressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://focustempo.app/terms.html')} hitSlop={8}>
         <Text className="text-xs font-semibold text-ink-faint">Terms</Text>
       </MotionPressable>
       <View className="h-1 w-1 rounded-full bg-rule" />
-      <MotionPressable accessibilityRole="link" onPress={() => Linking.openURL('https://tempo.app/privacy')} hitSlop={8}>
+      <MotionPressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://focustempo.app/privacy.html')} hitSlop={8}>
         <Text className="text-xs font-semibold text-ink-faint">Privacy</Text>
       </MotionPressable>
     </View>
