@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 
 const ASSET_MAP = {
   repComplete: require('../../../assets/sounds/rep-complete.mp3'),
+  targetReached: require('../../../assets/sounds/target-reached.mp3'),
 } as const;
 
 // expo-audio loaded dynamically to keep the web bundle clean
@@ -37,5 +38,20 @@ export async function playSound(key: keyof typeof ASSET_MAP, enabled: boolean) {
     player.play();
   } catch {
     // Sound is enhancement only — silent failure is fine
+  }
+}
+
+// Warms the module import + creates the player ahead of time, so the later
+// playSound() call for a time-critical moment (e.g. timer hitting zero) is a
+// synchronous seekTo+play instead of paying for the async expo-audio import
+// and player construction right when it matters.
+export async function preloadSound(key: keyof typeof ASSET_MAP) {
+  if (Platform.OS === 'web') return;
+  try {
+    const expoAudio = await getExpoAudio();
+    if (!expoAudio) return;
+    getPlayer(key, expoAudio);
+  } catch {
+    // Best-effort warmup only — playSound still works (just cold) if this fails
   }
 }

@@ -1083,6 +1083,7 @@ function TempoApp() {
           urgeCategories={userState.preferences?.urgeCategories}
           idleReminderEnabled={userState.preferences?.idleReminderEnabled === true}
           leaveMirrorEnabled={userState.preferences?.leaveMirrorEnabled !== false}
+          soundEnabled={userState.preferences?.soundEnabled !== false}
           resumeState={timerResumeState}
           onProgressChange={handleTimerProgressChange}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {

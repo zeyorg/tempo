@@ -21,6 +21,7 @@ import { AppText, Button, IconButton, StatLabel } from '../components';
 import { ParkedThought, PauseBlock, RepOutcome, SessionData } from '../shared/types';
 import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
+import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { registerLiveActivityPushToken } from '../supabase/pushTokens';
@@ -130,6 +131,7 @@ export function TimerView({
   urgeCategories,
   idleReminderEnabled,
   leaveMirrorEnabled,
+  soundEnabled,
   resumeState,
   onProgressChange,
 }: {
@@ -141,6 +143,7 @@ export function TimerView({
   urgeCategories?: string[];
   idleReminderEnabled?: boolean;
   leaveMirrorEnabled?: boolean;
+  soundEnabled?: boolean;
   // Present only when AppRoot is resuming a rep that survived a cold relaunch.
   resumeState?: TimerResumeState;
   // Fired whenever live in-progress state changes, so AppRoot (the storage
@@ -261,6 +264,14 @@ export function TimerView({
       clearTimeout(done);
     };
   }, [introVisible, reduceMotion, introOpacity, introScale]);
+
+  // Warm the target-reached chime as soon as the timer mounts, well ahead of
+  // when elapsed can hit target -- playSound() at that exact moment must be a
+  // synchronous seekTo+play, not pay for expo-audio's async import + player
+  // construction right when it matters.
+  useEffect(() => {
+    preloadSound('targetReached');
+  }, []);
 
   // Wall-clock elapsed: the running segment is timestamped, so focus time keeps
   // advancing while the app is backgrounded (JS timers suspend, but we recompute
@@ -686,9 +697,10 @@ export function TimerView({
   useEffect(() => {
     if (target > 0 && !targetReached && elapsed >= target) {
       fireHaptic('complete');
+      playSound('targetReached', soundEnabled !== false);
       setTargetReached(true);
     }
-  }, [elapsed, target, targetReached]);
+  }, [elapsed, target, targetReached, soundEnabled]);
 
   useEffect(() => {
     if (isRecovery || nearTargetReassuranceShownRef.current || state !== 'running' || target <= 0) return;
