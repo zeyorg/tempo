@@ -10,29 +10,36 @@ interface LaunchIntroProps {
   onFadeOutComplete: () => void;
 }
 
-const LOGO_DURATION = 260;
-const REVEAL_DELAY = 350;
+const REVEAL_DELAY = 400;
 const REVEAL_DURATION = 550;
 const INTRO_TOTAL_DURATION = REVEAL_DELAY + REVEAL_DURATION;
-// Fixed rather than measured: "Tempo" at body24Loose comfortably fits within
-// this width, and a fixed target avoids depending on onLayout firing before
-// the reveal container's own animated width settles.
+
+// Must match app.json's expo-splash-screen "imageWidth" exactly -- this is
+// what makes the native launch screen hand off to this component with zero
+// visible size jump. TempoLogo renders at this fixed size the whole time;
+// only its wrapper's scale/box animate, so the SVG itself never re-renders.
+const LOGO_NATIVE_SIZE = 140;
+// Matches the lockup used in the dashboard header (TempoLogo size=36 inside
+// a 68x68 box).
+const LOGO_FINAL_SIZE = 36;
+const LOGO_FINAL_BOX = 68;
+const LOGO_FINAL_SCALE = LOGO_FINAL_SIZE / LOGO_NATIVE_SIZE;
 const TEXT_REVEAL_WIDTH = 96;
 
 export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
   const reduceMotion = useReducedMotionPreference();
   const [introDone, setIntroDone] = useState(reduceMotion);
 
-  const logoOpacity = useSharedValue(reduceMotion ? 1 : 0);
-  const logoScale = useSharedValue(reduceMotion ? 1 : 0.95);
-  const revealWidth = useSharedValue(0);
+  const logoBoxSize = useSharedValue(reduceMotion ? LOGO_FINAL_BOX : LOGO_NATIVE_SIZE);
+  const logoInnerScale = useSharedValue(reduceMotion ? LOGO_FINAL_SCALE : 1);
+  const revealWidth = useSharedValue(reduceMotion ? TEXT_REVEAL_WIDTH : 0);
   const containerOpacity = useSharedValue(1);
 
   useEffect(() => {
     if (reduceMotion) return;
 
-    logoOpacity.value = withTiming(1, { duration: LOGO_DURATION, easing: motion.easing.out });
-    logoScale.value = withTiming(1, { duration: LOGO_DURATION, easing: motion.easing.out });
+    logoBoxSize.value = withDelay(REVEAL_DELAY, withTiming(LOGO_FINAL_BOX, { duration: REVEAL_DURATION, easing: motion.easing.out }));
+    logoInnerScale.value = withDelay(REVEAL_DELAY, withTiming(LOGO_FINAL_SCALE, { duration: REVEAL_DURATION, easing: motion.easing.out }));
     revealWidth.value = withDelay(REVEAL_DELAY, withTiming(TEXT_REVEAL_WIDTH, { duration: REVEAL_DURATION, easing: motion.easing.out }));
 
     const timer = setTimeout(() => setIntroDone(true), INTRO_TOTAL_DURATION);
@@ -46,13 +53,17 @@ export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
     return () => clearTimeout(timer);
   }, [ready, introDone]);
 
-  const logoStyle = useAnimatedStyle(() => ({
-    opacity: logoOpacity.value,
-    transform: [{ scale: logoScale.value }],
+  const logoBoxStyle = useAnimatedStyle(() => ({
+    width: logoBoxSize.value,
+    height: logoBoxSize.value,
+  }));
+
+  const logoInnerStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: logoInnerScale.value }],
   }));
 
   const revealStyle = useAnimatedStyle(() => ({
-    width: reduceMotion ? TEXT_REVEAL_WIDTH : revealWidth.value,
+    width: revealWidth.value,
   }));
 
   const containerStyle = useAnimatedStyle(() => ({
@@ -62,8 +73,10 @@ export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
   return (
     <Animated.View style={[{ flex: 1, alignItems: 'center', justifyContent: 'center' }, containerStyle]} className="bg-paper">
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Animated.View style={[{ width: 68, height: 68, alignItems: 'center', justifyContent: 'center' }, logoStyle]}>
-          <TempoLogo size={36} />
+        <Animated.View style={[{ alignItems: 'center', justifyContent: 'center' }, logoBoxStyle]}>
+          <Animated.View style={logoInnerStyle}>
+            <TempoLogo size={LOGO_NATIVE_SIZE} />
+          </Animated.View>
         </Animated.View>
         <Animated.View style={[{ overflow: 'hidden' }, revealStyle]}>
           <Text
