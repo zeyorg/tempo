@@ -1,6 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -84,6 +84,7 @@ import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
+import { LaunchIntro } from '../shared/components/LaunchIntro';
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
@@ -150,6 +151,7 @@ function TempoApp() {
     'SourceSerif4-Bold': require('../../assets/fonts/SourceSerif4-Bold.ttf'),
   });
   const [loading, setLoading] = useState(true);
+  const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
   // Which account the local cache currently belongs to (TEM-243 guard against
@@ -841,11 +843,12 @@ function TempoApp() {
   };
 
   const content = useMemo(() => {
-    if (loading || !fontsLoaded) {
+    if (!introFinished) {
       return (
-        <View className="flex-1 items-center justify-center bg-paper">
-          <ActivityIndicator color="#c75a2c" />
-        </View>
+        <LaunchIntro
+          ready={!loading && fontsLoaded}
+          onFadeOutComplete={() => setIntroFinished(true)}
+        />
       );
     }
 
@@ -1174,7 +1177,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, screen, userState, lastSavedReward, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, introFinished, screen, userState, lastSavedReward, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 

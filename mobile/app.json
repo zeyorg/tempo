@@ -63,9 +63,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash.png",
+          "image": "./assets/tempo-icon-cream.png",
           "resizeMode": "contain",
-          "backgroundColor": "#f7f4f0"
+          "backgroundColor": "#f8f2e6",
+          "imageWidth": 140
         }
       ]
     ],
