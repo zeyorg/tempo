@@ -1299,9 +1299,11 @@ function TempoApp() {
           </Animated.View>}
         </View>
       )}
-      {/* Non-tab screens overlay the pager via absoluteFill */}
+      {/* Non-tab screens overlay the pager via absoluteFill. The pager mounts underneath as soon
+          as isDashboardReady flips, but the overlay itself only yields once introFinished --
+          otherwise LaunchIntro's own fade-out gets skipped and the reveal animation never plays. */}
       <ScreenTransition key={screen} type={transitionType}>
-        {isDashboardReady && TAB_SCREENS.includes(screen) ? null : content}
+        {isDashboardReady && introFinished && TAB_SCREENS.includes(screen) ? null : content}
       </ScreenTransition>
       {!loading && shellScreens.includes(screen) && (
         Platform.OS === 'ios'
