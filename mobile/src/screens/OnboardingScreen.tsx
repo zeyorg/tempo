@@ -530,14 +530,6 @@ export function Onboarding({
           {step === 4 && (
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
               <View className={`${escapeCompact ? 'mb-2 px-3 py-2' : 'mb-3 px-4 py-3'} rounded-xl border border-rust/30 bg-rust/10`}>
-                <View className={`${escapeCompact ? 'mb-2' : 'mb-3'} flex-row items-center gap-3`}>
-                  <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
-                    <HeartCrack size={escapeCompact ? 16 : 18} color="#c2380a" strokeWidth={1.9} />
-                  </View>
-                  <AppText className={`${escapeCompact ? 'text-sm leading-5' : 'text-sm leading-5'} flex-1 text-ink-mute`}>
-                    Around minute 7, something pulls you.
-                  </AppText>
-                </View>
                 <View className="flex-row items-center gap-3">
                   <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
                     <LogOut size={escapeCompact ? 18 : 21} color="#c2380a" />
