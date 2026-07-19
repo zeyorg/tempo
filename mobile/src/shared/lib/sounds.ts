@@ -12,9 +12,20 @@ const cachedPlayers: Partial<Record<keyof typeof ASSET_MAP, any>> = {};
 async function getExpoAudio() {
   if (cachedModule !== null) return cachedModule || null;
   try {
-    cachedModule = await (Function('return import("expo-audio")') as () => Promise<any>)();
+    cachedModule = await import('expo-audio');
   } catch {
     cachedModule = false;
+    return null;
+  }
+  try {
+    // Without this, iOS mutes all app audio whenever the hardware ringer
+    // switch is set to silent -- haptics still fire (they ignore the ringer
+    // switch) so playback looked entirely broken with no error anywhere.
+    await cachedModule.setAudioModeAsync({ playsInSilentMode: true });
+  } catch {
+    // Config-only failure -- the module itself loaded fine, so sound should
+    // still play (just possibly muted by the ringer switch) rather than
+    // being disabled outright.
   }
   return cachedModule || null;
 }
