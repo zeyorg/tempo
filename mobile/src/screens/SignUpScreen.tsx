@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ export function SignUpView({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const oauthLoadingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
   const [awaitingVerification, setAwaitingVerification] = useState(false);
@@ -55,13 +56,21 @@ export function SignUpView({
   };
 
   const handleOAuth = async (provider: OAuthProvider) => {
+    if (loading || oauthLoadingRef.current) return;
+    oauthLoadingRef.current = true;
+    setLoading(true);
     setError(null);
-    const result =
-      provider === 'google' ? await signInWithGoogleNative()
-      : provider === 'apple' ? await signInWithAppleNative()
-      : await signInWithOAuth(provider);
-    if (result.ok) await onSuccess();
-    else setError(result.message);
+    try {
+      const result =
+        provider === 'google' ? await signInWithGoogleNative()
+        : provider === 'apple' ? await signInWithAppleNative()
+        : await signInWithOAuth(provider);
+      if (result.ok) await onSuccess();
+      else setError(result.message);
+    } finally {
+      oauthLoadingRef.current = false;
+      setLoading(false);
+    }
   };
 
   if (awaitingVerification) {

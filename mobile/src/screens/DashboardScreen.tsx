@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { LevelProgressionSheet } from '../shared/components/LevelProgressionShee
 import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
-import { todayKeyFromTime } from '../shared/lib/dateTime';
+import { todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
@@ -20,7 +20,6 @@ import { getStaminaTracking } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
-import { LastSavedReward } from './types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
@@ -36,8 +35,7 @@ const DASHBOARD_CTA_ENTER_DELAY_MS = 120;
 const TODAY_STAT_FADE_MS = 150;
 
 // Returns the first scheduled rep that is due right now (0–60 min window).
-function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
-  const now = new Date();
+function getDueScheduledRep(reps: ScheduledRep[], now: Date): ScheduledRep | null {
   const today = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
   for (const rep of reps) {
@@ -48,7 +46,6 @@ function getDueScheduledRep(reps: ScheduledRep[]): ScheduledRep | null {
   }
   return null;
 }
-
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
     shadowColor: COLORS.ink,
@@ -93,8 +90,8 @@ const dashboardStyles = StyleSheet.create({
 });
 
 function getDashboardTodayStats(sessions: SessionData[]) {
-  const todayKey = todayKeyLocal();
-  const todaysSessions = sessions.filter(session => todayKeyFromTime(session.startTime) === todayKey);
+  const currentDayKey = todayKey();
+  const todaysSessions = sessions.filter(session => todayKeyFromTime(session.startTime) === currentDayKey);
   const todayFocusMinutes = todaysSessions
     .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
     .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
@@ -118,8 +115,7 @@ function getRecoveryActionReason(recommendation: SessionRecommendation) {
   return recommendation.reason;
 }
 
-function sortScheduledReps(reps: ScheduledRep[]) {
-  const now = new Date();
+function sortScheduledReps(reps: ScheduledRep[], now: Date) {
   const currentDay = now.getDay();
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
   return [...reps].sort((a, b) => nextRepOffset(a, currentDay, currentMinutes) - nextRepOffset(b, currentDay, currentMinutes));
@@ -137,7 +133,6 @@ function nextRepOffset(rep: ScheduledRep, currentDay: number, currentMinutes: nu
 
 export function Dashboard({
   userState,
-  lastSavedReward,
   onStartRep,
   onCustomizeRep,
   onRecoveryClick,
@@ -152,7 +147,6 @@ export function Dashboard({
   onSaveScheduledRep,
 }: {
   userState: UserState;
-  lastSavedReward?: LastSavedReward;
   onStartRep: (defaults: SessionRecommendation) => void;
   onCustomizeRep: () => void;
   onRecoveryClick: () => void;
@@ -166,19 +160,39 @@ export function Dashboard({
   openLadderSignal?: number;
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
 }) {
-  const recommended = getRecommendedSession(userState);
-  const quickRep = getQuickRepDefaults(userState);
-  const today = getTodaySummary(userState.sessions);
-  const consistency = getWeeklyConsistency(userState.sessions);
-  const stamina = getStaminaTracking(userState.sessions);
-  const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const [now, setNow] = useState(() => new Date());
+  const sessionAnalytics = useMemo(() => {
+    const sessions = userState.sessions;
+    const capacityRemaining = getDailyCapacityRemaining(sessions);
+    const dailyCap = getDailyCapacityPoints(sessions);
+    return {
+      recommended: getRecommendedSession(userState),
+      quickRep: getQuickRepDefaults(userState),
+      today: getTodaySummary(sessions),
+      consistency: getWeeklyConsistency(sessions),
+      stamina: getStaminaTracking(sessions),
+      capacityRemaining,
+      dailyCap,
+      ptsRemaining: Math.max(0, Math.round(dailyCap - calculateDailyLoad(sessions))),
+      dashboardTodayStats: getDashboardTodayStats(sessions),
+    };
+  }, [userState.sessions]);
+  const {
+    recommended,
+    quickRep,
+    today,
+    consistency,
+    stamina,
+    capacityRemaining,
+    dailyCap,
+    ptsRemaining,
+    dashboardTodayStats,
+  } = sessionAnalytics;
   const tankCapacityFill = getFocusTankCapacityFill(capacityRemaining);
-  const dailyCap = getDailyCapacityPoints(userState.sessions);
-  const ptsRemaining = Math.max(0, Math.round(dailyCap - calculateDailyLoad(userState.sessions)));
   const tomorrow = userState.tomorrowsTask;
-  const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKeyLocal();
+  const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKey();
 
-  const { todayUrges } = getDashboardTodayStats(userState.sessions);
+  const { todayUrges } = dashboardTodayStats;
 
   // First-run state: onboarding done, no sessions yet, first real return not yet earned.
   const isFirstRun = userState.onboardingComplete &&
@@ -187,7 +201,10 @@ export function Dashboard({
   const [dismissedFirstRun, setDismissedFirstRun] = useState(false);
   const [firstRunDuration, setFirstRunDuration] = useState(5);
   const showFirstRun = isFirstRun && !dismissedFirstRun;
-  const activeChallenge = getActiveChallengeViews(userState).find(v => !v.isComplete);
+  const activeChallenge = useMemo(
+    () => getActiveChallengeViews(userState).find(v => !v.isComplete),
+    [userState.activeChallenges, userState.sessions],
+  );
   const defaultRoute = getDefaultEscapeRoutes(userState.preferences)[0];
   const likelyEscapeRoute = today.latestRoute || today.mainRoute || (
     defaultRoute
@@ -202,8 +219,8 @@ export function Dashboard({
       : `Rep ${today.focusCount + 1} today`;
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
-  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled)).slice(0, 2);
-  const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || []);
+  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled), now).slice(0, 2);
+  const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || [], now);
   const startLabel = dueRep
     ? `Start ${dueRep.label?.trim() || dueRep.category || 'Focus'} rep`
     : 'Start Rep';
@@ -223,6 +240,15 @@ export function Dashboard({
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
   const reduceMotion = useReducedMotionPreference();
+
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => () => {
+    if (devTapTimer.current) clearTimeout(devTapTimer.current);
+  }, []);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
@@ -506,6 +532,7 @@ export function Dashboard({
             <View className="mt-3">
               <ScheduledRepPreview
                 reps={upcomingScheduledReps}
+                now={now}
                 onEdit={onSaveScheduledRep ? rep => setEditingRep(rep) : undefined}
               />
             </View>
@@ -577,9 +604,7 @@ export function Dashboard({
     </View>
   );
 }
-
-function ScheduledRepPreview({ reps, onEdit }: { reps: ScheduledRep[]; onEdit?: (rep: ScheduledRep) => void }) {
-  const now = new Date();
+function ScheduledRepPreview({ reps, now, onEdit }: { reps: ScheduledRep[]; now: Date; onEdit?: (rep: ScheduledRep) => void }) {
   const today = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
@@ -969,9 +994,4 @@ function FirstRunBanner({
       </MotionPressable>
     </View>
   );
-}
-
-function todayKeyLocal(): string {
-  const d = new Date();
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }

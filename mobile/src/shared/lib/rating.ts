@@ -8,7 +8,7 @@ const IOS_APP_STORE_ID = '';
 const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
 
 // expo-store-review loaded dynamically so the web bundle stays healthy, matching the
-// plain `await import(...)` pattern PushPermissionScreen.tsx already uses for
+// plain `await import(...)` pattern used for optional native modules
 // expo-notifications. Not the `Function('return import(...)')` eval trick used in
 // sounds.ts/notifications.ts — that syntax form isn't valid inside a Function()-constructed
 // body on Hermes (native), which is unrelated to why expo-store-review needs hiding from

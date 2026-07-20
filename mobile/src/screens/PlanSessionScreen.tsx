@@ -83,6 +83,7 @@ export function PlanSession({
   onManageCategories,
   onUpgrade,
   onScheduleRep,
+  onAddCustomDuration,
 }: {
   userState: UserState;
   initialRecommendation?: SessionRecommendation;
@@ -112,6 +113,7 @@ export function PlanSession({
   ) => void;
   onUpgrade?: (plan: PaywallPlan) => void;
   onScheduleRep?: (rep: ScheduledRep) => void;
+  onAddCustomDuration?: (duration: number) => void;
 }) {
   const defaults = useMemo(
     () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
@@ -152,7 +154,8 @@ export function PlanSession({
     }),
     [userState.preferences?.scheduledReps],
   );
-  const canUseScheduledRepTemplates = isPremiumUser(userState.preferences) && templateReps.length > 0;
+  const premium = isPremiumUser(userState.preferences);
+  const canUseScheduledRepTemplates = premium && templateReps.length > 0;
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [scheduledTemplatesExpanded, setScheduledTemplatesExpanded] = useState(false);
   const templateRestoreRef = useRef<TemplateRestoreState | null>(null);
@@ -228,6 +231,11 @@ export function PlanSession({
   };
 
   const saveScheduledRep = () => {
+    if (!premium) {
+      setShowSchedulePanel(false);
+      setPaywallOpen(true);
+      return;
+    }
     if (schedDays.length === 0) {
       Alert.alert('Pick at least one day', 'A schedule needs a day to fire on.');
       return;
@@ -328,6 +336,7 @@ export function PlanSession({
       setDuration(minutes);
       if (!ladder.includes(minutes) && !customDurations.includes(minutes)) {
         setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
+        onAddCustomDuration?.(minutes);
       }
     };
     if (Alert.prompt) {
@@ -691,8 +700,9 @@ export function PlanSession({
 
       {!showSchedulePanel && !schedSaved && (
         <MotionPressable
-          onPress={() => setShowSchedulePanel(true)}
+          onPress={() => premium ? setShowSchedulePanel(true) : setPaywallOpen(true)}
           accessibilityRole="button"
+          accessibilityLabel={premium ? 'Make scheduled rep' : 'Make scheduled rep, Premium feature'}
           className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule py-3"
         >
           <CalendarDays size={15} color="#5c8567" />

@@ -160,6 +160,16 @@ export function SettingsView({
     showSaved();
   };
 
+  const saveCustomRoute = () => {
+    const trimmed = customRoute.trim();
+    if (trimmed === (prefs.customDefaultEscapeRoute || '').trim() && usualRoutes.includes('Other') === Boolean(trimmed)) return;
+    const withoutOther = usualRoutes.filter(route => route !== 'Other');
+    updatePref({
+      ...buildDefaultEscapeRoutePatch(trimmed ? [...withoutOther, 'Other'] : withoutOther),
+      customDefaultEscapeRoute: trimmed || undefined,
+    });
+  };
+
   // Unset training days = every day trains; show that as all-selected.
   const trainingDays = prefs.trainingDays && prefs.trainingDays.length > 0 ? prefs.trainingDays : [0, 1, 2, 3, 4, 5, 6];
   const trainingDaysLabel = trainingDays.length === 7
@@ -404,15 +414,8 @@ export function SettingsView({
         <View className="mt-3">
           <TextField
             value={customRoute}
-            onChangeText={value => {
-              setCustomRoute(value);
-              const trimmed = value.trim();
-              const withoutOther = usualRoutes.filter(route => route !== 'Other');
-              updatePref({
-                ...buildDefaultEscapeRoutePatch(trimmed ? [...withoutOther, 'Other'] : withoutOther),
-                customDefaultEscapeRoute: trimmed || undefined,
-              });
-            }}
+            onChangeText={setCustomRoute}
+            onBlur={saveCustomRoute}
             placeholder="Custom escape route"
           />
         </View>

@@ -1,0 +1,32 @@
+import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+
+declare const test: (name: string, fn: () => void) => void;
+
+const signInSource = fs.readFileSync(path.join(__dirname, '../src/screens/SignInScreen.tsx'), 'utf8');
+const signUpSource = fs.readFileSync(path.join(__dirname, '../src/screens/SignUpScreen.tsx'), 'utf8');
+const onboardingSource = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+
+for (const [screen, source] of [
+  ['sign in', signInSource],
+  ['sign up', signUpSource],
+] as const) {
+  test(`${screen} OAuth ignores concurrent taps and always clears loading`, () => {
+    assert.match(source, /const oauthLoadingRef = useRef\(false\);/);
+    assert.match(source, /if \(loading \|\| oauthLoadingRef\.current\) return;/);
+    assert.match(source, /oauthLoadingRef\.current = true;\s*setLoading\(true\);/);
+    assert.match(source, /finally \{\s*oauthLoadingRef\.current = false;\s*setLoading\(false\);\s*\}/);
+  });
+}
+
+test('paywall analytics retains the browser test hook without production console noise', () => {
+  assert.match(onboardingSource, /target\.__tempoPaywallEvents =/);
+  assert.match(onboardingSource, /if \(__DEV__\) console\.info\('\[tempo\.paywall\]', payload\);/);
+  assert.doesNotMatch(onboardingSource, /\n\s*console\.info\('\[tempo\.paywall\]', payload\);/);
+});
+
+test('onboarding rhythm default matches the visible 3x weekly selection', () => {
+  assert.match(onboardingSource, /useState<number \| null>\(3\)/);
+  assert.doesNotMatch(onboardingSource, /useState<number \| null>\(null\)/);
+});
