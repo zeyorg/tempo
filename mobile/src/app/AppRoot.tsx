@@ -55,11 +55,9 @@ import {
   DevToolsView,
   escapeRouteToUnloggedEscape,
   fireHaptic,
-  LastSavedReward,
   LogView,
   Onboarding,
   PlanSession,
-  PushPermissionScreen,
   RateSession,
   RecoveryView,
   RitualView,
@@ -101,24 +99,7 @@ function emailIfPermanent(user: { email?: string | null; is_anonymous?: boolean 
   return user && !user.is_anonymous ? user.email ?? null : null;
 }
 
-function getSavedDurationMinutes(session: SessionData): number {
-  return session.targetDurationMinutes || Math.max(5, Math.round((session.durationSeconds || 0) / 60));
-}
-
-function buildLastSavedReward(session: SessionData, outcome: LastSavedReward['outcome']): LastSavedReward {
-  return {
-    outcome,
-    goal: session.goal,
-    durationMinutes: getSavedDurationMinutes(session),
-    type: session.type,
-    mode: session.mode,
-    depth: session.depth,
-    predictedEscapeRoute: session.predictedEscapeRoute,
-    actualEscapeRoute: session.actualEscapeRoute,
-  };
-}
-
-function getCelebrationOutcome(session: SessionData, status: LastSavedReward['outcome']): CelebrationOutcome {
+function getCelebrationOutcome(session: SessionData, status: ReturnType<typeof getRepStatus>): CelebrationOutcome {
   if (session.mode === 'Recovery') return 'recovery';
   if (status === 'returned') return 'returned';
   if (status === 'completed') return 'completed';
@@ -154,6 +135,7 @@ function TempoApp() {
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
+  const userStateRef = useRef(userState);
   // Which account the local cache currently belongs to (TEM-243 guard against
   // one account's data blending into another when signing into a different
   // account on the same device). Null = local-only, never linked to an account.
@@ -165,7 +147,6 @@ function TempoApp() {
   // activeSession only reflects state as of the last finish/leave/cancel.
   const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
-  const [lastSavedReward, setLastSavedReward] = useState<LastSavedReward | undefined>();
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
@@ -188,6 +169,10 @@ function TempoApp() {
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    userStateRef.current = userState;
+  }, [userState]);
 
   const navigate = useCallback((to: AppScreen, type: TransitionType = 'forward') => {
     setTransitionType(type);
@@ -403,15 +388,13 @@ function TempoApp() {
     const { data } = await supabase.auth.getUser();
     if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
     setAccountEmail(emailIfPermanent(data.user));
-    setUserState(prev => {
-      const next = sameOwner ? mergeState(prev, remote) : remote;
-      ownerIdRef.current = userId;
-      saveUserState(next, userId);
-      if (sameOwner) {
-        pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
-      }
-      return next;
-    });
+    const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
+    ownerIdRef.current = userId;
+    setUserState(next);
+    saveUserState(next, userId);
+    if (sameOwner) {
+      pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
+    }
     navigate('profile', 'back');
   }, [navigate]);
 
@@ -437,7 +420,6 @@ function TempoApp() {
     // Reset local state to fresh-install: prefs synced to this account are
     // gone too, so keeping them locally would be stale, orphaned data.
     ownerIdRef.current = null;
-    setLastSavedReward(undefined);
     setUserState(EMPTY_STATE);
     await saveUserState(EMPTY_STATE, null);
     // Local-only cleanup: admin.deleteUser already invalidated the session
@@ -481,7 +463,7 @@ function TempoApp() {
     if (!loading && !userState.onboardingComplete && screen !== 'resetPassword') {
       setScreen('onboarding');
     } else if (screen === 'onboarding' && userState.onboardingComplete) {
-      // v4: skip push-permission screen — notification primer fires post-first-rep (TEM-111)
+      // v4: notification primer fires after the first qualifying rep (TEM-111).
       setScreen('dashboard');
     }
   }, [loading, userState.onboardingComplete, screen]);
@@ -518,7 +500,6 @@ function TempoApp() {
   ) => {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
-    setLastSavedReward(undefined);
     // Snapshot the Focus Tank at the moment the rep is actually started (not
     // when the CTA was last rendered) so the post-rep acknowledgment (TEM-109)
     // reflects the true state at start time.
@@ -616,29 +597,26 @@ function TempoApp() {
         savedSession.mode !== 'Recovery' &&
         (savedSession.durationSeconds || 0) >= 60;
 
-      setLastSavedReward(buildLastSavedReward(savedSession, status));
-      setUserState(prev => {
-        const withSession: UserState = { ...prev, sessions: [...prev.sessions, savedSession] };
-        const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
-        if (newlyCompleted.length > 0) {
-          setTimeout(() => {
-            fireHaptic('return');
-            playSound('repComplete', prev.preferences?.soundEnabled !== false);
-            setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
-          }, 2500);
-        }
-        if (isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen) {
-          return {
+      const withSession: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
+      const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
+      const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
+        ? {
             ...synced,
             preferences: {
               ...(synced.preferences || {}),
               ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
               ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
             },
-          };
-        }
-        return synced;
-      });
+          }
+        : synced;
+      setUserState(nextState);
+      if (newlyCompleted.length > 0) {
+        setTimeout(() => {
+          fireHaptic('return');
+          playSound('repComplete', userState.preferences?.soundEnabled !== false);
+          setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
+        }, 2500);
+      }
 
       const summary = getTodaySummary([...userState.sessions, savedSession]);
       const stats = getCompletionStats(savedSession, summary.focusCount);
@@ -754,15 +732,6 @@ function TempoApp() {
     fireHaptic('surfComplete');
     playSound('repComplete', userState.preferences?.soundEnabled !== false);
     setEmergencyOpen(false);
-    setLastSavedReward({
-      outcome: 'completed',
-      goal: session.goal,
-      durationMinutes: 5,
-      type: session.type,
-      mode: session.mode,
-      depth: session.depth,
-      actualEscapeRoute: route,
-    });
     setUserState(prev => {
       const withSession: UserState = { ...prev, sessions: [...prev.sessions, session] };
       const { state: synced } = syncChallengeProgress(withSession);
@@ -781,8 +750,17 @@ function TempoApp() {
 
   const handleUpdatePreferences = (next: UserPreferences) => {
     setUserState(prev => ({ ...prev, preferences: next }));
+    const previous = userState.preferences;
     const enabled = next.notificationsEnabled === true;
-    if (enabled) {
+    const enabledChanged = enabled !== (previous?.notificationsEnabled === true);
+    const scheduledRepsChanged = JSON.stringify(next.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
+    const notificationSettingsChanged = enabledChanged || scheduledRepsChanged;
+    if (!notificationSettingsChanged) return;
+    if (!enabled) {
+      if (enabledChanged) cancelAllReminders();
+      return;
+    }
+    if (enabledChanged) {
       requestNotificationPermission().then(granted => {
         if (!granted) {
           setUserState(prev => ({
@@ -793,9 +771,9 @@ function TempoApp() {
         }
         scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
       });
-    } else {
-      cancelAllReminders();
+      return;
     }
+    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -833,7 +811,6 @@ function TempoApp() {
   };
 
   const handleClearData = () => {
-    setLastSavedReward(undefined);
     setUserState(prev => ({
       ...prev,
       sessions: [],
@@ -873,23 +850,6 @@ function TempoApp() {
       );
     }
 
-    if (screen === 'push-permission') {
-      return (
-        <PushPermissionScreen
-          trainingFrequency={userState.preferences?.trainingFrequency}
-          onDone={(didRequest, granted) => setUserState(prev => ({
-            ...prev,
-            preferences: {
-              ...(prev.preferences || {}),
-              pushPermissionAsked: true,
-              ...(didRequest ? { notificationsAsked: true } : {}),
-              ...(granted !== undefined ? { notificationsEnabled: granted } : {}),
-            },
-          }))}
-        />
-      );
-    }
-
     if (screen === 'customize') {
       return (
         <PlanSession
@@ -901,7 +861,6 @@ function TempoApp() {
           initialDepth={planDraft?.depth}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
             setPlanDraft(null);
-            setLastSavedReward(undefined);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
@@ -932,6 +891,20 @@ function TempoApp() {
                 preferences: {
                   ...preferences,
                   scheduledReps: [...(preferences.scheduledReps || []), rep],
+                },
+              };
+            })
+          }
+          onAddCustomDuration={duration =>
+            setUserState(prev => {
+              const preferences = prev.preferences || {};
+              const customDurations = preferences.customDurations || [];
+              if (customDurations.includes(duration)) return prev;
+              return {
+                ...prev,
+                preferences: {
+                  ...preferences,
+                  customDurations: [...customDurations, duration].sort((a, b) => a - b),
                 },
               };
             })
@@ -1049,7 +1022,7 @@ function TempoApp() {
           onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => syncChallengeProgress(appendReps(prev, [buildLoggedRep(opts)])).state)}
           onSetLevel={(level: number) => setUserState(prev => syncChallengeProgress(buildStateAtLevel(prev, level)).state)}
           onSeedThreeDay={() => setUserState(prev => syncChallengeProgress(buildDevThreeDayState(prev)).state)}
-          onClearData={() => { setLastSavedReward(undefined); setUserState(buildDevEmptyState()); }}
+          onClearData={() => setUserState(buildDevEmptyState())}
           onResetOnboarding={() => setUserState(prev => ({
             ...prev,
             onboardingComplete: false,
@@ -1178,7 +1151,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, introFinished, screen, userState, lastSavedReward, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, introFinished, screen, userState, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
@@ -1202,16 +1175,15 @@ function TempoApp() {
   const dashboardTab = (
     <Dashboard
       userState={userState}
-      lastSavedReward={lastSavedReward}
-      onStartRep={rec => { setLastSavedReward(undefined); handleStartRecommended(rec); }}
-      onCustomizeRep={() => { setLastSavedReward(undefined); navigate('customize'); }}
-      onRecoveryClick={() => { setLastSavedReward(undefined); setScreen('recovery'); }}
+      onStartRep={handleStartRecommended}
+      onCustomizeRep={() => navigate('customize')}
+      onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
       onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
-      onEmergencyClick={() => { setLastSavedReward(undefined); setEmergencyOpen(true); }}
+      onEmergencyClick={() => setEmergencyOpen(true)}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-      onOpenDevTools={() => { setLastSavedReward(undefined); setScreen('devtools'); }}
+      onOpenDevTools={() => setScreen('devtools')}
       onOpenChallenge={() => setScreen('profile')}
       openLadderSignal={openLadderSignal}
       onSaveScheduledRep={rep =>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
 import { formatDuration } from '../shared/lib/format';
@@ -110,6 +110,27 @@ export function RecoveryView({
         setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
       }
     };
+
+    if (Alert.prompt) {
+      Alert.prompt(
+        'Custom reset length',
+        'Minutes (1-180)',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Use',
+            onPress: (input?: string) => {
+              const n = Number(input);
+              if (Number.isFinite(n) && n >= 1) apply(n);
+            },
+          },
+        ],
+        'plain-text',
+        String(duration),
+        'numeric',
+      );
+      return;
+    }
 
     if (typeof window !== 'undefined' && window.prompt) {
       const input = window.prompt('Custom reset length in minutes (1-180)', String(duration));

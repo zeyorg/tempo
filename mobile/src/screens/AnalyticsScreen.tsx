@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Animated, {
@@ -213,20 +213,43 @@ export function AnalyticsView({
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
   const premium = isPremiumUser(userState.preferences);
-  const metrics = getFocusRepMetrics(userState.sessions);
-  const stamina = getStaminaTracking(userState.sessions);
-  const consistency = getWeeklyConsistency(userState.sessions);
-  const today = getTodaySummary(userState.sessions);
-  const urgeInsights = getUrgeInsights(userState.sessions);
-  const focusTank = buildFocusTankBreakdown(userState.sessions);
-  const stages = premium ? getSkillStages(userState.sessions) : [];
-  const achievements = premium ? getAchievements(userState.sessions) : [];
-  const weeklyTrend = premium ? getWeeklyLoadTrend(userState.sessions) : getWeeklyLoadTrend([]);
-  const dailyCapacity = premium ? getDailyCapacityPoints(userState.sessions) : getDailyCapacityPoints([]);
-  const progressTrend = premium ? getProgressTrend(userState.sessions) : getProgressTrend([]);
-  const challengeViews = premium ? getActiveChallengeViews(userState) : [];
-  const lifetime = premium ? getLifetimeTotals(userState.sessions) : getLifetimeTotals([]);
-  const records = premium ? getPersonalRecords(userState.sessions) : [];
+  const sessionAnalytics = useMemo(() => {
+    const sessions = userState.sessions;
+    return {
+      metrics: getFocusRepMetrics(sessions),
+      stamina: getStaminaTracking(sessions),
+      consistency: getWeeklyConsistency(sessions),
+      today: getTodaySummary(sessions),
+      urgeInsights: getUrgeInsights(sessions),
+      focusTank: buildFocusTankBreakdown(sessions),
+      stages: premium ? getSkillStages(sessions) : [],
+      achievements: premium ? getAchievements(sessions) : [],
+      weeklyTrend: getWeeklyLoadTrend(premium ? sessions : []),
+      dailyCapacity: getDailyCapacityPoints(premium ? sessions : []),
+      progressTrend: getProgressTrend(premium ? sessions : []),
+      lifetime: getLifetimeTotals(premium ? sessions : []),
+      records: premium ? getPersonalRecords(sessions) : [],
+    };
+  }, [premium, userState.sessions]);
+  const {
+    metrics,
+    stamina,
+    consistency,
+    today,
+    urgeInsights,
+    focusTank,
+    stages,
+    achievements,
+    weeklyTrend,
+    dailyCapacity,
+    progressTrend,
+    lifetime,
+    records,
+  } = sessionAnalytics;
+  const challengeViews = useMemo(
+    () => premium ? getActiveChallengeViews(userState) : [],
+    [premium, userState.activeChallenges, userState.sessions],
+  );
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
 
@@ -265,8 +288,13 @@ export function AnalyticsView({
   );
   const trainingDaysThisWeek = useMemo(() => premium ? getTrainingDaysInWindow(userState.sessions) : 0, [premium, userState.sessions]);
   const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions]);
-  const categories = premium ? ensureRepCategories(userState) : [];
-  const categoryAnalytics = premium ? getCategoryAnalytics(userState.sessions, categories) : [];
+  const { categories, categoryAnalytics } = useMemo(() => {
+    const categories = premium ? ensureRepCategories(userState) : [];
+    return {
+      categories,
+      categoryAnalytics: premium ? getCategoryAnalytics(userState.sessions, categories) : [],
+    };
+  }, [premium, userState.repCategories, userState.sessions]);
 
   if (isEmpty) {
     return (
@@ -2041,6 +2069,12 @@ const URGE_CONFIDENCE_THRESHOLD = 5;
 
 function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
   const [selectedHour, setSelectedHour] = useState<number | null>(insights.peakHour);
+  const selectedHourByUser = useRef(false);
+
+  useEffect(() => {
+    if (!selectedHourByUser.current) setSelectedHour(insights.peakHour);
+  }, [insights.peakHour]);
+
   const peakLabel = (h: number | null) => {
     if (h === null) return null;
     const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -2136,7 +2170,10 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                 <MotionPressable
                   key={b.hour}
                   className="h-full flex-1 items-center justify-end"
-                  onPress={() => setSelectedHour(b.hour)}
+                  onPress={() => {
+                    selectedHourByUser.current = true;
+                    setSelectedHour(b.hour);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`${peakLabel(b.hour)}: ${b.count} urge${b.count === 1 ? '' : 's'}`}
                   pressScale={0.95}

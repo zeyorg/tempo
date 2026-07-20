@@ -1,32 +1,7 @@
 import { Achievement } from './achievements';
-import { SessionRecommendation } from './recommendation';
 import { getFocusRepMetrics, hasMeaningfulReturn } from './trainingMetrics';
 import { EscapeRoute, RepOutcome, SessionData, UnloggedEscape } from '../types';
-import { LastSavedReward } from '../../screens/types';
 import { formatDurationLabel, formatFirstUrge } from './dateTime';
-
-export function getNextActionText(reward: LastSavedReward) {
-  if (reward.outcome === 'returned') return 'You returned once. Next rep: same duration, same setup.';
-  if (reward.outcome === 'completed') return 'Clean rep saved. Next rep: repeat before adding pressure.';
-  if (reward.outcome === 'failed') return 'Pattern saved. Next rep: shorten the target or remove the named trigger.';
-  return 'Reset saved. Next rep: keep the setup light and repeatable.';
-}
-
-export function getRewardRecommendation(reward: LastSavedReward): SessionRecommendation {
-  const shorterDuration = Math.max(5, Math.round((reward.durationMinutes * 0.75) / 5) * 5);
-  const durationMinutes = reward.outcome === 'failed' ? shorterDuration : reward.durationMinutes;
-
-  return {
-    kind: 'focus',
-    goal: reward.goal,
-    type: reward.type,
-    mode: reward.mode === 'Recovery' ? 'Light' : reward.mode,
-    depth: reward.depth,
-    durationMinutes,
-    reason: getNextActionText(reward),
-    why: 'Tempo is carrying forward the last saved rep so the next action stays obvious.',
-  };
-}
 
 export function formatCompletionCount(count: number) {
   if (Number.isInteger(count)) return String(count);

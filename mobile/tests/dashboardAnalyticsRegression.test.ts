@@ -1,0 +1,32 @@
+import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+
+declare const test: (name: string, fn: () => void) => void;
+
+const dashboardSource = fs.readFileSync(path.join(__dirname, '../src/screens/DashboardScreen.tsx'), 'utf8');
+const analyticsSource = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
+
+test('dashboard refreshes scheduled-rep timing and clears both timers on unmount', () => {
+  assert.match(dashboardSource, /setInterval\(\(\) => setNow\(new Date\(\)\), 30_000\)/);
+  assert.match(dashboardSource, /return \(\) => clearInterval\(interval\)/);
+  assert.match(dashboardSource, /if \(devTapTimer\.current\) clearTimeout\(devTapTimer\.current\)/);
+  assert.match(dashboardSource, /<ScheduledRepPreview[\s\S]*?now=\{now\}/);
+});
+
+test('dashboard uses the shared local day key and memoizes session-derived analytics', () => {
+  assert.match(dashboardSource, /import \{ todayKey, todayKeyFromTime \} from '\.\.\/shared\/lib\/dateTime';/);
+  assert.doesNotMatch(dashboardSource, /function todayKeyLocal/);
+  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions\]\)/);
+});
+
+test('analytics memoizes heavyweight session scans', () => {
+  assert.match(analyticsSource, /const sessionAnalytics = useMemo\(/);
+  assert.match(analyticsSource, /\[premium, userState\.sessions\]/);
+});
+
+test('urge insight peak follows live data until the user selects an hour', () => {
+  assert.match(analyticsSource, /const selectedHourByUser = useRef\(false\)/);
+  assert.match(analyticsSource, /if \(!selectedHourByUser\.current\) setSelectedHour\(insights\.peakHour\)/);
+  assert.match(analyticsSource, /selectedHourByUser\.current = true/);
+});

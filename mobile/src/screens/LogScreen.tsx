@@ -113,6 +113,7 @@ export function LogView({
   onManageCategories?: () => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [editGoal, setEditGoal] = useState('');
   const [editActualHours, setEditActualHours] = useState('');
   const [editActualMinutes, setEditActualMinutes] = useState('');
@@ -140,6 +141,10 @@ export function LogView({
   );
   // Anchor the 7-day window to when the screen mounted so paging stays stable.
   const [now] = useState(() => Date.now());
+
+  useEffect(() => {
+    setDayView(initialDayView);
+  }, [initialDayView]);
 
   const toggleTag = (tag: ReflectionTag) =>
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
@@ -199,8 +204,10 @@ export function LogView({
       setEditTargetHours(target.hours);
       setEditTargetMinutes(target.minutes);
       setEditOutcome(selected.outcome || (getRepStatus(selected) === 'returned' ? 'returned' : getRepStatus(selected) === 'failed' ? 'failed' : 'completed'));
+      setIsEditing(true);
     };
     const cancelEdit = () => {
+      setIsEditing(false);
       setEditGoal('');
       setEditActualHours('');
       setEditActualMinutes('');
@@ -282,7 +289,7 @@ export function LogView({
           </View>
         </Card>
 
-        {editGoal !== '' && (
+        {isEditing && (
           <Card className="mb-5">
             <StatLabel>Edit rep</StatLabel>
             <Text className="mb-2 text-sm font-semibold text-ink">What were you doing?</Text>

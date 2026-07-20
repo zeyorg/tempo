@@ -1,0 +1,30 @@
+import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+
+declare const test: (name: string, fn: () => void) => void;
+
+const planSource = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
+const settingsSource = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+const categoriesSource = fs.readFileSync(path.join(__dirname, '../src/screens/CategoryManagementScreen.tsx'), 'utf8');
+
+test('plan session persists new custom durations through its parent callback', () => {
+  assert.match(planSource, /onAddCustomDuration\?: \(duration: number\) => void;/);
+  assert.match(planSource, /onAddCustomDuration\?\.\(minutes\);/);
+});
+
+test('plan session premium-gates scheduled rep creation', () => {
+  assert.match(planSource, /onPress=\{\(\) => premium \? setShowSchedulePanel\(true\) : setPaywallOpen\(true\)\}/);
+  assert.match(planSource, /accessibilityLabel=\{premium \? 'Make scheduled rep' : 'Make scheduled rep, Premium feature'\}/);
+  assert.match(planSource, /const saveScheduledRep = \(\) => \{\s*if \(!premium\)/);
+});
+
+test('settings saves custom escape routes on blur instead of every keystroke', () => {
+  assert.match(settingsSource, /onChangeText=\{setCustomRoute\}/);
+  assert.match(settingsSource, /onBlur=\{saveCustomRoute\}/);
+  assert.doesNotMatch(settingsSource, /onChangeText=\{value => \{\s*setCustomRoute\(value\);\s*const trimmed/);
+});
+
+test('category management follows incoming category updates', () => {
+  assert.match(categoriesSource, /useEffect\(\(\) => \{\s*setDraft\(\[\.\.\.categories\]\);/);
+});

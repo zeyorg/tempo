@@ -626,10 +626,10 @@ export function TimerView({
   }, [isRecovery, leaveMirrorEnabled]);
 
   useEffect(() => {
-    if (state !== 'urge' || urgeLeft <= 0) return;
-    const id = setInterval(() => setUrgeLeft(v => v - 1), 1000);
+    if (state !== 'urge') return;
+    const id = setInterval(() => setUrgeLeft(v => Math.max(0, v - 1)), 1000);
     return () => clearInterval(id);
-  }, [state, urgeLeft]);
+  }, [state]);
 
   useEffect(() => {
     if (state === 'urge' && urgeLeft === 0) fireHaptic('surfComplete');
@@ -912,6 +912,10 @@ export function TimerView({
       },
     ]);
     fireHaptic('return');
+    if (reduceMotion) {
+      pulse.value = 1;
+      return;
+    }
     pulse.value = withSequence(
       withTiming(1.04, { duration: 360, easing: Easing.out(Easing.cubic) }),
       withTiming(1, { duration: 640, easing: Easing.out(Easing.quad) }),
@@ -975,7 +979,6 @@ export function TimerView({
   const addMinute = () => {
     const next = targetMinutes + 1;
     setTargetMinutes(next);
-    setTargetReached(false);
     fireHaptic('start');
     rescheduleLiveActivityPush(next);
   };

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -46,6 +46,11 @@ export function CategoryManagementView({
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState<string>(CATEGORY_COLOR_PALETTE[0]);
   const [showAdd, setShowAdd] = useState(false);
+
+  useEffect(() => {
+    setDraft([...categories]);
+    setEditingId(current => current && !categories.some(category => category.id === current) ? null : current);
+  }, [categories]);
 
   const editing = useMemo(() => draft.find(category => category.id === editingId) ?? null, [draft, editingId]);
 

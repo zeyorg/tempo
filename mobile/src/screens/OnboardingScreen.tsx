@@ -245,7 +245,7 @@ function trackPaywallEvent(name: PaywallAnalyticsEventName, details?: PaywallAna
     target.dispatchEvent?.(new CustomEvent('tempo:paywall', { detail: payload }));
   }
 
-  console.info('[tempo.paywall]', payload);
+  if (__DEV__) console.info('[tempo.paywall]', payload);
 }
 
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=GuidedRep, 6=BaselineReveal, 7=Paywall
@@ -267,7 +267,7 @@ export function Onboarding({
   const escapeCompact = windowHeight < 780;
   const welcomeCompact = windowHeight < 740;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
-  const [trainingFrequency, setTrainingFrequency] = useState<number | null>(null);
+  const [trainingFrequency, setTrainingFrequency] = useState<number | null>(3);
   const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
   const [focusGoal, setFocusGoal] = useState<string | undefined>(undefined);
   const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);

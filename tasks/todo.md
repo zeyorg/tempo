@@ -62,3 +62,21 @@
 - `expo-doctor`, TypeScript, unit tests, and the 375×812 Playwright web fallback pass.
 - The native bar no longer owns screen navigation; Tempo's pager owns directional screen movement on every platform.
 - Native compilation and iOS 26 device verification are intentionally deferred to the user's next grouped preview build.
+
+## Codebase Review 2026-07-20
+
+- [x] Confirm every review finding against the current call path and add focused regression coverage.
+- [x] Fix notification trigger shapes and isolate reminder cancellation from idle nudges.
+- [x] Fix Log, Recovery, Timer, auth, onboarding, planning, settings, dashboard, and analytics findings.
+- [x] Remove dead reward and push-permission state/routes; keep AppRoot updaters pure.
+- [x] Run TypeScript/lint, unit tests, Expo Doctor/build smoke, and 375x812 browser QA.
+- [x] Debug and repair any newly exposed in-scope failures, then re-run the full verification matrix.
+
+### Review
+
+- All actionable findings in `docs/codebase-review-2026-07-20.md` are fixed with focused regression coverage.
+- Final integrated verification passed: `npm test`, `npm run lint`, `git diff --check`, and `npx expo export --platform web`.
+- Expo Doctor passed 20/20 checks after aligning all SDK 57 package versions with `npx expo install --fix`.
+- Completed a 375x812 live browser journey through onboarding, first rep, urge surf, return, paywall/downsell, dashboard, Log, Recovery, and You with no runtime errors.
+- Independent combined-diff QA found no additional actionable defects.
+- Android device-lock-state implementation and physical native notification verification remain deferred until the corresponding native release/device work.

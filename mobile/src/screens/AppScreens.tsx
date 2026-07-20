@@ -1,6 +1,5 @@
-export type { AppScreen, LastSavedReward } from './types';
+export type { AppScreen } from './types';
 export { Onboarding } from './OnboardingScreen';
-export { PushPermissionScreen } from './PushPermissionScreen';
 export { Dashboard } from './DashboardScreen';
 export { PlanSession } from './PlanSessionScreen';
 export { RitualView } from './RitualScreen';
