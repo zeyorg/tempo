@@ -1,0 +1,30 @@
+# Checked-in Edge Function auth configuration.
+#
+# The point of this file is that the auth model is visible in the repo rather
+# than living in whatever was clicked at deploy time. Before it existed, the
+# Live Activity functions were in an unknowable state: either JWT verification
+# was on and the pg_cron sender was being rejected with 401 (so lock-screen
+# timers never went to overtime), or it had been switched off by hand and
+# register-live-activity-push was a public, service-role-backed write.
+
+project_id = "spzhyejksfcwwzhxldjr"
+
+[functions.register-live-activity-push]
+# Callers must present a real Supabase session. The row's user_id is taken from
+# the verified token, never from the request body.
+verify_jwt = true
+
+[functions.send-live-activity-push]
+# pg_cron has no user session, so it cannot present a JWT and the platform gate
+# cannot be the control here. Authorization is instead the server-only
+# LIVE_ACTIVITY_SCHEDULER_SECRET, checked in the handler before any work:
+#
+#   supabase secrets set LIVE_ACTIVITY_SCHEDULER_SECRET=<random>
+#
+# and mirrored into Vault for the cron job (see the accompanying migration).
+# The check fails closed: an unset secret rejects every call.
+verify_jwt = false
+
+[functions.delete-account]
+# Deletes the caller's own account and data; must be a verified user.
+verify_jwt = true

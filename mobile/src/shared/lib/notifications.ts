@@ -39,41 +39,63 @@ export async function requestNotificationPermission(): Promise<boolean> {
   }
 }
 
-function dailyReminderRequests(N: any, trainedRange: number) {
-  return [
-    {
-      identifier: `${DAILY_REMINDER_PREFIX}morning`,
-      content: {
-        title: 'Start your first rep',
-        body: `Your trained range is ${trainedRange}m. One rep keeps the week moving.`,
+export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+// Settings promises that Training Days are "the days Tempo nudges you", so the
+// daily family is built per selected weekday instead of as a blanket DAILY
+// trigger that fired on rest days too.
+//
+// DEFAULT: unset or empty trainingDays means every day — matching how
+// SettingsScreen and progression.ts already read the same preference.
+export function normalizeTrainingDays(trainingDays?: number[]): number[] {
+  const valid = (trainingDays ?? []).filter(day => Number.isInteger(day) && day >= 0 && day <= 6);
+  return valid.length > 0 ? [...new Set(valid)].sort((a, b) => a - b) : ALL_WEEKDAYS;
+}
+
+const DAILY_NUDGES = [
+  {
+    slot: 'morning',
+    hour: 9,
+    title: 'Start your first rep',
+    body: (trainedRange: number) => `Your trained range is ${trainedRange}m. One rep keeps the week moving.`,
+  },
+  {
+    slot: 'afternoon',
+    hour: 15,
+    title: 'No rep yet?',
+    body: () => 'A short rep now is better than a long one tomorrow.',
+  },
+  {
+    slot: 'evening',
+    hour: 21,
+    title: 'Close today before sleep',
+    body: () => "What's tomorrow's first task?",
+  },
+];
+
+export function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[]) {
+  const days = normalizeTrainingDays(trainingDays);
+  const requests = days.flatMap(day =>
+    DAILY_NUDGES.map(nudge => ({
+      identifier: `${DAILY_REMINDER_PREFIX}${nudge.slot}-${day}`,
+      content: { title: nudge.title, body: nudge.body(trainedRange) },
+      trigger: {
+        type: N.SchedulableTriggerInputTypes.WEEKLY,
+        // expo weekdays are 1=Sunday..7=Saturday; trainingDays is 0=Sunday..6.
+        weekday: day + 1,
+        hour: nudge.hour,
+        minute: 0,
       },
-      trigger: { type: N.SchedulableTriggerInputTypes.DAILY, hour: 9, minute: 0 },
-    },
-    {
-      identifier: `${DAILY_REMINDER_PREFIX}afternoon`,
-      content: {
-        title: 'No rep yet?',
-        body: 'A short rep now is better than a long one tomorrow.',
-      },
-      trigger: { type: N.SchedulableTriggerInputTypes.DAILY, hour: 15, minute: 0 },
-    },
-    {
-      identifier: `${DAILY_REMINDER_PREFIX}evening`,
-      content: {
-        title: 'Close today before sleep',
-        body: "What's tomorrow's first task?",
-      },
-      trigger: { type: N.SchedulableTriggerInputTypes.DAILY, hour: 21, minute: 0 },
-    },
-    {
-      identifier: `${DAILY_REMINDER_PREFIX}weekly`,
-      content: {
-        title: 'Weekly recap',
-        body: 'See your strongest skill of the week.',
-      },
-      trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 19, minute: 0 },
-    },
-  ];
+    })),
+  );
+  // The weekly recap summarizes the week rather than nudging a training day, so
+  // it stays on its fixed Monday slot regardless of which days are selected.
+  requests.push({
+    identifier: `${DAILY_REMINDER_PREFIX}weekly`,
+    content: { title: 'Weekly recap', body: 'See your strongest skill of the week.' },
+    trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 19, minute: 0 },
+  });
+  return requests;
 }
 
 async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<void> {
@@ -85,13 +107,13 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<void>
   }
 }
 
-export async function scheduleDailyReminders(trainedRange: number): Promise<void> {
+export async function scheduleDailyReminders(trainedRange: number, trainingDays?: number[]): Promise<void> {
   if (Platform.OS === 'web') return;
   const N = await getNotifs();
   if (!N) return;
   try {
     await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX]);
-    for (const request of dailyReminderRequests(N, trainedRange)) {
+    for (const request of dailyReminderRequests(N, trainedRange, trainingDays)) {
       await N.scheduleNotificationAsync(request);
     }
   } catch (error) {
@@ -109,7 +131,11 @@ export function getScheduledRepNotificationContent(rep: ScheduledRep): { title: 
   };
 }
 
-export async function scheduleRepReminders(reps: ScheduledRep[], trainedRange?: number): Promise<void> {
+export async function scheduleRepReminders(
+  reps: ScheduledRep[],
+  trainedRange?: number,
+  trainingDays?: number[],
+): Promise<void> {
   if (Platform.OS === 'web') return;
   const N = await getNotifs();
   if (!N) return;
@@ -118,7 +144,7 @@ export async function scheduleRepReminders(reps: ScheduledRep[], trainedRange?: 
       ? [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]
       : [REP_REMINDER_PREFIX]);
     if (trainedRange) {
-      for (const request of dailyReminderRequests(N, trainedRange)) {
+      for (const request of dailyReminderRequests(N, trainedRange, trainingDays)) {
         await N.scheduleNotificationAsync(request);
       }
     }

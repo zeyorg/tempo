@@ -8,7 +8,15 @@ const logSource = fs.readFileSync(path.join(__dirname, '../src/screens/LogScreen
 const recoverySource = fs.readFileSync(path.join(__dirname, '../src/screens/RecoveryScreen.tsx'), 'utf8');
 
 test('log follows updated day navigation props after its first mount', () => {
-  assert.match(logSource, /useEffect\(\(\) => \{\s*setDayView\(initialDayView\);\s*\}, \[initialDayView\]\);/);
+  // The Log now takes an exact date key rather than an array offset, and
+  // resolves it against the rolling window so older dates still land right.
+  assert.match(logSource, /resolveDayKeySelection\(initialDayKey, LOG_DAY_WINDOW, now\)/);
+  assert.match(logSource, /\}, \[initialDayKey\]\);/);
+});
+
+test('log derives its day window from the shared day key, not a mount-only clock', () => {
+  assert.match(logSource, /const now = useMemo\(\s*\(\) => \(dayKey \? timeFromDayKey\(dayKey\) : Date\.now\(\)\),\s*\[dayKey\],\s*\);/);
+  assert.doesNotMatch(logSource, /const \[now\] = useState\(\(\) => Date\.now\(\)\)/);
 });
 
 test('rep editing uses explicit state so unnamed reps remain editable', () => {
@@ -17,9 +25,13 @@ test('rep editing uses explicit state so unnamed reps remain editable', () => {
   assert.doesNotMatch(logSource, /\{editGoal !== '' && \(/);
 });
 
-test('recovery custom duration prompts natively before using the web fallback', () => {
-  const nativePrompt = recoverySource.indexOf('if (Alert.prompt)');
-  const webPrompt = recoverySource.indexOf("if (typeof window !== 'undefined'");
-  assert.ok(nativePrompt >= 0);
-  assert.ok(webPrompt > nativePrompt);
+// Replaces the old "prompts natively before using the web fallback" check.
+// Alert.prompt is iOS-only and window.prompt is web-only, so that pairing left
+// Android with no input surface at all; the custom reset length now goes
+// through the in-app TextInputSheet on every platform.
+test('recovery custom duration uses the in-app input sheet, not a platform prompt', () => {
+  assert.ok(recoverySource.includes('TextInputSheet'));
+  assert.ok(recoverySource.includes('CUSTOM_RESET_DURATION_INPUT'));
+  assert.ok(!recoverySource.includes('Alert.prompt'));
+  assert.ok(!recoverySource.includes('window.prompt'));
 });

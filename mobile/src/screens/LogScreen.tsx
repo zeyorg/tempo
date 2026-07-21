@@ -26,11 +26,14 @@ import {
   LogFilter,
   LogOutcomeFilter,
   dayKeyForOffset,
+  dayLabelForKey,
+  filterLogSessionsForDay,
   formatDurationFilterLabel,
   getHiddenShortRunCount,
   getLoggableSessions,
   groupLogSessionsByDay,
 } from '../shared/lib/logFilters';
+import { resolveDayKeySelection, timeFromDayKey } from '../shared/lib/dateTime';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
@@ -101,14 +104,18 @@ export function LogView({
   userState,
   onDeleteSession,
   onUpdateSession,
-  initialDayView = 0,
+  dayKey,
+  initialDayKey = null,
   onUpgrade,
   onManageCategories,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
   onUpdateSession: (session: SessionData) => void;
-  initialDayView?: number;
+  /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
+  dayKey?: string;
+  /** Exact local date (YYYY-MM-DD) to open on, e.g. from an Analytics bar tap. */
+  initialDayKey?: string | null;
   onUpgrade?: (plan: PaywallPlan) => void;
   onManageCategories?: () => void;
 }) {
@@ -127,7 +134,10 @@ export function LogView({
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [dayView, setDayView] = useState<LogDayView>(initialDayView);
+  const [dayView, setDayView] = useState<LogDayView>(0);
+  // Set only when the requested date falls outside the rolling 7-day window;
+  // that day is then rendered on its own instead of being clamped into range.
+  const [pinnedDayKey, setPinnedDayKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const reduceMotion = useReducedMotionPreference();
   const repCardEntering = (index: number) =>
@@ -139,12 +149,32 @@ export function LogView({
     () => (session: SessionData, filter: string | null) => matchesCategoryFilter(session, categories, filter),
     [categories],
   );
-  // Anchor the 7-day window to when the screen mounted so paging stays stable.
-  const [now] = useState(() => Date.now());
+  // Anchor the 7-day window to the shared local-day key rather than a
+  // mount-only timestamp, so the window and its Today/Yesterday labels roll
+  // over with the rest of the app at midnight. Local noon of that day keeps the
+  // anchor inside the intended day even across a DST shift.
+  const now = useMemo(
+    () => (dayKey ? timeFromDayKey(dayKey) : Date.now()),
+    [dayKey],
+  );
 
   useEffect(() => {
-    setDayView(initialDayView);
-  }, [initialDayView]);
+    // Cleared (e.g. the user navigated away from the tab): back to today.
+    if (!initialDayKey) {
+      setPinnedDayKey(null);
+      setDayView(0);
+      return;
+    }
+    const selection = resolveDayKeySelection(initialDayKey, LOG_DAY_WINDOW, now);
+    if ('offset' in selection) {
+      setPinnedDayKey(null);
+      setDayView(selection.offset);
+    } else {
+      setPinnedDayKey(selection.pinnedDayKey);
+    }
+    // `now` is intentionally excluded: re-resolving on a midnight rollover
+    // would silently slide an explicitly requested date to a new offset.
+  }, [initialDayKey]);
 
   const toggleTag = (tag: ReflectionTag) =>
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
@@ -178,14 +208,51 @@ export function LogView({
     setEffortFilter('any');
     setTagFilter([]);
     setCategoryFilter(null);
+    setPinnedDayKey(null);
     setDayView(0);
   };
 
   const offset = typeof dayView === 'number' ? dayView : 0;
-  const currentSection = typeof dayView === 'number' ? daySections[offset] : null;
-  const goOlder = () => setDayView(Math.min(LOG_DAY_WINDOW - 1, offset + 1));
-  const goNewer = () => setDayView(Math.max(0, offset - 1));
-  const toggleAll = () => setDayView(dayView === 'all' ? 0 : 'all');
+  // A date older than the window gets its own section built on demand, so an
+  // Analytics drill-down always lands on the exact date it represents -- with
+  // that date's real label and its real (possibly empty) rep list.
+  const pinnedSection = useMemo(
+    () => pinnedDayKey
+      ? {
+          dayKey: pinnedDayKey,
+          label: dayLabelForKey(pinnedDayKey, now),
+          sessions: filterLogSessionsForDay(userState.sessions, filter, pinnedDayKey, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher),
+        }
+      : null,
+    [pinnedDayKey, now, userState.sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher],
+  );
+  const currentSection = pinnedSection ?? (typeof dayView === 'number' ? daySections[offset] : null);
+  // While pinned, the arrows step the pinned date itself; otherwise they page
+  // the 7-day window exactly as before.
+  const stepPinnedDay = (deltaDays: number) => {
+    if (!pinnedDayKey) return false;
+    const stepped = dayKeyForOffset(deltaDays, timeFromDayKey(pinnedDayKey));
+    const selection = resolveDayKeySelection(stepped, LOG_DAY_WINDOW, now);
+    if ('offset' in selection) {
+      setPinnedDayKey(null);
+      setDayView(selection.offset);
+    } else {
+      setPinnedDayKey(selection.pinnedDayKey);
+    }
+    return true;
+  };
+  const goOlder = () => {
+    if (stepPinnedDay(1)) return;
+    setDayView(Math.min(LOG_DAY_WINDOW - 1, offset + 1));
+  };
+  const goNewer = () => {
+    if (stepPinnedDay(-1)) return;
+    setDayView(Math.max(0, offset - 1));
+  };
+  const toggleAll = () => {
+    setPinnedDayKey(null);
+    setDayView(dayView === 'all' ? 0 : 'all');
+  };
   const nonEmptyDays = daySections.filter(section => section.sessions.length > 0);
 
   useEffect(() => {
@@ -497,8 +564,8 @@ export function LogView({
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
-            canGoOlder={typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1}
-            canGoNewer={typeof dayView === 'number' && offset > 0}
+            canGoOlder={pinnedDayKey !== null || (typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1)}
+            canGoNewer={pinnedDayKey !== null || (typeof dayView === 'number' && offset > 0)}
             onOlder={goOlder}
             onNewer={goNewer}
             onToggleAll={toggleAll}

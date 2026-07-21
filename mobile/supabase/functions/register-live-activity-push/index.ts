@@ -1,70 +1,104 @@
-// Lets an account-free device register a Live Activity push token (TEM-252)
-// without ever needing a Supabase user. anon has zero grants on
-// live_activity_push_tokens by design (same defense-in-depth as every other
-// table here), so this function does the write with the service role
-// instead of the client writing directly. Signed-in users skip this
-// entirely and upsert straight from the client (see
-// mobile/src/supabase/pushTokens.ts) -- this path is anon-only.
+// Registers a Live Activity push token so send-live-activity-push can update
+// the lock-screen timer when a rep crosses its target.
+//
+// AUTH MODEL (see supabase/config.toml): verify_jwt = true. The caller must
+// present a real Supabase session, and the row's user_id comes from that
+// verified token -- never from the request body. The previous version ran with
+// the service role on behalf of an unauthenticated caller, which meant anyone
+// holding the public publishable key could write arbitrary rows (fake activity
+// ids, fake push tokens, arbitrary target dates) into a table the sender then
+// turns into APNs traffic.
+//
+// TRADEOFF, deliberate: signed-out devices can no longer register. Restoring
+// that safely needs a controlled server path that mints a short-lived proof --
+// a shared secret embedded in the app bundle is not a secret and would only
+// look like a control. Until such a path exists, a signed-out rep still runs
+// normally; it just does not get the lock-screen overtime push.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  isRateLimited,
+  REGISTRATION_LIMITS,
+  validateRegistrationPayload,
+} from "../_shared/liveActivityGuards.ts";
 
-const supabase = createClient(
+// Service role is still used for the write itself (anon has zero grants on
+// live_activity_push_tokens by design), but only AFTER the caller's identity
+// has been established from their JWT.
+const admin = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
 
-const MAX_FIELD_LENGTH = 200;
-
-function isValidString(value: unknown, maxLength = MAX_FIELD_LENGTH): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength;
+function json(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
-// ponytail: no per-IP rate limiting -- worst case from abuse is a few wasted
-// APNs calls to invalid tokens (auto-rejected, marked sent once). Add real
-// limiting only if abuse is actually observed.
 Deno.serve(async (req: Request) => {
-  let body: Record<string, unknown>;
+  // 1. Identity, before anything else touches the database.
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader?.startsWith("Bearer ")) {
+    return json({ error: "missing authorization" }, 401);
+  }
+  const { data: userData, error: userError } = await admin.auth.getUser(
+    authHeader.replace("Bearer ", ""),
+  );
+  const user = userData?.user;
+  if (userError || !user) {
+    return json({ error: "unauthorized" }, 401);
+  }
+
+  // 2. Payload validation: ids, hex push token, bounded target duration, and a
+  //    virtualStartDate inside a tight window around now.
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
-    return new Response(JSON.stringify({ error: "invalid JSON body" }), { status: 400 });
+    return json({ error: "invalid JSON body" }, 400);
   }
 
-  const { activityId, deviceId, token, apnsEnvironment, virtualStartDate, targetMinutes } = body;
+  const validated = validateRegistrationPayload(body, Date.now());
+  if (!validated.ok) {
+    return json({ error: validated.error }, validated.status);
+  }
+  const reg = validated.value;
 
-  if (
-    !isValidString(activityId) ||
-    !isValidString(deviceId) ||
-    !isValidString(token, 512) ||
-    (apnsEnvironment !== "sandbox" && apnsEnvironment !== "production") ||
-    !isValidString(virtualStartDate) ||
-    typeof targetMinutes !== "number" ||
-    !(targetMinutes > 0)
-  ) {
-    return new Response(JSON.stringify({ error: "invalid payload" }), { status: 400 });
+  // 3. Throttle: cap how many registrations one device can create per window,
+  //    so a compromised or looping client cannot grow the table without bound.
+  const windowStart = new Date(Date.now() - REGISTRATION_LIMITS.RATE_LIMIT_WINDOW_MS).toISOString();
+  const { count, error: countError } = await admin
+    .from("live_activity_push_tokens")
+    .select("activity_id", { count: "exact", head: true })
+    .eq("device_id", reg.deviceId)
+    .gte("created_at", windowStart);
+
+  if (countError) {
+    return json({ error: countError.message }, 500);
+  }
+  if (isRateLimited(count ?? 0)) {
+    return json({ error: "too many registrations" }, 429);
   }
 
-  const startDate = new Date(virtualStartDate as string);
-  if (Number.isNaN(startDate.getTime())) {
-    return new Response(JSON.stringify({ error: "invalid virtualStartDate" }), { status: 400 });
-  }
-  const targetAt = new Date(startDate.getTime() + (targetMinutes as number) * 60_000);
-
-  const { error } = await supabase.from("live_activity_push_tokens").upsert({
-    activity_id: activityId as string,
-    user_id: null,
-    device_id: deviceId as string,
-    push_token: token as string,
-    apns_environment: apnsEnvironment as string,
-    virtual_start_date: startDate.toISOString(),
-    target_minutes: targetMinutes as number,
-    target_at: targetAt.toISOString(),
+  const { error } = await admin.from("live_activity_push_tokens").upsert({
+    activity_id: reg.activityId,
+    // From the verified JWT, never the body. This is also what lets the sender
+    // order signed-in rows ahead of any anonymous leftovers.
+    user_id: user.id,
+    device_id: reg.deviceId,
+    push_token: reg.token,
+    apns_environment: reg.apnsEnvironment,
+    virtual_start_date: reg.startDate.toISOString(),
+    target_minutes: reg.targetMinutes,
+    target_at: reg.targetAt.toISOString(),
     sent_at: null,
     apns_status: null,
   });
 
   if (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    return json({ error: error.message }, 500);
   }
-  return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  return json({ ok: true }, 200);
 });

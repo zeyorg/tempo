@@ -104,10 +104,17 @@ function getTopEscapeRoute(sessions: SessionData[]): string | null {
 
 export function getRepStatus(session: SessionData): FocusRepStatus {
   if (session.mode === 'Recovery') return 'recovery';
-  if (session.unloggedEscape && session.unloggedEscape !== 'No') return 'failed';
+
+  // An explicit outcome always wins. `unloggedEscape` only records *what* pulled
+  // the user away; naming a route (e.g. Phone) while rating a rep Clean must not
+  // silently turn that rep into an escape.
   if (session.outcome === 'returned') return hasMeaningfulReturn(session) ? 'returned' : 'failed';
   if (session.outcome === 'failed') return 'failed';
   if (session.outcome === 'completed') return 'completed';
+
+  // Legacy fallback: sessions saved before explicit outcome existed used
+  // unloggedEscape as their only failure signal.
+  if (session.unloggedEscape && session.unloggedEscape !== 'No') return 'failed';
 
   // Legacy path: old sessions saved before explicit outcome was introduced.
   // All sessions created by the current app have outcome set above, so this

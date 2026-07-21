@@ -227,7 +227,10 @@ export function RateSession({
       outcome: selectedOutcome,
       actualEscapeRoute: primary,
       actualEscapeRoutes: routes.length > 0 ? routes : undefined,
-      unloggedEscape: escapeRouteToUnloggedEscape(primary),
+      // A named route is only "what pulled me away" — it is not itself an
+      // escape. Only an explicitly Escaped rep records an unlogged escape, so
+      // rating a rep Clean/Returned with a route stays Clean/Returned.
+      unloggedEscape: selectedOutcome === 'failed' ? escapeRouteToUnloggedEscape(primary) : 'No',
       reflectionTags: tags,
       reflectionNote: note.trim() || undefined,
       updatedPauses,

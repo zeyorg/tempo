@@ -45,7 +45,9 @@ export async function pullState(): Promise<UserState | null> {
     { data: sessionRows, error: sessionsError },
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    supabase.from('sessions').select('*').eq('user_id', userId),
+    // Explicit order: without it Postgres may return rows in any order, and
+    // UserState.sessions is contractually oldest-to-newest (see merge.ts).
+    supabase.from('sessions').select('*').eq('user_id', userId).order('start_time', { ascending: true }),
   ]);
 
   // Treat a read error as "unknown", not "empty cloud". Returning null here keeps

@@ -27,7 +27,11 @@ export function useCloudSync(
   userState: UserState,
   setUserState: React.Dispatch<React.SetStateAction<UserState>>,
   loading: boolean,
-  ownerIdRef: React.MutableRefObject<string | null>
+  ownerIdRef: React.MutableRefObject<string | null>,
+  // Fired only once reconciliation proves the local cache belongs to the
+  // signed-in user, so the UI can reveal the account email alongside data whose
+  // ownership is actually verified (and not before).
+  onOwnershipVerified?: (userId: string) => void
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -48,6 +52,7 @@ export function useCloudSync(
         const { remote, userId, sameOwner } = result;
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
+        onOwnershipVerified?.(userId);
       })
       .catch(err => console.warn('[tempo] cloud pull failed:', err?.message ?? err))
       .finally(() => {
@@ -82,6 +87,7 @@ export function useCloudSync(
       getSyncUserId().then(async userId => {
         if (!userId) return;
         if (ownerIdRef.current === userId) {
+          onOwnershipVerified?.(userId);
           pushState(stateRef.current).catch(err => console.warn('[tempo] foreground push failed:', err?.message ?? err));
           return;
         }
@@ -90,6 +96,7 @@ export function useCloudSync(
         const { remote, sameOwner } = result;
         const next = sameOwner ? mergeState(stateRef.current, remote) : remote;
         ownerIdRef.current = result.userId;
+        onOwnershipVerified?.(result.userId);
         setUserState(next);
         saveUserState(next, result.userId);
         if (sameOwner) {

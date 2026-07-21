@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { ArrowLeft, Moon } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { COLORS } from '../shared/lib/colors';
+import { createShutdownCloseController, ShutdownCloseController } from '../shared/lib/shutdownClose';
 
 export function ShutdownRitual({
   onComplete,
@@ -17,15 +18,39 @@ export function ShutdownRitual({
   const [closed, setClosed] = useState(false);
   const canClose = Boolean(firstTask.trim() || openLoops.trim());
 
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+
+  const controllerRef = useRef<ShutdownCloseController | null>(null);
+  if (controllerRef.current === null) {
+    controllerRef.current = createShutdownCloseController({
+      schedule: (fn, delayMs) => setTimeout(fn, delayMs),
+      cancel: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      onClosedChange: setClosed,
+      onComplete: (task, loops) => onCompleteRef.current(task, loops),
+    });
+  }
+
+  useEffect(() => () => controllerRef.current?.dispose(), []);
+
   const complete = () => {
-    setClosed(true);
-    setTimeout(() => onComplete(firstTask, openLoops), 650);
+    controllerRef.current?.close(firstTask, openLoops);
+  };
+
+  const requestCancel = () => {
+    controllerRef.current?.requestCancel(() => onCancelRef.current());
   };
 
   return (
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
-        <IconButton icon={ArrowLeft} label="Back" onPress={onCancel} />
+        {closed ? (
+          <View className="h-10 w-10" />
+        ) : (
+          <IconButton icon={ArrowLeft} label="Back" onPress={requestCancel} />
+        )}
         <Text className="text-lg font-bold text-ink">End of day ritual</Text>
         <View className="h-10 w-10" />
       </View>

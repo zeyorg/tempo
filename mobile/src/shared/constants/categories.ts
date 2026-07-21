@@ -3,6 +3,22 @@ import { createId } from '../../id';
 
 export const UNCATEGORISED_LABEL = 'Uncategorised';
 
+/**
+ * Internal bucket key for the analytics fallback group. Never displayed —
+ * keeping it distinct from UNCATEGORISED_LABEL means a real category whose
+ * display name collides with the label can never overwrite the fallback bucket.
+ */
+export const UNCATEGORISED_BUCKET_KEY = '__tempo_uncategorised__';
+
+/** Names Tempo reserves for itself and user categories may not take. */
+const RESERVED_CATEGORY_NAMES = [UNCATEGORISED_LABEL];
+
+/** True when `name` matches a reserved name, ignoring case and surrounding whitespace. */
+export function isReservedCategoryName(name: string): boolean {
+  const normalised = name.trim().toLowerCase();
+  return RESERVED_CATEGORY_NAMES.some(reserved => reserved.toLowerCase() === normalised);
+}
+
 /** Curated palette from Tempo design tokens — no full color wheel. */
 export const CATEGORY_COLOR_PALETTE = [
   '#a33028', // ember

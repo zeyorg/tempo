@@ -10,6 +10,8 @@ import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/typ
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { TextInputSheet } from '../shared/components/TextInputSheet';
+import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
@@ -186,6 +188,7 @@ export function PlanSession({
   const [manual, setManual] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory ?? null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const activeSelectedCategory = useMemo(
     () => (
@@ -330,40 +333,13 @@ export function PlanSession({
     ? { text: 'text-sage',  icon: '#5c8567', card: 'border-sage/30 bg-sage/10',   solid: 'bg-sage',  cost: 'bg-sage/40'  }
     : { text: 'text-clay',  icon: '#a37a4f', card: 'border-clay/30 bg-clay/10',   solid: 'bg-clay',  cost: 'bg-clay/40'  };
 
-  const openCustomDuration = () => {
-    const apply = (n: number) => {
-      const minutes = Math.min(180, Math.max(1, Math.round(n)));
-      setDuration(minutes);
-      if (!ladder.includes(minutes) && !customDurations.includes(minutes)) {
-        setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
-        onAddCustomDuration?.(minutes);
-      }
-    };
-    if (Alert.prompt) {
-      Alert.prompt(
-        'Custom duration',
-        'Minutes (1–180)',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Use',
-            onPress: (input?: string) => {
-              const n = Number(input);
-              if (Number.isFinite(n) && n >= 1) apply(n);
-            },
-          },
-        ],
-        'plain-text',
-        String(duration),
-        'numeric',
-      );
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      const input = window.prompt('Custom duration in minutes (1–180)', String(duration));
-      if (input == null) return;
-      const n = Number(input);
-      if (Number.isFinite(n) && n >= 1) apply(n);
+  const openCustomDuration = () => setCustomDurationOpen(true);
+
+  const applyCustomDuration = (minutes: number) => {
+    setDuration(minutes);
+    if (!ladder.includes(minutes) && !customDurations.includes(minutes)) {
+      setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
+      onAddCustomDuration?.(minutes);
     }
   };
 
@@ -796,6 +772,13 @@ export function PlanSession({
       )}
 
     </Screen>
+    <TextInputSheet
+      visible={customDurationOpen}
+      config={CUSTOM_DURATION_INPUT}
+      initialValue={String(duration)}
+      onSubmit={applyCustomDuration}
+      onCancel={() => setCustomDurationOpen(false)}
+    />
     <UpgradePaywallSheet
       visible={paywallOpen}
       onClose={() => setPaywallOpen(false)}

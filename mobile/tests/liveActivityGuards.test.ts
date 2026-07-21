@@ -1,0 +1,160 @@
+// Finding #1: Live Activity backend authentication.
+//
+// These exercise the real guard module the two Edge Functions import
+// (supabase/functions/_shared/liveActivityGuards.ts). The functions themselves
+// are Deno + APNs and cannot run under this Node runner, so every decision the
+// handlers make was deliberately pushed into this pure module — what is tested
+// here is the same code that ships, not a re-implementation of it.
+//
+// NOT covered here (deferred, per the doc): the live deployed functions, the
+// pg_cron request actually carrying the secret, and a physical iPhone Live
+// Activity flipping to overtime.
+import {
+  isAuthorizedSchedulerRequest,
+  isRateLimited,
+  orderDueRows,
+  REGISTRATION_LIMITS,
+  SCHEDULER_SECRET_HEADER,
+  validateRegistrationPayload,
+} from '../supabase/functions/_shared/liveActivityGuards';
+
+declare const test: (name: string, fn: () => void | Promise<void>) => void;
+declare const assert: typeof import('assert');
+
+const NOW = Date.UTC(2026, 6, 21, 12, 0, 0);
+const VALID_TOKEN = 'a'.repeat(64);
+
+function payload(overrides: Record<string, unknown> = {}) {
+  return {
+    activityId: 'activity-abcdefgh',
+    deviceId: 'device-abcdefgh',
+    token: VALID_TOKEN,
+    apnsEnvironment: 'sandbox',
+    virtualStartDate: new Date(NOW).toISOString(),
+    targetMinutes: 25,
+    ...overrides,
+  };
+}
+
+// ── Scheduler authorization ──────────────────────────────────────────────────
+
+test('#1 scheduler: the correct server secret is authorized', () => {
+  assert.strictEqual(isAuthorizedSchedulerRequest('s3cret-value', 's3cret-value'), true);
+});
+
+test('#1 scheduler: a request with no credential is rejected', () => {
+  // The old cron job sent only a publishable apikey and no authorization at all.
+  assert.strictEqual(isAuthorizedSchedulerRequest(null, 's3cret-value'), false);
+  assert.strictEqual(isAuthorizedSchedulerRequest('', 's3cret-value'), false);
+});
+
+test('#1 scheduler: a wrong secret is rejected', () => {
+  assert.strictEqual(isAuthorizedSchedulerRequest('wrong', 's3cret-value'), false);
+  assert.strictEqual(isAuthorizedSchedulerRequest('s3cret-value-longer', 's3cret-value'), false);
+});
+
+test('#1 scheduler: fails closed when the server secret is unset', () => {
+  // A misdeployed function must reject everything rather than run open.
+  assert.strictEqual(isAuthorizedSchedulerRequest('anything', undefined), false);
+  assert.strictEqual(isAuthorizedSchedulerRequest('anything', ''), false);
+  assert.strictEqual(isAuthorizedSchedulerRequest(null, null), false);
+});
+
+test('#1 scheduler: the header name matches what the cron migration sends', () => {
+  assert.strictEqual(SCHEDULER_SECRET_HEADER, 'x-tempo-scheduler-secret');
+});
+
+// ── Registration payload validation ──────────────────────────────────────────
+
+test('#1 registration: a well-formed payload is accepted and derives target_at', () => {
+  const result = validateRegistrationPayload(payload(), NOW);
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.strictEqual(result.value.targetMinutes, 25);
+  assert.strictEqual(result.value.targetAt.getTime(), NOW + 25 * 60_000);
+});
+
+test('#1 registration: non-object and malformed bodies are rejected', () => {
+  for (const body of [null, undefined, 'string', 42]) {
+    const result = validateRegistrationPayload(body, NOW);
+    assert.strictEqual(result.ok, false);
+    if (!result.ok) assert.strictEqual(result.status, 400);
+  }
+});
+
+test('#1 registration: malformed ids are rejected', () => {
+  assert.strictEqual(validateRegistrationPayload(payload({ activityId: 'short' }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ deviceId: 'bad id!' }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ activityId: 123 }), NOW).ok, false);
+});
+
+test('#1 registration: a non-hex or wrong-length push token is rejected', () => {
+  assert.strictEqual(validateRegistrationPayload(payload({ token: 'not-hex' }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ token: 'ab' }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ token: 'z'.repeat(64) }), NOW).ok, false);
+});
+
+test('#1 registration: target durations outside the allowed range are rejected', () => {
+  const { MIN_TARGET_MINUTES, MAX_TARGET_MINUTES } = REGISTRATION_LIMITS;
+  assert.strictEqual(validateRegistrationPayload(payload({ targetMinutes: 0 }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ targetMinutes: -5 }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ targetMinutes: 10.5 }), NOW).ok, false);
+  assert.strictEqual(
+    validateRegistrationPayload(payload({ targetMinutes: MAX_TARGET_MINUTES + 1 }), NOW).ok,
+    false,
+  );
+  // Boundaries themselves stay valid.
+  assert.strictEqual(validateRegistrationPayload(payload({ targetMinutes: MIN_TARGET_MINUTES }), NOW).ok, true);
+  assert.strictEqual(validateRegistrationPayload(payload({ targetMinutes: MAX_TARGET_MINUTES }), NOW).ok, true);
+});
+
+test('#1 registration: dates outside the allowed window are rejected', () => {
+  const tooOld = new Date(NOW - REGISTRATION_LIMITS.MAX_START_AGE_MS - 60_000).toISOString();
+  const tooFuture = new Date(NOW + REGISTRATION_LIMITS.MAX_START_FUTURE_MS + 60_000).toISOString();
+  assert.strictEqual(validateRegistrationPayload(payload({ virtualStartDate: tooOld }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ virtualStartDate: tooFuture }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ virtualStartDate: 'not a date' }), NOW).ok, false);
+});
+
+test('#1 registration: an unknown APNs environment is rejected', () => {
+  assert.strictEqual(validateRegistrationPayload(payload({ apnsEnvironment: 'staging' }), NOW).ok, false);
+  assert.strictEqual(validateRegistrationPayload(payload({ apnsEnvironment: 'production' }), NOW).ok, true);
+});
+
+// ── Rate limiting ────────────────────────────────────────────────────────────
+
+test('#1 rate limit: throttles a device once it passes the window cap', () => {
+  const cap = REGISTRATION_LIMITS.MAX_REGISTRATIONS_PER_WINDOW;
+  assert.strictEqual(isRateLimited(0), false);
+  assert.strictEqual(isRateLimited(cap - 1), false);
+  assert.strictEqual(isRateLimited(cap), true);
+  assert.strictEqual(isRateLimited(cap + 100), true);
+});
+
+// ── Batch fairness ───────────────────────────────────────────────────────────
+
+test('#1 due rows: signed-in rows are served before anonymous ones', () => {
+  // The sender processes 50 rows per poll. Without this ordering a flood of
+  // anonymous rows sharing a due instant could fill every batch and starve
+  // real accounts indefinitely.
+  const rows = [
+    { activity_id: 'anon-1', user_id: null, target_at: '2026-07-21T11:00:00.000Z' },
+    { activity_id: 'user-late', user_id: 'u1', target_at: '2026-07-21T11:59:00.000Z' },
+    { activity_id: 'anon-2', user_id: null, target_at: '2026-07-21T11:00:00.000Z' },
+    { activity_id: 'user-early', user_id: 'u2', target_at: '2026-07-21T11:30:00.000Z' },
+  ];
+  assert.deepStrictEqual(
+    orderDueRows(rows).map(r => r.activity_id),
+    ['user-early', 'user-late', 'anon-1', 'anon-2'],
+  );
+});
+
+test('#1 due rows: oldest-due first inside each group, input not mutated', () => {
+  const rows = [
+    { activity_id: 'b', user_id: 'u1', target_at: '2026-07-21T12:00:00.000Z' },
+    { activity_id: 'a', user_id: 'u1', target_at: '2026-07-21T10:00:00.000Z' },
+  ];
+  const original = [...rows];
+  assert.deepStrictEqual(orderDueRows(rows).map(r => r.activity_id), ['a', 'b']);
+  assert.deepStrictEqual(rows, original);
+});

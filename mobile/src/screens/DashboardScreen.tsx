@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -21,6 +21,8 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/font
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { TextInputSheet } from '../shared/components/TextInputSheet';
+import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -133,6 +135,7 @@ function nextRepOffset(rep: ScheduledRep, currentDay: number, currentMinutes: nu
 
 export function Dashboard({
   userState,
+  dayKey,
   onStartRep,
   onCustomizeRep,
   onRecoveryClick,
@@ -147,6 +150,8 @@ export function Dashboard({
   onSaveScheduledRep,
 }: {
   userState: UserState;
+  /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
+  dayKey?: string;
   onStartRep: (defaults: SessionRecommendation) => void;
   onCustomizeRep: () => void;
   onRecoveryClick: () => void;
@@ -176,7 +181,10 @@ export function Dashboard({
       ptsRemaining: Math.max(0, Math.round(dailyCap - calculateDailyLoad(sessions))),
       dashboardTodayStats: getDashboardTodayStats(sessions),
     };
-  }, [userState.sessions]);
+    // dayKey is a dependency, not an input: every value here is scoped to
+    // "today", so the memo must rebuild when the local calendar day rolls over
+    // even though `sessions` has not changed.
+  }, [userState.sessions, dayKey]);
   const {
     recommended,
     quickRep,
@@ -231,6 +239,9 @@ export function Dashboard({
         mode: dueRep.mode ?? quickRep.mode,
         depth: dueRep.depth ?? quickRep.depth,
         durationMinutes: dueRep.durationMinutes,
+        // Without this the scheduled rep's category is dropped and the saved
+        // session lands in Uncategorised.
+        ...(dueRep.category ? { category: dueRep.category } : {}),
         reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
       })
     : () => onStartRep(quickRep);
@@ -883,24 +894,7 @@ function FirstRunBanner({
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
 
-  const openCustomDuration = () => {
-    const apply = (n: number) => {
-      const minutes = Math.min(180, Math.max(1, Math.round(n)));
-      onChangeDuration(minutes);
-    };
-    if (Alert.prompt) {
-      Alert.prompt('Custom duration', 'Minutes (1–180)',
-        [{ text: 'Cancel', style: 'cancel' }, { text: 'Use', onPress: (v?: string) => { const n = Number(v); if (Number.isFinite(n) && n >= 1) apply(n); } }],
-        'plain-text', String(duration), 'numeric');
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      const v = window.prompt('Custom duration in minutes (1–180)', String(duration));
-      if (v == null) return;
-      const n = Number(v);
-      if (Number.isFinite(n) && n >= 1) apply(n);
-    }
-  };
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   return (
     <View>
       <View className="mb-3 border-y border-rule/70 py-3">
@@ -941,10 +935,10 @@ function FirstRunBanner({
             </MotionPressable>
           ))}
         </View>
-        {/* Alert.prompt is iOS-only; window.prompt is web-only — no-op on Android */}
-        {Platform.OS !== 'android' && <MotionPressable
+        {/* In-app sheet works on every platform (was Android-dead via Alert.prompt). */}
+        <MotionPressable
           pressScale={0.96}
-          onPress={openCustomDuration}
+          onPress={() => setCustomDurationOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
           className="mt-2 items-center py-1"
@@ -958,8 +952,16 @@ function FirstRunBanner({
               ? `Custom: ${duration}m`
               : 'Custom duration…'}
           </Text>
-        </MotionPressable>}
+        </MotionPressable>
       </View>
+
+      <TextInputSheet
+        visible={customDurationOpen}
+        config={CUSTOM_DURATION_INPUT}
+        initialValue={String(duration)}
+        onSubmit={onChangeDuration}
+        onCancel={() => setCustomDurationOpen(false)}
+      />
 
       <View style={dashboardStyles.primaryButtonShadow}>
         <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />

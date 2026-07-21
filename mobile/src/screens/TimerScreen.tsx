@@ -27,10 +27,13 @@ import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushTo
 import { registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
 import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
 import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
+import { TextInputSheet } from '../shared/components/TextInputSheet';
+import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -186,6 +189,7 @@ export function TimerView({
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
   const [targetReached, setTargetReached] = useState(false);
   const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(resumeState?.parkedThoughts ?? []);
+  const [parkThoughtOpen, setParkThoughtOpen] = useState(false);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
@@ -346,8 +350,14 @@ export function TimerView({
   // Live Activity push effect already compute freshElapsed, so this can be
   // called from anywhere (including right after startActivity resolves)
   // without waiting for a render to catch up.
-  const reportProgress = () => {
-    if (!onProgressChange) return;
+  // The latest complete snapshot, kept in a ref so async work that resolves
+  // later (Live Activity startup) can persist CURRENT state rather than the
+  // values its first-render closure captured (TEM-254).
+  const latestSnapshotRef = useRef<TimerProgressSnapshot | null>(null);
+  const onProgressChangeRef = useRef(onProgressChange);
+  useEffect(() => { onProgressChangeRef.current = onProgressChange; }, [onProgressChange]);
+
+  const buildProgressSnapshot = (): TimerProgressSnapshot => {
     const running = state === 'running';
     // accumulatedMs must stay the BANKED total only (never fold in the live
     // running slice) -- AppRoot's resume math already adds now - runStartMs
@@ -357,7 +367,7 @@ export function TimerView({
     // mid-rep target edit) would snapshot accumulatedMs as the full
     // elapsed-so-far while runStartMs still pointed at the same segment's
     // start, so resuming added that same span in a second time.
-    onProgressChange({
+    return {
       // 'leave' is a transient UI-only step on the way to onLeaveEarly firing
       // (see triggerLeave) -- never a state a resume needs to reconstruct.
       repState: state === 'leave' ? 'paused' : state,
@@ -368,8 +378,21 @@ export function TimerView({
       parkedThoughts,
       targetMinutes,
       liveActivityId: liveActivityIdRef.current,
-    });
+    };
   };
+
+  const reportProgress = () => {
+    const snapshot = buildProgressSnapshot();
+    latestSnapshotRef.current = snapshot;
+    onProgressChangeRef.current?.(snapshot);
+  };
+
+  // Every state change refreshes the ref, so a late Live Activity resolution
+  // always has the newest pause/urge/target/parked-thought data to merge into.
+  useEffect(() => {
+    latestSnapshotRef.current = buildProgressSnapshot();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes]);
 
   const idleNudgeIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -431,7 +454,17 @@ export function TimerView({
       // Reports the freshly-started activity's ID right away (TEM-251) so a
       // kill moments later still has something to reconcile against, rather
       // than waiting for the next unrelated state/pause/target change.
-      reportProgress();
+      //
+      // Merges into the LATEST snapshot rather than calling this effect's
+      // first-render reportProgress closure (TEM-254): the user may have
+      // paused, surfed an urge, parked a thought, or edited the target while
+      // startup was in flight, and re-persisting mount-time values would
+      // silently roll all of that back on the next resume.
+      const latest = latestSnapshotRef.current;
+      if (!latest) return;
+      const merged = mergeLiveActivityId(latest, id);
+      latestSnapshotRef.current = merged;
+      onProgressChangeRef.current?.(merged);
     }).catch(() => {
       if (cancelled) return;
       // Only a genuine startActivity rejection reaches here now. Treat it
@@ -761,27 +794,11 @@ export function TimerView({
     }
   };
 
-  const parkThought = () => {
-    const capture = (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      setParkedThoughts(prev => [...prev, { text: trimmed, capturedAtSeconds: elapsed }]);
-      fireHaptic('start');
-    };
-    if (Platform.OS === 'web') {
-      const text = window.prompt('Park a thought. Come back to it after the rep:');
-      if (text) capture(text);
-    } else {
-      Alert.prompt(
-        'Park a thought',
-        'Come back to it after the rep.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Park', onPress: (text?: string) => { if (text) capture(text); } },
-        ],
-        'plain-text',
-      );
-    }
+  const parkThought = () => setParkThoughtOpen(true);
+
+  const captureParkedThought = (text: string) => {
+    setParkedThoughts(prev => [...prev, { text, capturedAtSeconds: elapsed }]);
+    fireHaptic('start');
   };
 
   // Reentrancy guard for returnFocus/resumeFromPause (TEM-254): reset every
@@ -1529,6 +1546,13 @@ export function TimerView({
         destructive
         onConfirm={() => { setLeaveConfirmVisible(false); triggerLeave(); }}
         onCancel={() => setLeaveConfirmVisible(false)}
+      />
+
+      <TextInputSheet
+        visible={parkThoughtOpen}
+        config={PARK_THOUGHT_INPUT}
+        onSubmit={captureParkedThought}
+        onCancel={() => setParkThoughtOpen(false)}
       />
 
     </SafeAreaView>

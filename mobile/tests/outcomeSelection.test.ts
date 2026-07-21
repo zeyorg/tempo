@@ -1,6 +1,7 @@
 import { getMinimumReturnSeconds, getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 import { deriveLiveRepOutcome, elapsedSinceClamped } from '../src/shared/lib/activeRepLifecycle';
-import { RepOutcome, SessionData } from '../src/shared/types';
+import { escapeRouteToUnloggedEscape } from '../src/shared/lib/sessionHelpers';
+import { EscapeRoute, RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -211,6 +212,83 @@ test('getMinimumReturnSeconds: matches hasMeaningfulReturn\'s own threshold for 
   // 20*60 - 610 = 590s since return; real threshold for a 30-min target is 300s (clamped ceiling).
   assert.strictEqual(getMinimumReturnSeconds(30 * 60), 300);
   assert.strictEqual(hasMeaningfulReturn(s), true);
+});
+
+// ── Finding #2: naming an escape route must not flip a successful rep ────────
+// Old behavior: RateSessionScreen always wrote `unloggedEscape` from the picked
+// route, and getRepStatus checked `unloggedEscape` BEFORE the explicit outcome.
+// So rating a rep Clean and tagging "Phone" saved it as Escaped everywhere.
+// These tests drive the real submission payload shape, then assert getRepStatus.
+
+// Mirrors RateSessionScreen.submit(): the exact fields it hands to onSave.
+function submitRating(
+  session: SessionData,
+  selectedOutcome: RepOutcome,
+  routes: EscapeRoute[],
+): SessionData {
+  const primary = routes[0] ?? 'None';
+  return {
+    ...session,
+    outcome: selectedOutcome,
+    actualEscapeRoute: primary,
+    actualEscapeRoutes: routes.length > 0 ? routes : undefined,
+    unloggedEscape: selectedOutcome === 'failed' ? escapeRouteToUnloggedEscape(primary) : 'No',
+  };
+}
+
+function sessionWithReturn(): SessionData {
+  const now = Date.now();
+  return makeSession({
+    durationSeconds: 15 * 60,
+    targetDurationMinutes: 15,
+    pauses: [
+      {
+        type: 'urge',
+        startTime: now - 10 * 60 * 1000,
+        durationSeconds: 30,
+        pausedAtElapsedSeconds: 5 * 60,
+        returnedToFocusAtElapsedSeconds: 5 * 60 + 30,
+      },
+    ],
+  });
+}
+
+test('#2 Clean without a route stays Clean', () => {
+  assert.strictEqual(getRepStatus(submitRating(makeSession(), 'completed', [])), 'completed');
+});
+
+test('#2 Clean WITH a named route stays Clean (was: silently became Escaped)', () => {
+  const saved = submitRating(makeSession(), 'completed', ['Phone']);
+  assert.strictEqual(getRepStatus(saved), 'completed');
+  // The route is still recorded for escape-route analytics.
+  assert.deepStrictEqual(saved.actualEscapeRoutes, ['Phone']);
+  assert.strictEqual(saved.unloggedEscape, 'No');
+});
+
+test('#2 Returned without a route stays Returned', () => {
+  assert.strictEqual(getRepStatus(submitRating(sessionWithReturn(), 'returned', [])), 'returned');
+});
+
+test('#2 Returned WITH a named route stays Returned (was: silently became Escaped)', () => {
+  const saved = submitRating(sessionWithReturn(), 'returned', ['Phone', 'Email']);
+  assert.strictEqual(getRepStatus(saved), 'returned');
+  assert.deepStrictEqual(saved.actualEscapeRoutes, ['Phone', 'Email']);
+});
+
+test('#2 Escaped without a route stays Escaped', () => {
+  assert.strictEqual(getRepStatus(submitRating(makeSession(), 'failed', [])), 'failed');
+});
+
+test('#2 Escaped WITH a named route stays Escaped and records the unlogged escape', () => {
+  const saved = submitRating(makeSession(), 'failed', ['Phone']);
+  assert.strictEqual(getRepStatus(saved), 'failed');
+  assert.notStrictEqual(saved.unloggedEscape, 'No');
+});
+
+test('#2 legacy session: unloggedEscape with no explicit outcome still reads as Escaped', () => {
+  const legacy = makeSession({ unloggedEscape: 'Phone' });
+  delete (legacy as { outcome?: RepOutcome }).outcome;
+  assert.strictEqual(getRepStatus(legacy), 'failed');
 });
 
 test('elapsedSinceClamped: normal forward clock returns the real delta', () => {
