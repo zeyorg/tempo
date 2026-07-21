@@ -12,11 +12,20 @@ export interface SessionRecommendation {
   durationMinutes: number;
   reason: string;
   why?: string;
+  category?: string;
 }
 
 export const QUICK_REP_GOAL = 'Focus rep';
 
 // ── Private helpers ───────────────────────────────────────────────────────────
+
+// UserState.sessions is contractually oldest-to-newest (see supabase/merge.ts),
+// but a cloud pull is the one place that contract can be violated in practice.
+// Every tail operation below (slice(-n), findLast, [length - 1]) depends on it,
+// so both public entry points normalize their input rather than trusting it.
+export function sortSessionsChronologically<T extends { startTime: number }>(sessions: readonly T[]): T[] {
+  return [...sessions].sort((a, b) => a.startTime - b.startTime);
+}
 
 function findLast<T>(items: T[], predicate: (item: T) => boolean): T | undefined {
   for (let i = items.length - 1; i >= 0; i--) {
@@ -153,7 +162,7 @@ function computeSuggestedMode(
 // ── Public API ────────────────────────────────────────────────────────────────
 
 export function getQuickRepDefaults(userState: UserState): SessionRecommendation {
-  const { sessions } = userState;
+  const sessions = sortSessionsChronologically(userState.sessions);
   const stamina = getStaminaTracking(sessions);
   const recentMedian = getRecentMedianDuration(sessions);
   const acwr = getACWR(sessions);
@@ -178,7 +187,7 @@ export function getQuickRepDefaults(userState: UserState): SessionRecommendation
 }
 
 export function getRecommendedSession(userState: UserState): SessionRecommendation {
-  const { sessions } = userState;
+  const sessions = sortSessionsChronologically(userState.sessions);
   const stamina = getStaminaTracking(sessions);
   const capacity = getDailyCapacityRemaining(sessions);
   const latest = sessions[sessions.length - 1];

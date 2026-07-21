@@ -69,6 +69,7 @@ export type Database = {
           onboarding_complete: boolean
           paywall_choice: string | null
           preferences: Json
+          rep_categories: Json
           shutdown_notes: Json
           tomorrows_task: Json | null
           updated_at: string
@@ -83,6 +84,7 @@ export type Database = {
           onboarding_complete?: boolean
           paywall_choice?: string | null
           preferences?: Json
+          rep_categories?: Json
           shutdown_notes?: Json
           tomorrows_task?: Json | null
           updated_at?: string
@@ -97,6 +99,7 @@ export type Database = {
           onboarding_complete?: boolean
           paywall_choice?: string | null
           preferences?: Json
+          rep_categories?: Json
           shutdown_notes?: Json
           tomorrows_task?: Json | null
           updated_at?: string
@@ -191,7 +194,7 @@ export type Database = {
           type?: string | null
           unlogged_escape?: string | null
           updated_at?: string
-          user_id?: string
+          user_id: string
           was_auto_ended?: boolean | null
         }
         Relationships: []

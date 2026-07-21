@@ -1,12 +1,13 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
+import { msUntilNextLocalDay } from '../shared/lib/dateTime';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -126,6 +127,46 @@ function getCompletionStats(session: SessionData, todayFocusCount: number) {
   };
 }
 
+/**
+ * The single source of the current local calendar day for every mounted tab.
+ *
+ * All four main tabs stay mounted in the pager, so their Today/weekly memos
+ * would otherwise never rebuild across midnight. This hook re-keys them by
+ * returning a new `YYYY-MM-DD` string exactly when the local day changes:
+ * a timer scheduled to the next local midnight, plus an AppState listener so a
+ * boundary missed while backgrounded is picked up the moment we return.
+ * Do not add a second day-change mechanism inside individual screens.
+ */
+function useLocalDayKey(): string {
+  const [dayKey, setDayKey] = useState(() => todayKey());
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const sync = () => {
+      setDayKey(prev => {
+        const next = todayKey();
+        return next === prev ? prev : next;
+      });
+      timer = setTimeout(sync, msUntilNextLocalDay());
+    };
+
+    timer = setTimeout(sync, msUntilNextLocalDay());
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      if (timer) clearTimeout(timer);
+      sync();
+    });
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, []);
+
+  return dayKey;
+}
+
 function TempoApp() {
   const [fontsLoaded] = useFonts({
     'SourceSerif4-Regular': require('../../assets/fonts/SourceSerif4-Regular.ttf'),
@@ -152,7 +193,11 @@ function TempoApp() {
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const [logInitialDayView, setLogInitialDayView] = useState(0);
+  // Which exact local date the Log should open on when arriving from an
+  // Analytics bar tap. A date key (not an array offset) so bars from older
+  // weeks resolve to the right calendar day (TEM finding #10).
+  const [logInitialDayKey, setLogInitialDayKey] = useState<string | null>(null);
+  const dayKey = useLocalDayKey();
   const [categoryReturnScreen, setCategoryReturnScreen] = useState<AppScreen>('settings');
   const [planDraft, setPlanDraft] = useState<{
     goal: string;
@@ -169,6 +214,14 @@ function TempoApp() {
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  // False while account ownership of the local cache is unresolved (startup
+  // before reconciliation, or reconciliation failed offline). Account-scoped
+  // destructive actions stay disabled until this is true.
+  const [accountVerified, setAccountVerified] = useState(false);
+  // At most one follow-up celebration is ever queued (a rep can complete at
+  // most one challenge here), so a single pending value beats a queue class.
+  const [pendingChallengeCelebration, setPendingChallengeCelebration] =
+    useState<{ name: string } | null>(null);
 
   useEffect(() => {
     userStateRef.current = userState;
@@ -341,8 +394,19 @@ function TempoApp() {
     if (!loading) saveUserState(userState, ownerIdRef.current);
   }, [loading, userState]);
 
+  // Called by useCloudSync once reconciliation has proven the local cache
+  // belongs to the signed-in user (initial pull or a later foreground retry).
+  // Until that happens the Profile surface stays in a neutral, unverified state
+  // rather than labelling whatever is on screen with an account email.
+  const handleOwnershipVerified = useCallback(async () => {
+    const { data } = await supabase.auth.getUser();
+    const email = emailIfPermanent(data.user);
+    setAccountEmail(email);
+    setAccountVerified(Boolean(email));
+  }, []);
+
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
-  useCloudSync(userState, setUserState, loading, ownerIdRef);
+  useCloudSync(userState, setUserState, loading, ownerIdRef, handleOwnershipVerified);
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
   // A new permanent-user session's email is set by handleSignedIn instead (only
@@ -351,9 +415,25 @@ function TempoApp() {
   // could still be showing a previous account's not-yet-reconciled data.
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    supabase.auth.getUser().then(({ data }) => setAccountEmail(emailIfPermanent(data.user)));
+    // Only claim an account on startup once ownership of the *local* cache has
+    // actually been reconciled against it. Showing the email straight from
+    // getUser() let account B's address render beside account A's un-reconciled
+    // reps whenever reconciliation was still pending or had failed offline.
+    supabase.auth.getUser().then(({ data }) => {
+      const email = emailIfPermanent(data.user);
+      if (email && data.user && ownerIdRef.current === data.user.id) {
+        setAccountEmail(email);
+        setAccountVerified(true);
+      } else {
+        setAccountEmail(null);
+        setAccountVerified(false);
+      }
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user || session.user.is_anonymous) setAccountEmail(null);
+      if (!session?.user || session.user.is_anonymous) {
+        setAccountEmail(null);
+        setAccountVerified(false);
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -388,6 +468,7 @@ function TempoApp() {
     const { data } = await supabase.auth.getUser();
     if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
     setAccountEmail(emailIfPermanent(data.user));
+    setAccountVerified(true);
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
     ownerIdRef.current = userId;
     setUserState(next);
@@ -407,6 +488,7 @@ function TempoApp() {
       return;
     }
     setAccountEmail(null);
+    setAccountVerified(false);
     // Local userState is intentionally preserved; anon sync resumes next launch.
   }, []);
 
@@ -429,6 +511,7 @@ function TempoApp() {
     // too keeps the UI in sync in case that listener is ever removed.
     await supabase.auth.signOut().catch(() => {});
     setAccountEmail(null);
+    setAccountVerified(false);
     navigate('profile', 'back');
   }, [navigate]);
 
@@ -471,7 +554,7 @@ function TempoApp() {
   // Reset log day filter when user navigates away from the log tab, so returning
   // to REPS manually always starts at today rather than a chart-tapped day.
   useEffect(() => {
-    if (screen !== 'log') setLogInitialDayView(0);
+    if (screen !== 'log') setLogInitialDayKey(null);
   }, [screen]);
 
   // Seed first challenge if user has no challenges yet
@@ -545,6 +628,7 @@ function TempoApp() {
       undefined,
       undefined,
       false,
+      rec.category,
     );
   };
 
@@ -611,11 +695,12 @@ function TempoApp() {
         : synced;
       setUserState(nextState);
       if (newlyCompleted.length > 0) {
-        setTimeout(() => {
-          fireHaptic('return');
-          playSound('repComplete', userState.preferences?.soundEnabled !== false);
-          setCelebration({ outcome: 'challenge', stats: { durationLabel: `Challenge: ${newlyCompleted[0].name}` } });
-        }, 2500);
+        // Queue it — do NOT swap the celebration's content on a timer. The
+        // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
+        // timer keeps running, so replacing the content at 2.5s gave the
+        // challenge only ~700ms and skipped its entrance sequence. It is now
+        // shown from handleCelebrationDismiss, once the rep celebration is done.
+        setPendingChallengeCelebration({ name: newlyCompleted[0].name });
       }
 
       const summary = getTodaySummary([...userState.sessions, savedSession]);
@@ -754,7 +839,10 @@ function TempoApp() {
     const enabled = next.notificationsEnabled === true;
     const enabledChanged = enabled !== (previous?.notificationsEnabled === true);
     const scheduledRepsChanged = JSON.stringify(next.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
-    const notificationSettingsChanged = enabledChanged || scheduledRepsChanged;
+    // Training days pick which weekdays the daily nudges fire on, so editing
+    // them has to cancel and rebuild the reminder family like the other two.
+    const trainingDaysChanged = JSON.stringify(next.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
+    const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged;
     if (!notificationSettingsChanged) return;
     if (!enabled) {
       if (enabledChanged) cancelAllReminders();
@@ -769,11 +857,11 @@ function TempoApp() {
           }));
           return;
         }
-        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
+        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays);
       });
       return;
     }
-    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget);
+    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -971,7 +1059,7 @@ function TempoApp() {
             preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
           }))}
           accountEmail={accountEmail}
-          onDeleteAccount={handleDeleteAccount}
+          onDeleteAccount={accountVerified ? handleDeleteAccount : undefined}
           onBack={() => setScreen('profile')}
         />
       );
@@ -1175,6 +1263,7 @@ function TempoApp() {
   const dashboardTab = (
     <Dashboard
       userState={userState}
+      dayKey={dayKey}
       onStartRep={handleStartRecommended}
       onCustomizeRep={() => navigate('customize')}
       onRecoveryClick={() => setScreen('recovery')}
@@ -1206,7 +1295,8 @@ function TempoApp() {
       userState={userState}
       onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
       onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
-      initialDayView={logInitialDayView}
+      dayKey={dayKey}
+      initialDayKey={logInitialDayKey}
       onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
       onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
     />
@@ -1217,8 +1307,9 @@ function TempoApp() {
   const profileTab = (
     <AnalyticsView
       userState={userState}
+      dayKey={dayKey}
       onNavigateToDashboard={() => setScreen('dashboard')}
-      onNavigateToLog={(dayOffset) => { setLogInitialDayView(dayOffset); setScreen('log'); }}
+      onNavigateToLog={(targetDayKey) => { setLogInitialDayKey(targetDayKey); setScreen('log'); }}
       onOpenSettings={() => setScreen('settings')}
       onOpenSignUp={() => setScreen('signUp')}
       onOpenSignIn={() => setScreen('signIn')}
@@ -1235,6 +1326,19 @@ function TempoApp() {
   const handleCelebrationDismiss = useCallback(() => {
     const wasRecovery = celebration?.outcome === 'recovery';
     setCelebration(null);
+    // A challenge finished by this same rep waits its turn: show it only now
+    // that the rep celebration has had its full display time, so it mounts
+    // fresh and gets its own entrance sequence and full duration.
+    if (pendingChallengeCelebration) {
+      setPendingChallengeCelebration(null);
+      fireHaptic('return');
+      playSound('repComplete', userStateRef.current.preferences?.soundEnabled !== false);
+      setCelebration({
+        outcome: 'challenge',
+        stats: { durationLabel: `Challenge: ${pendingChallengeCelebration.name}` },
+      });
+      return;
+    }
     if (notifPrimerPendingRef.current) {
       setShowNotificationPrimer(true);
       notifPrimerPendingRef.current = false;
@@ -1246,7 +1350,7 @@ function TempoApp() {
     } else {
       fireRatingPromptIfPending();
     }
-  }, [celebration, levelUp, fireRatingPromptIfPending]);
+  }, [celebration, levelUp, fireRatingPromptIfPending, pendingChallengeCelebration]);
 
   const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 

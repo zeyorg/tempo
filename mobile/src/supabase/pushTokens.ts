@@ -1,6 +1,5 @@
 import { supabase, isSupabaseConfigured } from './client';
 import { getSyncUserId } from './sync';
-import { getOrCreateDeviceId } from '../shared/lib/deviceId';
 
 /** Sandbox vs production APNs host depends on which provisioning profile the
  *  binary was signed with -- Development profiles get aps-environment:
@@ -56,16 +55,16 @@ export async function registerLiveActivityPushToken(params: {
     return;
   }
 
-  const deviceId = await getOrCreateDeviceId();
-  const { error } = await supabase.functions.invoke('register-live-activity-push', {
-    body: {
-      activityId: params.activityId,
-      deviceId,
-      token: params.token,
-      apnsEnvironment: apnsEnvironment(),
-      virtualStartDate: params.virtualStartDate.toISOString(),
-      targetMinutes: params.targetMinutes,
-    },
-  });
-  if (error) console.warn('[tempo] failed to register anon live activity push token:', error.message);
+  // No account: nothing to register. register-live-activity-push now requires a
+  // verified JWT (supabase/config.toml) because the old signed-out path was an
+  // unauthenticated, service-role-backed write that accepted client-supplied
+  // activity ids, push tokens and target dates from anyone holding the public
+  // publishable key.
+  //
+  // The rep itself is unaffected -- only the lock-screen countdown -> overtime
+  // push is skipped, and ActivityKit's own staleDate re-render still applies.
+  // Restoring this safely needs a server path that mints a short-lived proof
+  // bound to one device + activity; a secret shipped in the app bundle would
+  // only look like a control. Not calling the endpoint at all beats calling it
+  // and swallowing a guaranteed 401.
 }

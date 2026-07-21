@@ -7,6 +7,7 @@ import {
   ShutdownNote,
   TomorrowsTask,
   ChallengeProgress,
+  RepCategory,
 } from '../shared/types';
 import { SessionInsert, SessionRow, ProfileInsert, ProfileRow } from './types.gen';
 
@@ -91,6 +92,9 @@ export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
     active_challenges: (state.activeChallenges ?? []) as unknown as ProfileInsert['active_challenges'],
     completed_challenges: (state.completedChallenges ?? []) as unknown as ProfileInsert['completed_challenges'],
     last_shutdown_date: state.lastShutdownDate ?? null,
+    // Custom categories live here rather than inside `preferences` so a rename
+    // or reorder round-trips as an ordered list with stable ids.
+    rep_categories: (state.repCategories ?? []) as unknown as ProfileInsert['rep_categories'],
   };
 }
 
@@ -104,5 +108,6 @@ export function profileToState(p: ProfileRow): Omit<UserState, 'sessions'> {
     activeChallenges: (p.active_challenges ?? undefined) as ChallengeProgress[] | undefined,
     completedChallenges: (p.completed_challenges ?? undefined) as ChallengeProgress[] | undefined,
     lastShutdownDate: p.last_shutdown_date ?? undefined,
+    repCategories: (p.rep_categories ?? undefined) as RepCategory[] | undefined,
   }) as Omit<UserState, 'sessions'>;
 }

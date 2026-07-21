@@ -27,6 +27,18 @@ export function recomputeResumedElapsedSeconds({
   return Math.floor((accumulatedMs + runningMs) / 1000);
 }
 
+// Merges a late-arriving Live Activity ID into the LATEST timer snapshot
+// (TEM-254). Live Activity startup is async: by the time it resolves the user
+// may have paused, started an urge surf, parked a thought, or edited the
+// target. Persisting a snapshot captured when startup began would roll those
+// newer changes back, so the resolved ID is the only field that may change.
+export function mergeLiveActivityId<T extends { liveActivityId: string | null }>(
+  snapshot: T,
+  liveActivityId: string | null,
+): T {
+  return { ...snapshot, liveActivityId };
+}
+
 export function isSessionTooStaleToResume({
   sessionStartTime,
   now,

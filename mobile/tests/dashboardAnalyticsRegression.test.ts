@@ -17,12 +17,14 @@ test('dashboard refreshes scheduled-rep timing and clears both timers on unmount
 test('dashboard uses the shared local day key and memoizes session-derived analytics', () => {
   assert.match(dashboardSource, /import \{ todayKey, todayKeyFromTime \} from '\.\.\/shared\/lib\/dateTime';/);
   assert.doesNotMatch(dashboardSource, /function todayKeyLocal/);
-  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions\]\)/);
+  // The shared day key is part of the deps so Today totals rebuild at midnight
+  // without a new session being saved.
+  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, dayKey\]\)/);
 });
 
 test('analytics memoizes heavyweight session scans', () => {
   assert.match(analyticsSource, /const sessionAnalytics = useMemo\(/);
-  assert.match(analyticsSource, /\[premium, userState\.sessions\]/);
+  assert.match(analyticsSource, /\[premium, userState\.sessions, dayKey\]/);
 });
 
 test('urge insight peak follows live data until the user selects an hour', () => {

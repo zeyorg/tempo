@@ -109,12 +109,19 @@ export function FooterLinks({
 }: {
   onRestorePurchases?: () => void;
 }) {
+  // Purchases are not wired to a provider yet. Rendering an enabled "Restore
+  // purchases" control that does nothing is worse than not rendering it, so the
+  // link only appears once a caller supplies a real restore handler.
   return (
     <View className="mt-1 flex-row items-center justify-center gap-2">
-      <MotionPressable accessibilityRole="button" onPress={onRestorePurchases} hitSlop={8}>
-        <Text className="text-xs font-semibold text-ink-faint">Restore purchases</Text>
-      </MotionPressable>
-      <View className="h-1 w-1 rounded-full bg-rule" />
+      {onRestorePurchases && (
+        <>
+          <MotionPressable accessibilityRole="button" onPress={onRestorePurchases} hitSlop={8}>
+            <Text className="text-xs font-semibold text-ink-faint">Restore purchases</Text>
+          </MotionPressable>
+          <View className="h-1 w-1 rounded-full bg-rule" />
+        </>
+      )}
       <MotionPressable accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync('https://focustempo.app/terms.html')} hitSlop={8}>
         <Text className="text-xs font-semibold text-ink-faint">Terms</Text>
       </MotionPressable>

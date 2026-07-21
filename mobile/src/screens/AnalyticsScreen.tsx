@@ -8,7 +8,8 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { differenceInCalendarDays, format, startOfDay, subDays } from 'date-fns';
+import { format, startOfDay, subDays } from 'date-fns';
+import { timeFromDayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import {
   Award,
   BadgeCheck,
@@ -193,6 +194,7 @@ function ProgressBar({ value, color = EMBER, track = 'bg-paper-lift' }: { value:
 
 export function AnalyticsView({
   userState,
+  dayKey,
   onNavigateToDashboard,
   onNavigateToLog,
   onOpenSettings,
@@ -203,8 +205,11 @@ export function AnalyticsView({
   onUpgrade,
 }: {
   userState: UserState;
+  /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
+  dayKey?: string;
   onNavigateToDashboard?: () => void;
-  onNavigateToLog?: (dayOffset: number) => void;
+  /** Opens the Log on an exact local date (YYYY-MM-DD), at any age. */
+  onNavigateToLog?: (dayKey: string) => void;
   onOpenSettings?: () => void;
   onOpenSignUp?: () => void;
   onOpenSignIn?: () => void;
@@ -230,7 +235,10 @@ export function AnalyticsView({
       lifetime: getLifetimeTotals(premium ? sessions : []),
       records: premium ? getPersonalRecords(sessions) : [],
     };
-  }, [premium, userState.sessions]);
+    // dayKey is a dependency, not an input: Today, the Focus Tank and the
+    // weekly aggregates are all anchored to the current local day, so they must
+    // rebuild at a day/week boundary even with an unchanged sessions array.
+  }, [premium, userState.sessions, dayKey]);
   const {
     metrics,
     stamina,
@@ -271,11 +279,13 @@ export function AnalyticsView({
   }, [showBreakdown, reduceMotion, breakdownChevronRot]);
   const [levelSheetOpen, setLevelSheetOpen] = useState(false);
   const [focusTankSheetOpen, setFocusTankSheetOpen] = useState(false);
-  // Training-load bar drill-down: how many days ago the tapped bar is (0 = today).
-  const [tankDayOffset, setTankDayOffset] = useState<number | null>(null);
+  // Training-load bar drill-down: the exact local date key of the tapped bar.
+  // A date key rather than a days-ago offset so bars from older weeks still
+  // resolve to the right calendar day when handed to the Log.
+  const [tankDayKey, setTankDayKey] = useState<string | null>(null);
   const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
   const [premiumAnalyticsPaywallOpen, setPremiumAnalyticsPaywallOpen] = useState(false);
-  const tankDay = tankDayOffset === null ? null : startOfDay(subDays(new Date(), tankDayOffset));
+  const tankDay = tankDayKey === null ? null : startOfDay(new Date(timeFromDayKey(tankDayKey)));
   const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
   const trainingFrequency = userState.preferences?.trainingFrequency;
   const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions]);
@@ -383,7 +393,7 @@ export function AnalyticsView({
             weeklyTrend={weeklyTrend}
             dailyCapacity={dailyCapacity}
             earliestDayOffset={earliestDayOffset}
-            onBarTap={setTankDayOffset}
+            onBarTap={setTankDayKey}
           />
 
           {/* Trend: am I getting stronger week over week */}
@@ -509,14 +519,14 @@ export function AnalyticsView({
       sessions={userState.sessions}
       onClose={() => setFocusTankSheetOpen(false)}
     />
-    {tankDay !== null && tankDayOffset !== null && (
+    {tankDay !== null && tankDayKey !== null && (
       <FocusTankSheet
         visible
         sessions={userState.sessions}
         dayStart={tankDay.getTime()}
         title={`${format(tankDay, 'EEE, MMM d')} · Focus Load`}
-        onSeeReps={() => { const off = tankDayOffset; setTankDayOffset(null); onNavigateToLog?.(off); }}
-        onClose={() => setTankDayOffset(null)}
+        onSeeReps={() => { const key = tankDayKey; setTankDayKey(null); onNavigateToLog?.(key); }}
+        onClose={() => setTankDayKey(null)}
       />
     )}
     <UpgradePaywallSheet
@@ -1725,7 +1735,7 @@ function WeeklyGraph({
   weeklyTrend: ReturnType<typeof getWeeklyLoadTrend>;
   dailyCapacity: number;
   earliestDayOffset: number;
-  onBarTap?: (dayOffset: number) => void;
+  onBarTap?: (dayKey: string) => void;
 }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const visibleTrend = useMemo(
@@ -1736,7 +1746,6 @@ function WeeklyGraph({
   const weeklyLoad = visibleTrend.reduce((sum, day) => sum + day.load, 0);
   const canGoBack = premium && weekOffset * 7 + 6 < earliestDayOffset;
   const canGoForward = premium && weekOffset > 0;
-  const today = startOfDay(new Date());
   const isEmptyWeek = visibleTrend.every(day => day.load === 0);
 
   return (
@@ -1784,13 +1793,15 @@ function WeeklyGraph({
           const ratio = clamp(day.load / capacity);
           const height = isActive ? 14 + ratio * 80 : 8;
           const barColor = loadBandColor(ratio, isActive);
-          const dayOffset = differenceInCalendarDays(today, startOfDay(day.date));
+          // The bar's own local calendar date, so drill-down stays correct for
+          // bars older than the Log's rolling 7-day window.
+          const barDayKey = todayKeyFromTime(day.date.getTime());
 
           return (
             <MotionPressable
               key={day.date.toISOString()}
               className="w-[34px] items-center justify-end"
-              onPress={() => onBarTap?.(dayOffset)}
+              onPress={() => onBarTap?.(barDayKey)}
               accessibilityRole="button"
               accessibilityLabel={`${format(day.date, 'EEE MMM d')}: ${Math.round(day.load)} load, ${Math.round(ratio * 100)}% of a full tank`}
             >

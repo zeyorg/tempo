@@ -2,12 +2,25 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { CATEGORY_COLOR_PALETTE } from '../shared/constants/categories';
-import { moveCategory } from '../shared/lib/categories';
+import { CATEGORY_COLOR_PALETTE, UNCATEGORISED_LABEL } from '../shared/constants/categories';
+import { CategoryNameRejection, moveCategory, validateCategoryName } from '../shared/lib/categories';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { RepCategory } from '../shared/types';
 import { createId } from '../id';
 import { COLORS } from '../shared/lib/colors';
+
+function alertRejection(rejection: CategoryNameRejection) {
+  if (rejection === 'reserved') {
+    Alert.alert?.(
+      'Name reserved',
+      `"${UNCATEGORISED_LABEL}" is how Tempo labels reps with no category. Pick a different name.`,
+    );
+    return;
+  }
+  if (rejection === 'duplicate') {
+    Alert.alert?.('Name in use', 'Pick a different category name.');
+  }
+}
 
 function ColorSwatch({
   color,
@@ -72,8 +85,9 @@ export function CategoryManagementView({
     const trimmed = editingDraftName.trim();
     const original = draft.find(c => c.id === id)?.name ?? '';
     if (!trimmed || trimmed === original) return;
-    if (draft.some(c => c.id !== id && c.name.toLowerCase() === trimmed.toLowerCase())) {
-      Alert.alert?.('Name in use', 'Pick a different category name.');
+    const rejection = validateCategoryName(trimmed, draft, id);
+    if (rejection) {
+      alertRejection(rejection);
       setEditingDraftName(original);
       return;
     }
@@ -101,8 +115,9 @@ export function CategoryManagementView({
   const addCategory = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    if (draft.some(category => category.name.toLowerCase() === trimmed.toLowerCase())) {
-      Alert.alert?.('Name in use', 'Pick a different category name.');
+    const rejection = validateCategoryName(trimmed, draft);
+    if (rejection) {
+      alertRejection(rejection);
       return;
     }
     persist([...draft, { id: createId(), name: trimmed, color: newColor }]);

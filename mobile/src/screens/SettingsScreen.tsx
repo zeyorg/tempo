@@ -12,11 +12,14 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { TextInputSheet } from '../shared/components/TextInputSheet';
+import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
-import { formatScheduledRepDays, formatScheduledRepTime, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
@@ -134,7 +137,9 @@ export function SettingsView({
     enabled: true,
   });
   const [showAdd, setShowAdd] = useState(false);
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [editingRepId, setEditingRepId] = useState<string | null>(null);
+  const [pendingDeleteRepId, setPendingDeleteRepId] = useState<string | null>(null);
   const [customRoute, setCustomRoute] = useState(prefs.customDefaultEscapeRoute || '');
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
@@ -251,28 +256,31 @@ export function SettingsView({
   const currentPts = Math.max(0, totalPts - usedPts);
   const drainPct = totalPts > 0 ? Math.round((Math.min(draftCost, currentPts) / totalPts) * 100) : 0;
 
-  const openCustomDuration = () => {
-    const apply = (n: number) => {
-      const minutes = Math.min(180, Math.max(1, Math.round(n)));
-      setDraft(prev => ({ ...prev, durationMinutes: minutes }));
-    };
-    if ((Alert as any).prompt) {
-      (Alert as any).prompt('Custom duration', 'Minutes (1–180)', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Use', onPress: (v?: string) => { const n = Number(v); if (Number.isFinite(n) && n >= 1) apply(n); } },
-      ], 'plain-text', String(draft.durationMinutes), 'numeric');
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      const v = window.prompt('Custom duration in minutes (1–180)', String(draft.durationMinutes));
-      if (v == null) return;
-      const n = Number(v);
-      if (Number.isFinite(n) && n >= 1) apply(n);
-    }
+  const openCustomDuration = () => setCustomDurationOpen(true);
+
+  const applyCustomDuration = (minutes: number) => {
+    setDraft(prev => ({ ...prev, durationMinutes: minutes }));
   };
 
-  const removeRep = (id: string) => {
-    updatePref({ scheduledReps: scheduledReps.filter(r => r.id !== id) });
+  const repPendingDelete = scheduledReps.find(r => r.id === pendingDeleteRepId) || null;
+
+  const requestRemoveRep = (id: string) => {
+    // Only ever track one pending deletion, so repeat taps cannot stack
+    // confirmations or leave a stale id pointing at a different rep.
+    setPendingDeleteRepId(prev => (prev === null ? id : prev));
+  };
+
+  const cancelRemoveRep = () => setPendingDeleteRepId(null);
+
+  const confirmRemoveRep = () => {
+    const id = pendingDeleteRepId;
+    setPendingDeleteRepId(null);
+    if (!id) return;
+    const next = removeScheduledRep(scheduledReps, id);
+    if (next === scheduledReps) return;
+    // updatePref persists prefs, and the scheduled-rep notification requests are
+    // rebuilt from prefs.scheduledReps, so the removed rep's reminders go too.
+    updatePref({ scheduledReps: next });
   };
 
   const toggleRepEnabled = (id: string) => {
@@ -465,7 +473,7 @@ export function SettingsView({
                 <View className="flex-1">
                   <View className="flex-row items-center gap-1.5">
                     <Text className="text-sm font-bold text-ink" numberOfLines={1}>
-                      {rep.label?.trim() || rep.category || 'Focus rep'}
+                      {getScheduledRepName(rep)}
                     </Text>
                     {repCategory && (
                       <View
@@ -496,7 +504,7 @@ export function SettingsView({
                     <Pencil size={16} color={COLORS.inkSoft} />
                   </MotionPressable>
                   <MotionPressable
-                    onPress={() => removeRep(rep.id)}
+                    onPress={() => requestRemoveRep(rep.id)}
                     accessibilityRole="button"
                     accessibilityLabel="Delete scheduled rep"
                     className="h-8 w-8 items-center justify-center"
@@ -841,6 +849,13 @@ export function SettingsView({
         </MotionPressable>
       </Card>
       </Screen>
+      <TextInputSheet
+        visible={customDurationOpen}
+        config={CUSTOM_DURATION_INPUT}
+        initialValue={String(draft.durationMinutes)}
+        onSubmit={applyCustomDuration}
+        onCancel={() => setCustomDurationOpen(false)}
+      />
       {savedVisible && (
         <View className="absolute bottom-6 self-center rounded-full border border-sage/30 bg-sage/15 px-4 py-2">
           <Text className="text-xs font-bold text-sage">Saved</Text>
@@ -853,6 +868,17 @@ export function SettingsView({
           setPaywallOpen(false);
           onUpgrade?.(plan);
         }}
+      />
+
+      <ConfirmSheet
+        visible={Boolean(repPendingDelete)}
+        title={repPendingDelete ? `Delete "${getScheduledRepName(repPendingDelete)}"?` : 'Delete scheduled rep?'}
+        description="This scheduled rep and its reminders will be removed."
+        confirmLabel="Delete"
+        cancelLabel="Keep it"
+        onConfirm={confirmRemoveRep}
+        onCancel={cancelRemoveRep}
+        destructive
       />
     </View>
   );

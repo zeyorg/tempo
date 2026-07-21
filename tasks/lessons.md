@@ -10,3 +10,4 @@
 
 - A successful native compile does not prove the material composition. Verify the exact artifact on-device before calling Liquid Glass visuals complete.
 - For SwiftUI glass morphing, use a unique `glassEffectID` per destination and change the hierarchy inside an animation transaction; reusing one ID produces unstable transitions.
+- For native-only audit findings, separate source confirmation, automated regression coverage, and physical-device verification. Never call Android/iOS behavior fully verified when no corresponding native build or device was exercised; implement the safe source fix, flag device QA as deferred, and keep the issue open.

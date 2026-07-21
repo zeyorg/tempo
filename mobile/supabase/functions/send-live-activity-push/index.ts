@@ -10,11 +10,23 @@
 // nobody perceives on a countdown widget.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  isAuthorizedSchedulerRequest,
+  orderDueRows,
+  SCHEDULER_SECRET_HEADER,
+} from "../_shared/liveActivityGuards.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
 );
+
+// verify_jwt is false for this function (see supabase/config.toml) -- pg_cron
+// has no user session to present a JWT from, so the platform gate can't be the
+// control here. This server-only shared secret is the control instead: it is
+// set via `supabase secrets set`, mirrored into the vault for the SQL cron job
+// to read, and never ships in the app bundle. Checked before ANY work below.
+const SCHEDULER_SECRET = Deno.env.get("LIVE_ACTIVITY_SCHEDULER_SECRET");
 
 const APNS_KEY_P8 = Deno.env.get("APNS_KEY_P8")!;
 const APNS_KEY_ID = Deno.env.get("APNS_KEY_ID")!;
@@ -99,7 +111,13 @@ async function apnsAuthToken(): Promise<string> {
   return token;
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req: Request) => {
+  // Authorization first, before the request body, the APNs key, or any DB
+  // read is touched. An unset LIVE_ACTIVITY_SCHEDULER_SECRET fails closed.
+  if (!isAuthorizedSchedulerRequest(req.headers.get(SCHEDULER_SECRET_HEADER), SCHEDULER_SECRET)) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });
+  }
+
   // Whole handler wrapped so a crash (e.g. signing the APNs JWT the very
   // first time there's an actual due row) returns a visible error instead of
   // an opaque gateway 500 -- the un-caught version of this shipped without
@@ -114,11 +132,18 @@ Deno.serve(async () => {
 });
 
 async function handle(): Promise<Response> {
+  // Signed-in rows first, then oldest-due first. The batch is capped at 50, so
+  // without this ordering a burst of anonymous rows sharing a due instant
+  // could consume the whole batch every 15s poll and starve real accounts
+  // indefinitely. Sorted again in-process (orderDueRows) because the DB-side
+  // ordering is what we assert on in tests and the two must not drift.
   const { data: due, error } = await supabase
     .from("live_activity_push_tokens")
     .select("*")
     .is("sent_at", null)
     .lte("target_at", new Date().toISOString())
+    .order("user_id", { ascending: true, nullsFirst: false })
+    .order("target_at", { ascending: true })
     .limit(50);
 
   if (error) {
@@ -131,7 +156,7 @@ async function handle(): Promise<Response> {
   const authToken = await apnsAuthToken();
   let sent = 0;
 
-  for (const row of due) {
+  for (const row of orderDueRows(due)) {
     const host = row.apns_environment === "production"
       ? "https://api.push.apple.com"
       : "https://api.sandbox.push.apple.com";

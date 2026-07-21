@@ -133,6 +133,7 @@ function nextRepOffset(rep: ScheduledRep, currentDay: number, currentMinutes: nu
 
 export function Dashboard({
   userState,
+  dayKey,
   onStartRep,
   onCustomizeRep,
   onRecoveryClick,
@@ -147,6 +148,8 @@ export function Dashboard({
   onSaveScheduledRep,
 }: {
   userState: UserState;
+  /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
+  dayKey?: string;
   onStartRep: (defaults: SessionRecommendation) => void;
   onCustomizeRep: () => void;
   onRecoveryClick: () => void;
@@ -176,7 +179,10 @@ export function Dashboard({
       ptsRemaining: Math.max(0, Math.round(dailyCap - calculateDailyLoad(sessions))),
       dashboardTodayStats: getDashboardTodayStats(sessions),
     };
-  }, [userState.sessions]);
+    // dayKey is a dependency, not an input: every value here is scoped to
+    // "today", so the memo must rebuild when the local calendar day rolls over
+    // even though `sessions` has not changed.
+  }, [userState.sessions, dayKey]);
   const {
     recommended,
     quickRep,
@@ -231,6 +237,9 @@ export function Dashboard({
         mode: dueRep.mode ?? quickRep.mode,
         depth: dueRep.depth ?? quickRep.depth,
         durationMinutes: dueRep.durationMinutes,
+        // Without this the scheduled rep's category is dropped and the saved
+        // session lands in Uncategorised.
+        ...(dueRep.category ? { category: dueRep.category } : {}),
         reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
       })
     : () => onStartRep(quickRep);

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ArrowLeft, Leaf, Zap } from 'lucide-react-native';
 import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../components';
 import { formatDuration } from '../shared/lib/format';
@@ -8,6 +8,8 @@ import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { TextInputSheet } from '../shared/components/TextInputSheet';
+import { CUSTOM_RESET_DURATION_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
 
 const MANUAL_DURATIONS = [10, 15, 20, 30] as const;
@@ -32,6 +34,7 @@ export function RecoveryView({
   const [duration, setDuration] = useState(15);
   const [customDurations, setCustomDurations] = useState<number[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [showManualLog, setShowManualLog] = useState(false);
   const [manualDuration, setManualDuration] = useState<typeof MANUAL_DURATIONS[number]>(15);
   const standardDurations = [5, 10, 15, 30];
@@ -102,41 +105,12 @@ export function RecoveryView({
     };
   }, [duration, userState.sessions]);
 
-  const handleCustomDuration = () => {
-    const apply = (n: number) => {
-      const minutes = Math.min(180, Math.max(1, Math.round(n)));
-      setDuration(minutes);
-      if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
-        setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
-      }
-    };
+  const handleCustomDuration = () => setCustomDurationOpen(true);
 
-    if (Alert.prompt) {
-      Alert.prompt(
-        'Custom reset length',
-        'Minutes (1-180)',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Use',
-            onPress: (input?: string) => {
-              const n = Number(input);
-              if (Number.isFinite(n) && n >= 1) apply(n);
-            },
-          },
-        ],
-        'plain-text',
-        String(duration),
-        'numeric',
-      );
-      return;
-    }
-
-    if (typeof window !== 'undefined' && window.prompt) {
-      const input = window.prompt('Custom reset length in minutes (1-180)', String(duration));
-      if (input == null) return;
-      const n = Number(input);
-      if (Number.isFinite(n) && n >= 1) apply(n);
+  const applyCustomDuration = (minutes: number) => {
+    setDuration(minutes);
+    if (!standardDurations.includes(minutes) && !customDurations.includes(minutes)) {
+      setCustomDurations(prev => [...prev, minutes].sort((a, b) => a - b));
     }
   };
 
@@ -312,6 +286,13 @@ export function RecoveryView({
             </View>
           </Card>
         ))}
+      <TextInputSheet
+        visible={customDurationOpen}
+        config={CUSTOM_RESET_DURATION_INPUT}
+        initialValue={String(duration)}
+        onSubmit={applyCustomDuration}
+        onCancel={() => setCustomDurationOpen(false)}
+      />
     </Screen>
   );
 }

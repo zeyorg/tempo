@@ -1,8 +1,13 @@
-import { createDefaultCategories, UNCATEGORISED_LABEL } from '../constants/categories';
+import {
+  createDefaultCategories,
+  isReservedCategoryName,
+  UNCATEGORISED_BUCKET_KEY,
+  UNCATEGORISED_LABEL,
+} from '../constants/categories';
 import { RepCategory, SessionData, UserState } from '../types';
 import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
-export { UNCATEGORISED_LABEL };
+export { UNCATEGORISED_LABEL, UNCATEGORISED_BUCKET_KEY, isReservedCategoryName };
 
 export function ensureRepCategories(state: UserState): RepCategory[] {
   if (state.repCategories) {
@@ -18,6 +23,28 @@ export function categoryNameSet(categories: RepCategory[]): Set<string> {
 export function findCategoryByName(categories: RepCategory[], name?: string | null): RepCategory | null {
   if (!name) return null;
   return categories.find(category => category.name === name) ?? null;
+}
+
+export type CategoryNameRejection = 'empty' | 'reserved' | 'duplicate';
+
+/**
+ * Validate a proposed category name for creation or rename.
+ * `excludeId` is the category being renamed, so it does not collide with itself.
+ * Returns null when the name is acceptable.
+ */
+export function validateCategoryName(
+  name: string,
+  categories: RepCategory[],
+  excludeId?: string,
+): CategoryNameRejection | null {
+  const trimmed = name.trim();
+  if (!trimmed) return 'empty';
+  if (isReservedCategoryName(trimmed)) return 'reserved';
+  const lower = trimmed.toLowerCase();
+  if (categories.some(category => category.id !== excludeId && category.name.toLowerCase() === lower)) {
+    return 'duplicate';
+  }
+  return null;
 }
 
 /** Resolve display label — orphaned names become Uncategorised. */
@@ -68,16 +95,16 @@ export function getCategoryAnalytics(
   for (const category of categories) {
     buckets.set(category.name, { reps: [], color: category.color });
   }
-  buckets.set(UNCATEGORISED_LABEL, { reps: [], color: null });
+  buckets.set(UNCATEGORISED_BUCKET_KEY, { reps: [], color: null });
 
   for (const session of focusSessions) {
-    let label = UNCATEGORISED_LABEL;
+    let key = UNCATEGORISED_BUCKET_KEY;
     let color: string | null = null;
     if (session.category && activeNames.has(session.category)) {
-      label = session.category;
+      key = session.category;
       color = findCategoryByName(categories, session.category)?.color ?? null;
     }
-    const bucket = buckets.get(label)!;
+    const bucket = buckets.get(key)!;
     bucket.reps.push(session);
     if (color) bucket.color = color;
   }
@@ -89,7 +116,7 @@ export function getCategoryAnalytics(
     rows.push(buildCategoryRow(category.name, bucket.color, bucket.reps));
   }
 
-  const uncategorised = buckets.get(UNCATEGORISED_LABEL);
+  const uncategorised = buckets.get(UNCATEGORISED_BUCKET_KEY);
   if (uncategorised && uncategorised.reps.length > 0) {
     rows.push(buildCategoryRow(UNCATEGORISED_LABEL, null, uncategorised.reps));
   }
