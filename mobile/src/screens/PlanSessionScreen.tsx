@@ -269,14 +269,23 @@ export function PlanSession({
   // Mirrors getStaminaTracking's own qualification rule (isStaminaWork = Deep && mode !== 'Recovery',
   // attemptedAtLevel = duration >= currentDurationTarget) so this preview can never drift from the
   // ring's actual scoring. isMaxLvl reps still count toward holding the level, but there's no next
-  // level to name, so they fall into the warm-up copy branch below.
+  // level to name, so they fall into the warm-up copy branch below. Manual logs never qualify --
+  // getStaminaTracking's `if (!session.isManual)` guard excludes them from level-up credit entirely.
   const qualifiesForStaminaProgress =
+    !manual &&
+    !stamina.isMaxLvl &&
+    current.depth === 'Deep' &&
+    current.mode !== 'Recovery' &&
+    duration >= stamina.currentDurationTarget;
+  const wouldQualifyIfLive =
     !stamina.isMaxLvl &&
     current.depth === 'Deep' &&
     current.mode !== 'Recovery' &&
     duration >= stamina.currentDurationTarget;
   const staminaProgressCopy = qualifiesForStaminaProgress
     ? `This ${duration}m Deep rep advances Level ${stamina.level + 1} if completed Clean or Returned.`
+    : manual && wouldQualifyIfLive
+    ? "Manual logs don't advance your trained range."
     : `This is a warm-up rep. Your trained range stays at ${stamina.currentDurationTarget}m.`;
 
   const applyScheduledRepTemplate = (rep: ScheduledRep) => {
@@ -464,7 +473,7 @@ export function PlanSession({
           // the not-yet-earned next rung = Next range, anything below the current
           // target = Warm-up. Custom durations above the next rung get no role.
           const roleLabel =
-            item === stamina.currentDurationTarget
+            isTrainingTarget
               ? (newlyUnlocked.has(item) ? 'Newly established' : 'Trained')
               : !stamina.isMaxLvl && item === stamina.reachTarget
               ? 'Next range'

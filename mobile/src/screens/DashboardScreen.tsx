@@ -16,7 +16,7 @@ import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/chal
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
-import { getStaminaTracking } from '../shared/lib/stamina';
+import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
@@ -907,7 +907,7 @@ function DashboardChallengeCard({
 }
 
 const FIRST_RUN_DURATIONS = [3, 5, 10, 15] as const;
-const LEVEL_ONE_TARGET_MINUTES = 15;
+const LEVEL_ONE_TARGET_MINUTES = STAMINA_LEVELS[0].durationTarget;
 
 function FirstRunBanner({
   duration,

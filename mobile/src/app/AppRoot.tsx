@@ -188,7 +188,7 @@ function TempoApp() {
   // activeSession only reflects state as of the last finish/leave/cancel.
   const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
-  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number } } } | null>(null);
+  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
@@ -218,8 +218,10 @@ function TempoApp() {
   // before reconciliation, or reconciliation failed offline). Account-scoped
   // destructive actions stay disabled until this is true.
   const [accountVerified, setAccountVerified] = useState(false);
-  // At most one follow-up celebration is ever queued (a rep can complete at
-  // most one challenge here), so a single pending value beats a queue class.
+  // At most one follow-up celebration is ever queued, so a single pending
+  // value beats a queue class -- but a rep can complete more than one
+  // challenge at once (e.g. multi-device sync), so `name` carries every
+  // completed challenge's name, comma-joined.
   const [pendingChallengeCelebration, setPendingChallengeCelebration] =
     useState<{ name: string } | null>(null);
 
@@ -738,23 +740,27 @@ function TempoApp() {
       // personal best and/or challenge completion on the same rep fold into a
       // line on this receipt instead of chaining their own screens.
       const personalBest = levelUpPayload ? null : detectedPersonalBest;
-      if (newlyCompleted.length > 0) {
-        if (levelUpPayload) {
-          const secondaryRewardParts = [
-            ...(detectedPersonalBest ? [detectedPersonalBest.label] : []),
-            `Also completed: ${newlyCompleted[0].name}`,
-          ];
+      if (levelUpPayload) {
+        // Fold every secondary reward earned by this same rep (personal best,
+        // and/or any challenges that completed) into a single receipt line --
+        // this is the one place that rule is expressed, regardless of how many
+        // of the two also fired.
+        const secondaryRewardParts = [
+          ...(detectedPersonalBest ? [detectedPersonalBest.label] : []),
+          ...(newlyCompleted.length > 0
+            ? [`Also completed: ${newlyCompleted.map(challenge => challenge.name).join(', ')}`]
+            : []),
+        ];
+        if (secondaryRewardParts.length > 0) {
           staminaLabel = secondaryRewardParts.join(' · ');
-        } else {
-          // Queue it — do NOT swap the celebration's content on a timer. The
-          // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
-          // timer keeps running, so replacing the content at 2.5s gave the
-          // challenge only ~700ms and skipped its entrance sequence. It is now
-          // shown from handleCelebrationDismiss, once the rep celebration is done.
-          setPendingChallengeCelebration({ name: newlyCompleted[0].name });
         }
-      } else if (levelUpPayload && detectedPersonalBest) {
-        staminaLabel = detectedPersonalBest.label;
+      } else if (newlyCompleted.length > 0) {
+        // Queue it — do NOT swap the celebration's content on a timer. The
+        // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
+        // timer keeps running, so replacing the content at 2.5s gave the
+        // challenge only ~700ms and skipped its entrance sequence. It is now
+        // shown from handleCelebrationDismiss, once the rep celebration is done.
+        setPendingChallengeCelebration({ name: newlyCompleted.map(challenge => challenge.name).join(', ') });
       }
 
       if (levelUpPayload) {
@@ -775,6 +781,7 @@ function TempoApp() {
           staminaLabel,
           staminaLabelIsLevelProgress,
           levelSegments,
+          personalBestDetected: Boolean(detectedPersonalBest),
         },
       });
       playSound('repComplete', userState.preferences?.soundEnabled !== false);
@@ -1439,7 +1446,7 @@ function TempoApp() {
         categories={ensureRepCategories(userState)}
         stats={celebration?.stats}
         personalBest={celebration?.personalBest}
-        autoDismissMs={celebration?.personalBest ? 4200 : undefined}
+        autoDismissMs={celebration?.stats?.personalBestDetected ? 4200 : undefined}
         onDismiss={handleCelebrationDismiss}
       />
       <LevelUpCelebration
