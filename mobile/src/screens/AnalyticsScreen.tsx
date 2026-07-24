@@ -51,10 +51,10 @@ import { getFocusRepMetrics, getLifetimeTotals } from '../shared/lib/trainingMet
 import { getPersonalRecords, PersonalRecord } from '../shared/lib/personalBests';
 import { buildFocusTankBreakdown } from '../shared/lib/focusTankBreakdown';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getActiveChallengeViews, ActiveChallengeView } from '../shared/lib/challenges';
+import { getActiveChallengeViews, ActiveChallengeView, getChallengeById, ChallengeDefinition } from '../shared/lib/challenges';
 import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
-import { ScheduledRep, UserState } from '../shared/types';
+import { ChallengeProgress, ScheduledRep, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DonutChart, LineChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
@@ -257,6 +257,13 @@ export function AnalyticsView({
   const challengeViews = useMemo(
     () => premium ? getActiveChallengeViews(userState) : [],
     [premium, userState.activeChallenges, userState.sessions],
+  );
+  // Training milestones: completed challenges, most recently completed first.
+  const completedChallengeEntries = useMemo(
+    () => premium
+      ? [...(userState.completedChallenges || [])].sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+      : [],
+    [premium, userState.completedChallenges],
   );
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
@@ -464,6 +471,9 @@ export function AnalyticsView({
                 <ChallengeRow key={view.definition.id} view={view} />
               ))}
             </Card>
+          )}
+          {completedChallengeEntries.length > 0 && (
+            <TrainingMilestonesCard entries={completedChallengeEntries} />
           )}
           <MotionPressable
             onPress={() => setShowAllBadges(prev => !prev)}
@@ -1848,6 +1858,36 @@ function ChallengeRow({ view }: { view: ActiveChallengeView }) {
         ))}
       </View>
     </View>
+  );
+}
+
+// Training milestones: completed challenges read from userState.completedChallenges,
+// with display copy resolved from the existing challenge definitions (no new data model).
+function TrainingMilestonesCard({ entries }: { entries: ChallengeProgress[] }) {
+  const rows = entries
+    .map(entry => ({ entry, def: getChallengeById(entry.id) }))
+    .filter((row): row is { entry: ChallengeProgress; def: ChallengeDefinition } => row.def !== undefined);
+
+  if (rows.length === 0) return null;
+
+  return (
+    <Card className="mb-4 border-rule">
+      <StatLabel>Training milestones</StatLabel>
+      {rows.map(({ entry, def }, i) => (
+        <View key={`${entry.id}-${entry.completedAt ?? i}`} className={`py-3 ${i === rows.length - 1 ? '' : 'border-b border-rule'}`}>
+          <View className="flex-row items-start gap-3">
+            <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
+              <Trophy size={16} color={EMBER} strokeWidth={1.9} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-xs font-bold uppercase tracking-wide text-ember">Challenge complete</Text>
+              <Text className="mt-1 font-semibold text-ink" numberOfLines={1}>{def.name}</Text>
+              <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{def.description}</Text>
+            </View>
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 

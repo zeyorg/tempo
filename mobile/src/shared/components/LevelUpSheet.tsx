@@ -66,7 +66,7 @@ export function LevelUpSheet({
               marginBottom: 18,
             }}
           >
-            Focus Tank grew
+            {payload.nextLevel <= 6 ? 'Focus Tank grew' : 'Range expanded'}
           </Text>
 
           {/* Before → after transition */}
@@ -100,7 +100,7 @@ export function LevelUpSheet({
                   {payload.newTarget}
                 </Text>
                 <Text style={{ fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: '#3d3530' }}>
-                  min reps
+                  min range
                 </Text>
               </View>
             </View>
@@ -121,24 +121,26 @@ export function LevelUpSheet({
             )}
           </View>
 
-          {/* Focus Tank note */}
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: 'rgba(92,133,103,0.1)',
-              borderRadius: 12,
-              paddingHorizontal: 12,
-              paddingVertical: 11,
-              columnGap: 8,
-              marginBottom: 20,
-            }}
-          >
-            <Zap size={13} color="#5c8567" fill="#5c8567" />
-            <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 17 }}>
-              Your Focus Tank capacity just grew.
-            </Text>
-          </View>
+          {/* Focus Tank note — capacity caps at Level 6, so this only applies below that */}
+          {payload.nextLevel <= 6 && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: 'rgba(92,133,103,0.1)',
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 11,
+                columnGap: 8,
+                marginBottom: 20,
+              }}
+            >
+              <Zap size={13} color="#5c8567" fill="#5c8567" />
+              <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 17 }}>
+                Your Focus Tank capacity just grew.
+              </Text>
+            </View>
+          )}
 
           {/* Primary CTA */}
           <MotionPressable

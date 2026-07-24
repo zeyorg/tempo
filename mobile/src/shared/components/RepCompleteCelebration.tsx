@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Pressable, Text, View, ViewStyle } from 'react-native';
 import Animated, {
   Easing,
+  SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -15,6 +16,7 @@ import { RepCard } from './RepCard';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { COLORS } from '../lib/colors';
+import { fireHaptic } from '../lib/haptics';
 
 export type CelebrationOutcome = 'completed' | 'returned' | 'logged' | 'recovery' | 'challenge';
 
@@ -23,6 +25,22 @@ export interface CelebrationStats {
   urgesHandledLabel?: string;
   todayCountLabel?: string;
   staminaLabel?: string;
+  /**
+   * True when `staminaLabel` represents level/range progress specifically (not a
+   * different progression system, e.g. a challenge streak or weekly rhythm line).
+   * Drives the extra visual weight and segment-fill animation below — callers
+   * setting a non-level `staminaLabel` (e.g. `3-day starter · 1/3`) should leave
+   * this unset. NOTE: not yet wired from AppRoot.tsx — see PR description.
+   */
+  staminaLabelIsLevelProgress?: boolean;
+  /**
+   * Present only alongside `staminaLabelIsLevelProgress`: drives the animated
+   * segment-fill row. `completed` is the segment count AFTER this rep (the
+   * newly earned segment, index `completed - 1`, is the one that animates in
+   * with a fill sweep and haptic); `required` is the total segments needed to
+   * reach the next level. NOTE: not yet wired from AppRoot.tsx — see PR description.
+   */
+  levelSegments?: { completed: number; required: number };
 }
 
 const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; color: string; bgColor: string; borderColor: string }> = {
@@ -30,7 +48,7 @@ const HEADLINE: Record<CelebrationOutcome, { title: string; eyebrow: string; col
   returned: { title: 'The comeback is the rep', eyebrow: 'TRAINED THE TURN', color: '#a37a4f', bgColor: 'rgba(163, 122, 79, 0.1)', borderColor: '#a37a4f' },
   logged: { title: 'Logged', eyebrow: 'QUICK CHECK-IN', color: COLORS.inkSoft, bgColor: '#fdf8f0', borderColor: '#ddd4c4' },
   recovery: { title: 'Reset saved', eyebrow: 'RECOVERED', color: '#5c8567', bgColor: 'rgba(92, 133, 103, 0.15)', borderColor: '#5c8567' },
-  challenge: { title: 'Challenge unlocked', eyebrow: 'NEW BADGE', color: COLORS.rust, bgColor: 'rgba(194, 56, 10, 0.1)', borderColor: COLORS.rust },
+  challenge: { title: 'Challenge complete', eyebrow: 'TRAINING MILESTONE', color: COLORS.rust, bgColor: 'rgba(194, 56, 10, 0.1)', borderColor: COLORS.rust },
 };
 
 const statCardStyle: ViewStyle = {
@@ -46,6 +64,50 @@ const LINE_A_DELAY_MS = 280;
 const LINE_B_DELAY_MS = 420;
 const LINE_C_DELAY_MS = 560;
 const LINE_D_DELAY_MS = 700;
+// Segment fill starts once the staminaLabel line has settled in (LINE_D_DELAY_MS)
+// and takes a bit longer than the line fades so the "newly earned" sweep reads
+// as its own beat rather than part of the entrance choreography.
+const SEGMENT_FILL_DELAY_MS = LINE_D_DELAY_MS + 120;
+const SEGMENT_FILL_DURATION_MS = 420;
+
+function LevelSegmentRow({
+  required,
+  completed,
+  fillProgress,
+}: {
+  required: number;
+  completed: number;
+  fillProgress: SharedValue<number>;
+}) {
+  const newSegmentIndex = completed - 1;
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fillProgress.value * 100}%` }));
+
+  return (
+    <View
+      style={{ flexDirection: 'row', columnGap: 5, width: '100%' }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {Array.from({ length: required }).map((_, i) => {
+        const isEarlierSegment = i < newSegmentIndex;
+        const isNewSegment = i === newSegmentIndex;
+        return (
+          <View
+            key={i}
+            style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: '#ddd4c4', overflow: 'hidden' }}
+          >
+            {isEarlierSegment && (
+              <View style={{ width: '100%', height: '100%', borderRadius: 4, backgroundColor: COLORS.ember }} />
+            )}
+            {isNewSegment && (
+              <Animated.View style={[{ height: '100%', borderRadius: 4, backgroundColor: COLORS.ember }, fillStyle]} />
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 function OutcomeIcon({ outcome, color }: { outcome: CelebrationOutcome; color: string }) {
   if (outcome === 'returned') return <Waves size={42} color={color} strokeWidth={2.5} />;
@@ -81,6 +143,12 @@ export function RepCompleteCelebration({
   const lineB = useSharedValue(0);
   const lineC = useSharedValue(0);
   const lineD = useSharedValue(0);
+  const segmentFill = useSharedValue(0);
+
+  // Newly-earned level segment: primitives only, so the effect below doesn't
+  // re-run (and re-fire the haptic) on every parent re-render while `visible`
+  // stays true — only when the celebration actually opens with a new segment.
+  const hasNewLevelSegment = !!stats?.staminaLabelIsLevelProgress && !!stats?.levelSegments && stats.levelSegments.completed > 0;
 
   useEffect(() => {
     if (!visible) {
@@ -90,6 +158,7 @@ export function RepCompleteCelebration({
       lineB.value = 0;
       lineC.value = 0;
       lineD.value = 0;
+      segmentFill.value = 0;
       return;
     }
     if (reduceMotion) {
@@ -99,6 +168,7 @@ export function RepCompleteCelebration({
       lineB.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
       lineC.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
       lineD.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
+      segmentFill.value = withDelay(motion.duration.instant, withTiming(1, { duration: motion.duration.instant }));
     } else {
       fade.value = withTiming(1, { duration: motion.duration.standard, easing: Easing.out(Easing.cubic) });
       scale.value = withSpring(1, { damping: 9, stiffness: 140 });
@@ -106,11 +176,28 @@ export function RepCompleteCelebration({
       lineB.value = withDelay(LINE_B_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
       lineC.value = withDelay(LINE_C_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
       lineD.value = withDelay(LINE_D_DELAY_MS, withTiming(1, { duration: CELEBRATION_LINE_FADE_MS }));
+      segmentFill.value = withDelay(
+        SEGMENT_FILL_DELAY_MS,
+        withTiming(1, { duration: SEGMENT_FILL_DURATION_MS, easing: Easing.out(Easing.cubic) })
+      );
+    }
+
+    // One restrained haptic when a level segment is newly earned this celebration.
+    // Reuses the existing 'return' pattern (already used for personal-best detection
+    // in AppRoot.tsx) rather than introducing a new haptic moment. Timed to land
+    // with the fill sweep; instant (no delay) under reduced motion, matching the
+    // instant visual above.
+    let haptic: ReturnType<typeof setTimeout> | undefined;
+    if (hasNewLevelSegment) {
+      haptic = setTimeout(() => fireHaptic('return'), reduceMotion ? 0 : SEGMENT_FILL_DELAY_MS);
     }
 
     const timer = setTimeout(onDismiss, autoDismissMs);
-    return () => clearTimeout(timer);
-  }, [visible, autoDismissMs, onDismiss, reduceMotion, fade, scale, lineA, lineB, lineC, lineD]);
+    return () => {
+      clearTimeout(timer);
+      if (haptic) clearTimeout(haptic);
+    };
+  }, [visible, autoDismissMs, onDismiss, reduceMotion, fade, scale, lineA, lineB, lineC, lineD, segmentFill, hasNewLevelSegment]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -213,18 +300,30 @@ export function RepCompleteCelebration({
               <Animated.View
                 style={[
                   statCardStyle,
-                  stats.staminaLabel.includes('unlocked')
+                  stats.staminaLabelIsLevelProgress
                     ? { borderColor: 'rgba(163,48,40,0.35)', backgroundColor: 'rgba(163,48,40,0.07)' }
                     : { borderColor: 'rgba(92,133,103,0.35)', backgroundColor: 'rgba(92,133,103,0.07)' },
                   d,
                 ]}
               >
                 <Text
-                  className="text-center text-sm font-semibold"
-                  style={{ color: stats.staminaLabel.includes('unlocked') ? '#a33028' : '#5c8567' }}
+                  className="text-center text-sm"
+                  style={{
+                    color: stats.staminaLabelIsLevelProgress ? COLORS.ember : '#5c8567',
+                    fontWeight: stats.staminaLabelIsLevelProgress ? '700' : '600',
+                  }}
                 >
                   {stats.staminaLabel}
                 </Text>
+                {stats.staminaLabelIsLevelProgress && stats.levelSegments && (
+                  <View style={{ marginTop: 10 }}>
+                    <LevelSegmentRow
+                      required={stats.levelSegments.required}
+                      completed={stats.levelSegments.completed}
+                      fillProgress={segmentFill}
+                    />
+                  </View>
+                )}
               </Animated.View>
             )}
           </View>
@@ -241,11 +340,24 @@ export function RepCompleteCelebration({
         {session && stats?.staminaLabel && (
           <Animated.View style={[{ marginTop: stats?.todayCountLabel ? 6 : 24, alignItems: 'center' }, d]}>
             <Text
-              className="text-xs font-bold uppercase tracking-widest"
-              style={{ color: stats.staminaLabel.includes('unlocked') ? '#a33028' : '#5c8567' }}
+              className="uppercase tracking-widest"
+              style={{
+                color: stats.staminaLabelIsLevelProgress ? COLORS.ember : '#5c8567',
+                fontSize: stats.staminaLabelIsLevelProgress ? 13 : 12,
+                fontWeight: stats.staminaLabelIsLevelProgress ? '800' : '700',
+              }}
             >
               {stats.staminaLabel}
             </Text>
+            {stats.staminaLabelIsLevelProgress && stats.levelSegments && (
+              <View style={{ marginTop: 10, width: '100%', maxWidth: 220 }}>
+                <LevelSegmentRow
+                  required={stats.levelSegments.required}
+                  completed={stats.levelSegments.completed}
+                  fillProgress={segmentFill}
+                />
+              </View>
+            )}
           </Animated.View>
         )}
 

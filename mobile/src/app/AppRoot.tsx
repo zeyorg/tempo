@@ -188,7 +188,7 @@ function TempoApp() {
   // activeSession only reflects state as of the last finish/leave/cancel.
   const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
-  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string } } | null>(null);
+  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number } } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
@@ -557,16 +557,18 @@ function TempoApp() {
     if (screen !== 'log') setLogInitialDayKey(null);
   }, [screen]);
 
-  // Seed first challenge if user has no challenges yet
+  // Suggest a new challenge whenever the user has no active one -- not just on
+  // their very first challenge ever. The old `noCompleted` guard meant this
+  // could only ever fire once per account, since completedChallenges never
+  // goes back to empty after the first completion (Problem #9).
   useEffect(() => {
     if (loading) return;
     const noActive = !userState.activeChallenges || userState.activeChallenges.length === 0;
-    const noCompleted = !userState.completedChallenges || userState.completedChallenges.length === 0;
-    if (userState.onboardingComplete && noActive && noCompleted) {
+    if (userState.onboardingComplete && noActive) {
       const suggestion = getSuggestedChallenge(userState);
       if (suggestion) setUserState(prev => startChallenge(prev, suggestion.id));
     }
-  }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.completedChallenges]);
+  }, [loading, userState.onboardingComplete, userState.activeChallenges]);
 
   const handleStartSession = (
     goal: string,
@@ -694,41 +696,72 @@ function TempoApp() {
           }
         : synced;
       setUserState(nextState);
-      if (newlyCompleted.length > 0) {
-        // Queue it — do NOT swap the celebration's content on a timer. The
-        // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
-        // timer keeps running, so replacing the content at 2.5s gave the
-        // challenge only ~700ms and skipped its entrance sequence. It is now
-        // shown from handleCelebrationDismiss, once the rep celebration is done.
-        setPendingChallengeCelebration({ name: newlyCompleted[0].name });
-      }
 
       const summary = getTodaySummary([...userState.sessions, savedSession]);
       const stats = getCompletionStats(savedSession, summary.focusCount);
       const outcome = getCelebrationOutcome(savedSession, status);
-      const personalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
-      if (personalBest) setTimeout(() => fireHaptic('return'), 360);
+      const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
+      if (detectedPersonalBest) setTimeout(() => fireHaptic('return'), 360);
 
-      // Compute stamina progress label to show post-rep feedback.
-      // Only for Deep, non-Recovery sessions that aren't sub-minute.
+      // Compute stamina progress once, up front, from the exact prev/next
+      // getStaminaTracking pair that drives the ring — both the level-up
+      // decision and whether this rep's "+1 progress" label is accurate
+      // depend on it, so it's computed a single time and reused below rather
+      // than re-derived from the session's own planned target/outcome.
       let staminaLabel: string | undefined;
+      let staminaLabelIsLevelProgress = false;
+      let levelSegments: { completed: number; required: number } | undefined;
+      let levelUpPayload: LevelUpPayload | null = null;
       if (!stats.subMinute && savedSession.depth === 'Deep' && savedSession.mode !== 'Recovery') {
         const prevStamina = getStaminaTracking(userState.sessions);
         const nextStamina = getStaminaTracking([...userState.sessions, savedSession]);
-        const levelUpPayload = buildLevelUpPayload(prevStamina, nextStamina);
-        if (levelUpPayload) {
-          // Level up — queue the dedicated celebration to play after the rep celebration dismisses.
-          // Haptics fire from LevelUpCelebration on mount; no inline label (the screen carries the win).
-          setLevelUp(levelUpPayload);
-        } else if (
-          !savedSession.isManual &&
-          (savedSession.targetDurationMinutes || 0) >= prevStamina.currentDurationTarget &&
+        levelUpPayload = buildLevelUpPayload(prevStamina, nextStamina);
+        if (
+          !levelUpPayload &&
           !prevStamina.isMaxLvl &&
-          (status === 'completed' || status === 'returned')
+          nextStamina.level === prevStamina.level &&
+          nextStamina.completionsHit > prevStamina.completionsHit
         ) {
-          // Rep counted toward current level (completed and returned both = +1 pip)
+          // Rep counted toward current level (completed and returned both = +1 pip).
+          // completionsHit only advances when getStaminaTracking itself credited this
+          // rep (live, non-manual, target AND actual duration both at/above the level
+          // threshold) -- not whenever the planned target happened to clear the bar.
           staminaLabel = `+1 rep toward Level ${prevStamina.level + 1} · ${prevStamina.reachTarget}m`;
+          staminaLabelIsLevelProgress = true;
+          levelSegments = { completed: nextStamina.completionsHit, required: nextStamina.completionsRequired };
         }
+      }
+
+      // Priority (Section J): level-up outranks a personal best and a challenge
+      // completion. When this rep also levels the user up, the dedicated
+      // level-up celebration below is the one full-screen follow-up -- a
+      // personal best and/or challenge completion on the same rep fold into a
+      // line on this receipt instead of chaining their own screens.
+      const personalBest = levelUpPayload ? null : detectedPersonalBest;
+      if (newlyCompleted.length > 0) {
+        if (levelUpPayload) {
+          const secondaryRewardParts = [
+            ...(detectedPersonalBest ? [detectedPersonalBest.label] : []),
+            `Also completed: ${newlyCompleted[0].name}`,
+          ];
+          staminaLabel = secondaryRewardParts.join(' · ');
+        } else {
+          // Queue it — do NOT swap the celebration's content on a timer. The
+          // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
+          // timer keeps running, so replacing the content at 2.5s gave the
+          // challenge only ~700ms and skipped its entrance sequence. It is now
+          // shown from handleCelebrationDismiss, once the rep celebration is done.
+          setPendingChallengeCelebration({ name: newlyCompleted[0].name });
+        }
+      } else if (levelUpPayload && detectedPersonalBest) {
+        staminaLabel = detectedPersonalBest.label;
+      }
+
+      if (levelUpPayload) {
+        // Level up — queue the dedicated celebration to play after the rep celebration
+        // dismisses. Haptics fire from LevelUpCelebration on mount; no inline label
+        // beyond the secondary-reward line (if any) set above.
+        setLevelUp(levelUpPayload);
       }
 
       setCelebration({
@@ -740,6 +773,8 @@ function TempoApp() {
           urgesHandledLabel: stats.urgesHandledLabel,
           todayCountLabel: stats.todayCountLabel,
           staminaLabel,
+          staminaLabelIsLevelProgress,
+          levelSegments,
         },
       });
       playSound('repComplete', userState.preferences?.soundEnabled !== false);
@@ -1275,6 +1310,10 @@ function TempoApp() {
       onOpenDevTools={() => setScreen('devtools')}
       onOpenChallenge={() => setScreen('profile')}
       openLadderSignal={openLadderSignal}
+      onDismissRingCoachmark={() => setUserState(prev => ({
+        ...prev,
+        preferences: { ...(prev.preferences || {}), hasSeenRingCoachmark: true },
+      }))}
       onSaveScheduledRep={rep =>
         setUserState(prev => {
           const prefs = prev.preferences || {};
