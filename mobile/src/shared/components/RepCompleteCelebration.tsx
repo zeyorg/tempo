@@ -30,7 +30,7 @@ export interface CelebrationStats {
    * different progression system, e.g. a challenge streak or weekly rhythm line).
    * Drives the extra visual weight and segment-fill animation below — callers
    * setting a non-level `staminaLabel` (e.g. `3-day starter · 1/3`) should leave
-   * this unset. NOTE: not yet wired from AppRoot.tsx — see PR description.
+   * this unset.
    */
   staminaLabelIsLevelProgress?: boolean;
   /**
@@ -38,7 +38,7 @@ export interface CelebrationStats {
    * segment-fill row. `completed` is the segment count AFTER this rep (the
    * newly earned segment, index `completed - 1`, is the one that animates in
    * with a fill sweep and haptic); `required` is the total segments needed to
-   * reach the next level. NOTE: not yet wired from AppRoot.tsx — see PR description.
+   * reach the next level.
    */
   levelSegments?: { completed: number; required: number };
 }

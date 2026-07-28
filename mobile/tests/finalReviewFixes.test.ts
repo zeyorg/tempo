@@ -9,11 +9,13 @@ const repCompleteCelebration = fs.readFileSync(path.join(__dirname, '../src/shar
 const planSessionScreen = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
 
 test('return-trio suggestion excludes completed challenges, not just active ones', () => {
-  const suggestReturnTrio = challenges.slice(
-    challenges.indexOf("id === 'return-trio'") - 200,
-    challenges.indexOf("id === 'return-trio'") + 200,
-  );
-  assert.ok(suggestReturnTrio.includes('completedIds'));
+  // Anchor on the exact fixed line (the special-case short-circuit above the
+  // generic CHALLENGES.find fallback), not just any nearby "return-trio" match --
+  // the fallback's own unrelated completedIds.has(c.id) check sits one line
+  // below a different 'return-trio' occurrence and would false-pass a weaker check.
+  assert.ok(challenges.includes(
+    "if (!activeIds.has('return-trio') && !completedIds.has('return-trio') && metrics.urgesHandled > 0) return CHALLENGES[1];",
+  ));
 });
 
 test('LevelProgressionSheet gates the Focus Tank hint on real capacity growth, not unconditionally', () => {
