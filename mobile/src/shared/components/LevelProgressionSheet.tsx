@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Zap } from 'lucide-react-native';
 import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
+import { capacityForLevel } from '../lib/load';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
 
@@ -274,24 +275,26 @@ export function LevelProgressionSheet({
                             </Text>
                           )}
 
-                          {/* Focus tank hint */}
-                          <View
-                            style={{
-                              marginTop: 12,
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              backgroundColor: 'rgba(92,133,103,0.1)',
-                              borderRadius: 10,
-                              paddingHorizontal: 10,
-                              paddingVertical: 8,
-                              columnGap: 7,
-                            }}
-                          >
-                            <Zap size={11} color="#5c8567" fill="#5c8567" />
-                            <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 16 }}>
-                              Focus Tank grows with your trained range
-                            </Text>
-                          </View>
+                          {/* Focus tank hint — only true while the next level still raises capacity (load.ts caps it at Level 6). */}
+                          {capacityForLevel(lvl.level + 1) > capacityForLevel(lvl.level) && (
+                            <View
+                              style={{
+                                marginTop: 12,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: 'rgba(92,133,103,0.1)',
+                                borderRadius: 10,
+                                paddingHorizontal: 10,
+                                paddingVertical: 8,
+                                columnGap: 7,
+                              }}
+                            >
+                              <Zap size={11} color="#5c8567" fill="#5c8567" />
+                              <Text style={{ fontSize: 12, color: '#5c8567', flex: 1, lineHeight: 16 }}>
+                                Focus Tank grows with your trained range
+                              </Text>
+                            </View>
+                          )}
                         </View>
                       ) : (
                         /* Past or future level row */

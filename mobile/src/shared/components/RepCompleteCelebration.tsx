@@ -94,7 +94,7 @@ function LevelSegmentRow({
         return (
           <View
             key={i}
-            style={{ flex: 1, height: 7, borderRadius: 4, backgroundColor: '#ddd4c4', overflow: 'hidden' }}
+            style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: '#ddd4c4', overflow: 'hidden' }}
           >
             {isEarlierSegment && (
               <View style={{ width: '100%', height: '100%', borderRadius: 4, backgroundColor: COLORS.ember }} />

@@ -754,6 +754,10 @@ function TempoApp() {
         if (secondaryRewardParts.length > 0) {
           staminaLabel = secondaryRewardParts.join(' · ');
         }
+        // Level up — queue the dedicated celebration to play after the rep celebration
+        // dismisses. Haptics fire from LevelUpCelebration on mount; no inline label
+        // beyond the secondary-reward line (if any) set above.
+        setLevelUp(levelUpPayload);
       } else if (newlyCompleted.length > 0) {
         // Queue it — do NOT swap the celebration's content on a timer. The
         // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
@@ -761,13 +765,6 @@ function TempoApp() {
         // challenge only ~700ms and skipped its entrance sequence. It is now
         // shown from handleCelebrationDismiss, once the rep celebration is done.
         setPendingChallengeCelebration({ name: newlyCompleted.map(challenge => challenge.name).join(', ') });
-      }
-
-      if (levelUpPayload) {
-        // Level up — queue the dedicated celebration to play after the rep celebration
-        // dismisses. Haptics fire from LevelUpCelebration on mount; no inline label
-        // beyond the secondary-reward line (if any) set above.
-        setLevelUp(levelUpPayload);
       }
 
       setCelebration({

@@ -59,11 +59,11 @@ test('all newly-completed challenges are surfaced, not just the first', () => {
 
 test('level-up folding of personal best and challenge completions is expressed exactly once', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
-  // The "fold PB (+ challenges) into the level-up receipt line" rule used to be
-  // implemented in two independent branches; it must now build the secondary
-  // reward parts in exactly one place, guarded by a single `if (levelUpPayload)`.
+  // The "fold PB (+ challenges) into the level-up receipt line" rule, and the
+  // setLevelUp(levelUpPayload) call, must both live inside one consolidated
+  // `if (levelUpPayload)` block -- not two separate, non-adjacent checks.
   const levelUpBranchMatches = saveRating.match(/if \(levelUpPayload\) \{/g) || [];
-  assert.strictEqual(levelUpBranchMatches.length, 2); // secondary-reward block + setLevelUp(levelUpPayload) block
+  assert.strictEqual(levelUpBranchMatches.length, 1);
   assert.ok(!saveRating.includes('else if (levelUpPayload && detectedPersonalBest)'));
   assert.ok(saveRating.includes('else if (newlyCompleted.length > 0) {'));
   // Priority ordering preserved: level-up still outranks a standalone personal best

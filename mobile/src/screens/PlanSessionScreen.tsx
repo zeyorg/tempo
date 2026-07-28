@@ -271,17 +271,12 @@ export function PlanSession({
   // ring's actual scoring. isMaxLvl reps still count toward holding the level, but there's no next
   // level to name, so they fall into the warm-up copy branch below. Manual logs never qualify --
   // getStaminaTracking's `if (!session.isManual)` guard excludes them from level-up credit entirely.
-  const qualifiesForStaminaProgress =
-    !manual &&
-    !stamina.isMaxLvl &&
+  const meetsLevelDurationAndEffort =
     current.depth === 'Deep' &&
     current.mode !== 'Recovery' &&
     duration >= stamina.currentDurationTarget;
-  const wouldQualifyIfLive =
-    !stamina.isMaxLvl &&
-    current.depth === 'Deep' &&
-    current.mode !== 'Recovery' &&
-    duration >= stamina.currentDurationTarget;
+  const qualifiesForStaminaProgress = !manual && !stamina.isMaxLvl && meetsLevelDurationAndEffort;
+  const wouldQualifyIfLive = !stamina.isMaxLvl && meetsLevelDurationAndEffort;
   const staminaProgressCopy = qualifiesForStaminaProgress
     ? `This ${duration}m Deep rep advances Level ${stamina.level + 1} if completed Clean or Returned.`
     : manual && wouldQualifyIfLive
@@ -461,7 +456,9 @@ export function PlanSession({
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
         {allDurations.map(item => {
-          const isTrainingTarget = !stamina.isMaxLvl && item === stamina.currentDurationTarget;
+          // Not gated on !isMaxLvl: the current target chip is still "your level target"
+          // at peak level, it just has no further rung to name (see roleLabel/Next range below).
+          const isTrainingTarget = item === stamina.currentDurationTarget;
           const isActive = duration === item;
           const isRecommended = item === recommendedDuration;
           const isScheduledSuggestion = schedSaved && isRecommended && item === duration;
