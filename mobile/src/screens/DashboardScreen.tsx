@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
-import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal, X } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
@@ -16,7 +16,7 @@ import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/chal
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
-import { getStaminaTracking } from '../shared/lib/stamina';
+import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
@@ -148,6 +148,7 @@ export function Dashboard({
   onOpenChallenge,
   openLadderSignal,
   onSaveScheduledRep,
+  onDismissRingCoachmark,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -164,6 +165,8 @@ export function Dashboard({
   onOpenChallenge?: () => void;
   openLadderSignal?: number;
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
+  /** Persists preferences.hasSeenRingCoachmark = true; wire in AppRoot to a setUserState/preferences update. */
+  onDismissRingCoachmark?: () => void;
 }) {
   const [now, setNow] = useState(() => new Date());
   const sessionAnalytics = useMemo(() => {
@@ -207,8 +210,17 @@ export function Dashboard({
     userState.sessions.length === 0 &&
     !userState.preferences?.hasFirstRealReturn;
   const [dismissedFirstRun, setDismissedFirstRun] = useState(false);
-  const [firstRunDuration, setFirstRunDuration] = useState(5);
+  const [firstRunDuration, setFirstRunDuration] = useState(15);
   const showFirstRun = isFirstRun && !dismissedFirstRun;
+  // One-time coachmark introducing the stamina ring, for returning users on a normal
+  // Home view (not shown during the first-run banner). Local state hides it immediately
+  // on dismiss without waiting for the persisted preferences round-trip.
+  const [ringCoachmarkDismissedLocally, setRingCoachmarkDismissedLocally] = useState(false);
+  const showRingCoachmark = !showFirstRun && !userState.preferences?.hasSeenRingCoachmark && !ringCoachmarkDismissedLocally;
+  const handleDismissRingCoachmark = () => {
+    setRingCoachmarkDismissedLocally(true);
+    onDismissRingCoachmark?.();
+  };
   const activeChallenge = useMemo(
     () => getActiveChallengeViews(userState).find(v => !v.isComplete),
     [userState.activeChallenges, userState.sessions],
@@ -355,6 +367,27 @@ export function Dashboard({
               </View>
             </MotionPressable>
           </Animated.View>
+
+          {showRingCoachmark ? (
+            <Animated.View
+              entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.standard)}
+              className="mb-3 w-full flex-row items-start gap-2 rounded-xl border border-rule bg-paper-lift px-3 py-2.5"
+            >
+              <Text className="flex-1 text-xs leading-4 text-ink-mute">
+                At-range Deep reps fill this ring. Clean and Returned both count.
+              </Text>
+              <MotionPressable
+                onPress={handleDismissRingCoachmark}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss stamina ring tip"
+                hitSlop={8}
+                pressScale={0.9}
+                style={{ marginTop: -2 }}
+              >
+                <X size={15} color={COLORS.inkFaint} />
+              </MotionPressable>
+            </Animated.View>
+          ) : null}
 
           <Animated.View entering={FadeIn.delay(reduceMotion ? motion.duration.instant : DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS).duration(reduceMotion ? motion.duration.instant : DASHBOARD_SECTION_ENTER_MS)} className="mb-3 w-full">
             {/* Entire widget → breakdown. Original layout preserved exactly. */}
@@ -874,6 +907,7 @@ function DashboardChallengeCard({
 }
 
 const FIRST_RUN_DURATIONS = [3, 5, 10, 15] as const;
+const LEVEL_ONE_TARGET_MINUTES = STAMINA_LEVELS[0].durationTarget;
 
 function FirstRunBanner({
   duration,
@@ -935,6 +969,11 @@ function FirstRunBanner({
             </MotionPressable>
           ))}
         </View>
+        <Text className="mt-2 text-xs leading-4 text-ink-faint">
+          {duration === LEVEL_ONE_TARGET_MINUTES
+            ? `${LEVEL_ONE_TARGET_MINUTES}m is your Level 1 rep.`
+            : 'Starter rep — shorter reps still build your rhythm and challenges.'}
+        </Text>
         {/* In-app sheet works on every platform (was Android-dead via Alert.prompt). */}
         <MotionPressable
           pressScale={0.96}

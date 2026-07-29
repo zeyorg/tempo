@@ -139,13 +139,13 @@ export function StaminaRing(props: StaminaRingProps) {
         >
           {durationMinutes}
         </Text>
-        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>min target</Text>
+        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>min range</Text>
         <View className="mt-2 items-center" style={{ maxWidth: progressMaxWidth }}>
           {isMaxLevel ? (
             <Text className="font-bold uppercase tracking-wide text-sage" style={{ fontSize: progressSize }}>Top tier, keep training</Text>
           ) : (
             <Text className="font-normal tracking-wide text-ink-faint" style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
-              {completionsHit}/{completionsRequired} reps toward {reachTarget}m
+              {completionsHit}/{completionsRequired} · NEXT {reachTarget}M
             </Text>
           )}
         </View>

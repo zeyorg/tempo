@@ -32,3 +32,42 @@ test('custom Plan Session durations persist in user preferences', () => {
   assert.ok(appRoot.includes('onAddCustomDuration={duration =>'));
   assert.ok(appRoot.includes('customDurations: [...customDurations, duration].sort'));
 });
+
+test('personal best keeps its extended dismiss time even when folded into a level-up', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  // The celebration payload tracks whether a PB was detected on this rep as its
+  // own boolean, independent of whether `personalBest` itself got nulled out
+  // for folding into the level-up receipt line.
+  assert.ok(saveRating.includes('personalBestDetected: Boolean(detectedPersonalBest)'));
+  assert.ok(saveRating.indexOf('const personalBest = levelUpPayload ? null : detectedPersonalBest;')
+    < saveRating.indexOf('personalBestDetected: Boolean(detectedPersonalBest)'));
+  // autoDismissMs must key off that boolean, not off celebration.personalBest --
+  // otherwise a rep that shows MORE text (the folded-in PB line) gets LESS time.
+  assert.ok(appRoot.includes("autoDismissMs={celebration?.stats?.personalBestDetected ? 4200 : undefined}"));
+  assert.ok(!appRoot.includes('autoDismissMs={celebration?.personalBest ?'));
+});
+
+test('all newly-completed challenges are surfaced, not just the first', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  // Both the staminaLabel-folding path and the queued-celebration path join
+  // every newly-completed challenge's name, not just newlyCompleted[0].
+  assert.ok(saveRating.includes("newlyCompleted.map(challenge => challenge.name).join(', ')"));
+  assert.ok(saveRating.includes("setPendingChallengeCelebration({ name: newlyCompleted.map(challenge => challenge.name).join(', ') });"));
+  // Guard against regressing back to only ever reading the first completed challenge.
+  assert.ok(!saveRating.includes('newlyCompleted[0]'));
+});
+
+test('level-up folding of personal best and challenge completions is expressed exactly once', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  // The "fold PB (+ challenges) into the level-up receipt line" rule, and the
+  // setLevelUp(levelUpPayload) call, must both live inside one consolidated
+  // `if (levelUpPayload)` block -- not two separate, non-adjacent checks.
+  const levelUpBranchMatches = saveRating.match(/if \(levelUpPayload\) \{/g) || [];
+  assert.strictEqual(levelUpBranchMatches.length, 1);
+  assert.ok(!saveRating.includes('else if (levelUpPayload && detectedPersonalBest)'));
+  assert.ok(saveRating.includes('else if (newlyCompleted.length > 0) {'));
+  // Priority ordering preserved: level-up still outranks a standalone personal best
+  // and a standalone challenge celebration (both fold into staminaLabel, no separate screen).
+  assert.ok(saveRating.indexOf('const personalBest = levelUpPayload ? null : detectedPersonalBest;')
+    < saveRating.indexOf('if (levelUpPayload) {'));
+});

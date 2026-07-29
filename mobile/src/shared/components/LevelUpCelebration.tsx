@@ -283,8 +283,8 @@ export function LevelUpCelebration({
   if (!visible || !payload) return null;
 
   const subtitle = payload.isMax
-    ? `${payload.newTarget} min target · longest rep ever`
-    : `${payload.newTarget} min target · new length unlocked`;
+    ? `${payload.newTarget} min range · longest rep ever`
+    : `${payload.newTarget} min range · trained range grew`;
 
   // Tap only fast-forwards, and only after the guard window — it can never skip the moment.
   const handlePress = () => {
@@ -350,7 +350,7 @@ export function LevelUpCelebration({
               <ChevronUp size={15} color="rgba(163,48,40,0.45)" strokeWidth={2.6} />
             </View>
             <Text style={{ fontSize: 12, fontWeight: '700', letterSpacing: 2.4, textTransform: 'uppercase', color: CELEBRATION_PALETTE.kicker }}>
-              {payload.isMax ? 'Peak reached' : 'Stamina up'}
+              {payload.isMax ? 'Peak reached' : 'Range expanded'}
             </Text>
           </Animated.View>
 

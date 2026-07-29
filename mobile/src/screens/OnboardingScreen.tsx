@@ -1830,7 +1830,7 @@ function GuidedRep({
           <View className="mt-5 max-w-[320px] flex-row items-start gap-2.5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
             <TrendingUp size={18} color={EMBER} strokeWidth={2} />
             <AppText className="min-w-0 flex-1 text-sm leading-[19px] text-ink-mute">
-              Every rep you finish, or come back to, levels you up. Higher levels unlock longer reps.
+              A training rep you finish, or come back to, levels you up.
             </AppText>
           </View>
           <Animated.View

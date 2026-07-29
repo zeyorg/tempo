@@ -266,6 +266,23 @@ export function PlanSession({
   const current = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
   const estimatedCost = Math.round(duration * getLoadFactor(current.mode, current.depth));
 
+  // Mirrors getStaminaTracking's own qualification rule (isStaminaWork = Deep && mode !== 'Recovery',
+  // attemptedAtLevel = duration >= currentDurationTarget) so this preview can never drift from the
+  // ring's actual scoring. isMaxLvl reps still count toward holding the level, but there's no next
+  // level to name, so they fall into the warm-up copy branch below. Manual logs never qualify --
+  // getStaminaTracking's `if (!session.isManual)` guard excludes them from level-up credit entirely.
+  const meetsLevelDurationAndEffort =
+    current.depth === 'Deep' &&
+    current.mode !== 'Recovery' &&
+    duration >= stamina.currentDurationTarget;
+  const qualifiesForStaminaProgress = !manual && !stamina.isMaxLvl && meetsLevelDurationAndEffort;
+  const wouldQualifyIfLive = !stamina.isMaxLvl && meetsLevelDurationAndEffort;
+  const staminaProgressCopy = qualifiesForStaminaProgress
+    ? `This ${duration}m Deep rep advances Level ${stamina.level + 1} if completed Clean or Returned.`
+    : manual && wouldQualifyIfLive
+    ? "Manual logs don't advance your trained range."
+    : `This is a warm-up rep. Your trained range stays at ${stamina.currentDurationTarget}m.`;
+
   const applyScheduledRepTemplate = (rep: ScheduledRep) => {
     if (isScheduledRepTemplateApplied(rep)) {
       const restore = templateRestoreRef.current;
@@ -439,12 +456,27 @@ export function PlanSession({
       <StatLabel>Duration</StatLabel>
       <View className="mb-5 flex-row flex-wrap gap-2">
         {allDurations.map(item => {
-          const isTrainingTarget = !stamina.isMaxLvl && item === stamina.currentDurationTarget;
+          // Not gated on !isMaxLvl: the current target chip is still "your level target"
+          // at peak level, it just has no further rung to name (see roleLabel/Next range below).
+          const isTrainingTarget = item === stamina.currentDurationTarget;
           const isActive = duration === item;
           const isRecommended = item === recommendedDuration;
           const isScheduledSuggestion = schedSaved && isRecommended && item === duration;
           const suggestionBadgeLabel = isScheduledSuggestion ? 'Scheduled' : isRecommended ? 'Suggested' : null;
           const isNew = newlyUnlocked.has(item);
+          // Progression role for this chip, relative to the ladder (Section G):
+          // current target = Trained (or Newly established, reusing the same
+          // newlyUnlocked recency signal the dashed "new" highlight already uses),
+          // the not-yet-earned next rung = Next range, anything below the current
+          // target = Warm-up. Custom durations above the next rung get no role.
+          const roleLabel =
+            isTrainingTarget
+              ? (newlyUnlocked.has(item) ? 'Newly established' : 'Trained')
+              : !stamina.isMaxLvl && item === stamina.reachTarget
+              ? 'Next range'
+              : item < stamina.currentDurationTarget
+              ? 'Warm-up'
+              : null;
           return (
             <View key={item} style={{ alignItems: 'center' }}>
               <View style={{ position: 'relative' }}>
@@ -456,7 +488,8 @@ export function PlanSession({
                     `${item} minutes` +
                     (isTrainingTarget ? ', your level target' : '') +
                     (suggestionBadgeLabel ? `, ${suggestionBadgeLabel.toLowerCase()}` : '') +
-                    (isNew ? ', newly unlocked' : '')
+                    (isNew ? ', newly unlocked' : '') +
+                    (roleLabel ? `, ${roleLabel.toLowerCase()}` : '')
                   }
                   className={'min-w-[64px] items-center rounded-lg border px-3 py-2 ' + (isActive ? 'border-ember bg-ember' : isTrainingTarget ? 'border-sage/60 bg-sage/10' : 'border-rule bg-paper-lift')}
                   style={isNew && !isActive ? { borderColor: '#a37a4f', borderStyle: 'dashed' } : undefined}
@@ -495,6 +528,15 @@ export function PlanSession({
                   />
                 )}
               </View>
+              {roleLabel && (
+                <Text
+                  className="mt-0.5 text-center text-[8px] font-bold uppercase tracking-wide text-ink-faint"
+                  style={{ maxWidth: 72 }}
+                  numberOfLines={2}
+                >
+                  {roleLabel}
+                </Text>
+              )}
             </View>
           );
         })}
@@ -545,6 +587,9 @@ export function PlanSession({
           );
         })}
       </View>
+
+      <Text className="mb-5 text-xs leading-5 text-ink-mute">{staminaProgressCopy}</Text>
+
       {/* Focus Tank drain preview */}
       <View className={`mb-5 rounded-xl border px-3 py-3 ${tankTone.card}`}>
         {/* Header: label + cost */}
