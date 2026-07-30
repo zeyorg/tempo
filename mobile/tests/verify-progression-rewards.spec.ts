@@ -260,9 +260,9 @@ test.describe('Progression/reward redesign — visual verification', () => {
 
   // ---------------------------------------------------------------------
   // 5. Challenge completion — "Challenge complete" / "TRAINING MILESTONE",
-  //    and the You screen's premium-gated Training milestones card.
+  //    and the You screen's premium-gated Completed challenges card.
   // ---------------------------------------------------------------------
-  test('challenge completion celebration and You screen training milestones card', async ({ page }) => {
+  test('challenge completion celebration and You screen completed challenges card', async ({ page }) => {
     await seedState(page, {
       onboardingComplete: true,
       sessions: [
@@ -291,10 +291,10 @@ test.describe('Progression/reward redesign — visual verification', () => {
     await page.getByText('TAP ANYWHERE TO DISMISS').click();
     await expect(challengeComplete).toHaveCount(0);
     await page.getByRole('tab', { name: 'You' }).click();
-    // Training milestones lives in AnalyticsScreen's collapsible "deeper stats" section
+    // Completed challenges lives in AnalyticsScreen's collapsible "deeper stats" section
     // (showBreakdown, collapsed by default) alongside Records/Trends/History.
     await page.getByRole('button', { name: 'Show deeper stats' }).click();
-    const trainingMilestones = page.getByText('Training milestones');
+    const trainingMilestones = page.getByText('Completed challenges');
     await expect(trainingMilestones).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('3-day starter')).toBeVisible();
     await trainingMilestones.scrollIntoViewIfNeeded();

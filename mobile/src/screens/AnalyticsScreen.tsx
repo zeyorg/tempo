@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Animated, {
   FadeIn,
@@ -11,15 +11,15 @@ import Animated, {
 import { format, startOfDay, subDays } from 'date-fns';
 import { timeFromDayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import {
-  Award,
   BadgeCheck,
   CalendarDays,
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Dumbbell,
+  Flame,
   Gauge,
   HeartPulse,
   Lock,
@@ -27,7 +27,6 @@ import {
   Route,
   RotateCcw,
   Settings,
-  ShieldCheck,
   Minus,
   Sparkles,
   Target,
@@ -41,7 +40,9 @@ import { AppText, Card, Screen, SectionLabel, StatLabel } from '../components';
 import { SkillStageModal } from '../shared/components/SkillStageModal';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
-import { getAchievements, getSkillStages, Achievement, SkillStage } from '../shared/lib/achievements';
+import { AchievementDetailSheet } from '../shared/components/AchievementDetailSheet';
+import { ACHIEVEMENT_IMAGES, ACHIEVEMENT_CATEGORY } from '../shared/lib/achievementDisplay';
+import { getAchievements, getSkillStages, Achievement, SkillStage, SkillStageId } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
@@ -86,6 +87,15 @@ const TEAL = '#5c8567';
 const SLATE = COLORS.inkSoft;
 const CLAY = '#a37a4f';
 const RUST = '#c2380a';
+
+const SKILL_STAGE_COLOR: Record<SkillStageId, string> = {
+  awareness: CLAY,
+  delay: TEAL,
+  return: EMBER,
+  friction: CLAY,
+  endurance: RUST,
+  recovery: TEAL,
+};
 const INK_MUTE = '#2e2622';
 const RULE = '#ddd4c4';
 const PROGRESS_FILL_DURATION_MS = 400;
@@ -267,11 +277,13 @@ export function AnalyticsView({
   );
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
+  const [selectedAchievement, setSelectedAchievement] = useState<Achievement | null>(null);
+  const [achievementSheetOpen, setAchievementSheetOpen] = useState(false);
 
   const showSkillPath = premium && metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
+  const currentStage = stages.find(stage => stage.current);
 
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const [showAllBadges, setShowAllBadges] = useState(false);
   const reduceMotion = useReducedMotionPreference();
   const breakdownChevronRot = useSharedValue(0);
   const breakdownChevronStyle = useAnimatedStyle(() => ({
@@ -475,40 +487,47 @@ export function AnalyticsView({
           {completedChallengeEntries.length > 0 && (
             <TrainingMilestonesCard entries={completedChallengeEntries} />
           )}
-          <MotionPressable
-            onPress={() => setShowAllBadges(prev => !prev)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showAllBadges }}
-            accessibilityLabel={showAllBadges ? 'Hide all training records' : `See all ${achievements.length} training records`}
-            className="mb-4 min-h-[44px] flex-row items-center justify-between rounded-lg border border-rule bg-paper-lift px-4 py-3"
-            pressScale={0.99}
-          >
-            <Text className="text-sm font-semibold text-ink">All training records</Text>
-            <Text className="text-xs font-semibold text-ink-mute">{showAllBadges ? 'Hide' : `See all ${achievements.length}`}</Text>
-          </MotionPressable>
-          {showAllBadges && (
-            <Animated.View
-              entering={FadeIn.duration(ANALYTICS_SECTION_ENTER_MS)}
-              exiting={FadeOut.duration(ANALYTICS_SECTION_EXIT_MS)}
-              className="mb-5 rounded-lg bg-paper-lift px-4"
-            >
-              {achievements.map((achievement, index, list) => (
-                <AchievementRecord key={achievement.id} achievement={achievement} last={index === list.length - 1} />
-              ))}
-            </Animated.View>
+          {showSkillPath && currentStage && (
+            <View className="mb-4">
+              <StatLabel>Current focus</StatLabel>
+              <MotionPressable
+                onPress={() => setActiveStage(currentStage)}
+                accessibilityRole="button"
+                accessibilityLabel={`Current focus: ${currentStage.title}. ${currentStage.nextAction}`}
+                pressScale={0.98}
+                style={{
+                  borderRadius: 16,
+                  borderWidth: 1.5,
+                  borderColor: SKILL_STAGE_COLOR[currentStage.id],
+                  backgroundColor: `${SKILL_STAGE_COLOR[currentStage.id]}1a`,
+                  padding: 14,
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: SKILL_STAGE_COLOR[currentStage.id], marginBottom: 6 }}>
+                  {currentStage.title}
+                </Text>
+                <Text style={{ fontSize: 13, lineHeight: 19, color: '#2e2622' }}>{currentStage.nextAction}</Text>
+                <Text style={{ marginTop: 8, fontSize: 11, fontWeight: '600', color: '#3d3530' }}>{currentStage.progressLabel}</Text>
+              </MotionPressable>
+            </View>
           )}
 
-          {showSkillPath && (
-            <View className="mb-4">
-              <StatLabel>Skills</StatLabel>
-              <View className="rounded-lg border border-rule bg-paper-lift px-4">
-                {stages.map((stage, index) => (
-                  <MotionPressable key={stage.id} onPress={() => setActiveStage(stage)} accessibilityRole="button" accessibilityLabel={stage.id}>
-                    <SkillRecord stage={stage} last={index === stages.length - 1} />
-                  </MotionPressable>
+          {achievements.length > 0 && (
+            <>
+              <SectionHeader title="Training badges" />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginBottom: 20 }}>
+                {achievements.map(achievement => (
+                  <AchievementBadge
+                    key={achievement.id}
+                    achievement={achievement}
+                    onPress={() => {
+                      setSelectedAchievement(achievement);
+                      setAchievementSheetOpen(true);
+                    }}
+                  />
                 ))}
               </View>
-            </View>
+            </>
           )}
         </Animated.View>
       )}
@@ -539,6 +558,11 @@ export function AnalyticsView({
         onClose={() => setTankDayKey(null)}
       />
     )}
+    <AchievementDetailSheet
+      achievement={selectedAchievement}
+      visible={achievementSheetOpen}
+      onClose={() => setAchievementSheetOpen(false)}
+    />
     <UpgradePaywallSheet
       visible={categoryPaywallOpen}
       onClose={() => setCategoryPaywallOpen(false)}
@@ -1596,16 +1620,20 @@ function SnapshotCard({
 }
 
 function MilestoneSpotlight({ achievement }: { achievement: Achievement }) {
-  const Icon = ACHIEVEMENT_ICONS[achievement.id] ?? Trophy;
+  const image = ACHIEVEMENT_IMAGES[achievement.id];
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift p-3">
       <View className="flex-row items-center gap-3">
-        <View className="h-9 w-9 items-center justify-center rounded-lg bg-ember/10">
-          <Icon size={19} color={EMBER} strokeWidth={2} />
+        <View className="h-11 w-9 items-center justify-center">
+          {image ? (
+            <Image source={image} resizeMode="contain" style={{ width: 36, height: 44 }} />
+          ) : (
+            <Trophy size={19} color={EMBER} strokeWidth={2} />
+          )}
         </View>
         <View className="flex-1">
           <Text className="text-xs font-bold uppercase tracking-wide text-ember">Latest milestone</Text>
-          <Text className="mt-0.5 text-base font-bold text-ink" numberOfLines={1}>{achievement.title}</Text>
+          <Text className="mt-0.5 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body18 }} numberOfLines={1}>{achievement.title}</Text>
           <Text className="mt-0.5 text-xs leading-4 text-ink-mute" numberOfLines={2}>{achievement.description}</Text>
         </View>
       </View>
@@ -1863,6 +1891,12 @@ function ChallengeRow({ view }: { view: ActiveChallengeView }) {
 
 // Training milestones: completed challenges read from userState.completedChallenges,
 // with display copy resolved from the existing challenge definitions (no new data model).
+const CHALLENGE_ICON: Record<string, { icon: LucideIcon; color: string }> = {
+  'starter-3day': { icon: CalendarDays, color: CLAY },
+  'return-trio': { icon: RotateCcw, color: TEAL },
+  'deep-cut': { icon: Flame, color: RUST },
+};
+
 function TrainingMilestonesCard({ entries }: { entries: ChallengeProgress[] }) {
   const rows = entries
     .map(entry => ({ entry, def: getChallengeById(entry.id) }))
@@ -1872,52 +1906,25 @@ function TrainingMilestonesCard({ entries }: { entries: ChallengeProgress[] }) {
 
   return (
     <Card className="mb-4 border-rule">
-      <StatLabel>Training milestones</StatLabel>
-      {rows.map(({ entry, def }, i) => (
-        <View key={`${entry.id}-${entry.completedAt ?? i}`} className={`py-3 ${i === rows.length - 1 ? '' : 'border-b border-rule'}`}>
-          <View className="flex-row items-start gap-3">
-            <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
-              <Trophy size={16} color={EMBER} strokeWidth={1.9} />
-            </View>
-            <View className="flex-1">
-              <Text className="text-xs font-bold uppercase tracking-wide text-ember">Challenge complete</Text>
-              <Text className="mt-1 font-semibold text-ink" numberOfLines={1}>{def.name}</Text>
-              <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{def.description}</Text>
+      <StatLabel>Completed challenges</StatLabel>
+      {rows.map(({ entry, def }, i) => {
+        const { icon: ChallengeIcon, color } = CHALLENGE_ICON[def.id] ?? { icon: Trophy, color: EMBER };
+        return (
+          <View key={`${entry.id}-${entry.completedAt ?? i}`} className={`py-3 ${i === rows.length - 1 ? '' : 'border-b border-rule'}`}>
+            <View className="flex-row items-start gap-3">
+              <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
+                <ChallengeIcon size={16} color={color} strokeWidth={1.9} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-xs font-bold uppercase tracking-wide" style={{ color }}>Challenge complete</Text>
+                <Text className="mt-1 font-semibold text-ink" numberOfLines={1}>{def.name}</Text>
+                <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{def.description}</Text>
+              </View>
             </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </Card>
-  );
-}
-
-function SkillRecord({ stage, last }: { stage: SkillStage; last: boolean }) {
-  const status = stage.current ? 'Current' : stage.unlocked ? 'Trained' : 'Not yet';
-  const progressColor = stage.current ? EMBER : stage.unlocked ? TEAL : SLATE;
-  const StatusIcon = stage.current ? Target : stage.unlocked ? CheckCircle2 : Lock;
-
-  return (
-    <View className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
-      <View className="mb-2 flex-row items-start gap-3">
-        <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
-          <StatusIcon size={16} color={progressColor} strokeWidth={1.9} />
-        </View>
-        <View className="flex-1">
-          <View className="flex-row items-center justify-between gap-3">
-            <Text className="flex-1 font-semibold text-ink" numberOfLines={1}>
-              {stage.title}
-            </Text>
-            <Text className={`text-xs font-bold uppercase tracking-wide ${stage.current ? 'text-ember' : stage.unlocked ? 'text-sage' : 'text-ink-faint'}`}>
-              {status}
-            </Text>
-          </View>
-          <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{stage.description}</Text>
-          <View className="mt-2">
-            <ProgressBar value={stage.progress} color={progressColor} track="bg-rule" />
-          </View>
-        </View>
-      </View>
-    </View>
   );
 }
 
@@ -2020,43 +2027,50 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
   );
 }
 
-const ACHIEVEMENT_ICONS: Record<string, LucideIcon> = {
-  'first-catch': Sparkles,
-  'delay-win': ShieldCheck,
-  'returned-once': TrendingUp,
-  'returned-three': Route,
-  'pattern-found': Target,
-  'friction-builder': Award,
-  'clean-rep': BadgeCheck,
-  'longer-fuse': HeartPulse,
-  'range-unlock': Trophy,
-  'comeback-rep': RotateCcw,
-};
-
-function AchievementRecord({ achievement, last }: { achievement: Achievement; last: boolean }) {
-  const progress = achievement.target > 0 ? achievement.progress / achievement.target : 0;
-  const color = achievement.unlocked ? EMBER : SLATE;
-  const status = achievement.unlocked ? 'Logged' : `${achievement.progress}/${achievement.target}`;
-  const Icon = achievement.unlocked ? (ACHIEVEMENT_ICONS[achievement.id] ?? Award) : Lock;
+function AchievementBadge({ achievement, onPress }: { achievement: Achievement; onPress: () => void }) {
+  const category = ACHIEVEMENT_CATEGORY[achievement.id];
+  const caption = achievement.unlocked ? category?.label : `${category?.label ?? ''}${category?.label ? ' · ' : ''}${achievement.progress}/${achievement.target}`;
+  const image = ACHIEVEMENT_IMAGES[achievement.id];
 
   return (
-    <View className={`py-3 ${last ? '' : 'border-b border-rule'}`}>
-      <View className="mb-2 flex-row items-start gap-3">
-        <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-lg bg-paper">
-          <Icon size={16} color={color} strokeWidth={1.9} />
-        </View>
-        <View className="flex-1">
-          <View className="flex-row items-start justify-between gap-3">
-            <Text className="flex-1 font-semibold text-ink" numberOfLines={1}>{achievement.title}</Text>
-            <Text className={`text-xs font-bold uppercase tracking-wide ${achievement.unlocked ? 'text-ember' : 'text-ink-faint'}`}>
-              {status}
-            </Text>
+    <MotionPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${achievement.title}. ${category?.label ?? ''}. ${achievement.unlocked ? 'Logged' : `${achievement.progress}/${achievement.target} progress`}. View details.`}
+      pressScale={0.97}
+      style={{
+        width: '48%',
+        marginBottom: 16,
+        alignItems: 'center',
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: '#ddd4c4',
+        backgroundColor: '#fdf8f0',
+        paddingHorizontal: 8,
+        paddingVertical: 12,
+      }}
+    >
+      <View style={{ marginBottom: 8, height: 64, width: 56, alignItems: 'center', justifyContent: 'center' }}>
+        {image ? (
+          <Image source={image} resizeMode="contain" style={{ width: 56, height: 70, opacity: achievement.unlocked ? 1 : 0.35 }} />
+        ) : (
+          <Trophy size={32} color={COLORS.inkSoft} strokeWidth={1.6} style={{ opacity: achievement.unlocked ? 1 : 0.35 }} />
+        )}
+        {achievement.unlocked ? (
+          <View style={{ position: 'absolute', right: -4, top: -4, height: 20, width: 20, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#5c8567' }}>
+            <Check size={11} color="#f8f2e6" strokeWidth={2.6} />
           </View>
-          <Text className="mt-1 text-xs leading-5 text-ink-faint" numberOfLines={2}>{achievement.description}</Text>
-        </View>
+        ) : (
+          <View style={{ position: 'absolute', right: -4, top: -4, height: 20, width: 20, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#867f78' }}>
+            <Lock size={10} color="#f8f2e6" strokeWidth={2.2} />
+          </View>
+        )}
       </View>
-      <ProgressBar value={progress} color={color} track="bg-rule" />
-    </View>
+      <Text style={{ textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#1e1714' }} numberOfLines={2}>{achievement.title}</Text>
+      <Text style={{ marginTop: 2, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, color: achievement.unlocked ? category?.color : COLORS.inkSoft }} numberOfLines={1}>
+        {caption}
+      </Text>
+    </MotionPressable>
   );
 }
 
