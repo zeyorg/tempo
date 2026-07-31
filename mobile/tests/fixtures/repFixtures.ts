@@ -1,6 +1,13 @@
-import { createId } from '../../id';
-import { PauseBlock, SessionData, SessionMode, SessionRating, UserState } from '../types';
-import { STAMINA_LEVELS } from './stamina';
+﻿// Rep-building fixtures for the test suite.
+//
+// These used to live at src/shared/lib/devTools.ts, backing the in-app Dev Tools
+// screen. That screen was removed from the product, but the builders are still
+// the most convenient way for tests to construct realistic rep histories, so
+// they moved here rather than being deleted. Test-only: nothing in src/ imports
+// this file.
+import { createId } from '../../src/id';
+import { PauseBlock, SessionData, SessionMode, SessionRating, UserState } from '../../src/shared/types';
+import { STAMINA_LEVELS } from '../../src/shared/lib/stamina';
 
 // Maps the dev-facing outcome vocabulary to the RepOutcome stored on a session.
 export type DevOutcome = 'clean' | 'returned' | 'escaped';

@@ -1,5 +1,5 @@
 import { getDailyCapacityRemaining } from '../src/shared/lib/load';
-import { buildLoggedRep } from '../src/shared/lib/devTools';
+import { buildLoggedRep } from './fixtures/repFixtures';
 import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
@@ -361,7 +361,7 @@ test('actual multi-route sessions count each route in urge analytics', () => {
 test('serializeToCSV returns header only for empty history', () => {
   assert.strictEqual(
     serializeToCSV([]),
-    'date,duration_minutes,urges,returns,outcome,category\n',
+    'date,goal,duration_minutes,urges,returns,outcome,category\n',
   );
 });
 
@@ -392,7 +392,7 @@ test('serializeToCSV escapes category text and counts urges and returns', () => 
 
   assert.strictEqual(
     csv,
-    'date,duration_minutes,urges,returns,outcome,category\n2026-06-25,1.5,2,1,returned,"Deep, ""Work""\nBlock"\n',
+    'date,goal,duration_minutes,urges,returns,outcome,category\n2026-06-25,Test one focused rep,1.5,2,1,returned,"Deep, ""Work""\nBlock"\n',
   );
 });
 

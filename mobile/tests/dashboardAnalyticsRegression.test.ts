@@ -7,10 +7,12 @@ declare const test: (name: string, fn: () => void) => void;
 const dashboardSource = fs.readFileSync(path.join(__dirname, '../src/screens/DashboardScreen.tsx'), 'utf8');
 const analyticsSource = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
 
-test('dashboard refreshes scheduled-rep timing and clears both timers on unmount', () => {
+test('dashboard refreshes scheduled-rep timing and clears its timer on unmount', () => {
   assert.match(dashboardSource, /setInterval\(\(\) => setNow\(new Date\(\)\), 30_000\)/);
   assert.match(dashboardSource, /return \(\) => clearInterval\(interval\)/);
-  assert.match(dashboardSource, /if \(devTapTimer\.current\) clearTimeout\(devTapTimer\.current\)/);
+  // The dev-tap timer this used to also assert on went away with the Dev Tools
+  // screen; the scheduled-rep interval above is now the only timer here.
+  assert.doesNotMatch(dashboardSource, /devTapTimer/);
   assert.match(dashboardSource, /<ScheduledRepPreview[\s\S]*?now=\{now\}/);
 });
 

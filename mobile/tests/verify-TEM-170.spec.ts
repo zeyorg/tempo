@@ -1,5 +1,5 @@
 import { test, expect, chromium } from '@playwright/test';
-import { buildSeededReps } from '../src/shared/lib/devTools';
+import { buildSeededReps } from './fixtures/repFixtures';
 
 const APP_URL = 'http://localhost:8170';
 

@@ -28,7 +28,6 @@ import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
-const ENABLE_DEV_TEST_CONTROLS = typeof __DEV__ !== 'undefined' && __DEV__;
 const DASHBOARD_RING_SIZE = 236;
 const TANK_FILL_DURATION_MS = 500;
 const DASHBOARD_SECTION_ENTER_MS = 180;
@@ -144,7 +143,6 @@ export function Dashboard({
   onEmergencyClick,
   onResumeTomorrowsTask,
   onDismissTomorrowsTask,
-  onOpenDevTools,
   onOpenChallenge,
   openLadderSignal,
   onSaveScheduledRep,
@@ -161,7 +159,6 @@ export function Dashboard({
   onEmergencyClick: () => void;
   onResumeTomorrowsTask: () => void;
   onDismissTomorrowsTask: () => void;
-  onOpenDevTools: () => void;
   onOpenChallenge?: () => void;
   openLadderSignal?: number;
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
@@ -257,8 +254,6 @@ export function Dashboard({
         reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
       })
     : () => onStartRep(quickRep);
-  const [devTapCount, setDevTapCount] = useState(0);
-  const devTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
@@ -267,10 +262,6 @@ export function Dashboard({
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => () => {
-    if (devTapTimer.current) clearTimeout(devTapTimer.current);
   }, []);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
@@ -292,18 +283,7 @@ export function Dashboard({
     <View style={{ flex: 1 }}>
       <Screen>
         <View className="mb-3 flex-row items-center justify-between">
-          <MotionPressable pressScale={0.97} onPress={() => {
-              if (!ENABLE_DEV_TEST_CONTROLS) return;
-              if (devTapTimer.current) clearTimeout(devTapTimer.current);
-              const next = devTapCount + 1;
-              if (next >= 5) {
-                setDevTapCount(0);
-                onOpenDevTools();
-              } else {
-                setDevTapCount(next);
-                devTapTimer.current = setTimeout(() => setDevTapCount(0), 1500);
-              }
-            }}>
+          <View>
             <View className="flex-row items-center">
               <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
                 <TempoLogo size={36} />
@@ -315,7 +295,7 @@ export function Dashboard({
                 Tempo
               </Text>
             </View>
-          </MotionPressable>
+          </View>
           <View className="flex-row items-center gap-3">
             <ConsistencyChip label={consistency.label} compactLabel={consistency.compactLabel} />
             <MotionPressable

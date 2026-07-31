@@ -14,8 +14,6 @@ export { RecoveryView } from './RecoveryScreen';
 export { ShutdownRitual } from './ShutdownScreen';
 export { SettingsView } from './SettingsScreen';
 export { CategoryManagementView } from './CategoryManagementScreen';
-export { DevToolsView } from './DevToolsScreen';
 export { fireHaptic } from '../shared/lib/haptics';
 export { todayKey } from '../shared/lib/dateTime';
-export { buildDevThreeDayState, buildDevEmptyState } from '../shared/lib/devSeed';
 export { escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';

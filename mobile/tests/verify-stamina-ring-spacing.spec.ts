@@ -1,5 +1,6 @@
-import { test, expect, chromium, Page } from '@playwright/test';
+import { test, expect, chromium, Browser } from '@playwright/test';
 import { STORAGE } from './helpers';
+import { buildStateAtLevel } from './fixtures/repFixtures';
 
 const APP_URL = 'http://localhost:8099';
 
@@ -13,41 +14,34 @@ const LEVELS = [
   { level: 9, target: 150, required: 0 },
 ];
 
-async function openDevTools(page: Page) {
-  const logo = page.getByText('Tempo').first();
-  await expect(logo).toBeVisible({ timeout: 12000 });
-  for (let i = 0; i < 5; i += 1) {
-    await logo.click();
-  }
-  await expect(page.getByText('Dev tools')).toBeVisible({ timeout: 8000 });
-}
-
-async function setLevel(page: Page, level: number) {
-  await page.getByRole('button', { name: String(level), exact: true }).click();
-  page.once('dialog', dialog => dialog.accept());
-  await page.getByRole('button', { name: new RegExp(`Rebuild history at level ${level}`) }).click();
-  await expect(page.getByText(`L${level}`, { exact: true })).toBeVisible({ timeout: 8000 });
-  await page.getByRole('button', { name: /back to dashboard/i }).click();
+// This used to drive the in-app Dev Tools screen (5 taps on the logo, then
+// "Rebuild history at level N"). That screen was removed from the product, so
+// each level's rep history is now seeded straight into storage with the very
+// builder Dev Tools used to call.
+//
+// One context per level, deliberately: addInitScript re-runs on every
+// navigation, so seeding a level into an existing context and reloading would
+// just be overwritten by the context's original init script.
+async function openAtLevel(browser: Browser, level: number) {
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  const state = buildStateAtLevel(STORAGE.state as any, level);
+  await context.addInitScript(seeded => {
+    localStorage.setItem('tempo_user_state', JSON.stringify(seeded));
+  }, { version: 1, state, ownerId: null });
+  const page = await context.newPage();
+  await page.goto(APP_URL);
+  return { context, page };
 }
 
 test('stamina ring keeps segment gaps consistent across levels', async () => {
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
-  await context.addInitScript(state => {
-    localStorage.setItem('tempo_user_state', JSON.stringify(state));
-  }, STORAGE);
-  const page = await context.newPage();
-
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-
-  await page.goto(APP_URL);
 
   for (const level of LEVELS) {
-    await openDevTools(page);
-    await setLevel(page, level.level);
+    const { context, page } = await openAtLevel(browser, level.level);
+    page.on('pageerror', error => errors.push(error.message));
 
-    await expect(page.getByText(String(level.target), { exact: true })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(String(level.target), { exact: true })).toBeVisible({ timeout: 20000 });
 
     const geometry = await page.locator('svg').evaluateAll(svgs => {
       const ringSvg = svgs.find(svg => Array.from(svg.querySelectorAll('circle')).some(circle => circle.getAttribute('stroke') === '#5c8567')) ?? svgs[0];
@@ -75,6 +69,7 @@ test('stamina ring keeps segment gaps consistent across levels', async () => {
       path: `tests/screenshots/stamina-ring-level-${level.level}.png`,
       fullPage: false,
     });
+    await context.close();
   }
 
   expect(errors).toEqual([]);

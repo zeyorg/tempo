@@ -46,14 +46,10 @@ import { pushState, fetchAccountReconciliation } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import * as Linking from 'expo-linking';
-import { appendReps, buildLoggedRep, buildSeededReps, buildStateAtLevel, SeedRepOpts } from '../shared/lib/devTools';
 import {
   AnalyticsView,
   AppScreen,
-  buildDevEmptyState,
-  buildDevThreeDayState,
   Dashboard,
-  DevToolsView,
   escapeRouteToUnloggedEscape,
   fireHaptic,
   LogView,
@@ -1141,37 +1137,6 @@ function TempoApp() {
         />
       );
     }
-    if (screen === 'devtools') {
-      return (
-        <DevToolsView
-          userState={userState}
-          onSeedReps={(opts: SeedRepOpts) => setUserState(prev => syncChallengeProgress(appendReps(prev, buildSeededReps(opts))).state)}
-          onLogRep={(opts: Omit<SeedRepOpts, 'count'>) => setUserState(prev => syncChallengeProgress(appendReps(prev, [buildLoggedRep(opts)])).state)}
-          onSetLevel={(level: number) => setUserState(prev => syncChallengeProgress(buildStateAtLevel(prev, level)).state)}
-          onSeedThreeDay={() => setUserState(prev => syncChallengeProgress(buildDevThreeDayState(prev)).state)}
-          onClearData={() => setUserState(buildDevEmptyState())}
-          onResetOnboarding={() => setUserState(prev => ({
-            ...prev,
-            onboardingComplete: false,
-            preferences: {
-              ...(prev.preferences || {}),
-              pushPermissionAsked: false,
-              notificationsAsked: false,
-              notificationsEnabled: false,
-              trainingTime: undefined,
-              focusGoal: undefined,
-              focusArchetype: undefined,
-              hasCompletedWarmup: undefined,
-              hasFirstRealReturn: undefined,
-              notificationsDeferred: undefined,
-              ratingPrompted: undefined,
-              ratingPromptedAt: undefined,
-            },
-          }))}
-          onBack={() => setScreen('dashboard')}
-        />
-      );
-    }
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
       const today = getTodaySummary(userState.sessions);
@@ -1311,7 +1276,6 @@ function TempoApp() {
       onEmergencyClick={() => setEmergencyOpen(true)}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
-      onOpenDevTools={() => setScreen('devtools')}
       onOpenChallenge={() => setScreen('profile')}
       openLadderSignal={openLadderSignal}
       onDismissRingCoachmark={() => setUserState(prev => ({

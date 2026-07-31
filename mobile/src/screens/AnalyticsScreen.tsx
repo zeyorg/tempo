@@ -1118,7 +1118,16 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
         <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
-        <View className="p-3 opacity-75" pointerEvents="none" importantForAccessibility="no-hide-descendants">
+        {/* Decorative sample charts behind the paywall blur. Hiding them from
+            assistive tech needs BOTH props: importantForAccessibility is
+            Android-only and accessibilityElementsHidden is iOS-only, so with
+            just the former VoiceOver still reached these fake charts. */}
+        <View
+          className="p-3 opacity-75"
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
           <Card className="mb-3 border-rule bg-paper">
             <View className="flex-row items-center justify-between gap-3">
               <View>

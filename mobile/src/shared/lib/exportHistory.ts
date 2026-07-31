@@ -3,21 +3,27 @@ import { SessionData } from '../types';
 /**
  * Serialize sessions to a CSV string.
  *
- * Columns: date, duration_minutes, urges, returns, outcome, category
+ * Columns: date, goal, duration_minutes, urges, returns, outcome, category
  *
  * - `date`             ISO date string of the session start (YYYY-MM-DD)
+ * - `goal`             what the rep was for, or '' when absent
  * - `duration_minutes` actual elapsed minutes (rounded to 2 dp)
  * - `urges`            count of pause blocks with type === 'urge'
  * - `returns`          count of urge pauses that have returnedToFocusAtElapsedSeconds set
  * - `outcome`          'completed' | 'returned' | 'failed' | '' when not set
  * - `category`         rep category name, or '' when absent
+ *
+ * `goal` sits second because it is the column a human scans first — a CSV
+ * without it cannot say what any rep was actually for, which is the whole
+ * reason to open the export in a spreadsheet.
  */
 export function serializeToCSV(sessions: SessionData[]): string {
-  const header = 'date,duration_minutes,urges,returns,outcome,category';
+  const header = 'date,goal,duration_minutes,urges,returns,outcome,category';
   if (sessions.length === 0) return header + '\n';
 
   const rows = sessions.map(s => {
     const date = new Date(s.startTime).toISOString().slice(0, 10);
+    const goal = csvEscape(s.goal ?? '');
     const durationMinutes = parseFloat((s.durationSeconds / 60).toFixed(2));
     const pauses = s.pauses ?? [];
     const urges = pauses.filter(p => p.type === 'urge').length;
@@ -26,7 +32,7 @@ export function serializeToCSV(sessions: SessionData[]): string {
     ).length;
     const outcome = s.outcome ?? '';
     const category = csvEscape(s.category ?? '');
-    return `${date},${durationMinutes},${urges},${returns},${outcome},${category}`;
+    return `${date},${goal},${durationMinutes},${urges},${returns},${outcome},${category}`;
   });
 
   return header + '\n' + rows.join('\n') + '\n';
