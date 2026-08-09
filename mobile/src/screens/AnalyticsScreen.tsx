@@ -65,9 +65,8 @@ import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
-import { PaywallPlan } from '../shared/constants/paywall';
+import { PaywallPlan, PAYWALL_CTA_LABEL } from '../shared/constants/paywall';
 import {
-  PREMIUM_GATE_CTA_LABEL,
   PREMIUM_GATE_LOCKED_ANALYTICS_BODY,
   PREMIUM_GATE_LOCKED_ANALYTICS_TITLE,
 } from '../shared/constants/premiumGate';
@@ -1183,7 +1182,7 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
               </Text>
               <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
               <View className="mt-3 rounded-full bg-ember px-4 py-2">
-                <Text className="text-xs font-black text-paper">{PREMIUM_GATE_CTA_LABEL}</Text>
+                <Text className="text-xs font-black text-paper">{PAYWALL_CTA_LABEL}</Text>
               </View>
             </View>
           </View>
@@ -2128,7 +2127,7 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
             <Text className="text-center text-base font-black text-ink">See the pattern after your reps stack up</Text>
             <Text className="mt-1 text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
             <View className="mt-3 rounded-full bg-ember px-4 py-2">
-              <Text className="text-xs font-black text-paper">{PREMIUM_GATE_CTA_LABEL}</Text>
+              <Text className="text-xs font-black text-paper">{PAYWALL_CTA_LABEL}</Text>
             </View>
           </View>
         </View>

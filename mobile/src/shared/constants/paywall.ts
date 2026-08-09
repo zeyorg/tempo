@@ -1,3 +1,5 @@
+import { PREMIUM_GATE_CTA_LABEL } from './premiumGate';
+
 export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
 
@@ -13,6 +15,23 @@ export const PAYWALL_LIVE = true;
 export function resolvePaywallChoice(plan: PaywallChoice): PaywallChoice {
   return PAYWALL_LIVE ? plan : 'free';
 }
+
+// Beta-honest paywall copy. Keyed off PAYWALL_LIVE deliberately rather than a
+// second IS_BETA flag: while PAYWALL_LIVE is true the app grants premium with
+// no billing wired up, so the CTA must not promise a charge that never happens
+// (a tester tapping "Start 7-day free trial" and seeing nothing bill them was
+// the original confusion). Flipping PAYWALL_LIVE back for a public release
+// reverts the behavior and the copy together, so the two can never drift.
+// Keep the CTA short: PaywallContinueButton renders it at text-lg bold with
+// numberOfLines={1}, so anything past ~24 characters ellipsizes on a 375pt
+// screen instead of wrapping.
+export const PAYWALL_CTA_LABEL = PAYWALL_LIVE
+  ? 'Unlock free for beta'
+  : PREMIUM_GATE_CTA_LABEL;
+
+export const PAYWALL_PRICE_SUBLINE = PAYWALL_LIVE
+  ? 'Free during beta · no charge'
+  : 'No commitment · cancel anytime';
 
 export type PaywallPlanOption = {
   id: PaywallPlan;

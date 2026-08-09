@@ -9,9 +9,15 @@ import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
 import { TempoLogo } from './TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
-import { PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../constants/paywall';
 import {
-  PREMIUM_GATE_CTA_LABEL,
+  PaywallPlan,
+  PaywallPlanOption,
+  PAYWALL_CTA_LABEL,
+  PAYWALL_PLAN_OPTIONS,
+  PAYWALL_PRICE_SUBLINE,
+  PAYWALL_TRIAL,
+} from '../constants/paywall';
+import {
   PREMIUM_GATE_FEATURE_GROUPS,
   PREMIUM_GATE_HEADLINE,
   PREMIUM_GATE_SUBHEAD,
@@ -171,7 +177,7 @@ export function PaywallView({
   onContinue,
   onClose,
   onViewAllPlans,
-  continueLabel = PREMIUM_GATE_CTA_LABEL,
+  continueLabel = PAYWALL_CTA_LABEL,
 }: {
   archetypeLabel?: FocusArchetypeLabel | null;
   selectedPlan: PaywallPlan;
@@ -307,7 +313,7 @@ export function PaywallView({
         <View className="mb-2 flex-row items-end justify-between gap-3">
           <View className="min-w-0 flex-1">
             <Text className="text-sm font-bold text-ink">{selectedPlanOption.label}</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">No commitment · cancel anytime</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">{PAYWALL_PRICE_SUBLINE}</Text>
           </View>
           <View className="flex-row items-baseline gap-0.5">
             <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
