@@ -1188,7 +1188,7 @@ function TrialConfirmationStep({
           <Text className="text-sm font-bold text-sage">No charge today</Text>
         </View>
         <AppText className="mt-1.5 text-xs leading-4 text-ink-mute">
-          {plan.finePrint}. Purchase wiring is not live yet, so this records your intended plan for onboarding.
+          {plan.finePrint}.
         </AppText>
       </View>
     </View>

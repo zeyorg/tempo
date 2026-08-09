@@ -13,7 +13,10 @@ const isDevRuntime = typeof __DEV__ !== 'undefined' ? __DEV__ : process.env.NODE
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
 if (!isSupabaseConfigured && !isDevRuntime) {
-  throw new Error('Missing required Supabase environment variables.');
+  // Non-fatal: a missing env var must never crash the app before React even
+  // mounts (no ErrorBoundary can catch a throw at module-import time). Sync
+  // simply stays a no-op, same as the isSupabaseConfigured checks elsewhere.
+  console.error('[supabase/client] Missing required Supabase environment variables -- sync disabled.');
 }
 
 const memoryStorage = new Map<string, string>();

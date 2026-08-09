@@ -2,10 +2,13 @@ export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
 
 // Premium has no real IAP integration yet (App Store/Play Store purchases
-// aren't wired up) -- flip to true only once that ships. Until then, this is
-// the single choke point that stops the paywall's "Continue" handlers from
-// silently granting a real plan for free in a production build.
-export const PAYWALL_LIVE = false;
+// aren't wired up). This is the single choke point that lets the paywall's
+// "Continue" handlers grant a real plan for free.
+// ponytail: true = TestFlight-only free unlock for beta testers, no billing
+// ever happens. MUST flip back to false (or wire real IAP) before this build
+// is ever promoted to a public App Store / Play Store release, or every
+// public user also gets premium free forever.
+export const PAYWALL_LIVE = true;
 
 export function resolvePaywallChoice(plan: PaywallChoice): PaywallChoice {
   return PAYWALL_LIVE ? plan : 'free';

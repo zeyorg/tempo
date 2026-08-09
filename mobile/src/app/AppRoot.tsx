@@ -168,6 +168,15 @@ function TempoApp() {
     'SourceSerif4-Regular': require('../../assets/fonts/SourceSerif4-Regular.ttf'),
     'SourceSerif4-Bold': require('../../assets/fonts/SourceSerif4-Bold.ttf'),
   });
+  // Guards against a hung font load wedging the launch screen forever on some
+  // devices -- falls back to the system font rather than leaving the user
+  // stuck on the intro animation with no way in.
+  const [fontsTimedOut, setFontsTimedOut] = useState(false);
+  useEffect(() => {
+    if (fontsLoaded) return;
+    const timer = setTimeout(() => setFontsTimedOut(true), 4000);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded]);
   const [loading, setLoading] = useState(true);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
@@ -348,6 +357,13 @@ function TempoApp() {
         priorLiveActivityId: persisted.liveActivityId,
       });
       setScreen('timer');
+    }).catch(err => {
+      // AsyncStorage.getItem rejecting here is rare but seen on some Android
+      // devices -- without this, it's an unhandled rejection that silently
+      // drops resume-in-progress-rep logic for this launch (no crash, no
+      // stuck screen, just a quietly lost in-flight rep).
+      console.error('[AppRoot] loadActiveRep failed, skipping resume:', err);
+      endOrphanedLiveActivities(null);
     });
   }, [loading]);
 
@@ -946,7 +962,7 @@ function TempoApp() {
     if (!introFinished) {
       return (
         <LaunchIntro
-          ready={!loading && fontsLoaded}
+          ready={!loading && (fontsLoaded || fontsTimedOut)}
           onFadeOutComplete={() => setIntroFinished(true)}
         />
       );

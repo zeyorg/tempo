@@ -1,5 +1,7 @@
 # Lessons
 
+- When RevenueCat and purchases are explicitly deferred, exclude monetization wiring, pricing, and paywall behavior from the app-quality verdict. Judge the core native product separately and keep recommendations inside that scope.
+- When Tempo's native mobile surface diverges from Expo web, do not promote a web-only layout or interaction failure to a mobile release blocker. Separate web findings, use Zey's confirmed device evidence, and keep a product/function audit centered on native behavior and source-backed risks.
 - If a UI motion requirement says users should notice a pulse or breathing cue, tune it for perception in the running app, not just code correctness or static screenshots. Capture multiple frames and make the delta obvious enough at normal viewing distance.
 - When tuning circular segmented UI, verify the lowest and highest segment counts. A gap that solves high-count overlap can look oversized when there are only two segments.
 - When onboarding already teaches the product's core behavioral loop, do not replace inaccurate progression copy with a qualification rule. Remove it and disclose mechanics contextually at the progression surface, plan choice, and completion result.

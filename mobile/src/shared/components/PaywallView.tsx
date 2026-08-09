@@ -295,7 +295,7 @@ export function PaywallView({
 
         <View className="mt-3">
           <Text className="text-center text-xs leading-4 text-ink-faint">
-            {selectedPlanOption.finePrint}. Subscriptions are not live yet.
+            {selectedPlanOption.finePrint}.
           </Text>
           <FooterLinks />
         </View>
