@@ -78,6 +78,19 @@ export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
   },
 };
 
+// Badge above the headline. During beta there is no trial to count down --
+// access simply does not expire -- so promising "7-day" would start a clock
+// that never runs.
+export const PAYWALL_TRIAL_BADGE = PAYWALL_LIVE
+  ? 'Free for beta testers'
+  : `${PAYWALL_TRIAL.trialDays}-day free trial`;
+
+// Per-plan fine print. Prices stay on the cards (useful beta signal), but the
+// "...after trial" tail has to go: nothing is charged after anything.
+export function getPlanFinePrint(plan: PaywallPlan): string {
+  return PAYWALL_LIVE ? 'Free while Tempo is in beta' : PAYWALL_PLAN_OPTIONS[plan].finePrint;
+}
+
 export function getBillingDate(startDate: Date = new Date(), trialDays = PAYWALL_TRIAL.trialDays) {
   const date = new Date(startDate);
   date.setDate(date.getDate() + trialDays);

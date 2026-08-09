@@ -15,7 +15,7 @@ import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
-import { formatPaywallDate, getBillingDate, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPlanFinePrint, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -622,7 +622,7 @@ export function Onboarding({
               <View className="mt-4">
                 <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
                 <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
-                  {PAYWALL_PLAN_OPTIONS[selectedPlan].finePrint}. Subscriptions are not live yet.
+                  {getPlanFinePrint(selectedPlan)}.
                 </Text>
                 <FooterLinks />
               </View>
@@ -1121,7 +1121,34 @@ function TrialConfirmationStep({
   const reminderDate = formatPaywallDate(getReminderDate());
   const billingDate = formatPaywallDate(getBillingDate());
 
-  const beats = [
+  // While PAYWALL_LIVE is true there is no trial clock and no billing date, so
+  // the countdown timeline would name a charge that never arrives. Show what
+  // actually happens instead.
+  const betaBeats = [
+    {
+      icon: Check,
+      label: 'Today',
+      title: 'Everything unlocks',
+      detail: 'Full Premium access, free while Tempo is in beta.',
+      color: SAGE,
+    },
+    {
+      icon: Bell,
+      label: 'No card',
+      title: 'Nothing to pay',
+      detail: 'Billing is not switched on, so you are never charged.',
+      color: CLAY,
+    },
+    {
+      icon: Clock3,
+      label: 'Later',
+      title: 'When pricing starts',
+      detail: 'We will tell you well before anything costs money.',
+      color: EMBER,
+    },
+  ];
+
+  const trialBeats = [
     {
       icon: Check,
       label: 'Today',
@@ -1143,7 +1170,9 @@ function TrialConfirmationStep({
       detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews at ${plan.billing}.`,
       color: EMBER,
     },
-  ] as const;
+  ];
+
+  const beats = PAYWALL_LIVE ? betaBeats : trialBeats;
 
   return (
     <View className={`${compact ? 'pt-1' : 'pt-2'}`}>
@@ -1188,7 +1217,7 @@ function TrialConfirmationStep({
           <Text className="text-sm font-bold text-sage">No charge today</Text>
         </View>
         <AppText className="mt-1.5 text-xs leading-4 text-ink-mute">
-          {plan.finePrint}.
+          {getPlanFinePrint(plan.id)}.
         </AppText>
       </View>
     </View>

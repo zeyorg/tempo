@@ -15,7 +15,8 @@ import {
   PAYWALL_CTA_LABEL,
   PAYWALL_PLAN_OPTIONS,
   PAYWALL_PRICE_SUBLINE,
-  PAYWALL_TRIAL,
+  PAYWALL_TRIAL_BADGE,
+  getPlanFinePrint,
 } from '../constants/paywall';
 import {
   PREMIUM_GATE_FEATURE_GROUPS,
@@ -251,7 +252,7 @@ export function PaywallView({
         </Text>
         <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
           <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-          <Text className="text-sm font-bold text-sage">{PAYWALL_TRIAL.trialDays}-day free trial</Text>
+          <Text className="text-sm font-bold text-sage">{PAYWALL_TRIAL_BADGE}</Text>
           <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
         </View>
       </View>
@@ -301,7 +302,7 @@ export function PaywallView({
 
         <View className="mt-3">
           <Text className="text-center text-xs leading-4 text-ink-faint">
-            {selectedPlanOption.finePrint}.
+            {getPlanFinePrint(selectedPlan)}.
           </Text>
           <FooterLinks />
         </View>
