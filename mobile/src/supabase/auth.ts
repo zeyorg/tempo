@@ -44,19 +44,7 @@ function isEmailTaken(err: { code?: string; message?: string } | null): boolean 
   return m.includes('already registered') || m.includes('already been registered') || m.includes('already exists');
 }
 
-export async function getCurrentSession(): Promise<Session | null> {
-  if (!isSupabaseConfigured) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session ?? null;
-}
-
-export async function getCurrentUser(): Promise<User | null> {
-  if (!isSupabaseConfigured) return null;
-  const { data } = await supabase.auth.getUser();
-  return data.user ?? null;
-}
-
-export function isAnonymousUser(user: User | null | undefined): boolean {
+function isAnonymousUser(user: User | null | undefined): boolean {
   return user?.is_anonymous === true;
 }
 

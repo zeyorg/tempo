@@ -42,13 +42,6 @@ export function getFocusTankCapacityFill(remainingPercent: number): { tier: Focu
 
 export { getStartOfToday } from './dateTime';
 
-export function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): SessionData[] {
-  const startOfToday = getStartOfToday(now);
-  return sessions
-    .filter(session => session.startTime >= startOfToday && isCountableLoadSession(session))
-    .sort((a, b) => a.startTime - b.startTime);
-}
-
 export function formatSignedPoints(value: number): string {
   const rounded = Math.round(value);
   if (rounded === 0) return '0 pts';
@@ -94,6 +87,13 @@ function buildBreakdownRows(daySessions: SessionData[]): FocusTankBreakdownRow[]
       totalCost: roundDisplayPoints(total),
     };
   });
+}
+
+function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): SessionData[] {
+  const startOfToday = getStartOfToday(now);
+  return sessions
+    .filter(session => session.startTime >= startOfToday && isCountableLoadSession(session))
+    .sort((a, b) => a.startTime - b.startTime);
 }
 
 export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now()): FocusTankBreakdown {

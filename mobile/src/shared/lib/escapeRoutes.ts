@@ -3,11 +3,11 @@ import { EscapeRoute, SessionData, UserPreferences } from '../types';
 
 const KNOWN_ESCAPE_ROUTES = new Set<EscapeRoute>(ESCAPE_ROUTES);
 
-export function isKnownEscapeRoute(route: unknown): route is EscapeRoute {
+function isKnownEscapeRoute(route: unknown): route is EscapeRoute {
   return typeof route === 'string' && KNOWN_ESCAPE_ROUTES.has(route as EscapeRoute);
 }
 
-export function normalizeEscapeRoutes(routes?: readonly unknown[]): EscapeRoute[] {
+function normalizeEscapeRoutes(routes?: readonly unknown[]): EscapeRoute[] {
   const seen = new Set<EscapeRoute>();
   const normalized: EscapeRoute[] = [];
   for (const route of routes || []) {

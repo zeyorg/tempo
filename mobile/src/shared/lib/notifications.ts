@@ -39,7 +39,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
   }
 }
 
-export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 
 // Settings promises that Training Days are "the days Tempo nudges you", so the
 // daily family is built per selected weekday instead of as a blanket DAILY
@@ -47,7 +47,7 @@ export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 //
 // DEFAULT: unset or empty trainingDays means every day — matching how
 // SettingsScreen and progression.ts already read the same preference.
-export function normalizeTrainingDays(trainingDays?: number[]): number[] {
+function normalizeTrainingDays(trainingDays?: number[]): number[] {
   const valid = (trainingDays ?? []).filter(day => Number.isInteger(day) && day >= 0 && day <= 6);
   return valid.length > 0 ? [...new Set(valid)].sort((a, b) => a - b) : ALL_WEEKDAYS;
 }
@@ -73,7 +73,7 @@ const DAILY_NUDGES = [
   },
 ];
 
-export function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[]) {
+function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[]) {
   const days = normalizeTrainingDays(trainingDays);
   const requests = days.flatMap(day =>
     DAILY_NUDGES.map(nudge => ({

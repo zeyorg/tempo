@@ -18,11 +18,6 @@ export function elapsedSinceClamped(ref: number, now: number = Date.now()): numb
   return Math.max(0, now - ref);
 }
 
-export function didReachTarget(session: Partial<SessionData>): boolean {
-  const targetSeconds = (session.targetDurationMinutes || 0) * 60;
-  return targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;
-}
-
 // A rep's outcome is driven purely by the intentional urge signal now.
 // Backgrounding is never treated as an escape (we can't reliably tell "put the
 // phone down to focus" from "switched to another app"), so it never downgrades

@@ -16,7 +16,7 @@ export function ensureRepCategories(state: UserState): RepCategory[] {
   return createDefaultCategories();
 }
 
-export function categoryNameSet(categories: RepCategory[]): Set<string> {
+function categoryNameSet(categories: RepCategory[]): Set<string> {
   return new Set(categories.map(category => category.name));
 }
 

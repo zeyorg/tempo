@@ -16,7 +16,7 @@ export interface SkillStage {
   progressLabel: string;
 }
 
-export const SKILL_NEXT_ACTIONS: Record<SkillStageId, string> = {
+const SKILL_NEXT_ACTIONS: Record<SkillStageId, string> = {
   awareness: 'Log one focus rep to start the pattern map.',
   delay: 'Tap "I want to escape" and wait 30 seconds on your next urge.',
   return: 'After your next urge, tap Return to Focus and finish the rep.',
@@ -32,16 +32,6 @@ export interface Achievement {
   unlocked: boolean;
   progress: number;
   target: number;
-}
-
-export interface WeeklySnapshot {
-  focusReps: number;
-  urgesCaught: number;
-  returnedReps: number;
-  failedReps: number;
-  bestCleanMinutes: number;
-  mainEscapeRoute: string | null;
-  skillImproved: string;
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -191,34 +181,6 @@ export function getAchievements(sessions: SessionData[]): Achievement[] {
   ];
 
   return items.map(item => ({ ...item, progress: Math.min(item.progress, item.target) }));
-}
-
-export function getWeeklySnapshot(sessions: SessionData[], now = Date.now()): WeeklySnapshot {
-  const weekSessions = sessions.filter(session => session.startTime >= now - WEEK_MS);
-  const focusSessions = getFocusSessions(weekSessions);
-  const cleanBest = getCleanReps(weekSessions).reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);
-  const returnedReps = focusSessions.filter(session => getRepStatus(session) === 'returned').length;
-  const failedReps = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
-  const urgesCaught = weekSessions.reduce((sum, session) => sum + getUrgeCount(session), 0) + weekSessions.filter(session => session.isEmergencyUrge).length;
-  const skillImproved = returnedReps > 0
-    ? 'Return'
-    : urgesCaught > 0
-      ? 'Delay'
-      : cleanBest > 0
-        ? 'Endurance'
-        : focusSessions.length > 0
-          ? 'Awareness'
-          : 'Baseline';
-
-  return {
-    focusReps: focusSessions.length,
-    urgesCaught,
-    returnedReps,
-    failedReps,
-    bestCleanMinutes: cleanBest,
-    mainEscapeRoute: getTopRoute(focusSessions),
-    skillImproved,
-  };
 }
 
 export function getSessionProgressSignals(session: SessionData) {
