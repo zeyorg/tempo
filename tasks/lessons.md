@@ -1,5 +1,6 @@
 # Lessons
 
+- When Zey asks to capture a product concept as a Linear issue, treat that as planning/backlog authorization only. Do not include the feature in the active implementation batch or create code, schema, branches, or worktrees unless implementation is requested separately.
 - When RevenueCat and purchases are explicitly deferred, exclude monetization wiring, pricing, and paywall behavior from the app-quality verdict. Judge the core native product separately and keep recommendations inside that scope.
 - When Tempo's native mobile surface diverges from Expo web, do not promote a web-only layout or interaction failure to a mobile release blocker. Separate web findings, use Zey's confirmed device evidence, and keep a product/function audit centered on native behavior and source-backed risks.
 - If a UI motion requirement says users should notice a pulse or breathing cue, tune it for perception in the running app, not just code correctness or static screenshots. Capture multiple frames and make the delta obvious enough at normal viewing distance.
