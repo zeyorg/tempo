@@ -1,11 +1,17 @@
 import { SessionData } from '../types';
 import { isCountableFocusRep } from './trainingMetrics';
 
-const MIN_CONSISTENT_DAYS = 3;
+const DEFAULT_TRAINING_FREQUENCY = 3;
+
+export interface WeeklyConsistencyOptions {
+  targetDays?: number;
+  now?: number;
+}
 
 export interface WeeklyConsistency {
   daysTrainedThisWeek: number;
   daysElapsedThisWeek: number;
+  targetDays: number;
   consecutiveConsistentWeeks: number;
   label: string;
   compactLabel: string;
@@ -39,8 +45,9 @@ function localCalendarDayOffset(from: number, to: number) {
   return days;
 }
 
-function pluralizeDay(count: number) {
-  return count === 1 ? 'day' : 'days';
+export function normalizeTrainingFrequency(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRAINING_FREQUENCY;
+  return Math.min(7, Math.max(1, Math.round(value)));
 }
 
 function trainedDaysByWeek(sessions: SessionData[]) {
@@ -54,7 +61,11 @@ function trainedDaysByWeek(sessions: SessionData[]) {
   }, new Map());
 }
 
-export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()): WeeklyConsistency {
+export function getWeeklyConsistency(
+  sessions: SessionData[],
+  { targetDays: requestedTargetDays, now = Date.now() }: WeeklyConsistencyOptions,
+): WeeklyConsistency {
+  const targetDays = normalizeTrainingFrequency(requestedTargetDays);
   const anchor = new Date(now);
   const weekStart = startOfLocalWeek(anchor);
   const weeks = trainedDaysByWeek(sessions.filter(session => session.startTime <= now));
@@ -62,19 +73,22 @@ export function getWeeklyConsistency(sessions: SessionData[], now = Date.now()):
   const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, startOfLocalDay(anchor)) + 1));
 
   let consecutiveConsistentWeeks = 0;
-  for (let cursor = weekStart; (weeks.get(cursor)?.size ?? 0) >= MIN_CONSISTENT_DAYS; cursor = previousLocalWeekStart(cursor)) {
+  let cursor = daysTrainedThisWeek >= targetDays ? weekStart : previousLocalWeekStart(weekStart);
+  for (; (weeks.get(cursor)?.size ?? 0) >= targetDays; cursor = previousLocalWeekStart(cursor)) {
     consecutiveConsistentWeeks++;
   }
+
+  const weeklyLabel = `This week: ${daysTrainedThisWeek}/${targetDays}`;
+  const consistencyRun = consecutiveConsistentWeeks >= 2
+    ? `${consecutiveConsistentWeeks} weeks consistent`
+    : null;
 
   return {
     daysTrainedThisWeek,
     daysElapsedThisWeek,
+    targetDays,
     consecutiveConsistentWeeks,
-    label: consecutiveConsistentWeeks >= 2
-      ? `${consecutiveConsistentWeeks} weeks consistent`
-      : `${daysTrainedThisWeek} of ${daysElapsedThisWeek} ${pluralizeDay(daysElapsedThisWeek)} this week`,
-    compactLabel: consecutiveConsistentWeeks >= 2
-      ? `${consecutiveConsistentWeeks}w consistent`
-      : `This week: ${daysTrainedThisWeek}/${daysElapsedThisWeek}`,
+    label: consistencyRun ? `${weeklyLabel}. ${consistencyRun}` : weeklyLabel,
+    compactLabel: weeklyLabel,
   };
 }

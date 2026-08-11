@@ -103,18 +103,18 @@
 
 ### Frequency-aware consistency
 
-- [ ] Normalize training frequency to 1-7 with a fallback of 3.
-- [ ] Accept `{ targetDays, now }` in the consistency API.
-- [ ] Always show current-week goal progress on Dashboard; keep multi-week run secondary.
-- [ ] Preserve prior completed-week runs until the current week reaches its target.
-- [ ] Verify local calendar, DST/month boundaries, manual inclusion, and sub-60 exclusion.
+- [x] Normalize training frequency to 1-7 with a fallback of 3.
+- [x] Accept `{ targetDays, now }` in the consistency API.
+- [x] Always show current-week goal progress on Dashboard; keep multi-week run secondary.
+- [x] Preserve prior completed-week runs until the current week reaches its target.
+- [x] Verify local calendar, DST/month boundaries, manual inclusion, and sub-60 exclusion.
 
 ### Final verification
 
-- [ ] Run targeted tests, `npm run lint`, `npm test`, and `git diff --check` for each branch.
-- [ ] Record the pre-existing paywall test mismatch without changing paywall code.
-- [ ] Do not apply the Supabase migration live without explicit approval.
-- [ ] Do not implement TEM-274.
+- [x] Run targeted tests, `npm run lint`, `npm test`, and `git diff --check` for each branch.
+- [x] Record the pre-existing paywall test mismatch without changing paywall code.
+- [x] Do not apply the Supabase migration live without explicit approval.
+- [x] Do not implement TEM-274.
 
 ### Review
 
@@ -125,3 +125,4 @@
 - Stale-rep recovery passes logic/scoring/source regression coverage and a 375x812 Playwright journey that reloads the unresolved prompt before entering the full editor. Prompt and editor screenshots are saved under `mobile/test-results/` (ignored build evidence).
 - The browser journey also edits and saves name, actual duration, target, category, Returned outcome, urge count, and reflection, then verifies the persisted manual session and cleared recovery snapshot.
 - Physical-device cold-relaunch verification remains pending because it requires the user's Expo Go/dev-client device session.
+- Frequency-aware consistency now uses the normalized weekly preference everywhere it is surfaced. Targeted tests, TypeScript lint, and `git diff --check` pass; the full runner still has only the unchanged paywall baseline failure.

@@ -233,7 +233,9 @@ export function AnalyticsView({
     return {
       metrics: getFocusRepMetrics(sessions),
       stamina: getStaminaTracking(sessions),
-      consistency: getWeeklyConsistency(sessions),
+      consistency: getWeeklyConsistency(sessions, {
+        targetDays: userState.preferences?.trainingFrequency,
+      }),
       today: getTodaySummary(sessions),
       urgeInsights: getUrgeInsights(sessions),
       focusTank: buildFocusTankBreakdown(sessions),
@@ -248,7 +250,7 @@ export function AnalyticsView({
     // dayKey is a dependency, not an input: Today, the Focus Tank and the
     // weekly aggregates are all anchored to the current local day, so they must
     // rebuild at a day/week boundary even with an unchanged sessions array.
-  }, [premium, userState.sessions, dayKey]);
+  }, [premium, userState.sessions, userState.preferences?.trainingFrequency, dayKey]);
   const {
     metrics,
     stamina,

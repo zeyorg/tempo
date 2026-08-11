@@ -21,12 +21,14 @@ test('dashboard uses the shared local day key and memoizes session-derived analy
   assert.doesNotMatch(dashboardSource, /function todayKeyLocal/);
   // The shared day key is part of the deps so Today totals rebuild at midnight
   // without a new session being saved.
-  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, dayKey\]\)/);
+  assert.match(dashboardSource, /getWeeklyConsistency\(sessions, \{[\s\S]*?targetDays: userState\.preferences\?\.trainingFrequency/);
+  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, userState\.preferences\?\.trainingFrequency, dayKey\]\)/);
 });
 
 test('analytics memoizes heavyweight session scans', () => {
   assert.match(analyticsSource, /const sessionAnalytics = useMemo\(/);
-  assert.match(analyticsSource, /\[premium, userState\.sessions, dayKey\]/);
+  assert.match(analyticsSource, /getWeeklyConsistency\(sessions, \{[\s\S]*?targetDays: userState\.preferences\?\.trainingFrequency/);
+  assert.match(analyticsSource, /\[premium, userState\.sessions, userState\.preferences\?\.trainingFrequency, dayKey\]/);
 });
 
 test('urge insight peak follows live data until the user selects an hour', () => {

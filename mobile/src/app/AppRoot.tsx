@@ -700,8 +700,9 @@ function TempoApp() {
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
-      const prevConsistency = getWeeklyConsistency(userState.sessions).daysTrainedThisWeek;
-      const nextConsistency = getWeeklyConsistency([...userState.sessions, savedSession]).daysTrainedThisWeek;
+      const consistencyOptions = { targetDays: userState.preferences?.trainingFrequency };
+      const prevConsistency = getWeeklyConsistency(userState.sessions, consistencyOptions).daysTrainedThisWeek;
+      const nextConsistency = getWeeklyConsistency([...userState.sessions, savedSession], consistencyOptions).daysTrainedThisWeek;
       if (nextConsistency > prevConsistency) {
         setTimeout(() => fireHaptic('return'), 220);
       }
@@ -1222,7 +1223,9 @@ function TempoApp() {
     if (screen === 'shutdown') return <ShutdownRitual onComplete={handleCompleteShutdown} onCancel={() => setScreen('dashboard')} />;
     if (screen === 'timer' && activeSession) {
       const today = getTodaySummary(userState.sessions);
-      const consistency = getWeeklyConsistency(userState.sessions);
+      const consistency = getWeeklyConsistency(userState.sessions, {
+        targetDays: userState.preferences?.trainingFrequency,
+      });
       return (
         <TimerView
           sessionConfig={activeSession}
