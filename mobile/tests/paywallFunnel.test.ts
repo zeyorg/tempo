@@ -22,11 +22,12 @@ test('paywall trial metadata drives reminder and billing dates', () => {
   assert.strictEqual(formatPaywallDate(new Date('2026-06-22T10:00:00.000Z')), 'Jun 22');
 });
 
-test('public builds default closed while an explicit beta build can grant its selected plan', () => {
-  assert.strictEqual(PAYWALL_LIVE, false);
-  assert.strictEqual(resolvePaywallChoice('annual'), 'free');
+test('the build flag selects the paywall mode while the resolver supports both paths', () => {
+  assert.strictEqual(PAYWALL_LIVE, process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'true');
+  assert.strictEqual(resolvePaywallChoice('annual', false), 'free');
   assert.strictEqual(resolvePaywallChoice('annual', true), 'annual');
   assert.strictEqual(resolvePaywallChoice('monthly', true), 'monthly');
   assert.strictEqual(resolvePaywallChoice('weekly', true), 'weekly');
-  assert.strictEqual(resolvePaywallChoice('free'), 'free');
+  assert.strictEqual(resolvePaywallChoice('free', false), 'free');
+  assert.strictEqual(resolvePaywallChoice('free', true), 'free');
 });

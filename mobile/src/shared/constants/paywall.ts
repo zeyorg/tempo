@@ -18,8 +18,8 @@ export function resolvePaywallChoice(plan: PaywallChoice, betaUnlock = PAYWALL_L
 // second IS_BETA flag: while PAYWALL_LIVE is true the app grants premium with
 // no billing wired up, so the CTA must not promise a charge that never happens
 // (a tester tapping "Start 7-day free trial" and seeing nothing bill them was
-// the original confusion). Flipping PAYWALL_LIVE back for a public release
-// reverts the behavior and the copy together, so the two can never drift.
+// the original confusion). Production omits the internal beta flag, reverting
+// the behavior and copy together so the two cannot drift.
 // Keep the CTA short: PaywallContinueButton renders it at text-lg bold with
 // numberOfLines={1}, so anything past ~24 characters ellipsizes on a 375pt
 // screen instead of wrapping.

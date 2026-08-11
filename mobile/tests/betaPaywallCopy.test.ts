@@ -50,9 +50,9 @@ test('no beta paywall surface promises a charge while PAYWALL_LIVE is true', () 
   }
 });
 
-// The public-release path must fall back to the real purchase copy, so flipping
-// PAYWALL_LIVE back to false restores behavior and wording in one move.
-test('flipping PAYWALL_LIVE off restores the real purchase copy', () => {
+// The public-release profile leaves the beta flag off and must fall back to
+// the real purchase copy.
+test('the production-default path restores the real purchase copy', () => {
   if (PAYWALL_LIVE) return;
   assert.strictEqual(PAYWALL_CTA_LABEL, PREMIUM_GATE_CTA_LABEL);
   assert.strictEqual(PAYWALL_PRICE_SUBLINE, 'No commitment · cancel anytime');
