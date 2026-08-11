@@ -126,3 +126,5 @@
 - The browser journey also edits and saves name, actual duration, target, category, Returned outcome, urge count, and reflection, then verifies the persisted manual session and cleared recovery snapshot.
 - Physical-device cold-relaunch verification remains pending because it requires the user's Expo Go/dev-client device session.
 - Frequency-aware consistency now uses the normalized weekly preference everywhere it is surfaced. Targeted tests, TypeScript lint, and `git diff --check` pass; the full runner still has only the unchanged paywall baseline failure.
+- The sync migration is applied to live Supabase. Live schema/grant checks pass, authenticated transactional probes reject stale session writes and category resurrection, and all probe rows roll back cleanly.
+- Supabase's four migration-created RLS performance warnings were resolved with planner-safe auth init plans. Remaining advisor warnings predate this repair and concern Live Activity cleanup grants, leaked-password protection, and unused Live Activity indexes.
