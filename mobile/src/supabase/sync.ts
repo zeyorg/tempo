@@ -15,6 +15,16 @@ import { mergeState } from './merge';
 // not an RFC4122 UUID. Rejects anything containing quote/paren/comma so a
 // malformed id can't break the "not in (...)" filter list below.
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const RETRYABLE_TRANSACTION_CODES = new Set(['40P01', '40001']);
+
+async function runWithTransactionRetry<T extends { error: { code?: string } | null }>(
+  operation: () => PromiseLike<T>,
+): Promise<T> {
+  const first = await operation();
+  if (!first.error?.code || !RETRYABLE_TRANSACTION_CODES.has(first.error.code)) return first;
+  await new Promise(resolve => setTimeout(resolve, 25 + Math.floor(Math.random() * 25)));
+  return operation();
+}
 
 /** The user id to sync against, or null when there's nothing to sync.
  *  Local-first: cloud sync only runs once the user has a REAL account. We never
@@ -101,13 +111,17 @@ export async function pushState(state: UserState): Promise<void> {
   // hundred rows). If it grows, track a dirty set and upsert only changed rows.
   if (state.sessions.length > 0) {
     const rows = state.sessions.map(s => ({ ...sessionToRow(s), user_id: userId }));
-    const { error } = await supabase.rpc('upsert_sessions_lww', { p_sessions: rows });
+    const { error } = await runWithTransactionRetry(() =>
+      supabase.rpc('upsert_sessions_lww', { p_sessions: rows })
+    );
     if (error) console.warn('[tempo] sessions push failed:', error.message);
   }
 
   if (state.repCategories && state.repCategories.length > 0) {
     const rows = state.repCategories.map(category => ({ ...categoryToRow(category), user_id: userId }));
-    const { error } = await supabase.rpc('upsert_rep_categories_lww', { p_categories: rows });
+    const { error } = await runWithTransactionRetry(() =>
+      supabase.rpc('upsert_rep_categories_lww', { p_categories: rows })
+    );
     if (error) console.warn('[tempo] category push failed:', error.message);
   }
 
@@ -151,18 +165,22 @@ export async function fetchAccountReconciliation(
   return { verified: true, remote, userId, sameOwner: !localOwnerId || localOwnerId === userId };
 }
 
-export type ForegroundReconciliation =
-  | { verified: true; next: UserState; userId: string; sameOwner: boolean }
-  | { verified: false };
-
-/** Pulls first so a verified device sees remote edits before any foreground push. */
+/**
+ * Pull-only foreground reconciliation. The React hook must merge this result
+ * through a functional state update so edits queued while the request was in
+ * flight cannot be replaced by the request's starting snapshot. The ordinary
+ * debounced state effect performs the subsequent push after that merge.
+ */
 export async function reconcileForegroundState(
-  local: UserState,
   localOwnerId: string | null,
-): Promise<ForegroundReconciliation> {
-  const result = await fetchAccountReconciliation(localOwnerId);
-  if (!result.verified) return { verified: false };
-  const next = result.sameOwner ? mergeState(local, result.remote) : result.remote;
-  if (result.sameOwner) await pushState(next);
-  return { verified: true, next, userId: result.userId, sameOwner: result.sameOwner };
+): Promise<AccountReconciliation> {
+  return fetchAccountReconciliation(localOwnerId);
+}
+
+/** Resolve a completed foreground pull against the latest committed UI state. */
+export function resolveForegroundState(
+  latestLocal: UserState,
+  result: Extract<AccountReconciliation, { verified: true }>,
+): UserState {
+  return result.sameOwner ? mergeState(latestLocal, result.remote) : result.remote;
 }

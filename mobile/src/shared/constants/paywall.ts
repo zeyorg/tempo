@@ -1,17 +1,15 @@
 export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
 
-// Premium has no real IAP integration yet (App Store/Play Store purchases
-// aren't wired up). This is the single choke point that lets the paywall's
-// "Continue" handlers grant a real plan for free.
-// ponytail: true = TestFlight-only free unlock for beta testers, no billing
-// ever happens. MUST flip back to false (or wire real IAP) before this build
-// is ever promoted to a public App Store / Play Store release, or every
-// public user also gets premium free forever.
-export const PAYWALL_LIVE = true;
+// Premium has no real IAP integration yet. Internal EAS profiles explicitly
+// opt into the beta unlock; every other build fails closed so a production
+// build can never grant a paid plan merely because someone forgot to flip a
+// source-code constant before release. EXPO_PUBLIC values are build metadata,
+// never secrets.
+export const PAYWALL_LIVE = process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'true';
 
-export function resolvePaywallChoice(plan: PaywallChoice): PaywallChoice {
-  return PAYWALL_LIVE ? plan : 'free';
+export function resolvePaywallChoice(plan: PaywallChoice, betaUnlock = PAYWALL_LIVE): PaywallChoice {
+  return betaUnlock ? plan : 'free';
 }
 
 export type PaywallPlanOption = {

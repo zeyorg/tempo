@@ -398,7 +398,37 @@ test('pushState sends semantic edit clocks through the conditional LWW RPC', asy
   }
 });
 
-test('foreground reconciliation pulls and merges before it pushes', async () => {
+test('pushState retries a batch RPC once when Postgres aborts it for a deadlock', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let sessionAttempts = 0;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async () => ({ error: null }) }
+      : { delete: () => ({ eq: () => ({ not: async () => ({ error: null }) }) }) },
+    rpc: async (name: string) => {
+      if (name !== 'upsert_sessions_lww') return { error: null };
+      sessionAttempts += 1;
+      return sessionAttempts === 1
+        ? { error: { code: '40P01', message: 'deadlock detected' } }
+        : { error: null };
+    },
+  };
+
+  try {
+    const { pushState } = require('../src/supabase/sync');
+    await pushState({ sessions: [rep('retry-me')], onboardingComplete: true });
+    assert.strictEqual(sessionAttempts, 2);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('foreground reconciliation returns a verified pull without pushing a captured local snapshot', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -434,12 +464,11 @@ test('foreground reconciliation pulls and merges before it pushes', async () => 
 
   try {
     const { reconcileForegroundState } = require('../src/supabase/sync');
-    const result = await reconcileForegroundState(
-      { sessions: [rep('local', { updatedAt: 8_000 })], onboardingComplete: true },
-      'u1',
-    );
-    assert.deepStrictEqual(result.next.sessions.map((session: SessionData) => session.id), ['remote', 'local']);
-    assert.ok(events.indexOf('pull-sessions') < events.indexOf('push-sessions'));
+    const result = await reconcileForegroundState('u1');
+    assert.strictEqual(result.verified, true);
+    if (!result.verified) throw new Error('expected verified foreground pull');
+    assert.deepStrictEqual(result.remote.sessions.map((session: SessionData) => session.id), ['remote']);
+    assert.deepStrictEqual(events.filter(event => event.startsWith('push-')), []);
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;

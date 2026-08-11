@@ -14,6 +14,7 @@ import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics'
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
+import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound } from '../shared/lib/sounds';
@@ -45,6 +46,7 @@ import {
   recomputeResumedElapsedSeconds,
 } from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
+import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivityCleanup';
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
@@ -615,7 +617,7 @@ function TempoApp() {
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
-      updatedAt: now,
+      updatedAt: nextSemanticEditTime(),
       goal,
       type,
       mode,
@@ -693,7 +695,7 @@ function TempoApp() {
         ...(activeSession.recoveredFromStaleRep && restExtras.durationSeconds !== undefined
           ? { endTime: (activeSession.startTime || Date.now()) + restExtras.durationSeconds * 1000 }
           : {}),
-        updatedAt: Date.now(),
+        updatedAt: nextSemanticEditTime(activeSession.updatedAt),
       } as SessionData;
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
@@ -882,7 +884,7 @@ function TempoApp() {
       actualEscapeRoute: route,
       unloggedEscape: escapeRouteToUnloggedEscape(route),
       outcome: 'completed',
-      updatedAt: now,
+      updatedAt: nextSemanticEditTime(),
       rating: { focus: 'Okay', energyAfter: 'Stable', distraction: 'Low' },
       pauses: [{ type: 'urge', startTime: now - 30 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
     };
@@ -992,12 +994,11 @@ function TempoApp() {
     if (screen === 'unfinishedRep' && staleRecovery) {
       const durationSeconds = getReliableRecoveryElapsedSeconds(staleRecovery);
       const cleanUpActivity = () => {
-        if (staleRecovery.liveActivityId) {
-          consumePendingLiveActivityAction(staleRecovery.liveActivityId);
-          endLiveActivity(staleRecovery.liveActivityId);
-        } else {
-          endOrphanedLiveActivities(null);
-        }
+        cleanUpRecoveredLiveActivities(staleRecovery.liveActivityId, {
+          consumePendingAction: consumePendingLiveActivityAction,
+          endActivity: endLiveActivity,
+          endOrphanedActivities: endOrphanedLiveActivities,
+        });
       };
       return (
         <UnfinishedRepScreen
@@ -1390,7 +1391,9 @@ function TempoApp() {
       onUpdateSession={updated => setUserState(prev => ({
         ...prev,
         sessions: prev.sessions.map(session =>
-          session.id === updated.id ? { ...updated, updatedAt: Date.now() } : session),
+          session.id === updated.id
+            ? { ...updated, updatedAt: nextSemanticEditTime(Math.max(session.updatedAt ?? 0, updated.updatedAt ?? 0)) }
+            : session),
       }))}
       dayKey={dayKey}
       initialDayKey={logInitialDayKey}

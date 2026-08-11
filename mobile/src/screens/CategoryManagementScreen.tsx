@@ -1,15 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Text, TextInput, View } from 'react-native';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react-native';
-import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
+import { AppText, Button, IconButton, Screen, StatLabel } from '../components';
 import { CATEGORY_COLOR_PALETTE, UNCATEGORISED_LABEL } from '../shared/constants/categories';
-import { CategoryNameRejection, moveCategory, validateCategoryName } from '../shared/lib/categories';
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  CategoryNameRejection,
+  moveCategory,
+  validateCategoryName,
+} from '../shared/lib/categories';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { RepCategory } from '../shared/types';
 import { createId } from '../id';
 import { COLORS } from '../shared/lib/colors';
 
 function alertRejection(rejection: CategoryNameRejection) {
+  if (rejection === 'too_long') {
+    Alert.alert?.('Name too long', `Use ${CATEGORY_NAME_MAX_LENGTH} characters or fewer.`);
+    return;
+  }
   if (rejection === 'reserved') {
     Alert.alert?.(
       'Name reserved',
@@ -20,6 +29,50 @@ function alertRejection(rejection: CategoryNameRejection) {
   if (rejection === 'duplicate') {
     Alert.alert?.('Name in use', 'Pick a different category name.');
   }
+}
+
+function CategoryNameField({
+  value,
+  onChangeText,
+  onBlur,
+  label,
+  placeholder,
+  className = '',
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  onBlur?: () => void;
+  label: string;
+  placeholder?: string;
+  className?: string;
+}) {
+  const length = Array.from(value).length;
+  const atLimit = length === CATEGORY_NAME_MAX_LENGTH;
+
+  return (
+    <View className={className}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        accessibilityLabel={label}
+        accessibilityHint={`Maximum ${CATEGORY_NAME_MAX_LENGTH} characters`}
+        placeholderTextColor="#a8a39d"
+        maxLength={CATEGORY_NAME_MAX_LENGTH}
+        className="h-12 rounded-lg border border-rule bg-paper-lift px-4 py-3 text-sm text-ink"
+      />
+      <AppText
+        accessibilityLiveRegion={atLimit ? 'polite' : 'none'}
+        accessibilityLabel={atLimit
+          ? `Maximum ${CATEGORY_NAME_MAX_LENGTH} characters reached`
+          : `${CATEGORY_NAME_MAX_LENGTH - length} characters remaining`}
+        className={`mt-1 text-right text-xs ${atLimit ? 'text-clay' : 'text-ink-faint'}`}
+      >
+        {length}/{CATEGORY_NAME_MAX_LENGTH}
+      </AppText>
+    </View>
+  );
 }
 
 function ColorSwatch({
@@ -146,10 +199,11 @@ export function CategoryManagementView({
               <View className="flex-row items-center gap-3">
                 <View className="h-3 w-3 rounded-full" style={{ backgroundColor: category.color }} />
                 {isEditing ? (
-                  <TextField
+                  <CategoryNameField
                     value={editingDraftName}
                     onChangeText={setEditingDraftName}
                     onBlur={() => commitRename(category.id)}
+                    label={`Rename ${category.name}`}
                     className="flex-1"
                   />
                 ) : (
@@ -204,7 +258,13 @@ export function CategoryManagementView({
       {showAdd ? (
         <View className="mb-5 rounded-2xl border border-ember/25 bg-ember/5 p-4">
           <StatLabel>New category</StatLabel>
-          <TextField value={newName} onChangeText={setNewName} placeholder="e.g. Client work" className="mb-3" />
+          <CategoryNameField
+            value={newName}
+            onChangeText={setNewName}
+            label="New category name"
+            placeholder="e.g. Client work"
+            className="mb-3"
+          />
           <StatLabel>Color</StatLabel>
           <View className="mb-4 mt-2 flex-row flex-wrap gap-2">
             {CATEGORY_COLOR_PALETTE.map(color => (

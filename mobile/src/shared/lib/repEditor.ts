@@ -1,4 +1,5 @@
 import type { RepOutcome, SessionData } from '../types';
+import { nextSemanticEditTime } from './semanticEditClock';
 
 type RepEditInput = {
   goal: string;
@@ -25,7 +26,7 @@ export function splitRepMinutes(minutes: number) {
   };
 }
 
-export function applyRepEdits(session: SessionData, input: RepEditInput, now = Date.now()): SessionData {
+export function applyRepEdits(session: SessionData, input: RepEditInput, now?: number): SessionData {
   const durationSeconds = totalMinutes(input.actualHours, input.actualMinutes) * 60;
   const targetMinutes = totalMinutes(input.targetHours, input.targetMinutes);
 
@@ -36,6 +37,6 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now = D
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
     outcome: input.outcome,
-    updatedAt: now,
+    updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };
 }

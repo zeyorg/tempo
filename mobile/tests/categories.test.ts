@@ -1,5 +1,6 @@
 import {
   applyCategoryListEdit,
+  CATEGORY_NAME_MAX_LENGTH,
   ensureRepCategories,
   getCategoryAnalytics,
   isReservedCategoryName,
@@ -120,6 +121,12 @@ test('duplicate-name validation still works for create and rename', () => {
 test('valid and empty names are classified correctly', () => {
   assert.strictEqual(validateCategoryName('Client rep', categories), null);
   assert.strictEqual(validateCategoryName('   ', categories), 'empty');
+});
+
+test('category names enforce the synced 80-character boundary', () => {
+  assert.strictEqual(CATEGORY_NAME_MAX_LENGTH, 80);
+  assert.strictEqual(validateCategoryName('a'.repeat(CATEGORY_NAME_MAX_LENGTH), categories), null);
+  assert.strictEqual(validateCategoryName('a'.repeat(CATEGORY_NAME_MAX_LENGTH + 1), categories), 'too_long');
 });
 
 test('analytics fallback bucket is keyed by an internal sentinel, not the display label', () => {

@@ -28,3 +28,9 @@ test('settings saves custom escape routes on blur instead of every keystroke', (
 test('category management follows incoming category updates', () => {
   assert.match(categoriesSource, /useEffect\(\(\) => \{\s*setDraft\(\[\.\.\.categories\]\);/);
 });
+
+test('category name fields expose and explain the synced length limit', () => {
+  assert.match(categoriesSource, /maxLength=\{CATEGORY_NAME_MAX_LENGTH\}/);
+  assert.match(categoriesSource, /accessibilityHint=\{`Maximum \$\{CATEGORY_NAME_MAX_LENGTH\} characters`\}/);
+  assert.match(categoriesSource, /Maximum \$\{CATEGORY_NAME_MAX_LENGTH\} characters reached/);
+});

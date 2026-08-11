@@ -6,8 +6,12 @@ import {
 } from '../constants/categories';
 import { RepCategory, SessionData, UserState } from '../types';
 import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
+import { nextSemanticEditTime } from './semanticEditClock';
 
 export { UNCATEGORISED_LABEL, UNCATEGORISED_BUCKET_KEY, isReservedCategoryName };
+
+/** Must stay aligned with the `length(name) <= 80` Supabase category constraint. */
+export const CATEGORY_NAME_MAX_LENGTH = 80;
 
 export function normalizeCategoryRecords(categories: RepCategory[] = []): RepCategory[] {
   return categories.map((category, index) => ({
@@ -29,9 +33,13 @@ export function ensureRepCategories(state: UserState): RepCategory[] {
 export function applyCategoryListEdit(
   previousRecords: RepCategory[] = [],
   nextActive: RepCategory[],
-  now = Date.now(),
+  now?: number,
 ): RepCategory[] {
   const previous = normalizeCategoryRecords(previousRecords);
+  const editTime = now ?? nextSemanticEditTime(Math.max(
+    0,
+    ...previous.flatMap(category => [category.updatedAt ?? 0, category.deletedAt ?? 0]),
+  ));
   const previousById = new Map(previous.map(category => [category.id, category]));
   const nextIds = new Set(nextActive.map(category => category.id));
 
@@ -46,7 +54,7 @@ export function applyCategoryListEdit(
     return {
       ...category,
       sortOrder,
-      updatedAt: changed ? now : prior.updatedAt,
+      updatedAt: changed ? editTime : prior.updatedAt,
       deletedAt: undefined,
     };
   });
@@ -55,7 +63,7 @@ export function applyCategoryListEdit(
     .filter(category => !nextIds.has(category.id))
     .map(category => category.deletedAt
       ? category
-      : { ...category, updatedAt: now, deletedAt: now });
+      : { ...category, updatedAt: editTime, deletedAt: editTime });
 
   return [...activeRecords, ...retainedRecords];
 }
@@ -69,7 +77,7 @@ export function findCategoryByName(categories: RepCategory[], name?: string | nu
   return categories.find(category => category.name === name) ?? null;
 }
 
-export type CategoryNameRejection = 'empty' | 'reserved' | 'duplicate';
+export type CategoryNameRejection = 'empty' | 'too_long' | 'reserved' | 'duplicate';
 
 /**
  * Validate a proposed category name for creation or rename.
@@ -83,6 +91,7 @@ export function validateCategoryName(
 ): CategoryNameRejection | null {
   const trimmed = name.trim();
   if (!trimmed) return 'empty';
+  if (Array.from(trimmed).length > CATEGORY_NAME_MAX_LENGTH) return 'too_long';
   if (isReservedCategoryName(trimmed)) return 'reserved';
   const lower = trimmed.toLowerCase();
   if (categories.some(category => category.id !== excludeId && category.name.toLowerCase() === lower)) {

@@ -11,7 +11,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "756212636448-htucl9vtqif7asiab5v1tjof0oporj8v.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "true"
       },
       "channel": "development"
     },
@@ -24,7 +25,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "756212636448-htucl9vtqif7asiab5v1tjof0oporj8v.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "true"
       },
       "channel": "preview"
     },
@@ -34,7 +36,8 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "756212636448-htucl9vtqif7asiab5v1tjof0oporj8v.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "756212636448-oc8m20hh093nrbfimbs9ift0kcvhhi5c.apps.googleusercontent.com",
+        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "false"
       },
       "channel": "production"
     }

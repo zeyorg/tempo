@@ -2,8 +2,13 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { UserState } from '../shared/types';
 import { isSupabaseConfigured } from './client';
-import { pushState, getSyncUserId, fetchAccountReconciliation, reconcileForegroundState } from './sync';
-import { saveUserState } from '../storage';
+import {
+  pushState,
+  getSyncUserId,
+  fetchAccountReconciliation,
+  reconcileForegroundState,
+  resolveForegroundState,
+} from './sync';
 import { mergeState } from './merge';
 
 const PUSH_DEBOUNCE_MS = 1500;
@@ -41,10 +46,7 @@ export function useCloudSync(
   // blocked until a pull proves which signed-in user owns the local cache.
   const ownershipVerifiedRef = useRef(false);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Latest state, so the foreground listener pushes current data, not a stale closure.
-  const stateRef = useRef(userState);
-  stateRef.current = userState;
-
+  const foregroundReconcileInFlightRef = useRef(false);
   // Pull + merge once, after the local state has loaded.
   useEffect(() => {
     if (loading || pullStartedRef.current || !isSupabaseConfigured) return;
@@ -71,6 +73,7 @@ export function useCloudSync(
     if (!ownershipVerifiedRef.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(() => {
+      if (foregroundReconcileInFlightRef.current) return;
       getSyncUserId().then(userId => {
         if (!userId || ownerIdRef.current !== userId) return;
         pushState(userState).catch(err => console.warn('[tempo] cloud push failed:', err?.message ?? err));
@@ -88,18 +91,24 @@ export function useCloudSync(
   useEffect(() => {
     if (loading || !isSupabaseConfigured) return;
     const sub = AppState.addEventListener('change', status => {
-      if (status !== 'active' || !initialPullSettledRef.current) return;
-      reconcileForegroundState(stateRef.current, ownerIdRef.current)
+      if (
+        status !== 'active' ||
+        !initialPullSettledRef.current ||
+        foregroundReconcileInFlightRef.current
+      ) return;
+      foregroundReconcileInFlightRef.current = true;
+      reconcileForegroundState(ownerIdRef.current)
         .then(result => {
           if (!result.verified) return; // still can't verify; try again next foreground
           ownershipVerifiedRef.current = true;
-          const { next } = result;
           ownerIdRef.current = result.userId;
           onOwnershipVerified?.(result.userId);
-          setUserState(next);
-          saveUserState(next, result.userId);
+          setUserState(prev => resolveForegroundState(prev, result));
         })
-        .catch(err => console.warn('[tempo] foreground reconcile failed:', err?.message ?? err));
+        .catch(err => console.warn('[tempo] foreground reconcile failed:', err?.message ?? err))
+        .finally(() => {
+          foregroundReconcileInFlightRef.current = false;
+        });
     });
     return () => sub.remove();
   }, [loading, setUserState, ownerIdRef]);

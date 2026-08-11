@@ -83,6 +83,17 @@
 
 ## Agreed Bug Repairs (2026-08-11)
 
+### Best-practice hardening follow-up
+
+- [x] Prevent foreground reconciliation from overwriting edits made while its pull is in flight; serialize overlapping foreground reconciliations.
+- [x] Enforce the category name limit consistently in UI, client validation, RPC behavior, and database constraints.
+- [x] Acquire batch-upsert row locks in deterministic order and cover deadlock-safe retry behavior.
+- [x] Sweep every orphaned Live Activity when a stale rep is reviewed or discarded.
+- [x] Tighten the pre-existing Live Activity cleanup-function grants and re-run live Supabase advisors.
+- [x] Resolve the full-suite paywall mismatch without altering the protected paywall implementation unless current product truth requires it.
+- [x] Triage current production dependency advisories against the installed Expo/React Native compatibility matrix; apply only compatible remediations.
+- [x] Run targeted red/green tests, full tests, TypeScript lint, `git diff --check`, 375x812 browser verification, and live Supabase probes.
+
 ### Cross-device sync integrity
 
 - [x] Add semantic edit timestamps to sessions with legacy fallback and stamp all create/edit paths.
@@ -128,3 +139,9 @@
 - Frequency-aware consistency now uses the normalized weekly preference everywhere it is surfaced. Targeted tests, TypeScript lint, and `git diff --check` pass; the full runner still has only the unchanged paywall baseline failure.
 - The sync migration is applied to live Supabase. Live schema/grant checks pass, authenticated transactional probes reject stale session writes and category resurrection, and all probe rows roll back cleanly.
 - Supabase's four migration-created RLS performance warnings were resolved with planner-safe auth init plans. Remaining advisor warnings predate this repair and concern Live Activity cleanup grants, leaked-password protection, and unused Live Activity indexes.
+- The hardening follow-up closes the foreground reconciliation race, advances edit clocks past observed future timestamps, adds one bounded deadlock retry, enforces the 80-character category boundary from UI through PostgreSQL, and sweeps orphaned Live Activities on both stale-rep choices.
+- The hardened migration `20260811103000_harden_sync_lww` is applied and recorded live. All six constraints are validated, both batch RPCs use deterministic lock order, and the security-definer prune function is executable only by Postgres. Supabase's performance advisor is now clean.
+- Production dependencies are aligned to Expo SDK 57. Expo Doctor passes 20/20, the web production export succeeds, and compatible `npm audit fix` remediation reduced production findings to the Metro `image-size` advisory chain. npm's only remaining proposal is an unsafe downgrade to Expo 53, so it was not applied.
+- The full unit/regression suite, TypeScript lint, `git diff --check`, and the 375x812 category-boundary Playwright flow pass. The stale-recovery native ActivityKit cold-relaunch path still needs a physical iPhone; it is not represented as device-verified.
+- Supabase leaked-password screening remains unavailable because the provider restricts it to Pro plans; the attempted configuration change was rejected without altering Auth settings.
+- The beta Premium unlock now fails closed by default, is enabled only by explicit internal development/preview EAS profile metadata, and is explicitly disabled in the production profile. No billing behavior is implied or simulated in production.
