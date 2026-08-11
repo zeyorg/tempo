@@ -1,5 +1,4 @@
 import { RepCategory } from '../types';
-import { createId } from '../../id';
 
 export const UNCATEGORISED_LABEL = 'Uncategorised';
 
@@ -32,18 +31,24 @@ export const CATEGORY_COLOR_PALETTE = [
   '#ddd4c4', // rule
 ] as const;
 
-const DEFAULT_CATEGORY_DEFS: { name: string; color: string }[] = [
-  { name: 'Work', color: '#a33028' },
-  { name: 'Study', color: '#5c8567' },
-  { name: 'Creative', color: '#a37a4f' },
-  { name: 'Admin', color: '#2e2622' },
-  { name: 'Other', color: '#3d3530' },
+const DEFAULT_CATEGORY_DEFS: { id: string; name: string; color: string }[] = [
+  { id: 'tempo-default-work', name: 'Work', color: '#a33028' },
+  { id: 'tempo-default-study', name: 'Study', color: '#5c8567' },
+  { id: 'tempo-default-creative', name: 'Creative', color: '#a37a4f' },
+  { id: 'tempo-default-admin', name: 'Admin', color: '#2e2622' },
+  { id: 'tempo-default-other', name: 'Other', color: '#3d3530' },
 ];
 
 export function createDefaultCategories(): RepCategory[] {
-  return DEFAULT_CATEGORY_DEFS.map(def => ({
-    id: createId(),
+  return DEFAULT_CATEGORY_DEFS.map((def, sortOrder) => ({
+    id: def.id,
     name: def.name,
     color: def.color,
+    sortOrder,
+    updatedAt: 0,
   }));
+}
+
+export function isSyntheticDefaultCategoryId(id: string): boolean {
+  return id.startsWith('tempo-default-');
 }

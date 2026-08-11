@@ -9,11 +9,55 @@ import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
 export { UNCATEGORISED_LABEL, UNCATEGORISED_BUCKET_KEY, isReservedCategoryName };
 
+export function normalizeCategoryRecords(categories: RepCategory[] = []): RepCategory[] {
+  return categories.map((category, index) => ({
+    ...category,
+    sortOrder: Number.isFinite(category.sortOrder) ? category.sortOrder : index,
+    updatedAt: Number.isFinite(category.updatedAt) ? category.updatedAt : 0,
+  }));
+}
+
 export function ensureRepCategories(state: UserState): RepCategory[] {
   if (state.repCategories) {
-    return state.repCategories;
+    return normalizeCategoryRecords(state.repCategories)
+      .filter(category => !category.deletedAt)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
   }
   return createDefaultCategories();
+}
+
+export function applyCategoryListEdit(
+  previousRecords: RepCategory[] = [],
+  nextActive: RepCategory[],
+  now = Date.now(),
+): RepCategory[] {
+  const previous = normalizeCategoryRecords(previousRecords);
+  const previousById = new Map(previous.map(category => [category.id, category]));
+  const nextIds = new Set(nextActive.map(category => category.id));
+
+  const activeRecords = nextActive.map((category, sortOrder) => {
+    const prior = previousById.get(category.id);
+    const changed =
+      !prior ||
+      prior.name !== category.name ||
+      prior.color !== category.color ||
+      prior.sortOrder !== sortOrder ||
+      Boolean(prior.deletedAt);
+    return {
+      ...category,
+      sortOrder,
+      updatedAt: changed ? now : prior.updatedAt,
+      deletedAt: undefined,
+    };
+  });
+
+  const retainedRecords = previous
+    .filter(category => !nextIds.has(category.id))
+    .map(category => category.deletedAt
+      ? category
+      : { ...category, updatedAt: now, deletedAt: now });
+
+  return [...activeRecords, ...retainedRecords];
 }
 
 function categoryNameSet(categories: RepCategory[]): Set<string> {

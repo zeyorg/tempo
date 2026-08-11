@@ -80,3 +80,45 @@
 - Completed a 375x812 live browser journey through onboarding, first rep, urge surf, return, paywall/downsell, dashboard, Log, Recovery, and You with no runtime errors.
 - Independent combined-diff QA found no additional actionable defects.
 - Android device-lock-state implementation and physical native notification verification remain deferred until the corresponding native release/device work.
+
+## Agreed Bug Repairs (2026-08-11)
+
+### Cross-device sync integrity
+
+- [x] Add semantic edit timestamps to sessions with legacy fallback and stamp all create/edit paths.
+- [x] Replace local-wins session merging with deterministic newest-edit-wins behavior.
+- [x] Add a local-only Supabase migration and typed RPC for conditional session upserts.
+- [x] Add category ordering, edit timestamps, and deletion tombstones with deterministic merging.
+- [x] Keep tombstones in synced state while exposing only active categories to app UI.
+- [x] Pull and merge before foreground pushes.
+- [x] Prove red-green coverage for session/category merge, mapping, RPC behavior, and foreground ordering.
+
+### Stale-rep recovery
+
+- [ ] Replace silent stale discard with a persistent review-or-discard prompt.
+- [ ] Compute suggested duration only from reliably persisted timer time.
+- [ ] Support recovery editing for name, duration, target, category, outcome, urges, and reflection.
+- [ ] Save recovered reps as manual history and clean up orphaned Live Activities on save/discard.
+- [ ] Verify logic, persistence, full-field editing, 375x812 UI, and cold-relaunch behavior.
+
+### Frequency-aware consistency
+
+- [ ] Normalize training frequency to 1-7 with a fallback of 3.
+- [ ] Accept `{ targetDays, now }` in the consistency API.
+- [ ] Always show current-week goal progress on Dashboard; keep multi-week run secondary.
+- [ ] Preserve prior completed-week runs until the current week reaches its target.
+- [ ] Verify local calendar, DST/month boundaries, manual inclusion, and sub-60 exclusion.
+
+### Final verification
+
+- [ ] Run targeted tests, `npm run lint`, `npm test`, and `git diff --check` for each branch.
+- [ ] Record the pre-existing paywall test mismatch without changing paywall code.
+- [ ] Do not apply the Supabase migration live without explicit approval.
+- [ ] Do not implement TEM-274.
+
+### Review
+
+- Cross-device sync integrity is implemented in its isolated worktree. Targeted regression tests, TypeScript lint, and `git diff --check` pass.
+- The full test runner has one pre-existing failure in `paywallFunnel.test.ts`; this repair does not modify paywall code.
+- The migration is intentionally unapplied. A local PostgreSQL apply check is also pending because another Supabase project already owns port 54322; SQL contract tests currently cover the migration shape.
+- Session hard-delete reconciliation remains explicitly out of scope; edit conflict correctness and category tombstones are covered.

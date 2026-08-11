@@ -16,6 +16,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      rep_categories: {
+        Row: {
+          client_updated_at: number
+          color: string
+          deleted_at: number | null
+          id: string
+          name: string
+          sort_order: number
+          user_id: string
+        }
+        Insert: {
+          client_updated_at?: number
+          color: string
+          deleted_at?: number | null
+          id: string
+          name: string
+          sort_order: number
+          user_id: string
+        }
+        Update: {
+          client_updated_at?: number
+          color?: string
+          deleted_at?: number | null
+          id?: string
+          name?: string
+          sort_order?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       live_activity_push_tokens: {
         Row: {
           activity_id: string
@@ -111,6 +141,7 @@ export type Database = {
           actual_escape_route: string | null
           actual_escape_routes: Json | null
           created_at: string
+          client_updated_at: number
           depth: string | null
           duration_seconds: number | null
           early_end_reason: string | null
@@ -141,6 +172,7 @@ export type Database = {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
           created_at?: string
+          client_updated_at?: number
           depth?: string | null
           duration_seconds?: number | null
           early_end_reason?: string | null
@@ -171,6 +203,7 @@ export type Database = {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
           created_at?: string
+          client_updated_at?: number
           depth?: string | null
           duration_seconds?: number | null
           early_end_reason?: string | null
@@ -204,7 +237,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      upsert_sessions_lww: {
+        Args: { p_sessions: Json }
+        Returns: number
+      }
+      upsert_rep_categories_lww: {
+        Args: { p_categories: Json }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
@@ -342,5 +382,7 @@ export const Constants = {
 // output dropped these in favor of the generic Tables<>/TablesInsert<> above.
 export type SessionRow = Tables<'sessions'>;
 export type SessionInsert = TablesInsert<'sessions'>;
+export type CategoryRow = Tables<'rep_categories'>;
+export type CategoryInsert = TablesInsert<'rep_categories'>;
 export type ProfileRow = Tables<'profiles'>;
 export type ProfileInsert = TablesInsert<'profiles'>;

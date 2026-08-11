@@ -41,6 +41,9 @@ export interface RepCategory {
   id: string;
   name: string;
   color: string;
+  sortOrder?: number;
+  updatedAt?: number;
+  deletedAt?: number;
 }
 
 export interface SessionData {
@@ -50,6 +53,8 @@ export interface SessionData {
   depth: 'Deep' | 'Shallow';
   startTime: number;
   endTime: number;
+  /** Client-authored edit clock used for cross-device last-write-wins sync. */
+  updatedAt?: number;
   durationSeconds: number;
   targetDurationMinutes?: number;
   goal: string;

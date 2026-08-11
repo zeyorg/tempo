@@ -1,5 +1,12 @@
 import { mergeState, mergeSessions } from '../src/supabase/merge';
-import { sessionToRow, rowToSession, stateToProfile, profileToState } from '../src/supabase/mapper';
+import {
+  categoryToRow,
+  rowToCategory,
+  sessionToRow,
+  rowToSession,
+  stateToProfile,
+  profileToState,
+} from '../src/supabase/mapper';
 import {
   getQuickRepDefaults,
   getRecommendedSession,
@@ -24,13 +31,29 @@ function rep(id: string, extra: Partial<SessionData> = {}): SessionData {
   };
 }
 
-test('mergeSessions unions by id, local wins on conflict', () => {
-  const local = [rep('a', { goal: 'local-a' }), rep('b')];
-  const remote = [rep('a', { goal: 'remote-a' }), rep('c')];
+test('mergeSessions keeps the newest semantic edit on conflict', () => {
+  const local = [rep('a', { goal: 'local-a', updatedAt: 2_000 }), rep('b')];
+  const remote = [rep('a', { goal: 'remote-a', updatedAt: 3_000 }), rep('c')];
   const merged = mergeSessions(local, remote);
   const ids = merged.map(s => s.id).sort();
   assert.deepStrictEqual(ids, ['a', 'b', 'c']);
-  assert.strictEqual(merged.find(s => s.id === 'a')!.goal, 'local-a');
+  assert.strictEqual(merged.find(s => s.id === 'a')!.goal, 'remote-a');
+});
+
+test('mergeSessions uses endTime then startTime as the legacy edit fallback', () => {
+  const local = rep('legacy', { goal: 'older', startTime: 1_000, endTime: 2_000 });
+  const remote = rep('legacy', { goal: 'newer', startTime: 1_500, endTime: 2_500 });
+  assert.strictEqual(mergeSessions([local], [remote])[0].goal, 'newer');
+
+  const noEndLocal = rep('no-end', { goal: 'older-start', startTime: 10, endTime: undefined as never });
+  const noEndRemote = rep('no-end', { goal: 'newer-start', startTime: 20, endTime: undefined as never });
+  assert.strictEqual(mergeSessions([noEndLocal], [noEndRemote])[0].goal, 'newer-start');
+});
+
+test('mergeSessions treats the pulled server row as authoritative on an equal edit clock', () => {
+  const local = rep('tie', { goal: 'local', updatedAt: 5_000 });
+  const remote = rep('tie', { goal: 'remote', updatedAt: 5_000 });
+  assert.strictEqual(mergeSessions([local], [remote])[0].goal, 'remote');
 });
 
 test('mergeState keeps local data and pulls cloud-only sessions', () => {
@@ -72,6 +95,7 @@ test('session row round-trips through mapper with nested data intact', () => {
     reflectionTags: ['Clear goal', 'Good momentum'],
     actualEscapeRoutes: ['Phone', 'Email'],
     outcome: 'returned',
+    updatedAt: 1_765_432_100_000,
   });
   const row = { ...sessionToRow(original), user_id: 'u1' };
   const back = rowToSession(row as never);
@@ -81,6 +105,7 @@ test('session row round-trips through mapper with nested data intact', () => {
   assert.deepStrictEqual(back.pauses, original.pauses);
   assert.deepStrictEqual(back.reflectionTags, original.reflectionTags);
   assert.deepStrictEqual(back.actualEscapeRoutes, original.actualEscapeRoutes);
+  assert.strictEqual(back.updatedAt, original.updatedAt);
 });
 
 test('optional null columns do not become keys on the way back', () => {
@@ -143,19 +168,18 @@ test('mergeState: preferences merge is field-level -- a local-only field does no
 // Old behavior: repCategories was absent from the profile mapper and from
 // mergeState, so custom categories vanished on reinstall / another device.
 
-function cat(id: string, name: string, color: string): RepCategory {
-  return { id, name, color };
+function cat(id: string, name: string, color: string, sortOrder = 0, updatedAt = 1_000, deletedAt?: number): RepCategory {
+  return { id, name, color, sortOrder, updatedAt, ...(deletedAt === undefined ? {} : { deletedAt }) };
 }
 
 function stateWith(repCategories?: RepCategory[]): UserState {
   return { sessions: [], onboardingComplete: true, repCategories };
 }
 
-test('#4 profile round-trips rep categories with ids, names, colors and order intact', () => {
+test('#4 dedicated category rows round-trip ids, names, colors, order, clocks and tombstones', () => {
   const repCategories = [cat('c1', 'Study', '#aa0000'), cat('c2', 'Work', '#00bb00'), cat('c3', 'Admin', '#0000cc')];
-  const row = { ...stateToProfile(stateWith(repCategories)), id: 'u1' };
-  const back = profileToState(row as never);
-  assert.deepStrictEqual(back.repCategories, repCategories);
+  const back = repCategories.map(category => rowToCategory({ ...categoryToRow(category), user_id: 'u1' } as never));
+  assert.deepStrictEqual(back, repCategories);
 });
 
 test('#4 a cloud pull restores categories onto empty local state (remote-only)', () => {
@@ -173,18 +197,48 @@ test('#4 local-only categories survive a merge against a category-less cloud', (
   assert.deepStrictEqual(mergeState(stateWith(localCats), stateWith(undefined)).repCategories, localCats);
 });
 
-test('#4 conflicting lists: local order, names and colors are authoritative', () => {
-  // Documented merge rule (supabase/merge.ts): a non-empty local list wins whole.
-  const local = [cat('c2', 'Work', '#111111'), cat('c1', 'Studying', '#222222')];
-  const remote = [cat('c1', 'Study', '#aa0000'), cat('c2', 'Work', '#00bb00')];
-  assert.deepStrictEqual(mergeState(stateWith(local), stateWith(remote)).repCategories, local);
+test('#4 category records merge newest edit per stable id and sort by sortOrder', () => {
+  const local = [cat('c2', 'Work', '#111111', 0, 4_000), cat('c1', 'Studying', '#222222', 1, 2_000)];
+  const remote = [cat('c1', 'Study', '#aa0000', 1, 3_000), cat('c2', 'Old work', '#00bb00', 0, 1_000)];
+  const merged = mergeState(stateWith(local), stateWith(remote)).repCategories!;
+  assert.deepStrictEqual(merged.map(category => category.id), ['c2', 'c1']);
+  assert.strictEqual(merged.find(category => category.id === 'c1')!.name, 'Study');
+  assert.strictEqual(merged.find(category => category.id === 'c2')!.color, '#111111');
 });
 
 test('#4 a category deleted locally does not come back from the cloud', () => {
-  const local = [cat('c1', 'Study', '#aa0000')];
-  const remote = [cat('c1', 'Study', '#aa0000'), cat('c2', 'Work', '#00bb00')];
+  const local = [cat('c1', 'Study', '#aa0000', 0, 1_000), cat('c2', 'Work', '#00bb00', 1, 3_000, 3_000)];
+  const remote = [cat('c1', 'Study', '#aa0000', 0, 1_000), cat('c2', 'Work', '#00bb00', 1, 2_000)];
   const merged = mergeState(stateWith(local), stateWith(remote));
-  assert.deepStrictEqual(merged.repCategories!.map(c => c.id), ['c1']);
+  assert.strictEqual(merged.repCategories!.find(c => c.id === 'c2')!.deletedAt, 3_000);
+});
+
+test('#4 category deletion wins an equal-timestamp tie', () => {
+  const active = cat('c1', 'Study', '#aa0000', 0, 5_000);
+  const deleted = cat('c1', 'Study', '#aa0000', 0, 5_000, 5_000);
+  const merged = mergeState(stateWith([active]), stateWith([deleted]));
+  assert.strictEqual(merged.repCategories![0].deletedAt, 5_000);
+});
+
+test('#4 legacy categories backfill stable order and edit clocks from the array', () => {
+  const legacy = [
+    { id: 'c2', name: 'Work', color: '#111111' },
+    { id: 'c1', name: 'Study', color: '#222222' },
+  ] as RepCategory[];
+  const row = {
+    ...stateToProfile(stateWith(undefined)),
+    id: 'u1',
+    rep_categories: legacy,
+  };
+  const back = profileToState(row as never).repCategories!;
+  assert.deepStrictEqual(back.map(category => category.id), ['c2', 'c1']);
+  assert.deepStrictEqual(back.map(category => category.sortOrder), [0, 1]);
+  assert.ok(back.every(category => Number.isFinite(category.updatedAt)));
+});
+
+test('#4 profile pushes no longer include the legacy whole-array category field', () => {
+  const profile = stateToProfile(stateWith([cat('c1', 'Study', '#aa0000')]));
+  assert.ok(!('rep_categories' in profile));
 });
 
 test('#4 merging never duplicates a category id', () => {
@@ -210,13 +264,13 @@ test('#8 shuffled remote sessions merge into chronological order', () => {
   assert.deepStrictEqual(merged.map(s => s.startTime), [...merged.map(s => s.startTime)].sort((a, b) => a - b));
 });
 
-test('#8 duplicate ids still resolve local-wins after sorting', () => {
+test('#8 duplicate ids with an equal legacy clock resolve to the pulled server row', () => {
   const merged = mergeSessions(
     [repAt('a', 100, { goal: 'local-a' })],
     [repAt('a', 100, { goal: 'remote-a' }), repAt('b', 50)],
   );
   assert.deepStrictEqual(merged.map(s => s.id), ['b', 'a']);
-  assert.strictEqual(merged.find(s => s.id === 'a')!.goal, 'local-a');
+  assert.strictEqual(merged.find(s => s.id === 'a')!.goal, 'remote-a');
 });
 
 test('#8 equal timestamps keep a stable relative order', () => {
@@ -272,10 +326,6 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
         return Object.assign(Promise.resolve(result), { order: async () => result });
       },
     }),
-    upsert: () => {
-      signalSessionUpsert();
-      return sessionUpsert;
-    },
     delete: () => {
       deleteCalls += 1;
       return { eq: () => ({ not: async () => ({ error: null }) }) };
@@ -290,6 +340,13 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
           upsert: async () => ({ error: null }),
         }
       : sessionQuery,
+    rpc: (name: string) => {
+      if (name === 'upsert_sessions_lww') {
+        signalSessionUpsert();
+        return sessionUpsert;
+      }
+      return Promise.resolve({ error: null });
+    },
   };
 
   try {
@@ -301,6 +358,88 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
     resolveSessionUpsert!({ error: null });
     await push;
     assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('pushState sends semantic edit clocks through the conditional LWW RPC', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const rpcCalls: { name: string; args: any }[] = [];
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async () => ({ error: null }) }
+      : { delete: () => ({ eq: () => ({ not: async () => ({ error: null }) }) }) },
+    rpc: async (name: string, args: unknown) => {
+      rpcCalls.push({ name, args });
+      return { error: null };
+    },
+  };
+
+  try {
+    const { pushState } = require('../src/supabase/sync');
+    await pushState({
+      sessions: [rep('edited', { updatedAt: 9_000 })],
+      onboardingComplete: true,
+      repCategories: [cat('category', 'Study', '#aa0000', 0, 8_000)],
+    });
+    const sessionsCall = rpcCalls.find(call => call.name === 'upsert_sessions_lww')!;
+    const categoriesCall = rpcCalls.find(call => call.name === 'upsert_rep_categories_lww')!;
+    assert.strictEqual(sessionsCall.args.p_sessions[0].client_updated_at, 9_000);
+    assert.strictEqual(categoriesCall.args.p_categories[0].client_updated_at, 8_000);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('foreground reconciliation pulls and merges before it pushes', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const events: string[] = [];
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? {
+          select: () => ({ eq: () => ({ maybeSingle: async () => {
+            events.push('pull-profile');
+            return { data: null, error: null };
+          } }) }),
+          upsert: async () => {
+            events.push('push-profile');
+            return { error: null };
+          },
+        }
+      : table === 'sessions' ? {
+          select: () => ({ eq: () => ({ order: async () => {
+            events.push('pull-sessions');
+            return { data: [{ ...sessionToRow(rep('remote', { updatedAt: 7_000 })), user_id: 'u1' }], error: null };
+          } }) }),
+          delete: () => ({ eq: () => ({ not: async () => ({ error: null }) }) }),
+        } : {
+          select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }),
+        },
+    rpc: async () => {
+      events.push('push-sessions');
+      return { error: null };
+    },
+  };
+
+  try {
+    const { reconcileForegroundState } = require('../src/supabase/sync');
+    const result = await reconcileForegroundState(
+      { sessions: [rep('local', { updatedAt: 8_000 })], onboardingComplete: true },
+      'u1',
+    );
+    assert.deepStrictEqual(result.next.sessions.map((session: SessionData) => session.id), ['remote', 'local']);
+    assert.ok(events.indexOf('pull-sessions') < events.indexOf('push-sessions'));
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;

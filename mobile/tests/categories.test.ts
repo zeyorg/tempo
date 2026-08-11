@@ -1,4 +1,6 @@
 import {
+  applyCategoryListEdit,
+  ensureRepCategories,
   getCategoryAnalytics,
   isReservedCategoryName,
   matchesCategoryFilter,
@@ -162,4 +164,39 @@ test('reorders categories without mutating ids', () => {
   const moved = moveCategory(categories, second.id, 'up');
   assert.strictEqual(moved[0].id, second.id);
   assert.strictEqual(moved[1].id, first.id);
+});
+
+test('ensureRepCategories hides tombstones and follows synced sortOrder', () => {
+  const state = {
+    sessions: [],
+    onboardingComplete: true,
+    repCategories: [
+      { id: 'later', name: 'Later', color: '#111111', sortOrder: 2, updatedAt: 1_000 },
+      { id: 'gone', name: 'Gone', color: '#222222', sortOrder: 0, updatedAt: 2_000, deletedAt: 2_000 },
+      { id: 'first', name: 'First', color: '#333333', sortOrder: 1, updatedAt: 1_000 },
+    ],
+  };
+  assert.deepStrictEqual(ensureRepCategories(state).map(category => category.id), ['first', 'later']);
+});
+
+test('applyCategoryListEdit retains deleted records as tombstones', () => {
+  const before = [
+    { id: 'a', name: 'Study', color: '#111111', sortOrder: 0, updatedAt: 1_000 },
+    { id: 'b', name: 'Work', color: '#222222', sortOrder: 1, updatedAt: 1_000 },
+  ];
+  const nextActive = [{ ...before[0], name: 'Studying' }];
+  const records = applyCategoryListEdit(before, nextActive, 5_000);
+  assert.strictEqual(records.find(category => category.id === 'a')!.updatedAt, 5_000);
+  assert.strictEqual(records.find(category => category.id === 'a')!.name, 'Studying');
+  assert.strictEqual(records.find(category => category.id === 'b')!.deletedAt, 5_000);
+});
+
+test('applyCategoryListEdit stamps every category whose order changed', () => {
+  const before = [
+    { id: 'a', name: 'Study', color: '#111111', sortOrder: 0, updatedAt: 1_000 },
+    { id: 'b', name: 'Work', color: '#222222', sortOrder: 1, updatedAt: 1_000 },
+  ];
+  const records = applyCategoryListEdit(before, [before[1], before[0]], 6_000);
+  assert.deepStrictEqual(records.filter(category => !category.deletedAt).map(category => category.id), ['b', 'a']);
+  assert.ok(records.every(category => category.updatedAt === 6_000));
 });

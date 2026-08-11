@@ -2,11 +2,12 @@
 // stays unit-testable. Local is the device's source of truth (local-first); the
 // cloud fills in anything local is missing.
 //
-// ponytail: last-write-wins per row, no per-field vector clocks. Correct for
-// single-user / multi-device-after-linking, which is all this app needs. Upgrade
-// path if true concurrent-edit conflict resolution is ever required: add an
-// `updated_at` to local SessionData and compare instead of "local wins".
+// Last-write-wins per row using client-authored semantic edit clocks. This is
+// intentionally simpler than per-field vector clocks but prevents an older
+// offline edit from replacing a newer edit made on another device.
 import { UserState, SessionData, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
+import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
+import { normalizeCategoryRecords } from '../shared/lib/categories';
 
 /** Union two lists of {id} records, preferring `primary` on id collision. */
 function unionById<T extends { id: string }>(primary: T[] = [], secondary: T[] = []): T[] {
@@ -25,7 +26,19 @@ function unionById<T extends { id: string }>(primary: T[] = [], secondary: T[] =
  * Ties on equal `startTime` keep their relative order (Array#sort is stable).
  */
 export function mergeSessions(local: SessionData[] = [], remote: SessionData[] = []): SessionData[] {
-  return unionById(local, remote).sort((a, b) => a.startTime - b.startTime);
+  const byId = new Map<string, SessionData>();
+  for (const session of remote) byId.set(session.id, session);
+  for (const session of local) {
+    const existing = byId.get(session.id);
+    if (!existing || sessionEditTime(session) > sessionEditTime(existing)) {
+      byId.set(session.id, session);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.startTime - b.startTime);
+}
+
+export function sessionEditTime(session: SessionData): number {
+  return session.updatedAt ?? session.endTime ?? session.startTime;
 }
 
 /**
@@ -41,9 +54,48 @@ function mergeRepCategories(
   local?: RepCategory[],
   remote?: RepCategory[]
 ): RepCategory[] | undefined {
-  if (local && local.length > 0) return local;
-  if (remote && remote.length > 0) return remote;
-  return local ?? remote;
+  if (!local && !remote) return undefined;
+  const byId = new Map<string, RepCategory>();
+  for (const category of normalizeCategoryRecords(remote)) byId.set(category.id, category);
+  for (const category of normalizeCategoryRecords(local)) {
+    const existing = byId.get(category.id);
+    byId.set(category.id, existing ? newestCategoryRecord(category, existing) : category);
+  }
+
+  // Fresh installs use deterministic synthetic ids for the built-in list. If
+  // an older account already has the same default category under its original
+  // random id, preserve that established id instead of duplicating the label.
+  const records = Array.from(byId.values());
+  for (const synthetic of records.filter(category => isSyntheticDefaultCategoryId(category.id))) {
+    const established = records.find(category =>
+      category.id !== synthetic.id &&
+      !isSyntheticDefaultCategoryId(category.id) &&
+      category.name.trim().toLowerCase() === synthetic.name.trim().toLowerCase(),
+    );
+    if (established) byId.delete(synthetic.id);
+  }
+
+  return Array.from(byId.values()).sort((a, b) =>
+    (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id.localeCompare(b.id));
+}
+
+function newestCategoryRecord(local: RepCategory, remote: RepCategory): RepCategory {
+  const localTime = local.updatedAt ?? 0;
+  const remoteTime = remote.updatedAt ?? 0;
+  if (localTime !== remoteTime) return localTime > remoteTime ? local : remote;
+  if (Boolean(local.deletedAt) !== Boolean(remote.deletedAt)) {
+    return local.deletedAt ? local : remote;
+  }
+  return categoryTieKey(local) >= categoryTieKey(remote) ? local : remote;
+}
+
+function categoryTieKey(category: RepCategory): string {
+  return JSON.stringify([
+    category.name,
+    category.color,
+    category.sortOrder ?? 0,
+    category.deletedAt ?? null,
+  ]);
 }
 
 // Field-level merge for preferences, local-preferred, EXCEPT onboardingPaywallChoice:

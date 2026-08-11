@@ -9,7 +9,15 @@ import {
   ChallengeProgress,
   RepCategory,
 } from '../shared/types';
-import { SessionInsert, SessionRow, ProfileInsert, ProfileRow } from './types.gen';
+import {
+  CategoryInsert,
+  CategoryRow,
+  SessionInsert,
+  SessionRow,
+  ProfileInsert,
+  ProfileRow,
+} from './types.gen';
+import { normalizeCategoryRecords } from '../shared/lib/categories';
 
 /** SessionData -> row (minus user_id, which the sync layer stamps on). */
 export function sessionToRow(s: SessionData): Omit<SessionInsert, 'user_id'> {
@@ -21,6 +29,7 @@ export function sessionToRow(s: SessionData): Omit<SessionInsert, 'user_id'> {
     goal: s.goal ?? null,
     start_time: s.startTime ?? null,
     end_time: s.endTime ?? null,
+    client_updated_at: s.updatedAt ?? s.endTime ?? s.startTime,
     duration_seconds: s.durationSeconds ?? null,
     target_duration_minutes: s.targetDurationMinutes ?? null,
     is_manual: s.isManual ?? null,
@@ -61,6 +70,7 @@ export function rowToSession(r: SessionRow): SessionData {
     goal: r.goal ?? '',
     startTime: r.start_time,
     endTime: r.end_time,
+    updatedAt: r.client_updated_at ?? r.end_time ?? r.start_time,
     durationSeconds: r.duration_seconds,
     targetDurationMinutes: r.target_duration_minutes,
     isManual: r.is_manual,
@@ -82,6 +92,28 @@ export function rowToSession(r: SessionRow): SessionData {
   } as unknown as SessionData);
 }
 
+export function categoryToRow(category: RepCategory): Omit<CategoryInsert, 'user_id'> {
+  return {
+    id: category.id,
+    name: category.name,
+    color: category.color,
+    sort_order: category.sortOrder ?? 0,
+    client_updated_at: category.updatedAt ?? 0,
+    deleted_at: category.deletedAt ?? null,
+  };
+}
+
+export function rowToCategory(row: CategoryRow): RepCategory {
+  return compact({
+    id: row.id,
+    name: row.name,
+    color: row.color,
+    sortOrder: row.sort_order,
+    updatedAt: row.client_updated_at,
+    deletedAt: row.deleted_at ?? undefined,
+  });
+}
+
 /** The non-session part of UserState -> profile row (minus id). */
 export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
   return {
@@ -92,9 +124,6 @@ export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
     active_challenges: (state.activeChallenges ?? []) as unknown as ProfileInsert['active_challenges'],
     completed_challenges: (state.completedChallenges ?? []) as unknown as ProfileInsert['completed_challenges'],
     last_shutdown_date: state.lastShutdownDate ?? null,
-    // Custom categories live here rather than inside `preferences` so a rename
-    // or reorder round-trips as an ordered list with stable ids.
-    rep_categories: (state.repCategories ?? []) as unknown as ProfileInsert['rep_categories'],
   };
 }
 
@@ -108,6 +137,8 @@ export function profileToState(p: ProfileRow): Omit<UserState, 'sessions'> {
     activeChallenges: (p.active_challenges ?? undefined) as ChallengeProgress[] | undefined,
     completedChallenges: (p.completed_challenges ?? undefined) as ChallengeProgress[] | undefined,
     lastShutdownDate: p.last_shutdown_date ?? undefined,
-    repCategories: (p.rep_categories ?? undefined) as RepCategory[] | undefined,
+    repCategories: p.rep_categories
+      ? normalizeCategoryRecords(p.rep_categories as unknown as RepCategory[])
+      : undefined,
   }) as Omit<UserState, 'sessions'>;
 }

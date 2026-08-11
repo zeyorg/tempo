@@ -1,7 +1,15 @@
 import { UserState } from '../shared/types';
 import { supabase, isSupabaseConfigured } from './client';
-import { sessionToRow, rowToSession, stateToProfile, profileToState } from './mapper';
-import { SessionRow, ProfileRow } from './types.gen';
+import {
+  categoryToRow,
+  rowToCategory,
+  sessionToRow,
+  rowToSession,
+  stateToProfile,
+  profileToState,
+} from './mapper';
+import { CategoryRow, SessionRow, ProfileRow } from './types.gen';
+import { mergeState } from './merge';
 
 // Matches createId() output (see ../id.ts): base36 timestamp + base36 random,
 // not an RFC4122 UUID. Rejects anything containing quote/paren/comma so a
@@ -43,27 +51,34 @@ export async function pullState(): Promise<UserState | null> {
   const [
     { data: profile, error: profileError },
     { data: sessionRows, error: sessionsError },
+    { data: categoryRows, error: categoriesError },
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     // Explicit order: without it Postgres may return rows in any order, and
     // UserState.sessions is contractually oldest-to-newest (see merge.ts).
     supabase.from('sessions').select('*').eq('user_id', userId).order('start_time', { ascending: true }),
+    supabase.from('rep_categories').select('*').eq('user_id', userId).order('sort_order', { ascending: true }),
   ]);
 
   // Treat a read error as "unknown", not "empty cloud". Returning null here keeps
   // hasPulledOnce false so pushState's destructive delete-reconcile stays gated.
-  if (profileError || sessionsError) {
-    console.warn('[tempo] cloud pull failed:', profileError?.message ?? sessionsError?.message);
+  if (profileError || sessionsError || categoriesError) {
+    console.warn('[tempo] cloud pull failed:', profileError?.message ?? sessionsError?.message ?? categoriesError?.message);
     return null;
   }
 
   const base: UserState = { sessions: [], onboardingComplete: false };
-  const nonSession = profile ? profileToState(profile as ProfileRow) : {};
+  const nonSession: Partial<Omit<UserState, 'sessions'>> = profile
+    ? profileToState(profile as ProfileRow)
+    : {};
   hasPulledUserId = userId;
   return {
     ...base,
     ...nonSession,
     sessions: (sessionRows ?? []).map(r => rowToSession(r as SessionRow)),
+    repCategories: categoryRows && categoryRows.length > 0
+      ? categoryRows.map(row => rowToCategory(row as CategoryRow))
+      : nonSession.repCategories,
   };
 }
 
@@ -86,8 +101,14 @@ export async function pushState(state: UserState): Promise<void> {
   // hundred rows). If it grows, track a dirty set and upsert only changed rows.
   if (state.sessions.length > 0) {
     const rows = state.sessions.map(s => ({ ...sessionToRow(s), user_id: userId }));
-    const { error } = await supabase.from('sessions').upsert(rows, { onConflict: 'user_id,id' });
+    const { error } = await supabase.rpc('upsert_sessions_lww', { p_sessions: rows });
     if (error) console.warn('[tempo] sessions push failed:', error.message);
+  }
+
+  if (state.repCategories && state.repCategories.length > 0) {
+    const rows = state.repCategories.map(category => ({ ...categoryToRow(category), user_id: userId }));
+    const { error } = await supabase.rpc('upsert_rep_categories_lww', { p_categories: rows });
+    if (error) console.warn('[tempo] category push failed:', error.message);
   }
 
   // Reconcile deletes: remove cloud rows the user has deleted locally (replace
@@ -128,4 +149,20 @@ export async function fetchAccountReconciliation(
   const [remote, userId] = await Promise.all([pullState(), getSyncUserId()]);
   if (!remote || !userId) return { verified: false };
   return { verified: true, remote, userId, sameOwner: !localOwnerId || localOwnerId === userId };
+}
+
+export type ForegroundReconciliation =
+  | { verified: true; next: UserState; userId: string; sameOwner: boolean }
+  | { verified: false };
+
+/** Pulls first so a verified device sees remote edits before any foreground push. */
+export async function reconcileForegroundState(
+  local: UserState,
+  localOwnerId: string | null,
+): Promise<ForegroundReconciliation> {
+  const result = await fetchAccountReconciliation(localOwnerId);
+  if (!result.verified) return { verified: false };
+  const next = result.sameOwner ? mergeState(local, result.remote) : result.remote;
+  if (result.sameOwner) await pushState(next);
+  return { verified: true, next, userId: result.userId, sameOwner: result.sameOwner };
 }

@@ -38,6 +38,18 @@ test('rep editor saves duration, target, and outcome as one coherent rep update'
   assert.strictEqual(updated.outcome, 'completed');
 });
 
+test('rep editor stamps the semantic edit time', () => {
+  const edited = applyRepEdits(rep, {
+    goal: 'Edited',
+    actualHours: '0',
+    actualMinutes: '25',
+    targetHours: '0',
+    targetMinutes: '30',
+    outcome: 'completed',
+  }, 9_999);
+  assert.strictEqual(edited.updatedAt, 9_999);
+});
+
 test('rep editor clears an optional target with zero hours and minutes', () => {
   const updated = applyRepEdits(rep, {
     goal: rep.goal,

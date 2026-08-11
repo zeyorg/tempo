@@ -74,7 +74,7 @@ import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
 import { resolvePaywallChoice } from '../shared/constants/paywall';
-import { ensureRepCategories } from '../shared/lib/categories';
+import { applyCategoryListEdit, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
@@ -389,7 +389,9 @@ function TempoApp() {
       .then(loaded => {
         const base = loaded?.state || EMPTY_STATE;
         ownerIdRef.current = loaded?.ownerId ?? null;
-        const repCategories = base.repCategories ?? createDefaultCategories();
+        const repCategories = base.repCategories
+          ? normalizeCategoryRecords(base.repCategories)
+          : createDefaultCategories();
         setUserState({ ...base, repCategories });
         setLoading(false);
       })
@@ -606,6 +608,7 @@ function TempoApp() {
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
+      updatedAt: now,
       goal,
       type,
       mode,
@@ -678,6 +681,7 @@ function TempoApp() {
         rating,
         ...restExtras,
         pauses: updatedPauses || activeSession.pauses,
+        updatedAt: Date.now(),
       } as SessionData;
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
@@ -862,6 +866,7 @@ function TempoApp() {
       actualEscapeRoute: route,
       unloggedEscape: escapeRouteToUnloggedEscape(route),
       outcome: 'completed',
+      updatedAt: now,
       rating: { focus: 'Okay', energyAfter: 'Stable', distraction: 'Low' },
       pauses: [{ type: 'urge', startTime: now - 30 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
     };
@@ -1148,7 +1153,10 @@ function TempoApp() {
       return (
         <CategoryManagementView
           categories={ensureRepCategories(userState)}
-          onSave={categories => setUserState(prev => ({ ...prev, repCategories: categories }))}
+          onSave={categories => setUserState(prev => ({
+            ...prev,
+            repCategories: applyCategoryListEdit(prev.repCategories, categories),
+          }))}
           onBack={() => setScreen(categoryReturnScreen)}
         />
       );
@@ -1317,7 +1325,11 @@ function TempoApp() {
     <LogView
       userState={userState}
       onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
-      onUpdateSession={updated => setUserState(prev => ({ ...prev, sessions: prev.sessions.map(s => (s.id === updated.id ? updated : s)) }))}
+      onUpdateSession={updated => setUserState(prev => ({
+        ...prev,
+        sessions: prev.sessions.map(session =>
+          session.id === updated.id ? { ...updated, updatedAt: Date.now() } : session),
+      }))}
       dayKey={dayKey}
       initialDayKey={logInitialDayKey}
       onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}

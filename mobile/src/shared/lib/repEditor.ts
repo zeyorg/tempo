@@ -25,7 +25,7 @@ export function splitRepMinutes(minutes: number) {
   };
 }
 
-export function applyRepEdits(session: SessionData, input: RepEditInput): SessionData {
+export function applyRepEdits(session: SessionData, input: RepEditInput, now = Date.now()): SessionData {
   const durationSeconds = totalMinutes(input.actualHours, input.actualMinutes) * 60;
   const targetMinutes = totalMinutes(input.targetHours, input.targetMinutes);
 
@@ -36,5 +36,6 @@ export function applyRepEdits(session: SessionData, input: RepEditInput): Sessio
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
     outcome: input.outcome,
+    updatedAt: now,
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { UserState } from '../shared/types';
 import { isSupabaseConfigured } from './client';
-import { pushState, getSyncUserId, fetchAccountReconciliation } from './sync';
+import { pushState, getSyncUserId, fetchAccountReconciliation, reconcileForegroundState } from './sync';
 import { saveUserState } from '../storage';
 import { mergeState } from './merge';
 
@@ -37,6 +37,9 @@ export function useCloudSync(
   // Gates all pushes until the first pull has settled, so a fresh device can't
   // push empty/default local state over real cloud data before the merge runs.
   const initialPullSettledRef = useRef(false);
+  // A settled request is not necessarily a verified account. Keep writes
+  // blocked until a pull proves which signed-in user owns the local cache.
+  const ownershipVerifiedRef = useRef(false);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest state, so the foreground listener pushes current data, not a stale closure.
   const stateRef = useRef(userState);
@@ -49,6 +52,7 @@ export function useCloudSync(
     fetchAccountReconciliation(ownerIdRef.current)
       .then(result => {
         if (!result.verified) return;
+        ownershipVerifiedRef.current = true;
         const { remote, userId, sameOwner } = result;
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
@@ -64,6 +68,7 @@ export function useCloudSync(
   // and only when the local cache is verified to belong to the signed-in user).
   useEffect(() => {
     if (loading || !isSupabaseConfigured || !initialPullSettledRef.current) return;
+    if (!ownershipVerifiedRef.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(() => {
       getSyncUserId().then(userId => {
@@ -84,25 +89,17 @@ export function useCloudSync(
     if (loading || !isSupabaseConfigured) return;
     const sub = AppState.addEventListener('change', status => {
       if (status !== 'active' || !initialPullSettledRef.current) return;
-      getSyncUserId().then(async userId => {
-        if (!userId) return;
-        if (ownerIdRef.current === userId) {
-          onOwnershipVerified?.(userId);
-          pushState(stateRef.current).catch(err => console.warn('[tempo] foreground push failed:', err?.message ?? err));
-          return;
-        }
-        const result = await fetchAccountReconciliation(ownerIdRef.current);
-        if (!result.verified) return; // still can't verify; try again next foreground
-        const { remote, sameOwner } = result;
-        const next = sameOwner ? mergeState(stateRef.current, remote) : remote;
-        ownerIdRef.current = result.userId;
-        onOwnershipVerified?.(result.userId);
-        setUserState(next);
-        saveUserState(next, result.userId);
-        if (sameOwner) {
-          pushState(next).catch(err => console.warn('[tempo] foreground reconcile push failed:', err?.message ?? err));
-        }
-      });
+      reconcileForegroundState(stateRef.current, ownerIdRef.current)
+        .then(result => {
+          if (!result.verified) return; // still can't verify; try again next foreground
+          ownershipVerifiedRef.current = true;
+          const { next } = result;
+          ownerIdRef.current = result.userId;
+          onOwnershipVerified?.(result.userId);
+          setUserState(next);
+          saveUserState(next, result.userId);
+        })
+        .catch(err => console.warn('[tempo] foreground reconcile failed:', err?.message ?? err));
     });
     return () => sub.remove();
   }, [loading, setUserState, ownerIdRef]);
