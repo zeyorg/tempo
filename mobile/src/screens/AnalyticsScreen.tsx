@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { format, startOfDay, subDays } from 'date-fns';
-import { timeFromDayKey, todayKeyFromTime } from '../shared/lib/dateTime';
+import { formatDurationLabel, timeFromDayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import {
   BadgeCheck,
   CalendarDays,
@@ -733,7 +733,7 @@ function ProfileHeader({
       <View className="mt-4 flex-row flex-wrap gap-2">
         <IdentityChip icon={Gauge} value={`Level ${level}`} tint={TEAL} />
         <IdentityChip icon={Dumbbell} value={`${repsToday} rep${repsToday === 1 ? '' : 's'} today`} tint={TEAL} />
-        <IdentityChip icon={Target} value={`${targetMinutes}m range`} tint={CLAY} />
+        <IdentityChip icon={Target} value={`${formatDurationLabel(targetMinutes)} range`} tint={CLAY} />
         <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>
       {accountEmail ? (
@@ -817,7 +817,7 @@ function StaminaCard({
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${stamina.currentDurationTarget} minute target. Open level progression.`}
+        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${formatDurationLabel(stamina.currentDurationTarget)} range. Open level progression.`}
         pressScale={0.99}
         className="p-4 pb-3"
       >
@@ -840,7 +840,7 @@ function StaminaCard({
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>
-                  {isMaxLevel ? 'Max level' : `${stamina.currentDurationTarget}-min range`}
+                  {isMaxLevel ? 'Max level' : `${formatDurationLabel(stamina.currentDurationTarget)} range`}
                 </Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
                   {isMaxLevel ? 'Full level path reached. Tap to review your progress.' : 'Target stays visible. Tap for the full level path.'}
@@ -2022,7 +2022,7 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
     <View className={`flex-row items-center justify-between py-2 ${last ? '' : 'border-b border-rule'}`}>
       <View className="flex-1">
         <Text className="text-sm font-semibold text-ink" numberOfLines={1}>
-          {rep.label || 'Rep'} · {rep.durationMinutes}m
+          {rep.label || 'Rep'} · {formatDurationLabel(rep.durationMinutes)}
         </Text>
         <Text className="mt-0.5 text-xs text-ink-mute">{dayLabels}</Text>
       </View>

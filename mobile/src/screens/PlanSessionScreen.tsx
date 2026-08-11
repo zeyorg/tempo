@@ -10,8 +10,7 @@ import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/typ
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
-import { TextInputSheet } from '../shared/components/TextInputSheet';
-import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
+import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
@@ -281,7 +280,7 @@ export function PlanSession({
     ? `This ${duration}m Deep rep advances Level ${stamina.level + 1} if completed Clean or Returned.`
     : manual && wouldQualifyIfLive
     ? "Manual logs don't advance your trained range."
-    : `This is a warm-up rep. Your trained range stays at ${stamina.currentDurationTarget}m.`;
+    : `This is a warm-up rep. Your trained range stays at ${formatDurationLabel(stamina.currentDurationTarget)}.`;
 
   const applyScheduledRepTemplate = (rep: ScheduledRep) => {
     if (isScheduledRepTemplateApplied(rep)) {
@@ -392,8 +391,8 @@ export function PlanSession({
           <View className="gap-2">
             {visibleTemplateReps.map(rep => {
               const selected = isScheduledRepTemplateApplied(rep);
-              const title = rep.label || `${rep.durationMinutes}m rep`;
-              const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${rep.durationMinutes}m / ${getScheduledRepModeLabel(rep)}`;
+              const title = rep.label || `${formatDurationLabel(rep.durationMinutes)} rep`;
+              const detail = `${formatScheduledRepDays(rep, ' / ')} / ${formatScheduledRepTime(rep)} / ${formatDurationLabel(rep.durationMinutes)} / ${getScheduledRepModeLabel(rep)}`;
               const repCategory = findCategoryByName(categories, rep.category);
               return (
                 <MotionPressable
@@ -498,7 +497,7 @@ export function PlanSession({
                     className={isActive ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'}
                     style={{ fontVariant: ['tabular-nums'] }}
                   >
-                    {item}m
+                    {formatDurationLabel(item)}
                   </Text>
                 </MotionPressable>
                 {suggestionBadgeLabel && (
@@ -817,11 +816,13 @@ export function PlanSession({
       )}
 
     </Screen>
-    <TextInputSheet
+    <DurationPickerSheet
       visible={customDurationOpen}
-      config={CUSTOM_DURATION_INPUT}
-      initialValue={String(duration)}
-      onSubmit={applyCustomDuration}
+      initialMinutes={duration}
+      onConfirm={minutes => {
+        applyCustomDuration(minutes);
+        setCustomDurationOpen(false);
+      }}
       onCancel={() => setCustomDurationOpen(false)}
     />
     <UpgradePaywallSheet

@@ -8,7 +8,7 @@ import { LevelProgressionSheet } from '../shared/components/LevelProgressionShee
 import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal, X } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
-import { todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
+import { formatDurationLabel, todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
@@ -21,8 +21,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/font
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
-import { TextInputSheet } from '../shared/components/TextInputSheet';
-import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
+import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -210,6 +209,7 @@ export function Dashboard({
     !userState.preferences?.hasFirstRealReturn;
   const [dismissedFirstRun, setDismissedFirstRun] = useState(false);
   const [firstRunDuration, setFirstRunDuration] = useState(15);
+  const [firstRunCustomDurationOpen, setFirstRunCustomDurationOpen] = useState(false);
   const showFirstRun = isFirstRun && !dismissedFirstRun;
   // One-time coachmark introducing the stamina ring, for returning users on a normal
   // Home view (not shown during the first-run banner). Local state hides it immediately
@@ -430,6 +430,7 @@ export function Dashboard({
               escapeRoute={defaultRoute}
               quickRep={quickRep}
               onChangeDuration={setFirstRunDuration}
+              onOpenCustomDuration={() => setFirstRunCustomDurationOpen(true)}
               onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration })}
               onDismiss={() => setDismissedFirstRun(true)}
             />
@@ -501,7 +502,7 @@ export function Dashboard({
                   </View>
                   <View className="items-end">
                     <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
-                      {(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}m
+                      {formatDurationLabel(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
                       {getModeLabel(dueRep?.mode ?? quickRep.mode)}
@@ -527,8 +528,8 @@ export function Dashboard({
                   </Text>
                   <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
                     {dueRep
-                      ? `${dueRep.durationMinutes}m · ${getModeLabel(dueRep.mode ?? quickRep.mode)}`
-                      : `${quickRep.durationMinutes}m · ${getModeLabel(quickRep.mode)}`}
+                      ? `${formatDurationLabel(dueRep.durationMinutes)} · ${getModeLabel(dueRep.mode ?? quickRep.mode)}`
+                      : `${formatDurationLabel(quickRep.durationMinutes)} · ${getModeLabel(quickRep.mode)}`}
                   </Text>
                 </MotionPressable>
               </View>
@@ -567,7 +568,7 @@ export function Dashboard({
           {stamina.recentlySoftened && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
               <Text className="text-center text-xs leading-5 text-sage">
-                Easing back to {stamina.currentDurationTarget}m. Re-earn {stamina.reachTarget}m when you're ready.
+                Easing back to {formatDurationLabel(stamina.currentDurationTarget)}. Re-earn {formatDurationLabel(stamina.reachTarget)} when you're ready.
               </Text>
             </View>
           )}
@@ -608,6 +609,15 @@ export function Dashboard({
         </View>
         {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
       </Screen>
+      <DurationPickerSheet
+        visible={firstRunCustomDurationOpen}
+        initialMinutes={firstRunDuration}
+        onConfirm={minutes => {
+          setFirstRunDuration(minutes);
+          setFirstRunCustomDurationOpen(false);
+        }}
+        onCancel={() => setFirstRunCustomDurationOpen(false)}
+      />
       <LevelProgressionSheet
         visible={showLevelSheet}
         onClose={() => setShowLevelSheet(false)}
@@ -664,7 +674,7 @@ function ScheduledRepPreview({ reps, now, onEdit }: { reps: ScheduledRep[]; now:
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
                 <Text className="mt-0.5 text-xs text-ink-mute">
-                  {rep.durationMinutes}m / {getScheduledRepModeLabel(rep)} / {formatScheduledRepDays(rep)}
+                  {formatDurationLabel(rep.durationMinutes)} / {getScheduledRepModeLabel(rep)} / {formatScheduledRepDays(rep)}
                 </Text>
               </View>
               <View className="items-end gap-1">
@@ -708,6 +718,7 @@ const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<ScheduledRep>({ ...rep });
+  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [stop, setStop] = useState<ScheduledIntensity>(
     INTENSITY_STOPS.find(s => s.mode === rep.mode && s.depth === rep.depth)?.stop ?? 'Moderate'
   );
@@ -772,14 +783,17 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
             {[10, 15, 25, 45, 60].map(item => (
               <MotionPressable key={item} onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
                 className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}>
-                <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>{item}m</Text>
+                <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(item)}</Text>
               </MotionPressable>
             ))}
             {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
               <View className="rounded-lg border border-ember bg-ember px-3 py-2">
-                <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{draft.durationMinutes}m</Text>
+                <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(draft.durationMinutes)}</Text>
               </View>
             )}
+            <MotionPressable onPress={() => setCustomDurationOpen(true)} accessibilityRole="button" accessibilityLabel="Custom duration" className="rounded-lg border border-rule bg-paper-lift px-3 py-2">
+              <Text className="font-semibold text-ink-mute">Custom…</Text>
+            </MotionPressable>
           </View>
 
           <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-mute">Depth mode</Text>
@@ -797,6 +811,15 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
             <Button variant="secondary" onPress={onClose} className="flex-1">Cancel</Button>
           </View>
         </ScrollView>
+        <DurationPickerSheet
+          visible={customDurationOpen}
+          initialMinutes={draft.durationMinutes}
+          onConfirm={minutes => {
+            setDraft(prev => ({ ...prev, durationMinutes: minutes }));
+            setCustomDurationOpen(false);
+          }}
+          onCancel={() => setCustomDurationOpen(false)}
+        />
       </View>
     </Modal>
   );
@@ -896,6 +919,7 @@ function FirstRunBanner({
   escapeRoute,
   quickRep,
   onChangeDuration,
+  onOpenCustomDuration,
   onStart,
   onDismiss,
 }: {
@@ -903,6 +927,7 @@ function FirstRunBanner({
   escapeRoute?: string;
   quickRep: ReturnType<typeof getQuickRepDefaults>;
   onChangeDuration: (d: number) => void;
+  onOpenCustomDuration: () => void;
   onStart: () => void;
   onDismiss: () => void;
 }) {
@@ -910,7 +935,6 @@ function FirstRunBanner({
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
     : 'Your focus muscle grows here.';
 
-  const [customDurationOpen, setCustomDurationOpen] = useState(false);
   return (
     <View>
       <View className="mb-3 border-y border-rule/70 py-3">
@@ -925,7 +949,7 @@ function FirstRunBanner({
               className="text-ink"
               style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}
             >
-              {duration}m
+              {formatDurationLabel(duration)}
             </Text>
             <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
               {getModeLabel(quickRep.mode)}
@@ -959,7 +983,7 @@ function FirstRunBanner({
         {/* In-app sheet works on every platform (was Android-dead via Alert.prompt). */}
         <MotionPressable
           pressScale={0.96}
-          onPress={() => setCustomDurationOpen(true)}
+          onPress={onOpenCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
           className="mt-2 items-center py-1"
@@ -970,19 +994,11 @@ function FirstRunBanner({
               : 'text-ink-faint'
           }`}>
             {!FIRST_RUN_DURATIONS.includes(duration as typeof FIRST_RUN_DURATIONS[number])
-              ? `Custom: ${duration}m`
+              ? `Custom: ${formatDurationLabel(duration)}`
               : 'Custom duration…'}
           </Text>
         </MotionPressable>
       </View>
-
-      <TextInputSheet
-        visible={customDurationOpen}
-        config={CUSTOM_DURATION_INPUT}
-        initialValue={String(duration)}
-        onSubmit={onChangeDuration}
-        onCancel={() => setCustomDurationOpen(false)}
-      />
 
       <View style={dashboardStyles.primaryButtonShadow}>
         <View style={{ position: 'absolute', top: 4, left: 0, right: 0, height: 68, borderRadius: 13, backgroundColor: '#8c2824' }} />

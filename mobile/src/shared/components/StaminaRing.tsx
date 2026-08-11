@@ -4,6 +4,7 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { arc as d3Arc } from 'd3-shape';
 import { DISPLAY_FONT } from '../lib/fonts';
 import { COLORS } from '../lib/colors';
+import { formatDurationLabel } from '../lib/dateTime';
 
 const DEFAULT_SIZE = 260;
 const SEGMENT_GAP = 8;
@@ -45,6 +46,8 @@ export function StaminaRing(props: StaminaRingProps) {
   const unitSize = Math.max(12, Math.round(size * 0.054));
   const progressSize = Math.max(9, Math.round(size * 0.038));
   const progressMaxWidth = Math.round(size * 0.6);
+  const durationLabel = formatDurationLabel(durationMinutes);
+  const hourBasedTarget = durationMinutes >= 60;
   const wholeRequired = Math.max(1, completionsRequired);
   // Keep segment gaps visibly consistent as rep requirements increase.
   const gapRad = wholeRequired <= 1 ? 0 : SEGMENT_GAP / radius;
@@ -129,23 +132,23 @@ export function StaminaRing(props: StaminaRingProps) {
           className="text-center font-light text-ink"
           style={{
             fontFamily: DISPLAY_FONT,
-            fontSize: numberSize,
-            lineHeight: numberLineHeight,
+            fontSize: hourBasedTarget ? Math.round(size * 0.17) : numberSize,
+            lineHeight: hourBasedTarget ? Math.round(size * 0.2) : numberLineHeight,
             paddingBottom: Math.max(2, Math.round(size * 0.015)),
             opacity: loggedToday ? 1 : 0.82,
             fontVariant: ['tabular-nums'],
           }}
           numberOfLines={1}
         >
-          {durationMinutes}
+          {hourBasedTarget ? durationLabel : durationMinutes}
         </Text>
-        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>min range</Text>
+        <Text className="-mt-1 font-semibold uppercase tracking-wider text-ink-mute" style={{ fontSize: unitSize }}>{hourBasedTarget ? 'range' : 'min range'}</Text>
         <View className="mt-2 items-center" style={{ maxWidth: progressMaxWidth }}>
           {isMaxLevel ? (
             <Text className="font-bold uppercase tracking-wide text-sage" style={{ fontSize: progressSize }}>Top tier, keep training</Text>
           ) : (
             <Text className="font-normal tracking-wide text-ink-faint" style={{ fontSize: progressSize, fontVariant: ['tabular-nums'] }}>
-              {completionsHit}/{completionsRequired} · NEXT {reachTarget}M
+              {completionsHit}/{completionsRequired} · NEXT {formatDurationLabel(reachTarget).toUpperCase()}
             </Text>
           )}
         </View>

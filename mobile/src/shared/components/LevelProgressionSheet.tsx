@@ -6,6 +6,7 @@ import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
 import { capacityForLevel } from '../lib/load';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
+import { formatDurationLabel } from '../lib/dateTime';
 
 interface LevelNodeProps {
   isPast: boolean;
@@ -228,7 +229,7 @@ export function LevelProgressionSheet({
                                   color: '#1e1714',
                                 }}
                               >
-                                {lvl.durationTarget}
+                                {formatDurationLabel(lvl.durationTarget)}
                               </Text>
                               <Text
                                 style={{
@@ -240,7 +241,7 @@ export function LevelProgressionSheet({
                                   marginTop: -2,
                                 }}
                               >
-                                min target
+                                target
                               </Text>
                             </View>
                           </View>
@@ -252,7 +253,7 @@ export function LevelProgressionSheet({
                                 <Text style={{ fontWeight: '700' }}>
                                   {completionsHit}/{completionsRequired}
                                 </Text>
-                                {' '}reps toward Level {lvl.level + 1} · {nextLvl.durationTarget}m
+                                {' '}reps toward Level {lvl.level + 1} · {formatDurationLabel(nextLvl.durationTarget)}
                               </Text>
                               {/* Pips */}
                               <View style={{ flexDirection: 'row', columnGap: 5 }}>
@@ -325,7 +326,7 @@ export function LevelProgressionSheet({
                                   color: '#1e1714',
                                 }}
                               >
-                                {lvl.durationTarget}
+                                {formatDurationLabel(lvl.durationTarget)}
                               </Text>
                               <Text
                                 style={{
@@ -336,7 +337,7 @@ export function LevelProgressionSheet({
                                   color: '#3d3530',
                                 }}
                               >
-                                min
+                                target
                               </Text>
                             </View>
                           </View>

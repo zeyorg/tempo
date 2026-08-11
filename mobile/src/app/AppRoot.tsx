@@ -7,7 +7,7 @@ import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
-import { msUntilNextLocalDay } from '../shared/lib/dateTime';
+import { formatDurationLabel, msUntilNextLocalDay } from '../shared/lib/dateTime';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -762,7 +762,7 @@ function TempoApp() {
           // completionsHit only advances when getStaminaTracking itself credited this
           // rep (live, non-manual, target AND actual duration both at/above the level
           // threshold) -- not whenever the planned target happened to clear the bar.
-          staminaLabel = `+1 rep toward Level ${prevStamina.level + 1} · ${prevStamina.reachTarget}m`;
+          staminaLabel = `+1 rep toward Level ${prevStamina.level + 1} · ${formatDurationLabel(prevStamina.reachTarget)}`;
           staminaLabelIsLevelProgress = true;
           levelSegments = { completed: nextStamina.completionsHit, required: nextStamina.completionsRequired };
         }

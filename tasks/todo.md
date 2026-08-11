@@ -145,3 +145,18 @@
 - The full unit/regression suite, TypeScript lint, `git diff --check`, and the 375x812 category-boundary Playwright flow pass. The stale-recovery native ActivityKit cold-relaunch path still needs a physical iPhone; it is not represented as device-verified.
 - Supabase leaked-password screening remains unavailable because the provider restricts it to Pro plans; the attempted configuration change was rejected without altering Auth settings.
 - The beta Premium unlock now fails closed by default, is enabled only by explicit internal development/preview EAS profile metadata, and is explicitly disabled in the production profile. No billing behavior is implied or simulated in production.
+
+## Native Duration Picker Transplant (2026-08-11)
+
+- [x] Add failing regression coverage for hours/minutes picker logic, native iOS wheels, cross-platform fallback, and current-screen integration.
+- [x] Implement shared duration picker state and a cancellable safe-area-aware sheet.
+- [x] Replace numeric custom-duration sheets in Plan Rep, first-run Home, and scheduled-rep Settings without disturbing Reset duration entry.
+- [x] Standardize long duration labels as `1h`, `1h 15m`, and `45m` across affected planning/progression surfaces.
+- [x] Run targeted tests, full tests, lint, Expo checks, iOS/web exports, and 375x812 Playwright verification.
+- [x] Review the final diff against current `main`; exclude stale worktree changes and document remaining physical-device validation.
+
+### Review
+
+- The stale picker worktree was not merged wholesale. Only the duration-picker capability was transplanted onto current `main`, preserving newer sync, recovery, paywall, and progression behavior.
+- iOS uses labelled SwiftUI wheel pickers. Android and web use the Expo-compatible native picker package with explicit Hours and Minutes accessibility labels.
+- Playwright covers Plan Rep cancel/confirm, first-rep full-screen overlay bounds, and scheduled-rep cancel/confirm at 375x812. Physical iPhone wheel, VoiceOver, and nested-sheet behavior remain device-validation items.

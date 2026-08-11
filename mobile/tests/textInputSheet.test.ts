@@ -135,11 +135,9 @@ test('android: park a thought cancel records nothing', () => {
 
 // --- Android path never falls back to a platform-only prompt --------------
 
-test('android: the four affected screens no longer call Alert.prompt or window.prompt', () => {
+test('android: remaining text-entry sheets never call Alert.prompt or window.prompt', () => {
   const screens = [
-    'PlanSessionScreen.tsx',
     'RecoveryScreen.tsx',
-    'SettingsScreen.tsx',
     'TimerScreen.tsx',
   ];
   for (const screen of screens) {

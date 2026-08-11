@@ -17,6 +17,7 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { fireHaptic } from '../lib/haptics';
 import { useReducedMotionPreference } from '../lib/motion';
 import { CELEBRATION_PALETTE } from '../lib/colors';
+import { formatDurationLabel } from '../lib/dateTime';
 
 // Warm espresso takeover — a contrast "moment" that still reads as Tempo, not a foreign black modal.
 // Dismisses back to the cream app, then the milestone sheet (C) slides up.
@@ -283,8 +284,8 @@ export function LevelUpCelebration({
   if (!visible || !payload) return null;
 
   const subtitle = payload.isMax
-    ? `${payload.newTarget} min range · longest rep ever`
-    : `${payload.newTarget} min range · trained range grew`;
+    ? `${formatDurationLabel(payload.newTarget)} range · longest rep ever`
+    : `${formatDurationLabel(payload.newTarget)} range · trained range grew`;
 
   // Tap only fast-forwards, and only after the guard window — it can never skip the moment.
   const handlePress = () => {

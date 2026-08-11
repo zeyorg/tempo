@@ -12,8 +12,7 @@ import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
-import { TextInputSheet } from '../shared/components/TextInputSheet';
-import { CUSTOM_DURATION_INPUT } from '../shared/components/textInputSheetInput';
+import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
@@ -23,6 +22,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
+import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
@@ -486,7 +486,7 @@ export function SettingsView({
                     )}
                   </View>
                   <Text className="mt-0.5 text-xs text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-                    {formatScheduledRepTime(rep)} · {rep.durationMinutes}m · {formatScheduledRepDays(rep, ' · ')}
+                    {formatScheduledRepTime(rep)} · {formatDurationLabel(rep.durationMinutes)} · {formatScheduledRepDays(rep, ' · ')}
                   </Text>
                 </View>
                 <View className="flex-row items-center gap-3">
@@ -616,13 +616,13 @@ export function SettingsView({
                     className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}
                   >
                     <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>
-                      {item}m
+                      {formatDurationLabel(item)}
                     </Text>
                   </MotionPressable>
                 ))}
                 {![10, 15, 25, 45, 60].includes(draft.durationMinutes) && (
                   <View className="rounded-lg border border-ember bg-ember px-3 py-2">
-                    <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{draft.durationMinutes}m</Text>
+                    <Text className="font-semibold text-paper" style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(draft.durationMinutes)}</Text>
                   </View>
                 )}
                 <MotionPressable onPress={openCustomDuration} accessibilityRole="button" className="rounded-lg border border-rule bg-paper-lift px-3 py-2">
@@ -849,11 +849,13 @@ export function SettingsView({
         </MotionPressable>
       </Card>
       </Screen>
-      <TextInputSheet
+      <DurationPickerSheet
         visible={customDurationOpen}
-        config={CUSTOM_DURATION_INPUT}
-        initialValue={String(draft.durationMinutes)}
-        onSubmit={applyCustomDuration}
+        initialMinutes={draft.durationMinutes}
+        onConfirm={minutes => {
+          applyCustomDuration(minutes);
+          setCustomDurationOpen(false);
+        }}
         onCancel={() => setCustomDurationOpen(false)}
       />
       {savedVisible && (

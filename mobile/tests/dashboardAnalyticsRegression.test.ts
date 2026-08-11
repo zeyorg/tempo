@@ -17,7 +17,7 @@ test('dashboard refreshes scheduled-rep timing and clears its timer on unmount',
 });
 
 test('dashboard uses the shared local day key and memoizes session-derived analytics', () => {
-  assert.match(dashboardSource, /import \{ todayKey, todayKeyFromTime \} from '\.\.\/shared\/lib\/dateTime';/);
+  assert.match(dashboardSource, /import \{[^}]*todayKey[^}]*todayKeyFromTime[^}]*\} from '\.\.\/shared\/lib\/dateTime';/);
   assert.doesNotMatch(dashboardSource, /function todayKeyLocal/);
   // The shared day key is part of the deps so Today totals rebuild at midnight
   // without a new session being saved.

@@ -48,6 +48,8 @@ export interface DraggableSheetProps {
   accessibilityLabel?: string;
   /** Let touches pass through the overlay outside the sheet (small sheets that sit over live UI). */
   pointerEventsBoxNone?: boolean;
+  /** Present above an existing native modal instead of relying on local z-index. */
+  presentInModal?: boolean;
 }
 
 export function DraggableSheet({
@@ -68,6 +70,7 @@ export function DraggableSheet({
   dismissVelocity = DEFAULT_DISMISS_VELOCITY,
   accessibilityLabel = 'Close sheet',
   pointerEventsBoxNone = false,
+  presentInModal = false,
 }: DraggableSheetProps) {
   const reduceMotion = useReducedMotionPreference();
   const { height: windowHeight } = useWindowDimensions();
@@ -179,7 +182,7 @@ export function DraggableSheet({
 
   // The iOS tab bar is a native sibling of the React screen tree, so a sheet's
   // local zIndex cannot cover it. A transparent native modal owns the top layer.
-  if (Platform.OS === 'ios') {
+  if (Platform.OS === 'ios' || presentInModal) {
     return (
       <Modal transparent visible animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
         {sheet}

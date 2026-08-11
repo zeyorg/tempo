@@ -78,7 +78,6 @@ export function formatDurationLabel(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   if (mins === 0) return `${hours}h`;
-  if (mins === 30) return `${hours}.5h`;
   return `${hours}h ${mins}m`;
 }
 
