@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { ArrowLeft, BookmarkPlus, Check, Pencil, Plus } from 'lucide-react-native';
+import { ArrowLeft, BookmarkPlus, Check, Minus, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
 import { formatDuration } from '../shared/lib/format';
@@ -10,6 +10,7 @@ import {
   EscapeRoute,
   PauseBlock,
   ReflectionTag,
+  RepCategory,
   RepOutcome,
   SessionData,
   SessionRating,
@@ -19,6 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
@@ -59,6 +61,7 @@ export function RateSession({
   urgeCategories,
   preferences,
   onAddCustomTag,
+  repCategories,
 }: {
   activeSession: Partial<SessionData>;
   onSave: (
@@ -74,6 +77,8 @@ export function RateSession({
       updatedPauses?: PauseBlock[];
       goal?: string;
       durationSeconds?: number;
+      targetDurationMinutes?: number;
+      category?: string;
     },
   ) => void;
   onDiscard: () => void;
@@ -82,14 +87,18 @@ export function RateSession({
   // Persists a newly typed tag to the user's saved tag set (TEM-249). Optional
   // so existing call sites without the wiring still compile and behave as before.
   onAddCustomTag?: (tag: string) => void;
+  repCategories?: RepCategory[];
 }) {
   const effectiveCategories = urgeCategories?.length ? urgeCategories : DEFAULT_URGE_CATEGORIES;
   const isRecovery = activeSession.mode === 'Recovery';
+  const isRecoveredRep = activeSession.recoveredFromStaleRep === true;
   const durationSeconds = activeSession.durationSeconds || 0;
-  const urgePauses = useMemo(
+  const initialUrgePauses = useMemo(
     () => (activeSession.pauses || []).filter(p => p.type === 'urge'),
     [activeSession.pauses],
   );
+  const [recoveredUrgePauses, setRecoveredUrgePauses] = useState<PauseBlock[]>(initialUrgePauses);
+  const urgePauses = isRecoveredRep ? recoveredUrgePauses : initialUrgePauses;
   const hadUrge = urgePauses.length > 0;
 
   // Edit-on-return: duration defaults to the measured wall-clock time; the user
@@ -97,9 +106,22 @@ export function RateSession({
   const [durationEditing, setDurationEditing] = useState(false);
   const [editMin, setEditMin] = useState(String(Math.floor(durationSeconds / 60)));
   const [editSec, setEditSec] = useState(String(durationSeconds % 60));
+  const [targetHours, setTargetHours] = useState(String(Math.floor((activeSession.targetDurationMinutes || 0) / 60)));
+  const [targetMinutes, setTargetMinutes] = useState(String((activeSession.targetDurationMinutes || 0) % 60));
+  const [selectedCategory, setSelectedCategory] = useState(activeSession.category || '');
   const editedDurationSeconds = Math.max(
     0,
     (parseInt(editMin, 10) || 0) * 60 + (parseInt(editSec, 10) || 0),
+  );
+  const editedTargetMinutes = Math.max(
+    0,
+    (parseInt(targetHours, 10) || 0) * 60 + (parseInt(targetMinutes, 10) || 0),
+  );
+  const recoveredPausesWithReturn = buildRecoveredReturnPauses(
+    recoveredUrgePauses,
+    editedDurationSeconds,
+    editedTargetMinutes,
+    activeSession.startTime,
   );
   const wentOvertime = didSessionGoOverTarget({ ...activeSession, durationSeconds: editedDurationSeconds });
   const shouldShowOvertimeReassurance = wentOvertime && !preferences?.hasSeenOvertimeReassurance;
@@ -111,19 +133,24 @@ export function RateSession({
   // original measured one, or trimming the tail after the outcome was first
   // derived leaves a stale outcome saved against the new duration.
   const sessionForOutcome = { ...activeSession, durationSeconds: editedDurationSeconds } as SessionData;
+  const recoveredSessionForOutcome = {
+    ...sessionForOutcome,
+    targetDurationMinutes: editedTargetMinutes || undefined,
+    pauses: recoveredPausesWithReturn,
+  } as SessionData;
 
   const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
-    isRecovery ? 'completed' : deriveLiveRepOutcome(sessionForOutcome),
+    isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome),
   );
   const outcomeManuallySetRef = useRef(false);
 
   // Re-derive the outcome whenever the edited duration changes, unless the
   // user has already made an explicit choice via handleOutcomeSelect.
   useEffect(() => {
-    if (isRecovery || outcomeManuallySetRef.current) return;
+    if (isRecovery || isRecoveredRep || outcomeManuallySetRef.current) return;
     setSelectedOutcome(deriveLiveRepOutcome(sessionForOutcome));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editedDurationSeconds, isRecovery]);
+  }, [editedDurationSeconds, isRecovery, isRecoveredRep]);
 
   // A manually-picked "Returned" can go stale if the user trims the duration
   // afterward -- re-validate it against the edited duration even past the
@@ -137,14 +164,16 @@ export function RateSession({
   // deriveLiveRepOutcome itself.
   useEffect(() => {
     if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
-    if (!hasMeaningfulReturn(sessionForOutcome)) setSelectedOutcome('failed');
+    const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
+    if (!hasMeaningfulReturn(candidate)) setSelectedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editedDurationSeconds, isRecovery, selectedOutcome]);
+  }, [editedDurationSeconds, editedTargetMinutes, isRecovery, isRecoveredRep, recoveredUrgePauses, selectedOutcome]);
 
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
-    if (o === 'returned' && !hasMeaningfulReturn(sessionForOutcome)) {
+    const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
+    if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
       setSelectedOutcome('failed');
     } else {
       setSelectedOutcome(o);
@@ -155,8 +184,8 @@ export function RateSession({
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [showMoreRoutes, setShowMoreRoutes] = useState(false);
   const [repTitle, setRepTitle] = useState(activeSession.goal || '');
-  const [note, setNote] = useState('');
-  const [tags, setTags] = useState<ReflectionTag[]>([]);
+  const [note, setNote] = useState(activeSession.reflectionNote || '');
+  const [tags, setTags] = useState<ReflectionTag[]>(activeSession.reflectionTags || []);
   const [addingTag, setAddingTag] = useState(false);
   const [newTagText, setNewTagText] = useState('');
   const [showReflection, setShowReflection] = useState(false);
@@ -172,7 +201,7 @@ export function RateSession({
   });
   const [showUrgeDetail, setShowUrgeDetail] = useState(false);
 
-  const saveLabel = isRecovery ? 'Save Reset' : 'Save Rep';
+  const saveLabel = isRecovery ? 'Save Reset' : isRecoveredRep ? 'Save to history' : 'Save Rep';
   const routeOptions = orderEscapeRoutesForPicker(preferences);
   const primaryRoutes = routeOptions.usual.length > 0 ? routeOptions.usual : routeOptions.more;
   const hiddenRoutes = routeOptions.usual.length > 0 ? routeOptions.more : [];
@@ -209,6 +238,22 @@ export function RateSession({
   const toggleRoute = (r: EscapeRoute) =>
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
 
+  const changeRecoveredUrgeCount = (delta: number) => {
+    setRecoveredUrgePauses(prev => {
+      if (delta < 0) return prev.slice(0, Math.max(0, prev.length - 1));
+      const elapsed = Math.max(0, Math.min(editedDurationSeconds, Math.round(editedDurationSeconds / (prev.length + 2))));
+      return [
+        ...prev,
+        {
+          type: 'urge',
+          startTime: (activeSession.startTime || Date.now()) + prev.length + 1,
+          durationSeconds: 0,
+          pausedAtElapsedSeconds: elapsed,
+        },
+      ];
+    });
+  };
+
   const rating: SessionRating = {
     focus: selectedOutcome === 'failed' ? 'Poor' : 'Strong',
     energyAfter: isRecovery ? 'Energized' : energyAfter,
@@ -217,11 +262,19 @@ export function RateSession({
 
   const submit = () => {
     const primary = routes[0] ?? 'None';
-    const updatedPauses = activeSession.pauses?.map(p => {
+    const pauseSource = isRecoveredRep
+      ? [
+          ...(activeSession.pauses || []).filter(p => p.type !== 'urge'),
+          ...(selectedOutcome === 'returned' ? recoveredPausesWithReturn : recoveredUrgePauses),
+        ]
+      : activeSession.pauses;
+    const updatedPauses = pauseSource?.map(p => {
       if (p.type !== 'urge') return p;
       const edit = pauseEdits[p.startTime];
-      if (!edit) return p;
-      return { ...p, ...(edit.category ? { category: edit.category } : {}), ...(edit.note ? { note: edit.note } : {}) };
+      const edited = edit
+        ? { ...p, ...(edit.category ? { category: edit.category } : {}), ...(edit.note ? { note: edit.note } : {}) }
+        : p;
+      return edited;
     });
     onSave(rating, {
       outcome: selectedOutcome,
@@ -236,6 +289,12 @@ export function RateSession({
       updatedPauses,
       goal: repTitle.trim() || activeSession.goal || (isRecovery ? 'Recovery reset' : 'Focus rep'),
       durationSeconds: editedDurationSeconds,
+      ...(isRecoveredRep
+        ? {
+            targetDurationMinutes: editedTargetMinutes || undefined,
+            category: selectedCategory || undefined,
+          }
+        : {}),
     });
   };
 
@@ -339,6 +398,7 @@ export function RateSession({
         onPress={submit}
         variant={isRecovery ? 'teal' : 'primary'}
         className="mb-4"
+        style={isRecoveredRep ? { backgroundColor: COLORS.ember } : undefined}
       >
         {saveLabel}
       </Button>
@@ -363,6 +423,7 @@ export function RateSession({
                 value={editMin}
                 onChangeText={t => setEditMin(t.replace(/[^0-9]/g, ''))}
                 keyboardType="numeric"
+                accessibilityLabel="Actual duration minutes"
                 placeholder="0"
               />
               <Text className="mt-1 text-center text-[11px] text-ink-faint">min</Text>
@@ -376,6 +437,7 @@ export function RateSession({
                   setEditSec(n === '' ? '' : String(Math.min(59, parseInt(n, 10) || 0)));
                 }}
                 keyboardType="numeric"
+                accessibilityLabel="Actual duration seconds"
                 placeholder="0"
               />
               <Text className="mt-1 text-center text-[11px] text-ink-faint">sec</Text>
@@ -395,9 +457,87 @@ export function RateSession({
             value={repTitle}
             onChangeText={setRepTitle}
             placeholder="Focus rep"
+            accessibilityLabel="Rep name"
             multiline
           />
         </View>
+      )}
+
+      {isRecoveredRep && (
+        <>
+          <Card className="mb-4">
+            <StatLabel>Target</StatLabel>
+            <Text className="mb-3 text-xs leading-4 text-ink-faint">Set both to 0 for no target.</Text>
+            <View className="flex-row gap-3">
+              <View className="flex-1">
+                <TextField
+                  value={targetHours}
+                  onChangeText={value => setTargetHours(value.replace(/[^0-9]/g, ''))}
+                  keyboardType="numeric"
+                  accessibilityLabel="Target hours"
+                  placeholder="0"
+                />
+                <Text className="mt-1 text-center text-[11px] text-ink-faint">hours</Text>
+              </View>
+              <View className="flex-1">
+                <TextField
+                  value={targetMinutes}
+                  onChangeText={value => setTargetMinutes(value.replace(/[^0-9]/g, ''))}
+                  keyboardType="numeric"
+                  accessibilityLabel="Target minutes"
+                  placeholder="0"
+                />
+                <Text className="mt-1 text-center text-[11px] text-ink-faint">minutes</Text>
+              </View>
+            </View>
+          </Card>
+
+          <Card className="mb-4">
+            <StatLabel>Category</StatLabel>
+            <View className="flex-row flex-wrap gap-2">
+              <Pill value="" label="None" active={!selectedCategory} onPress={setSelectedCategory} />
+              {(repCategories || []).map(category => (
+                <Pill
+                  key={category.id}
+                  value={category.name}
+                  active={selectedCategory === category.name}
+                  onPress={setSelectedCategory}
+                />
+              ))}
+            </View>
+          </Card>
+
+          <Card className="mb-4">
+            <View className="flex-row items-center justify-between">
+              <View className="min-w-0 flex-1 pr-4">
+                <StatLabel>Urges</StatLabel>
+                <Text className="text-xs leading-4 text-ink-faint">Adjust the number you remember.</Text>
+              </View>
+              <View className="flex-row items-center gap-3">
+                <MotionPressable
+                  onPress={() => changeRecoveredUrgeCount(-1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove an urge"
+                  disabled={recoveredUrgePauses.length === 0}
+                  className={`h-11 w-11 items-center justify-center rounded-full border border-rule bg-paper ${recoveredUrgePauses.length === 0 ? 'opacity-40' : ''}`}
+                >
+                  <Minus size={17} color={COLORS.ink} />
+                </MotionPressable>
+                <Text className="w-8 text-center text-xl font-semibold text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                  {recoveredUrgePauses.length}
+                </Text>
+                <MotionPressable
+                  onPress={() => changeRecoveredUrgeCount(1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add an urge"
+                  className="h-11 w-11 items-center justify-center rounded-full border border-rule bg-paper"
+                >
+                  <Plus size={17} color={COLORS.ink} />
+                </MotionPressable>
+              </View>
+            </View>
+          </Card>
+        </>
       )}
 
       {/* Escape route */}
@@ -621,7 +761,7 @@ export function RateSession({
       )}
 
       {showReflection && !isRecovery && (
-        <TextField value={note} onChangeText={setNote} placeholder="Optional note..." multiline />
+        <TextField value={note} onChangeText={setNote} placeholder="Optional note..." accessibilityLabel="Reflection note" multiline />
       )}
     </Screen>
   );

@@ -95,11 +95,11 @@
 
 ### Stale-rep recovery
 
-- [ ] Replace silent stale discard with a persistent review-or-discard prompt.
-- [ ] Compute suggested duration only from reliably persisted timer time.
-- [ ] Support recovery editing for name, duration, target, category, outcome, urges, and reflection.
-- [ ] Save recovered reps as manual history and clean up orphaned Live Activities on save/discard.
-- [ ] Verify logic, persistence, full-field editing, 375x812 UI, and cold-relaunch behavior.
+- [x] Replace silent stale discard with a persistent review-or-discard prompt.
+- [x] Compute suggested duration only from reliably persisted timer time.
+- [x] Support recovery editing for name, duration, target, category, outcome, urges, and reflection.
+- [x] Save recovered reps as manual history and clean up orphaned Live Activities on save/discard.
+- [x] Verify logic, persistence, full-field editing, and the 375x812 web UI; physical-device cold relaunch remains pending.
 
 ### Frequency-aware consistency
 
@@ -122,3 +122,6 @@
 - The full test runner has one pre-existing failure in `paywallFunnel.test.ts`; this repair does not modify paywall code.
 - The migration is intentionally unapplied. A local PostgreSQL apply check is also pending because another Supabase project already owns port 54322; SQL contract tests currently cover the migration shape.
 - Session hard-delete reconciliation remains explicitly out of scope; edit conflict correctness and category tombstones are covered.
+- Stale-rep recovery passes logic/scoring/source regression coverage and a 375x812 Playwright journey that reloads the unresolved prompt before entering the full editor. Prompt and editor screenshots are saved under `mobile/test-results/` (ignored build evidence).
+- The browser journey also edits and saves name, actual duration, target, category, Returned outcome, urge count, and reflection, then verifies the persisted manual session and cleared recovery snapshot.
+- Physical-device cold-relaunch verification remains pending because it requires the user's Expo Go/dev-client device session.

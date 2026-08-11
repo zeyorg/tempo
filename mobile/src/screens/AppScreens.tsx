@@ -5,6 +5,7 @@ export { PlanSession } from './PlanSessionScreen';
 export { RitualView } from './RitualScreen';
 export { TimerView } from './TimerScreen';
 export { RateSession } from './RateSessionScreen';
+export { UnfinishedRepScreen } from './UnfinishedRepScreen';
 export { LogView } from './LogScreen';
 export { AnalyticsView } from './AnalyticsScreen';
 export { SignUpView } from './SignUpScreen';

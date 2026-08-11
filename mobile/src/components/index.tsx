@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Text, TextInput, TextProps, View } from 'react-native';
+import { StyleProp, Text, TextInput, TextProps, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Home, List, LucideIcon } from 'lucide-react-native';
@@ -51,12 +51,14 @@ export function Button({
   variant = 'primary',
   disabled = false,
   className = '',
+  style,
 }: {
   children: React.ReactNode;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'teal';
   disabled?: boolean;
   className?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const variants = {
     primary: 'bg-ember',
@@ -85,6 +87,7 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
+      style={style}
       className={`items-center justify-center ${sizeClass} ${variants[variant]} ${disabled ? 'opacity-50' : ''} ${className}`}
     >
       <Text className={`text-center ${textClass} ${text[variant]}`}>{children}</Text>

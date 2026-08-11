@@ -1,4 +1,5 @@
 import type { ParkedThought, PauseBlock, SessionData } from '../types';
+import { getMinimumReturnSeconds } from './trainingMetrics';
 
 // How old a persisted in-progress rep/reset can be before a cold relaunch
 // refuses to silently resume it (TEM-251). Chosen as a generous, obviously-
@@ -68,4 +69,59 @@ export interface PersistedActiveRep {
   targetMinutes: number;
   liveActivityId: string | null;
   savedAt: number;
+}
+
+/**
+ * Calculates only time that was durably recorded before the app stopped.
+ * Running snapshots may include the active segment through `savedAt`; paused
+ * and urge snapshots use banked time only. The abandoned wall-clock gap after
+ * `savedAt` is deliberately excluded.
+ */
+export function getReliableRecoveryElapsedSeconds(snapshot: PersistedActiveRep): number {
+  const runningSegmentMs =
+    snapshot.repState === 'running' && snapshot.runStartMs !== null
+      ? Math.max(0, snapshot.savedAt - snapshot.runStartMs)
+      : 0;
+  return Math.floor((snapshot.accumulatedMs + runningSegmentMs) / 1000);
+}
+
+export function buildRecoveredManualSession(snapshot: PersistedActiveRep): Partial<SessionData> {
+  const durationSeconds = getReliableRecoveryElapsedSeconds(snapshot);
+  const startTime = snapshot.sessionConfig.startTime ?? snapshot.savedAt - durationSeconds * 1000;
+  return {
+    ...snapshot.sessionConfig,
+    startTime,
+    endTime: startTime + durationSeconds * 1000,
+    durationSeconds,
+    targetDurationMinutes: snapshot.targetMinutes || undefined,
+    pauses: snapshot.pauses,
+    parkedThoughts: snapshot.parkedThoughts,
+    isManual: true,
+    recoveredFromStaleRep: true,
+  };
+}
+
+/** Adds the minimum honest return timing needed to evaluate a recalled Returned outcome. */
+export function buildRecoveredReturnPauses(
+  pauses: PauseBlock[],
+  durationSeconds: number,
+  targetDurationMinutes: number,
+  sessionStartTime?: number,
+): PauseBlock[] {
+  const latestMeaningfulReturnAt = Math.max(
+    0,
+    durationSeconds - getMinimumReturnSeconds(targetDurationMinutes * 60),
+  );
+  let firstUrgeMarked = false;
+  return pauses.map(pause => {
+    if (pause.type !== 'urge' || firstUrgeMarked) return pause;
+    firstUrgeMarked = true;
+    const urgeAtSeconds = pause.pausedAtElapsedSeconds ?? (
+      sessionStartTime === undefined ? 0 : Math.max(0, (pause.startTime - sessionStartTime) / 1000)
+    );
+    const returnAtSeconds = Math.max(urgeAtSeconds, latestMeaningfulReturnAt);
+    return typeof pause.returnedToFocusAtElapsedSeconds === 'number'
+      ? pause
+      : { ...pause, returnedToFocusAtElapsedSeconds: returnAtSeconds };
+  });
 }

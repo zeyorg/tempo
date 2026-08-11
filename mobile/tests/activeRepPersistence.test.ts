@@ -1,4 +1,14 @@
-import { isSessionTooStaleToResume, mergeLiveActivityId, recomputeResumedElapsedSeconds, STALE_REP_MAX_AGE_MS } from '../src/shared/lib/activeRepPersistence';
+import {
+  buildRecoveredManualSession,
+  buildRecoveredReturnPauses,
+  getReliableRecoveryElapsedSeconds,
+  isSessionTooStaleToResume,
+  mergeLiveActivityId,
+  PersistedActiveRep,
+  recomputeResumedElapsedSeconds,
+  STALE_REP_MAX_AGE_MS,
+} from '../src/shared/lib/activeRepPersistence';
+import { hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -51,6 +61,91 @@ test('staleness: a custom cutoff overrides the default', () => {
   const now = 1_700_000_000_000;
   const oneHourMs = 60 * 60 * 1000;
   assert.strictEqual(isSessionTooStaleToResume({ sessionStartTime: now - 2 * oneHourMs, now, maxAgeMs: oneHourMs }), true);
+});
+
+const STALE_SNAPSHOT: PersistedActiveRep = {
+  version: 1,
+  screen: 'timer',
+  sessionConfig: {
+    id: 'stale-1',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime: 1_000_000,
+    goal: 'Draft launch plan',
+    category: 'Work',
+  },
+  repState: 'running',
+  accumulatedMs: 4 * 60_000,
+  runStartMs: 1_300_000,
+  pauses: [],
+  pauseStart: null,
+  parkedThoughts: [],
+  targetMinutes: 25,
+  liveActivityId: 'activity-1',
+  savedAt: 1_390_000,
+};
+
+test('stale recovery: running duration stops at the last reliable saved snapshot', () => {
+  assert.strictEqual(getReliableRecoveryElapsedSeconds(STALE_SNAPSHOT), 5 * 60 + 30);
+});
+
+test('stale recovery: paused and urge snapshots use accumulated time only', () => {
+  assert.strictEqual(getReliableRecoveryElapsedSeconds({ ...STALE_SNAPSHOT, repState: 'paused' }), 4 * 60);
+  assert.strictEqual(getReliableRecoveryElapsedSeconds({ ...STALE_SNAPSHOT, repState: 'urge' }), 4 * 60);
+});
+
+test('stale recovery: manual history preserves editable rep context without counting as live training', () => {
+  const recovered = buildRecoveredManualSession(STALE_SNAPSHOT);
+  assert.strictEqual(recovered.isManual, true);
+  assert.strictEqual(recovered.recoveredFromStaleRep, true);
+  assert.strictEqual(recovered.durationSeconds, 5 * 60 + 30);
+  assert.strictEqual(recovered.endTime, STALE_SNAPSHOT.sessionConfig.startTime! + (5 * 60 + 30) * 1_000);
+  assert.strictEqual(recovered.targetDurationMinutes, 25);
+  assert.strictEqual(recovered.category, 'Work');
+});
+
+test('stale recovery: an explicitly untargeted snapshot does not resurrect the original target', () => {
+  const recovered = buildRecoveredManualSession({
+    ...STALE_SNAPSHOT,
+    targetMinutes: 0,
+    sessionConfig: { ...STALE_SNAPSHOT.sessionConfig, targetDurationMinutes: 25 },
+  });
+  assert.strictEqual(recovered.targetDurationMinutes, undefined);
+});
+
+test('stale recovery: Returned requires an urge and enough recorded time', () => {
+  const startTime = 1_000_000;
+  const base = {
+    id: 'returned-recovery',
+    type: 'Focus' as const,
+    mode: 'Moderate' as const,
+    depth: 'Deep' as const,
+    startTime,
+    endTime: startTime + 300_000,
+    durationSeconds: 300,
+    targetDurationMinutes: 25,
+    goal: 'Recovered rep',
+    outcome: 'returned' as const,
+    isManual: true,
+    recoveredFromStaleRep: true,
+  };
+  assert.strictEqual(hasMeaningfulReturn({ ...base, pauses: [] }), false);
+
+  const tooLatePauses = buildRecoveredReturnPauses([
+    { type: 'urge', startTime: startTime + 60_000, durationSeconds: 0, pausedAtElapsedSeconds: 60 },
+  ], 300, 25, startTime);
+  assert.strictEqual(tooLatePauses[0].returnedToFocusAtElapsedSeconds, 60);
+  assert.strictEqual(hasMeaningfulReturn({ ...base, pauses: tooLatePauses }), false);
+
+  const validPauses = buildRecoveredReturnPauses([
+    { type: 'urge', startTime: startTime + 60_000, durationSeconds: 0, pausedAtElapsedSeconds: 60 },
+  ], 360, 5, startTime);
+  assert.strictEqual(validPauses[0].returnedToFocusAtElapsedSeconds, 270);
+  assert.strictEqual(hasMeaningfulReturn({ ...base, durationSeconds: 360, endTime: startTime + 360_000, targetDurationMinutes: 5, pauses: validPauses }), true);
+  assert.strictEqual(hasMeaningfulReturn({ ...base, durationSeconds: 60, endTime: startTime + 60_000, pauses: buildRecoveredReturnPauses(validPauses, 60, 25, startTime) }), false);
+  const recordedReturn = [{ ...validPauses[0], returnedToFocusAtElapsedSeconds: 120 }];
+  assert.strictEqual(buildRecoveredReturnPauses(recordedReturn, 600, 5)[0].returnedToFocusAtElapsedSeconds, 120);
 });
 
 // --- Late Live Activity startup vs. newer timer progress (TEM-254) ---

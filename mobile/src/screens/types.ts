@@ -8,6 +8,7 @@ export type AppScreen =
   | 'recovery'
   | 'timer'
   | 'rate'
+  | 'unfinishedRep'
   | 'shutdown'
   | 'settings'
   | 'signUp'

@@ -61,6 +61,8 @@ export interface SessionData {
   /** Rep category name at time of session — forward-only snapshot. */
   category?: string;
   isManual?: boolean;
+  /** Manual history recovered from an abandoned persisted timer snapshot. */
+  recoveredFromStaleRep?: boolean;
   rating?: SessionRating;
   pauses?: PauseBlock[];
   ritual?: RitualState;

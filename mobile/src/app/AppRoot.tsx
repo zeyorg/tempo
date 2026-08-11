@@ -37,7 +37,13 @@ import {
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
-import { isSessionTooStaleToResume, recomputeResumedElapsedSeconds } from '../shared/lib/activeRepPersistence';
+import {
+  buildRecoveredManualSession,
+  getReliableRecoveryElapsedSeconds,
+  isSessionTooStaleToResume,
+  PersistedActiveRep,
+  recomputeResumedElapsedSeconds,
+} from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
@@ -65,6 +71,7 @@ import {
   ShutdownRitual,
   TimerView,
   todayKey,
+  UnfinishedRepScreen,
 } from '../screens/AppScreens';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
 import { NotificationPrimer } from '../shared/components/NotificationPrimer';
@@ -192,6 +199,7 @@ function TempoApp() {
   // state (pause/urge/target) that `activeSession` alone can't carry, since
   // activeSession only reflects state as of the last finish/leave/cancel.
   const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
+  const [staleRecovery, setStaleRecovery] = useState<PersistedActiveRep | null>(null);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
@@ -298,19 +306,18 @@ function TempoApp() {
       const now = Date.now();
       const sessionStartTime = persisted.sessionConfig.startTime ?? persisted.savedAt;
       if (isSessionTooStaleToResume({ sessionStartTime, now })) {
-        // Too old to trust silently resuming at its stale elapsed time
-        // (product decision, TEM-251, see activeRepPersistence.ts) -- discard
-        // it the same way any rep that never reached Rate Session already is,
-        // and clean up its Live Activity rather than leaving it stranded.
-        // Drain any pending lock-screen action first so a stale tap can't leak
-        // onto some future, unrelated activity id.
+        // Do not silently resume or discard an abandoned timer. Keep its
+        // snapshot intact until the user explicitly reviews or discards it.
+        // The old lock-screen surface is no longer actionable once this prompt
+        // appears, so end it without clearing the durable recovery record.
         if (persisted.liveActivityId) {
           consumePendingLiveActivityAction(persisted.liveActivityId);
           endLiveActivity(persisted.liveActivityId);
         } else {
           endOrphanedLiveActivities(null);
         }
-        saveActiveRep(null);
+        setStaleRecovery(persisted);
+        setScreen('unfinishedRep');
         return;
       }
       const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
@@ -672,6 +679,8 @@ function TempoApp() {
       updatedPauses?: PauseBlock[];
       goal?: string;
       durationSeconds?: number;
+      targetDurationMinutes?: number;
+      category?: string;
     },
   ) => {
     if (activeSession) {
@@ -681,6 +690,9 @@ function TempoApp() {
         rating,
         ...restExtras,
         pauses: updatedPauses || activeSession.pauses,
+        ...(activeSession.recoveredFromStaleRep && restExtras.durationSeconds !== undefined
+          ? { endTime: (activeSession.startTime || Date.now()) + restExtras.durationSeconds * 1000 }
+          : {}),
         updatedAt: Date.now(),
       } as SessionData;
       const status = getRepStatus(savedSession);
@@ -695,6 +707,7 @@ function TempoApp() {
       }
       // Detect first qualifying rep (≥60s, not emergency, not recovery, hasFirstRealReturn not yet set)
       const isFirstQualifyingRep =
+        !savedSession.isManual &&
         !userState.preferences?.hasFirstRealReturn &&
         userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60).length === 0 &&
         !savedSession.isEmergencyUrge &&
@@ -702,7 +715,9 @@ function TempoApp() {
         (savedSession.durationSeconds || 0) >= 60;
 
       const withSession: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
-      const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
+      const { state: synced, newlyCompleted } = savedSession.recoveredFromStaleRep
+        ? { state: withSession, newlyCompleted: [] }
+        : syncChallengeProgress(withSession);
       const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
         ? {
             ...synced,
@@ -969,6 +984,49 @@ function TempoApp() {
         <LaunchIntro
           ready={!loading && (fontsLoaded || fontsTimedOut)}
           onFadeOutComplete={() => setIntroFinished(true)}
+        />
+      );
+    }
+
+    if (screen === 'unfinishedRep' && staleRecovery) {
+      const durationSeconds = getReliableRecoveryElapsedSeconds(staleRecovery);
+      const cleanUpActivity = () => {
+        if (staleRecovery.liveActivityId) {
+          consumePendingLiveActivityAction(staleRecovery.liveActivityId);
+          endLiveActivity(staleRecovery.liveActivityId);
+        } else {
+          endOrphanedLiveActivities(null);
+        }
+      };
+      return (
+        <UnfinishedRepScreen
+          snapshot={staleRecovery}
+          durationSeconds={durationSeconds}
+          onReview={() => {
+            cleanUpActivity();
+            const recovered = buildRecoveredManualSession(staleRecovery);
+            setActiveSession(recovered);
+            setStaleRecovery(null);
+            saveActiveRep({
+              ...staleRecovery,
+              screen: 'rate',
+              sessionConfig: recovered,
+              repState: 'paused',
+              accumulatedMs: durationSeconds * 1000,
+              runStartMs: null,
+              pauseStart: null,
+              liveActivityId: null,
+              savedAt: Date.now(),
+            });
+            navigate('rate');
+          }}
+          onDiscard={() => {
+            cleanUpActivity();
+            saveActiveRep(null);
+            setStaleRecovery(null);
+            setActiveSession(null);
+            navigate('dashboard', 'back');
+          }}
         />
       );
     }
@@ -1242,6 +1300,7 @@ function TempoApp() {
           onSave={handleSaveRating}
           urgeCategories={userState.preferences?.urgeCategories}
           preferences={userState.preferences}
+          repCategories={ensureRepCategories(userState)}
           onAddCustomTag={tag => setUserState(prev => {
             const existing = prev.preferences?.customReflectionTags || [];
             if (existing.some(t => t.toLowerCase() === tag.toLowerCase())) return prev;
@@ -1267,7 +1326,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, introFinished, screen, userState, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, introFinished, screen, staleRecovery, userState, navigate, handleSignedIn]);
 
   const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
 
