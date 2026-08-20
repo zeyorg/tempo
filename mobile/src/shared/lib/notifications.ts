@@ -73,8 +73,21 @@ const DAILY_NUDGES = [
   },
 ];
 
-function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[]) {
+// trainingTime is the "HH:MM" 24h string from onboarding's TrainingTimeSlider
+// (see OnboardingScreen.tsx). Only the morning nudge honors it -- afternoon/
+// evening are fixed check-in slots, not tied to when the user starts.
+function parseTrainingTime(trainingTime?: string): { hour: number; minute: number } | null {
+  if (!trainingTime) return null;
+  const [hour, minute] = trainingTime.split(':').map(Number);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+    return null;
+  }
+  return { hour, minute };
+}
+
+function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[], trainingTime?: string) {
   const days = normalizeTrainingDays(trainingDays);
+  const morningTime = parseTrainingTime(trainingTime);
   const requests = days.flatMap(day =>
     DAILY_NUDGES.map(nudge => ({
       identifier: `${DAILY_REMINDER_PREFIX}${nudge.slot}-${day}`,
@@ -83,8 +96,8 @@ function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: numb
         type: N.SchedulableTriggerInputTypes.WEEKLY,
         // expo weekdays are 1=Sunday..7=Saturday; trainingDays is 0=Sunday..6.
         weekday: day + 1,
-        hour: nudge.hour,
-        minute: 0,
+        hour: nudge.slot === 'morning' && morningTime ? morningTime.hour : nudge.hour,
+        minute: nudge.slot === 'morning' && morningTime ? morningTime.minute : 0,
       },
     })),
   );
@@ -107,13 +120,17 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<void>
   }
 }
 
-export async function scheduleDailyReminders(trainedRange: number, trainingDays?: number[]): Promise<void> {
+export async function scheduleDailyReminders(
+  trainedRange: number,
+  trainingDays?: number[],
+  trainingTime?: string,
+): Promise<void> {
   if (Platform.OS === 'web') return;
   const N = await getNotifs();
   if (!N) return;
   try {
     await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX]);
-    for (const request of dailyReminderRequests(N, trainedRange, trainingDays)) {
+    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
       await N.scheduleNotificationAsync(request);
     }
   } catch (error) {
@@ -135,6 +152,7 @@ export async function scheduleRepReminders(
   reps: ScheduledRep[],
   trainedRange?: number,
   trainingDays?: number[],
+  trainingTime?: string,
 ): Promise<void> {
   if (Platform.OS === 'web') return;
   const N = await getNotifs();
@@ -144,7 +162,7 @@ export async function scheduleRepReminders(
       ? [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]
       : [REP_REMINDER_PREFIX]);
     if (trainedRange) {
-      for (const request of dailyReminderRequests(N, trainedRange, trainingDays)) {
+      for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
         await N.scheduleNotificationAsync(request);
       }
     }

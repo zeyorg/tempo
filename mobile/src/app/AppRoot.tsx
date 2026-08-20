@@ -17,7 +17,7 @@ import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
-import { playSound } from '../shared/lib/sounds';
+import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import {
@@ -790,7 +790,10 @@ function TempoApp() {
         }
         // Level up — queue the dedicated celebration to play after the rep celebration
         // dismisses. Haptics fire from LevelUpCelebration on mount; no inline label
-        // beyond the secondary-reward line (if any) set above.
+        // beyond the secondary-reward line (if any) set above. Preload its sound now,
+        // while the rep celebration is still on screen, so it's warm by the time the
+        // level-up celebration actually mounts.
+        preloadSound('levelUp');
         setLevelUp(levelUpPayload);
       } else if (newlyCompleted.length > 0) {
         // Queue it — do NOT swap the celebration's content on a timer. The
@@ -815,7 +818,7 @@ function TempoApp() {
           personalBestDetected: Boolean(detectedPersonalBest),
         },
       });
-      playSound('repComplete', userState.preferences?.soundEnabled !== false);
+      playSound(status === 'recovery' ? 'recoveryComplete' : 'repComplete', userState.preferences?.soundEnabled !== false);
 
       // Post-first-rep notification primer (TEM-111): queue after celebration dismisses
       if (isFirstQualifyingRep) {
@@ -824,7 +827,7 @@ function TempoApp() {
           if (alreadyGranted) {
             // Already granted — schedule silently, no primer needed
             const stamina = getStaminaTracking(updatedSessions);
-            scheduleDailyReminders(stamina.currentDurationTarget);
+            scheduleDailyReminders(stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
             setUserState(prev => ({
               ...prev,
               preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
@@ -931,11 +934,11 @@ function TempoApp() {
           }));
           return;
         }
-        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays);
+        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays, next.trainingTime);
       });
       return;
     }
-    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays);
+    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays, next.trainingTime);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -1507,6 +1510,7 @@ function TempoApp() {
         visible={levelUpPhase === 'glow'}
         payload={levelUp}
         onDone={handleLevelUpGlowDone}
+        soundEnabled={userState.preferences?.soundEnabled !== false}
       />
       <LevelUpSheet
         visible={levelUpPhase === 'milestone'}
@@ -1535,7 +1539,7 @@ function TempoApp() {
             }));
             if (granted) {
               const stamina = getStaminaTracking(userState.sessions);
-              scheduleDailyReminders(stamina.currentDurationTarget);
+              scheduleDailyReminders(stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
             }
             // Wait for the native permission dialog to fully resolve before queuing the
             // rating prompt, so the two system dialogs can never overlap.

@@ -18,6 +18,7 @@ import { fireHaptic } from '../lib/haptics';
 import { useReducedMotionPreference } from '../lib/motion';
 import { CELEBRATION_PALETTE } from '../lib/colors';
 import { formatDurationLabel } from '../lib/dateTime';
+import { playSound } from '../lib/sounds';
 
 // Warm espresso takeover — a contrast "moment" that still reads as Tempo, not a foreign black modal.
 // Dismisses back to the cream app, then the milestone sheet (C) slides up.
@@ -194,10 +195,12 @@ export function LevelUpCelebration({
   visible,
   payload,
   onDone,
+  soundEnabled = true,
 }: {
   visible: boolean;
   payload: LevelUpPayload | null;
   onDone: () => void;
+  soundEnabled?: boolean;
 }) {
   const reduceMotion = useReducedMotionPreference();
   const insets = useSafeAreaInsets();
@@ -235,6 +238,7 @@ export function LevelUpCelebration({
     }
 
     fireHaptic('complete');
+    playSound('levelUp', soundEnabled);
     const hapticTimer = setTimeout(() => fireHaptic('return'), CELEBRATION_TIMELINE.hapticReturnDelay);
     const guardTimer = setTimeout(() => setCanTap(true), TAP_GUARD_MS);
 
@@ -267,7 +271,7 @@ export function LevelUpCelebration({
       clearTimeout(guardTimer);
       clearTimeout(doneTimer);
     };
-  }, [visible, reduceMotion, onDone, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
+  }, [visible, reduceMotion, onDone, soundEnabled, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const medallionStyle = useAnimatedStyle(() => ({ transform: [{ scale: medallion.value }] }));

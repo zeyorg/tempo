@@ -1,8 +1,13 @@
 import { Platform } from 'react-native';
 
 const ASSET_MAP = {
-  repComplete: require('../../../assets/sounds/rep-complete.mp3'),
-  targetReached: require('../../../assets/sounds/target-reached.mp3'),
+  repComplete: require('../../../assets/sounds/complete.mp3'),
+  targetReached: require('../../../assets/sounds/target.mp3'),
+  // Swap this require to point at a different file to change only the
+  // recovery-reset completion chime -- it's a separate key so it never
+  // drags repComplete/targetReached along with it.
+  recoveryComplete: require('../../../assets/sounds/complete.mp3'),
+  levelUp: require('../../../assets/sounds/level up.mp3'),
 } as const;
 
 // expo-audio loaded dynamically to keep the web bundle clean
