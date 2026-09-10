@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { UserState } from '../shared/types';
 import { isSupabaseConfigured } from './client';
@@ -10,7 +10,7 @@ import {
   resolveForegroundState,
 } from './sync';
 import { mergeState } from './merge';
-import type { CloudSyncAuthorization } from './cloudSyncAuthorization';
+import type { CloudSyncAuthorization, CloudSyncStatus } from './cloudSyncAuthorization';
 
 const PUSH_DEBOUNCE_MS = 1500;
 
@@ -38,7 +38,8 @@ export function useCloudSync(
   // Fired only once reconciliation proves the local cache belongs to the
   // signed-in user, so the UI can reveal the account email alongside data whose
   // ownership is actually verified (and not before).
-  onOwnershipVerified?: (userId: string) => void
+  onOwnershipVerified?: (userId: string) => void,
+  onStatusChange?: (status: CloudSyncStatus) => void,
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -46,24 +47,52 @@ export function useCloudSync(
   const initialPullSettledRef = useRef(false);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const foregroundReconcileInFlightRef = useRef(false);
+  const statusOperationRef = useRef(0);
+  const beginStatusOperation = useCallback(() => {
+    const operation = ++statusOperationRef.current;
+    onStatusChange?.({ kind: 'syncing' });
+    return operation;
+  }, [onStatusChange]);
+  const finishStatusOperation = useCallback((operation: number, status: CloudSyncStatus) => {
+    if (statusOperationRef.current === operation) onStatusChange?.(status);
+  }, [onStatusChange]);
+
   // Pull + merge once, after the local state has loaded.
   useEffect(() => {
     if (loading || pullStartedRef.current || !isSupabaseConfigured) return;
     pullStartedRef.current = true;
+    const reconciliationRevision = cloudSyncAuthorization.captureRevision();
+    const statusOperation = beginStatusOperation();
     fetchAccountReconciliation(ownerIdRef.current)
       .then(result => {
-        if (!result.verified) return;
+        if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
+        if (!result.verified) {
+          finishStatusOperation(statusOperation, { kind: 'idle' });
+          return;
+        }
         cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
         onOwnershipVerified?.(userId);
+        finishStatusOperation(statusOperation, { kind: 'synced' });
       })
-      .catch(err => console.warn('[tempo] cloud pull failed:', err?.message ?? err))
+      .catch(err => {
+        console.warn('[tempo] cloud pull failed:', err?.message ?? err);
+        finishStatusOperation(statusOperation, { kind: 'error' });
+      })
       .finally(() => {
         initialPullSettledRef.current = true;
       });
-  }, [loading, setUserState, ownerIdRef]);
+  }, [
+    beginStatusOperation,
+    cloudSyncAuthorization,
+    finishStatusOperation,
+    loading,
+    onOwnershipVerified,
+    ownerIdRef,
+    setUserState,
+  ]);
 
   // Debounced push on every local change (only after the initial pull settled,
   // and only when the local cache is verified to belong to the signed-in user).
@@ -74,13 +103,26 @@ export function useCloudSync(
       if (foregroundReconcileInFlightRef.current) return;
       getSyncUserId().then(userId => {
         if (!userId || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
-        pushState(userState).catch(err => console.warn('[tempo] cloud push failed:', err?.message ?? err));
+        const statusOperation = beginStatusOperation();
+        pushState(userState)
+          .then(() => finishStatusOperation(statusOperation, { kind: 'synced' }))
+          .catch(err => {
+            console.warn('[tempo] cloud push failed:', err?.message ?? err);
+            finishStatusOperation(statusOperation, { kind: 'error' });
+          });
       });
     }, PUSH_DEBOUNCE_MS);
     return () => {
       if (pushTimer.current) clearTimeout(pushTimer.current);
     };
-  }, [userState, loading, ownerIdRef]);
+  }, [
+    beginStatusOperation,
+    cloudSyncAuthorization,
+    finishStatusOperation,
+    loading,
+    ownerIdRef,
+    userState,
+  ]);
 
   // On returning to the foreground: if the local cache is already verified for
   // the signed-in user, push (catches reps made offline that never triggered a
@@ -95,19 +137,37 @@ export function useCloudSync(
         foregroundReconcileInFlightRef.current
       ) return;
       foregroundReconcileInFlightRef.current = true;
+      const reconciliationRevision = cloudSyncAuthorization.captureRevision();
+      const statusOperation = beginStatusOperation();
       reconcileForegroundState(ownerIdRef.current)
         .then(result => {
-          if (!result.verified) return; // still can't verify; try again next foreground
+          if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
+          if (!result.verified) {
+            finishStatusOperation(statusOperation, { kind: 'idle' });
+            return;
+          }
           cloudSyncAuthorization.verify(result.userId);
           ownerIdRef.current = result.userId;
           onOwnershipVerified?.(result.userId);
           setUserState(prev => resolveForegroundState(prev, result));
+          finishStatusOperation(statusOperation, { kind: 'synced' });
         })
-        .catch(err => console.warn('[tempo] foreground reconcile failed:', err?.message ?? err))
+        .catch(err => {
+          console.warn('[tempo] foreground reconcile failed:', err?.message ?? err);
+          finishStatusOperation(statusOperation, { kind: 'error' });
+        })
         .finally(() => {
           foregroundReconcileInFlightRef.current = false;
         });
     });
     return () => sub.remove();
-  }, [loading, setUserState, ownerIdRef]);
+  }, [
+    beginStatusOperation,
+    cloudSyncAuthorization,
+    finishStatusOperation,
+    loading,
+    onOwnershipVerified,
+    ownerIdRef,
+    setUserState,
+  ]);
 }

@@ -25,6 +25,7 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
 
 test('account reconciliation owns the shared cloud authorization lifecycle', () => {
   const invalidator = appRoot.slice(appRoot.indexOf('const invalidateCloudAuthorization'), appRoot.indexOf('// Background cloud sync'));
+  const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   assert.ok(appRoot.includes('createCloudSyncAuthorization'));
@@ -32,9 +33,18 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
   assert.ok(invalidator.includes('invalidateCloudSyncAuthorization()'));
   assert.ok(signedIn.includes('cloudSyncAuthorizationRef.current.verify(userId)'));
   assert.ok(signedIn.includes('invalidateCloudAuthorization()'));
-  assert.match(signedIn, /Alert\.alert\(\s*'Sign-in incomplete'/);
+  assert.match(rollback, /Alert\.alert\(\s*'Sign-in incomplete'/);
   assert.ok(!signedIn.slice(signedIn.indexOf('if (!result.verified)'), signedIn.indexOf('const { remote')).includes("navigate('profile'"));
   assert.ok(signedOut.includes('invalidateCloudAuthorization()'));
+});
+
+test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {
+  const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
+  assert.ok(appRoot.includes('const [cloudSyncStatus, setCloudSyncStatus]'));
+  assert.ok(appRoot.includes('syncStatus={cloudSyncStatus}'));
+  assert.match(signedIn, /catch \(error\)/);
+  assert.ok(signedIn.includes("kind: 'error'"));
+  assert.ok(signedIn.includes('rollbackIncompleteSignIn'));
 });
 
 test('unrelated preference edits do not reschedule notification work', () => {

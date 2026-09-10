@@ -6,6 +6,7 @@ declare const test: (name: string, fn: () => void) => void;
 
 const logSource = fs.readFileSync(path.join(__dirname, '../src/screens/LogScreen.tsx'), 'utf8');
 const recoverySource = fs.readFileSync(path.join(__dirname, '../src/screens/RecoveryScreen.tsx'), 'utf8');
+const analyticsSource = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
 
 test('log follows updated day navigation props after its first mount', () => {
   // The Log now takes an exact date key rather than an array offset, and
@@ -34,4 +35,13 @@ test('recovery custom duration uses the in-app input sheet, not a platform promp
   assert.ok(recoverySource.includes('CUSTOM_RESET_DURATION_INPUT'));
   assert.ok(!recoverySource.includes('Alert.prompt'));
   assert.ok(!recoverySource.includes('window.prompt'));
+});
+
+test('the signed-in profile explains cloud sync success, progress, and failure without relying on color', () => {
+  assert.ok(analyticsSource.includes('syncStatus?: CloudSyncStatus'));
+  assert.ok(analyticsSource.includes('Cloud sync on'));
+  assert.ok(analyticsSource.includes('Syncing your reps'));
+  assert.ok(analyticsSource.includes('Sync needs attention'));
+  assert.ok(analyticsSource.includes('Your reps are safe on this device. Check your connection.'));
+  assert.ok(analyticsSource.includes('accessibilityLiveRegion="polite"'));
 });
