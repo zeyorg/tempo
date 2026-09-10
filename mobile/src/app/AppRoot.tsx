@@ -37,6 +37,7 @@ import {
   UserState,
 } from '../shared/types';
 import { loadUserState, saveUserState } from '../storage';
+import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import {
   buildRecoveredManualSession,
@@ -195,6 +196,10 @@ function TempoApp() {
   // one account's data blending into another when signing into a different
   // account on the same device). Null = local-only, never linked to an account.
   const ownerIdRef = useRef<string | null>(null);
+  const persistenceBarrierRef = useRef(createPersistenceBarrier());
+  const persistUserState = useCallback((state: UserState, ownerId: string | null) => (
+    persistenceBarrierRef.current.run(() => saveUserState(state, ownerId))
+  ), []);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   // Present only for the one render where AppRoot resumes a rep/reset that
   // survived a cold relaunch (TEM-251) -- seeds TimerView's live in-progress
@@ -398,6 +403,7 @@ function TempoApp() {
       .then(loaded => {
         const base = loaded?.state || EMPTY_STATE;
         ownerIdRef.current = loaded?.ownerId ?? null;
+        persistenceBarrierRef.current.markLoadSucceeded();
         const repCategories = base.repCategories
           ? normalizeCategoryRecords(base.repCategories)
           : createDefaultCategories();
@@ -416,8 +422,10 @@ function TempoApp() {
   }, []);
 
   useEffect(() => {
-    if (!loading) saveUserState(userState, ownerIdRef.current);
-  }, [loading, userState]);
+    if (!loading) {
+      persistUserState(userState, ownerIdRef.current);
+    }
+  }, [loading, persistUserState, userState]);
 
   // Called by useCloudSync once reconciliation has proven the local cache
   // belongs to the signed-in user (initial pull or a later foreground retry).
@@ -497,12 +505,12 @@ function TempoApp() {
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
     ownerIdRef.current = userId;
     setUserState(next);
-    saveUserState(next, userId);
+    persistUserState(next, userId);
     if (sameOwner) {
       pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
     }
     navigate('profile', 'back');
-  }, [navigate]);
+  }, [navigate, persistUserState]);
 
   const handleSignOut = useCallback(async () => {
     const outcome = await authSignOut();

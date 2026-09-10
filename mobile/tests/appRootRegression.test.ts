@@ -18,7 +18,7 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   assert.ok(!signedIn.includes('setUserState(prev =>'));
-  assert.ok(signedIn.indexOf('setUserState(next)') < signedIn.indexOf('saveUserState(next, userId)'));
+  assert.ok(signedIn.indexOf('setUserState(next)') < signedIn.indexOf('persistUserState(next, userId)'));
   assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted }') < saveRating.indexOf('setUserState(nextState)'));
   assert.ok(saveRating.indexOf('setUserState(nextState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
