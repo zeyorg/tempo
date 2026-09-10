@@ -23,6 +23,20 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   assert.ok(saveRating.indexOf('setUserState(nextState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
 
+test('account reconciliation owns the shared cloud authorization lifecycle', () => {
+  const invalidator = appRoot.slice(appRoot.indexOf('const invalidateCloudAuthorization'), appRoot.indexOf('// Background cloud sync'));
+  const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
+  const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  assert.ok(appRoot.includes('createCloudSyncAuthorization'));
+  assert.ok(invalidator.includes('cloudSyncAuthorizationRef.current.invalidate()'));
+  assert.ok(invalidator.includes('invalidateCloudSyncAuthorization()'));
+  assert.ok(signedIn.includes('cloudSyncAuthorizationRef.current.verify(userId)'));
+  assert.ok(signedIn.includes('invalidateCloudAuthorization()'));
+  assert.match(signedIn, /Alert\.alert\(\s*'Sign-in incomplete'/);
+  assert.ok(!signedIn.slice(signedIn.indexOf('if (!result.verified)'), signedIn.indexOf('const { remote')).includes("navigate('profile'"));
+  assert.ok(signedOut.includes('invalidateCloudAuthorization()'));
+});
+
 test('unrelated preference edits do not reschedule notification work', () => {
   assert.ok(appRoot.includes('notificationSettingsChanged'));
   assert.ok(appRoot.includes('if (!notificationSettingsChanged) return;'));

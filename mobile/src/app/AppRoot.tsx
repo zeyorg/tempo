@@ -51,8 +51,9 @@ import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivi
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
-import { pushState, fetchAccountReconciliation } from '../supabase/sync';
+import { pushState, fetchAccountReconciliation, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
+import { createCloudSyncAuthorization } from '../supabase/cloudSyncAuthorization';
 import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import * as Linking from 'expo-linking';
 import {
@@ -438,8 +439,21 @@ function TempoApp() {
     setAccountVerified(Boolean(email));
   }, []);
 
+  const cloudSyncAuthorizationRef = useRef(createCloudSyncAuthorization());
+  const invalidateCloudAuthorization = useCallback(() => {
+    cloudSyncAuthorizationRef.current.invalidate();
+    invalidateCloudSyncAuthorization();
+  }, []);
+
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
-  useCloudSync(userState, setUserState, loading, ownerIdRef, handleOwnershipVerified);
+  useCloudSync(
+    userState,
+    setUserState,
+    loading,
+    ownerIdRef,
+    cloudSyncAuthorizationRef.current,
+    handleOwnershipVerified,
+  );
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
   // A new permanent-user session's email is set by handleSignedIn instead (only
@@ -464,12 +478,13 @@ function TempoApp() {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user || session.user.is_anonymous) {
+        invalidateCloudAuthorization();
         setAccountEmail(null);
         setAccountVerified(false);
       }
     });
     return () => sub.subscription.unsubscribe();
-  }, []);
+  }, [invalidateCloudAuthorization]);
 
   // Guards against a double sign-in race: if a newer handleSignedIn call
   // starts before an older one's pull resolves, the older call's result is
@@ -482,15 +497,22 @@ function TempoApp() {
   // (or local data never linked to any account) → merge local-wins and push
   // the union back. Different account → adopt the cloud copy verbatim and
   // skip the push, so we never blend or delete another account's real data.
-  // Unverifiable (offline/signed-out) → leave ownerId/local state untouched;
-  // useCloudSync's foreground listener retries reconciliation later.
+  // Unverifiable (offline/signed-out) → revoke cloud authorization, roll back
+  // the auth session, and keep the user on the auth screen with local data intact.
   const handleSignedIn = useCallback(async () => {
     const token = ++signInTokenRef.current;
     const result = await fetchAccountReconciliation(ownerIdRef.current);
     if (signInTokenRef.current !== token) return; // superseded by a newer sign-in
     if (!result.verified) {
-      Alert.alert('Signed in', "We'll finish syncing your data once you're back online.");
-      navigate('profile', 'back');
+      invalidateCloudAuthorization();
+      const rollback = await authSignOut();
+      if (signInTokenRef.current !== token) return;
+      Alert.alert(
+        'Sign-in incomplete',
+        rollback.ok
+          ? 'Your account data could not be verified. Your local reps are safe; check your connection and try signing in again.'
+          : 'Your account data could not be verified, and Tempo could not finish signing out. Your local reps are safe; check your connection and try again.',
+      );
       return;
     }
     const { remote, userId, sameOwner } = result;
@@ -500,6 +522,7 @@ function TempoApp() {
     // previous, not-yet-reconciled account's data.
     const { data } = await supabase.auth.getUser();
     if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
+    cloudSyncAuthorizationRef.current.verify(userId);
     setAccountEmail(emailIfPermanent(data.user));
     setAccountVerified(true);
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
@@ -510,7 +533,7 @@ function TempoApp() {
       pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
     }
     navigate('profile', 'back');
-  }, [navigate, persistUserState]);
+  }, [invalidateCloudAuthorization, navigate, persistUserState]);
 
   const handleSignOut = useCallback(async () => {
     const outcome = await authSignOut();
@@ -520,10 +543,11 @@ function TempoApp() {
       Alert.alert('Sign-out failed', outcome.message);
       return;
     }
+    invalidateCloudAuthorization();
     setAccountEmail(null);
     setAccountVerified(false);
     // Local userState is intentionally preserved; anon sync resumes next launch.
-  }, []);
+  }, [invalidateCloudAuthorization]);
 
   const handleDeleteAccount = useCallback(async () => {
     const outcome = await deleteAccount();
