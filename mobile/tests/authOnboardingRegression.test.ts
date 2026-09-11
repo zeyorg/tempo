@@ -7,6 +7,7 @@ declare const test: (name: string, fn: () => void) => void;
 const signInSource = fs.readFileSync(path.join(__dirname, '../src/screens/SignInScreen.tsx'), 'utf8');
 const signUpSource = fs.readFileSync(path.join(__dirname, '../src/screens/SignUpScreen.tsx'), 'utf8');
 const onboardingSource = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+const resetPasswordSource = fs.readFileSync(path.join(__dirname, '../src/screens/ResetPasswordScreen.tsx'), 'utf8');
 
 for (const [screen, source] of [
   ['sign in', signInSource],
@@ -29,4 +30,9 @@ test('paywall analytics retains the browser test hook without production console
 test('onboarding rhythm default matches the visible 3x weekly selection', () => {
   assert.match(onboardingSource, /useState<number \| null>\(3\)/);
   assert.doesNotMatch(onboardingSource, /useState<number \| null>\(null\)/);
+});
+
+test('password submission requires the verified recovery user id', () => {
+  assert.match(resetPasswordSource, /recoveryUserId: string/);
+  assert.match(resetPasswordSource, /updatePassword\(password, recoveryUserId\)/);
 });

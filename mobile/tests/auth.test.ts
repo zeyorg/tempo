@@ -52,3 +52,126 @@ test('deleteAccount no-ops when Supabase is not configured', async () => {
     client.isSupabaseConfigured = originalConfigured;
   }
 });
+
+test('auth callback parser distinguishes recovery from email confirmation links', () => {
+  const { getAuthCallbackKind } = require('../src/supabase/auth');
+
+  assert.strictEqual(getAuthCallbackKind('tempo://reset-password?code=pkce'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=recovery&token_hash=abc'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=signup&token_hash=abc'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=email_change&token_hash=abc'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('tempo://profile'), null);
+});
+
+test('email signup supplies the in-app confirmation redirect', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let request: unknown;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      getUser: async () => ({ data: { user: null } }),
+      signUp: async (value: unknown) => {
+        request = value;
+        return { data: { session: null }, error: null };
+      },
+    },
+  };
+
+  try {
+    const { AUTH_CALLBACK_URL, signUpOrLinkEmail } = require('../src/supabase/auth');
+    const outcome = await signUpOrLinkEmail('person@example.com', 'password123');
+    assert.strictEqual(outcome.ok, true);
+    assert.deepStrictEqual(request, {
+      email: 'person@example.com',
+      password: 'password123',
+      options: { emailRedirectTo: AUTH_CALLBACK_URL },
+    });
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('anonymous account upgrade supplies the in-app email-change redirect', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let attributes: unknown;
+  let options: unknown;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: 'anon-a', is_anonymous: true } } }),
+      updateUser: async (nextAttributes: unknown, nextOptions: unknown) => {
+        attributes = nextAttributes;
+        options = nextOptions;
+        return { data: { user: { id: 'anon-a', is_anonymous: true } }, error: null };
+      },
+    },
+  };
+
+  try {
+    const { AUTH_CALLBACK_URL, signUpOrLinkEmail } = require('../src/supabase/auth');
+    const outcome = await signUpOrLinkEmail('person@example.com', 'password123');
+    assert.strictEqual(outcome.ok, true);
+    assert.deepStrictEqual(attributes, { email: 'person@example.com', password: 'password123' });
+    assert.deepStrictEqual(options, { emailRedirectTo: AUTH_CALLBACK_URL });
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('a plain recovery route cannot authorize a password update', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let updates = 0;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: 'account-b', email: 'b@example.com' } }, error: null }),
+      updateUser: async () => { updates += 1; return { error: null }; },
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl, updatePassword } = require('../src/supabase/auth');
+    const link = await establishSessionFromUrl('tempo://reset-password');
+    const update = await updatePassword('password123', 'account-a');
+    assert.strictEqual(link.ok, false);
+    assert.strictEqual(update.ok, false);
+    assert.strictEqual(updates, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('verified recovery returns the exact session user required by password update', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const updates: unknown[] = [];
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      verifyOtp: async () => ({ error: null }),
+      getUser: async () => ({ data: { user: { id: 'account-a', email: 'a@example.com' } }, error: null }),
+      updateUser: async (value: unknown) => { updates.push(value); return { error: null }; },
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl, updatePassword } = require('../src/supabase/auth');
+    const link = await establishSessionFromUrl('tempo://reset-password?token_hash=abc&type=recovery');
+    assert.deepStrictEqual(link, { ok: true, kind: 'recovery', userId: 'account-a', email: 'a@example.com' });
+    assert.deepStrictEqual(await updatePassword('password123', link.userId), { ok: true });
+    assert.deepStrictEqual(updates, [{ password: 'password123' }]);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});

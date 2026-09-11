@@ -14,15 +14,23 @@ WebBrowser.maybeCompleteAuthSession();
 export type OAuthProvider = 'apple' | 'google';
 
 export const PASSWORD_REDIRECT_URL = 'tempo://reset-password';
+export const AUTH_CALLBACK_URL = 'tempo://auth/callback';
+
+type AuthFailure = { ok: false; message: string; emailTaken?: boolean };
 
 export type AuthOutcome =
   // needsEmailConfirmation is set when Supabase's "Confirm email" setting is on:
   // the account exists but has no active session until the user taps the link.
   | { ok: true; needsEmailConfirmation?: boolean }
   // emailTaken lets the UI offer a "Sign in instead" path without parsing strings.
-  | { ok: false; message: string; emailTaken?: boolean };
+  | AuthFailure;
 
-const NOT_CONFIGURED: AuthOutcome = {
+export type AuthCallbackKind = 'recovery' | 'confirmation';
+export type AuthSessionOutcome =
+  | { ok: true; kind: AuthCallbackKind; userId: string; email: string | null }
+  | AuthFailure;
+
+const NOT_CONFIGURED: AuthFailure = {
   ok: false,
   message: 'Cloud accounts are unavailable right now. Please try again later.',
 };
@@ -30,7 +38,7 @@ const NOT_CONFIGURED: AuthOutcome = {
 // Provider error messages (Supabase/Google SDKs) aren't meant for end users and
 // shouldn't be rendered verbatim. Log the raw message for debugging, return a
 // generic one for the UI.
-function authError(error: { message: string }, fallback: string): AuthOutcome {
+function authError(error: { message: string }, fallback: string): AuthFailure {
   console.warn('[tempo] auth error:', error.message);
   return { ok: false, message: fallback };
 }
@@ -61,7 +69,10 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
 
   const { data } = await supabase.auth.getUser();
   if (isAnonymousUser(data.user)) {
-    const { data: updateData, error } = await supabase.auth.updateUser({ email, password });
+    const { data: updateData, error } = await supabase.auth.updateUser(
+      { email, password },
+      { emailRedirectTo: AUTH_CALLBACK_URL },
+    );
     if (error) {
       if (isEmailTaken(error)) {
         return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
@@ -73,7 +84,11 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
     return { ok: true, needsEmailConfirmation: updateData.user?.email !== email };
   }
 
-  const { data: signUpData, error } = await supabase.auth.signUp({ email, password });
+  const { data: signUpData, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: AUTH_CALLBACK_URL },
+  });
   if (error) {
     if (isEmailTaken(error)) {
       return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
@@ -104,8 +119,12 @@ export async function sendPasswordReset(email: string): Promise<AuthOutcome> {
   return { ok: true };
 }
 
-export async function updatePassword(password: string): Promise<AuthOutcome> {
+export async function updatePassword(password: string, recoveryUserId: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
+  const { data, error: userError } = await supabase.auth.getUser();
+  if (userError || !data.user || data.user.is_anonymous || data.user.id !== recoveryUserId) {
+    return { ok: false, message: 'This reset link is no longer verified. Request a new password reset link.' };
+  }
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return authError(error, 'Could not update password. Please try again.');
   return { ok: true };
@@ -274,44 +293,63 @@ export async function signInWithAppleNative(): Promise<AuthOutcome> {
   }
 }
 
-/** Pure check used by the deep-link handler. A Supabase password-reset redirect
- *  either lands on the `reset-password` path or carries a recovery token. */
-export function isResetPasswordLink(url: string | null | undefined): boolean {
-  if (!url) return false;
+/** Classify recognized callback routes and Supabase auth types. Token/session
+ * verification happens separately before navigation. */
+export function getAuthCallbackKind(url: string | null | undefined): AuthCallbackKind | null {
+  if (!url) return null;
   const u = url.toLowerCase();
-  return u.includes('reset-password') || u.includes('type=recovery');
+  const queryType = (Linking.parse(url).queryParams?.type as string | undefined)?.toLowerCase();
+  const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
+  const callbackType = queryType ?? new URLSearchParams(hash).get('type')?.toLowerCase();
+  if (callbackType === 'recovery') return 'recovery';
+  if (callbackType === 'signup' || callbackType === 'email_change' || callbackType === 'email') return 'confirmation';
+  if (u.includes('reset-password')) return 'recovery';
+  if (u.includes('auth/callback')) return 'confirmation';
+  return null;
 }
 
-/** Best-effort: turn a Supabase recovery deep link into an active session so
- *  updateUser({ password }) works on the Reset Password screen. detectSessionInUrl
- *  is off in our client, so we exchange the token manually. Handles PKCE
- *  (token_hash / code) and implicit (#access_token) flows. */
-export async function establishSessionFromUrl(url: string): Promise<AuthOutcome> {
+export function isResetPasswordLink(url: string | null | undefined): boolean {
+  return getAuthCallbackKind(url) === 'recovery';
+}
+
+/** Turn a recognized Supabase callback into a verified permanent-user session.
+ * detectSessionInUrl is off, so PKCE/OTP/implicit tokens are handled here. */
+export async function establishSessionFromUrl(url: string): Promise<AuthSessionOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
+  const kind = getAuthCallbackKind(url);
+  if (!kind) return { ok: false, message: 'This account link is not recognized.' };
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
+  let sessionError: { message: string } | null = null;
 
   if (qp.token_hash) {
+    const otpType = qp.type === 'email_change' || qp.type === 'email' || qp.type === 'signup' || qp.type === 'recovery'
+      ? qp.type
+      : kind === 'recovery' ? 'recovery' : 'signup';
     const { error } = await supabase.auth.verifyOtp({
       token_hash: qp.token_hash,
-      type: (qp.type as 'recovery') ?? 'recovery',
+      type: otpType,
     });
-    return error ? authError(error, 'Could not verify reset link. Please try again.') : { ok: true };
-  }
-  if (qp.code) {
+    sessionError = error;
+  } else if (qp.code) {
     const { error } = await supabase.auth.exchangeCodeForSession(qp.code);
-    return error ? authError(error, 'Could not verify reset link. Please try again.') : { ok: true };
-  }
-
-  // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
-  const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
-  const params = new URLSearchParams(hash);
-  const access_token = params.get('access_token');
-  const refresh_token = params.get('refresh_token');
-  if (access_token && refresh_token) {
+    sessionError = error;
+  } else {
+    // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
+    const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
+    const params = new URLSearchParams(hash);
+    const access_token = params.get('access_token');
+    const refresh_token = params.get('refresh_token');
+    if (!access_token || !refresh_token) {
+      return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+    }
     const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-    return error ? authError(error, 'Could not verify reset link. Please try again.') : { ok: true };
+    sessionError = error;
   }
 
-  // No token present (plain deep link) — let the screen render anyway.
-  return { ok: true };
+  if (sessionError) return authError(sessionError, 'Could not verify this account link. Request a new link and try again.');
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user || data.user.is_anonymous) {
+    return { ok: false, message: 'This account link did not establish a verified account session.' };
+  }
+  return { ok: true, kind, userId: data.user.id, email: data.user.email ?? null };
 }

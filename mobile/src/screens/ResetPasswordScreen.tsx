@@ -9,9 +9,11 @@ import { COLORS } from '../shared/lib/colors';
 import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
 
 export function ResetPasswordView({
+  recoveryUserId,
   onBack,
   onSuccess,
 }: {
+  recoveryUserId: string;
   onBack: () => void;
   onSuccess: () => void;
 }) {
@@ -30,7 +32,7 @@ export function ResetPasswordView({
     if (password !== confirm) return setError('Passwords do not match.');
 
     setLoading(true);
-    const result = await updatePassword(password);
+    const result = await updatePassword(password, recoveryUserId);
     setLoading(false);
     if (result.ok) onSuccess();
     else setError(result.message);

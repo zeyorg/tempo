@@ -77,6 +77,19 @@ test('font timeout unlocks both the intro memo and the dashboard pager', () => {
   assert.match(appRoot, /const isDashboardReady = !loading && \(fontsLoaded \|\| fontsTimedOut\)/);
 });
 
+test('auth deep links reconcile the verified callback identity before navigation', () => {
+  const deepLinkStart = appRoot.indexOf('// Deep-link handler');
+  const deepLinks = appRoot.slice(deepLinkStart, appRoot.indexOf('useEffect(() => {', deepLinkStart + 500));
+  assert.match(appRoot, /const result = await establishSessionFromUrl\(url\)/);
+  assert.match(appRoot, /expectedUserId: result\.userId/);
+  assert.match(appRoot, /setPasswordRecoveryUserId\(result\.userId\)/);
+  assert.match(appRoot, /result\.kind === 'recovery'/);
+  assert.match(appRoot, /Email confirmed/);
+  assert.ok(deepLinks.indexOf('establishSessionFromUrl(url)') < deepLinks.indexOf('invalidateCloudAuthorization()'));
+  assert.match(appRoot, /ownerIdRef\.current !== session\.user\.id[\s\S]*invalidateCloudAuthorization\(\)/);
+  assert.doesNotMatch(appRoot, /await establishSessionFromUrl\(url as string\);\s*setScreen\('resetPassword'\)/);
+});
+
 test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   assert.ok(appRoot.includes('const [cloudSyncStatus, setCloudSyncStatus]'));
