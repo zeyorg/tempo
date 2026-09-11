@@ -160,5 +160,11 @@ export function createUserStateStore(backend: UserStateStorageBackend) {
       await save(freshState, null);
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
+    async clearForRecovery(): Promise<void> {
+      // Remove the potentially corrupt primary payload first. A leftover reset
+      // marker can only restore its explicit fresh state or remain cancelled.
+      await backend.removeItem(USER_STATE_KEY);
+      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+    },
   };
 }

@@ -1,5 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Button } from '../../components';
+import { clearLocalUserStateForRecovery } from '../../storage';
+import { saveActiveRep } from '../../storage/activeRep';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -7,14 +10,23 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  retryAttempted: boolean;
+  resetInProgress: boolean;
+  resetError: string | null;
 }
 
-// ponytail: last-resort net for uncaught render errors. Without this, a release
-// build silently unmounts to a blank white screen with no crash report (RN's
-// dev-only red box doesn't exist in production) -- this trades that for a
-// screen the user can actually act on.
+const INITIAL_STATE: ErrorBoundaryState = {
+  hasError: false,
+  retryAttempted: false,
+  resetInProgress: false,
+  resetError: null,
+};
+
+// Last-resort net for uncaught render errors. The first failure gets one safe
+// remount; a repeated failure offers an explicit, confirmed local-data reset
+// so corrupted persisted state cannot trap the user in an infinite loop.
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = INITIAL_STATE;
 
   static getDerivedStateFromError() {
     return { hasError: true };
@@ -24,25 +36,92 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     console.error('[ErrorBoundary] Uncaught render error:', error, info.componentStack);
   }
 
-  render() {
-    if (this.state.hasError) {
-      return (
-        <View style={styles.container} className="bg-paper">
-          <Text style={styles.title} className="text-ink">Something went wrong</Text>
-          <Text style={styles.body} className="text-ink-mute">
-            Your reps are saved. Restarting the app should fix this.
-          </Text>
-          <Pressable
-            onPress={() => this.setState({ hasError: false })}
-            style={styles.button}
-            className="bg-ember"
-          >
-            <Text style={styles.buttonText}>Try Again</Text>
-          </Pressable>
-        </View>
+  private retry = () => {
+    this.setState({
+      hasError: false,
+      retryAttempted: true,
+      resetError: null,
+    });
+  };
+
+  private resetLocalData = () => {
+    if (Platform.OS === 'web') {
+      const confirmed = globalThis.confirm?.(
+        'Reset local data? This permanently removes reps and settings saved only on this device.',
       );
+      if (confirmed) void this.performLocalReset();
+      return;
     }
-    return this.props.children;
+    Alert.alert(
+      'Reset local data?',
+      'This permanently removes reps and settings saved only on this device. Signed-in cloud data can return after you sign in again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset Local Data',
+          style: 'destructive',
+          onPress: () => { void this.performLocalReset(); },
+        },
+      ],
+    );
+  };
+
+  private performLocalReset = async () => {
+    this.setState({ resetInProgress: true, resetError: null });
+    try {
+      await saveActiveRep(null);
+      await clearLocalUserStateForRecovery();
+      this.setState(INITIAL_STATE);
+    } catch (error) {
+      console.error('[ErrorBoundary] Local recovery reset failed:', error);
+      this.setState({
+        resetInProgress: false,
+        resetError: 'Local data could not be reset. Keep Tempo open and try again.',
+      });
+    }
+  };
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+
+    const repeatedFailure = this.state.retryAttempted;
+    return (
+      <View style={styles.container} className="bg-paper">
+        <View style={styles.content}>
+          <Text style={styles.title} className="text-ink">
+            {repeatedFailure ? 'Tempo could not reopen' : 'Something went wrong'}
+          </Text>
+          <Text style={styles.body} className="text-ink-mute">
+            {repeatedFailure
+              ? 'A damaged on-device cache may be blocking startup. You can reset local data to open Tempo again.'
+              : 'Tempo hit an error while opening this screen. Try once more; your saved reps stay on this device.'}
+          </Text>
+          {repeatedFailure && (
+            <Text style={styles.warning} className="text-ink-mute">
+              Resetting removes reps and settings saved only on this device. Signed-in cloud data can return after you sign in again.
+            </Text>
+          )}
+          {this.state.resetError && (
+            <Text accessibilityRole="alert" style={styles.error} className="text-rust">
+              {this.state.resetError}
+            </Text>
+          )}
+          <View style={styles.actions}>
+            {repeatedFailure ? (
+              <Button
+                variant="danger"
+                disabled={this.state.resetInProgress}
+                onPress={this.resetLocalData}
+              >
+                {this.state.resetInProgress ? 'Resetting...' : 'Reset Local Data'}
+              </Button>
+            ) : (
+              <Button onPress={this.retry}>Try Again</Button>
+            )}
+          </View>
+        </View>
+      </View>
+    );
   }
 }
 
@@ -52,26 +131,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
+    paddingVertical: 48,
+  },
+  content: {
+    width: '100%',
+    maxWidth: 440,
+    alignItems: 'center',
     gap: 12,
   },
   title: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '700',
+    textAlign: 'center',
   },
   body: {
     fontSize: 15,
     textAlign: 'center',
     lineHeight: 22,
   },
-  button: {
-    marginTop: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 999,
+  warning: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 20,
   },
-  buttonText: {
-    color: '#fdf8f0',
-    fontWeight: '700',
-    fontSize: 15,
+  error: {
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  actions: {
+    width: '100%',
+    marginTop: 16,
   },
 });

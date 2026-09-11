@@ -72,6 +72,11 @@ test('ordinary local persistence reports failures and retries pending state on f
   assert.match(appRoot, /persistenceBarrierRef\.current\.retry\(\)/);
 });
 
+test('font timeout unlocks both the intro memo and the dashboard pager', () => {
+  assert.match(appRoot, /\}, \[activeSession, loading, fontsLoaded, fontsTimedOut,/);
+  assert.match(appRoot, /const isDashboardReady = !loading && \(fontsLoaded \|\| fontsTimedOut\)/);
+});
+
 test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   assert.ok(appRoot.includes('const [cloudSyncStatus, setCloudSyncStatus]'));
