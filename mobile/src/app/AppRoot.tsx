@@ -15,6 +15,7 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
+import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -1452,7 +1453,7 @@ function TempoApp() {
   const logTab = (
     <LogView
       userState={userState}
-      onDeleteSession={id => setUserState(prev => ({ ...prev, sessions: prev.sessions.filter(s => s.id !== id) }))}
+      onDeleteSession={id => setUserState(prev => recordSessionDeletion(prev, id, nextSemanticEditTime()))}
       onUpdateSession={updated => setUserState(prev => ({
         ...prev,
         sessions: prev.sessions.map(session =>

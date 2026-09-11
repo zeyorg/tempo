@@ -2,7 +2,9 @@ import { mergeState, mergeSessions } from '../src/supabase/merge';
 import {
   categoryToRow,
   rowToCategory,
+  rowToSessionTombstone,
   sessionToRow,
+  sessionTombstoneToRow,
   rowToSession,
   stateToProfile,
   profileToState,
@@ -12,7 +14,7 @@ import {
   getRecommendedSession,
   sortSessionsChronologically,
 } from '../src/shared/lib/recommendation';
-import { RepCategory, SessionData, UserState } from '../src/shared/types';
+import { RepCategory, SessionData, SessionTombstone, UserState } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
@@ -54,6 +56,26 @@ test('mergeSessions treats the pulled server row as authoritative on an equal ed
   const local = rep('tie', { goal: 'local', updatedAt: 5_000 });
   const remote = rep('tie', { goal: 'remote', updatedAt: 5_000 });
   assert.strictEqual(mergeSessions([local], [remote])[0].goal, 'remote');
+});
+
+test('a remote session tombstone suppresses the stale local session and remains durable', () => {
+  const tombstone: SessionTombstone = { id: 'deleted-elsewhere', deletedAt: 5_000 };
+  const merged = mergeState(
+    { sessions: [rep('deleted-elsewhere', { updatedAt: 2_000 })], onboardingComplete: true },
+    { sessions: [], sessionTombstones: [tombstone], onboardingComplete: true },
+  );
+  assert.deepStrictEqual(merged.sessions, []);
+  assert.deepStrictEqual(merged.sessionTombstones, [tombstone]);
+});
+
+test('a local session tombstone suppresses a stale remote session', () => {
+  const tombstone: SessionTombstone = { id: 'deleted-here', deletedAt: 5_000 };
+  const merged = mergeState(
+    { sessions: [], sessionTombstones: [tombstone], onboardingComplete: true },
+    { sessions: [rep('deleted-here', { updatedAt: 2_000 })], onboardingComplete: true },
+  );
+  assert.deepStrictEqual(merged.sessions, []);
+  assert.deepStrictEqual(merged.sessionTombstones, [tombstone]);
 });
 
 test('mergeState keeps local data and pulls cloud-only sessions', () => {
@@ -112,6 +134,12 @@ test('optional null columns do not become keys on the way back', () => {
   const back = rowToSession({ ...sessionToRow(rep('y')), user_id: 'u1' } as never);
   assert.ok(!('reflectionNote' in back));
   assert.ok(!('rating' in back));
+});
+
+test('session tombstones round-trip their stable id and deletion clock', () => {
+  const original: SessionTombstone = { id: 'gone', deletedAt: 7_000 };
+  const row = { ...sessionTombstoneToRow(original), user_id: 'u1' };
+  assert.deepStrictEqual(rowToSessionTombstone(row as never), original);
 });
 
 // Regression: a reinstall's fresh onboarding ("Continue Free") must never
@@ -308,7 +336,7 @@ test('#8 recommendation helpers read the newest sessions even from a shuffled ar
   );
 });
 
-test('pushState skips stale delete reconciliation after a newer pull', async () => {
+test('pushState never restores physical replace deletion after a newer pull', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -364,7 +392,7 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
   }
 });
 
-test('a failed same-account pull revokes prior delete authorization without an auth boundary', async () => {
+test('a failed same-account pull cannot restore physical replace deletion', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -481,7 +509,7 @@ test('overlapping pushes are serialized so the older snapshot finishes first', a
   }
 });
 
-test('a failed profile push rejects and stops sessions, categories, and delete reconciliation', async () => {
+test('a failed profile push rejects and stops all later sync stages', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -510,6 +538,7 @@ test('a failed profile push rejects and stops sessions, categories, and delete r
     await assert.rejects(
       pushState({
         sessions: [rep('a')],
+        sessionTombstones: [{ id: 'gone', deletedAt: 2 }],
         onboardingComplete: true,
         repCategories: [{ id: 'cat', name: 'Study', color: '#123456', sortOrder: 0, updatedAt: 1 }],
       }),
@@ -517,6 +546,77 @@ test('a failed profile push rejects and stops sessions, categories, and delete r
     );
     assert.strictEqual(rpcCalls, 0);
     assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('pushState transports session tombstones and never performs physical replace deletion', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const rpcNames: string[] = [];
+  let deleteCalls = 0;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async () => ({ error: null }) }
+      : {
+          delete: () => {
+            deleteCalls += 1;
+            return { eq: () => ({ not: async () => ({ error: null }) }) };
+          },
+        },
+    rpc: async (name: string) => {
+      rpcNames.push(name);
+      return { error: null };
+    },
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pushState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    await pushState({
+      sessions: [rep('keep')],
+      sessionTombstones: [{ id: 'gone', deletedAt: 9_000 }],
+      onboardingComplete: true,
+    });
+    assert.deepStrictEqual(rpcNames, ['upsert_sessions_lww', 'upsert_session_tombstones']);
+    assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('pullState restores session tombstones beside visible sessions', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => {
+      if (table === 'profiles') {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
+      }
+      const data = table === 'sessions'
+        ? [{ ...sessionToRow(rep('visible')), user_id: 'u1' }]
+        : table === 'session_tombstones'
+          ? [{ id: 'gone', user_id: 'u1', deleted_at: 9_000 }]
+          : [];
+      return { select: () => ({ eq: () => ({ order: async () => ({ data, error: null }) }) }) };
+    },
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pullState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    const state = await pullState();
+    assert.deepStrictEqual(state?.sessions.map((session: SessionData) => session.id), ['visible']);
+    assert.deepStrictEqual(state?.sessionTombstones, [{ id: 'gone', deletedAt: 9_000 }]);
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;

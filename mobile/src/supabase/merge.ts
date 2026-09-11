@@ -5,7 +5,7 @@
 // Last-write-wins per row using client-authored semantic edit clocks. This is
 // intentionally simpler than per-field vector clocks but prevents an older
 // offline edit from replacing a newer edit made on another device.
-import { UserState, SessionData, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
+import { UserState, SessionData, SessionTombstone, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
 import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
 
@@ -39,6 +39,18 @@ export function mergeSessions(local: SessionData[] = [], remote: SessionData[] =
 
 export function sessionEditTime(session: SessionData): number {
   return session.updatedAt ?? session.endTime ?? session.startTime;
+}
+
+function mergeSessionTombstones(
+  local: SessionTombstone[] = [],
+  remote: SessionTombstone[] = [],
+): SessionTombstone[] {
+  const byId = new Map<string, SessionTombstone>();
+  for (const tombstone of [...remote, ...local]) {
+    const existing = byId.get(tombstone.id);
+    if (!existing || tombstone.deletedAt > existing.deletedAt) byId.set(tombstone.id, tombstone);
+  }
+  return Array.from(byId.values()).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /**
@@ -119,8 +131,15 @@ function mergePreferences(
 
 /** Merge cloud-pulled state into local. Local wins on conflict. */
 export function mergeState(local: UserState, remote: UserState): UserState {
+  const sessionTombstones = mergeSessionTombstones(
+    local.sessionTombstones,
+    remote.sessionTombstones,
+  );
+  const deletedSessionIds = new Set(sessionTombstones.map(tombstone => tombstone.id));
   return {
-    sessions: mergeSessions(local.sessions, remote.sessions),
+    sessions: mergeSessions(local.sessions, remote.sessions)
+      .filter(session => !deletedSessionIds.has(session.id)),
+    sessionTombstones,
     repCategories: mergeRepCategories(local.repCategories, remote.repCategories),
     // Once onboarded on any device, stay onboarded.
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,

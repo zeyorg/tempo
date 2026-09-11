@@ -25,6 +25,18 @@ function syncHardeningSql() {
   return fs.readFileSync(path.join(migrationsDir, file!), 'utf8').toLowerCase();
 }
 
+function sessionTombstoneSql() {
+  const file = path.join(
+    __dirname,
+    '..',
+    'supabase',
+    'migrations',
+    '20260910224402_session_tombstones.sql',
+  );
+  assert.ok(fs.existsSync(file), 'session tombstone migration must exist');
+  return fs.readFileSync(file, 'utf8').toLowerCase();
+}
+
 test('sync migration adds a semantic client edit clock', () => {
   const sql = migrationSql();
   assert.match(sql, /add column if not exists client_updated_at bigint/);
@@ -86,4 +98,23 @@ test('sync hardening removes client execution from the security-definer prune fu
   assert.match(sql, /delete from public\.live_activity_push_tokens/);
   assert.match(sql, /revoke execute on function public\.prune_live_activity_push_tokens\(\) from public, anon, authenticated, service_role/);
   assert.doesNotMatch(sql, /grant execute on function public\.prune_live_activity_push_tokens\(\) to (anon|authenticated|service_role)/);
+});
+
+test('session tombstones are owner-scoped, RLS-protected, and explicitly exposed to authenticated clients', () => {
+  const sql = sessionTombstoneSql();
+  assert.match(sql, /create table public\.session_tombstones/);
+  assert.match(sql, /alter table public\.session_tombstones enable row level security/);
+  assert.match(sql, /\(select auth\.uid\(\)\) = user_id/);
+  assert.match(sql, /\(\(select auth\.jwt\(\)\) ->> 'is_anonymous'\)/);
+  assert.match(sql, /grant select, insert, update, delete on public\.session_tombstones to authenticated/);
+  assert.match(sql, /revoke all on public\.session_tombstones from anon/);
+});
+
+test('session tombstone writes delete the physical row and future stale session upserts are rejected', () => {
+  const sql = sessionTombstoneSql();
+  assert.match(sql, /create or replace function public\.upsert_session_tombstones/);
+  assert.match(sql, /delete from public\.sessions/);
+  assert.match(sql, /not exists[\s\S]*from public\.session_tombstones/);
+  assert.match(sql, /revoke execute on function public\.upsert_session_tombstones\(jsonb\) from public, anon/);
+  assert.match(sql, /grant execute on function public\.upsert_session_tombstones\(jsonb\) to authenticated/);
 });

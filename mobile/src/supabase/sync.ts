@@ -4,17 +4,15 @@ import {
   categoryToRow,
   rowToCategory,
   sessionToRow,
+  sessionTombstoneToRow,
   rowToSession,
+  rowToSessionTombstone,
   stateToProfile,
   profileToState,
 } from './mapper';
-import { CategoryRow, SessionRow, ProfileRow } from './types.gen';
+import { CategoryRow, SessionRow, SessionTombstoneRow, ProfileRow } from './types.gen';
 import { mergeState } from './merge';
 
-// Matches createId() output (see ../id.ts): base36 timestamp + base36 random,
-// not an RFC4122 UUID. Rejects anything containing quote/paren/comma so a
-// malformed id can't break the "not in (...)" filter list below.
-const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const RETRYABLE_TRANSACTION_CODES = new Set(['40P01', '40001']);
 
 async function runWithTransactionRetry<T extends { error: { code?: string } | null }>(
@@ -39,22 +37,13 @@ export async function getSyncUserId(): Promise<string | null> {
   return user && !user.is_anonymous ? user.id : null;
 }
 
-// Tracks the account and exact generation of the latest successful pull.
-// Delete reconciliation requires this exact proof, so a failed/superseded pull
-// or auth boundary cannot reuse older destructive authorization.
-let successfulPull: { userId: string; generation: number } | null = null;
-
-// Bumped by every pullState() call (fetchAccountReconciliation calls pullState
-// internally, so it's covered too) -- lets a pushState in flight detect that a
-// newer pull/reconcile has since superseded it, so its own delete-reconcile
-// step (built from a now-stale session-id snapshot) doesn't run and delete
-// rows a later, newer push already inserted.
+// Bumped at every pull and auth boundary so completed reconciliation can be
+// rejected when a newer account lifecycle superseded it.
 let generation = 0;
 let pushQueue: Promise<void> = Promise.resolve();
 
-/** Revoke destructive replace authorization at every authentication boundary. */
+/** Invalidate in-flight reconciliation at every authentication boundary. */
 export function invalidateCloudSyncAuthorization(): void {
-  successfulPull = null;
   generation += 1;
 }
 
@@ -63,28 +52,32 @@ type IdentifiedPull = { remote: UserState; userId: string };
 async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
   const pullGeneration = ++generation;
   const userId = await getSyncUserId();
-  if (!userId) {
-    if (generation === pullGeneration) successfulPull = null;
-    return null;
-  }
+  if (!userId) return null;
 
   const [
     { data: profile, error: profileError },
     { data: sessionRows, error: sessionsError },
+    { data: tombstoneRows, error: tombstonesError },
     { data: categoryRows, error: categoriesError },
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     // Explicit order: without it Postgres may return rows in any order, and
     // UserState.sessions is contractually oldest-to-newest (see merge.ts).
     supabase.from('sessions').select('*').eq('user_id', userId).order('start_time', { ascending: true }),
+    supabase.from('session_tombstones').select('*').eq('user_id', userId).order('deleted_at', { ascending: true }),
     supabase.from('rep_categories').select('*').eq('user_id', userId).order('sort_order', { ascending: true }),
   ]);
 
-  // Treat a read error as "unknown", not "empty cloud", and revoke any prior
-  // successful-pull proof before surfacing the failure to the caller.
-  if (profileError || sessionsError || categoriesError) {
-    if (generation === pullGeneration) successfulPull = null;
-    throw new Error(profileError?.message ?? sessionsError?.message ?? categoriesError?.message ?? 'Cloud pull failed.');
+  // Treat a read error as "unknown", not "empty cloud", so the caller keeps
+  // local state intact and surfaces the failed reconciliation.
+  if (profileError || sessionsError || tombstonesError || categoriesError) {
+    throw new Error(
+      profileError?.message
+      ?? sessionsError?.message
+      ?? tombstonesError?.message
+      ?? categoriesError?.message
+      ?? 'Cloud pull failed.',
+    );
   }
 
   const base: UserState = { sessions: [], onboardingComplete: false };
@@ -92,19 +85,17 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
     ? profileToState(profile as ProfileRow)
     : {};
   const currentUserId = await getSyncUserId();
-  if (generation !== pullGeneration || currentUserId !== userId) {
-    if (generation === pullGeneration) successfulPull = null;
-    return null;
-  }
+  if (generation !== pullGeneration || currentUserId !== userId) return null;
   const remote: UserState = {
     ...base,
     ...nonSession,
     sessions: (sessionRows ?? []).map(r => rowToSession(r as SessionRow)),
+    sessionTombstones: (tombstoneRows ?? [])
+      .map(row => rowToSessionTombstone(row as SessionTombstoneRow)),
     repCategories: categoryRows && categoryRows.length > 0
       ? categoryRows.map(row => rowToCategory(row as CategoryRow))
       : nonSession.repCategories,
   };
-  successfulPull = { userId, generation: pullGeneration };
   return { remote, userId };
 }
 
@@ -113,7 +104,7 @@ export async function pullState(): Promise<UserState | null> {
   return (await pullStateForCurrentAccount())?.remote ?? null;
 }
 
-async function performPush(state: UserState, requestedGeneration: number): Promise<void> {
+async function performPush(state: UserState): Promise<void> {
   const userId = await getSyncUserId();
   if (!userId) return;
 
@@ -134,6 +125,15 @@ async function performPush(state: UserState, requestedGeneration: number): Promi
     if (error) throw new Error(error.message);
   }
 
+  if (state.sessionTombstones && state.sessionTombstones.length > 0) {
+    const rows = state.sessionTombstones
+      .map(tombstone => ({ ...sessionTombstoneToRow(tombstone), user_id: userId }));
+    const { error } = await runWithTransactionRetry(() =>
+      supabase.rpc('upsert_session_tombstones', { p_tombstones: rows })
+    );
+    if (error) throw new Error(error.message);
+  }
+
   if (state.repCategories && state.repCategories.length > 0) {
     const rows = state.repCategories.map(category => ({ ...categoryToRow(category), user_id: userId }));
     const { error } = await runWithTransactionRetry(() =>
@@ -141,33 +141,11 @@ async function performPush(state: UserState, requestedGeneration: number): Promi
     );
     if (error) throw new Error(error.message);
   }
-
-  // Reconcile deletes: remove cloud rows the user has deleted locally (replace
-  // semantics). Gated behind a successful pull so an offline/fresh device can't
-  // wipe the cloud before it has seen it.
-  // ponytail: correct while one anon user == one device. When account-linking
-  // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
-  // Matching the request generation additionally guards against this push being
-  // superseded by a newer pull/reconcile while its own upserts above were
-  // in flight -- without it, an older/slower push could still delete rows a
-  // newer, already-completed push just inserted.
-  if (
-    successfulPull?.userId === userId
-    && successfulPull.generation === requestedGeneration
-    && generation === requestedGeneration
-  ) {
-    const ids = state.sessions.map(s => s.id).filter(id => SAFE_ID_RE.test(id));
-    let del = supabase.from('sessions').delete().eq('user_id', userId);
-    if (ids.length > 0) del = del.not('id', 'in', `(${ids.join(',')})`);
-    const { error } = await del;
-    if (error) throw new Error(error.message);
-  }
 }
 
 /** Serialize pushes so an older snapshot can never finish after a newer one. */
 export function pushState(state: UserState): Promise<void> {
-  const requestedGeneration = generation;
-  const queued = pushQueue.then(() => performPush(state, requestedGeneration));
+  const queued = pushQueue.then(() => performPush(state));
   pushQueue = queued.catch(() => undefined);
   return queued;
 }

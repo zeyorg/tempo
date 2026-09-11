@@ -38,6 +38,10 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
   assert.ok(signedOut.includes('invalidateCloudAuthorization()'));
 });
 
+test('deleting a logged rep records a durable session tombstone', () => {
+  assert.match(appRoot, /recordSessionDeletion\(prev, id, nextSemanticEditTime\(\)\)/);
+});
+
 test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   assert.ok(appRoot.includes('const [cloudSyncStatus, setCloudSyncStatus]'));
