@@ -16,6 +16,7 @@ import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
+import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -192,7 +193,17 @@ function TempoApp() {
   const [loading, setLoading] = useState(true);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
-  const [userState, setUserState] = useState<UserState>(EMPTY_STATE);
+  const [userState, setUserStateRaw] = useState<UserState>(EMPTY_STATE);
+  const setUserState = useCallback((action: React.SetStateAction<UserState>) => {
+    setUserStateRaw(previous => {
+      const next = typeof action === 'function' ? action(previous) : action;
+      return stampLocalProfileEdits(
+        previous,
+        next,
+        nextSemanticEditTime(latestProfileEditClock(previous)),
+      );
+    });
+  }, []);
   const userStateRef = useRef(userState);
   // Which account the local cache currently belongs to (TEM-243 guard against
   // one account's data blending into another when signing into a different
@@ -410,7 +421,7 @@ function TempoApp() {
         const repCategories = base.repCategories
           ? normalizeCategoryRecords(base.repCategories)
           : createDefaultCategories();
-        setUserState({ ...base, repCategories });
+        setUserStateRaw({ ...base, repCategories });
         setLoading(false);
       })
       .catch(err => {
@@ -419,7 +430,7 @@ function TempoApp() {
         // since it's an unhandled rejection rather than a thrown render error.
         console.error('[AppRoot] loadUserState failed, falling back to empty state:', err);
         const repCategories = createDefaultCategories();
-        setUserState({ ...EMPTY_STATE, repCategories });
+        setUserStateRaw({ ...EMPTY_STATE, repCategories });
         setLoading(false);
       });
   }, []);

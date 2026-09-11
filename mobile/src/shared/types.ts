@@ -166,6 +166,11 @@ export interface TomorrowsTask {
   createdAt: number;
 }
 
+export interface SyncMetadata {
+  preferenceUpdatedAt?: Partial<Record<keyof UserPreferences, number>>;
+  tomorrowsTaskUpdatedAt?: number;
+}
+
 export interface ChallengeProgress {
   id: string;
   startDate: string;
@@ -184,4 +189,5 @@ export interface UserState {
   tomorrowsTask?: TomorrowsTask;
   activeChallenges?: ChallengeProgress[];
   completedChallenges?: ChallengeProgress[];
+  syncMetadata?: SyncMetadata;
 }

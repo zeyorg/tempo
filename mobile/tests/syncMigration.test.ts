@@ -37,6 +37,18 @@ function sessionTombstoneSql() {
   return fs.readFileSync(file, 'utf8').toLowerCase();
 }
 
+function profileClockAndCategorySql() {
+  const file = path.join(
+    __dirname,
+    '..',
+    'supabase',
+    'migrations',
+    '20260911042618_profile_clocks_and_session_category.sql',
+  );
+  assert.ok(fs.existsSync(file), 'profile clocks and category migration must exist');
+  return fs.readFileSync(file, 'utf8').toLowerCase();
+}
+
 test('sync migration adds a semantic client edit clock', () => {
   const sql = migrationSql();
   assert.match(sql, /add column if not exists client_updated_at bigint/);
@@ -117,4 +129,22 @@ test('session tombstone writes delete the physical row and future stale session 
   assert.match(sql, /not exists[\s\S]*from public\.session_tombstones/);
   assert.match(sql, /revoke execute on function public\.upsert_session_tombstones\(jsonb\) from public, anon/);
   assert.match(sql, /grant execute on function public\.upsert_session_tombstones\(jsonb\) to authenticated/);
+});
+
+test('profile edit clocks and per-session category are durable schema fields', () => {
+  const sql = profileClockAndCategorySql();
+  assert.match(sql, /alter table public\.profiles[\s\S]*add column client_edit_clocks jsonb/);
+  assert.match(sql, /alter table public\.sessions[\s\S]*add column category text/);
+  assert.match(sql, /profiles_client_edit_clocks_shape/);
+  assert.match(sql, /sessions_category_length/);
+  assert.match(sql, /grant insert \(client_edit_clocks\) on public\.profiles to authenticated/);
+  assert.match(sql, /grant update \(client_edit_clocks\) on public\.profiles to authenticated/);
+});
+
+test('the final session LWW function transports category and keeps the tombstone guard', () => {
+  const sql = profileClockAndCategorySql();
+  const fn = sql.match(/create or replace function public\.upsert_sessions_lww[\s\S]*?\n\$\$;/)?.[0] ?? '';
+  assert.match(fn, /category/);
+  assert.match(fn, /not exists[\s\S]*public\.session_tombstones/);
+  assert.match(fn, /excluded\.client_updated_at\s*>\s*public\.sessions\.client_updated_at/);
 });
