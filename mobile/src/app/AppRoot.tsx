@@ -38,7 +38,14 @@ import {
   UserPreferences,
   UserState,
 } from '../shared/types';
-import { loadUserState, saveUserState } from '../storage';
+import {
+  type CacheOwner,
+  cancelLocalAccountReset,
+  completeLocalAccountReset,
+  loadUserState,
+  prepareLocalAccountReset,
+  saveUserState,
+} from '../storage';
 import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import {
@@ -102,6 +109,17 @@ const EMPTY_STATE: UserState = {
   shutdownNotes: [],
   onboardingComplete: false,
 };
+
+function createFreshInstallState(): UserState {
+  return {
+    ...EMPTY_STATE,
+    repCategories: createDefaultCategories(),
+  };
+}
+
+function createFreshSignedOutState(): UserState {
+  return { ...createFreshInstallState(), onboardingComplete: true };
+}
 
 // Shared by the auth-state listener and handleSignedIn (TEM-243): a signed-in
 // but anonymous session never counts as a real account identity.
@@ -194,25 +212,39 @@ function TempoApp() {
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   const [userState, setUserStateRaw] = useState<UserState>(EMPTY_STATE);
+  const prepareUserState = useCallback((previous: UserState, next: UserState) => (
+    stampLocalProfileEdits(
+      previous,
+      next,
+      nextSemanticEditTime(latestProfileEditClock(previous)),
+    )
+  ), []);
   const setUserState = useCallback((action: React.SetStateAction<UserState>) => {
     setUserStateRaw(previous => {
       const next = typeof action === 'function' ? action(previous) : action;
-      return stampLocalProfileEdits(
-        previous,
-        next,
-        nextSemanticEditTime(latestProfileEditClock(previous)),
-      );
+      return prepareUserState(previous, next);
     });
-  }, []);
+  }, [prepareUserState]);
   const userStateRef = useRef(userState);
   // Which account the local cache currently belongs to (TEM-243 guard against
   // one account's data blending into another when signing into a different
-  // account on the same device). Null = local-only, never linked to an account.
-  const ownerIdRef = useRef<string | null>(null);
+  // account on the same device). Null = explicitly local-only; legacy-unknown
+  // is quarantined until an account boundary replaces it.
+  const ownerIdRef = useRef<CacheOwner>(null);
   const persistenceBarrierRef = useRef(createPersistenceBarrier());
-  const persistUserState = useCallback((state: UserState, ownerId: string | null) => (
+  const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
     persistenceBarrierRef.current.run(() => saveUserState(state, ownerId))
   ), []);
+  const schedulePersistenceRetry = useCallback(() => {
+    if (persistenceRetryTimerRef.current) return;
+    persistenceRetryTimerRef.current = setTimeout(() => {
+      persistenceRetryTimerRef.current = null;
+      persistenceBarrierRef.current.retry().catch(err => {
+        console.warn('[tempo] local state retry failed:', err?.message ?? err);
+      });
+    }, 1000);
+  }, []);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   // Present only for the one render where AppRoot resumes a rep/reset that
   // survived a cold relaunch (TEM-251) -- seeds TimerView's live in-progress
@@ -310,6 +342,13 @@ function TempoApp() {
         return;
       }
       if (persisted.screen === 'rate') {
+        const persistedId = persisted.sessionConfig.id;
+        if (persistedId && userStateRef.current.sessions.some(session => session.id === persistedId)) {
+          saveActiveRep(null).catch(err => {
+            console.warn('[tempo] stale rate recovery cleanup failed:', err?.message ?? err);
+          });
+          return;
+        }
         // A completed-but-unrated rep (TEM-251 gap): the user finished/left
         // early and reached Rate Session, but the app was killed before they
         // actually saved the rating. Unlike an in-progress timer, this never
@@ -437,9 +476,27 @@ function TempoApp() {
 
   useEffect(() => {
     if (!loading) {
-      persistUserState(userState, ownerIdRef.current);
+      persistUserState(userState, ownerIdRef.current).catch(err => {
+        console.warn('[tempo] local state save failed; retry pending:', err?.message ?? err);
+        schedulePersistenceRetry();
+      });
     }
-  }, [loading, persistUserState, userState]);
+  }, [loading, persistUserState, schedulePersistenceRetry, userState]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' || !persistenceBarrierRef.current.hasPending()) return;
+      persistenceBarrierRef.current.retry().catch(err => {
+        console.warn('[tempo] local state retry failed:', err?.message ?? err);
+        schedulePersistenceRetry();
+      });
+    });
+    return () => subscription.remove();
+  }, [schedulePersistenceRetry]);
+
+  useEffect(() => () => {
+    if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
+  }, []);
 
   // Called by useCloudSync once reconciliation has proven the local cache
   // belongs to the signed-in user (initial pull or a later foreground retry).
@@ -561,7 +618,10 @@ function TempoApp() {
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
     ownerIdRef.current = userId;
     setUserState(next);
-    persistUserState(next, userId);
+    persistUserState(next, userId).catch(err => {
+      console.warn('[tempo] verified account cache save failed; retry pending:', err?.message ?? err);
+      schedulePersistenceRetry();
+    });
     if (sameOwner) {
       setCloudSyncStatus({ kind: 'syncing' });
       pushState(next)
@@ -574,26 +634,65 @@ function TempoApp() {
       setCloudSyncStatus({ kind: 'synced' });
     }
     navigate('profile', 'back');
-  }, [invalidateCloudAuthorization, navigate, persistUserState, rollbackIncompleteSignIn]);
+  }, [invalidateCloudAuthorization, navigate, persistUserState, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleSignOut = useCallback(async () => {
+    const freshState = createFreshSignedOutState();
+    try {
+      await prepareLocalAccountReset(freshState);
+    } catch (error) {
+      Alert.alert('Sign-out failed', 'Tempo could not safely prepare local data cleanup. Try again.');
+      return;
+    }
     const outcome = await authSignOut();
     if (!outcome.ok) {
+      try {
+        await cancelLocalAccountReset();
+      } catch (error) {
+        Alert.alert(
+          'Sign-out failed',
+          `${outcome.message} Tempo also could not safely cancel the pending local cleanup. Keep Tempo open and try again.`,
+        );
+        return;
+      }
       // Signal from GoTrueClient.signOut: on a network failure the local session
       // is left intact (not just the remote one), so don't claim success here.
       Alert.alert('Sign-out failed', outcome.message);
       return;
     }
+    ownerIdRef.current = null;
+    await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
+      // The preflight marker remains durable, so a restart still refuses to
+      // reveal the old account cache even if the final replacement fails.
+      console.warn('[tempo] sign-out local cleanup will retry on restart:', err?.message ?? err);
+    });
+    setUserStateRaw(freshState);
+    userStateRef.current = freshState;
     invalidateCloudAuthorization();
     setCloudSyncStatus({ kind: 'idle' });
     setAccountEmail(null);
     setAccountVerified(false);
-    // Local userState is intentionally preserved; anon sync resumes next launch.
   }, [invalidateCloudAuthorization]);
 
   const handleDeleteAccount = useCallback(async () => {
+    const freshState = createFreshInstallState();
+    try {
+      await prepareLocalAccountReset(freshState);
+    } catch (error) {
+      Alert.alert('Delete failed', 'Tempo could not safely prepare the local wipe. No account data was deleted.');
+      return;
+    }
     const outcome = await deleteAccount();
     if (!outcome.ok) {
+      try {
+        await cancelLocalAccountReset();
+      } catch (error) {
+        Alert.alert(
+          'Delete failed',
+          `${outcome.message} Tempo also could not safely cancel the pending local wipe. Keep Tempo open and try again.`,
+        );
+        return;
+      }
       Alert.alert('Delete failed', outcome.message);
       return;
     }
@@ -601,8 +700,11 @@ function TempoApp() {
     // Reset local state to fresh-install: prefs synced to this account are
     // gone too, so keeping them locally would be stale, orphaned data.
     ownerIdRef.current = null;
-    setUserState(EMPTY_STATE);
-    await saveUserState(EMPTY_STATE, null);
+    await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
+      console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
+    });
+    setUserStateRaw(freshState);
+    userStateRef.current = freshState;
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The
@@ -742,7 +844,7 @@ function TempoApp() {
     handleStartSession(task.text, 'Focus', 'Moderate', 'Deep', stamina.currentDurationTarget, false, undefined, undefined, undefined, false);
   };
 
-  const handleSaveRating = (
+  const handleSaveRating = async (
     rating: SessionRating,
     extras?: {
       earlyEndReason?: EarlyEndReason;
@@ -774,14 +876,6 @@ function TempoApp() {
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
-      if (status === 'returned') fireHaptic('return');
-      if (status === 'completed' || status === 'recovery') fireHaptic('complete');
-      const consistencyOptions = { targetDays: userState.preferences?.trainingFrequency };
-      const prevConsistency = getWeeklyConsistency(userState.sessions, consistencyOptions).daysTrainedThisWeek;
-      const nextConsistency = getWeeklyConsistency([...userState.sessions, savedSession], consistencyOptions).daysTrainedThisWeek;
-      if (nextConsistency > prevConsistency) {
-        setTimeout(() => fireHaptic('return'), 220);
-      }
       // Detect first qualifying rep (≥60s, not emergency, not recovery, hasFirstRealReturn not yet set)
       const isFirstQualifyingRep =
         !savedSession.isManual &&
@@ -805,7 +899,32 @@ function TempoApp() {
             },
           }
         : synced;
-      setUserState(nextState);
+      const durableState = prepareUserState(userState, nextState);
+      const durableOwnerId = ownerIdRef.current;
+      try {
+        const persisted = await persistenceBarrierRef.current.runExact(
+          () => saveUserState(durableState, durableOwnerId),
+        );
+        if (!persisted) throw new Error('Local persistence is not ready');
+      } catch (error) {
+        schedulePersistenceRetry();
+        Alert.alert(
+          'Rep not saved yet',
+          'Tempo kept this rep on the review screen. Try Save again so it can be stored safely.',
+        );
+        return;
+      }
+      setUserStateRaw(durableState);
+      userStateRef.current = durableState;
+
+      if (status === 'returned') fireHaptic('return');
+      if (status === 'completed' || status === 'recovery') fireHaptic('complete');
+      const consistencyOptions = { targetDays: userState.preferences?.trainingFrequency };
+      const prevConsistency = getWeeklyConsistency(userState.sessions, consistencyOptions).daysTrainedThisWeek;
+      const nextConsistency = getWeeklyConsistency([...userState.sessions, savedSession], consistencyOptions).daysTrainedThisWeek;
+      if (nextConsistency > prevConsistency) {
+        setTimeout(() => fireHaptic('return'), 220);
+      }
 
       const summary = getTodaySummary([...userState.sessions, savedSession]);
       const stats = getCompletionStats(savedSession, summary.focusCount);
@@ -921,7 +1040,11 @@ function TempoApp() {
     // The rating is now saved into userState.sessions -- the persisted 'rate'
     // snapshot (TEM-251) that protected this rep against a force-quit before
     // Save was tapped no longer applies once we get here.
-    saveActiveRep(null);
+    await saveActiveRep(null).catch(err => {
+      // The completed session is already durable. Startup detects its id and
+      // discards this stale recovery snapshot if this best-effort cleanup fails.
+      console.warn('[tempo] saved rep recovery cleanup failed:', err?.message ?? err);
+    });
     setActiveSession(null);
     navigate('dashboard', 'back');
   };

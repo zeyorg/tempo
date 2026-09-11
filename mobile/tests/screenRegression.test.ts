@@ -26,6 +26,15 @@ test('rep editing uses explicit state so unnamed reps remain editable', () => {
   assert.doesNotMatch(logSource, /\{editGoal !== '' && \(/);
 });
 
+test('log closes a detached session detail after authoritative removal', () => {
+  const refresh = logSource.slice(
+    logSource.indexOf('if (!selected) return;'),
+    logSource.indexOf('if (selected) {'),
+  );
+  assert.match(refresh, /if \(fresh\) setSelected\(fresh\);/);
+  assert.match(refresh, /else setSelected\(null\);/);
+});
+
 // Replaces the old "prompts natively before using the web fallback" check.
 // Alert.prompt is iOS-only and window.prompt is web-only, so that pairing left
 // Android with no input surface at all; the custom reset length now goes
