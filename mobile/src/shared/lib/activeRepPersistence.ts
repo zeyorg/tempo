@@ -68,6 +68,23 @@ export interface PersistedActiveRep {
   parkedThoughts: ParkedThought[];
   targetMinutes: number;
   liveActivityId: string | null;
+  // Scheduled OS notification id for the idle wrap-up nudge -- without this,
+  // cold-resume has no way to cancel the still-live request before scheduling
+  // its replacement (F-038), and stale-rep discard/review has no way to
+  // cancel it at all (F-136).
+  idleNudgeId: string | null;
+  // "At most once per rep" is a durable-rep guarantee, not a per-mount one --
+  // without persisting it, a resumed rep can show the leave-mirror prompt
+  // again after it already fired once (F-042).
+  leaveMirrorShown: boolean;
+  // Wall-clock time an unlocked background departure began, while still
+  // unresolved. Without this, a process kill during that window loses the
+  // only evidence needed to reconcile the away interval on resume (F-039).
+  leaveStart: number | null;
+  // The escape-route category chosen mid-urge-surf, before Return commits it
+  // into a PauseBlock -- without this, force-quitting during an urge surf
+  // loses the category the user already picked (F-043).
+  selectedCategory: string | null;
   savedAt: number;
 }
 

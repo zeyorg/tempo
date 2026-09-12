@@ -19,6 +19,10 @@ function isNullableFiniteNumber(value: unknown): value is number | null {
   return value === null || isFiniteNumber(value);
 }
 
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
 // Validates every field AppRoot actually trusts on resume, not just the
 // envelope -- a partially-corrupt or future-schema record would otherwise
 // pass this guard and let AppRoot resume with NaN elapsed or an invalid
@@ -39,6 +43,14 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
     isFiniteNumber(value.targetMinutes) &&
     value.targetMinutes >= 0 &&
     (value.liveActivityId === null || typeof value.liveActivityId === 'string') &&
+    // Optional on disk (F-038/F-039/F-042/F-043/F-136): a record saved before
+    // these fields existed must still resume rather than being dropped
+    // wholesale -- loadActiveRep below normalizes an absent field to a safe
+    // default instead of treating it as invalid.
+    (value.idleNudgeId === undefined || isNullableString(value.idleNudgeId)) &&
+    (value.leaveMirrorShown === undefined || typeof value.leaveMirrorShown === 'boolean') &&
+    (value.leaveStart === undefined || isNullableFiniteNumber(value.leaveStart)) &&
+    (value.selectedCategory === undefined || isNullableString(value.selectedCategory)) &&
     isFiniteNumber(value.savedAt)
   );
 }
@@ -50,7 +62,14 @@ export async function loadActiveRep(): Promise<PersistedActiveRep | null> {
   if (!saved) return null;
   try {
     const parsed = JSON.parse(saved) as unknown;
-    return isPersistedActiveRep(parsed) ? parsed : null;
+    if (!isPersistedActiveRep(parsed)) return null;
+    return {
+      ...parsed,
+      idleNudgeId: parsed.idleNudgeId ?? null,
+      leaveMirrorShown: parsed.leaveMirrorShown ?? false,
+      leaveStart: parsed.leaveStart ?? null,
+      selectedCategory: parsed.selectedCategory ?? null,
+    };
   } catch {
     return null;
   }

@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelAllReminders, cancelIdleWrapUpNudge, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
@@ -423,6 +423,10 @@ function TempoApp() {
         pauseStart: resumedPauseStart,
         parkedThoughts: persisted.parkedThoughts,
         priorLiveActivityId: persisted.liveActivityId,
+        idleNudgeId: persisted.idleNudgeId,
+        leaveMirrorShown: persisted.leaveMirrorShown,
+        leaveStart: persisted.leaveStart,
+        selectedCategory: persisted.selectedCategory,
       });
       setScreen('timer');
     }).catch(err => {
@@ -448,6 +452,10 @@ function TempoApp() {
       parkedThoughts: snapshot.parkedThoughts,
       targetMinutes: snapshot.targetMinutes,
       liveActivityId: snapshot.liveActivityId,
+      idleNudgeId: snapshot.idleNudgeId,
+      leaveMirrorShown: snapshot.leaveMirrorShown,
+      leaveStart: snapshot.leaveStart,
+      selectedCategory: snapshot.selectedCategory,
       savedAt: Date.now(),
     });
   }, [activeSession]);
@@ -975,7 +983,10 @@ function TempoApp() {
         setTimeout(() => fireHaptic('return'), 220);
       }
 
-      const summary = getTodaySummary([...userState.sessions, savedSession]);
+      // Reference the rep's own local day, not wall-clock "now" (F-044) -- a
+      // rep started before midnight and saved just after it must not be told
+      // "Today: 0 reps" for the very rep it's celebrating.
+      const summary = getTodaySummary([...userState.sessions, savedSession], savedSession.startTime);
       const stats = getCompletionStats(savedSession, summary.focusCount);
       const outcome = getCelebrationOutcome(savedSession, status);
       const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
@@ -1248,6 +1259,11 @@ function TempoApp() {
           endActivity: endLiveActivity,
           endOrphanedActivities: endOrphanedLiveActivities,
         });
+        // F-136: neither exit path previously reached the idle nudge's id at
+        // all (it was never persisted before this fix), so the OS could still
+        // deliver a "wrap up your rep" notification for a rep the user just
+        // discarded or already resolved via Review.
+        if (staleRecovery.idleNudgeId) cancelIdleWrapUpNudge(staleRecovery.idleNudgeId);
       };
       return (
         <UnfinishedRepScreen
@@ -1520,6 +1536,10 @@ function TempoApp() {
               parkedThoughts: parkedThoughts ?? [],
               targetMinutes: targetDurationMinutes,
               liveActivityId: null,
+              idleNudgeId: null,
+              leaveMirrorShown: false,
+              leaveStart: null,
+              selectedCategory: null,
               savedAt: Date.now(),
             });
             navigate('rate');
@@ -1540,6 +1560,10 @@ function TempoApp() {
               parkedThoughts: parkedThoughts ?? [],
               targetMinutes: targetDurationMinutes ?? activeSession?.targetDurationMinutes ?? 0,
               liveActivityId: null,
+              idleNudgeId: null,
+              leaveMirrorShown: false,
+              leaveStart: null,
+              selectedCategory: null,
               savedAt: Date.now(),
             });
             navigate('rate');
