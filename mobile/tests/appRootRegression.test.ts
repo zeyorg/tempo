@@ -19,8 +19,8 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   assert.ok(!signedIn.includes('setUserState(prev =>'));
   assert.ok(signedIn.indexOf('setUserState(next)') < signedIn.indexOf('persistUserState(next, userId)'));
-  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted }') < saveRating.indexOf('setUserState(nextState)'));
-  assert.ok(saveRating.indexOf('setUserState(nextState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
+  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted }') < saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(saveRating.indexOf('setUserStateRaw(durableState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
 
 test('account reconciliation owns the shared cloud authorization lifecycle', () => {
@@ -45,6 +45,31 @@ test('deleting a logged rep records a durable session tombstone', () => {
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
   assert.match(appRoot, /setUserStateRaw\(\{ \.\.\.base, repCategories \}\)/);
+});
+
+test('account exit prepares a durable local reset before remote sign-out or deletion', () => {
+  const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+  assert.ok(signOut.indexOf('prepareLocalAccountReset(freshState)') < signOut.indexOf('authSignOut()'));
+  assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
+  assert.ok(signOut.includes('createFreshSignedOutState()'));
+  assert.ok(signOut.includes('ownerIdRef.current = null'));
+  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState)') < deletion.indexOf('deleteAccount()'));
+  assert.ok(deletion.includes('runExact(() => completeLocalAccountReset'));
+  assert.ok(deletion.includes('createFreshInstallState()'));
+});
+
+test('completed reps become durable before their rate recovery snapshot is cleared', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  assert.match(saveRating, /const handleSaveRating = async/);
+  assert.ok(saveRating.indexOf('const durableOwnerId = ownerIdRef.current') < saveRating.indexOf('runExact('));
+  assert.ok(saveRating.indexOf('runExact(') < saveRating.indexOf('await saveActiveRep(null)'));
+  assert.match(appRoot, /persisted\.screen === 'rate'[\s\S]*userStateRef\.current\.sessions\.some/);
+});
+
+test('ordinary local persistence reports failures and retries pending state on foreground', () => {
+  assert.match(appRoot, /persistUserState\(userState, ownerIdRef\.current\)\.catch/);
+  assert.match(appRoot, /persistenceBarrierRef\.current\.retry\(\)/);
 });
 
 test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {

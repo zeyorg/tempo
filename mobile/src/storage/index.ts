@@ -1,85 +1,53 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { UserState } from '../shared/types';
+import {
+  CacheOwner,
+  createUserStateStore,
+  LoadedUserState,
+  UserStateStorageBackend,
+} from './userStateStore';
 
-const STORAGE_KEY = 'tempo_user_state';
-const STORAGE_VERSION = 1;
+export type { CacheOwner, LoadedUserState } from './userStateStore';
 
-interface StoredUserStateV1 {
-  version: 1;
-  state: UserState;
-  // The Supabase user id this state was last synced against, or null for
-  // local-only data that has never been linked to an account. Lets sync code
-  // tell "this device's leftovers belong to the account signing in" apart
-  // from "this device has another account's leftovers" (TEM-243).
-  ownerId?: string | null;
+function webStorage() {
+  const storage = globalThis.localStorage;
+  if (!storage) throw new Error('Local storage is unavailable');
+  return storage;
 }
 
-export interface LoadedUserState {
-  state: UserState;
-  ownerId: string | null;
-}
+const backend: UserStateStorageBackend = {
+  async getItem(key) {
+    return Platform.OS === 'web' ? webStorage().getItem(key) : AsyncStorage.getItem(key);
+  },
+  async setItem(key, value) {
+    if (Platform.OS === 'web') webStorage().setItem(key, value);
+    else await AsyncStorage.setItem(key, value);
+  },
+  async removeItem(key) {
+    if (Platform.OS === 'web') webStorage().removeItem(key);
+    else await AsyncStorage.removeItem(key);
+  },
+};
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function isUserState(value: unknown): value is UserState {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.sessions) &&
-    typeof value.onboardingComplete === 'boolean'
-  );
-}
-
-function isStoredUserState(value: unknown): value is StoredUserStateV1 {
-  return (
-    isRecord(value) &&
-    value.version === STORAGE_VERSION &&
-    isUserState(value.state)
-  );
-}
-
-function parseUserState(saved: string): UserState | null {
-  try {
-    const parsed = JSON.parse(saved) as unknown;
-    if (isStoredUserState(parsed)) return parsed.state;
-    if (isUserState(parsed)) return parsed;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function toLoaded(saved: string | null | undefined): LoadedUserState | null {
-  if (!saved) return null;
-  const state = parseUserState(saved);
-  if (!state) return null;
-  let ownerId: string | null = null;
-  try {
-    const parsed = JSON.parse(saved) as unknown;
-    if (isRecord(parsed) && typeof parsed.ownerId === 'string') ownerId = parsed.ownerId;
-  } catch {
-    // parseUserState already succeeded above, so this is unreachable in practice.
-  }
-  return { state, ownerId };
-}
+const store = createUserStateStore(backend);
 
 export async function loadUserState(): Promise<LoadedUserState | null> {
-  if (Platform.OS === 'web') {
-    return toLoaded(globalThis.localStorage?.getItem(STORAGE_KEY));
-  }
-
-  return toLoaded(await AsyncStorage.getItem(STORAGE_KEY));
+  return store.load();
 }
 
-export async function saveUserState(state: UserState, ownerId: string | null = null): Promise<void> {
-  const serialized = JSON.stringify({ version: STORAGE_VERSION, state, ownerId } satisfies StoredUserStateV1);
+export async function saveUserState(state: UserState, ownerId: CacheOwner = null): Promise<void> {
+  return store.save(state, ownerId);
+}
 
-  if (Platform.OS === 'web') {
-    globalThis.localStorage?.setItem(STORAGE_KEY, serialized);
-    return;
-  }
+export async function prepareLocalAccountReset(freshState: UserState): Promise<void> {
+  return store.prepareAccountReset(freshState);
+}
 
-  await AsyncStorage.setItem(STORAGE_KEY, serialized);
+export async function cancelLocalAccountReset(): Promise<void> {
+  return store.cancelAccountReset();
+}
+
+export async function completeLocalAccountReset(freshState: UserState): Promise<void> {
+  return store.completeAccountReset(freshState);
 }

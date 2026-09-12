@@ -259,6 +259,7 @@ export function LogView({
     if (!selected) return;
     const fresh = userState.sessions.find(session => session.id === selected.id);
     if (fresh) setSelected(fresh);
+    else setSelected(null);
   }, [userState.sessions, userState.repCategories, selected?.id]);
 
   if (selected) {

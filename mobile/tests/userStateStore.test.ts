@@ -1,0 +1,151 @@
+import {
+  ACCOUNT_RESET_PENDING_KEY,
+  createUserStateStore,
+  USER_STATE_KEY,
+} from '../src/storage/userStateStore';
+import { UserState } from '../src/shared/types';
+
+declare const test: (name: string, fn: () => void | Promise<void>) => void;
+declare const assert: typeof import('assert');
+
+const state: UserState = {
+  sessions: [],
+  shutdownNotes: [],
+  onboardingComplete: true,
+};
+
+function memoryBackend(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    backend: {
+      getItem: async (key: string) => values.get(key) ?? null,
+      setItem: async (key: string, value: string) => { values.set(key, value); },
+      removeItem: async (key: string) => { values.delete(key); },
+    },
+  };
+}
+
+test('legacy ownerless account caches are explicitly quarantined', async () => {
+  const { backend } = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 1, state }),
+  });
+  const loaded = await createUserStateStore(backend).load();
+  assert.strictEqual(loaded?.ownerId, 'legacy-unknown');
+});
+
+test('an explicitly local-only cache remains eligible for account adoption', async () => {
+  const { backend } = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 1, state, ownerId: null }),
+  });
+  const loaded = await createUserStateStore(backend).load();
+  assert.strictEqual(loaded?.ownerId, null);
+});
+
+test('a prepared account reset suppresses stale data after an interrupted destructive action', async () => {
+  const { backend, values } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  const fresh = { ...state, sessions: [], onboardingComplete: false };
+  await store.prepareAccountReset(fresh);
+
+  const restarted = await createUserStateStore(backend).load();
+  assert.deepStrictEqual(restarted, { state: fresh, ownerId: null });
+  assert.deepStrictEqual(JSON.parse(values.get(USER_STATE_KEY)!).state, fresh);
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+});
+
+test('cancelling a prepared reset preserves the prior account cache', async () => {
+  const { backend } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  await store.prepareAccountReset({ ...state, onboardingComplete: false });
+  await store.cancelAccountReset();
+
+  const loaded = await store.load();
+  assert.strictEqual(loaded?.ownerId, 'account-a');
+  assert.deepStrictEqual(loaded?.state, state);
+});
+
+test('successful reset completion leaves a fresh explicit local-only cache', async () => {
+  const { backend } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  const fresh = { ...state, sessions: [] };
+  await store.prepareAccountReset(fresh);
+  await store.completeAccountReset(fresh);
+
+  const loaded = await store.load();
+  assert.strictEqual(loaded?.ownerId, null);
+  assert.deepStrictEqual(loaded?.state, fresh);
+});
+
+test('a failed interrupted-reset cleanup keeps the marker and never returns stale state', async () => {
+  const { backend, values } = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
+    [ACCOUNT_RESET_PENDING_KEY]: 'pending',
+  });
+  const failingBackend = {
+    ...backend,
+    removeItem: async (key: string) => {
+      if (key === USER_STATE_KEY) throw new Error('disk busy');
+      values.delete(key);
+    },
+  };
+
+  const loaded = await createUserStateStore(failingBackend).load();
+  assert.strictEqual(loaded, null);
+  assert.strictEqual(values.has(USER_STATE_KEY), true);
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), true);
+});
+
+test('an interrupted sign-out restores its intended completed-onboarding state', async () => {
+  const { backend } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  const signedOut = { ...state, sessions: [], onboardingComplete: true };
+  await store.prepareAccountReset(signedOut);
+
+  const loaded = await createUserStateStore(backend).load();
+  assert.deepStrictEqual(loaded, { state: signedOut, ownerId: null });
+});
+
+test('a cancelled marker preserves old data even when marker removal fails', async () => {
+  const { backend, values } = memoryBackend();
+  const store = createUserStateStore({
+    ...backend,
+    removeItem: async () => { throw new Error('disk busy'); },
+  });
+  await store.save(state, 'account-a');
+  await store.prepareAccountReset({ ...state, sessions: [] });
+  await store.cancelAccountReset();
+
+  const loaded = await createUserStateStore(storeBackendWithFailedRemove(backend)).load();
+  assert.deepStrictEqual(loaded, { state, ownerId: 'account-a' });
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), true);
+});
+
+test('cancellation falls back to marker removal when cancelled-state overwrite fails', async () => {
+  const { backend, values } = memoryBackend();
+  const baseStore = createUserStateStore(backend);
+  await baseStore.save(state, 'account-a');
+  await baseStore.prepareAccountReset({ ...state, sessions: [] });
+  const store = createUserStateStore({
+    ...backend,
+    setItem: async (key: string, value: string) => {
+      if (key === ACCOUNT_RESET_PENDING_KEY) throw new Error('write unavailable');
+      await backend.setItem(key, value);
+    },
+  });
+
+  await store.cancelAccountReset();
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+  assert.deepStrictEqual(await baseStore.load(), { state, ownerId: 'account-a' });
+});
+
+function storeBackendWithFailedRemove(backend: ReturnType<typeof memoryBackend>['backend']) {
+  return {
+    ...backend,
+    removeItem: async () => { throw new Error('disk busy'); },
+  };
+}

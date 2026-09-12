@@ -15,6 +15,7 @@ import {
   sortSessionsChronologically,
 } from '../src/shared/lib/recommendation';
 import { RepCategory, SessionData, SessionTombstone, UserState } from '../src/shared/types';
+import { isSameCacheOwner } from '../src/supabase/sync';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
@@ -32,6 +33,13 @@ function rep(id: string, extra: Partial<SessionData> = {}): SessionData {
     ...extra,
   };
 }
+
+test('only explicit local-only or matching ownership can merge into an account', () => {
+  assert.strictEqual(isSameCacheOwner(null, 'account-b'), true);
+  assert.strictEqual(isSameCacheOwner('account-b', 'account-b'), true);
+  assert.strictEqual(isSameCacheOwner('account-a', 'account-b'), false);
+  assert.strictEqual(isSameCacheOwner('legacy-unknown', 'account-b'), false);
+});
 
 test('mergeSessions keeps the newest semantic edit on conflict', () => {
   const local = [rep('a', { goal: 'local-a', updatedAt: 2_000 }), rep('b')];

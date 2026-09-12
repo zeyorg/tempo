@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { UserState } from '../shared/types';
+import type { CacheOwner } from '../storage/userStateStore';
 import { isSupabaseConfigured } from './client';
 import {
   pushState,
@@ -33,7 +34,7 @@ export function useCloudSync(
   userState: UserState,
   setUserState: React.Dispatch<React.SetStateAction<UserState>>,
   loading: boolean,
-  ownerIdRef: React.MutableRefObject<string | null>,
+  ownerIdRef: React.MutableRefObject<CacheOwner>,
   cloudSyncAuthorization: CloudSyncAuthorization,
   // Fired only once reconciliation proves the local cache belongs to the
   // signed-in user, so the UI can reveal the account email alongside data whose

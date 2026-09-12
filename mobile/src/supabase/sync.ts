@@ -12,6 +12,7 @@ import {
 } from './mapper';
 import { CategoryRow, SessionRow, SessionTombstoneRow, ProfileRow } from './types.gen';
 import { mergeState } from './merge';
+import type { CacheOwner } from '../storage/userStateStore';
 
 const RETRYABLE_TRANSACTION_CODES = new Set(['40P01', '40001']);
 
@@ -151,13 +152,18 @@ export function pushState(state: UserState): Promise<void> {
 }
 
 /** True once `localOwnerId` has been verified (by a successful pull) to
- *  belong to the currently signed-in user, or was never linked to any
- *  account. False for "not signed in" / "pull failed" (caller should treat
+ *  belong to the currently signed-in user, or was explicitly never linked to
+ *  any account. Legacy caches with unknown ownership stay quarantined. False
+ *  for "not signed in" / "pull failed" (caller should treat
  *  local data as still unverified and retry later) as well as for a
  *  confirmed mismatch (a different account's leftovers are on this device). */
 export type AccountReconciliation =
   | { verified: true; remote: UserState; userId: string; sameOwner: boolean }
   | { verified: false };
+
+export function isSameCacheOwner(localOwnerId: CacheOwner, userId: string): boolean {
+  return localOwnerId === null || localOwnerId === userId;
+}
 
 /** Single source of truth for the TEM-243 account-isolation decision: pulls
  *  the signed-in user's cloud state and reports whether the device's cached
@@ -165,12 +171,12 @@ export type AccountReconciliation =
  *  site that reconciles local state with the cloud (sign-in, and the
  *  foreground retry) so the safety rule can't drift between them. */
 export async function fetchAccountReconciliation(
-  localOwnerId: string | null
+  localOwnerId: CacheOwner
 ): Promise<AccountReconciliation> {
   const pulled = await pullStateForCurrentAccount();
   if (!pulled) return { verified: false };
   const { remote, userId } = pulled;
-  return { verified: true, remote, userId, sameOwner: !localOwnerId || localOwnerId === userId };
+  return { verified: true, remote, userId, sameOwner: isSameCacheOwner(localOwnerId, userId) };
 }
 
 /**
@@ -180,7 +186,7 @@ export async function fetchAccountReconciliation(
  * debounced state effect performs the subsequent push after that merge.
  */
 export async function reconcileForegroundState(
-  localOwnerId: string | null,
+  localOwnerId: CacheOwner,
 ): Promise<AccountReconciliation> {
   return fetchAccountReconciliation(localOwnerId);
 }
