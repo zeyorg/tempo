@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { motion, useReducedMotionPreference } from '../lib/motion';
@@ -9,6 +9,7 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
 
 const EMERGENCY_BREATH_DURATION_MS = 2000;
+const EMERGENCY_URGE_SECONDS = 30;
 
 function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
@@ -34,14 +35,20 @@ export function EmergencyUrgeSheet({
   const reduceMotion = useReducedMotionPreference();
   const initial: EscapeRoute = defaultRoute && defaultRoute !== 'None' ? defaultRoute : 'Phone';
   const [route, setRoute] = useState<EscapeRoute>(initial);
-  const [seconds, setSeconds] = useState(30);
+  const [seconds, setSeconds] = useState(EMERGENCY_URGE_SECONDS);
   const breath = useSharedValue(1);
+  // Wall-clock anchored, matching TimerScreen's own elapsed pattern (F-086):
+  // a plain decrementing interval freezes while the JS thread is suspended
+  // (backgrounded), so seconds resumes exactly where it left off instead of
+  // crediting the real time the user spent riding out the urge.
+  const startRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!visible) {
-      setSeconds(30);
+      setSeconds(EMERGENCY_URGE_SECONDS);
       setRoute(initial);
       breath.value = 1;
+      startRef.current = null;
       return;
     }
     if (reduceMotion) {
@@ -55,14 +62,20 @@ export function EmergencyUrgeSheet({
         -1,
       );
     }
-    const id = setInterval(() => setSeconds(v => Math.max(0, v - 1)), 1000);
+    startRef.current = Date.now();
+    const tick = () => {
+      const elapsedSeconds = Math.floor((Date.now() - (startRef.current ?? Date.now())) / 1000);
+      setSeconds(Math.max(0, EMERGENCY_URGE_SECONDS - elapsedSeconds));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [visible, initial, reduceMotion, breath]);
 
   const breathStyle = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
 
   const canSave = Boolean(route);
-  const elapsed = 30 - seconds;
+  const elapsed = EMERGENCY_URGE_SECONDS - seconds;
   const surfReady = seconds === 0;
 
   return (
