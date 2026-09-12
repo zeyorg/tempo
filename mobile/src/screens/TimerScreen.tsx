@@ -1018,18 +1018,23 @@ export function TimerView({
   // After returning from an urge, show whether the comeback has "banked" yet.
   // Mirrors hasMeaningfulReturn: a return counts once you reach target OR focus
   // for minimumReturnSeconds more — so a quick escape-then-bail never counts,
-  // and the bar is no longer invisible.
+  // and the bar is no longer invisible. Once ANY return has banked, stay banked
+  // even if a later urge's return hasn't caught up yet (F-147) — final scoring
+  // (hasMeaningfulReturn) agrees any one banked return is enough.
   const returnBank = useMemo(() => {
     const returnedUrges = pauses.filter(
       p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number',
     );
     if (returnedUrges.length === 0) return null;
-    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
     const minimumReturnSeconds = getMinimumReturnSeconds(target);
-    const sinceReturn = Math.max(0, elapsed - lastReturnElapsed);
     const reachedTarget = target > 0 && elapsed >= target;
-    const banked = reachedTarget || sinceReturn >= minimumReturnSeconds;
-    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceReturn) };
+    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
+    const sinceLastReturn = Math.max(0, elapsed - lastReturnElapsed);
+    const anyBanked = returnedUrges.some(
+      urge => elapsed - (urge.returnedToFocusAtElapsedSeconds as number) >= minimumReturnSeconds,
+    );
+    const banked = reachedTarget || anyBanked;
+    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceLastReturn) };
   }, [pauses, elapsed, target]);
 
   const subline = isRecovery

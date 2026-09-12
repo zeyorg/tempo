@@ -63,8 +63,8 @@ export function getMinimumReturnSeconds(targetSeconds: number): number {
 }
 
 export function hasMeaningfulReturn(session: SessionData): boolean {
-  const firstUrge = session.pauses?.find(p => p.type === 'urge');
-  if (!firstUrge) return false;
+  const urges = session.pauses?.filter(p => p.type === 'urge') || [];
+  if (urges.length === 0) return false;
 
   const targetSeconds = (session.targetDurationMinutes || 0) * 60;
   const minimumReturnSeconds = getMinimumReturnSeconds(targetSeconds);
@@ -75,16 +75,20 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   const reachedTarget = targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;
   if (reachedTarget) return true;
 
-  if (
-    typeof firstUrge.returnedToFocusAtElapsedSeconds === 'number' &&
-    typeof session.durationSeconds === 'number'
-  ) {
-    return Math.max(0, session.durationSeconds - firstUrge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
-  }
+  // Any one urge's return is sufficient — a rep with an earlier banked return
+  // and a later still-banking one already counts (F-147: this must agree with
+  // TimerScreen's live returnBank indicator, which also checks every return).
+  return urges.some(urge => {
+    if (
+      typeof urge.returnedToFocusAtElapsedSeconds === 'number' &&
+      typeof session.durationSeconds === 'number'
+    ) {
+      return Math.max(0, session.durationSeconds - urge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
+    }
 
-  const postUrgeSeconds = Math.max(0, (session.endTime || 0) - firstUrge.startTime) / 1000;
-
-  return postUrgeSeconds >= minimumReturnSeconds;
+    const postUrgeSeconds = Math.max(0, (session.endTime || 0) - urge.startTime) / 1000;
+    return postUrgeSeconds >= minimumReturnSeconds;
+  });
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {
@@ -108,7 +112,12 @@ export function getRepStatus(session: SessionData): FocusRepStatus {
   // An explicit outcome always wins. `unloggedEscape` only records *what* pulled
   // the user away; naming a route (e.g. Phone) while rating a rep Clean must not
   // silently turn that rep into an escape.
-  if (session.outcome === 'returned') return hasMeaningfulReturn(session) ? 'returned' : 'failed';
+  //
+  // 'returned' is trusted as-is, not re-derived: every save path (manual pick,
+  // or the deliberate Finish-rep/"I'm done early" preset) already validates or
+  // deliberately grants it — re-checking hasMeaningfulReturn() here let the same
+  // session read "Returned" at save time and "Escaped" everywhere else (F-003).
+  if (session.outcome === 'returned') return 'returned';
   if (session.outcome === 'failed') return 'failed';
   if (session.outcome === 'completed') return 'completed';
 

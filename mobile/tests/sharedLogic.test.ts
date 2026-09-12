@@ -66,7 +66,10 @@ test('returned reps require meaningful focus after the urge', () => {
   assert.strictEqual(getRepStatus(returned), 'returned');
 });
 
-test('returned outcome bailed early without meaningful focus downgrades to failed', () => {
+// An explicit 'returned' outcome is trusted, not re-derived (F-003): every save
+// path already validates or deliberately grants it before persisting, so
+// getRepStatus reading it back must not silently disagree and call it failed.
+test('a saved returned outcome is trusted even without a meaningful-return bank window', () => {
   // Urge at 5:00, returned 5:30, bailed at 6:00 of a 15-min rep — only 30s of
   // focus after return and the target was never reached.
   const tooShort = session({
@@ -85,7 +88,7 @@ test('returned outcome bailed early without meaningful focus downgrades to faile
   });
 
   assert.strictEqual(hasMeaningfulReturn(tooShort), false);
-  assert.strictEqual(getRepStatus(tooShort), 'failed');
+  assert.strictEqual(getRepStatus(tooShort), 'returned');
 });
 
 test('returned outcome that reached target with a late urge counts as returned', () => {

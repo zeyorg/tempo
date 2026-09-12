@@ -151,7 +151,8 @@ function returnedRep(overrides: Partial<SessionData> = {}): SessionData {
 }
 
 function returnedRepNoReturn(overrides: Partial<SessionData> = {}): SessionData {
-  // outcome='returned' but only 30s post-urge — hasMeaningfulReturn fails → treated as 'failed'.
+  // outcome='returned' but only 30s post-urge — hasMeaningfulReturn fails, but
+  // getRepStatus trusts the saved outcome as-is (F-003), same as 'completed'/'failed'.
   const start = Date.now() - 5 * 60 * 1000;
   return session({
     outcome: 'returned',
@@ -189,11 +190,12 @@ test('matchesOutcomeFilter: returned matches reps with meaningful return', () =>
   assert.strictEqual(matchesOutcomeFilter(failedRep(), 'returned'), false);
 });
 
-test('matchesOutcomeFilter: returned guard — no meaningful return shows as escaped not returned', () => {
-  // hasMeaningfulReturn fails → getRepStatus resolves to 'failed', so 'returned' filter excludes it.
+test('matchesOutcomeFilter: a saved returned outcome matches returned even without a meaningful-return bank window', () => {
+  // F-003: getRepStatus trusts the saved outcome as-is rather than re-deriving
+  // it via hasMeaningfulReturn, so the 'returned' filter includes it.
   const noReturn = returnedRepNoReturn();
-  assert.strictEqual(matchesOutcomeFilter(noReturn, 'returned'), false);
-  assert.strictEqual(matchesOutcomeFilter(noReturn, 'escaped'), true);
+  assert.strictEqual(matchesOutcomeFilter(noReturn, 'returned'), true);
+  assert.strictEqual(matchesOutcomeFilter(noReturn, 'escaped'), false);
 });
 
 test('matchesOutcomeFilter: escaped matches failed reps only', () => {
