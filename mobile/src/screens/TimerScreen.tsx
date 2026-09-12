@@ -24,7 +24,7 @@ import { fireHaptic } from '../shared/lib/haptics';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
-import { registerLiveActivityPushToken } from '../supabase/pushTokens';
+import { cancelLiveActivityPush, registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
 import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
@@ -467,10 +467,14 @@ export function TimerView({
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
+      // Reads the REF, not the `virtualStartDate` local above -- a pause or
+      // resume can rebase virtualStartDateRef before this token event ever
+      // fires (registration is async), and closing over the mount-time
+      // local would then register the server with an already-stale value.
       registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
-        virtualStartDate,
+        virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
       });
     });
@@ -491,6 +495,18 @@ export function TimerView({
         return;
       }
       liveActivityIdRef.current = id;
+      // startActivity's native ContentState always begins isPaused: false --
+      // a cold-resumed paused/urge rep would otherwise show its replacement
+      // Live Activity as actively running until some LATER state/target
+      // change happened to correct it (F-037). Push the true current state
+      // the instant the ID exists instead of waiting for that next change.
+      if (id) {
+        const isPaused = stateRef.current !== 'running';
+        const freshElapsed = isPaused
+          ? Math.floor(accumulatedMsRef.current / 1000)
+          : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
+        updateLiveActivity(id, freshElapsed, isPaused, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+      }
       // Reports the freshly-started activity's ID right away (TEM-251) so a
       // kill moments later still has something to reconcile against, rather
       // than waiting for the next unrelated state/pause/target change.
@@ -593,6 +609,19 @@ export function TimerView({
       ? Math.floor(accumulatedMsRef.current / 1000)
       : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
     updateLiveActivity(id, freshElapsed, isPaused, targetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
+    // F-144: the server-side push (send-live-activity-push) only knows the
+    // ORIGINAL virtual_start_date/target_at registered at mount (or the last
+    // target edit) -- without this, pausing never moves that deadline, so a
+    // still-paused rep can have the server flip its widget to running/
+    // overtime once the stale original target_at arrives. Deactivate the
+    // pending push while paused; rebase and re-arm it against the CURRENT
+    // elapsed the moment focus actually resumes.
+    if (isPaused) {
+      cancelLiveActivityPush(id);
+    } else {
+      virtualStartDateRef.current = new Date(Date.now() - freshElapsed * 1000);
+      rescheduleLiveActivityPush(targetMinutes);
+    }
   }, [state, targetMinutes]);
 
   // Push once when the rep crosses its target so the Live Activity flips from
@@ -667,16 +696,16 @@ export function TimerView({
         ? consumePendingLiveActivityAction(liveActivityIdRef.current)
         : null;
       let handledByPendingAction = false;
-      if (pending === 'resume' && stateRef.current === 'paused') {
+      if (pending?.action === 'resume' && stateRef.current === 'paused') {
         latestActionsRef.current.resumeFromPause();
         handledByPendingAction = true;
-      } else if (pending === 'resume' && stateRef.current === 'urge') {
+      } else if (pending?.action === 'resume' && stateRef.current === 'urge') {
         latestActionsRef.current.returnFocus();
         handledByPendingAction = true;
-      } else if (pending === 'urge' && stateRef.current === 'running') {
+      } else if (pending?.action === 'urge' && stateRef.current === 'running') {
         latestActionsRef.current.triggerUrgeSurf();
         handledByPendingAction = true;
-      } else if (pending === 'pause' && stateRef.current === 'running') {
+      } else if (pending?.action === 'pause' && stateRef.current === 'running') {
         latestActionsRef.current.startPause();
         handledByPendingAction = true;
       }

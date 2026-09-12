@@ -53,7 +53,7 @@ import {
   getReliableRecoveryElapsedSeconds,
   isSessionTooStaleToResume,
   PersistedActiveRep,
-  recomputeResumedElapsedSeconds,
+  resolveResumedTimerState,
 } from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivityCleanup';
@@ -394,11 +394,6 @@ function TempoApp() {
         setScreen('unfinishedRep');
         return;
       }
-      const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
-        accumulatedMs: persisted.accumulatedMs,
-        runStartMs: persisted.runStartMs,
-        now,
-      });
       // A lock-screen action (Pause / Resume / "I want to escape") tapped while
       // the app process was fully terminated is recorded natively but never
       // seen by JS until now -- consume it here, before the prior Live Activity
@@ -406,18 +401,20 @@ function TempoApp() {
       const pendingAction = persisted.liveActivityId
         ? consumePendingLiveActivityAction(persisted.liveActivityId)
         : null;
-      let resumedRepState = persisted.repState;
-      if (pendingAction === 'resume' && (persisted.repState === 'paused' || persisted.repState === 'urge')) {
-        resumedRepState = 'running';
-      } else if (pendingAction === 'pause' && persisted.repState === 'running') {
-        resumedRepState = 'paused';
-      } else if (pendingAction === 'urge' && persisted.repState === 'running') {
-        resumedRepState = 'urge';
-      }
-      const resumedPauseStart =
-        (resumedRepState === 'paused' || resumedRepState === 'urge') && persisted.pauseStart === null
-          ? now
-          : persisted.pauseStart;
+      // F-001: a native action carries its OWN wall-clock time, which can be
+      // well before this relaunch. Using `now` as the elapsed cutoff instead
+      // would either credit focus time past a native Pause/urge tap, or (for
+      // a native Resume) lose every second between the tap and relaunch
+      // since nothing else remembers it happened.
+      const { resumedRepState, resumedElapsedSeconds, resumedRunStartMs, resumedPauseStart } =
+        resolveResumedTimerState({
+          repState: persisted.repState,
+          accumulatedMs: persisted.accumulatedMs,
+          runStartMs: persisted.runStartMs,
+          pauseStart: persisted.pauseStart,
+          pendingAction,
+          now,
+        });
       setActiveSession({
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
@@ -432,7 +429,7 @@ function TempoApp() {
       setTimerResumeState({
         repState: resumedRepState,
         accumulatedMs: resumedElapsedSeconds * 1000,
-        runStartMs: resumedRepState === 'running' ? now : null,
+        runStartMs: resumedRunStartMs,
         pauseStart: resumedPauseStart,
         parkedThoughts: persisted.parkedThoughts,
         priorLiveActivityId: persisted.liveActivityId,

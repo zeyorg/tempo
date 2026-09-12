@@ -26,7 +26,7 @@ test('recovery-aware rating exposes name, actual duration, target, category, out
 test('stale prompt remains durable until review or discard and both choices clean up native activity state', () => {
   const staleBranch = appRootSource.slice(
     appRootSource.indexOf('if (isSessionTooStaleToResume'),
-    appRootSource.indexOf('const resumedElapsedSeconds'),
+    appRootSource.indexOf('const pendingAction = persisted.liveActivityId'),
   );
   assert.match(staleBranch, /setStaleRecovery\(persisted\)/);
   assert.doesNotMatch(staleBranch, /saveActiveRep\(null\)/);

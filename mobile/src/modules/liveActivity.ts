@@ -8,7 +8,7 @@ type LiveActivityMod = {
   updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number, wrapUpBufferSeconds: number): Promise<void>;
   endActivity(activityId: string): Promise<void>;
   endOrphanedActivities(keepActivityId: string | null): Promise<void>;
-  consumePendingAction(activityId: string): string | null;
+  consumePendingAction(activityId: string): { action: string; atMs: number } | null;
   addListener(eventName: 'onPushToken', listener: (event: PushTokenEvent) => void): { remove(): void };
 };
 
@@ -66,10 +66,13 @@ export function endOrphanedLiveActivities(keepActivityId: string | null): void {
 }
 
 // Reads and clears a pending action left by a lock-screen button tap
-// (Resume / "I want to escape"), scoped to the given activity so a stale
-// action from an ended/killed rep can't apply to a different one. Returns
-// 'resume', 'urge', or null.
-export function consumePendingLiveActivityAction(activityId: string): string | null {
+// (Resume / Pause / "I want to escape"), scoped to the given activity so a
+// stale action from an ended/killed rep can't apply to a different one.
+// Returns { action: 'resume' | 'pause' | 'urge', atMs } -- atMs is when the
+// button was actually tapped (epoch ms), used by AppRoot's cold-relaunch
+// recovery math to credit/bank focus time up to that moment instead of
+// whenever JS happens to come back and read it (F-001) -- or null.
+export function consumePendingLiveActivityAction(activityId: string): { action: string; atMs: number } | null {
   return getMod()?.consumePendingAction(activityId) ?? null;
 }
 

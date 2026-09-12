@@ -48,6 +48,13 @@ private let pendingActionKey = "tempo.pendingLiveActivityAction"
 // that never got consumed (e.g. the app was killed, not just backgrounded)
 // can't leak into a later, unrelated rep on the next cold launch.
 private let pendingActionActivityIdKey = "tempo.pendingLiveActivityActionActivityId"
+// F-001: recorded alongside the action so a cold relaunch can credit/bank
+// focus time up to the moment the lock-screen button was actually tapped,
+// not up to whenever JS happens to come back and read it -- without this, a
+// native Pause is treated as having landed at relaunch (crediting false
+// extra focus time) and a native Resume loses every second between the tap
+// and relaunch.
+private let pendingActionAtMsKey = "tempo.pendingLiveActivityActionAtMs"
 
 private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes>? {
   Activity<TempoLiveActivityAttributes>.activities.first { $0.id == id }
@@ -56,6 +63,7 @@ private func runningActivity(id: String) -> Activity<TempoLiveActivityAttributes
 private func recordPendingAction(_ action: String, activityId: String) {
   UserDefaults.standard.set(action, forKey: pendingActionKey)
   UserDefaults.standard.set(activityId, forKey: pendingActionActivityIdKey)
+  UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: pendingActionAtMsKey)
 }
 
 // Serializes every ContentState push for a given activity ID so concurrent
@@ -199,15 +207,19 @@ class LiveActivity: Module {
     // perform() above (a lock-screen button tap). Only returns it if it was
     // recorded for THIS activityId -- an action left over from a rep that
     // ended or whose app process was killed before it could be consumed must
-    // never apply to a later, unrelated rep. Returns "resume", "urge", or nil.
-    Function("consumePendingAction") { (activityId: String) -> String? in
+    // never apply to a later, unrelated rep. Returns { action, atMs } (action
+    // is "resume", "pause", or "urge"; atMs is when it was tapped, epoch
+    // milliseconds -- F-001), or nil.
+    Function("consumePendingAction") { (activityId: String) -> [String: Any]? in
       let defaults = UserDefaults.standard
       let action = defaults.string(forKey: pendingActionKey)
       let forActivityId = defaults.string(forKey: pendingActionActivityIdKey)
+      let atMs = defaults.object(forKey: pendingActionAtMsKey) as? Double
       defaults.removeObject(forKey: pendingActionKey)
       defaults.removeObject(forKey: pendingActionActivityIdKey)
-      guard forActivityId == activityId else { return nil }
-      return action
+      defaults.removeObject(forKey: pendingActionAtMsKey)
+      guard forActivityId == activityId, let action = action else { return nil }
+      return ["action": action, "atMs": atMs ?? Date().timeIntervalSince1970 * 1000]
     }
 
     // Returns true if Live Activities are enabled on this device

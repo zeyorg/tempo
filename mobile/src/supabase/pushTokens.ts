@@ -68,3 +68,24 @@ export async function registerLiveActivityPushToken(params: {
   // only look like a control. Not calling the endpoint at all beats calling it
   // and swallowing a guaranteed 401.
 }
+
+/** Deactivates a registered Live Activity push row without deleting it, so a
+ *  genuine pause/urge can never have the server fire its (now stale)
+ *  target_at mid-pause and flip the lock-screen widget to running/overtime
+ *  while the app is still paused (F-144) -- send-live-activity-push only
+ *  ever selects rows where sent_at is null, so marking it "sent" here is
+ *  enough to pull it out of consideration until resume re-registers it via
+ *  registerLiveActivityPushToken's upsert (which resets sent_at to null with
+ *  a freshly rebased target_at). No-ops for anon users, matching
+ *  registerLiveActivityPushToken -- there is no row to deactivate. */
+export async function cancelLiveActivityPush(activityId: string): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const userId = await getSyncUserId();
+  if (!userId) return;
+
+  const { error } = await supabase
+    .from('live_activity_push_tokens')
+    .update({ sent_at: new Date().toISOString() })
+    .eq('activity_id', activityId);
+  if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
+}

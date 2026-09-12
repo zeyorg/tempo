@@ -102,6 +102,80 @@ export function getReliableRecoveryElapsedSeconds(snapshot: PersistedActiveRep):
   return Math.floor((snapshot.accumulatedMs + runningSegmentMs) / 1000);
 }
 
+// A lock-screen Live Activity action (Resume/Pause/"I want to escape")
+// carries its own wall-clock time -- see LiveActivity.swift's
+// pendingActionAtMsKey (F-001).
+export interface PendingLiveActivityAction {
+  action: string;
+  atMs: number;
+}
+
+/**
+ * Resolves a cold-relaunch resume against a native lock-screen action tapped
+ * while JS was fully dead (F-001). Using relaunch time as the elapsed cutoff
+ * instead of the action's own timestamp would either credit focus time past
+ * a native Pause/urge tap, or (for a native Resume) silently lose every
+ * second between the tap and relaunch, since nothing else remembers it
+ * happened.
+ */
+export function resolveResumedTimerState({
+  repState,
+  accumulatedMs,
+  runStartMs,
+  pauseStart,
+  pendingAction,
+  now,
+}: {
+  repState: PersistedActiveRep['repState'];
+  accumulatedMs: number;
+  runStartMs: number | null;
+  pauseStart: number | null;
+  pendingAction: PendingLiveActivityAction | null;
+  now: number;
+}): {
+  resumedRepState: PersistedActiveRep['repState'];
+  resumedElapsedSeconds: number;
+  resumedRunStartMs: number | null;
+  resumedPauseStart: number | null;
+} {
+  // Clamped so a corrupt/future-skewed native timestamp can never manufacture
+  // negative elapsed time or a running segment that starts after relaunch.
+  const actionAt = pendingAction ? Math.min(pendingAction.atMs, now) : now;
+  const freezesRunningSegment =
+    repState === 'running' && (pendingAction?.action === 'pause' || pendingAction?.action === 'urge');
+  const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
+    accumulatedMs,
+    runStartMs,
+    now: freezesRunningSegment ? actionAt : now,
+  });
+
+  let resumedRepState = repState;
+  if (pendingAction?.action === 'resume' && (repState === 'paused' || repState === 'urge')) {
+    resumedRepState = 'running';
+  } else if (pendingAction?.action === 'pause' && repState === 'running') {
+    resumedRepState = 'paused';
+  } else if (pendingAction?.action === 'urge' && repState === 'running') {
+    resumedRepState = 'urge';
+  }
+
+  // A native Resume rebases the new running segment's start to when it was
+  // actually tapped, not relaunch -- otherwise the gap between the tap and
+  // relaunch is silently dropped from every later computation.
+  const resumesRunningSegment =
+    pendingAction?.action === 'resume' && (repState === 'paused' || repState === 'urge');
+  const resumedPauseStart =
+    (resumedRepState === 'paused' || resumedRepState === 'urge') && pauseStart === null
+      ? (freezesRunningSegment ? actionAt : now)
+      : pauseStart;
+
+  return {
+    resumedRepState,
+    resumedElapsedSeconds,
+    resumedRunStartMs: resumedRepState === 'running' ? (resumesRunningSegment ? actionAt : now) : null,
+    resumedPauseStart,
+  };
+}
+
 export function buildRecoveredManualSession(snapshot: PersistedActiveRep): Partial<SessionData> {
   const durationSeconds = getReliableRecoveryElapsedSeconds(snapshot);
   const startTime = snapshot.sessionConfig.startTime ?? snapshot.savedAt - durationSeconds * 1000;
