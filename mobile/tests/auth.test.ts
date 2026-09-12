@@ -175,3 +175,46 @@ test('verified recovery returns the exact session user required by password upda
     client.isSupabaseConfigured = originalConfigured;
   }
 });
+
+test('sign-in distinguishes credentials, rate limits, connectivity, and unknown failures', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let nextError: Record<string, unknown>;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      signInWithPassword: async () => ({ error: nextError }),
+    },
+  };
+
+  try {
+    const { signInWithEmail } = require('../src/supabase/auth');
+    nextError = { code: 'invalid_credentials', status: 400, message: 'Invalid login credentials' };
+    assert.deepStrictEqual(await signInWithEmail('zey@example.com', 'password123'), {
+      ok: false,
+      message: 'Incorrect email or password.',
+    });
+
+    nextError = { code: 'over_request_rate_limit', status: 429, message: 'Too many requests' };
+    assert.deepStrictEqual(await signInWithEmail('zey@example.com', 'password123'), {
+      ok: false,
+      message: 'Too many sign-in attempts. Wait a few minutes and try again.',
+    });
+
+    nextError = { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' };
+    assert.deepStrictEqual(await signInWithEmail('zey@example.com', 'password123'), {
+      ok: false,
+      message: 'Could not reach Tempo. Check your connection and try again.',
+    });
+
+    nextError = { code: 'unexpected_failure', status: 500, message: 'Server error' };
+    assert.deepStrictEqual(await signInWithEmail('zey@example.com', 'password123'), {
+      ok: false,
+      message: 'Sign-in failed. Please try again.',
+    });
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
