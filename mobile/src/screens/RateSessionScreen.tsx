@@ -264,7 +264,17 @@ export function RateSession({
     distraction: selectedOutcome === 'failed' ? 'High' : 'Low',
   };
 
+  // A fast double-tap can fire both presses before onSave's screen change
+  // commits, re-running this whole handler against the same pre-update
+  // closure -- haptics/sound/notification-scheduling calls inside onSave
+  // aren't idempotent, so a second run double-fires them (F-089). One-shot:
+  // never reset, since a successful save navigates this screen away.
+  const submittedRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
   const submit = () => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    setSubmitting(true);
     const primary = routes[0] ?? 'None';
     const pauseSource = isRecoveredRep
       ? [
@@ -401,6 +411,7 @@ export function RateSession({
       <Button
         onPress={submit}
         variant={isRecovery ? 'teal' : 'primary'}
+        disabled={submitting}
         className="mb-4"
         style={isRecoveredRep ? { backgroundColor: COLORS.ember } : undefined}
       >

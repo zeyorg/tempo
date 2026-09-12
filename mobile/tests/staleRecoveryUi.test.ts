@@ -34,7 +34,10 @@ test('stale prompt remains durable until review or discard and both choices clea
   assert.match(appRootSource, /cleanUpActivity\(\);[\s\S]*saveActiveRep\(null\)/);
 });
 
-test('recovered manual history cannot trigger first-live-rep or challenge completion side effects', () => {
+test('recovered manual history cannot trigger the first-live-rep celebration, but does sync challenge progress', () => {
   assert.match(appRootSource, /const isFirstQualifyingRep =[\s\S]*!savedSession\.isManual/);
-  assert.match(appRootSource, /savedSession\.recoveredFromStaleRep[\s\S]*newlyCompleted: \[\]/);
+  // F-087: a recovered stale rep must run the same syncChallengeProgress
+  // every other save path already runs, not a hardcoded newlyCompleted: [].
+  assert.doesNotMatch(appRootSource, /savedSession\.recoveredFromStaleRep[\s\S]{0,80}newlyCompleted: \[\]/);
+  assert.match(appRootSource, /const \{ state: synced, newlyCompleted \} = syncChallengeProgress\(withSession\)/);
 });

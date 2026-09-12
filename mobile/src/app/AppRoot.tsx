@@ -966,9 +966,11 @@ function TempoApp() {
         (savedSession.durationSeconds || 0) >= 60;
 
       const withSession: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
-      const { state: synced, newlyCompleted } = savedSession.recoveredFromStaleRep
-        ? { state: withSession, newlyCompleted: [] }
-        : syncChallengeProgress(withSession);
+      // A recovered stale rep's actual duration can objectively satisfy an
+      // active challenge just like any other save path -- skipping challenge
+      // sync here left it desynced until some unrelated later action
+      // happened to run syncChallengeProgress (F-087).
+      const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
       const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
         ? {
             ...synced,
