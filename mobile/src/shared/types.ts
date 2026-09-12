@@ -82,6 +82,12 @@ export interface SessionData {
   wasLowFocusTankAtStart?: boolean;
 }
 
+/** Durable deletion record; kept outside sessions so deleted reps stay invisible locally. */
+export interface SessionTombstone {
+  id: string;
+  deletedAt: number;
+}
+
 export type SessionRating = {
   focus: 'Poor' | 'Okay' | 'Strong';
   energyAfter: 'Drained' | 'Stable' | 'Energized';
@@ -169,6 +175,7 @@ export interface ChallengeProgress {
 
 export interface UserState {
   sessions: SessionData[];
+  sessionTombstones?: SessionTombstone[];
   repCategories?: RepCategory[];
   onboardingComplete: boolean;
   lastShutdownDate?: string;

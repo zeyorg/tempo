@@ -232,11 +232,39 @@ export type Database = {
         }
         Relationships: []
       }
+      session_tombstones: {
+        Row: {
+          created_at: string
+          deleted_at: number
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at: number
+          id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: number
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      upsert_session_tombstones: {
+        Args: { p_tombstones: Json }
+        Returns: number
+      }
       upsert_sessions_lww: {
         Args: { p_sessions: Json }
         Returns: number
@@ -382,6 +410,8 @@ export const Constants = {
 // output dropped these in favor of the generic Tables<>/TablesInsert<> above.
 export type SessionRow = Tables<'sessions'>;
 export type SessionInsert = TablesInsert<'sessions'>;
+export type SessionTombstoneRow = Tables<'session_tombstones'>;
+export type SessionTombstoneInsert = TablesInsert<'session_tombstones'>;
 export type CategoryRow = Tables<'rep_categories'>;
 export type CategoryInsert = TablesInsert<'rep_categories'>;
 export type ProfileRow = Tables<'profiles'>;

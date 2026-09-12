@@ -8,12 +8,15 @@ import {
   TomorrowsTask,
   ChallengeProgress,
   RepCategory,
+  SessionTombstone,
 } from '../shared/types';
 import {
   CategoryInsert,
   CategoryRow,
   SessionInsert,
   SessionRow,
+  SessionTombstoneInsert,
+  SessionTombstoneRow,
   ProfileInsert,
   ProfileRow,
 } from './types.gen';
@@ -90,6 +93,22 @@ export function rowToSession(r: SessionRow): SessionData {
     pauses: r.pauses,
     parkedThoughts: r.parked_thoughts,
   } as unknown as SessionData);
+}
+
+export function sessionTombstoneToRow(
+  tombstone: SessionTombstone,
+): Omit<SessionTombstoneInsert, 'user_id'> {
+  return {
+    id: tombstone.id,
+    deleted_at: tombstone.deletedAt,
+  };
+}
+
+export function rowToSessionTombstone(row: SessionTombstoneRow): SessionTombstone {
+  return {
+    id: row.id,
+    deletedAt: row.deleted_at,
+  };
 }
 
 export function categoryToRow(category: RepCategory): Omit<CategoryInsert, 'user_id'> {
