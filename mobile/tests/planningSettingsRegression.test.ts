@@ -20,9 +20,13 @@ test('plan session premium-gates scheduled rep creation', () => {
 });
 
 test('settings saves custom escape routes on blur instead of every keystroke', () => {
-  assert.match(settingsSource, /onChangeText=\{setCustomRoute\}/);
-  assert.match(settingsSource, /onBlur=\{saveCustomRoute\}/);
-  assert.doesNotMatch(settingsSource, /onChangeText=\{value => \{\s*setCustomRoute\(value\);\s*const trimmed/);
+  const field = settingsSource.slice(
+    settingsSource.indexOf('value={customRoute}'),
+    settingsSource.indexOf('placeholder="Custom escape route"'),
+  );
+  assert.match(field, /onChangeText=\{value => \{\s*customRouteDirtyRef\.current = true;\s*setCustomRoute\(value\);\s*\}\}/);
+  assert.match(field, /onBlur=\{saveCustomRoute\}/);
+  assert.doesNotMatch(field, /updatePref\(/);
 });
 
 test('category management follows incoming category updates', () => {
@@ -33,4 +37,12 @@ test('category name fields expose and explain the synced length limit', () => {
   assert.match(categoriesSource, /maxLength=\{CATEGORY_NAME_MAX_LENGTH\}/);
   assert.match(categoriesSource, /accessibilityHint=\{`Maximum \$\{CATEGORY_NAME_MAX_LENGTH\} characters`\}/);
   assert.match(categoriesSource, /Maximum \$\{CATEGORY_NAME_MAX_LENGTH\} characters reached/);
+});
+
+test('custom route adopts incoming sync until the user edits its local draft', () => {
+  assert.match(settingsSource, /customRouteDirtyRef/);
+  assert.match(settingsSource, /if \(!customRouteDirtyRef\.current\)/);
+  assert.match(settingsSource, /\[prefs\.customDefaultEscapeRoute\]/);
+  assert.match(settingsSource, /customRouteDirtyRef\.current = true/);
+  assert.match(settingsSource, /customRouteDirtyRef\.current = false/);
 });

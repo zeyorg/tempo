@@ -91,6 +91,7 @@ export type Database = {
       profiles: {
         Row: {
           active_challenges: Json
+          client_edit_clocks: Json
           completed_challenges: Json
           created_at: string
           id: string
@@ -106,6 +107,7 @@ export type Database = {
         }
         Insert: {
           active_challenges?: Json
+          client_edit_clocks?: Json
           completed_challenges?: Json
           created_at?: string
           id: string
@@ -121,6 +123,7 @@ export type Database = {
         }
         Update: {
           active_challenges?: Json
+          client_edit_clocks?: Json
           completed_challenges?: Json
           created_at?: string
           id?: string
@@ -140,6 +143,7 @@ export type Database = {
         Row: {
           actual_escape_route: string | null
           actual_escape_routes: Json | null
+          category: string | null
           created_at: string
           client_updated_at: number
           depth: string | null
@@ -171,6 +175,7 @@ export type Database = {
         Insert: {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
+          category?: string | null
           created_at?: string
           client_updated_at?: number
           depth?: string | null
@@ -202,6 +207,7 @@ export type Database = {
         Update: {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
+          category?: string | null
           created_at?: string
           client_updated_at?: number
           depth?: string | null

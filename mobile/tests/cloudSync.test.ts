@@ -118,6 +118,7 @@ test('session row round-trips through mapper with nested data intact', () => {
     actualEscapeRoutes: ['Phone', 'Email'],
     outcome: 'returned',
     updatedAt: 1_765_432_100_000,
+    category: 'Study',
   });
   const row = { ...sessionToRow(original), user_id: 'u1' };
   const back = rowToSession(row as never);
@@ -128,6 +129,7 @@ test('session row round-trips through mapper with nested data intact', () => {
   assert.deepStrictEqual(back.reflectionTags, original.reflectionTags);
   assert.deepStrictEqual(back.actualEscapeRoutes, original.actualEscapeRoutes);
   assert.strictEqual(back.updatedAt, original.updatedAt);
+  assert.strictEqual(back.category, 'Study');
 });
 
 test('optional null columns do not become keys on the way back', () => {
@@ -190,6 +192,85 @@ test('mergeState: preferences merge is field-level -- a local-only field does no
   assert.strictEqual(merged.preferences!.soundEnabled, false);
   assert.strictEqual(merged.preferences!.notificationsEnabled, true);
   assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'weekly');
+});
+
+test('newer per-key preference clocks win without dropping independent local edits', () => {
+  const local: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { notificationsEnabled: false, soundEnabled: false },
+    syncMetadata: {
+      preferenceUpdatedAt: { notificationsEnabled: 100, soundEnabled: 400 },
+    },
+  };
+  const remote: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { notificationsEnabled: true, soundEnabled: true },
+    syncMetadata: {
+      preferenceUpdatedAt: { notificationsEnabled: 300, soundEnabled: 200 },
+    },
+  };
+  const merged = mergeState(local, remote);
+  assert.deepStrictEqual(merged.preferences, {
+    notificationsEnabled: true,
+    soundEnabled: false,
+  });
+  assert.deepStrictEqual(merged.syncMetadata?.preferenceUpdatedAt, {
+    notificationsEnabled: 300,
+    soundEnabled: 400,
+  });
+});
+
+test('a newer Tomorrow clear wins over a stale device task', () => {
+  const merged = mergeState(
+    {
+      sessions: [],
+      onboardingComplete: true,
+      tomorrowsTask: { text: 'Old task', shutdownDate: '2026-09-10', createdAt: 100 },
+      syncMetadata: { tomorrowsTaskUpdatedAt: 200 },
+    },
+    {
+      sessions: [],
+      onboardingComplete: true,
+      tomorrowsTask: undefined,
+      syncMetadata: { tomorrowsTaskUpdatedAt: 300 },
+    },
+  );
+  assert.strictEqual(merged.tomorrowsTask, undefined);
+  assert.strictEqual(merged.syncMetadata?.tomorrowsTaskUpdatedAt, 300);
+});
+
+test('completed challenge membership removes the same id from stale active state', () => {
+  const merged = mergeState(
+    {
+      sessions: [],
+      onboardingComplete: true,
+      activeChallenges: [{ id: 'starter-3day', startDate: '2026-09-01', progress: 1 }],
+      completedChallenges: [],
+    },
+    {
+      sessions: [],
+      onboardingComplete: true,
+      activeChallenges: [],
+      completedChallenges: [{ id: 'starter-3day', startDate: '2026-09-01', progress: 3, completedAt: 300 }],
+    },
+  );
+  assert.deepStrictEqual(merged.activeChallenges, []);
+  assert.deepStrictEqual(merged.completedChallenges?.map(challenge => challenge.id), ['starter-3day']);
+});
+
+test('profile sync metadata round-trips through the profile mapper', () => {
+  const state: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    syncMetadata: {
+      preferenceUpdatedAt: { notificationsEnabled: 300 },
+      tomorrowsTaskUpdatedAt: 400,
+    },
+  };
+  const row = { ...stateToProfile(state), id: 'u1' };
+  assert.deepStrictEqual(profileToState(row as never).syncMetadata, state.syncMetadata);
 });
 
 // ── Finding #4: custom categories must cloud-sync ────────────────────────────

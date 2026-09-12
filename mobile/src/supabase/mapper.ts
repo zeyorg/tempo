@@ -9,6 +9,7 @@ import {
   ChallengeProgress,
   RepCategory,
   SessionTombstone,
+  SyncMetadata,
 } from '../shared/types';
 import {
   CategoryInsert,
@@ -29,6 +30,7 @@ export function sessionToRow(s: SessionData): Omit<SessionInsert, 'user_id'> {
     type: s.type ?? null,
     mode: s.mode ?? null,
     depth: s.depth ?? null,
+    category: s.category ?? null,
     goal: s.goal ?? null,
     start_time: s.startTime ?? null,
     end_time: s.endTime ?? null,
@@ -70,6 +72,7 @@ export function rowToSession(r: SessionRow): SessionData {
     type: r.type,
     mode: r.mode,
     depth: r.depth,
+    category: r.category,
     goal: r.goal ?? '',
     startTime: r.start_time,
     endTime: r.end_time,
@@ -142,6 +145,7 @@ export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
     tomorrows_task: (state.tomorrowsTask ?? null) as unknown as ProfileInsert['tomorrows_task'],
     active_challenges: (state.activeChallenges ?? []) as unknown as ProfileInsert['active_challenges'],
     completed_challenges: (state.completedChallenges ?? []) as unknown as ProfileInsert['completed_challenges'],
+    client_edit_clocks: (state.syncMetadata ?? {}) as unknown as ProfileInsert['client_edit_clocks'],
     last_shutdown_date: state.lastShutdownDate ?? null,
   };
 }
@@ -155,6 +159,7 @@ export function profileToState(p: ProfileRow): Omit<UserState, 'sessions'> {
     tomorrowsTask: (p.tomorrows_task ?? undefined) as TomorrowsTask | undefined,
     activeChallenges: (p.active_challenges ?? undefined) as ChallengeProgress[] | undefined,
     completedChallenges: (p.completed_challenges ?? undefined) as ChallengeProgress[] | undefined,
+    syncMetadata: (p.client_edit_clocks ?? undefined) as SyncMetadata | undefined,
     lastShutdownDate: p.last_shutdown_date ?? undefined,
     repCategories: p.rep_categories
       ? normalizeCategoryRecords(p.rep_categories as unknown as RepCategory[])

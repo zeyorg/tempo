@@ -5,7 +5,7 @@
 // Last-write-wins per row using client-authored semantic edit clocks. This is
 // intentionally simpler than per-field vector clocks but prevents an older
 // offline edit from replacing a newer edit made on another device.
-import { UserState, SessionData, SessionTombstone, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
+import { UserState, UserPreferences, SessionData, SessionTombstone, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
 import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
 
@@ -116,17 +116,62 @@ function categoryTieKey(category: RepCategory): string {
 // silently discard a real paid entitlement already synced to the cloud. Guard against
 // that specific downgrade -- local otherwise still wins on every other field.
 function mergePreferences(
-  local?: UserState['preferences'],
-  remote?: UserState['preferences']
-): UserState['preferences'] {
-  if (!local && !remote) return undefined;
-  const merged = { ...remote, ...local };
+  local: UserState,
+  remote: UserState,
+): {
+  preferences: UserState['preferences'];
+  preferenceUpdatedAt: NonNullable<UserState['syncMetadata']>['preferenceUpdatedAt'];
+} {
+  const localPreferences = local.preferences;
+  const remotePreferences = remote.preferences;
+  if (!localPreferences && !remotePreferences) {
+    return {
+      preferences: undefined,
+      preferenceUpdatedAt: {
+        ...remote.syncMetadata?.preferenceUpdatedAt,
+        ...local.syncMetadata?.preferenceUpdatedAt,
+      },
+    };
+  }
+  const localClocks = local.syncMetadata?.preferenceUpdatedAt ?? {};
+  const remoteClocks = remote.syncMetadata?.preferenceUpdatedAt ?? {};
+  const keys = new Set<keyof UserPreferences>([
+    ...Object.keys(localPreferences ?? {}) as (keyof UserPreferences)[],
+    ...Object.keys(remotePreferences ?? {}) as (keyof UserPreferences)[],
+    ...Object.keys(localClocks) as (keyof UserPreferences)[],
+    ...Object.keys(remoteClocks) as (keyof UserPreferences)[],
+  ]);
+  const merged: UserPreferences = {};
+  const preferenceUpdatedAt: Partial<Record<keyof UserPreferences, number>> = {};
+  for (const key of keys) {
+    const localClock = localClocks[key] ?? 0;
+    const remoteClock = remoteClocks[key] ?? 0;
+    const localOwnsTie = Object.prototype.hasOwnProperty.call(localPreferences ?? {}, key);
+    const value = remoteClock > localClock || (remoteClock === localClock && !localOwnsTie)
+      ? remotePreferences?.[key]
+      : localPreferences?.[key];
+    if (value !== undefined) {
+      (merged as Record<keyof UserPreferences, UserPreferences[keyof UserPreferences]>)[key] = value;
+    }
+    if (localClock || remoteClock) preferenceUpdatedAt[key] = Math.max(localClock, remoteClock);
+  }
   const isPremium = (p?: UserState['preferences']) =>
     Boolean(p?.onboardingPaywallChoice && p.onboardingPaywallChoice !== 'free');
-  if (isPremium(remote) && !isPremium(local)) {
-    merged.onboardingPaywallChoice = remote!.onboardingPaywallChoice;
+  if (isPremium(remotePreferences) && !isPremium(localPreferences)) {
+    merged.onboardingPaywallChoice = remotePreferences!.onboardingPaywallChoice;
   }
-  return merged;
+  return { preferences: merged, preferenceUpdatedAt };
+}
+
+function mergeTomorrowsTask(local: UserState, remote: UserState) {
+  const localClock = local.syncMetadata?.tomorrowsTaskUpdatedAt ?? 0;
+  const remoteClock = remote.syncMetadata?.tomorrowsTaskUpdatedAt ?? 0;
+  if (localClock === 0 && remoteClock === 0) {
+    return { value: local.tomorrowsTask ?? remote.tomorrowsTask, updatedAt: undefined };
+  }
+  return remoteClock > localClock
+    ? { value: remote.tomorrowsTask, updatedAt: remoteClock }
+    : { value: local.tomorrowsTask, updatedAt: localClock };
 }
 
 /** Merge cloud-pulled state into local. Local wins on conflict. */
@@ -136,6 +181,13 @@ export function mergeState(local: UserState, remote: UserState): UserState {
     remote.sessionTombstones,
   );
   const deletedSessionIds = new Set(sessionTombstones.map(tombstone => tombstone.id));
+  const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote);
+  const tomorrowsTask = mergeTomorrowsTask(local, remote);
+  const completedChallenges = unionById<ChallengeProgress>(
+    local.completedChallenges,
+    remote.completedChallenges,
+  );
+  const completedChallengeIds = new Set(completedChallenges.map(challenge => challenge.id));
   return {
     sessions: mergeSessions(local.sessions, remote.sessions)
       .filter(session => !deletedSessionIds.has(session.id)),
@@ -143,14 +195,18 @@ export function mergeState(local: UserState, remote: UserState): UserState {
     repCategories: mergeRepCategories(local.repCategories, remote.repCategories),
     // Once onboarded on any device, stay onboarded.
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,
-    preferences: mergePreferences(local.preferences, remote.preferences),
-    tomorrowsTask: local.tomorrowsTask ?? remote.tomorrowsTask,
+    preferences,
+    tomorrowsTask: tomorrowsTask.value,
     lastShutdownDate: local.lastShutdownDate ?? remote.lastShutdownDate,
     shutdownNotes: unionById<ShutdownNote>(local.shutdownNotes, remote.shutdownNotes),
-    activeChallenges: unionById<ChallengeProgress>(local.activeChallenges, remote.activeChallenges),
-    completedChallenges: unionById<ChallengeProgress>(
-      local.completedChallenges,
-      remote.completedChallenges
-    ),
+    activeChallenges: unionById<ChallengeProgress>(local.activeChallenges, remote.activeChallenges)
+      .filter(challenge => !completedChallengeIds.has(challenge.id)),
+    completedChallenges,
+    syncMetadata: {
+      preferenceUpdatedAt,
+      ...(tomorrowsTask.updatedAt === undefined
+        ? {}
+        : { tomorrowsTaskUpdatedAt: tomorrowsTask.updatedAt }),
+    },
   };
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
@@ -141,6 +141,7 @@ export function SettingsView({
   const [editingRepId, setEditingRepId] = useState<string | null>(null);
   const [pendingDeleteRepId, setPendingDeleteRepId] = useState<string | null>(null);
   const [customRoute, setCustomRoute] = useState(prefs.customDefaultEscapeRoute || '');
+  const customRouteDirtyRef = useRef(false);
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -160,6 +161,12 @@ export function SettingsView({
     return () => clearTimeout(timer);
   }, [savedVisible]);
 
+  useEffect(() => {
+    if (!customRouteDirtyRef.current) {
+      setCustomRoute(prefs.customDefaultEscapeRoute || '');
+    }
+  }, [prefs.customDefaultEscapeRoute]);
+
   const updatePref = (patch: Partial<UserPreferences>) => {
     onUpdatePreferences({ ...prefs, ...patch });
     showSaved();
@@ -167,12 +174,16 @@ export function SettingsView({
 
   const saveCustomRoute = () => {
     const trimmed = customRoute.trim();
-    if (trimmed === (prefs.customDefaultEscapeRoute || '').trim() && usualRoutes.includes('Other') === Boolean(trimmed)) return;
+    if (trimmed === (prefs.customDefaultEscapeRoute || '').trim() && usualRoutes.includes('Other') === Boolean(trimmed)) {
+      customRouteDirtyRef.current = false;
+      return;
+    }
     const withoutOther = usualRoutes.filter(route => route !== 'Other');
     updatePref({
       ...buildDefaultEscapeRoutePatch(trimmed ? [...withoutOther, 'Other'] : withoutOther),
       customDefaultEscapeRoute: trimmed || undefined,
     });
+    customRouteDirtyRef.current = false;
   };
 
   // Unset training days = every day trains; show that as all-selected.
@@ -422,7 +433,10 @@ export function SettingsView({
         <View className="mt-3">
           <TextField
             value={customRoute}
-            onChangeText={setCustomRoute}
+            onChangeText={value => {
+              customRouteDirtyRef.current = true;
+              setCustomRoute(value);
+            }}
             onBlur={saveCustomRoute}
             placeholder="Custom escape route"
           />
