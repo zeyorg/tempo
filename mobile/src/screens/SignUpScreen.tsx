@@ -8,6 +8,7 @@ import { signInWithAppleNative, signInWithGoogleNative, signInWithOAuth, signUpO
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
 import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
+import { isValidEmail, runEmailSubmit } from '../shared/lib/email';
 
 export function SignUpView({
   onBack,
@@ -23,6 +24,7 @@ export function SignUpView({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const emailLoadingRef = useRef(false);
   const oauthLoadingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
@@ -30,33 +32,37 @@ export function SignUpView({
   const screen = useResponsive();
 
   const handleSignUp = async () => {
-    if (loading) return;
+    if (loading || emailLoadingRef.current || oauthLoadingRef.current) return;
     setError(null);
     setEmailTaken(false);
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return setError('Enter your email.');
+    if (!isValidEmail(trimmedEmail)) return setError('Enter a valid email address.');
     if (!password) return setError('Enter a password.');
     if (password.length < MIN_PASSWORD_LENGTH) return setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
 
-    setLoading(true);
-    const result = await signUpOrLinkEmail(trimmedEmail, password);
-    if (result.ok) {
-      if (result.needsEmailConfirmation) {
-        setLoading(false);
-        setAwaitingVerification(true);
-        return;
-      }
-      await onSuccess(); // keeps the button in its loading state through the push+nav
-      setLoading(false);
-      return;
-    }
-    setLoading(false);
-    setError(result.message);
-    if (result.emailTaken) setEmailTaken(true);
+    await runEmailSubmit({
+      guard: emailLoadingRef,
+      setLoading,
+      operation: async () => {
+        const result = await signUpOrLinkEmail(trimmedEmail, password);
+        if (result.ok) {
+          if (result.needsEmailConfirmation) {
+            setAwaitingVerification(true);
+            return;
+          }
+          await onSuccess(); // keeps the button in its loading state through the push+nav
+          return;
+        }
+        setError(result.message);
+        if (result.emailTaken) setEmailTaken(true);
+      },
+      onUnexpectedError: () => setError('Could not create your account. Check your connection and try again.'),
+    });
   };
 
   const handleOAuth = async (provider: OAuthProvider) => {
-    if (loading || oauthLoadingRef.current) return;
+    if (loading || oauthLoadingRef.current || emailLoadingRef.current) return;
     oauthLoadingRef.current = true;
     setLoading(true);
     setError(null);

@@ -107,7 +107,24 @@ export async function signInWithEmail(email: string, password: string): Promise<
     if (error.code === 'email_not_confirmed') {
       return { ok: false, message: 'Check your email to verify your account before signing in.' };
     }
-    return authError(error, 'Incorrect email or password.');
+    if (error.code === 'invalid_credentials') {
+      return authError(error, 'Incorrect email or password.');
+    }
+    if (
+      error.status === 429
+      || error.code === 'over_request_rate_limit'
+      || error.code === 'over_email_send_rate_limit'
+    ) {
+      return authError(error, 'Too many sign-in attempts. Wait a few minutes and try again.');
+    }
+    if (
+      error.name === 'AuthRetryableFetchError'
+      || error.status === 0
+      || /failed to fetch|network request failed/i.test(error.message)
+    ) {
+      return authError(error, 'Could not reach Tempo. Check your connection and try again.');
+    }
+    return authError(error, 'Sign-in failed. Please try again.');
   }
   return { ok: true };
 }

@@ -13,6 +13,7 @@ import {
 } from '../supabase/auth';
 import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
+import { isValidEmail, runEmailSubmit } from '../shared/lib/email';
 
 export function SignInView({
   onBack,
@@ -28,32 +29,38 @@ export function SignInView({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const emailLoadingRef = useRef(false);
   const oauthLoadingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const screen = useResponsive();
 
   const handleSignIn = async () => {
-    if (loading) return;
+    if (loading || emailLoadingRef.current || oauthLoadingRef.current) return;
     setError(null);
     setNotice(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return setError('Enter your email.');
+    if (!isValidEmail(trimmedEmail)) return setError('Enter a valid email address.');
     if (!password) return setError('Enter your password.');
 
-    setLoading(true);
-    const result = await signInWithEmail(trimmedEmail, password);
-    if (!result.ok) {
-      setLoading(false);
-      setError(result.message);
-      return;
-    }
-    await onSuccess();
-    setLoading(false);
+    await runEmailSubmit({
+      guard: emailLoadingRef,
+      setLoading,
+      operation: async () => {
+        const result = await signInWithEmail(trimmedEmail, password);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+        await onSuccess();
+      },
+      onUnexpectedError: () => setError('Could not sign in. Check your connection and try again.'),
+    });
   };
 
   const handleOAuth = async (provider: OAuthProvider) => {
-    if (loading || oauthLoadingRef.current) return;
+    if (loading || oauthLoadingRef.current || emailLoadingRef.current) return;
     oauthLoadingRef.current = true;
     setLoading(true);
     setError(null);
@@ -72,19 +79,22 @@ export function SignInView({
   };
 
   const handleForgotPassword = async () => {
-    if (loading) return;
+    if (loading || emailLoadingRef.current || oauthLoadingRef.current) return;
     setError(null);
     setNotice(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return setError('Enter your email first.');
-    setLoading(true);
-    try {
-      const result = await sendPasswordReset(trimmedEmail);
-      if (result.ok) setNotice('Password reset email sent. Check your inbox.');
-      else setError(result.message);
-    } finally {
-      setLoading(false);
-    }
+    if (!isValidEmail(trimmedEmail)) return setError('Enter a valid email address.');
+    await runEmailSubmit({
+      guard: emailLoadingRef,
+      setLoading,
+      operation: async () => {
+        const result = await sendPasswordReset(trimmedEmail);
+        if (result.ok) setNotice('Password reset email sent. Check your inbox.');
+        else setError(result.message);
+      },
+      onUnexpectedError: () => setError('Could not send the reset email. Check your connection and try again.'),
+    });
   };
 
   return (
