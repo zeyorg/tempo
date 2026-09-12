@@ -53,7 +53,7 @@ import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
 import { pushState, fetchAccountReconciliation, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
-import { createCloudSyncAuthorization } from '../supabase/cloudSyncAuthorization';
+import { createCloudSyncAuthorization, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import * as Linking from 'expo-linking';
 import {
@@ -239,6 +239,7 @@ function TempoApp() {
   // before reconciliation, or reconciliation failed offline). Account-scoped
   // destructive actions stay disabled until this is true.
   const [accountVerified, setAccountVerified] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>({ kind: 'idle' });
   // At most one follow-up celebration is ever queued, so a single pending
   // value beats a queue class -- but a rep can complete more than one
   // challenge at once (e.g. multi-device sync), so `name` carries every
@@ -453,6 +454,7 @@ function TempoApp() {
     ownerIdRef,
     cloudSyncAuthorizationRef.current,
     handleOwnershipVerified,
+    setCloudSyncStatus,
   );
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
@@ -479,6 +481,7 @@ function TempoApp() {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user || session.user.is_anonymous) {
         invalidateCloudAuthorization();
+        setCloudSyncStatus({ kind: 'idle' });
         setAccountEmail(null);
         setAccountVerified(false);
       }
@@ -492,6 +495,19 @@ function TempoApp() {
   // longer be the one signed in) and must be dropped, not applied.
   const signInTokenRef = useRef(0);
 
+  const rollbackIncompleteSignIn = useCallback(async (token: number) => {
+    invalidateCloudAuthorization();
+    const rollback = await authSignOut();
+    if (signInTokenRef.current !== token) return;
+    setCloudSyncStatus({ kind: 'error' });
+    Alert.alert(
+      'Sign-in incomplete',
+      rollback.ok
+        ? 'Your account data could not be verified. Your local reps are safe; check your connection and try signing in again.'
+        : 'Your account data could not be verified, and Tempo could not finish signing out. Your local reps are safe; check your connection and try again.',
+    );
+  }, [invalidateCloudAuthorization]);
+
   // After a successful sign-in: reconcile local cache with the cloud via the
   // shared TEM-243 decision (see fetchAccountReconciliation). Same account
   // (or local data never linked to any account) → merge local-wins and push
@@ -501,18 +517,18 @@ function TempoApp() {
   // the auth session, and keep the user on the auth screen with local data intact.
   const handleSignedIn = useCallback(async () => {
     const token = ++signInTokenRef.current;
-    const result = await fetchAccountReconciliation(ownerIdRef.current);
+    setCloudSyncStatus({ kind: 'syncing' });
+    let result;
+    try {
+      result = await fetchAccountReconciliation(ownerIdRef.current);
+    } catch (error) {
+      console.warn('[tempo] post-signin pull failed:', error instanceof Error ? error.message : error);
+      await rollbackIncompleteSignIn(token);
+      return;
+    }
     if (signInTokenRef.current !== token) return; // superseded by a newer sign-in
     if (!result.verified) {
-      invalidateCloudAuthorization();
-      const rollback = await authSignOut();
-      if (signInTokenRef.current !== token) return;
-      Alert.alert(
-        'Sign-in incomplete',
-        rollback.ok
-          ? 'Your account data could not be verified. Your local reps are safe; check your connection and try signing in again.'
-          : 'Your account data could not be verified, and Tempo could not finish signing out. Your local reps are safe; check your connection and try again.',
-      );
+      await rollbackIncompleteSignIn(token);
       return;
     }
     const { remote, userId, sameOwner } = result;
@@ -522,6 +538,11 @@ function TempoApp() {
     // previous, not-yet-reconciled account's data.
     const { data } = await supabase.auth.getUser();
     if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
+    if (!data.user || data.user.id !== userId) {
+      invalidateCloudAuthorization();
+      setCloudSyncStatus({ kind: 'error' });
+      return;
+    }
     cloudSyncAuthorizationRef.current.verify(userId);
     setAccountEmail(emailIfPermanent(data.user));
     setAccountVerified(true);
@@ -530,10 +551,18 @@ function TempoApp() {
     setUserState(next);
     persistUserState(next, userId);
     if (sameOwner) {
-      pushState(next).catch(err => console.warn('[tempo] post-signin push failed:', err?.message ?? err));
+      setCloudSyncStatus({ kind: 'syncing' });
+      pushState(next)
+        .then(() => setCloudSyncStatus({ kind: 'synced' }))
+        .catch(err => {
+          console.warn('[tempo] post-signin push failed:', err?.message ?? err);
+          setCloudSyncStatus({ kind: 'error' });
+        });
+    } else {
+      setCloudSyncStatus({ kind: 'synced' });
     }
     navigate('profile', 'back');
-  }, [invalidateCloudAuthorization, navigate, persistUserState]);
+  }, [invalidateCloudAuthorization, navigate, persistUserState, rollbackIncompleteSignIn]);
 
   const handleSignOut = useCallback(async () => {
     const outcome = await authSignOut();
@@ -544,6 +573,7 @@ function TempoApp() {
       return;
     }
     invalidateCloudAuthorization();
+    setCloudSyncStatus({ kind: 'idle' });
     setAccountEmail(null);
     setAccountVerified(false);
     // Local userState is intentionally preserved; anon sync resumes next launch.
@@ -1449,6 +1479,7 @@ function TempoApp() {
       onOpenSignUp={() => setScreen('signUp')}
       onOpenSignIn={() => setScreen('signIn')}
       accountEmail={accountEmail}
+      syncStatus={cloudSyncStatus}
       onSignOut={handleSignOut}
       onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
     />

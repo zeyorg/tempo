@@ -18,6 +18,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Cloud,
+  CloudOff,
   Dumbbell,
   Flame,
   Gauge,
@@ -26,6 +28,7 @@ import {
   LucideIcon,
   Route,
   RotateCcw,
+  RefreshCw,
   Settings,
   Minus,
   Sparkles,
@@ -80,6 +83,7 @@ import {
   getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
 import { COLORS } from '../shared/lib/colors';
+import type { CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 
 const EMBER = '#a33028';
 const TEAL = '#5c8567';
@@ -210,6 +214,7 @@ export function AnalyticsView({
   onOpenSignUp,
   onOpenSignIn,
   accountEmail,
+  syncStatus,
   onSignOut,
   onUpgrade,
 }: {
@@ -223,6 +228,7 @@ export function AnalyticsView({
   onOpenSignUp?: () => void;
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
+  syncStatus?: CloudSyncStatus;
   onSignOut?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
 }) {
@@ -330,7 +336,7 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
@@ -351,7 +357,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -687,6 +693,7 @@ function ProfileHeader({
   onOpenSignUp,
   onOpenSignIn,
   accountEmail,
+  syncStatus,
   onSignOut,
   premium,
   onUpgrade,
@@ -700,10 +707,25 @@ function ProfileHeader({
   onOpenSignUp?: () => void;
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
+  syncStatus?: CloudSyncStatus;
   onSignOut?: () => void;
   premium?: boolean;
   onUpgrade?: () => void;
 }) {
+  const syncPresentation = syncStatus?.kind === 'error'
+    ? {
+        Icon: CloudOff,
+        title: 'Sync needs attention',
+        detail: 'Your reps are safe on this device. Check your connection.',
+        tint: RUST,
+      }
+    : syncStatus?.kind === 'syncing'
+      ? { Icon: RefreshCw, title: 'Syncing your reps', detail: null, tint: CLAY }
+      : syncStatus?.kind === 'synced'
+        ? { Icon: Cloud, title: 'Cloud sync on', detail: null, tint: TEAL }
+        : null;
+  const SyncStatusIcon = syncPresentation?.Icon;
+
   return (
     <View className="mb-6 pt-3">
       <View className="flex-row items-center">
@@ -740,6 +762,22 @@ function ProfileHeader({
         <View className="mt-5">
           <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">Signed in as</Text>
           <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail}</Text>
+          {syncPresentation && SyncStatusIcon ? (
+            <View
+              accessible
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={[syncPresentation.title, syncPresentation.detail].filter(Boolean).join('. ')}
+              className="mt-2 flex-row items-start gap-2"
+            >
+              <SyncStatusIcon size={16} color={syncPresentation.tint} strokeWidth={1.9} />
+              <View className="min-w-0 flex-1">
+                <Text className="text-sm font-bold text-ink">{syncPresentation.title}</Text>
+                {syncPresentation.detail ? (
+                  <Text className="mt-0.5 text-sm leading-5 text-ink-mute">{syncPresentation.detail}</Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
           {onSignOut && (
             <MotionPressable
               onPress={() => {

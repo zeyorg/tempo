@@ -39,11 +39,10 @@ export async function getSyncUserId(): Promise<string | null> {
   return user && !user.is_anonymous ? user.id : null;
 }
 
-// Tracks the last userId that completed a successful pull. Delete-reconciliation
-// in pushState is gated behind this so (a) a fresh/offline device can't wipe the
-// cloud before it has seen it, and (b) account switches don't allow one user's
-// pull to authorize deletions for a different user.
-let hasPulledUserId: string | null = null;
+// Tracks the account and exact generation of the latest successful pull.
+// Delete reconciliation requires this exact proof, so a failed/superseded pull
+// or auth boundary cannot reuse older destructive authorization.
+let successfulPull: { userId: string; generation: number } | null = null;
 
 // Bumped by every pullState() call (fetchAccountReconciliation calls pullState
 // internally, so it's covered too) -- lets a pushState in flight detect that a
@@ -51,18 +50,23 @@ let hasPulledUserId: string | null = null;
 // step (built from a now-stale session-id snapshot) doesn't run and delete
 // rows a later, newer push already inserted.
 let generation = 0;
+let pushQueue: Promise<void> = Promise.resolve();
 
 /** Revoke destructive replace authorization at every authentication boundary. */
 export function invalidateCloudSyncAuthorization(): void {
-  hasPulledUserId = null;
+  successfulPull = null;
   generation += 1;
 }
 
-/** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
-export async function pullState(): Promise<UserState | null> {
-  generation += 1;
+type IdentifiedPull = { remote: UserState; userId: string };
+
+async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
+  const pullGeneration = ++generation;
   const userId = await getSyncUserId();
-  if (!userId) return null;
+  if (!userId) {
+    if (generation === pullGeneration) successfulPull = null;
+    return null;
+  }
 
   const [
     { data: profile, error: profileError },
@@ -76,19 +80,23 @@ export async function pullState(): Promise<UserState | null> {
     supabase.from('rep_categories').select('*').eq('user_id', userId).order('sort_order', { ascending: true }),
   ]);
 
-  // Treat a read error as "unknown", not "empty cloud". Returning null here keeps
-  // hasPulledOnce false so pushState's destructive delete-reconcile stays gated.
+  // Treat a read error as "unknown", not "empty cloud", and revoke any prior
+  // successful-pull proof before surfacing the failure to the caller.
   if (profileError || sessionsError || categoriesError) {
-    console.warn('[tempo] cloud pull failed:', profileError?.message ?? sessionsError?.message ?? categoriesError?.message);
-    return null;
+    if (generation === pullGeneration) successfulPull = null;
+    throw new Error(profileError?.message ?? sessionsError?.message ?? categoriesError?.message ?? 'Cloud pull failed.');
   }
 
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession: Partial<Omit<UserState, 'sessions'>> = profile
     ? profileToState(profile as ProfileRow)
     : {};
-  hasPulledUserId = userId;
-  return {
+  const currentUserId = await getSyncUserId();
+  if (generation !== pullGeneration || currentUserId !== userId) {
+    if (generation === pullGeneration) successfulPull = null;
+    return null;
+  }
+  const remote: UserState = {
     ...base,
     ...nonSession,
     sessions: (sessionRows ?? []).map(r => rowToSession(r as SessionRow)),
@@ -96,13 +104,16 @@ export async function pullState(): Promise<UserState | null> {
       ? categoryRows.map(row => rowToCategory(row as CategoryRow))
       : nonSession.repCategories,
   };
+  successfulPull = { userId, generation: pullGeneration };
+  return { remote, userId };
 }
 
-/** Push local state to the cloud (upsert profile + all sessions). Fire-and-forget. */
-export async function pushState(state: UserState): Promise<void> {
-  // Snapshot BEFORE the first await -- generation must reflect the moment this
-  // call started, not whatever it happens to be once getSyncUserId() resolves.
-  const myGeneration = generation;
+/** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
+export async function pullState(): Promise<UserState | null> {
+  return (await pullStateForCurrentAccount())?.remote ?? null;
+}
+
+async function performPush(state: UserState, requestedGeneration: number): Promise<void> {
   const userId = await getSyncUserId();
   if (!userId) return;
 
@@ -111,7 +122,7 @@ export async function pushState(state: UserState): Promise<void> {
       .from('profiles')
       .upsert({ id: userId, ...stateToProfile(state) }, { onConflict: 'id' })
   ).error;
-  if (profileError) console.warn('[tempo] profile push failed:', profileError.message);
+  if (profileError) throw new Error(profileError.message);
 
   // ponytail: upsert every session each push. Fine at this app's volume (≤ a few
   // hundred rows). If it grows, track a dirty set and upsert only changed rows.
@@ -120,7 +131,7 @@ export async function pushState(state: UserState): Promise<void> {
     const { error } = await runWithTransactionRetry(() =>
       supabase.rpc('upsert_sessions_lww', { p_sessions: rows })
     );
-    if (error) console.warn('[tempo] sessions push failed:', error.message);
+    if (error) throw new Error(error.message);
   }
 
   if (state.repCategories && state.repCategories.length > 0) {
@@ -128,7 +139,7 @@ export async function pushState(state: UserState): Promise<void> {
     const { error } = await runWithTransactionRetry(() =>
       supabase.rpc('upsert_rep_categories_lww', { p_categories: rows })
     );
-    if (error) console.warn('[tempo] category push failed:', error.message);
+    if (error) throw new Error(error.message);
   }
 
   // Reconcile deletes: remove cloud rows the user has deleted locally (replace
@@ -136,17 +147,29 @@ export async function pushState(state: UserState): Promise<void> {
   // wipe the cloud before it has seen it.
   // ponytail: correct while one anon user == one device. When account-linking
   // adds true multi-device, switch to soft-delete tombstones (a deleted_at col).
-  // generation === myGeneration additionally guards against THIS push having
-  // been superseded by a newer pull/reconcile while its own upserts above were
+  // Matching the request generation additionally guards against this push being
+  // superseded by a newer pull/reconcile while its own upserts above were
   // in flight -- without it, an older/slower push could still delete rows a
   // newer, already-completed push just inserted.
-  if (hasPulledUserId === userId && generation === myGeneration) {
+  if (
+    successfulPull?.userId === userId
+    && successfulPull.generation === requestedGeneration
+    && generation === requestedGeneration
+  ) {
     const ids = state.sessions.map(s => s.id).filter(id => SAFE_ID_RE.test(id));
     let del = supabase.from('sessions').delete().eq('user_id', userId);
     if (ids.length > 0) del = del.not('id', 'in', `(${ids.join(',')})`);
     const { error } = await del;
-    if (error) console.warn('[tempo] session delete-reconcile failed:', error.message);
+    if (error) throw new Error(error.message);
   }
+}
+
+/** Serialize pushes so an older snapshot can never finish after a newer one. */
+export function pushState(state: UserState): Promise<void> {
+  const requestedGeneration = generation;
+  const queued = pushQueue.then(() => performPush(state, requestedGeneration));
+  pushQueue = queued.catch(() => undefined);
+  return queued;
 }
 
 /** True once `localOwnerId` has been verified (by a successful pull) to
@@ -166,8 +189,9 @@ export type AccountReconciliation =
 export async function fetchAccountReconciliation(
   localOwnerId: string | null
 ): Promise<AccountReconciliation> {
-  const [remote, userId] = await Promise.all([pullState(), getSyncUserId()]);
-  if (!remote || !userId) return { verified: false };
+  const pulled = await pullStateForCurrentAccount();
+  if (!pulled) return { verified: false };
+  const { remote, userId } = pulled;
   return { verified: true, remote, userId, sameOwner: !localOwnerId || localOwnerId === userId };
 }
 

@@ -11,3 +11,16 @@ test('authorization follows the currently verified account and can be revoked', 
   authorization.invalidate();
   assert.strictEqual(authorization.isVerifiedFor('account-a'), false);
 });
+
+test('reconciliation revisions become stale after an auth boundary or newer verification', () => {
+  const authorization = createCloudSyncAuthorization();
+  const initialRevision = authorization.captureRevision();
+  assert.strictEqual(authorization.isCurrentRevision(initialRevision), true);
+
+  authorization.invalidate();
+  assert.strictEqual(authorization.isCurrentRevision(initialRevision), false);
+
+  const signedOutRevision = authorization.captureRevision();
+  authorization.verify('account-b');
+  assert.strictEqual(authorization.isCurrentRevision(signedOutRevision), false);
+});

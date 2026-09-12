@@ -364,7 +364,7 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
   }
 });
 
-test('an auth boundary revokes prior pull authorization before a failed same-account pull', async () => {
+test('a failed same-account pull revokes prior delete authorization without an auth boundary', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -400,11 +400,122 @@ test('an auth boundary revokes prior pull authorization before a failed same-acc
     const { invalidateCloudSyncAuthorization, pullState, pushState } = require('../src/supabase/sync');
     invalidateCloudSyncAuthorization();
     await pullState();
-    invalidateCloudSyncAuthorization();
     readsFail = true;
-    await pullState();
+    await assert.rejects(pullState(), /offline/);
     readsFail = false;
     await pushState({ sessions: [rep('stale-local')], onboardingComplete: true });
+    assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('account reconciliation rejects a remote snapshot if auth changes while it is loading', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let authRead = 0;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: {
+      id: authRead++ === 0 ? 'account-a' : 'account-b',
+      is_anonymous: false,
+    } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
+      : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
+  };
+
+  try {
+    const { fetchAccountReconciliation, invalidateCloudSyncAuthorization } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    const result = await fetchAccountReconciliation('account-a');
+    assert.deepStrictEqual(result, { verified: false });
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('overlapping pushes are serialized so the older snapshot finishes first', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const rpcSnapshots: string[][] = [];
+  let releaseFirst: (() => void) | undefined;
+  const firstRpcBlocked = new Promise<void>(resolve => { releaseFirst = resolve; });
+  let signalFirstStarted: (() => void) | undefined;
+  const firstStarted = new Promise<void>(resolve => { signalFirstStarted = resolve; });
+
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async () => ({ error: null }) }
+      : { delete: () => ({ eq: () => ({ not: async () => ({ error: null }) }) }) },
+    rpc: async (_name: string, args: { p_sessions: { id: string }[] }) => {
+      rpcSnapshots.push(args.p_sessions.map(row => row.id));
+      if (rpcSnapshots.length === 1) {
+        signalFirstStarted?.();
+        await firstRpcBlocked;
+      }
+      return { error: null };
+    },
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pushState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    const first = pushState({ sessions: [rep('a')], onboardingComplete: true });
+    await firstStarted;
+    const second = pushState({ sessions: [rep('a'), rep('b')], onboardingComplete: true });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepStrictEqual(rpcSnapshots, [['a']]);
+    releaseFirst?.();
+    await Promise.all([first, second]);
+    assert.deepStrictEqual(rpcSnapshots, [['a'], ['a', 'b']]);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('a failed profile push rejects and stops sessions, categories, and delete reconciliation', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let rpcCalls = 0;
+  let deleteCalls = 0;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async () => ({ error: { message: 'profile offline' } }) }
+      : {
+          delete: () => {
+            deleteCalls += 1;
+            return { eq: () => ({ not: async () => ({ error: null }) }) };
+          },
+        },
+    rpc: async () => {
+      rpcCalls += 1;
+      return { error: null };
+    },
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pushState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    await assert.rejects(
+      pushState({
+        sessions: [rep('a')],
+        onboardingComplete: true,
+        repCategories: [{ id: 'cat', name: 'Study', color: '#123456', sortOrder: 0, updatedAt: 1 }],
+      }),
+      /profile offline/,
+    );
+    assert.strictEqual(rpcCalls, 0);
     assert.strictEqual(deleteCalls, 0);
   } finally {
     client.supabase = originalSupabase;
