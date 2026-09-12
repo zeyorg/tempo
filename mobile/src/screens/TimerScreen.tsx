@@ -188,7 +188,13 @@ export function TimerView({
   // that resume should land straight on the running timer, not replay the intro.
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
   const [targetReached, setTargetReached] = useState(false);
-  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(resumeState?.parkedThoughts ?? []);
+  // Cold-resume (resumeState) and warm resume (sessionConfig, e.g. backing out
+  // of Rate Session) are two different restore paths -- fall back to whichever
+  // is present, same as elapsed/pauses above, or a note parked before the
+  // first finish is silently dropped once a warm-resumed rep parks another (F-032).
+  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(
+    resumeState?.parkedThoughts ?? sessionConfig.parkedThoughts ?? [],
+  );
   const [parkThoughtOpen, setParkThoughtOpen] = useState(false);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);

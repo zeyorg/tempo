@@ -62,3 +62,54 @@ test('rep editor clears an optional target with zero hours and minutes', () => {
 
   assert.strictEqual(updated.targetDurationMinutes, undefined);
 });
+
+// F-066: shortening actual time must not leave an urge "firing" after the
+// rep's own newly recomputed end -- pauses/urge timing has to shrink with it.
+test('rep editor clamps urge timing to a shortened actual duration', () => {
+  const repWithUrge: SessionData = {
+    ...rep,
+    durationSeconds: 30 * 60,
+    endTime: rep.startTime + 30 * 60 * 1_000,
+    pauses: [
+      { type: 'urge', startTime: rep.startTime + 25 * 60 * 1_000, durationSeconds: 50, pausedAtElapsedSeconds: 1500, returnedToFocusAtElapsedSeconds: 1550 },
+    ],
+  };
+
+  const updated = applyRepEdits(repWithUrge, {
+    goal: repWithUrge.goal,
+    actualHours: '0',
+    actualMinutes: '5',
+    targetHours: '0',
+    targetMinutes: '30',
+    outcome: 'completed',
+  });
+
+  assert.strictEqual(updated.durationSeconds, 300);
+  const urge = updated.pauses?.[0];
+  assert.strictEqual(urge?.pausedAtElapsedSeconds, 300);
+  assert.strictEqual(urge?.returnedToFocusAtElapsedSeconds, 300);
+});
+
+test('rep editor leaves in-bounds urge timing untouched when duration is extended', () => {
+  const repWithUrge: SessionData = {
+    ...rep,
+    durationSeconds: 5 * 60,
+    endTime: rep.startTime + 5 * 60 * 1_000,
+    pauses: [
+      { type: 'urge', startTime: rep.startTime + 60 * 1_000, durationSeconds: 30, pausedAtElapsedSeconds: 60, returnedToFocusAtElapsedSeconds: 90 },
+    ],
+  };
+
+  const updated = applyRepEdits(repWithUrge, {
+    goal: repWithUrge.goal,
+    actualHours: '0',
+    actualMinutes: '30',
+    targetHours: '0',
+    targetMinutes: '30',
+    outcome: 'completed',
+  });
+
+  const urge = updated.pauses?.[0];
+  assert.strictEqual(urge?.pausedAtElapsedSeconds, 60);
+  assert.strictEqual(urge?.returnedToFocusAtElapsedSeconds, 90);
+});

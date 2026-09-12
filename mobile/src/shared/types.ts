@@ -20,6 +20,11 @@ export interface PauseBlock {
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
+  // True only for an urge reconstructed from memory during stale-recovery
+  // rating (RateSessionScreen's "how many urges do you remember" control) --
+  // its startTime/durationSeconds are synthesized placeholders, not measured
+  // live, so RepTimeline must not present them as an exact recorded time (F-046).
+  recalled?: boolean;
 }
 
 export interface ParkedThought {

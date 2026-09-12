@@ -28,6 +28,13 @@ function elapsedSecondsOf(pause: PauseBlock, session: SessionData) {
 }
 
 function detailSentence(pause: PauseBlock) {
+  // Recalled urges have a synthesized startTime/durationSeconds placeholder,
+  // not a measured event -- never present that fabricated precision as fact (F-046).
+  if (pause.recalled) {
+    return typeof pause.returnedToFocusAtElapsedSeconds === 'number'
+      ? 'Remembered afterward and marked as returned. Exact time and return length weren’t recorded live.'
+      : 'Remembered afterward. Exact time wasn’t recorded live.';
+  }
   const at = format(pause.startTime, 'h:mm a');
   if (pause.type === 'valid') {
     const until = format(pause.startTime + pause.durationSeconds * 1000, 'h:mm a');
@@ -77,7 +84,9 @@ function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; sessio
           {!isValid && (
             <View className={`rounded-full px-2 py-0.5 ${isReturned ? 'bg-sage/15' : 'bg-rust/15'}`}>
               <Text className={`text-xs font-semibold ${isReturned ? 'text-sage' : 'text-rust'}`}>
-                {isReturned ? `Returned · ${pause.durationSeconds}s` : 'Escaped'}
+                {isReturned
+                  ? pause.recalled ? 'Returned' : `Returned · ${pause.durationSeconds}s`
+                  : 'Escaped'}
               </Text>
             </View>
           )}

@@ -914,7 +914,10 @@ function TempoApp() {
         rating,
         ...restExtras,
         pauses: updatedPauses || activeSession.pauses,
-        ...(activeSession.recoveredFromStaleRep && restExtras.durationSeconds !== undefined
+        // endTime must stay coherent with an edited actual duration (F-045) --
+        // not just for recovered stale reps, the same invariant repEditor.ts
+        // already enforces for Log edits.
+        ...(restExtras.durationSeconds !== undefined
           ? { endTime: (activeSession.startTime || Date.now()) + restExtras.durationSeconds * 1000 }
           : {}),
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),

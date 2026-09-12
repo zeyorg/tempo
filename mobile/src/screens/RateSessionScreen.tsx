@@ -249,6 +249,10 @@ export function RateSession({
           startTime: (activeSession.startTime || Date.now()) + prev.length + 1,
           durationSeconds: 0,
           pausedAtElapsedSeconds: elapsed,
+          // startTime/durationSeconds above are synthesized placeholders, not a
+          // measured event -- mark it so Log/RepTimeline never presents this
+          // fabricated timing as an exact recorded fact (F-046).
+          recalled: true,
         },
       ];
     });
