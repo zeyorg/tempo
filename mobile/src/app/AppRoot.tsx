@@ -63,7 +63,7 @@ import { supabase, isSupabaseConfigured } from '../supabase/client';
 import { pushState, fetchAccountReconciliation, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
-import { establishSessionFromUrl, isResetPasswordLink, signOut as authSignOut, deleteAccount } from '../supabase/auth';
+import { establishSessionFromUrl, getAuthCallbackKind, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import * as Linking from 'expo-linking';
 import {
   AnalyticsView,
@@ -283,6 +283,7 @@ function TempoApp() {
   // before reconciliation, or reconciliation failed offline). Account-scoped
   // destructive actions stay disabled until this is true.
   const [accountVerified, setAccountVerified] = useState(false);
+  const [passwordRecoveryUserId, setPasswordRecoveryUserId] = useState<string | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>({ kind: 'idle' });
   // At most one follow-up celebration is ever queued, so a single pending
   // value beats a queue class -- but a rep can complete more than one
@@ -553,6 +554,14 @@ function TempoApp() {
         setCloudSyncStatus({ kind: 'idle' });
         setAccountEmail(null);
         setAccountVerified(false);
+      } else if (ownerIdRef.current !== session.user.id) {
+        // A recovery/confirmation callback can replace a permanent session.
+        // Revoke the old account's authorization before any hook can push
+        // through the new JWT; the deep-link path will verify and reconcile it.
+        invalidateCloudAuthorization();
+        setCloudSyncStatus({ kind: 'syncing' });
+        setAccountEmail(null);
+        setAccountVerified(false);
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -584,7 +593,13 @@ function TempoApp() {
   // skip the push, so we never blend or delete another account's real data.
   // Unverifiable (offline/signed-out) → revoke cloud authorization, roll back
   // the auth session, and keep the user on the auth screen with local data intact.
-  const handleSignedIn = useCallback(async () => {
+  const handleSignedIn = useCallback(async ({
+    expectedUserId,
+    navigateOnSuccess = true,
+  }: {
+    expectedUserId?: string;
+    navigateOnSuccess?: boolean;
+  } = {}): Promise<boolean> => {
     const token = ++signInTokenRef.current;
     setCloudSyncStatus({ kind: 'syncing' });
     let result;
@@ -593,24 +608,29 @@ function TempoApp() {
     } catch (error) {
       console.warn('[tempo] post-signin pull failed:', error instanceof Error ? error.message : error);
       await rollbackIncompleteSignIn(token);
-      return;
+      return false;
     }
-    if (signInTokenRef.current !== token) return; // superseded by a newer sign-in
+    if (signInTokenRef.current !== token) return false; // superseded by a newer sign-in
     if (!result.verified) {
       await rollbackIncompleteSignIn(token);
-      return;
+      return false;
     }
     const { remote, userId, sameOwner } = result;
+    if (expectedUserId && userId !== expectedUserId) {
+      invalidateCloudAuthorization();
+      await rollbackIncompleteSignIn(token);
+      return false;
+    }
     // Only set accountEmail now that reconciliation has actually verified --
     // the auth-state listener deliberately skips this for a sign-in event, so
     // the UI never shows a new account's email while userState still holds a
     // previous, not-yet-reconciled account's data.
     const { data } = await supabase.auth.getUser();
-    if (signInTokenRef.current !== token) return; // superseded while awaiting getUser()
-    if (!data.user || data.user.id !== userId) {
+    if (signInTokenRef.current !== token) return false; // superseded while awaiting getUser()
+    if (!data.user || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
       invalidateCloudAuthorization();
-      setCloudSyncStatus({ kind: 'error' });
-      return;
+      await rollbackIncompleteSignIn(token);
+      return false;
     }
     cloudSyncAuthorizationRef.current.verify(userId);
     setAccountEmail(emailIfPermanent(data.user));
@@ -633,8 +653,13 @@ function TempoApp() {
     } else {
       setCloudSyncStatus({ kind: 'synced' });
     }
-    navigate('profile', 'back');
+    if (navigateOnSuccess) navigate('profile', 'back');
+    return true;
   }, [invalidateCloudAuthorization, navigate, persistUserState, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+
+  const handleStandardSignIn = useCallback(async () => {
+    await handleSignedIn();
+  }, [handleSignedIn]);
 
   const handleSignOut = useCallback(async () => {
     const freshState = createFreshSignedOutState();
@@ -716,15 +741,36 @@ function TempoApp() {
     navigate('profile', 'back');
   }, [navigate]);
 
-  // Deep-link handler: route Supabase password-reset links to the Reset Password
-  // screen. detectSessionInUrl is off in our client, so establish the recovery
-  // session from the URL token first. Only adds a listener — no other screen logic.
+  // Deep-link handler for password recovery and email confirmation/change.
+  // detectSessionInUrl is off, so the callback must establish a verified session
+  // and reconcile that exact identity before any credential UI or success claim.
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const handleUrl = async (url: string | null) => {
-      if (!isResetPasswordLink(url)) return;
-      await establishSessionFromUrl(url as string);
-      setScreen('resetPassword');
+      const kind = getAuthCallbackKind(url);
+      if (!kind || !url) return;
+      const result = await establishSessionFromUrl(url);
+      if (!result.ok) {
+        Alert.alert('Link could not be verified', result.message);
+        return;
+      }
+      invalidateCloudAuthorization();
+      setAccountEmail(null);
+      setAccountVerified(false);
+      setCloudSyncStatus({ kind: 'syncing' });
+      const reconciled = await handleSignedIn({
+        expectedUserId: result.userId,
+        navigateOnSuccess: false,
+      });
+      if (!reconciled) return;
+      if (result.kind === 'recovery') {
+        setPasswordRecoveryUserId(result.userId);
+        setScreen('resetPassword');
+        return;
+      }
+      setPasswordRecoveryUserId(null);
+      Alert.alert('Email confirmed', 'Your account is verified and ready to use.');
+      navigate('profile', 'back');
     };
     Linking.getInitialURL().then(handleUrl).catch(() => {});
     const sub = Linking.addEventListener('url', ({ url }) => { handleUrl(url).catch(() => {}); });
@@ -741,7 +787,7 @@ function TempoApp() {
         win.removeEventListener('tempo:simulate-deeplink', onSimulated);
       }
     };
-  }, []);
+  }, [handleSignedIn, invalidateCloudAuthorization, navigate]);
 
   useEffect(() => {
     if (!loading && !userState.onboardingComplete && screen !== 'resetPassword') {
@@ -1387,7 +1433,7 @@ function TempoApp() {
           onSignIn={() => navigate('signIn')}
           // Same pull→merge(local wins)→push as sign-in: uploads the user's local
           // reps to their brand-new account (or preserves data on anon upgrade).
-          onSuccess={handleSignedIn}
+          onSuccess={handleStandardSignIn}
         />
       );
     }
@@ -1396,15 +1442,22 @@ function TempoApp() {
         <SignInView
           onBack={() => navigate('profile', 'back')}
           onCreateAccount={() => navigate('signUp')}
-          onSuccess={handleSignedIn}
+          onSuccess={handleStandardSignIn}
         />
       );
     }
-    if (screen === 'resetPassword') {
+    if (screen === 'resetPassword' && passwordRecoveryUserId) {
       return (
         <ResetPasswordView
-          onBack={() => navigate('profile', 'back')}
-          onSuccess={() => navigate('profile', 'back')}
+          recoveryUserId={passwordRecoveryUserId}
+          onBack={() => {
+            setPasswordRecoveryUserId(null);
+            navigate('profile', 'back');
+          }}
+          onSuccess={() => {
+            setPasswordRecoveryUserId(null);
+            navigate('profile', 'back');
+          }}
         />
       );
     }
@@ -1530,7 +1583,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, fontsTimedOut, introFinished, screen, staleRecovery, userState, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, fontsTimedOut, handleStandardSignIn, introFinished, passwordRecoveryUserId, screen, staleRecovery, userState, navigate]);
 
   const isDashboardReady = !loading && (fontsLoaded || fontsTimedOut) && userState.onboardingComplete;
 
