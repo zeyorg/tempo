@@ -10,6 +10,7 @@ import {
   resolveForegroundState,
 } from './sync';
 import { mergeState } from './merge';
+import type { CloudSyncAuthorization } from './cloudSyncAuthorization';
 
 const PUSH_DEBOUNCE_MS = 1500;
 
@@ -33,6 +34,7 @@ export function useCloudSync(
   setUserState: React.Dispatch<React.SetStateAction<UserState>>,
   loading: boolean,
   ownerIdRef: React.MutableRefObject<string | null>,
+  cloudSyncAuthorization: CloudSyncAuthorization,
   // Fired only once reconciliation proves the local cache belongs to the
   // signed-in user, so the UI can reveal the account email alongside data whose
   // ownership is actually verified (and not before).
@@ -42,9 +44,6 @@ export function useCloudSync(
   // Gates all pushes until the first pull has settled, so a fresh device can't
   // push empty/default local state over real cloud data before the merge runs.
   const initialPullSettledRef = useRef(false);
-  // A settled request is not necessarily a verified account. Keep writes
-  // blocked until a pull proves which signed-in user owns the local cache.
-  const ownershipVerifiedRef = useRef(false);
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const foregroundReconcileInFlightRef = useRef(false);
   // Pull + merge once, after the local state has loaded.
@@ -54,7 +53,7 @@ export function useCloudSync(
     fetchAccountReconciliation(ownerIdRef.current)
       .then(result => {
         if (!result.verified) return;
-        ownershipVerifiedRef.current = true;
+        cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
@@ -70,12 +69,11 @@ export function useCloudSync(
   // and only when the local cache is verified to belong to the signed-in user).
   useEffect(() => {
     if (loading || !isSupabaseConfigured || !initialPullSettledRef.current) return;
-    if (!ownershipVerifiedRef.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
     pushTimer.current = setTimeout(() => {
       if (foregroundReconcileInFlightRef.current) return;
       getSyncUserId().then(userId => {
-        if (!userId || ownerIdRef.current !== userId) return;
+        if (!userId || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
         pushState(userState).catch(err => console.warn('[tempo] cloud push failed:', err?.message ?? err));
       });
     }, PUSH_DEBOUNCE_MS);
@@ -100,7 +98,7 @@ export function useCloudSync(
       reconcileForegroundState(ownerIdRef.current)
         .then(result => {
           if (!result.verified) return; // still can't verify; try again next foreground
-          ownershipVerifiedRef.current = true;
+          cloudSyncAuthorization.verify(result.userId);
           ownerIdRef.current = result.userId;
           onOwnershipVerified?.(result.userId);
           setUserState(prev => resolveForegroundState(prev, result));

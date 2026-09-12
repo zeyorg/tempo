@@ -364,6 +364,54 @@ test('pushState skips stale delete reconciliation after a newer pull', async () 
   }
 });
 
+test('an auth boundary revokes prior pull authorization before a failed same-account pull', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  let readsFail = false;
+  let deleteCalls = 0;
+  const readResult = () => readsFail
+    ? { data: null, error: { message: 'offline' } }
+    : { data: [], error: null };
+
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? {
+          select: () => ({ eq: () => ({ maybeSingle: async () => readsFail
+            ? { data: null, error: { message: 'offline' } }
+            : { data: null, error: null } }) }),
+          upsert: async () => ({ error: null }),
+        }
+      : table === 'sessions'
+        ? {
+            select: () => ({ eq: () => ({ order: async () => readResult() }) }),
+            delete: () => {
+              deleteCalls += 1;
+              return { eq: () => ({ not: async () => ({ error: null }) }) };
+            },
+          }
+        : { select: () => ({ eq: () => ({ order: async () => readResult() }) }) },
+    rpc: async () => ({ error: null }),
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pullState, pushState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    await pullState();
+    invalidateCloudSyncAuthorization();
+    readsFail = true;
+    await pullState();
+    readsFail = false;
+    await pushState({ sessions: [rep('stale-local')], onboardingComplete: true });
+    assert.strictEqual(deleteCalls, 0);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
 test('pushState sends semantic edit clocks through the conditional LWW RPC', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;

@@ -52,6 +52,12 @@ let hasPulledUserId: string | null = null;
 // rows a later, newer push already inserted.
 let generation = 0;
 
+/** Revoke destructive replace authorization at every authentication boundary. */
+export function invalidateCloudSyncAuthorization(): void {
+  hasPulledUserId = null;
+  generation += 1;
+}
+
 /** Pull the signed-in user's cloud state. Returns null when unconfigured/signed-out. */
 export async function pullState(): Promise<UserState | null> {
   generation += 1;
