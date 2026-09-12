@@ -143,6 +143,17 @@ test('cancellation falls back to marker removal when cancelled-state overwrite f
   assert.deepStrictEqual(await baseStore.load(), { state, ownerId: 'account-a' });
 });
 
+test('local recovery reset removes both user state and an account-reset marker', async () => {
+  const { backend, values } = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
+    [ACCOUNT_RESET_PENDING_KEY]: 'pending',
+  });
+  await createUserStateStore(backend).clearForRecovery();
+
+  assert.strictEqual(values.has(USER_STATE_KEY), false);
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+});
+
 function storeBackendWithFailedRemove(backend: ReturnType<typeof memoryBackend>['backend']) {
   return {
     ...backend,

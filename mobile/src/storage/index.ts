@@ -51,3 +51,7 @@ export async function cancelLocalAccountReset(): Promise<void> {
 export async function completeLocalAccountReset(freshState: UserState): Promise<void> {
   return store.completeAccountReset(freshState);
 }
+
+export async function clearLocalUserStateForRecovery(): Promise<void> {
+  return store.clearForRecovery();
+}

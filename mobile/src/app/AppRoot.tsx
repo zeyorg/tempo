@@ -1530,9 +1530,9 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeSession, loading, fontsLoaded, introFinished, screen, staleRecovery, userState, navigate, handleSignedIn]);
+  }, [activeSession, loading, fontsLoaded, fontsTimedOut, introFinished, screen, staleRecovery, userState, navigate, handleSignedIn]);
 
-  const isDashboardReady = !loading && fontsLoaded && userState.onboardingComplete;
+  const isDashboardReady = !loading && (fontsLoaded || fontsTimedOut) && userState.onboardingComplete;
 
   // Fires the ambient App Store rating request (TEM-132) once the current screen has settled —
   // never call this synchronously inside a tap handler, per Apple's guidance.
