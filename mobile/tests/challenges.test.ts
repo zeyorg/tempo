@@ -1,4 +1,4 @@
-import { CHALLENGES, startChallenge, syncChallengeProgress } from '../src/shared/lib/challenges';
+import { CHALLENGES, getChallengeById, startChallenge, syncChallengeProgress } from '../src/shared/lib/challenges';
 import { todayKeyFromTime } from '../src/shared/lib/dateTime';
 import { SessionData, UserState } from '../src/shared/types';
 
@@ -101,4 +101,54 @@ test('syncChallengeProgress never appends a duplicate completion for an already-
   assert.strictEqual(completedEntries.length, 1, 'must not duplicate an already-completed challenge id');
   assert.strictEqual(newlyCompleted.length, 0, 'an already-completed challenge must not celebrate again');
   assert.strictEqual(synced.activeChallenges?.length, 0, 'the stale active duplicate must still be cleared out');
+});
+
+test('manual-only sessions do not complete the starter-3day challenge (F-129)', () => {
+  const def = getChallengeById('starter-3day')!;
+  const startDate = todayKeyFromTime(Date.now());
+  const manualSessions = [0, 1, 2].map(daysAgo => session({
+    startTime: Date.now() - daysAgo * 24 * 60 * 60 * 1000,
+    isManual: true,
+  }));
+  assert.strictEqual(def.computeProgress(manualSessions, startDate), 0, 'manual-only days must not count toward starter-3day');
+});
+
+test('mixing manual and live sessions only counts the live ones toward starter-3day (F-129)', () => {
+  const def = getChallengeById('starter-3day')!;
+  const startDate = todayKeyFromTime(Date.now());
+  // The challenge window runs forward from startDate (today) for 3 days, so both
+  // fixtures must fall on/after today, not before it.
+  const sessions = [
+    session({ startTime: Date.now(), isManual: true }), // manual today -- must not count
+    session({ startTime: Date.now() + 1 * 24 * 60 * 60 * 1000, isManual: false }), // live tomorrow -- counts
+  ];
+  assert.strictEqual(def.computeProgress(sessions, startDate), 1);
+});
+
+test('manual returns do not complete return-trio (F-129)', () => {
+  const def = getChallengeById('return-trio')!;
+  const startDate = todayKeyFromTime(Date.now());
+  const manualReturns = [0, 1, 2].map(() => session({
+    outcome: 'returned',
+    isManual: true,
+    pauses: [{
+      type: 'urge',
+      startTime: Date.now() - 60 * 1000,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: 60,
+      returnedToFocusAtElapsedSeconds: 400,
+    }],
+  }));
+  assert.strictEqual(def.computeProgress(manualReturns, startDate), 0);
+});
+
+test('a manual deep-cut rep does not complete deep-cut (F-129)', () => {
+  const def = getChallengeById('deep-cut')!;
+  const startDate = todayKeyFromTime(Date.now());
+  const manualDeepCut = [session({
+    outcome: 'completed',
+    durationSeconds: 50 * 60,
+    isManual: true,
+  })];
+  assert.strictEqual(def.computeProgress(manualDeepCut, startDate), 0);
 });

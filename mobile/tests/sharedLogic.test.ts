@@ -130,6 +130,10 @@ test('escaped outcome saves as failed', () => {
   const metrics = getFocusRepMetrics([escaped]);
   assert.strictEqual(metrics.failedReps, 1);
   assert.strictEqual(metrics.completedReps, 0);
+  // F-021: zero urges + zero valid pauses alone must not count as "clean" --
+  // an explicitly Escaped/failed rep must not unlock Endurance-style progression
+  // while Log and Personal Records simultaneously say it was not Clean.
+  assert.strictEqual(metrics.longestCleanRep, 0);
 });
 
 test('stamina advances after enough clean target completions', () => {

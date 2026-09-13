@@ -39,7 +39,10 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 3,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 3);
-      const focus = window.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60);
+      // Manual/backfilled entries didn't happen live during the challenge window --
+      // excluding them matches stamina.ts and AppRoot.tsx's isFirstQualifyingRep,
+      // the other two places this same save path already excludes manual (F-129).
+      const focus = window.filter(s => !s.isManual && !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60);
       const days = new Set(focus.map(s => todayKeyFromTime(s.startTime)));
       return Math.min(3, days.size);
     },
@@ -52,7 +55,8 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 7,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 7);
-      return Math.min(3, window.filter(s => getRepStatus(s) === 'returned').length);
+      // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
+      return Math.min(3, window.filter(s => !s.isManual && getRepStatus(s) === 'returned').length);
     },
   },
   {
@@ -63,7 +67,9 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 30,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 30);
+      // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
       return Math.min(1, window.filter(s =>
+        !s.isManual &&
         s.durationSeconds >= 45 * 60 &&
         getRepStatus(s) === 'completed' &&
         !s.isEmergencyUrge &&

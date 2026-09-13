@@ -52,22 +52,30 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
 
   const records: PersonalRecord[] = [];
 
+  // Trained range is already safe -- getStaminaTracking excludes manual sessions
+  // from level credit internally.
   const range = getStaminaTracking(sessions).currentDurationTarget;
   if (range > 0) {
     records.push({ kind: 'range', label: 'Trained range', value: `${range}m` });
   }
 
-  const fuses = focus.map(getFirstUrgeMinute).filter((value): value is number => value !== null);
+  // Fuse/clean/returns must exclude manual (backfilled) entries -- a user never
+  // lived through a manual log today, so it must not set a personal record any
+  // more than it should count toward challenges or stamina (F-130; mirrors the
+  // existing !isManual guard in stamina.ts/urgeInsights.ts/logFilters.ts).
+  const liveFocus = focus.filter(s => !s.isManual);
+
+  const fuses = liveFocus.map(getFirstUrgeMinute).filter((value): value is number => value !== null);
   if (fuses.length > 0) {
     records.push({ kind: 'fuse', label: 'Longest first urge', value: `${Math.max(...fuses)}m` });
   }
 
-  const longestClean = focus.filter(isCleanRep).reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
+  const longestClean = liveFocus.filter(isCleanRep).reduce((best, s) => Math.max(best, Math.floor(s.durationSeconds / 60)), 0);
   if (longestClean > 0) {
     records.push({ kind: 'clean', label: 'Longest clean rep', value: `${longestClean}m` });
   }
 
-  const returnsByDay = focus.reduce<Record<string, number>>((acc, s) => {
+  const returnsByDay = liveFocus.reduce<Record<string, number>>((acc, s) => {
     if (getRepStatus(s) !== 'returned') return acc;
     const key = dayKey(s.startTime);
     acc[key] = (acc[key] || 0) + 1;
@@ -106,7 +114,14 @@ export function detectPersonalBest(
 
   if (!isCountableFocusRep(newSession)) return null;
 
-  const priorFocus = priorSessions.filter(isCountableFocusRep);
+  // A manual/backfilled entry never happened live today -- it must not fire the
+  // fuse/clean/returns celebration any more than it should set a record in
+  // getPersonalRecords above (F-130). The trained-range milestone above is
+  // unaffected: getStaminaTracking already excludes manual sessions from level
+  // credit internally.
+  if (newSession.isManual) return null;
+
+  const priorFocus = priorSessions.filter(isCountableFocusRep).filter(s => !s.isManual);
 
   // 2. Longest first urge — held attention longer than ever before the first urge.
   const newFuse = getFirstUrgeMinute(newSession);

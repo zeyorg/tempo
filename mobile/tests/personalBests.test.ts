@@ -102,6 +102,35 @@ test('getPersonalRecords returns nothing for an account with no countable reps',
   assert.deepStrictEqual(getPersonalRecords([]), []);
 });
 
+// F-130: manual/backfilled entries never happened live, so they must not set a
+// fuse, clean, or returns record -- mirrors the existing !isManual guard in
+// stamina.ts / urgeInsights.ts / logFilters.ts. The range record is unaffected
+// because it already delegates to getStaminaTracking, which excludes manual
+// sessions internally.
+test('getPersonalRecords excludes manual entries from fuse and clean records', () => {
+  const manualOnly = [
+    baseSession({ isManual: true, outcome: 'completed', durationSeconds: 40 * 60, targetDurationMinutes: 40, pauses: [urgeAtMinute(30)] }),
+  ];
+  const records = getPersonalRecords(manualOnly);
+  const byKind = Object.fromEntries(records.map(r => [r.kind, r]));
+  assert.ok(!('fuse' in byKind), 'a manual-only session must not set a fuse record');
+  assert.ok(!('clean' in byKind), 'a manual-only session must not set a clean record');
+});
+
+test('a manual/backfilled rep never fires the personal-best celebration itself (F-130)', () => {
+  const manualFresh = baseSession({ isManual: true, outcome: 'completed', pauses: [urgeAtMinute(20)] });
+  assert.strictEqual(detectPersonalBest([], manualFresh), null);
+});
+
+test('detectPersonalBest ignores a manual entry when computing the prior fuse record (F-130)', () => {
+  const livePriorBest = baseSession({ outcome: 'completed', pauses: [urgeAtMinute(5)] });
+  // An inflated manual prior must not raise the bar a live rep has to clear.
+  const manualPrior = baseSession({ isManual: true, outcome: 'completed', pauses: [urgeAtMinute(30)] });
+  const freshLive = baseSession({ outcome: 'completed', pauses: [urgeAtMinute(9)] });
+  const pb = detectPersonalBest([livePriorBest, manualPrior], freshLive);
+  assert.ok(pb && pb.kind === 'fuse', `expected a fuse PR ignoring the inflated manual prior, got ${pb?.kind ?? 'null'}`);
+});
+
 test('getPersonalRecords surfaces range, fuse and clean records with real values', () => {
   const sessions = [
     baseSession({ outcome: 'completed', durationSeconds: 15 * 60, targetDurationMinutes: 15 }),
