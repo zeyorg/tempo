@@ -229,13 +229,17 @@ export function PlanSession({
   // Carries/borrows into the hour on a minute-boundary crossing (F-052) --
   // the plain `(m +/- 5 + 60) % 60` wrap used to silently leave schedHour
   // untouched, so -5 from 09:00 became 09:55 instead of 08:55.
+  // Uses the functional setState form throughout (not the current schedMinute/
+  // schedHour closure values) so two taps landing in the same render cycle
+  // each apply against the other's result instead of both reading the same
+  // stale minute and one silently being dropped.
   const adjustSchedMinutes = (delta: number) => {
-    let minute = schedMinute + delta;
-    let hour = schedHour;
-    if (minute >= 60) { hour = (hour + 1) % 24; minute -= 60; }
-    if (minute < 0) { hour = (hour - 1 + 24) % 24; minute += 60; }
-    setSchedHour(hour);
-    setSchedMinute(minute);
+    setSchedMinute(prevMinute => {
+      let minute = prevMinute + delta;
+      if (minute >= 60) { setSchedHour(h => (h + 1) % 24); minute -= 60; }
+      if (minute < 0) { setSchedHour(h => (h - 1 + 24) % 24); minute += 60; }
+      return minute;
+    });
   };
 
   const toggleSchedDay = (day: number) => {

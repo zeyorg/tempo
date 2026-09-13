@@ -85,6 +85,29 @@ test('F-027: a session from a prior occurrence does not suppress a new due occur
   assert.strictEqual(isScheduledRepDueNow(rep, todayDuringWindow, [yesterdaysCompletion]), true);
 });
 
+// F-027 follow-up: the occurrence-consumption check must use the exact
+// occurrence anchor, not one reconstructed from a rounded elapsed-minute
+// count -- a rounded reconstruction drifts by up to +/-30s depending on which
+// second of the check-time minute `now` lands on, which could make a session
+// started moments ago wrongly read as still not completed.
+test('F-027: a session started seconds ago is recognized as completed regardless of the current second', () => {
+  const rep = makeRep({ id: 'rep-27c', hour: 9, minute: 0, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] });
+  const occurrenceStart = new Date(2026, 8, 14, 9, 0, 0).getTime();
+  const sessionStartedThreeSecondsIn = makeSession({ scheduledRepId: 'rep-27c', startTime: occurrenceStart + 3_000 });
+
+  // Check at several different seconds-within-the-minute past the session's
+  // start -- a rounding-based reconstruction of the occurrence anchor passes
+  // some of these and silently fails others.
+  for (const secondsLater of [4, 15, 29, 30, 31, 45, 59, 60, 90]) {
+    const checkTime = new Date(occurrenceStart + 3_000 + secondsLater * 1000);
+    assert.strictEqual(
+      isScheduledRepDueNow(rep, checkTime, [sessionStartedThreeSecondsIn]),
+      false,
+      `expected not due when checked ${secondsLater}s after the session started`,
+    );
+  }
+});
+
 // F-055: a rep that is currently due must never be sorted behind two nearer
 // future schedules and fall out of a "next two" preview slice.
 test('F-055: a currently-due rep sorts ahead of nearer same-day future reps', () => {

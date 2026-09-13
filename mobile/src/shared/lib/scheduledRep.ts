@@ -2,31 +2,44 @@ import { ScheduledRep, SessionData } from '../types';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-// Minutes elapsed since `rep`'s most recently started occurrence, checking both
-// today's and yesterday's calendar-day slot so a late-night schedule's 0-60 minute
-// due window can cross midnight instead of hard-clipping at the day boundary.
-export function getDueOccurrenceElapsedMinutes(rep: ScheduledRep, now: Date): number | null {
+// Exact timestamp (ms) of `rep`'s currently-active occurrence, checking both
+// today's and yesterday's calendar-day slot so a late-night schedule's 0-60
+// minute due window can cross midnight instead of hard-clipping at the day
+// boundary. Returns null when no occurrence is within that window right now.
+//
+// Computed once as a real Date (not reconstructed from a rounded elapsed-minute
+// count) so every caller agrees on the exact same anchor instant regardless of
+// which second within the window `now` happens to land on -- reconstructing it
+// from `now - roundedElapsedMinutes*60000` used to drift up to +/-30s, which
+// could make an occurrence started seconds ago wrongly read as still due.
+function getDueOccurrenceAnchor(rep: ScheduledRep, now: Date): number | null {
   for (const dayOffset of [0, -1]) {
     const occurrence = new Date(now);
     occurrence.setDate(occurrence.getDate() + dayOffset);
     occurrence.setHours(rep.hour, rep.minute, 0, 0);
     if (!rep.daysOfWeek.includes(occurrence.getDay())) continue;
-    const elapsedMinutes = Math.round((now.getTime() - occurrence.getTime()) / 60_000);
-    if (elapsedMinutes >= 0 && elapsedMinutes <= 60) return elapsedMinutes;
+    const elapsedMs = now.getTime() - occurrence.getTime();
+    if (elapsedMs >= 0 && elapsedMs <= 60 * 60_000) return occurrence.getTime();
   }
   return null;
 }
 
+export function getDueOccurrenceElapsedMinutes(rep: ScheduledRep, now: Date): number | null {
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  return anchor === null ? null : Math.round((now.getTime() - anchor) / 60_000);
+}
+
 /** True once a session already exists for this rep's current occurrence — one saved session per due window is enough to stop offering it again. */
-export function isScheduledOccurrenceCompleted(rep: ScheduledRep, elapsedMinutes: number, now: Date, sessions: SessionData[]): boolean {
-  const occurrenceStart = now.getTime() - elapsedMinutes * 60_000;
-  return sessions.some(session => session.scheduledRepId === rep.id && session.startTime >= occurrenceStart);
+export function isScheduledOccurrenceCompleted(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  if (anchor === null) return false;
+  return sessions.some(session => session.scheduledRepId === rep.id && session.startTime >= anchor);
 }
 
 export function isScheduledRepDueNow(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {
-  const elapsedMinutes = getDueOccurrenceElapsedMinutes(rep, now);
-  if (elapsedMinutes === null) return false;
-  return !isScheduledOccurrenceCompleted(rep, elapsedMinutes, now, sessions);
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  if (anchor === null) return false;
+  return !isScheduledOccurrenceCompleted(rep, now, sessions);
 }
 
 /** Returns the first enabled scheduled rep that is due right now and whose current occurrence has not already been completed. */
