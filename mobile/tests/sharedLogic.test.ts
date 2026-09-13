@@ -3,7 +3,7 @@ import { buildLoggedRep } from './fixtures/repFixtures';
 import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory';
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
-import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from '../src/shared/lib/trainingMetrics';
 import { Achievement, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, stampAchievementUnlocks } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
@@ -667,4 +667,27 @@ test('stampAchievementUnlocks does not re-stamp an achievement that stays unlock
   const second = stampAchievementUnlocks(getAchievements([repA, repB]), first.unlockedNow, first.unlockedAt, 2000);
   assert.strictEqual(second.changed, false);
   assert.strictEqual(second.unlockedAt['longer-fuse'], 1000);
+});
+
+// F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
+// bug -- a sub-60s (non-emergency, non-Recovery) aborted rep with an urge
+// pause must not count as a countable rep OR contribute an urge, matching
+// the sibling reps/returns numbers in the same TodaySummaryStrip. Dashboard's
+// gating logic (`if (!isCountableFocusRep(session)) return sum;` before
+// `getUrgeCount(session)`, asserted structurally in
+// dashboardAnalyticsRegression.test.ts) reduces to exactly this behavior for
+// a session like this one.
+test('a sub-60s aborted rep with an urge pause is not a countable rep, even though it has an urge to count', () => {
+  const subMinuteWithUrge = session({
+    durationSeconds: 45, // sub-60s -- the app's own "sub-60s reps do not count" convention
+    pauses: [{ type: 'urge', startTime: Date.now(), durationSeconds: 15, pausedAtElapsedSeconds: 10, returnedToFocusAtElapsedSeconds: 25 }],
+  });
+
+  // The bug: a hand-rolled pause count alone would say this rep has 1 urge...
+  assert.strictEqual(getUrgeCount(subMinuteWithUrge), 1);
+  // ...but it is NOT a countable rep, matching the "0 reps" the sibling
+  // TodaySummaryStrip numbers already (correctly) show for it -- so gating
+  // urge-counting behind isCountableFocusRep (as the dashboard fix now does)
+  // must exclude it, producing 0 urges for this session, not 1.
+  assert.strictEqual(isCountableFocusRep(subMinuteWithUrge), false);
 });
