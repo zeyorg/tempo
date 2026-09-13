@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { getAchievements } from '../shared/lib/achievements';
+import { getAchievements, stampAchievementUnlocks } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -986,24 +986,34 @@ function TempoApp() {
     // when getSuggestedChallenge's totalReps/urgesHandled inputs can change.
   }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.sessions.length]);
 
+  // Tracks each achievement's locked/unlocked state as of the last time the
+  // effect below ran -- not just "have we ever recorded a timestamp for it".
+  // Most achievements only ever go locked -> unlocked once and stay unlocked,
+  // but longer-fuse (latest first-urge minute vs. rolling average) is NOT
+  // monotonic: it can unlock, re-lock on a later rep, and re-unlock again.
+  // Only a genuine locked -> unlocked TRANSITION should ever (re-)stamp a
+  // timestamp, or a re-unlock would keep quoting its original unlock time
+  // instead of the real, most recent one (F-099 review follow-up).
+  const previousAchievementUnlockedRef = useRef<Record<string, boolean>>({});
+
   // Achievements are fully derived from sessions on every render (achievements.ts
   // has no persisted "unlocked" state), so Analytics' Latest milestone spotlight
   // has no way to know WHEN one was unlocked, only whether it currently is (F-099).
-  // This stamps each achievement id's first-unlock time into preferences the
-  // moment it's noticed -- the minimal signal needed to answer "most recently
-  // unlocked", not a general achievements-history feature.
+  // This stamps each achievement id's unlock time into preferences on every
+  // locked -> unlocked transition -- the minimal signal needed to answer "most
+  // recently unlocked", not a general achievements-history feature.
   useEffect(() => {
     if (loading) return;
-    const unlockedIds = getAchievements(userState.sessions).filter(a => a.unlocked).map(a => a.id);
-    const known = userState.preferences?.achievementUnlockedAt || {};
-    const newlyUnlocked = unlockedIds.filter(id => !(id in known));
-    if (newlyUnlocked.length === 0) return;
-    const now = Date.now();
-    const nextUnlockedAt = { ...known };
-    newlyUnlocked.forEach(id => { nextUnlockedAt[id] = now; });
+    const result = stampAchievementUnlocks(
+      getAchievements(userState.sessions),
+      previousAchievementUnlockedRef.current,
+      userState.preferences?.achievementUnlockedAt || {},
+    );
+    previousAchievementUnlockedRef.current = result.unlockedNow;
+    if (!result.changed) return;
     setUserState(prev => ({
       ...prev,
-      preferences: { ...(prev.preferences || {}), achievementUnlockedAt: nextUnlockedAt },
+      preferences: { ...(prev.preferences || {}), achievementUnlockedAt: result.unlockedAt },
     }));
   }, [loading, userState.sessions]);
 

@@ -181,6 +181,35 @@ test('a target change mid-history does not retroactively rewrite weeks before it
   assert.strictEqual(info.label, 'This week: 3/5. 2 weeks consistent');
 });
 
+// F-103 review follow-up: two trainingFrequency changes made within the same
+// calendar week both compute the same "next Monday" effective date.
+// recordTrainingFrequencyChange must dedupe at write time (overwrite the
+// same-week entry) so there is never a same-key tie for the resolver's sort
+// to break -- a stable sort over insertion order would otherwise pick the
+// FIRST (superseded) change once that week becomes historical.
+test('two trainingFrequency changes in the same week collapse to the later, final value', () => {
+  const firstChangeAt = new Date('2026-06-15T09:00:00').getTime(); // Monday of week-of-06-15
+  const secondChangeAt = new Date('2026-06-17T09:00:00').getTime(); // Wednesday, same week
+  const afterFirst = recordTrainingFrequencyChange(undefined, 3, 5, firstChangeAt);
+  const afterSecond = recordTrainingFrequencyChange(afterFirst, 3, 7, secondChangeAt);
+
+  const sharedEffectiveWeekStart = afterFirst[afterFirst.length - 1].effectiveFromWeekStart;
+  const entriesForThatWeek = afterSecond.filter(e => e.effectiveFromWeekStart === sharedEffectiveWeekStart);
+  assert.strictEqual(entriesForThatWeek.length, 1, 'must not keep two competing entries for the same effective week');
+  assert.strictEqual(entriesForThatWeek[0].targetDays, 7, 'the second, later change must win over the first');
+
+  // End-to-end: once that week becomes historical, it must be walked against
+  // the final target (7), not the superseded one (5).
+  const now = new Date('2026-06-29T12:00:00').getTime(); // the week right after the effective week (06-22)
+  const info = getWeeklyConsistency([
+    rep('2026-06-22'), rep('2026-06-23'), rep('2026-06-24'), rep('2026-06-25'), rep('2026-06-26'),
+  ], { targetDays: 7, now, trainingFrequencyHistory: afterSecond });
+
+  // 5 trained days clears the superseded target (5) but not the real final
+  // one (7) -- a buggy tie-break would count this week as consistent.
+  assert.strictEqual(info.consecutiveConsistentWeeks, 0);
+});
+
 test('manual history counts while sub-60 reps remain excluded', () => {
   const now = new Date('2026-06-26T12:00:00').getTime();
   const manual = { ...rep('2026-06-22'), isManual: true };

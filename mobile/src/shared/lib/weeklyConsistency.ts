@@ -82,7 +82,16 @@ export function recordTrainingFrequencyChange(
   const existing = history && history.length > 0
     ? history
     : [{ effectiveFromWeekStart: 0, targetDays: normalizeTrainingFrequency(previousTargetDays) }];
-  return [...existing, { effectiveFromWeekStart: nextLocalWeekStart(now), targetDays: normalizeTrainingFrequency(nextTargetDays) }];
+  const effectiveFromWeekStart = nextLocalWeekStart(now);
+  // Two changes made within the same calendar week both compute the same
+  // "next Monday" effective date. Appending a second entry with a duplicate
+  // key would leave a same-key tie for resolveTargetDaysForWeek's sort to
+  // break, which (being a stable sort over insertion order) would pick the
+  // FIRST, superseded change instead of the truly final one. Overwrite the
+  // existing same-week entry in place instead, so there's never a duplicate
+  // key to tie-break (F-103 review follow-up).
+  const withoutSameWeekEntry = existing.filter(entry => entry.effectiveFromWeekStart !== effectiveFromWeekStart);
+  return [...withoutSameWeekEntry, { effectiveFromWeekStart, targetDays: normalizeTrainingFrequency(nextTargetDays) }];
 }
 
 // The target actually in effect during the week starting at `weekStart`. With

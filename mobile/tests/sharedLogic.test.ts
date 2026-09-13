@@ -4,7 +4,7 @@ import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
-import { Achievement, getLatestUnlockedMilestone, getSessionProgressSignals } from '../src/shared/lib/achievements';
+import { Achievement, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, stampAchievementUnlocks } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -595,4 +595,76 @@ test('getLatestUnlockedMilestone treats a missing timestamp as unlocked at epoch
   const withoutTimestamp = achievement({ id: 'no-time', unlocked: true });
   const latest = getLatestUnlockedMilestone([withoutTimestamp, withTimestamp], { 'has-time': 500 });
   assert.strictEqual(latest?.id, 'has-time');
+});
+
+// F-099 review follow-up: longer-fuse is NOT monotonic (unlike the other nine
+// achievements) -- it compares the latest rep's first-urge minute to the
+// rolling average of every prior rep, so a later rep can re-lock it, and a
+// rep after that can re-unlock it. stampAchievementUnlocks must re-stamp a
+// fresh timestamp on each genuine locked -> unlocked TRANSITION, not just the
+// very first time an id is ever seen unlocked -- otherwise a re-unlock would
+// keep quoting its original (now stale) unlock time.
+function urgeAtMinuteSession(startTime: number, firstUrgeMinute: number): SessionData {
+  return session({
+    startTime,
+    durationSeconds: 30 * 60,
+    pauses: [{
+      type: 'urge',
+      startTime: startTime + firstUrgeMinute * 60 * 1000,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: firstUrgeMinute * 60,
+      returnedToFocusAtElapsedSeconds: firstUrgeMinute * 60 + 400,
+    }],
+  });
+}
+
+test('a re-unlocked (non-monotonic) achievement gets re-stamped with the SECOND unlock time, not the first', () => {
+  const base = Date.now() - 60 * 60 * 1000;
+  // Sessions appended in chronological order, one at a time, each simulating
+  // one render/effect run after that rep was saved.
+  const repA = urgeAtMinuteSession(base, 5);
+  const repB = urgeAtMinuteSession(base + 10 * 60 * 1000, 10); // latest(10) > avg([5])=5 -> UNLOCKS
+  const repC = urgeAtMinuteSession(base + 20 * 60 * 1000, 3); // latest(3) > avg([5,10])=8? no -> RE-LOCKS
+  const repD = urgeAtMinuteSession(base + 30 * 60 * 1000, 20); // latest(20) > avg([5,10,3])=6 -> RE-UNLOCKS
+
+  let previouslyUnlocked: Record<string, boolean> = {};
+  let unlockedAt: Record<string, number> = {};
+
+  // Render 1: only repA -- fewer than 2 fuse points, longer-fuse stays locked.
+  let result = stampAchievementUnlocks(getAchievements([repA]), previouslyUnlocked, unlockedAt, 1000);
+  previouslyUnlocked = result.unlockedNow;
+  unlockedAt = result.unlockedAt;
+  assert.strictEqual(previouslyUnlocked['longer-fuse'], false);
+
+  // Render 2: repA + repB -- first unlock, stamped at t=2000.
+  result = stampAchievementUnlocks(getAchievements([repA, repB]), previouslyUnlocked, unlockedAt, 2000);
+  previouslyUnlocked = result.unlockedNow;
+  unlockedAt = result.unlockedAt;
+  assert.strictEqual(previouslyUnlocked['longer-fuse'], true);
+  assert.strictEqual(unlockedAt['longer-fuse'], 2000);
+
+  // Render 3: repA + repB + repC -- re-locks. Must NOT touch the recorded
+  // timestamp (it isn't unlocking right now).
+  result = stampAchievementUnlocks(getAchievements([repA, repB, repC]), previouslyUnlocked, unlockedAt, 3000);
+  previouslyUnlocked = result.unlockedNow;
+  unlockedAt = result.unlockedAt;
+  assert.strictEqual(previouslyUnlocked['longer-fuse'], false);
+  assert.strictEqual(unlockedAt['longer-fuse'], 2000, 'a re-lock must not touch the previously recorded unlock time');
+
+  // Render 4: repA + repB + repC + repD -- re-unlocks. Must get a FRESH
+  // timestamp (4000), not keep quoting the original first-unlock time (2000).
+  result = stampAchievementUnlocks(getAchievements([repA, repB, repC, repD]), previouslyUnlocked, unlockedAt, 4000);
+  previouslyUnlocked = result.unlockedNow;
+  unlockedAt = result.unlockedAt;
+  assert.strictEqual(previouslyUnlocked['longer-fuse'], true);
+  assert.strictEqual(unlockedAt['longer-fuse'], 4000, 'a re-unlock must be re-stamped with the SECOND unlock time, not the first');
+});
+
+test('stampAchievementUnlocks does not re-stamp an achievement that stays unlocked across renders', () => {
+  const repA = urgeAtMinuteSession(Date.now() - 60 * 60 * 1000, 5);
+  const repB = urgeAtMinuteSession(Date.now() - 50 * 60 * 1000, 10);
+  const first = stampAchievementUnlocks(getAchievements([repA, repB]), {}, {}, 1000);
+  const second = stampAchievementUnlocks(getAchievements([repA, repB]), first.unlockedNow, first.unlockedAt, 2000);
+  assert.strictEqual(second.changed, false);
+  assert.strictEqual(second.unlockedAt['longer-fuse'], 1000);
 });
