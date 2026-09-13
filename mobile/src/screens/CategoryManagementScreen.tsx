@@ -99,10 +99,13 @@ function ColorSwatch({
 
 export function CategoryManagementView({
   categories,
+  tombstonedNames = [],
   onSave,
   onBack,
 }: {
   categories: RepCategory[];
+  /** F-064: names still held by soft-deleted categories — kept out of `categories` (active-only) but still "taken" for duplicate checks. */
+  tombstonedNames?: string[];
   onSave: (categories: RepCategory[]) => void;
   onBack: () => void;
 }) {
@@ -138,7 +141,7 @@ export function CategoryManagementView({
     const trimmed = editingDraftName.trim();
     const original = draft.find(c => c.id === id)?.name ?? '';
     if (!trimmed || trimmed === original) return;
-    const rejection = validateCategoryName(trimmed, draft, id);
+    const rejection = validateCategoryName(trimmed, draft, id, tombstonedNames);
     if (rejection) {
       alertRejection(rejection);
       setEditingDraftName(original);
@@ -168,7 +171,7 @@ export function CategoryManagementView({
   const addCategory = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    const rejection = validateCategoryName(trimmed, draft);
+    const rejection = validateCategoryName(trimmed, draft, undefined, tombstonedNames);
     if (rejection) {
       alertRejection(rejection);
       return;

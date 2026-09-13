@@ -189,22 +189,29 @@ export function PlanSession({
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
+  // Null when `name` no longer matches any active (non-deleted) category.
+  const resolveActiveCategoryName = (name?: string | null): string | null => (
+    findCategoryByName(categories, name)?.name ?? null
+  );
   const activeSelectedCategory = useMemo(
-    () => (
-      selectedCategory && categories.some(category => category.name === selectedCategory)
-        ? selectedCategory
-        : null
-    ),
+    () => resolveActiveCategoryName(selectedCategory),
     [categories, selectedCategory],
   );
 
+  // F-093: `rep.category` is the raw, possibly-soft-deleted name a scheduled-rep
+  // template was saved with. Comparing it verbatim against the resolved
+  // `activeSelectedCategory` made this comparison permanently fail once that
+  // category was deleted (null on one side, the dead name on the other) even
+  // though the template's other fields still matched. Resolving both sides
+  // through the same active-category lookup treats a deleted category
+  // consistently on both sides instead.
   const isScheduledRepTemplateApplied = (rep: ScheduledRep) => (
     selectedTemplateId === rep.id &&
     !manual &&
     goal === (rep.label || '') &&
     duration === rep.durationMinutes &&
     stop === modeToStop(rep.mode, rep.depth) &&
-    activeSelectedCategory === (rep.category || null)
+    activeSelectedCategory === resolveActiveCategoryName(rep.category)
   );
 
   const appliedTemplateId = useMemo(

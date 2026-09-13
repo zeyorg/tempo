@@ -1,6 +1,7 @@
 import {
   applyCategoryListEdit,
   CATEGORY_NAME_MAX_LENGTH,
+  computeCategoryRenameMap,
   ensureRepCategories,
   getCategoryAnalytics,
   isReservedCategoryName,
@@ -206,4 +207,36 @@ test('applyCategoryListEdit stamps every category whose order changed', () => {
   const records = applyCategoryListEdit(before, [before[1], before[0]], 6_000);
   assert.deepStrictEqual(records.filter(category => !category.deletedAt).map(category => category.id), ['b', 'a']);
   assert.ok(records.every(category => category.updatedAt === 6_000));
+});
+
+// F-064: deleting a category then reusing its name must not silently revive it.
+test('duplicate-name validation also rejects names still held by a tombstoned category', () => {
+  assert.strictEqual(validateCategoryName('Old Client', categories, undefined, ['Old Client']), 'duplicate');
+  assert.strictEqual(validateCategoryName('  old client  ', categories, undefined, ['Old Client']), 'duplicate', 'case/whitespace insensitive');
+  assert.strictEqual(validateCategoryName('Old Client', categories, undefined, ['Something Else']), null, 'unrelated tombstones do not block');
+  // Renaming a category to its own tombstoned name is still blocked -- excludeId only exempts self-collision against ACTIVE categories.
+  assert.strictEqual(validateCategoryName('Old Client', categories, work.id, ['Old Client']), 'duplicate');
+});
+
+// F-017/F-059: shared rename-detection mechanism.
+test('computeCategoryRenameMap only reports categories whose name actually changed', () => {
+  const before = [
+    { id: 'a', name: 'Work', color: '#111111', sortOrder: 0, updatedAt: 0 },
+    { id: 'b', name: 'Study', color: '#222222', sortOrder: 1, updatedAt: 0 },
+  ];
+  const after = [
+    { id: 'a', name: 'Client Work', color: '#111111', sortOrder: 0, updatedAt: 0 },
+    { id: 'b', name: 'Study', color: '#222222', sortOrder: 1, updatedAt: 0 },
+  ];
+  const map = computeCategoryRenameMap(before, after);
+  assert.strictEqual(map.size, 1);
+  assert.strictEqual(map.get('Work'), 'Client Work');
+  assert.strictEqual(map.has('Study'), false);
+});
+
+test('computeCategoryRenameMap is empty when nothing was renamed (add/delete/reorder only)', () => {
+  const before = [{ id: 'a', name: 'Work', color: '#111111', sortOrder: 0, updatedAt: 0 }];
+  const afterAdd = [...before, { id: 'b', name: 'New', color: '#222222', sortOrder: 1, updatedAt: 0 }];
+  assert.strictEqual(computeCategoryRenameMap(before, afterAdd).size, 0);
+  assert.strictEqual(computeCategoryRenameMap(before, []).size, 0, 'deletions are not renames');
 });

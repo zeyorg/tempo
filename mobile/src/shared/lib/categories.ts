@@ -82,12 +82,16 @@ export type CategoryNameRejection = 'empty' | 'too_long' | 'reserved' | 'duplica
 /**
  * Validate a proposed category name for creation or rename.
  * `excludeId` is the category being renamed, so it does not collide with itself.
+ * `tombstonedNames` (F-064) are names still held by soft-deleted categories —
+ * without checking these too, deleting a category and reusing its name silently
+ * reattributes that category's historical reps to the new, unrelated record.
  * Returns null when the name is acceptable.
  */
 export function validateCategoryName(
   name: string,
   categories: RepCategory[],
   excludeId?: string,
+  tombstonedNames: string[] = [],
 ): CategoryNameRejection | null {
   const trimmed = name.trim();
   if (!trimmed) return 'empty';
@@ -97,7 +101,31 @@ export function validateCategoryName(
   if (categories.some(category => category.id !== excludeId && category.name.toLowerCase() === lower)) {
     return 'duplicate';
   }
+  if (tombstonedNames.some(tombstoned => tombstoned.toLowerCase() === lower)) {
+    return 'duplicate';
+  }
   return null;
+}
+
+/**
+ * Maps old name -> new name for every category whose name changed between
+ * `previousActive` and `nextActive` (matched by stable id). Feeds both F-017
+ * (migrate scheduledReps referencing the old name) and F-059 (translate a
+ * preserved Plan Session draft's category reference) from one rename detection.
+ */
+export function computeCategoryRenameMap(
+  previousActive: RepCategory[],
+  nextActive: RepCategory[],
+): Map<string, string> {
+  const renameMap = new Map<string, string>();
+  const previousById = new Map(previousActive.map(category => [category.id, category]));
+  for (const next of nextActive) {
+    const prior = previousById.get(next.id);
+    if (prior && prior.name !== next.name) {
+      renameMap.set(prior.name, next.name);
+    }
+  }
+  return renameMap;
 }
 
 /** Resolve display label — orphaned names become Uncategorised. */

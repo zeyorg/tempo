@@ -96,7 +96,8 @@ import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
 import { resolvePaywallChoice } from '../shared/constants/paywall';
-import { applyCategoryListEdit, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
+import { applyCategoryListEdit, computeCategoryRenameMap, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
+import { migrateScheduledRepCategoryNames } from '../shared/lib/scheduledRep';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
@@ -1746,10 +1747,31 @@ function TempoApp() {
       return (
         <CategoryManagementView
           categories={ensureRepCategories(userState)}
-          onSave={categories => setUserState(prev => ({
-            ...prev,
-            repCategories: applyCategoryListEdit(prev.repCategories, categories),
-          }))}
+          tombstonedNames={(userState.repCategories ?? []).filter(category => category.deletedAt).map(category => category.name)}
+          onSave={categories => {
+            // F-017/F-059: a rename only ever touched RepCategory.name, so
+            // anything else that stored the category by that mutable name
+            // string (persisted scheduledReps, the in-flight Plan Session
+            // draft preserved across this trip to Manage) needs the same
+            // old-name -> new-name migration or it silently orphans to
+            // Uncategorised / clears the draft's selection.
+            const renameMap = computeCategoryRenameMap(ensureRepCategories(userState), categories);
+            if (renameMap.size > 0) {
+              setPlanDraft(prev => (prev?.category && renameMap.has(prev.category))
+                ? { ...prev, category: renameMap.get(prev.category)! }
+                : prev);
+            }
+            setUserState(prev => ({
+              ...prev,
+              repCategories: applyCategoryListEdit(prev.repCategories, categories),
+              preferences: renameMap.size > 0 && prev.preferences?.scheduledReps
+                ? {
+                  ...prev.preferences,
+                  scheduledReps: migrateScheduledRepCategoryNames(prev.preferences.scheduledReps, renameMap),
+                }
+                : prev.preferences,
+            }));
+          }}
           onBack={() => setScreen(categoryReturnScreen)}
         />
       );
