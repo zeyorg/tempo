@@ -71,3 +71,14 @@ test('F-145: disabling notifications from Settings routes through applyReminderR
   const block = slice("if (!enabled) {", 400);
   assert.match(block, /if \(enabledChanged\) applyReminderReconciliation\(next, userState\.sessions\);/);
 });
+
+// F-011/F-145 follow-up: the enable-toggle path (and the "already enabled,
+// something else changed" fallthrough) must ALSO route through
+// applyReminderReconciliation, not call scheduleRepReminders directly --
+// otherwise a stale reminder from an earlier failed disable could persist
+// alongside a freshly-scheduled set with no failure ever recorded.
+test('F-011/F-145: enabling notifications from Settings also routes through applyReminderReconciliation', () => {
+  const block = slice('requestNotificationPermission().then(granted => {', 1000);
+  assert.match(block, /applyReminderReconciliation\(next, userState\.sessions\);\s*\}\);\s*return;\s*\}\s*applyReminderReconciliation\(next, userState\.sessions\);/);
+  assert.doesNotMatch(block, /scheduleRepReminders\(/);
+});

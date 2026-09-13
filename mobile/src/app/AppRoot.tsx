@@ -1370,11 +1370,16 @@ function TempoApp() {
           }));
           return;
         }
-        scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays, next.trainingTime);
+        // applyReminderReconciliation (not a bare scheduleRepReminders) so this
+        // also goes through the confirmed-cancellation gate and durably
+        // records a failure -- otherwise a stale reminder from an earlier
+        // failed disable could persist alongside the freshly-scheduled set
+        // with nothing recorded (F-011/F-145).
+        applyReminderReconciliation(next, userState.sessions);
       });
       return;
     }
-    scheduleRepReminders(next.scheduledReps || [], getStaminaTracking(userState.sessions).currentDurationTarget, next.trainingDays, next.trainingTime);
+    applyReminderReconciliation(next, userState.sessions);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
