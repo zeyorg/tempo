@@ -473,6 +473,10 @@ export function TimerView({
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
+      // A token refresh while genuinely paused/urge-surfing must not re-arm
+      // the server push F-144's cancelLiveActivityPush just deactivated --
+      // resuming will register it correctly via rescheduleLiveActivityPush.
+      if (stateRef.current !== 'running') return;
       // Reads the REF, not the `virtualStartDate` local above -- a pause or
       // resume can rebase virtualStartDateRef before this token event ever
       // fires (registration is async), and closing over the mount-time
