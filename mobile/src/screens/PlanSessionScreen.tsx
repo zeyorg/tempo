@@ -226,6 +226,18 @@ export function PlanSession({
   const [schedDays, setSchedDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [schedSaved, setSchedSaved] = useState(false);
 
+  // Carries/borrows into the hour on a minute-boundary crossing (F-052) --
+  // the plain `(m +/- 5 + 60) % 60` wrap used to silently leave schedHour
+  // untouched, so -5 from 09:00 became 09:55 instead of 08:55.
+  const adjustSchedMinutes = (delta: number) => {
+    let minute = schedMinute + delta;
+    let hour = schedHour;
+    if (minute >= 60) { hour = (hour + 1) % 24; minute -= 60; }
+    if (minute < 0) { hour = (hour - 1 + 24) % 24; minute += 60; }
+    setSchedHour(hour);
+    setSchedMinute(minute);
+  };
+
   const toggleSchedDay = (day: number) => {
     setSchedDays(prev =>
       prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day].sort((a, b) => a - b),
@@ -758,7 +770,7 @@ export function PlanSession({
                 <Text className="text-lg text-ink">+h</Text>
               </MotionPressable>
               <MotionPressable
-                onPress={() => setSchedMinute(m => ((m - 5 + 60) % 60))}
+                onPress={() => adjustSchedMinutes(-5)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Decrease minutes"
@@ -766,7 +778,7 @@ export function PlanSession({
                 <Text className="text-lg text-ink">−5</Text>
               </MotionPressable>
               <MotionPressable
-                onPress={() => setSchedMinute(m => (m + 5) % 60)}
+                onPress={() => adjustSchedMinutes(5)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Increase minutes"

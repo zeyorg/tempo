@@ -52,6 +52,19 @@ function normalizeTrainingDays(trainingDays?: number[]): number[] {
   return valid.length > 0 ? [...new Set(valid)].sort((a, b) => a - b) : ALL_WEEKDAYS;
 }
 
+// Converts onboarding's Rhythm-step frequency count into concrete weekdays,
+// evenly spread across the week (0=Sunday..6=Saturday), so a lighter chosen
+// cadence (e.g. "3x a week") doesn't fall back to reminders on all 7 days.
+export function spreadTrainingDays(frequency: number): number[] {
+  const count = Math.max(1, Math.min(7, Math.round(frequency)));
+  if (count >= 7) return ALL_WEEKDAYS;
+  const days = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    days.add(Math.floor((i + 0.5) * 7 / count) % 7);
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
 const DAILY_NUDGES = [
   {
     slot: 'morning',

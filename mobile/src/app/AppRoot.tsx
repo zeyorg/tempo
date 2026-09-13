@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, cancelIdleWrapUpNudge, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelAllReminders, cancelIdleWrapUpNudge, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, spreadTrainingDays } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
@@ -1223,7 +1223,11 @@ function TempoApp() {
     // Training days pick which weekdays the daily nudges fire on, so editing
     // them has to cancel and rebuild the reminder family like the other two.
     const trainingDaysChanged = JSON.stringify(next.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
-    const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged;
+    // trainingTime feeds scheduleRepReminders' reminder copy/timing just like the other
+    // three, so an edit to it must also trigger a rebuild (F-061) even though no current
+    // UI edits it through this path yet.
+    const trainingTimeChanged = (next.trainingTime || '') !== (previous?.trainingTime || '');
+    const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged || trainingTimeChanged;
     if (!notificationSettingsChanged) return;
     if (!enabled) {
       if (enabledChanged) cancelAllReminders();
@@ -1354,6 +1358,9 @@ function TempoApp() {
             preferences: {
               ...(prev.preferences || {}),
               trainingFrequency,
+              // Without this, daily reminders fall back to "every day" regardless of
+              // the cadence chosen here, contradicting onboarding's own Rhythm step (F-062).
+              trainingDays: spreadTrainingDays(trainingFrequency),
               ...(defaultRoutes ? buildDefaultEscapeRoutePatch(defaultRoutes) : {}),
               ...(paywallChoice ? { onboardingPaywallChoice: resolvePaywallChoice(paywallChoice) } : {}),
               ...(trainingTime ? { trainingTime } : {}),
@@ -1403,18 +1410,16 @@ function TempoApp() {
               };
             })
           }
-          onScheduleRep={rep =>
-            setUserState(prev => {
-              const preferences = prev.preferences || {};
-              return {
-                ...prev,
-                preferences: {
-                  ...preferences,
-                  scheduledReps: [...(preferences.scheduledReps || []), rep],
-                },
-              };
-            })
-          }
+          onScheduleRep={rep => {
+            // Routed through handleUpdatePreferences (not a raw setUserState) so the
+            // reminder scheduler reconciles this new rep's OS notifications (F-016) --
+            // a direct state write here would leave it silently unreminded.
+            const preferences = userState.preferences || {};
+            handleUpdatePreferences({
+              ...preferences,
+              scheduledReps: [...(preferences.scheduledReps || []), rep],
+            });
+          }}
           onAddCustomDuration={duration =>
             setUserState(prev => {
               const preferences = prev.preferences || {};
@@ -1724,18 +1729,16 @@ function TempoApp() {
         ...prev,
         preferences: { ...(prev.preferences || {}), hasSeenRingCoachmark: true },
       }))}
-      onSaveScheduledRep={rep =>
-        setUserState(prev => {
-          const prefs = prev.preferences || {};
-          return {
-            ...prev,
-            preferences: {
-              ...prefs,
-              scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
-            },
-          };
-        })
-      }
+      onSaveScheduledRep={rep => {
+        // Routed through handleUpdatePreferences (not a raw setUserState) so an edited
+        // rep's OS reminder is rebuilt at its new day/time/label (F-016) instead of
+        // leaving a stale reminder scheduled for the old configuration.
+        const prefs = userState.preferences || {};
+        handleUpdatePreferences({
+          ...prefs,
+          scheduledReps: (prefs.scheduledReps || []).map(r => r.id === rep.id ? rep : r),
+        });
+      }}
     />
   );
 
