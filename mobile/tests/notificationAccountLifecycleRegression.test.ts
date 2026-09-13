@@ -35,10 +35,17 @@ test('F-011: deleting the account cancels its reminders', () => {
 // first-rep notification primer, and must rebuild any already-scheduled
 // reminder copy against the freshly-reset (lower) stamina target.
 test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy', () => {
-  const block = slice('const handleClearData = () => {', 1400);
+  const block = slice('const handleClearData = () => {', 2200);
   assert.match(block, /hasFirstRealReturn: false,/);
-  assert.match(block, /if \(next\.preferences\?\.notificationsEnabled === true\) \{/);
-  assert.match(block, /scheduleRepReminders\(next\.preferences\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+  assert.match(block, /if \(preferences\?\.notificationsEnabled === true\) \{/);
+  assert.match(block, /scheduleRepReminders\(preferences\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+  // Must read the account's live state (userStateRef), not the `userState`
+  // render closure -- this handler is bound directly as a native Alert.alert
+  // button, which captures whatever closure existed when the confirm dialog
+  // opened, so a plain `userState` read here would silently use stale data if
+  // any other update landed while that dialog was showing.
+  assert.match(block, /const preferences = userStateRef\.current\.preferences;/);
+  assert.match(block, /setUserState\(prev => \(\{/);
 });
 
 // F-145: a preference that reads Off must retry cancellation on the next

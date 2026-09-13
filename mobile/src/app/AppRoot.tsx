@@ -1381,26 +1381,37 @@ function TempoApp() {
   };
 
   const handleClearData = () => {
-    const next: UserState = {
-      ...userState,
+    // Reads userStateRef (not the `userState` render closure) because this is
+    // bound as a native Alert.alert button handler in SettingsScreen -- it's
+    // captured at the moment the confirm dialog opens, so any state update
+    // that lands while it's showing would otherwise be silently reverted by a
+    // stale closure. The functional setUserState form below is independently
+    // safe against that same staleness for the actual state write; this ref
+    // read is only for deciding the F-063 notification rebuild below, whose
+    // inputs (preferences) this handler never itself mutates.
+    const preferences = userStateRef.current.preferences;
+    setUserState(prev => ({
+      ...prev,
       sessions: [],
       activeChallenges: [],
       completedChallenges: [],
       preferences: {
-        ...(userState.preferences || {}),
+        ...(prev.preferences || {}),
         // Otherwise a user who reset training history before ever granting
         // notification permission could never be re-offered the first-rep
         // notification primer again (F-063).
         hasFirstRealReturn: false,
       },
-    };
-    setUserState(next);
-    if (next.preferences?.notificationsEnabled === true) {
+    }));
+    if (preferences?.notificationsEnabled === true) {
       // The morning reminder's "trained range" text is baked in at schedule
       // time, not recomputed when it fires -- rebuild it now against the
-      // freshly-reset (lower) stamina target instead of leaving stale copy (F-063).
-      const stamina = getStaminaTracking(next.sessions);
-      scheduleRepReminders(next.preferences.scheduledReps || [], stamina.currentDurationTarget, next.preferences.trainingDays, next.preferences.trainingTime)
+      // freshly-reset (lower) stamina target instead of leaving stale copy
+      // (F-063). sessions is unconditionally [] above regardless of which
+      // `prev` the updater actually saw, so getStaminaTracking's input here
+      // doesn't depend on that timing either.
+      const stamina = getStaminaTracking([]);
+      scheduleRepReminders(preferences.scheduledReps || [], stamina.currentDurationTarget, preferences.trainingDays, preferences.trainingTime)
         .catch(err => console.warn('[tempo] reminder rebuild after history reset failed:', err?.message ?? err));
     }
   };
