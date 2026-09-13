@@ -230,7 +230,14 @@ export function Dashboard({
         // so it stops being offered again inside the same 60-minute due window.
         scheduledRepId: dueRep.id,
       })
-    : () => onStartRep(quickRep);
+    // F-140: this branch only renders/fires when recoveryActionLine is falsy
+    // (see the `recoveryActionLine ? ... : (Next rep card)` split below), so
+    // `recommended` is guaranteed non-Recovery-flavored here already -- no
+    // extra fallback needed. Using `quickRep` here silently discarded
+    // getRecommendedSession's real risk signals (overestimated-last-rep,
+    // ACWR overreach, etc.), offering a HARDER session right after one broke
+    // down. handleStartRecommended already normalizes an empty `goal`.
+    : () => onStartRep(recommended);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
@@ -470,17 +477,18 @@ export function Dashboard({
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {likelyEscapeRoute
                             ? `Likely escape route: ${likelyEscapeRoute}`
-                            : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
+                            // F-140: risk-aware recommended.mode, not the unadjusted quickRep.mode.
+                            : `${getModeLabel(recommended.mode)} rep, tuned to your current range.`}
                         </Text>
                       </>
                     )}
                   </View>
                   <View className="items-end">
                     <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
-                      {formatDurationLabel(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}
+                      {formatDurationLabel(dueRep ? dueRep.durationMinutes : recommended.durationMinutes)}
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                      {getModeLabel(dueRep?.mode ?? quickRep.mode)}
+                      {getModeLabel(dueRep ? (dueRep.mode ?? quickRep.mode) : recommended.mode)}
                     </Text>
                   </View>
                 </View>
@@ -504,7 +512,8 @@ export function Dashboard({
                   <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
                     {dueRep
                       ? `${formatDurationLabel(dueRep.durationMinutes)} · ${getModeLabel(dueRep.mode ?? quickRep.mode)}`
-                      : `${formatDurationLabel(quickRep.durationMinutes)} · ${getModeLabel(quickRep.mode)}`}
+                      // F-140: risk-aware recommended values, not the unadjusted quickRep ones.
+                      : `${formatDurationLabel(recommended.durationMinutes)} · ${getModeLabel(recommended.mode)}`}
                   </Text>
                 </MotionPressable>
               </View>

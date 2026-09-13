@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { ESCAPE_ROUTES } from '../constants/session';
-import { EscapeRoute } from '../types';
+import { EscapeRoute, UserPreferences } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
@@ -11,12 +11,12 @@ import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
 const EMERGENCY_BREATH_DURATION_MS = 2000;
 const EMERGENCY_URGE_SECONDS = 30;
 
-function Pill<T extends string>({ value, active, onPress }: { value: T; active: boolean; onPress: (value: T) => void }) {
+function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
   const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
   const text = active ? 'text-ember' : 'text-ink-mute';
   return (
-    <MotionPressable onPress={() => onPress(value)} className={'rounded-lg border px-3 py-2 ' + box}>
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
+    <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
+      <Text className={'text-sm font-semibold ' + text}>{label || value}</Text>
     </MotionPressable>
   );
 }
@@ -24,11 +24,13 @@ function Pill<T extends string>({ value, active, onPress }: { value: T; active: 
 export function EmergencyUrgeSheet({
   visible,
   defaultRoute,
+  preferences,
   onComplete,
   onCancel,
 }: {
   visible: boolean;
   defaultRoute?: EscapeRoute;
+  preferences?: UserPreferences;
   onComplete: (route: EscapeRoute) => void;
   onCancel: () => void;
 }) {
@@ -77,6 +79,10 @@ export function EmergencyUrgeSheet({
   const canSave = Boolean(route);
   const elapsed = EMERGENCY_URGE_SECONDS - seconds;
   const surfReady = seconds === 0;
+  // F-081: RateSessionScreen/DashboardScreen/SettingsScreen all substitute the
+  // user's custom "Other" label the same way -- this sheet had no path to the
+  // preferences object at all, so it always rendered the literal enum value.
+  const customOtherLabel = preferences?.customDefaultEscapeRoute?.trim() || 'Other';
 
   return (
     <BottomSheet
@@ -114,7 +120,13 @@ export function EmergencyUrgeSheet({
         <Text className="mb-2 text-sm text-ink-mute">Name the route. Naming weakens it.</Text>
         <View className="mb-5 flex-row flex-wrap gap-2">
           {ESCAPE_ROUTES.filter(item => item !== 'None').map(item => (
-            <Pill key={item} value={item} active={route === item} onPress={setRoute} />
+            <Pill
+              key={item}
+              value={item}
+              label={item === 'Other' ? customOtherLabel : item}
+              active={route === item}
+              onPress={setRoute}
+            />
           ))}
         </View>
 

@@ -7,6 +7,7 @@ import {
   CATEGORY_NAME_MAX_LENGTH,
   CategoryNameRejection,
   moveCategory,
+  pickDefaultCategoryColor,
   validateCategoryName,
 } from '../shared/lib/categories';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -99,10 +100,13 @@ function ColorSwatch({
 
 export function CategoryManagementView({
   categories,
+  tombstonedNames = [],
   onSave,
   onBack,
 }: {
   categories: RepCategory[];
+  /** F-064: names still held by soft-deleted categories — kept out of `categories` (active-only) but still "taken" for duplicate checks. */
+  tombstonedNames?: string[];
   onSave: (categories: RepCategory[]) => void;
   onBack: () => void;
 }) {
@@ -110,7 +114,7 @@ export function CategoryManagementView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraftName, setEditingDraftName] = useState('');
   const [newName, setNewName] = useState('');
-  const [newColor, setNewColor] = useState<string>(CATEGORY_COLOR_PALETTE[0]);
+  const [newColor, setNewColor] = useState<string>(() => pickDefaultCategoryColor(categories, CATEGORY_COLOR_PALETTE));
   const [showAdd, setShowAdd] = useState(false);
 
   useEffect(() => {
@@ -138,7 +142,7 @@ export function CategoryManagementView({
     const trimmed = editingDraftName.trim();
     const original = draft.find(c => c.id === id)?.name ?? '';
     if (!trimmed || trimmed === original) return;
-    const rejection = validateCategoryName(trimmed, draft, id);
+    const rejection = validateCategoryName(trimmed, draft, id, tombstonedNames);
     if (rejection) {
       alertRejection(rejection);
       setEditingDraftName(original);
@@ -168,14 +172,14 @@ export function CategoryManagementView({
   const addCategory = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    const rejection = validateCategoryName(trimmed, draft);
+    const rejection = validateCategoryName(trimmed, draft, undefined, tombstonedNames);
     if (rejection) {
       alertRejection(rejection);
       return;
     }
     persist([...draft, { id: createId(), name: trimmed, color: newColor }]);
     setNewName('');
-    setNewColor(CATEGORY_COLOR_PALETTE[0]);
+    setNewColor(pickDefaultCategoryColor(draft, CATEGORY_COLOR_PALETTE));
     setShowAdd(false);
   };
 
@@ -283,7 +287,10 @@ export function CategoryManagementView({
         </View>
       ) : (
         <MotionPressable
-          onPress={() => setShowAdd(true)}
+          onPress={() => {
+            setNewColor(pickDefaultCategoryColor(draft, CATEGORY_COLOR_PALETTE));
+            setShowAdd(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel="Add category"
           className="mb-5 min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule bg-paper-lift px-4 py-3"

@@ -98,6 +98,24 @@ export function formatScheduledRepTime(rep: ScheduledRep): string {
   return `${hour12}:${String(rep.minute).padStart(2, '0')} ${rep.hour < 12 ? 'AM' : 'PM'}`;
 }
 
+/**
+ * F-017: category rename only ever touched RepCategory.name — scheduled reps
+ * store category by that same mutable name string, so without this a renamed
+ * category's scheduled reps silently resolved to Uncategorised once started.
+ * `renameMap` is old name -> new name (see computeCategoryRenameMap).
+ */
+export function migrateScheduledRepCategoryNames(
+  reps: ScheduledRep[] = [],
+  renameMap: Map<string, string>,
+): ScheduledRep[] {
+  if (renameMap.size === 0) return reps;
+  return reps.map(rep =>
+    rep.category && renameMap.has(rep.category)
+      ? { ...rep, category: renameMap.get(rep.category) }
+      : rep,
+  );
+}
+
 export function formatScheduledRepDays(rep: ScheduledRep, separator = ' / '): string {
   if (rep.daysOfWeek.length === 7) return 'Every day';
   if (rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(day => day >= 1 && day <= 5)) return 'Weekdays';
