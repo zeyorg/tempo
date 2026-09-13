@@ -1,4 +1,4 @@
-import type { RepOutcome, SessionData } from '../types';
+import type { PauseBlock, RepOutcome, SessionData } from '../types';
 import { nextSemanticEditTime } from './semanticEditClock';
 
 type RepEditInput = {
@@ -26,6 +26,22 @@ export function splitRepMinutes(minutes: number) {
   };
 }
 
+// Keeps urge/pause timing inside the edited rep's own new bounds (F-066) --
+// otherwise a shortened rep can retain a pause that "fires" after its own
+// recomputed endTime, and RepTimeline has to silently clamp the dot to render it.
+function clampPausesToDuration(pauses: PauseBlock[] | undefined, durationSeconds: number): PauseBlock[] | undefined {
+  if (!pauses) return pauses;
+  return pauses.map(pause => {
+    const pausedAt = typeof pause.pausedAtElapsedSeconds === 'number'
+      ? Math.min(pause.pausedAtElapsedSeconds, durationSeconds)
+      : pause.pausedAtElapsedSeconds;
+    const returnedAt = typeof pause.returnedToFocusAtElapsedSeconds === 'number'
+      ? Math.max(pausedAt ?? 0, Math.min(pause.returnedToFocusAtElapsedSeconds, durationSeconds))
+      : pause.returnedToFocusAtElapsedSeconds;
+    return { ...pause, pausedAtElapsedSeconds: pausedAt, returnedToFocusAtElapsedSeconds: returnedAt };
+  });
+}
+
 export function applyRepEdits(session: SessionData, input: RepEditInput, now?: number): SessionData {
   const durationSeconds = totalMinutes(input.actualHours, input.actualMinutes) * 60;
   const targetMinutes = totalMinutes(input.targetHours, input.targetMinutes);
@@ -37,6 +53,7 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
     outcome: input.outcome,
+    pauses: clampPausesToDuration(session.pauses, durationSeconds),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };
 }

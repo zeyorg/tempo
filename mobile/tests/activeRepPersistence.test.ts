@@ -6,6 +6,7 @@ import {
   mergeLiveActivityId,
   PersistedActiveRep,
   recomputeResumedElapsedSeconds,
+  resolveResumedTimerState,
   STALE_REP_MAX_AGE_MS,
 } from '../src/shared/lib/activeRepPersistence';
 import { hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
@@ -277,4 +278,109 @@ test('rapid start-then-discard ends an activity that resolves after cleanup and 
   assert.deepStrictEqual(ended, ['act-orphan']);
   assert.strictEqual(h.latest().liveActivityId, null);
   assert.strictEqual(h.persisted.length, 0);
+});
+
+// --- F-001: cold-relaunch resume against a native lock-screen action ---
+
+test('resolveResumedTimerState: no pending action resumes exactly like before -- wall-clock up to relaunch', () => {
+  const now = 1_700_000_600_000;
+  const result = resolveResumedTimerState({
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs: 1_700_000_000_000,
+    pauseStart: null,
+    pendingAction: null,
+    now,
+  });
+  assert.strictEqual(result.resumedRepState, 'running');
+  assert.strictEqual(result.resumedElapsedSeconds, 600);
+  assert.strictEqual(result.resumedRunStartMs, now);
+  assert.strictEqual(result.resumedPauseStart, null);
+});
+
+test('resolveResumedTimerState: repro A -- a native Pause freezes elapsed at the tap, not at relaunch', () => {
+  const runStartMs = 1_700_000_000_000;
+  const pauseTappedAt = runStartMs + 300_000; // native Pause at T+300s
+  const relaunchAt = runStartMs + 600_000; // relaunch at T+600s
+  const result = resolveResumedTimerState({
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs,
+    pauseStart: null,
+    pendingAction: { action: 'pause', atMs: pauseTappedAt },
+    now: relaunchAt,
+  });
+  // Credits exactly the 300s up to the native Pause, never the full 600s to relaunch.
+  assert.strictEqual(result.resumedElapsedSeconds, 300);
+  assert.strictEqual(result.resumedRepState, 'paused');
+  assert.strictEqual(result.resumedRunStartMs, null);
+  assert.strictEqual(result.resumedPauseStart, pauseTappedAt);
+});
+
+test('resolveResumedTimerState: repro B -- a native Resume rebases the new running segment to the tap, not relaunch', () => {
+  const bankedMs = 4 * 60 * 1000; // 4 minutes banked before the pause
+  const resumeTappedAt = 1_700_000_000_000;
+  const relaunchAt = resumeTappedAt + 180_000; // relaunch 3 minutes after the native Resume
+  const result = resolveResumedTimerState({
+    repState: 'paused',
+    accumulatedMs: bankedMs,
+    runStartMs: null,
+    pauseStart: resumeTappedAt - 60_000,
+    pendingAction: { action: 'resume', atMs: resumeTappedAt },
+    now: relaunchAt,
+  });
+  // The banked total stays exactly as it was -- the 3 minutes since the
+  // native Resume live in runStartMs, not folded into accumulatedMs here.
+  assert.strictEqual(result.resumedElapsedSeconds, bankedMs / 1000);
+  assert.strictEqual(result.resumedRepState, 'running');
+  assert.strictEqual(result.resumedRunStartMs, resumeTappedAt);
+  assert.strictEqual(result.resumedPauseStart, resumeTappedAt - 60_000);
+});
+
+test('resolveResumedTimerState: a native urge tap freezes elapsed the same way a pause does', () => {
+  const runStartMs = 1_700_000_000_000;
+  const urgeTappedAt = runStartMs + 120_000;
+  const relaunchAt = runStartMs + 500_000;
+  const result = resolveResumedTimerState({
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs,
+    pauseStart: null,
+    pendingAction: { action: 'urge', atMs: urgeTappedAt },
+    now: relaunchAt,
+  });
+  assert.strictEqual(result.resumedElapsedSeconds, 120);
+  assert.strictEqual(result.resumedRepState, 'urge');
+  assert.strictEqual(result.resumedRunStartMs, null);
+  assert.strictEqual(result.resumedPauseStart, urgeTappedAt);
+});
+
+test('resolveResumedTimerState: a future-skewed action timestamp is clamped to relaunch, never overshoots', () => {
+  const runStartMs = 1_700_000_000_000;
+  const relaunchAt = runStartMs + 60_000;
+  const result = resolveResumedTimerState({
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs,
+    pauseStart: null,
+    pendingAction: { action: 'pause', atMs: relaunchAt + 999_000 }, // clock skew
+    now: relaunchAt,
+  });
+  assert.strictEqual(result.resumedElapsedSeconds, 60);
+});
+
+test('resolveResumedTimerState: a mismatched action (e.g. resume while already running) is ignored', () => {
+  const now = 1_700_000_600_000;
+  const runStartMs = 1_700_000_000_000;
+  const result = resolveResumedTimerState({
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs,
+    pauseStart: null,
+    pendingAction: { action: 'resume', atMs: runStartMs + 100_000 },
+    now,
+  });
+  assert.strictEqual(result.resumedRepState, 'running');
+  assert.strictEqual(result.resumedElapsedSeconds, 600);
+  assert.strictEqual(result.resumedRunStartMs, now);
 });

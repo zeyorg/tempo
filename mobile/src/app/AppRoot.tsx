@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
+import { cancelAllReminders, cancelIdleWrapUpNudge, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
@@ -50,10 +50,11 @@ import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import {
   buildRecoveredManualSession,
+  deriveWarmResumeStateFromProgress,
   getReliableRecoveryElapsedSeconds,
   isSessionTooStaleToResume,
   PersistedActiveRep,
-  recomputeResumedElapsedSeconds,
+  resolveResumedTimerState,
 } from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivityCleanup';
@@ -211,6 +212,15 @@ function TempoApp() {
   const [loading, setLoading] = useState(true);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
+  // Read inside the deep-link handler below, whose effect only registers once
+  // (stable deps) -- its closure would otherwise see whatever `screen` was
+  // current at that one render forever (F-030).
+  const screenRef = useRef(screen);
+  useEffect(() => { screenRef.current = screen; }, [screen]);
+  // Set when a password-reset link interrupts a live Timer (F-030), so Reset
+  // Password's Back/success can return the user to their still-live rep
+  // instead of stranding it behind Profile with no way back in this session.
+  const [resetInterruptedTimer, setResetInterruptedTimer] = useState(false);
   const [userState, setUserStateRaw] = useState<UserState>(EMPTY_STATE);
   const prepareUserState = useCallback((previous: UserState, next: UserState) => (
     stampLocalProfileEdits(
@@ -253,6 +263,10 @@ function TempoApp() {
   const [timerResumeState, setTimerResumeState] = useState<TimerResumeState | undefined>(undefined);
   const [staleRecovery, setStaleRecovery] = useState<PersistedActiveRep | null>(null);
   const [pendingSession, setPendingSession] = useState<Partial<SessionData> | null>(null);
+  // Marks a pendingSession as originating from "Start this" on a saved
+  // Tomorrow task (F-053) -- consumed (task actually cleared) only in
+  // Ritual's onStart, once the rep truly begins, not at the initial tap.
+  const pendingSessionFromTomorrowsTaskRef = useRef(false);
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
@@ -270,6 +284,13 @@ function TempoApp() {
     duration?: number;
     mode?: SessionMode;
     depth?: 'Deep' | 'Shallow';
+    // F-053 follow-up: threads pendingSessionFromTomorrowsTaskRef's intent
+    // across a Ritual -> Customize -> Ritual round trip. The ref itself is
+    // reset on every "Back" (so backing out for good never mis-clears the
+    // task), but PlanSession's onStart calls handleStartSession directly,
+    // not handleResumeTomorrowsTask -- without this, re-entering Ritual and
+    // actually starting lost the "clear tomorrowsTask" intent entirely.
+    fromTomorrowsTask?: boolean;
   } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const notifPrimerPendingRef = useRef(notifPrimerPending);
@@ -381,11 +402,6 @@ function TempoApp() {
         setScreen('unfinishedRep');
         return;
       }
-      const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
-        accumulatedMs: persisted.accumulatedMs,
-        runStartMs: persisted.runStartMs,
-        now,
-      });
       // A lock-screen action (Pause / Resume / "I want to escape") tapped while
       // the app process was fully terminated is recorded natively but never
       // seen by JS until now -- consume it here, before the prior Live Activity
@@ -393,18 +409,20 @@ function TempoApp() {
       const pendingAction = persisted.liveActivityId
         ? consumePendingLiveActivityAction(persisted.liveActivityId)
         : null;
-      let resumedRepState = persisted.repState;
-      if (pendingAction === 'resume' && (persisted.repState === 'paused' || persisted.repState === 'urge')) {
-        resumedRepState = 'running';
-      } else if (pendingAction === 'pause' && persisted.repState === 'running') {
-        resumedRepState = 'paused';
-      } else if (pendingAction === 'urge' && persisted.repState === 'running') {
-        resumedRepState = 'urge';
-      }
-      const resumedPauseStart =
-        (resumedRepState === 'paused' || resumedRepState === 'urge') && persisted.pauseStart === null
-          ? now
-          : persisted.pauseStart;
+      // F-001: a native action carries its OWN wall-clock time, which can be
+      // well before this relaunch. Using `now` as the elapsed cutoff instead
+      // would either credit focus time past a native Pause/urge tap, or (for
+      // a native Resume) lose every second between the tap and relaunch
+      // since nothing else remembers it happened.
+      const { resumedRepState, resumedElapsedSeconds, resumedRunStartMs, resumedPauseStart } =
+        resolveResumedTimerState({
+          repState: persisted.repState,
+          accumulatedMs: persisted.accumulatedMs,
+          runStartMs: persisted.runStartMs,
+          pauseStart: persisted.pauseStart,
+          pendingAction,
+          now,
+        });
       setActiveSession({
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
@@ -419,10 +437,14 @@ function TempoApp() {
       setTimerResumeState({
         repState: resumedRepState,
         accumulatedMs: resumedElapsedSeconds * 1000,
-        runStartMs: resumedRepState === 'running' ? now : null,
+        runStartMs: resumedRunStartMs,
         pauseStart: resumedPauseStart,
         parkedThoughts: persisted.parkedThoughts,
         priorLiveActivityId: persisted.liveActivityId,
+        idleNudgeId: persisted.idleNudgeId,
+        leaveMirrorShown: persisted.leaveMirrorShown,
+        leaveStart: persisted.leaveStart,
+        selectedCategory: persisted.selectedCategory,
       });
       setScreen('timer');
     }).catch(err => {
@@ -436,6 +458,20 @@ function TempoApp() {
   }, [loading]);
 
   const handleTimerProgressChange = useCallback((snapshot: TimerProgressSnapshot) => {
+    // Mirrors the snapshot into AppRoot's OWN live React state, not just
+    // AsyncStorage -- without this, activeSession/timerResumeState were only
+    // ever populated once, at rep start or at a COLD relaunch. Navigating
+    // away from 'timer' and back within the SAME app session (e.g. an
+    // interrupting password-reset deep link) unmounts and remounts
+    // TimerView, which re-seeds from that stale start-of-rep data and
+    // silently resets to 0:00 with the pause/urge history gone. The
+    // derivation itself lives in deriveWarmResumeStateFromProgress
+    // (activeRepPersistence.ts) so it's directly unit-testable without
+    // mounting AppRoot or TimerScreen.
+    const { activeSessionPatch, timerResumeState: liveResumeState } =
+      deriveWarmResumeStateFromProgress(snapshot);
+    setActiveSession(prev => (prev ? { ...prev, ...activeSessionPatch } : prev));
+    setTimerResumeState(liveResumeState);
     saveActiveRep({
       version: 1,
       screen: 'timer',
@@ -448,6 +484,10 @@ function TempoApp() {
       parkedThoughts: snapshot.parkedThoughts,
       targetMinutes: snapshot.targetMinutes,
       liveActivityId: snapshot.liveActivityId,
+      idleNudgeId: snapshot.idleNudgeId,
+      leaveMirrorShown: snapshot.leaveMirrorShown,
+      leaveStart: snapshot.leaveStart,
+      selectedCategory: snapshot.selectedCategory,
       savedAt: Date.now(),
     });
   }, [activeSession]);
@@ -765,6 +805,11 @@ function TempoApp() {
       if (!reconciled) return;
       if (result.kind === 'recovery') {
         setPasswordRecoveryUserId(result.userId);
+        // F-030: a reset link arriving mid-rep tears down Timer's own side
+        // effects (Live Activity, idle nudge) via its unmount cleanup, but
+        // activeSession/the persisted active rep are untouched -- remember to
+        // route back to it instead of Profile once Reset Password concludes.
+        setResetInterruptedTimer(screenRef.current === 'timer');
         setScreen('resetPassword');
         return;
       }
@@ -886,7 +931,12 @@ function TempoApp() {
     const task = userState.tomorrowsTask;
     if (!task) return;
     const stamina = getStaminaTracking(userState.sessions);
-    setUserState(prev => ({ ...prev, tomorrowsTask: undefined }));
+    // Deleting tomorrowsTask here (F-053) consumed it before the rep actually
+    // starts -- Ritual and Plan Session are still reversible setup steps, so
+    // backing out of either lost the task even though no rep was ever saved.
+    // Deferred to Ritual's onStart below, the only point this pending session
+    // actually becomes a running rep.
+    pendingSessionFromTomorrowsTaskRef.current = true;
     handleStartSession(task.text, 'Focus', 'Moderate', 'Deep', stamina.currentDurationTarget, false, undefined, undefined, undefined, false);
   };
 
@@ -914,7 +964,10 @@ function TempoApp() {
         rating,
         ...restExtras,
         pauses: updatedPauses || activeSession.pauses,
-        ...(activeSession.recoveredFromStaleRep && restExtras.durationSeconds !== undefined
+        // endTime must stay coherent with an edited actual duration (F-045) --
+        // not just for recovered stale reps, the same invariant repEditor.ts
+        // already enforces for Log edits.
+        ...(restExtras.durationSeconds !== undefined
           ? { endTime: (activeSession.startTime || Date.now()) + restExtras.durationSeconds * 1000 }
           : {}),
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),
@@ -932,9 +985,11 @@ function TempoApp() {
         (savedSession.durationSeconds || 0) >= 60;
 
       const withSession: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
-      const { state: synced, newlyCompleted } = savedSession.recoveredFromStaleRep
-        ? { state: withSession, newlyCompleted: [] }
-        : syncChallengeProgress(withSession);
+      // A recovered stale rep's actual duration can objectively satisfy an
+      // active challenge just like any other save path -- skipping challenge
+      // sync here left it desynced until some unrelated later action
+      // happened to run syncChallengeProgress (F-087).
+      const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
       const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
         ? {
             ...synced,
@@ -972,7 +1027,10 @@ function TempoApp() {
         setTimeout(() => fireHaptic('return'), 220);
       }
 
-      const summary = getTodaySummary([...userState.sessions, savedSession]);
+      // Reference the rep's own local day, not wall-clock "now" (F-044) -- a
+      // rep started before midnight and saved just after it must not be told
+      // "Today: 0 reps" for the very rep it's celebrating.
+      const summary = getTodaySummary([...userState.sessions, savedSession], savedSession.startTime);
       const stats = getCompletionStats(savedSession, summary.focusCount);
       const outcome = getCelebrationOutcome(savedSession, status);
       const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
@@ -1245,6 +1303,11 @@ function TempoApp() {
           endActivity: endLiveActivity,
           endOrphanedActivities: endOrphanedLiveActivities,
         });
+        // F-136: neither exit path previously reached the idle nudge's id at
+        // all (it was never persisted before this fix), so the OS could still
+        // deliver a "wrap up your rep" notification for a rep the user just
+        // discarded or already resolved via Review.
+        if (staleRecovery.idleNudgeId) cancelIdleWrapUpNudge(staleRecovery.idleNudgeId);
       };
       return (
         <UnfinishedRepScreen
@@ -1310,12 +1373,16 @@ function TempoApp() {
           initialMode={planDraft?.mode}
           initialDepth={planDraft?.depth}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
+            // Re-arms the ref Ritual's onBack reset, so a Ritual -> Customize
+            // -> Ritual round trip still clears tomorrowsTask once the rep
+            // this task was for actually starts (F-053 follow-up).
+            if (planDraft?.fromTomorrowsTask) pendingSessionFromTomorrowsTaskRef.current = true;
             setPlanDraft(null);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
           onManageCategories={(goal, category, duration, mode, depth) => {
-            setPlanDraft({ goal, category, duration, mode, depth });
+            setPlanDraft({ goal, category, duration, mode, depth, fromTomorrowsTask: planDraft?.fromTomorrowsTask });
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}
@@ -1382,9 +1449,15 @@ function TempoApp() {
             const now = Date.now();
             setActiveSession({ ...pendingSession, ritual, startTime: now });
             setPendingSession(null);
+            if (pendingSessionFromTomorrowsTaskRef.current) {
+              pendingSessionFromTomorrowsTaskRef.current = false;
+              setUserState(prev => ({ ...prev, tomorrowsTask: undefined }));
+            }
             navigate('timer');
           }}
           onBack={() => {
+            const wasFromTomorrowsTask = pendingSessionFromTomorrowsTaskRef.current;
+            pendingSessionFromTomorrowsTaskRef.current = false;
             const backToRecovery = pendingSession?.mode === 'Recovery';
             // Preserve what the user already set up (goal, category, duration,
             // intensity) so backing out of the ritual to edit something doesn't
@@ -1396,6 +1469,7 @@ function TempoApp() {
                 duration: pendingSession.targetDurationMinutes,
                 mode: pendingSession.mode,
                 depth: pendingSession.depth,
+                fromTomorrowsTask: wasFromTomorrowsTask,
               });
             }
             setPendingSession(null);
@@ -1452,11 +1526,15 @@ function TempoApp() {
           recoveryUserId={passwordRecoveryUserId}
           onBack={() => {
             setPasswordRecoveryUserId(null);
-            navigate('profile', 'back');
+            // F-030: return to the interrupted rep (still live in
+            // activeSession/tempo_active_rep) rather than stranding it.
+            navigate(resetInterruptedTimer && activeSession ? 'timer' : 'profile', 'back');
+            setResetInterruptedTimer(false);
           }}
           onSuccess={() => {
             setPasswordRecoveryUserId(null);
-            navigate('profile', 'back');
+            navigate(resetInterruptedTimer && activeSession ? 'timer' : 'profile', 'back');
+            setResetInterruptedTimer(false);
           }}
         />
       );
@@ -1517,6 +1595,10 @@ function TempoApp() {
               parkedThoughts: parkedThoughts ?? [],
               targetMinutes: targetDurationMinutes,
               liveActivityId: null,
+              idleNudgeId: null,
+              leaveMirrorShown: false,
+              leaveStart: null,
+              selectedCategory: null,
               savedAt: Date.now(),
             });
             navigate('rate');
@@ -1537,6 +1619,10 @@ function TempoApp() {
               parkedThoughts: parkedThoughts ?? [],
               targetMinutes: targetDurationMinutes ?? activeSession?.targetDurationMinutes ?? 0,
               liveActivityId: null,
+              idleNudgeId: null,
+              leaveMirrorShown: false,
+              leaveStart: null,
+              selectedCategory: null,
               savedAt: Date.now(),
             });
             navigate('rate');
@@ -1612,7 +1698,20 @@ function TempoApp() {
       onCustomizeRep={() => navigate('customize')}
       onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
-      onUndoShutdownClick={() => setUserState(prev => ({ ...prev, lastShutdownDate: undefined }))}
+      onUndoShutdownClick={() => setUserState(prev => {
+        // Reverse exactly what THIS shutdown wrote, not just its completion
+        // marker (F-031) -- guarded to the task/note this shutdown itself
+        // created/replaced (matched by date) so Undo never reaches back into
+        // an older task a blank-firstTask shutdown intentionally preserved
+        // (that guard is F-026's own scope, untouched here).
+        const { lastShutdownDate } = prev;
+        return {
+          ...prev,
+          lastShutdownDate: undefined,
+          tomorrowsTask: prev.tomorrowsTask?.shutdownDate === lastShutdownDate ? undefined : prev.tomorrowsTask,
+          shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== lastShutdownDate),
+        };
+      })}
       onEmergencyClick={() => setEmergencyOpen(true)}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}

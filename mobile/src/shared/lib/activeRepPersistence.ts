@@ -1,5 +1,10 @@
 import type { ParkedThought, PauseBlock, SessionData } from '../types';
 import { getMinimumReturnSeconds } from './trainingMetrics';
+// Type-only: erased at transpile time (this codebase's test runner uses
+// ts.transpileModule per-file), so this never actually imports/requires
+// TimerScreen.tsx's React component code at runtime -- no circular
+// dependency, even though TimerScreen.tsx itself imports from this file.
+import type { TimerProgressSnapshot, TimerResumeState } from '../../screens/TimerScreen';
 
 // How old a persisted in-progress rep/reset can be before a cold relaunch
 // refuses to silently resume it (TEM-251). Chosen as a generous, obviously-
@@ -68,6 +73,23 @@ export interface PersistedActiveRep {
   parkedThoughts: ParkedThought[];
   targetMinutes: number;
   liveActivityId: string | null;
+  // Scheduled OS notification id for the idle wrap-up nudge -- without this,
+  // cold-resume has no way to cancel the still-live request before scheduling
+  // its replacement (F-038), and stale-rep discard/review has no way to
+  // cancel it at all (F-136).
+  idleNudgeId: string | null;
+  // "At most once per rep" is a durable-rep guarantee, not a per-mount one --
+  // without persisting it, a resumed rep can show the leave-mirror prompt
+  // again after it already fired once (F-042).
+  leaveMirrorShown: boolean;
+  // Wall-clock time an unlocked background departure began, while still
+  // unresolved. Without this, a process kill during that window loses the
+  // only evidence needed to reconcile the away interval on resume (F-039).
+  leaveStart: number | null;
+  // The escape-route category chosen mid-urge-surf, before Return commits it
+  // into a PauseBlock -- without this, force-quitting during an urge surf
+  // loses the category the user already picked (F-043).
+  selectedCategory: string | null;
   savedAt: number;
 }
 
@@ -83,6 +105,135 @@ export function getReliableRecoveryElapsedSeconds(snapshot: PersistedActiveRep):
       ? Math.max(0, snapshot.savedAt - snapshot.runStartMs)
       : 0;
   return Math.floor((snapshot.accumulatedMs + runningSegmentMs) / 1000);
+}
+
+// A lock-screen Live Activity action (Resume/Pause/"I want to escape")
+// carries its own wall-clock time -- see LiveActivity.swift's
+// pendingActionAtMsKey (F-001).
+export interface PendingLiveActivityAction {
+  action: string;
+  atMs: number;
+}
+
+/**
+ * Resolves a cold-relaunch resume against a native lock-screen action tapped
+ * while JS was fully dead (F-001). Using relaunch time as the elapsed cutoff
+ * instead of the action's own timestamp would either credit focus time past
+ * a native Pause/urge tap, or (for a native Resume) silently lose every
+ * second between the tap and relaunch, since nothing else remembers it
+ * happened.
+ */
+export function resolveResumedTimerState({
+  repState,
+  accumulatedMs,
+  runStartMs,
+  pauseStart,
+  pendingAction,
+  now,
+}: {
+  repState: PersistedActiveRep['repState'];
+  accumulatedMs: number;
+  runStartMs: number | null;
+  pauseStart: number | null;
+  pendingAction: PendingLiveActivityAction | null;
+  now: number;
+}): {
+  resumedRepState: PersistedActiveRep['repState'];
+  resumedElapsedSeconds: number;
+  resumedRunStartMs: number | null;
+  resumedPauseStart: number | null;
+} {
+  // Clamped so a corrupt/future-skewed native timestamp can never manufacture
+  // negative elapsed time or a running segment that starts after relaunch.
+  const actionAt = pendingAction ? Math.min(pendingAction.atMs, now) : now;
+  const freezesRunningSegment =
+    repState === 'running' && (pendingAction?.action === 'pause' || pendingAction?.action === 'urge');
+  const resumedElapsedSeconds = recomputeResumedElapsedSeconds({
+    accumulatedMs,
+    runStartMs,
+    now: freezesRunningSegment ? actionAt : now,
+  });
+
+  let resumedRepState = repState;
+  if (pendingAction?.action === 'resume' && (repState === 'paused' || repState === 'urge')) {
+    resumedRepState = 'running';
+  } else if (pendingAction?.action === 'pause' && repState === 'running') {
+    resumedRepState = 'paused';
+  } else if (pendingAction?.action === 'urge' && repState === 'running') {
+    resumedRepState = 'urge';
+  }
+
+  // A native Resume rebases the new running segment's start to when it was
+  // actually tapped, not relaunch -- otherwise the gap between the tap and
+  // relaunch is silently dropped from every later computation.
+  const resumesRunningSegment =
+    pendingAction?.action === 'resume' && (repState === 'paused' || repState === 'urge');
+  const resumedPauseStart =
+    (resumedRepState === 'paused' || resumedRepState === 'urge') && pauseStart === null
+      ? (freezesRunningSegment ? actionAt : now)
+      : pauseStart;
+
+  return {
+    resumedRepState,
+    resumedElapsedSeconds,
+    resumedRunStartMs: resumedRepState === 'running' ? (resumesRunningSegment ? actionAt : now) : null,
+    resumedPauseStart,
+  };
+}
+
+export interface WarmResumeStateFromProgress {
+  activeSessionPatch: {
+    durationSeconds: number;
+    pauses: PauseBlock[];
+    targetDurationMinutes: number;
+  };
+  timerResumeState: TimerResumeState;
+}
+
+/**
+ * Derives what AppRoot's activeSession/timerResumeState should become from a
+ * live TimerProgressSnapshot reported while `screen === 'timer'` (F-030
+ * follow-up). AppRoot mirrors this into its OWN React state on every report
+ * -- not just AsyncStorage -- so navigating away from 'timer' and back
+ * within the SAME app session (e.g. an interrupting password-reset deep
+ * link) remounts TimerView showing the rep's real elapsed/pauses/state
+ * instead of stale start-of-rep data.
+ *
+ * durationSeconds is computed via recomputeResumedElapsedSeconds -- the
+ * same helper the cold-relaunch path uses -- because it is exactly the
+ * field TimerScreen's displayed `elapsed` state seeds from on every
+ * (re)mount. TimerScreen's own wall-clock effect only corrects that seed
+ * when LEAVING a running segment; mounting directly into an already-
+ * paused/urge state never takes that branch, so omitting this field here
+ * is what let a paused/urge-surf rep remount showing 0:00.
+ */
+export function deriveWarmResumeStateFromProgress(
+  snapshot: TimerProgressSnapshot,
+): WarmResumeStateFromProgress {
+  const durationSeconds = recomputeResumedElapsedSeconds({
+    accumulatedMs: snapshot.accumulatedMs,
+    runStartMs: snapshot.runStartMs,
+    now: Date.now(),
+  });
+  return {
+    activeSessionPatch: {
+      durationSeconds,
+      pauses: snapshot.pauses,
+      targetDurationMinutes: snapshot.targetMinutes,
+    },
+    timerResumeState: {
+      repState: snapshot.repState,
+      accumulatedMs: snapshot.accumulatedMs,
+      runStartMs: snapshot.runStartMs,
+      pauseStart: snapshot.pauseStart,
+      parkedThoughts: snapshot.parkedThoughts,
+      priorLiveActivityId: snapshot.liveActivityId,
+      idleNudgeId: snapshot.idleNudgeId,
+      leaveMirrorShown: snapshot.leaveMirrorShown,
+      leaveStart: snapshot.leaveStart,
+      selectedCategory: snapshot.selectedCategory,
+    },
+  };
 }
 
 export function buildRecoveredManualSession(snapshot: PersistedActiveRep): Partial<SessionData> {

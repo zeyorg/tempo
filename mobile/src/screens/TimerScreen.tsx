@@ -24,7 +24,7 @@ import { fireHaptic } from '../shared/lib/haptics';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
-import { registerLiveActivityPushToken } from '../supabase/pushTokens';
+import { cancelLiveActivityPush, registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
 import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
@@ -112,6 +112,10 @@ export interface TimerResumeState {
   pauseStart: number | null;
   parkedThoughts: ParkedThought[];
   priorLiveActivityId: string | null;
+  idleNudgeId: string | null;
+  leaveMirrorShown: boolean;
+  leaveStart: number | null;
+  selectedCategory: string | null;
 }
 
 export interface TimerProgressSnapshot {
@@ -123,6 +127,10 @@ export interface TimerProgressSnapshot {
   parkedThoughts: ParkedThought[];
   targetMinutes: number;
   liveActivityId: string | null;
+  idleNudgeId: string | null;
+  leaveMirrorShown: boolean;
+  leaveStart: number | null;
+  selectedCategory: string | null;
 }
 
 export function TimerView({
@@ -173,7 +181,10 @@ export function TimerView({
   // (CodeRabbit, TEM-251 review).
   const [pauses, setPauses] = useState<PauseBlock[]>(() => sessionConfig.pauses ?? []);
   const [pauseStart, setPauseStart] = useState<number | null>(resumeState?.pauseStart ?? null);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  // Seeded from resumeState so force-quitting mid-urge-surf, after the
+  // category was already picked but before Return commits it, doesn't lose
+  // that choice on cold-resume (F-043).
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(resumeState?.selectedCategory ?? null);
   // Resuming mid urge-surf after a kill (TEM-251) should continue the real
   // countdown, not restart the full 30s -- seed from how long the urge pause
   // had already been open when the app died.
@@ -183,12 +194,30 @@ export function TimerView({
     }
     return 30;
   });
+  // Cold-resuming into an urge surf whose 30s window already elapsed while
+  // the app was dead (urgeLeft seeded to 0 above) must not replay the
+  // surf-complete haptic as if it just finished live -- mirrors
+  // targetReached's identical already-fired guard for the same class of
+  // cold-resume replay bug (F-040 there, F-067 here).
+  const [surfCompleteFired, setSurfCompleteFired] = useState(() => urgeLeft === 0);
   // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
   // resuming one already in progress (e.g. backing out of Rate Session), and
   // that resume should land straight on the running timer, not replay the intro.
   const [introVisible, setIntroVisible] = useState(Boolean(startBadge) && !sessionConfig.durationSeconds);
-  const [targetReached, setTargetReached] = useState(false);
-  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(resumeState?.parkedThoughts ?? []);
+  // Seeded from the same initial elapsed/target sessionConfig already uses to
+  // seed `elapsed` above -- a rep resumed already past target (cold or warm)
+  // must not replay the completion sound/haptic as if it just crossed (F-040).
+  const [targetReached, setTargetReached] = useState(() => {
+    const initialTarget = (sessionConfig.targetDurationMinutes || 0) * 60;
+    return initialTarget > 0 && (sessionConfig.durationSeconds ?? 0) >= initialTarget;
+  });
+  // Cold-resume (resumeState) and warm resume (sessionConfig, e.g. backing out
+  // of Rate Session) are two different restore paths -- fall back to whichever
+  // is present, same as elapsed/pauses above, or a note parked before the
+  // first finish is silently dropped once a warm-resumed rep parks another (F-032).
+  const [parkedThoughts, setParkedThoughts] = useState<ParkedThought[]>(
+    resumeState?.parkedThoughts ?? sessionConfig.parkedThoughts ?? [],
+  );
   const [parkThoughtOpen, setParkThoughtOpen] = useState(false);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
@@ -378,6 +407,10 @@ export function TimerView({
       parkedThoughts,
       targetMinutes,
       liveActivityId: liveActivityIdRef.current,
+      idleNudgeId: idleNudgeIdRef.current,
+      leaveMirrorShown: leaveMirrorShownRef.current,
+      leaveStart: leaveStartRef.current,
+      selectedCategory,
     };
   };
 
@@ -387,14 +420,27 @@ export function TimerView({
     onProgressChangeRef.current?.(snapshot);
   };
 
+  // For ref-only mutations (idleNudgeId, leaveStart, leaveMirrorShown) that
+  // don't otherwise trigger a re-render/effect -- without an explicit persist
+  // right when they change, a kill before any OTHER state change would leave
+  // storage holding the pre-mutation value (F-038/F-039/F-042). Mirrors the
+  // merge-into-latest-snapshot pattern already used for the Live Activity id.
+  const persistLatestSnapshot = (patch: Partial<TimerProgressSnapshot>) => {
+    const merged = { ...(latestSnapshotRef.current ?? buildProgressSnapshot()), ...patch };
+    latestSnapshotRef.current = merged;
+    onProgressChangeRef.current?.(merged);
+  };
+
   // Every state change refreshes the ref, so a late Live Activity resolution
   // always has the newest pause/urge/target/parked-thought data to merge into.
   useEffect(() => {
     latestSnapshotRef.current = buildProgressSnapshot();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes]);
+  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes, selectedCategory]);
 
-  const idleNudgeIdRef = useRef<string | null>(null);
+  // Seeded from resumeState so a still-scheduled nudge from before a kill can
+  // be cancelled before its replacement is scheduled below (F-038).
+  const idleNudgeIdRef = useRef<string | null>(resumeState?.idleNudgeId ?? null);
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
 
@@ -427,10 +473,18 @@ export function TimerView({
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
+      // A token refresh while genuinely paused/urge-surfing must not re-arm
+      // the server push F-144's cancelLiveActivityPush just deactivated --
+      // resuming will register it correctly via rescheduleLiveActivityPush.
+      if (stateRef.current !== 'running') return;
+      // Reads the REF, not the `virtualStartDate` local above -- a pause or
+      // resume can rebase virtualStartDateRef before this token event ever
+      // fires (registration is async), and closing over the mount-time
+      // local would then register the server with an already-stale value.
       registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
-        virtualStartDate,
+        virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
       });
     });
@@ -451,6 +505,18 @@ export function TimerView({
         return;
       }
       liveActivityIdRef.current = id;
+      // startActivity's native ContentState always begins isPaused: false --
+      // a cold-resumed paused/urge rep would otherwise show its replacement
+      // Live Activity as actively running until some LATER state/target
+      // change happened to correct it (F-037). Push the true current state
+      // the instant the ID exists instead of waiting for that next change.
+      if (id) {
+        const isPaused = stateRef.current !== 'running';
+        const freshElapsed = isPaused
+          ? Math.floor(accumulatedMsRef.current / 1000)
+          : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
+        updateLiveActivity(id, freshElapsed, isPaused, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+      }
       // Reports the freshly-started activity's ID right away (TEM-251) so a
       // kill moments later still has something to reconcile against, rather
       // than waiting for the next unrelated state/pause/target change.
@@ -499,9 +565,22 @@ export function TimerView({
     // be gated to iOS only, silently disabling a toggle Android users could
     // still switch on in Settings with no indication it was doing nothing.
     if (isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
+    // A resumed rep may have inherited a still-scheduled nudge from before the
+    // app was killed (F-038) -- cancel it before scheduling its replacement,
+    // or the OS ends up holding two live requests for the same rep. A no-op
+    // on a normal re-run, since this effect's own cleanup already nulled the
+    // ref before this body runs again.
+    if (idleNudgeIdRef.current) {
+      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
+      idleNudgeIdRef.current = null;
+    }
     let cancelled = false;
     const targetSeconds = targetMinutes * 60;
-    const remaining = Math.max(0, targetSeconds - elapsedRef.current) + IDLE_WRAP_UP_BUFFER_SECONDS;
+    // Remaining time to the combined target+buffer threshold, not remaining-
+    // to-target clamped to zero first (F-041) -- the old order added the full
+    // buffer again once elapsed had already passed target, scheduling the
+    // nudge minutes later than the threshold it's supposed to represent.
+    const remaining = Math.max(0, targetSeconds + IDLE_WRAP_UP_BUFFER_SECONDS - elapsedRef.current);
     scheduleIdleWrapUpNudge(remaining).then(id => {
       // The effect may have already cleaned up (target changed again, or
       // unmounted) by the time this resolves -- assigning to the ref here
@@ -511,6 +590,7 @@ export function TimerView({
         return;
       }
       idleNudgeIdRef.current = id;
+      persistLatestSnapshot({ idleNudgeId: id });
     });
     return () => {
       cancelled = true;
@@ -539,6 +619,19 @@ export function TimerView({
       ? Math.floor(accumulatedMsRef.current / 1000)
       : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
     updateLiveActivity(id, freshElapsed, isPaused, targetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
+    // F-144: the server-side push (send-live-activity-push) only knows the
+    // ORIGINAL virtual_start_date/target_at registered at mount (or the last
+    // target edit) -- without this, pausing never moves that deadline, so a
+    // still-paused rep can have the server flip its widget to running/
+    // overtime once the stale original target_at arrives. Deactivate the
+    // pending push while paused; rebase and re-arm it against the CURRENT
+    // elapsed the moment focus actually resumes.
+    if (isPaused) {
+      cancelLiveActivityPush(id);
+    } else {
+      virtualStartDateRef.current = new Date(Date.now() - freshElapsed * 1000);
+      rescheduleLiveActivityPush(targetMinutes);
+    }
   }, [state, targetMinutes]);
 
   // Push once when the rep crosses its target so the Live Activity flips from
@@ -562,19 +655,20 @@ export function TimerView({
   useEffect(() => {
     reportProgress();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes]);
+  }, [state, pauses, pauseStart, parkedThoughts, targetMinutes, selectedCategory]);
 
   // Leave-mirror: a non-scoring "did an urge pull you away?" check when the
   // user returns from backgrounding the app while UNLOCKED (they actively
   // tapped away). Locking the phone never fires this -- that's still
   // focusing. Fires at most once per rep, and only proposes logging an urge;
   // it can never fail or downgrade the rep itself.
-  // ponytail: isDeviceLocked() is iOS-only (no Kotlin side yet) -- on Android
-  // it always reports "not locked", so every sufficiently long backgrounding
-  // is treated as unlocked-away there. Add DeviceLockState.kt for parity if
-  // Android leave-mirror false-positive rate turns out to matter.
-  const leaveStartRef = useRef<number | null>(null);
-  const leaveMirrorShownRef = useRef(false);
+  // isDeviceLocked() is backed by a native module on both iOS and Android
+  // (F-002); only web has no lock-screen concept and always reports unlocked.
+  // Seeded from resumeState: leaveStart survives a kill mid-leave so it can be
+  // reconciled once on resume (F-039); leaveMirrorShown survives so the
+  // "once per rep" guard holds across a resume too, not just one mount (F-042).
+  const leaveStartRef = useRef<number | null>(resumeState?.leaveStart ?? null);
+  const leaveMirrorShownRef = useRef(resumeState?.leaveMirrorShown ?? false);
   useEffect(() => {
     // Web's Alert.alert with multiple buttons is unreliable (the "Log it"
     // callback may never fire), and isDeviceLocked() always reports false
@@ -592,6 +686,9 @@ export function TimerView({
         // of that would create overlapping pause data on return.
         if (!isRecovery && leaveMirrorEnabled !== false && stateRef.current === 'running' && !isDeviceLocked()) {
           leaveStartRef.current = Date.now();
+          // Persisted immediately (F-039): a kill anywhere during the away
+          // window must not lose the only evidence needed to reconcile it.
+          persistLatestSnapshot({ leaveStart: leaveStartRef.current });
         }
         return;
       }
@@ -607,16 +704,16 @@ export function TimerView({
         ? consumePendingLiveActivityAction(liveActivityIdRef.current)
         : null;
       let handledByPendingAction = false;
-      if (pending === 'resume' && stateRef.current === 'paused') {
+      if (pending?.action === 'resume' && stateRef.current === 'paused') {
         latestActionsRef.current.resumeFromPause();
         handledByPendingAction = true;
-      } else if (pending === 'resume' && stateRef.current === 'urge') {
+      } else if (pending?.action === 'resume' && stateRef.current === 'urge') {
         latestActionsRef.current.returnFocus();
         handledByPendingAction = true;
-      } else if (pending === 'urge' && stateRef.current === 'running') {
+      } else if (pending?.action === 'urge' && stateRef.current === 'running') {
         latestActionsRef.current.triggerUrgeSurf();
         handledByPendingAction = true;
-      } else if (pending === 'pause' && stateRef.current === 'running') {
+      } else if (pending?.action === 'pause' && stateRef.current === 'running') {
         latestActionsRef.current.startPause();
         handledByPendingAction = true;
       }
@@ -639,11 +736,15 @@ export function TimerView({
       if (leaveStartRef.current === null) return;
       const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartRef.current) / 1000);
       leaveStartRef.current = null;
+      persistLatestSnapshot({ leaveStart: null });
       if (handledByPendingAction) return;
       if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
       if (leaveMirrorShownRef.current) return;
       if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
       leaveMirrorShownRef.current = true;
+      // Persisted immediately (F-042): the "once per rep" guard must survive
+      // a resume, not just this mount.
+      persistLatestSnapshot({ leaveMirrorShown: true });
       Alert.alert(
         'You returned to the rep',
         'If an urge pulled you away, log the return. No effect on this rep either way.',
@@ -658,6 +759,35 @@ export function TimerView({
     return () => sub.remove();
   }, [isRecovery, leaveMirrorEnabled]);
 
+  // F-039: a genuine unlocked leave whose matching foreground event never
+  // arrived (the app was killed while away) leaves leaveStart's evidence only
+  // in-memory under the live path above. resumeState.leaveStart is that same
+  // evidence surviving the kill (see the ref seeding above) -- run the exact
+  // same reconciliation once here, as if the foreground event had just
+  // arrived, instead of silently keeping the away interval as focus time.
+  useEffect(() => {
+    if (Platform.OS === 'web' || isRecovery) return;
+    const leaveStart = resumeState?.leaveStart;
+    if (leaveStart == null) return;
+    const awaySeconds = Math.floor(elapsedSinceClamped(leaveStart) / 1000);
+    leaveStartRef.current = null;
+    persistLatestSnapshot({ leaveStart: null });
+    if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
+    if (leaveMirrorShownRef.current) return;
+    if (resumeState?.repState !== 'running') return;
+    leaveMirrorShownRef.current = true;
+    persistLatestSnapshot({ leaveMirrorShown: true });
+    Alert.alert(
+      'You returned to the rep',
+      'If an urge pulled you away, log the return. No effect on this rep either way.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
+      ],
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (state !== 'urge') return;
     const id = setInterval(() => setUrgeLeft(v => Math.max(0, v - 1)), 1000);
@@ -665,8 +795,11 @@ export function TimerView({
   }, [state]);
 
   useEffect(() => {
-    if (state === 'urge' && urgeLeft === 0) fireHaptic('surfComplete');
-  }, [state, urgeLeft]);
+    if (state === 'urge' && urgeLeft === 0 && !surfCompleteFired) {
+      setSurfCompleteFired(true);
+      fireHaptic('surfComplete');
+    }
+  }, [state, urgeLeft, surfCompleteFired]);
 
   // Drive urge breathing circle animation
   useEffect(() => {
@@ -872,6 +1005,7 @@ export function TimerView({
     pauseConsumedRef.current = false;
     setSelectedCategory(null);
     setUrgeLeft(30);
+    setSurfCompleteFired(false);
     setState('urge');
   };
 
@@ -1018,18 +1152,23 @@ export function TimerView({
   // After returning from an urge, show whether the comeback has "banked" yet.
   // Mirrors hasMeaningfulReturn: a return counts once you reach target OR focus
   // for minimumReturnSeconds more — so a quick escape-then-bail never counts,
-  // and the bar is no longer invisible.
+  // and the bar is no longer invisible. Once ANY return has banked, stay banked
+  // even if a later urge's return hasn't caught up yet (F-147) — final scoring
+  // (hasMeaningfulReturn) agrees any one banked return is enough.
   const returnBank = useMemo(() => {
     const returnedUrges = pauses.filter(
       p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number',
     );
     if (returnedUrges.length === 0) return null;
-    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
     const minimumReturnSeconds = getMinimumReturnSeconds(target);
-    const sinceReturn = Math.max(0, elapsed - lastReturnElapsed);
     const reachedTarget = target > 0 && elapsed >= target;
-    const banked = reachedTarget || sinceReturn >= minimumReturnSeconds;
-    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceReturn) };
+    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
+    const sinceLastReturn = Math.max(0, elapsed - lastReturnElapsed);
+    const anyBanked = returnedUrges.some(
+      urge => elapsed - (urge.returnedToFocusAtElapsedSeconds as number) >= minimumReturnSeconds,
+    );
+    const banked = reachedTarget || anyBanked;
+    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceLastReturn) };
   }, [pauses, elapsed, target]);
 
   const subline = isRecovery

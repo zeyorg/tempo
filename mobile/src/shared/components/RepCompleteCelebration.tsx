@@ -15,6 +15,7 @@ import { PersonalBest } from '../lib/personalBests';
 import { RepCard } from './RepCard';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 import { motion, useReducedMotionPreference } from '../lib/motion';
+import { useForegroundTimeout } from '../lib/foregroundTimeout';
 import { COLORS } from '../lib/colors';
 import { fireHaptic } from '../lib/haptics';
 
@@ -192,12 +193,17 @@ export function RepCompleteCelebration({
       haptic = setTimeout(() => fireHaptic('return'), reduceMotion ? 0 : SEGMENT_FILL_DELAY_MS);
     }
 
-    const timer = setTimeout(onDismiss, autoDismissMs);
     return () => {
-      clearTimeout(timer);
       if (haptic) clearTimeout(haptic);
     };
-  }, [visible, autoDismissMs, onDismiss, reduceMotion, fade, scale, lineA, lineB, lineC, lineD, segmentFill, hasNewLevelSegment]);
+  }, [visible, reduceMotion, fade, scale, lineA, lineB, lineC, lineD, segmentFill, hasNewLevelSegment]);
+
+  // Background-aware auto-dismiss (F-085): a plain setTimeout here could fire
+  // while the app is backgrounded, cascading straight through the rest of the
+  // celebration chain (challenge -> level-up -> notification primer) with the
+  // user never seeing any of it. Restarts the full window on foreground
+  // return instead of crediting background time toward the dismiss.
+  useForegroundTimeout(onDismiss, autoDismissMs, visible);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));

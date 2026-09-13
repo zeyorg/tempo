@@ -10,7 +10,10 @@ let _tried = false;
 function getMod(): DeviceLockStateMod | null {
   if (_tried) return _mod;
   _tried = true;
-  if (Platform.OS !== 'ios') return null;
+  // Web has no lock-screen concept; iOS and Android both ship a native
+  // DeviceLockState module (F-002 -- the Android side used to not exist at
+  // all, silently misclassifying every device-lock as an unlocked leave).
+  if (Platform.OS === 'web') return null;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { requireNativeModule } = require('expo');

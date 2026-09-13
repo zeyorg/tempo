@@ -19,6 +19,7 @@ import { useReducedMotionPreference } from '../lib/motion';
 import { CELEBRATION_PALETTE } from '../lib/colors';
 import { formatDurationLabel } from '../lib/dateTime';
 import { playSound } from '../lib/sounds';
+import { useForegroundTimeout } from '../lib/foregroundTimeout';
 
 // Warm espresso takeover — a contrast "moment" that still reads as Tempo, not a foreign black modal.
 // Dismisses back to the cream app, then the milestone sheet (C) slides up.
@@ -265,13 +266,16 @@ export function LevelUpCelebration({
       lineF.value = withDelay(TAP_GUARD_MS + CELEBRATION_TIMELINE.footerDelayOffset, withTiming(1, { duration: CELEBRATION_TIMELINE.footerFade }));
     }
 
-    const doneTimer = setTimeout(onDone, reduceMotion ? CELEBRATION_TIMELINE.reducedDone : CELEBRATION_TIMELINE.fullDone);
     return () => {
       clearTimeout(hapticTimer);
       clearTimeout(guardTimer);
-      clearTimeout(doneTimer);
     };
-  }, [visible, reduceMotion, onDone, soundEnabled, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
+  }, [visible, reduceMotion, soundEnabled, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
+
+  // Background-aware auto-advance (F-085): a plain setTimeout here could fire
+  // while backgrounded, cascading straight into the milestone phase (and
+  // whatever AppRoot chains after it) with the user never seeing this stage.
+  useForegroundTimeout(onDone, reduceMotion ? CELEBRATION_TIMELINE.reducedDone : CELEBRATION_TIMELINE.fullDone, visible);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const medallionStyle = useAnimatedStyle(() => ({ transform: [{ scale: medallion.value }] }));

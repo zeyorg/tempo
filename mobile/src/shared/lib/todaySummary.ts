@@ -1,10 +1,14 @@
 import { SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
 import { getRepStatus, getSessionEscapeRoute, isCountableFocusRep } from './trainingMetrics';
-import { todayKey, todayKeyFromTime } from './dateTime';
+import { todayKeyFromTime } from './dateTime';
 
-export function getTodaySummary(sessions: SessionData[]) {
-  const today = todayKey();
+// referenceTime lets a caller ask "today" relative to a specific rep's own
+// local day (F-044) rather than the wall-clock day at call time -- a rep
+// that started before midnight and is saved just after it still belongs to
+// the day the user experienced it on, not the new day's (so far empty) tally.
+export function getTodaySummary(sessions: SessionData[], referenceTime: number = Date.now()) {
+  const today = todayKeyFromTime(referenceTime);
   const todaySessions = sessions.filter(session => todayKeyFromTime(session.startTime) === today);
   const focusSessions = todaySessions.filter(isCountableFocusRep);
   const recoverySessions = todaySessions.filter(session => session.mode === 'Recovery');

@@ -186,6 +186,26 @@ test('a pre-set returned outcome is trusted even without a meaningful-return ban
   });
   assert.strictEqual(hasMeaningfulReturn(s), false);
   assert.strictEqual(deriveLiveRepOutcome(s), 'returned');
+  // F-003: getRepStatus must agree with deriveLiveRepOutcome on the exact same
+  // saved session, or the rep reads "Returned" at save time and "Escaped" later.
+  assert.strictEqual(getRepStatus(s), 'returned');
+});
+
+// F-147: the live TimerScreen returnBank indicator and hasMeaningfulReturn must
+// agree that ANY one urge's return banking is enough, not just the first/last.
+test('a rep with an earlier banked return and a later still-banking one already has a meaningful return', () => {
+  const now = Date.now();
+  const s = makeSession({
+    durationSeconds: 20 * 60,
+    targetDurationMinutes: 30,
+    pauses: [
+      // First urge at 5:00, returned 5:10 — 20:00 - 5:10 = 890s since return, well past the 300s ceiling.
+      { type: 'urge', startTime: now - 15 * 60 * 1000, durationSeconds: 10, pausedAtElapsedSeconds: 5 * 60, returnedToFocusAtElapsedSeconds: 5 * 60 + 10 },
+      // Second urge at 19:50, returned 19:55 — only 5s since return, not yet banked on its own.
+      { type: 'urge', startTime: now - 10 * 1000, durationSeconds: 5, pausedAtElapsedSeconds: 19 * 60 + 50, returnedToFocusAtElapsedSeconds: 19 * 60 + 55 },
+    ],
+  });
+  assert.strictEqual(hasMeaningfulReturn(s), true);
 });
 
 test('getMinimumReturnSeconds: short target clamps to the 90s floor', () => {
