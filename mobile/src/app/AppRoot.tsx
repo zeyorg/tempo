@@ -978,7 +978,12 @@ function TempoApp() {
       const suggestion = getSuggestedChallenge(userState);
       if (suggestion) setUserState(prev => startChallenge(prev, suggestion.id));
     }
-  }, [loading, userState.onboardingComplete, userState.activeChallenges]);
+    // userState.sessions.length is included (F-023) so a null suggestion attempt
+    // reruns once later session history could plausibly change eligibility (e.g.
+    // crossing the 10-rep deep-cut threshold) while activeChallenges is still
+    // empty -- session count is the smallest stable signal that changes exactly
+    // when getSuggestedChallenge's totalReps/urgesHandled inputs can change.
+  }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.sessions.length]);
 
   const handleStartSession = (
     goal: string,
@@ -1940,13 +1945,22 @@ function TempoApp() {
     <LogView
       userState={userState}
       onDeleteSession={id => setUserState(prev => recordSessionDeletion(prev, id, nextSemanticEditTime()))}
-      onUpdateSession={updated => setUserState(prev => ({
-        ...prev,
-        sessions: prev.sessions.map(session =>
-          session.id === updated.id
-            ? { ...updated, updatedAt: nextSemanticEditTime(Math.max(session.updatedAt ?? 0, updated.updatedAt ?? 0)) }
-            : session),
-      }))}
+      onUpdateSession={updated => setUserState(prev => {
+        const withEdit: UserState = {
+          ...prev,
+          sessions: prev.sessions.map(session =>
+            session.id === updated.id
+              ? { ...updated, updatedAt: nextSemanticEditTime(Math.max(session.updatedAt ?? 0, updated.updatedAt ?? 0)) }
+              : session),
+        };
+        // An edited rep's derived challenge progress can newly satisfy an active
+        // challenge (getActiveChallengeViews recomputes from sessions on every
+        // render), but only syncChallengeProgress actually transitions the
+        // persisted challenge lifecycle -- without this call here, the same gap
+        // F-087 closed for the recovered-stale-rep save path (above) (F-019).
+        const { state: synced } = syncChallengeProgress(withEdit);
+        return synced;
+      })}
       dayKey={dayKey}
       initialDayKey={logInitialDayKey}
       onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
