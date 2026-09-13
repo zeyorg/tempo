@@ -113,6 +113,11 @@ export interface UserPreferences {
   soundEnabled?: boolean;
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
+  // Durable marker (F-011/F-145): set true whenever a cancelAllReminders()
+  // attempt reports failure, so a mount/foreground reconciliation pass knows
+  // to retry it -- a failed cancellation otherwise has no other retry signal.
+  // Cleared back to false the next time cancellation actually succeeds.
+  pendingReminderCancellation?: boolean;
   // Opt-in: a single neutral notification if a rep runs well past its target
   // unattended. Off by default -- it's the one interruption in the model.
   idleReminderEnabled?: boolean;

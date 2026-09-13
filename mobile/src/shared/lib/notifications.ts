@@ -128,13 +128,29 @@ function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: numb
   return requests;
 }
 
-async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<void> {
-  const scheduled = await N.getAllScheduledNotificationsAsync();
+// Returns whether every matching request was actually cancelled -- callers that
+// need to know cancellation truly succeeded (not just "didn't throw") depend on
+// this being accurate rather than swallowed (F-011/F-145).
+async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boolean> {
+  let scheduled: { identifier: string }[];
+  try {
+    scheduled = await N.getAllScheduledNotificationsAsync();
+  } catch (error) {
+    console.warn('[notifications] Failed to enumerate scheduled notifications', error);
+    return false;
+  }
+  let allCancelled = true;
   for (const request of scheduled) {
     if (prefixes.some(prefix => request.identifier.startsWith(prefix))) {
-      await N.cancelScheduledNotificationAsync(request.identifier);
+      try {
+        await N.cancelScheduledNotificationAsync(request.identifier);
+      } catch (error) {
+        console.warn('[notifications] Failed to cancel a scheduled notification', error);
+        allCancelled = false;
+      }
     }
   }
+  return allCancelled;
 }
 
 export async function scheduleDailyReminders(
@@ -234,14 +250,51 @@ export async function cancelIdleWrapUpNudge(notificationId: string | null): Prom
   }
 }
 
-export async function cancelAllReminders(): Promise<void> {
+// Reports whether cancellation actually succeeded (F-011/F-145) -- callers
+// must not assume "resolved" means "cancelled" and must not schedule a
+// replacement set of reminders until this returns true.
+export async function cancelAllReminders(): Promise<boolean> {
+  // Nothing is ever scheduled through the native API on web, so there is
+  // nothing to cancel -- vacuously true, not a failure to retry forever.
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
-    await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+    return await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
   } catch (error) {
     console.warn('[notifications] Failed to cancel reminders', error);
+    return false;
   }
+}
+
+/**
+ * Cancels every existing Tempo reminder and, ONLY if that cancellation is
+ * confirmed successful, schedules a fresh set matching `preferences` (F-011).
+ * Returns whether cancellation succeeded, independent of whether scheduling
+ * happened -- callers use this to durably record whether a retry is needed
+ * (F-145). This is the single choke point for "replace the reminder set,"
+ * used for account switches, account deletion, and the ordinary
+ * enable/disable toggle, so none of them can accidentally interleave an old
+ * account's or a stale schedule's requests with a new one's.
+ */
+export async function reconcileReminders(
+  preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined,
+  trainedRange: number | undefined,
+): Promise<boolean> {
+  const cancelled = await cancelAllReminders();
+  if (cancelled && preferences?.notificationsEnabled === true) {
+    await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime);
+  }
+  return cancelled;
+}
+
+/** Pure decision for whether Tempo can truthfully claim reminders will arrive --
+ * true only when the user wants them on AND the OS is currently blocking delivery.
+ * Kept separate from `notificationsEnabled` (F-014): OS permission is a capability
+ * that can change externally at any time, not the user's saved intent, so this
+ * value must never be persisted over top of the user's actual preference. */
+export function isNotificationDeliveryBlocked(preferenceEnabled: boolean, osPermissionGranted: boolean): boolean {
+  return preferenceEnabled && !osPermissionGranted;
 }
 
 export async function checkNotificationPermissionGranted(): Promise<boolean> {

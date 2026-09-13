@@ -8,6 +8,9 @@ const load = Module._load;
 const scheduledRequests: any[] = [];
 let scheduled = new Set<string>();
 let nextId = 0;
+// Lets tests simulate a cancellation failure (F-011/F-145) without touching
+// the "happy path" mock every other test in this file relies on.
+let cancelShouldFail = false;
 const Notifications = {
   SchedulableTriggerInputTypes: {
     DAILY: 'daily',
@@ -16,7 +19,10 @@ const Notifications = {
   },
   setNotificationHandler: () => {},
   getAllScheduledNotificationsAsync: async () => [...scheduled].map(identifier => ({ identifier })),
-  cancelScheduledNotificationAsync: async (identifier: string) => { scheduled.delete(identifier); },
+  cancelScheduledNotificationAsync: async (identifier: string) => {
+    if (cancelShouldFail) throw new Error('simulated OS cancellation failure');
+    scheduled.delete(identifier);
+  },
   cancelAllScheduledNotificationsAsync: async () => { scheduled.clear(); },
   scheduleNotificationAsync: async (request: any) => {
     scheduledRequests.push(request);
@@ -32,7 +38,9 @@ Module._load = function notificationLoad(request: string, parent: unknown, isMai
 };
 
 const {
+  cancelAllReminders,
   getScheduledRepNotificationContent,
+  reconcileReminders,
   scheduleDailyReminders,
   scheduleRepReminders,
 } = require('../src/shared/lib/notifications');
@@ -166,4 +174,70 @@ test('F-111: the weekly recap uses truthful, generic copy instead of promising a
   assert.ok(weekly);
   assert.strictEqual(weekly.content.title, 'Weekly check-in');
   assert.doesNotMatch(weekly.content.body, /strongest skill/i);
+});
+
+// F-011/F-145: cancelAllReminders must report real success/failure instead of
+// always resolving, so callers can tell a genuine OS failure apart from an
+// empty schedule.
+test('F-145: cancelAllReminders reports true when every matching request is actually cancelled', async () => {
+  cancelShouldFail = false;
+  scheduled = new Set(['tempo-daily-old', 'tempo-rep-old', 'idle-nudge']);
+  const result = await cancelAllReminders();
+  assert.strictEqual(result, true);
+  assert.ok(!scheduled.has('tempo-daily-old'));
+  assert.ok(!scheduled.has('tempo-rep-old'));
+  assert.ok(scheduled.has('idle-nudge'), 'a non-Tempo-prefixed request is untouched');
+});
+
+test('F-145: cancelAllReminders reports false when the OS rejects a cancellation, and does not silently pretend to have cleared it', async () => {
+  cancelShouldFail = true;
+  scheduled = new Set(['tempo-daily-old', 'tempo-rep-old']);
+  try {
+    const result = await cancelAllReminders();
+    assert.strictEqual(result, false);
+  } finally {
+    cancelShouldFail = false;
+  }
+});
+
+// F-011: reconcileReminders must not schedule a replacement set of reminders
+// until cancellation of the prior set is CONFIRMED successful -- otherwise a
+// switched-away or deleted account's reminders could end up interleaved with
+// the new account's.
+test('F-011: reconcileReminders does not schedule when cancellation fails, and reports failure', async () => {
+  cancelShouldFail = true;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-daily-old']);
+  try {
+    const succeeded = await reconcileReminders(
+      { notificationsEnabled: true, scheduledReps: [rep({ id: 'new-account-rep' })] },
+      45,
+    );
+    assert.strictEqual(succeeded, false);
+    assert.strictEqual(scheduledRequests.length, 0, 'must not schedule the new account\'s reminders while the old ones are still stuck');
+  } finally {
+    cancelShouldFail = false;
+  }
+});
+
+test('F-011: reconcileReminders schedules the new preferences once cancellation is confirmed successful', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-daily-old', 'tempo-rep-old']);
+  const succeeded = await reconcileReminders(
+    { notificationsEnabled: true, scheduledReps: [rep({ id: 'new-account-rep', daysOfWeek: [3] })] },
+    45,
+  );
+  assert.strictEqual(succeeded, true);
+  assert.ok(!scheduled.has('tempo-daily-old'), 'the old account\'s reminders are gone');
+  assert.ok(scheduled.has('tempo-rep-new-account-rep-3'), 'the new account\'s reminder was scheduled');
+});
+
+test('F-011: reconcileReminders skips scheduling (but still confirms cancellation) when the new preferences have notifications off', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-daily-old']);
+  const succeeded = await reconcileReminders({ notificationsEnabled: false }, undefined);
+  assert.strictEqual(succeeded, true);
+  assert.strictEqual(scheduledRequests.length, 0);
 });

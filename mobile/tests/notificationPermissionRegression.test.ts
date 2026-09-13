@@ -1,9 +1,11 @@
 // Regression tests for notification-permission bootstrap findings (F-012,
-// F-013, F-014, F-071). The fixes live inside AppRoot.tsx's async
+// F-013, F-014, F-071). Most fixes live inside AppRoot.tsx's async
 // first-rep/foreground handlers, which this repo's test runner cannot render,
-// so each behavior is asserted structurally against the source text.
+// so those are asserted structurally against the source text. F-014's actual
+// decision logic is a pure exported function and is tested for real below.
 import fs from 'fs';
 import path from 'path';
+import { isNotificationDeliveryBlocked } from '../src/shared/lib/notifications';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -36,14 +38,24 @@ test('F-013: the notification-primer enable path also reconciles scheduled-rep r
   assert.match(block, /scheduleRepReminders\(userState\.preferences\?\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
 });
 
-// F-014: a permission revoked in system Settings must correct the persisted
-// preference instead of leaving Tempo claiming notifications are still on.
-test('F-014: foreground/mount reconciliation corrects a revoked OS permission', () => {
-  const block = slice('reconcileNotifications', 1400);
+// F-014: a permission revoked in system Settings must be reflected in a
+// separate runtime "blocked" signal, WITHOUT ever overwriting the user's
+// saved notificationsEnabled preference -- OS capability and user intent are
+// two different things and must not collapse into one persisted field.
+test('F-014: isNotificationDeliveryBlocked is true only when the user wants notifications on but the OS is not granting them', () => {
+  assert.strictEqual(isNotificationDeliveryBlocked(true, false), true, 'wants on, OS blocked -> blocked');
+  assert.strictEqual(isNotificationDeliveryBlocked(true, true), false, 'wants on, OS granted -> not blocked');
+  assert.strictEqual(isNotificationDeliveryBlocked(false, false), false, 'wants off, OS blocked -> not a delivery problem the user cares about');
+  assert.strictEqual(isNotificationDeliveryBlocked(false, true), false, 'wants off, OS granted -> nothing to report');
+});
+
+test('F-014: the foreground/mount reconciliation effect never writes notificationsEnabled and instead sets the separate blocked signal', () => {
+  const block = slice('const reconcileNotifications = () => {', 1200);
   assert.match(block, /if \(Platform\.OS === 'web'\) return;/);
-  assert.match(block, /checkNotificationPermissionGranted\(\)\.then\(granted => \{/);
-  assert.match(block, /if \(prev\.preferences\?\.notificationsEnabled !== true\) return prev;/);
-  assert.match(block, /notificationsEnabled: false/);
+  assert.match(block, /checkNotificationPermissionGranted\(\)\.then\(granted => \{\s*setNotificationsPermissionBlocked\(isNotificationDeliveryBlocked\(true, granted\)\);/);
+  // The user's saved preference must never be assigned inside this effect --
+  // only the read-only comparisons above should reference notificationsEnabled.
+  assert.doesNotMatch(block, /notificationsEnabled: (true|false)/);
   assert.match(appRoot, /AppState\.addEventListener\('change', state => \{\s*if \(state === 'active'\) reconcileNotifications\(\);/);
 });
 

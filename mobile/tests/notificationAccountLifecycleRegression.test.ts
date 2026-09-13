@@ -1,8 +1,12 @@
 // Regression tests for F-011 (account replacement/deletion leaking OS
 // reminders), F-063 (reset-training-history leaving stale notification state),
-// and F-145 (a failed cancellation never gets retried). The fixes live inside
-// AppRoot.tsx's account/reset handlers, which this repo's test runner cannot
-// render, so each behavior is asserted structurally against the source text.
+// and F-145 (a failed cancellation never gets retried). AppRoot.tsx's
+// account/reset handlers cannot be rendered by this repo's test runner, so
+// their WIRING is asserted structurally here; the actual cancel-then-schedule
+// safety property they depend on (reconcileReminders never schedules until
+// cancellation is confirmed, and reports real success/failure) is
+// behaviorally tested against a mocked expo-notifications module in
+// mobile/tests/notifications.test.ts.
 import fs from 'fs';
 import path from 'path';
 
@@ -18,17 +22,19 @@ function slice(marker: string, length = 900): string {
 }
 
 // F-011: switching to a different account must reconcile OS reminders instead
-// of leaving the prior account's requests scheduled.
-test('F-011: adopting a different account\'s state cancels and rebuilds reminders', () => {
-  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*cancelAllReminders\(\)/);
+// of leaving the prior account's requests scheduled, and must never schedule
+// the new account's reminders except through the cancel-confirmed-first path.
+test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
+  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
   const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;', 500);
   assert.match(block, /if \(!sameOwner\) reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 
-// F-011: deleting the account must cancel its reminders, not just wipe local data.
-test('F-011: deleting the account cancels its reminders', () => {
-  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 400);
-  assert.match(block, /cancelAllReminders\(\)\.catch\(/);
+// F-011: deleting the account must cancel its reminders through the same
+// confirmed-cancellation path, not just wipe local data.
+test('F-011: deleting the account routes through applyReminderReconciliation', () => {
+  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 500);
+  assert.match(block, /applyReminderReconciliation\(freshState\.preferences, freshState\.sessions\)\s*\.catch\(/);
 });
 
 // F-063: resetting training history must not permanently disable the
@@ -48,11 +54,20 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
   assert.match(block, /setUserState\(prev => \(\{/);
 });
 
-// F-145: a preference that reads Off must retry cancellation on the next
-// mount/foreground, since a prior cancelAllReminders() failure has no other
-// retry signal (it only logs a warning and still resolves successfully).
-test('F-145: foreground/mount reconciliation retries cancellation while notifications read Off', () => {
-  const block = slice('const reconcileNotifications = () => {', 1400);
-  assert.match(block, /if \(userStateRef\.current\.preferences\?\.notificationsEnabled === true\) \{/);
-  assert.match(block, /\} else \{\s*cancelAllReminders\(\)\.catch\(/);
+// F-145: a durably-recorded cancellation failure must be retried on the next
+// mount/foreground -- driven by the persisted pendingReminderCancellation
+// marker (not a blanket "notifications are off" retry), since that marker is
+// the only accurate signal that a retry is actually needed.
+test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
+  const block = slice('const reconcileNotifications = () => {', 900);
+  assert.match(block, /if \(prefs\?\.pendingReminderCancellation === true\) \{\s*applyReminderReconciliation\(userStateRef\.current\.preferences, userStateRef\.current\.sessions\)/);
+});
+
+// F-145: handleUpdatePreferences' disable path and handleDeleteAccount both
+// route through applyReminderReconciliation (not a bare, unchecked
+// cancelAllReminders()) so a failure there is durably recorded instead of
+// silently assumed successful.
+test('F-145: disabling notifications from Settings routes through applyReminderReconciliation', () => {
+  const block = slice("if (!enabled) {", 400);
+  assert.match(block, /if \(enabledChanged\) applyReminderReconciliation\(next, userState\.sessions\);/);
 });

@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelAllReminders, cancelIdleWrapUpNudge, checkNotificationPermissionGranted, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, spreadTrainingDays } from '../shared/lib/notifications';
+import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, spreadTrainingDays } from '../shared/lib/notifications';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
@@ -296,6 +296,12 @@ function TempoApp() {
   const notifPrimerPendingRef = useRef(notifPrimerPending);
   useEffect(() => { notifPrimerPendingRef.current = notifPrimerPending; }, [notifPrimerPending]);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
+  // Local, non-persisted, never-synced runtime observation of current OS
+  // capability (F-014) -- deliberately NOT part of UserPreferences.
+  // notificationsEnabled is the user's saved intent and must never be
+  // overwritten just because the OS blocks delivery right now; this is only
+  // used to let Settings truthfully explain why reminders aren't arriving.
+  const [notificationsPermissionBlocked, setNotificationsPermissionBlocked] = useState(false);
   const [ratingPromptPending, setRatingPromptPending] = useState(false);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
@@ -544,33 +550,53 @@ function TempoApp() {
     return () => subscription.remove();
   }, [schedulePersistenceRetry]);
 
-  // Reconciles Tempo's notification preference against reality on mount and
+  // The single choke point for "replace the reminder set": cancels first,
+  // schedules a fresh set only if that cancellation is CONFIRMED successful
+  // (via the pure, independently-tested `reconcileReminders`), and durably
+  // records success/failure via `pendingReminderCancellation` so a failure
+  // can be retried later instead of silently assumed fixed (F-011/F-145).
+  // Used for account switches, account deletion, the ordinary
+  // enable/disable toggle, and the foreground retry below -- one code path,
+  // so none of them can accidentally interleave a stale schedule with a new one.
+  const applyReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
+    const trainedRange = preferences?.notificationsEnabled === true ? getStaminaTracking(sessions).currentDurationTarget : undefined;
+    return reconcileReminders(preferences, trainedRange).then(cancelled => {
+      setUserState(prev => {
+        const currentlyPending = prev.preferences?.pendingReminderCancellation === true;
+        if (currentlyPending === !cancelled) return prev; // already accurate, avoid a no-op write
+        return { ...prev, preferences: { ...(prev.preferences || {}), pendingReminderCancellation: !cancelled } };
+      });
+      return cancelled;
+    });
+  }, [setUserState]);
+
+  // Reconciles Tempo's notification state against reality on mount and
   // whenever the app returns to foreground:
   //  - F-014: OS permission can be revoked in system Settings while Tempo is
-  //    backgrounded. If so, correct the displayed preference instead of
-  //    leaving Settings claiming Notifications are still on.
-  //  - F-145: cancelAllReminders() is best-effort and swallows its own
-  //    failures, so a prior cancellation triggered by turning Notifications
-  //    off can silently leave stray OS requests scheduled. Retrying it here
-  //    whenever the preference reads Off is safe and idempotent (cancelling
-  //    an already-empty/cancelled set is a no-op), and is the only repair
-  //    path since a failed cancellation has no other retry signal.
+  //    backgrounded. `notificationsEnabled` is the user's saved INTENT and
+  //    must never be overwritten just because current OS capability changed
+  //    -- only the separate, non-persisted `notificationsPermissionBlocked`
+  //    runtime flag is updated, so Settings can truthfully explain blocked
+  //    delivery without silently discarding what the user actually asked for.
+  //  - F-145: a prior cancellation failure is durably recorded via
+  //    `pendingReminderCancellation`; this retries it via
+  //    applyReminderReconciliation, which only reschedules once cancellation
+  //    is confirmed to have actually succeeded.
   useEffect(() => {
     const reconcileNotifications = () => {
-      // Web has no permission model (checkNotificationPermissionGranted always
-      // returns false there) -- without this guard, a `notificationsEnabled: true`
-      // preference synced in from a mobile device would be wrongly flipped off.
       if (Platform.OS === 'web') return;
-      if (userStateRef.current.preferences?.notificationsEnabled === true) {
+      const prefs = userStateRef.current.preferences;
+      const enabled = prefs?.notificationsEnabled === true;
+      if (enabled) {
         checkNotificationPermissionGranted().then(granted => {
-          if (granted) return;
-          setUserState(prev => {
-            if (prev.preferences?.notificationsEnabled !== true) return prev;
-            return { ...prev, preferences: { ...prev.preferences, notificationsEnabled: false } };
-          });
+          setNotificationsPermissionBlocked(isNotificationDeliveryBlocked(true, granted));
         });
       } else {
-        cancelAllReminders().catch(err => console.warn('[tempo] reminder cancellation retry failed:', err?.message ?? err));
+        setNotificationsPermissionBlocked(false);
+      }
+      if (prefs?.pendingReminderCancellation === true) {
+        applyReminderReconciliation(userStateRef.current.preferences, userStateRef.current.sessions)
+          .catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
       }
     };
     reconcileNotifications();
@@ -578,7 +604,7 @@ function TempoApp() {
       if (state === 'active') reconcileNotifications();
     });
     return () => subscription.remove();
-  }, [setUserState]);
+  }, [applyReminderReconciliation]);
 
   useEffect(() => () => {
     if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
@@ -676,16 +702,14 @@ function TempoApp() {
   // local state is REPLACED (not merged) with a different account's or a
   // fresh-install/deleted state, so a switched-away or deleted account's OS
   // reminders (which can embed that account's scheduled-rep label/category in
-  // the notification text) can never keep firing (F-011).
+  // the notification text) can never keep firing (F-011). Routed through
+  // applyReminderReconciliation, which never schedules the new account's
+  // reminders until the prior account's are CONFIRMED cancelled, and durably
+  // records failure for the foreground reconciliation effect to retry.
   const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
-    cancelAllReminders()
-      .then(() => {
-        if (next.preferences?.notificationsEnabled !== true) return;
-        const stamina = getStaminaTracking(next.sessions);
-        return scheduleRepReminders(next.preferences?.scheduledReps || [], stamina.currentDurationTarget, next.preferences?.trainingDays, next.preferences?.trainingTime);
-      })
+    applyReminderReconciliation(next.preferences, next.sessions)
       .catch(err => console.warn('[tempo] notification reconciliation after account change failed:', err?.message ?? err));
-  }, []);
+  }, [applyReminderReconciliation]);
 
   // After a successful sign-in: reconcile local cache with the cloud via the
   // shared TEM-243 decision (see fetchAccountReconciliation). Same account
@@ -837,8 +861,11 @@ function TempoApp() {
     userStateRef.current = freshState;
     // The deleted account's OS reminders otherwise keep firing indefinitely --
     // freshState has no notification preferences of its own, so this is a pure
-    // cancellation, not a reschedule (F-011).
-    cancelAllReminders().catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
+    // cancellation, not a reschedule (F-011). Uses applyReminderReconciliation
+    // so a failure durably marks pendingReminderCancellation on the fresh
+    // state instead of silently claiming success (F-145).
+    applyReminderReconciliation(freshState.preferences, freshState.sessions)
+      .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The
@@ -848,7 +875,7 @@ function TempoApp() {
     setAccountEmail(null);
     setAccountVerified(false);
     navigate('profile', 'back');
-  }, [navigate]);
+  }, [applyReminderReconciliation, navigate]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session
@@ -1327,7 +1354,11 @@ function TempoApp() {
     const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged || trainingTimeChanged;
     if (!notificationSettingsChanged) return;
     if (!enabled) {
-      if (enabledChanged) cancelAllReminders();
+      // applyReminderReconciliation (not a bare cancelAllReminders()) so a
+      // failure here durably marks pendingReminderCancellation instead of
+      // silently claiming success (F-145) -- the mount/foreground
+      // reconciliation effect retries it from there.
+      if (enabledChanged) applyReminderReconciliation(next, userState.sessions);
       return;
     }
     if (enabledChanged) {
@@ -1618,6 +1649,7 @@ function TempoApp() {
           onUpdatePreferences={handleUpdatePreferences}
           onExportData={handleExportData}
           onClearData={handleClearData}
+          notificationsPermissionBlocked={notificationsPermissionBlocked}
           onManageCategories={() => {
             setCategoryReturnScreen('settings');
             setScreen('categoryManagement');
