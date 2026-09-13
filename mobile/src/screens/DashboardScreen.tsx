@@ -11,6 +11,7 @@ import { StaminaRing } from '../shared/components/StaminaRing';
 import { formatDurationLabel, todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
+import { getUrgeCount, isCountableFocusRep } from '../shared/lib/trainingMetrics';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
@@ -83,9 +84,21 @@ function getDashboardTodayStats(sessions: SessionData[]) {
   const todayFocusMinutes = todaysSessions
     .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
     .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
+  // Gated by isCountableFocusRep (F-098) so this agrees with the sibling
+  // reps/returns numbers in the same TodaySummaryStrip, which already come
+  // from getTodaySummary's countable-rep filter -- otherwise a sub-60s
+  // (non-emergency, non-Recovery) aborted rep with an urge pause could show
+  // "0 reps · 0 returns · 1 urge" for a rep the app's own "sub-60s reps do
+  // not count" convention says doesn't exist yet. Emergency urges still
+  // count as 1 each (they're deliberately excluded from isCountableFocusRep,
+  // matching getFocusRepMetrics' urgesHandled + emergencyUrges pattern).
+  // Uses the canonical getUrgeCount helper instead of hand-rolling the pause
+  // filter, matching LogScreen/RepCard/achievements.ts/personalBests.ts/
+  // progressTrend.ts/urgeInsights.ts.
   const todayUrges = todaysSessions.reduce((sum, session) => {
     if (session.isEmergencyUrge) return sum + 1;
-    return sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0);
+    if (!isCountableFocusRep(session)) return sum;
+    return sum + getUrgeCount(session);
   }, 0);
   const lastRep = [...todaysSessions]
     .filter(session => !session.isEmergencyUrge)
