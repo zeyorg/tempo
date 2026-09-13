@@ -312,6 +312,15 @@ function TempoApp() {
   // completed challenge's name, comma-joined.
   const [pendingChallengeCelebration, setPendingChallengeCelebration] =
     useState<{ name: string } | null>(null);
+  // Tracks whether a celebration overlay is currently on screen. The first-rep
+  // permission check that decides whether to show the notification primer is
+  // async and can resolve after the celebration has already dismissed (F-071);
+  // reading this ref lets that resolution show the primer immediately instead
+  // of queuing it for a later, unrelated rep's celebration to surface.
+  const celebrationOverlayActiveRef = useRef(false);
+  useEffect(() => {
+    celebrationOverlayActiveRef.current = celebration !== null || levelUpPhase !== 'none' || pendingChallengeCelebration !== null;
+  }, [celebration, levelUpPhase, pendingChallengeCelebration]);
 
   useEffect(() => {
     userStateRef.current = userState;
@@ -534,6 +543,32 @@ function TempoApp() {
     });
     return () => subscription.remove();
   }, [schedulePersistenceRetry]);
+
+  // F-014: OS notification permission can be revoked in system Settings while
+  // Tempo is backgrounded (or was never actually granted despite the persisted
+  // preference). Reconciles the displayed preference on mount and whenever the
+  // app returns to foreground, so Settings never keeps showing Notifications as
+  // on once Tempo can no longer actually deliver any.
+  useEffect(() => {
+    const reconcileNotificationPermission = () => {
+      // Web has no permission model (checkNotificationPermissionGranted always
+      // returns false there) -- without this guard, a `notificationsEnabled: true`
+      // preference synced in from a mobile device would be wrongly flipped off.
+      if (Platform.OS === 'web') return;
+      checkNotificationPermissionGranted().then(granted => {
+        if (granted) return;
+        setUserState(prev => {
+          if (prev.preferences?.notificationsEnabled !== true) return prev;
+          return { ...prev, preferences: { ...prev.preferences, notificationsEnabled: false } };
+        });
+      });
+    };
+    reconcileNotificationPermission();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') reconcileNotificationPermission();
+    });
+    return () => subscription.remove();
+  }, [setUserState]);
 
   useEffect(() => () => {
     if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
@@ -1124,16 +1159,31 @@ function TempoApp() {
       if (isFirstQualifyingRep) {
         const updatedSessions = [...userState.sessions, savedSession];
         checkNotificationPermissionGranted().then(alreadyGranted => {
-          if (alreadyGranted) {
-            // Already granted — schedule silently, no primer needed
+          // The user may have explicitly turned Tempo notifications off after OS
+          // permission was granted -- that explicit opt-out must stick even though
+          // system permission is still technically available (F-012).
+          const explicitlyOptedOut = userState.preferences?.notificationsEnabled === false;
+          if (alreadyGranted && !explicitlyOptedOut) {
+            // Already granted — schedule silently, no primer needed. Uses
+            // scheduleRepReminders (not scheduleDailyReminders alone) so any
+            // scheduled reps saved while notifications were off also get their OS
+            // reminder now, instead of staying silently unreminded (F-013).
             const stamina = getStaminaTracking(updatedSessions);
-            scheduleDailyReminders(stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
+            scheduleRepReminders(userState.preferences?.scheduledReps || [], stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
             setUserState(prev => ({
               ...prev,
               preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
             }));
-          } else if (Platform.OS !== 'web' && !userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
-            setNotifPrimerPending(true);
+          } else if (!alreadyGranted && Platform.OS !== 'web' && !userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
+            // If the celebration already dismissed by the time this slow, cold
+            // expo-notifications import resolves, show the primer immediately
+            // instead of queuing it for a later, unrelated rep's celebration to
+            // surface it (F-071).
+            if (celebrationOverlayActiveRef.current) {
+              setNotifPrimerPending(true);
+            } else {
+              setShowNotificationPrimer(true);
+            }
           }
         });
 
@@ -1894,8 +1944,11 @@ function TempoApp() {
               preferences: { ...(prev.preferences || {}), notificationsEnabled: granted, notificationsDeferred: !granted },
             }));
             if (granted) {
+              // scheduleRepReminders (not scheduleDailyReminders alone) so a scheduled
+              // rep saved while notifications were off also gets its OS reminder here,
+              // instead of staying silently unreminded (F-013).
               const stamina = getStaminaTracking(userState.sessions);
-              scheduleDailyReminders(stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
+              scheduleRepReminders(userState.preferences?.scheduledReps || [], stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
             }
             // Wait for the native permission dialog to fully resolve before queuing the
             // rating prompt, so the two system dialogs can never overlap.
