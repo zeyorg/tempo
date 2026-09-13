@@ -1,5 +1,10 @@
 import type { ParkedThought, PauseBlock, SessionData } from '../types';
 import { getMinimumReturnSeconds } from './trainingMetrics';
+// Type-only: erased at transpile time (this codebase's test runner uses
+// ts.transpileModule per-file), so this never actually imports/requires
+// TimerScreen.tsx's React component code at runtime -- no circular
+// dependency, even though TimerScreen.tsx itself imports from this file.
+import type { TimerProgressSnapshot, TimerResumeState } from '../../screens/TimerScreen';
 
 // How old a persisted in-progress rep/reset can be before a cold relaunch
 // refuses to silently resume it (TEM-251). Chosen as a generous, obviously-
@@ -173,6 +178,61 @@ export function resolveResumedTimerState({
     resumedElapsedSeconds,
     resumedRunStartMs: resumedRepState === 'running' ? (resumesRunningSegment ? actionAt : now) : null,
     resumedPauseStart,
+  };
+}
+
+export interface WarmResumeStateFromProgress {
+  activeSessionPatch: {
+    durationSeconds: number;
+    pauses: PauseBlock[];
+    targetDurationMinutes: number;
+  };
+  timerResumeState: TimerResumeState;
+}
+
+/**
+ * Derives what AppRoot's activeSession/timerResumeState should become from a
+ * live TimerProgressSnapshot reported while `screen === 'timer'` (F-030
+ * follow-up). AppRoot mirrors this into its OWN React state on every report
+ * -- not just AsyncStorage -- so navigating away from 'timer' and back
+ * within the SAME app session (e.g. an interrupting password-reset deep
+ * link) remounts TimerView showing the rep's real elapsed/pauses/state
+ * instead of stale start-of-rep data.
+ *
+ * durationSeconds is computed via recomputeResumedElapsedSeconds -- the
+ * same helper the cold-relaunch path uses -- because it is exactly the
+ * field TimerScreen's displayed `elapsed` state seeds from on every
+ * (re)mount. TimerScreen's own wall-clock effect only corrects that seed
+ * when LEAVING a running segment; mounting directly into an already-
+ * paused/urge state never takes that branch, so omitting this field here
+ * is what let a paused/urge-surf rep remount showing 0:00.
+ */
+export function deriveWarmResumeStateFromProgress(
+  snapshot: TimerProgressSnapshot,
+): WarmResumeStateFromProgress {
+  const durationSeconds = recomputeResumedElapsedSeconds({
+    accumulatedMs: snapshot.accumulatedMs,
+    runStartMs: snapshot.runStartMs,
+    now: Date.now(),
+  });
+  return {
+    activeSessionPatch: {
+      durationSeconds,
+      pauses: snapshot.pauses,
+      targetDurationMinutes: snapshot.targetMinutes,
+    },
+    timerResumeState: {
+      repState: snapshot.repState,
+      accumulatedMs: snapshot.accumulatedMs,
+      runStartMs: snapshot.runStartMs,
+      pauseStart: snapshot.pauseStart,
+      parkedThoughts: snapshot.parkedThoughts,
+      priorLiveActivityId: snapshot.liveActivityId,
+      idleNudgeId: snapshot.idleNudgeId,
+      leaveMirrorShown: snapshot.leaveMirrorShown,
+      leaveStart: snapshot.leaveStart,
+      selectedCategory: snapshot.selectedCategory,
+    },
   };
 }
 

@@ -50,10 +50,10 @@ import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import {
   buildRecoveredManualSession,
+  deriveWarmResumeStateFromProgress,
   getReliableRecoveryElapsedSeconds,
   isSessionTooStaleToResume,
   PersistedActiveRep,
-  recomputeResumedElapsedSeconds,
   resolveResumedTimerState,
 } from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
@@ -464,43 +464,14 @@ function TempoApp() {
     // away from 'timer' and back within the SAME app session (e.g. an
     // interrupting password-reset deep link) unmounts and remounts
     // TimerView, which re-seeds from that stale start-of-rep data and
-    // silently resets to 0:00 with the pause/urge history gone. Reuses the
-    // exact TimerResumeState shape the cold-relaunch path already builds --
-    // TimerView's resume-seeding logic only reads it via one-time mount
-    // initializers/refs, so keeping it continuously live cannot interfere
-    // with an already-mounted, still-running timer.
-    // The displayed `elapsed` TimerView seeds on (re)mount reads straight
-    // from sessionConfig.durationSeconds -- its own wall-clock effect only
-    // ever corrects that seed when LEAVING a running segment, never when
-    // mounting directly into an already-paused/urge state (runStartRef is
-    // null the whole time in that case, so the correction branch's `if
-    // (runStartRef.current !== null)` guard never fires). Without updating
-    // durationSeconds here too, a paused/urge-surf rep that navigates away
-    // and back remounts showing 0:00 even though timerResumeState's
-    // accumulatedMs/runStartMs are correct internally (P1).
-    const liveDurationSeconds = recomputeResumedElapsedSeconds({
-      accumulatedMs: snapshot.accumulatedMs,
-      runStartMs: snapshot.runStartMs,
-      now: Date.now(),
-    });
-    setActiveSession(prev => (prev ? {
-      ...prev,
-      durationSeconds: liveDurationSeconds,
-      pauses: snapshot.pauses,
-      targetDurationMinutes: snapshot.targetMinutes,
-    } : prev));
-    setTimerResumeState({
-      repState: snapshot.repState,
-      accumulatedMs: snapshot.accumulatedMs,
-      runStartMs: snapshot.runStartMs,
-      pauseStart: snapshot.pauseStart,
-      parkedThoughts: snapshot.parkedThoughts,
-      priorLiveActivityId: snapshot.liveActivityId,
-      idleNudgeId: snapshot.idleNudgeId,
-      leaveMirrorShown: snapshot.leaveMirrorShown,
-      leaveStart: snapshot.leaveStart,
-      selectedCategory: snapshot.selectedCategory,
-    });
+    // silently resets to 0:00 with the pause/urge history gone. The
+    // derivation itself lives in deriveWarmResumeStateFromProgress
+    // (activeRepPersistence.ts) so it's directly unit-testable without
+    // mounting AppRoot or TimerScreen.
+    const { activeSessionPatch, timerResumeState: liveResumeState } =
+      deriveWarmResumeStateFromProgress(snapshot);
+    setActiveSession(prev => (prev ? { ...prev, ...activeSessionPatch } : prev));
+    setTimerResumeState(liveResumeState);
     saveActiveRep({
       version: 1,
       screen: 'timer',

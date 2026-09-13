@@ -1,121 +1,130 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { recomputeResumedElapsedSeconds } from '../src/shared/lib/activeRepPersistence';
+import { deriveWarmResumeStateFromProgress } from '../src/shared/lib/activeRepPersistence';
+import type { TimerProgressSnapshot } from '../src/screens/TimerScreen';
 
 declare const test: (name: string, fn: () => void) => void;
 
 const appRootSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'AppRoot.tsx'), 'utf8');
 
-// Mirrors TimerScreen.tsx's literal seeding formula for the `elapsed` state
-// it displays on (re)mount -- see:
-//   const [elapsed, setElapsed] = useState(() => sessionConfig.durationSeconds ?? 0);
-// Reproduced here (not imported) because TimerScreen.tsx is a React
-// component this test harness cannot mount; this one line is the entire
-// seed contract the behavioral tests below exercise.
-function seedDisplayedElapsed(sessionConfigDurationSeconds: number | undefined): number {
-  return sessionConfigDurationSeconds ?? 0;
+function buildSnapshot(overrides: Partial<TimerProgressSnapshot> = {}): TimerProgressSnapshot {
+  return {
+    repState: 'running',
+    accumulatedMs: 0,
+    runStartMs: null,
+    pauses: [],
+    pauseStart: null,
+    parkedThoughts: [],
+    targetMinutes: 25,
+    liveActivityId: null,
+    idleNudgeId: null,
+    leaveMirrorShown: false,
+    leaveStart: null,
+    selectedCategory: null,
+    ...overrides,
+  };
 }
 
-test('P1 behavioral: a paused rep interrupted by temporary navigation remounts showing its real elapsed time, not 0:00', () => {
+test('P1 behavioral: deriveWarmResumeStateFromProgress -- a paused rep remounts showing its real elapsed time, not 0:00', () => {
   // Rep ran for 5 minutes, user paused -- banked 300_000ms with runStartMs
   // cleared to null, exactly what TimerScreen's own pause transition does.
   // A temporary navigation (e.g. a password-reset deep link) then
   // interrupts and later returns to 'timer'.
-  const pausedSnapshot = { accumulatedMs: 300_000, runStartMs: null as number | null };
-
-  // The EXACT computation AppRoot's handleTimerProgressChange now runs to
-  // derive activeSession.durationSeconds from the live snapshot.
-  const mirroredDurationSeconds = recomputeResumedElapsedSeconds({
-    accumulatedMs: pausedSnapshot.accumulatedMs,
-    runStartMs: pausedSnapshot.runStartMs,
-    now: Date.now(),
+  const snapshot = buildSnapshot({
+    repState: 'paused',
+    accumulatedMs: 300_000,
+    runStartMs: null,
+    pauseStart: Date.now() - 10_000,
   });
 
-  // Fed through TimerScreen's OWN seed formula, exactly as a remount would.
-  const displayedOnRemount = seedDisplayedElapsed(mirroredDurationSeconds);
-  assert.strictEqual(displayedOnRemount, 300, 'a paused rep must remount showing its real 5:00 elapsed, not 0:00');
+  const result = deriveWarmResumeStateFromProgress(snapshot);
 
-  // Regression guard: before this fix, activeSession.durationSeconds was
-  // never updated by handleTimerProgressChange at all, so it stayed at
-  // whatever it was at rep START -- undefined for a normal (non-manual)
-  // rep. Feeding THAT through the identical seed formula reproduces the
-  // exact bug this test protects against.
-  assert.strictEqual(seedDisplayedElapsed(undefined), 0, 'sanity check: this is the exact 0:00 regression the fix addresses');
+  assert.strictEqual(result.activeSessionPatch.durationSeconds, 300, 'a paused rep must remount showing its real 5:00 elapsed, not 0:00');
+  assert.strictEqual(result.timerResumeState.repState, 'paused');
+  assert.strictEqual(result.timerResumeState.accumulatedMs, 300_000);
+  assert.strictEqual(result.timerResumeState.runStartMs, null);
 });
 
-test('P1 behavioral: an urge-surf rep interrupted by temporary navigation remounts showing its real elapsed time, not 0:00', () => {
+test('P1 behavioral: deriveWarmResumeStateFromProgress -- an urge-surf rep remounts showing its real elapsed time, not 0:00', () => {
   // Same mechanism as the paused case -- urge-surf also clears runStartMs
   // to null and banks the running segment (`state === 'urge'` takes the
   // same `state !== 'running'` early-return branch in TimerScreen's
   // wall-clock effect, which is why F-067's cold-resume haptic guard
   // treats paused/urge identically too).
-  const urgeSnapshot = { accumulatedMs: 138_000, runStartMs: null as number | null }; // 2:18 banked
-
-  const mirroredDurationSeconds = recomputeResumedElapsedSeconds({
-    accumulatedMs: urgeSnapshot.accumulatedMs,
-    runStartMs: urgeSnapshot.runStartMs,
-    now: Date.now(),
+  const snapshot = buildSnapshot({
+    repState: 'urge',
+    accumulatedMs: 138_000, // 2:18 banked
+    runStartMs: null,
+    pauseStart: Date.now() - 5_000,
+    selectedCategory: 'Phone',
   });
-  const displayedOnRemount = seedDisplayedElapsed(mirroredDurationSeconds);
-  assert.strictEqual(displayedOnRemount, 138, 'an urge-surf rep must remount showing its real 2:18 elapsed, not 0:00');
+
+  const result = deriveWarmResumeStateFromProgress(snapshot);
+
+  assert.strictEqual(result.activeSessionPatch.durationSeconds, 138, 'an urge-surf rep must remount showing its real 2:18 elapsed, not 0:00');
+  assert.strictEqual(result.timerResumeState.repState, 'urge');
+  assert.strictEqual(result.timerResumeState.selectedCategory, 'Phone');
 });
 
-test('P1 behavioral: a still-running rep interrupted by temporary navigation credits time up to the interruption, not just the last banked segment', () => {
+test('P1 behavioral: deriveWarmResumeStateFromProgress -- a still-running rep credits time up to the interruption, not just the last banked segment', () => {
   // The rep was running continuously for 90s when navigation interrupted
   // it (runStartMs still set, never banked into accumulatedMs) -- the fix
   // must add the live in-flight segment, not just reuse stale accumulatedMs.
   const runStartMs = Date.now() - 90_000;
-  const runningSnapshot = { accumulatedMs: 0, runStartMs };
+  const snapshot = buildSnapshot({ repState: 'running', accumulatedMs: 0, runStartMs });
 
-  const mirroredDurationSeconds = recomputeResumedElapsedSeconds({
-    accumulatedMs: runningSnapshot.accumulatedMs,
-    runStartMs: runningSnapshot.runStartMs,
-    now: Date.now(),
+  const result = deriveWarmResumeStateFromProgress(snapshot);
+
+  assert.ok(
+    result.activeSessionPatch.durationSeconds >= 89 && result.activeSessionPatch.durationSeconds <= 91,
+    `expected ~90s credited, got ${result.activeSessionPatch.durationSeconds}`,
+  );
+  assert.strictEqual(result.timerResumeState.runStartMs, runStartMs);
+});
+
+test('deriveWarmResumeStateFromProgress carries pauses, target, and every other resume-state field through unchanged', () => {
+  const pauses = [] as TimerProgressSnapshot['pauses'];
+  const parkedThoughts = [] as TimerProgressSnapshot['parkedThoughts'];
+  const snapshot = buildSnapshot({
+    repState: 'paused',
+    accumulatedMs: 60_000,
+    pauses,
+    parkedThoughts,
+    targetMinutes: 40,
+    liveActivityId: 'act-9',
+    idleNudgeId: 'nudge-1',
+    leaveMirrorShown: true,
+    leaveStart: 12345,
+    selectedCategory: 'Work',
   });
-  const displayedOnRemount = seedDisplayedElapsed(mirroredDurationSeconds);
-  assert.ok(displayedOnRemount >= 89 && displayedOnRemount <= 91, `expected ~90s credited, got ${displayedOnRemount}`);
+
+  const result = deriveWarmResumeStateFromProgress(snapshot);
+
+  assert.strictEqual(result.activeSessionPatch.pauses, pauses, 'pauses must pass through unchanged, not be reconstructed');
+  assert.strictEqual(result.activeSessionPatch.targetDurationMinutes, 40);
+  assert.strictEqual(result.timerResumeState.parkedThoughts, parkedThoughts, 'parkedThoughts must pass through unchanged');
+  assert.strictEqual(result.timerResumeState.priorLiveActivityId, 'act-9', 'liveActivityId maps to priorLiveActivityId');
+  assert.strictEqual(result.timerResumeState.idleNudgeId, 'nudge-1');
+  assert.strictEqual(result.timerResumeState.leaveMirrorShown, true);
+  assert.strictEqual(result.timerResumeState.leaveStart, 12345);
+  assert.strictEqual(result.timerResumeState.selectedCategory, 'Work');
 });
 
-test('P1 wiring: handleTimerProgressChange actually computes and assigns the live duration', () => {
-  // Proves AppRoot's real handler calls recomputeResumedElapsedSeconds and
-  // assigns its result to durationSeconds -- the connection point the
-  // three behavioral tests above depend on but cannot observe directly
-  // without mounting AppRoot itself. A source check alone would be
-  // insufficient (per the review that flagged this class of test as weak),
-  // which is why it supplements, rather than replaces, the tests above.
-  const start = appRootSource.indexOf('const handleTimerProgressChange = useCallback');
-  const end = appRootSource.indexOf('}, [activeSession]);', start);
-  const body = appRootSource.slice(start, end);
-  // Anchors on the exact argument list, not just the call/assignment
-  // existing textually -- a regex checking only presence would still pass
-  // if a future edit swapped accumulatedMs/runStartMs, hardcoded `now`, or
-  // fed the wrong snapshot fields in, silently reintroducing the bug.
-  const callStart = body.indexOf('const liveDurationSeconds = recomputeResumedElapsedSeconds({');
-  assert.notStrictEqual(callStart, -1, 'recomputeResumedElapsedSeconds call not found');
-  const callBody = body.slice(callStart, body.indexOf('});', callStart) + 3);
-  assert.match(callBody, /accumulatedMs: snapshot\.accumulatedMs,/);
-  assert.match(callBody, /runStartMs: snapshot\.runStartMs,/);
-  assert.match(callBody, /now: Date\.now\(\),/);
-  assert.match(body, /durationSeconds: liveDurationSeconds,/);
-});
-
-test('F-030 follow-up: timer progress reports mirror into live React state, not just AsyncStorage', () => {
+test('F-030 follow-up wiring: handleTimerProgressChange calls the extracted helper and wires its result into React state', () => {
+  // The derivation itself is now covered behaviorally (above) by calling
+  // deriveWarmResumeStateFromProgress directly -- this test only proves
+  // AppRoot's real handler actually calls it and uses BOTH halves of its
+  // result, plus that AsyncStorage durability is preserved alongside it.
   const start = appRootSource.indexOf('const handleTimerProgressChange = useCallback');
   const end = appRootSource.indexOf('}, [activeSession]);', start);
   assert.notStrictEqual(start, -1, 'handleTimerProgressChange was not found');
   assert.notStrictEqual(end, -1, 'end of handleTimerProgressChange was not found');
   const body = appRootSource.slice(start, end);
 
-  // Without these, navigating away from 'timer' and back within the same
-  // app session (e.g. an interrupting password-reset deep link) remounts
-  // TimerView from stale start-of-rep data and silently resets to 0:00.
-  assert.match(body, /setActiveSession\(prev/);
-  assert.match(body, /pauses: snapshot\.pauses/);
-  assert.match(body, /setTimerResumeState\(\{/);
-  assert.match(body, /repState: snapshot\.repState/);
-  assert.match(body, /accumulatedMs: snapshot\.accumulatedMs/);
-  assert.match(body, /runStartMs: snapshot\.runStartMs/);
+  assert.match(body, /deriveWarmResumeStateFromProgress\(snapshot\)/);
+  assert.match(body, /setActiveSession\(prev => \(prev \? \{ \.\.\.prev, \.\.\.activeSessionPatch \} : prev\)\);/);
+  assert.match(body, /setTimerResumeState\(liveResumeState\);/);
   // saveActiveRep (AsyncStorage) must still happen -- this is additive, not
   // a replacement for the existing cold-relaunch durability path.
   assert.match(body, /saveActiveRep\(\{/);
