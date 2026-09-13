@@ -87,7 +87,16 @@ test('P1 wiring: handleTimerProgressChange actually computes and assigns the liv
   const start = appRootSource.indexOf('const handleTimerProgressChange = useCallback');
   const end = appRootSource.indexOf('}, [activeSession]);', start);
   const body = appRootSource.slice(start, end);
-  assert.match(body, /const liveDurationSeconds = recomputeResumedElapsedSeconds\(\{/);
+  // Anchors on the exact argument list, not just the call/assignment
+  // existing textually -- a regex checking only presence would still pass
+  // if a future edit swapped accumulatedMs/runStartMs, hardcoded `now`, or
+  // fed the wrong snapshot fields in, silently reintroducing the bug.
+  const callStart = body.indexOf('const liveDurationSeconds = recomputeResumedElapsedSeconds({');
+  assert.notStrictEqual(callStart, -1, 'recomputeResumedElapsedSeconds call not found');
+  const callBody = body.slice(callStart, body.indexOf('});', callStart) + 3);
+  assert.match(callBody, /accumulatedMs: snapshot\.accumulatedMs,/);
+  assert.match(callBody, /runStartMs: snapshot\.runStartMs,/);
+  assert.match(callBody, /now: Date\.now\(\),/);
   assert.match(body, /durationSeconds: liveDurationSeconds,/);
 });
 
