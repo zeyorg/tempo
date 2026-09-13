@@ -194,6 +194,12 @@ export function TimerView({
     }
     return 30;
   });
+  // Cold-resuming into an urge surf whose 30s window already elapsed while
+  // the app was dead (urgeLeft seeded to 0 above) must not replay the
+  // surf-complete haptic as if it just finished live -- mirrors
+  // targetReached's identical already-fired guard for the same class of
+  // cold-resume replay bug (F-040 there, F-067 here).
+  const [surfCompleteFired, setSurfCompleteFired] = useState(() => urgeLeft === 0);
   // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
   // resuming one already in progress (e.g. backing out of Rate Session), and
   // that resume should land straight on the running timer, not replay the intro.
@@ -652,10 +658,8 @@ export function TimerView({
   // tapped away). Locking the phone never fires this -- that's still
   // focusing. Fires at most once per rep, and only proposes logging an urge;
   // it can never fail or downgrade the rep itself.
-  // ponytail: isDeviceLocked() is iOS-only (no Kotlin side yet) -- on Android
-  // it always reports "not locked", so every sufficiently long backgrounding
-  // is treated as unlocked-away there. Add DeviceLockState.kt for parity if
-  // Android leave-mirror false-positive rate turns out to matter.
+  // isDeviceLocked() is backed by a native module on both iOS and Android
+  // (F-002); only web has no lock-screen concept and always reports unlocked.
   // Seeded from resumeState: leaveStart survives a kill mid-leave so it can be
   // reconciled once on resume (F-039); leaveMirrorShown survives so the
   // "once per rep" guard holds across a resume too, not just one mount (F-042).
@@ -787,8 +791,11 @@ export function TimerView({
   }, [state]);
 
   useEffect(() => {
-    if (state === 'urge' && urgeLeft === 0) fireHaptic('surfComplete');
-  }, [state, urgeLeft]);
+    if (state === 'urge' && urgeLeft === 0 && !surfCompleteFired) {
+      setSurfCompleteFired(true);
+      fireHaptic('surfComplete');
+    }
+  }, [state, urgeLeft, surfCompleteFired]);
 
   // Drive urge breathing circle animation
   useEffect(() => {
@@ -994,6 +1001,7 @@ export function TimerView({
     pauseConsumedRef.current = false;
     setSelectedCategory(null);
     setUrgeLeft(30);
+    setSurfCompleteFired(false);
     setState('urge');
   };
 
