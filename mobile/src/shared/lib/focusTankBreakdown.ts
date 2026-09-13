@@ -56,16 +56,36 @@ function roundDisplayPoints(value: number): number {
 function buildBreakdownRows(daySessions: SessionData[]): FocusTankBreakdownRow[] {
   let repNumber = 0;
 
+  // Mirror calculateNetLoad's 30%-of-positive-load recovery cap exactly (F-065)
+  // -- otherwise a Recovery row's raw, uncapped session load overstates what it
+  // actually restored once the cap binds, disagreeing with the header's used/
+  // remaining total (which already applies this same cap via calculateNetLoad).
+  const positiveLoad = daySessions.reduce((sum, s) => {
+    const load = calculateSessionLoad(s);
+    return load > 0 ? sum + load : sum;
+  }, 0);
+  const rawRecoveryLoad = daySessions.reduce((sum, s) => {
+    const load = calculateSessionLoad(s);
+    return load < 0 ? sum + load : sum;
+  }, 0);
+  const cappedRecoveryLoad = Math.max(rawRecoveryLoad, -positiveLoad * 0.3);
+  // Scales each individual recovery session's raw load down by the same ratio
+  // the aggregate cap applies, so the rows' sum reconciles exactly with the
+  // capped total. 1 (no scaling) when the cap doesn't bind or there's no
+  // recovery load at all.
+  const recoveryCapScale = rawRecoveryLoad < 0 ? cappedRecoveryLoad / rawRecoveryLoad : 1;
+
   return daySessions.map((session): FocusTankBreakdownRow => {
     const minutes = (session.durationSeconds || 0) / 60;
     const total = calculateSessionLoad(session);
 
     if (session.mode === 'Recovery') {
+      const cappedTotal = total * recoveryCapScale;
       return {
         kind: 'recovery',
         id: session.id,
-        label: `Recovery · ${formatSignedPoints(total)} restored`,
-        restoredPoints: Math.abs(Math.round(total)),
+        label: `Recovery · ${formatSignedPoints(cappedTotal)} restored`,
+        restoredPoints: Math.abs(Math.round(cappedTotal)),
       };
     }
 

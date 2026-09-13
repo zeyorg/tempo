@@ -183,6 +183,57 @@ export function getAchievements(sessions: SessionData[]): Achievement[] {
   return items.map(item => ({ ...item, progress: Math.min(item.progress, item.target) }));
 }
 
+// Picks the unlocked achievement with the most recent unlock timestamp (F-099),
+// not whichever happens to sit last in getAchievements' fixed `items` array
+// order. Achievements with no recorded timestamp (not yet backfilled, or
+// unlocked before this map existed) sort as unlocked at epoch 0, i.e. last --
+// they only lose a tiebreak to an achievement with a real recorded time.
+export function getLatestUnlockedMilestone(
+  achievements: Achievement[],
+  unlockedAt: Record<string, number> = {},
+): Achievement | null {
+  const unlocked = achievements.filter(achievement => achievement.unlocked);
+  if (unlocked.length === 0) return null;
+  return [...unlocked].sort((a, b) => (unlockedAt[b.id] ?? 0) - (unlockedAt[a.id] ?? 0))[0];
+}
+
+export interface AchievementUnlockStampResult {
+  /** Updated id -> unlock-epoch-ms map, ready to persist. */
+  unlockedAt: Record<string, number>;
+  /** This render's locked/unlocked snapshot, to feed back in as `previouslyUnlocked` next time. */
+  unlockedNow: Record<string, boolean>;
+  /** True when at least one id was (re-)stamped this call. */
+  changed: boolean;
+}
+
+// Detects a genuine locked -> unlocked TRANSITION for each achievement (not
+// just "no timestamp recorded yet") and stamps a fresh timestamp for each one.
+// Most achievements only ever go locked -> unlocked once and stay unlocked,
+// but longer-fuse (latest first-urge minute vs. the rolling average) is NOT
+// monotonic -- it can unlock, re-lock on a later rep, and re-unlock again.
+// Comparing against `previouslyUnlocked` (the last snapshot taken) rather than
+// merely checking `id in unlockedAt` means a re-unlock always gets a fresh
+// timestamp instead of forever quoting its original unlock time (F-099 review
+// follow-up).
+export function stampAchievementUnlocks(
+  achievements: Achievement[],
+  previouslyUnlocked: Record<string, boolean>,
+  knownUnlockedAt: Record<string, number>,
+  now: number = Date.now(),
+): AchievementUnlockStampResult {
+  const unlockedAt = { ...knownUnlockedAt };
+  let changed = false;
+  for (const achievement of achievements) {
+    const wasUnlocked = previouslyUnlocked[achievement.id] === true;
+    if (achievement.unlocked && !wasUnlocked) {
+      unlockedAt[achievement.id] = now;
+      changed = true;
+    }
+  }
+  const unlockedNow = Object.fromEntries(achievements.map(a => [a.id, a.unlocked]));
+  return { unlockedAt, unlockedNow, changed };
+}
+
 export function getSessionProgressSignals(session: SessionData) {
   const status = getRepStatus(session);
   const urges = getUrgeCount(session);

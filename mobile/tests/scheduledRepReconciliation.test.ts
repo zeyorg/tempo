@@ -35,7 +35,7 @@ test('F-016: editing a scheduled rep from Dashboard reconciles reminders', () =>
 // change like the other three tracked fields, even though no UI edits it
 // through this path today.
 test('F-061: preference change-detection tracks trainingTime', () => {
-  assert.match(appRoot, /const trainingTimeChanged = \(next\.trainingTime \|\| ''\) !== \(previous\?\.trainingTime \|\| ''\);/);
+  assert.match(appRoot, /const trainingTimeChanged = \(nextWithHistory\.trainingTime \|\| ''\) !== \(previous\?\.trainingTime \|\| ''\);/);
   assert.match(appRoot, /const notificationSettingsChanged = enabledChanged \|\| scheduledRepsChanged \|\| trainingDaysChanged \|\| trainingTimeChanged;/);
 });
 

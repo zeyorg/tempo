@@ -156,7 +156,15 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
   const returnedReps = focusSessions.filter(session => getRepStatus(session) === 'returned').length;
   const failedReps = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
   const urgesHandled = focusSessions.reduce((sum, session) => sum + getUrgeCount(session), 0);
-  const cleanReps = focusSessions.filter(session => getUrgeCount(session) === 0 && getValidPauseCount(session) === 0);
+  // Clean also requires the rep to have actually completed (F-021) -- otherwise an
+  // explicitly Escaped/failed rep with no urges or pauses could still count toward
+  // "clean" progression here while Log and Personal Records (which already require
+  // getRepStatus === 'completed') say it was not Clean.
+  const cleanReps = focusSessions.filter(session =>
+    getRepStatus(session) === 'completed' &&
+    getUrgeCount(session) === 0 &&
+    getValidPauseCount(session) === 0
+  );
   const longestCleanRep = cleanReps.reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);
   const firstUrgeOffsets = focusSessions
     .map(getFirstUrgeMinute)

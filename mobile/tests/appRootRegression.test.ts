@@ -42,6 +42,29 @@ test('deleting a logged rep records a durable session tombstone', () => {
   assert.match(appRoot, /recordSessionDeletion\(prev, id, nextSemanticEditTime\(\)\)/);
 });
 
+// F-019: LogScreen's rep-edit save path (onUpdateSession) must run the same
+// challenge lifecycle transition as any other save path, or an edited rep can
+// make a challenge's *derived* view show complete while the persisted
+// activeChallenges entry never actually transitions.
+test('editing a logged rep syncs challenge progress like any other save path', () => {
+  const onUpdateSession = appRoot.slice(
+    appRoot.indexOf('onUpdateSession={updated'),
+    appRoot.indexOf('initialDayKey={logInitialDayKey}'),
+  );
+  assert.ok(onUpdateSession.includes('syncChallengeProgress(withEdit)'), 'onUpdateSession must call syncChallengeProgress');
+});
+
+// F-023: the challenge auto-seed effect must rerun when session history changes
+// while activeChallenges is still empty, so a previously-null suggestion (e.g.
+// deep-cut before 10 total reps) is retried once it becomes eligible.
+test('challenge auto-seed effect reruns when session history changes', () => {
+  const effect = appRoot.slice(
+    appRoot.indexOf('Suggest a new challenge whenever'),
+    appRoot.indexOf('const handleStartSession'),
+  );
+  assert.match(effect, /\}, \[loading, userState\.onboardingComplete, userState\.activeChallenges, userState\.sessions\.length\]\)/);
+});
+
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
   assert.match(appRoot, /setUserStateRaw\(\{ \.\.\.base, repCategories \}\)/);

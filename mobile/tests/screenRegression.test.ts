@@ -46,6 +46,26 @@ test('recovery custom duration uses the in-app input sheet, not a platform promp
   assert.ok(!recoverySource.includes('window.prompt'));
 });
 
+// F-107: RecoveryScreen's tank preview must use a real Unicode arrow, matching
+// PlanSessionScreen's near-identical "current% -> after%" widget, not a
+// literal broken-looking "->" string.
+test('recovery tank preview uses a real arrow glyph, matching PlanSessionScreen', () => {
+  assert.match(recoverySource, /\{tankPreview\.currentPct\}% → \{tankPreview\.afterPct\}% remaining/);
+  assert.ok(!recoverySource.includes("{'->'}"));
+});
+
+// F-022: the cap-messaging computation (positiveLoad/existingRecovery) must use
+// the same countable-session filter calculateDailyLoad already applies to the
+// before/after tank totals shown right next to it, or the two halves of the
+// same preview can disagree about which sessions count.
+test('recovery cap-messaging preview filters today\'s sessions through isCountableLoadSession', () => {
+  const tankPreview = recoverySource.slice(
+    recoverySource.indexOf('const tankPreview = useMemo'),
+    recoverySource.indexOf('const handleCustomDuration'),
+  );
+  assert.match(tankPreview, /todayLoadSessions = userState\.sessions\.filter\(session => session\.startTime >= getStartOfToday\(\) && isCountableLoadSession\(session\)\)/);
+});
+
 test('the signed-in profile explains cloud sync success, progress, and failure without relying on color', () => {
   assert.ok(analyticsSource.includes('syncStatus?: CloudSyncStatus'));
   assert.ok(analyticsSource.includes('Cloud sync on'));
