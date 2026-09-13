@@ -13,11 +13,12 @@ import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
+import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
+import { getAchievements } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -985,6 +986,27 @@ function TempoApp() {
     // when getSuggestedChallenge's totalReps/urgesHandled inputs can change.
   }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.sessions.length]);
 
+  // Achievements are fully derived from sessions on every render (achievements.ts
+  // has no persisted "unlocked" state), so Analytics' Latest milestone spotlight
+  // has no way to know WHEN one was unlocked, only whether it currently is (F-099).
+  // This stamps each achievement id's first-unlock time into preferences the
+  // moment it's noticed -- the minimal signal needed to answer "most recently
+  // unlocked", not a general achievements-history feature.
+  useEffect(() => {
+    if (loading) return;
+    const unlockedIds = getAchievements(userState.sessions).filter(a => a.unlocked).map(a => a.id);
+    const known = userState.preferences?.achievementUnlockedAt || {};
+    const newlyUnlocked = unlockedIds.filter(id => !(id in known));
+    if (newlyUnlocked.length === 0) return;
+    const now = Date.now();
+    const nextUnlockedAt = { ...known };
+    newlyUnlocked.forEach(id => { nextUnlockedAt[id] = now; });
+    setUserState(prev => ({
+      ...prev,
+      preferences: { ...(prev.preferences || {}), achievementUnlockedAt: nextUnlockedAt },
+    }));
+  }, [loading, userState.sessions]);
+
   const handleStartSession = (
     goal: string,
     type: SessionType,
@@ -1376,18 +1398,35 @@ function TempoApp() {
   const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery'];
 
   const handleUpdatePreferences = (next: UserPreferences) => {
-    setUserState(prev => ({ ...prev, preferences: next }));
     const previous = userState.preferences;
-    const enabled = next.notificationsEnabled === true;
+    // A trainingFrequency change takes effect starting the NEXT calendar week,
+    // not retroactively -- historical weeks must keep evaluating against
+    // whatever target was actually in effect during them (F-103). Record the
+    // change in a small history list before persisting; weeklyConsistency.ts's
+    // streak walk looks up each week's target from this history.
+    const trainingFrequencyChanged =
+      typeof next.trainingFrequency === 'number' && next.trainingFrequency !== previous?.trainingFrequency;
+    const nextWithHistory: UserPreferences = trainingFrequencyChanged
+      ? {
+          ...next,
+          trainingFrequencyHistory: recordTrainingFrequencyChange(
+            previous?.trainingFrequencyHistory,
+            previous?.trainingFrequency,
+            next.trainingFrequency as number,
+          ),
+        }
+      : next;
+    setUserState(prev => ({ ...prev, preferences: nextWithHistory }));
+    const enabled = nextWithHistory.notificationsEnabled === true;
     const enabledChanged = enabled !== (previous?.notificationsEnabled === true);
-    const scheduledRepsChanged = JSON.stringify(next.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
+    const scheduledRepsChanged = JSON.stringify(nextWithHistory.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
     // Training days pick which weekdays the daily nudges fire on, so editing
     // them has to cancel and rebuild the reminder family like the other two.
-    const trainingDaysChanged = JSON.stringify(next.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
+    const trainingDaysChanged = JSON.stringify(nextWithHistory.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
     // trainingTime feeds scheduleRepReminders' reminder copy/timing just like the other
     // three, so an edit to it must also trigger a rebuild (F-061) even though no current
     // UI edits it through this path yet.
-    const trainingTimeChanged = (next.trainingTime || '') !== (previous?.trainingTime || '');
+    const trainingTimeChanged = (nextWithHistory.trainingTime || '') !== (previous?.trainingTime || '');
     const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged || trainingTimeChanged;
     if (!notificationSettingsChanged) return;
     if (!enabled) {
@@ -1395,7 +1434,7 @@ function TempoApp() {
       // failure here durably marks the device-local retry marker instead of
       // silently claiming success (F-145) -- the mount/foreground
       // reconciliation effect retries it from there.
-      if (enabledChanged) applyReminderReconciliation(next, userState.sessions);
+      if (enabledChanged) applyReminderReconciliation(nextWithHistory, userState.sessions);
       return;
     }
     if (enabledChanged) {
@@ -1412,11 +1451,11 @@ function TempoApp() {
         // records a failure -- otherwise a stale reminder from an earlier
         // failed disable could persist alongside the freshly-scheduled set
         // with nothing recorded (F-011/F-145).
-        applyReminderReconciliation(next, userState.sessions);
+        applyReminderReconciliation(nextWithHistory, userState.sessions);
       });
       return;
     }
-    applyReminderReconciliation(next, userState.sessions);
+    applyReminderReconciliation(nextWithHistory, userState.sessions);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -1474,6 +1513,11 @@ function TempoApp() {
         // notification permission could never be re-offered the first-rep
         // notification primer again (F-063).
         hasFirstRealReturn: false,
+        // Sessions are wiped above, so every achievement's derived unlocked
+        // state resets to false too -- clear the recorded unlock times with it,
+        // or a re-earned achievement after this reset would keep quoting its
+        // stale pre-reset timestamp instead of the real new unlock time (F-099).
+        achievementUnlockedAt: {},
       },
     }));
     if (preferences?.notificationsEnabled === true) {
@@ -1764,6 +1808,7 @@ function TempoApp() {
       const today = getTodaySummary(userState.sessions);
       const consistency = getWeeklyConsistency(userState.sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       });
       return (
         <TimerView

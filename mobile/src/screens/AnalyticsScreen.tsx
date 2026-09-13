@@ -45,7 +45,7 @@ import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import { AchievementDetailSheet } from '../shared/components/AchievementDetailSheet';
 import { ACHIEVEMENT_IMAGES, ACHIEVEMENT_CATEGORY } from '../shared/lib/achievementDisplay';
-import { getAchievements, getSkillStages, Achievement, SkillStage, SkillStageId } from '../shared/lib/achievements';
+import { getAchievements, getLatestUnlockedMilestone, getSkillStages, Achievement, SkillStage, SkillStageId } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
@@ -240,6 +240,7 @@ export function AnalyticsView({
       stamina: getStaminaTracking(sessions),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
       today: getTodaySummary(sessions),
       urgeInsights: getUrgeInsights(sessions),
@@ -255,7 +256,7 @@ export function AnalyticsView({
     // dayKey is a dependency, not an input: Today, the Focus Tank and the
     // weekly aggregates are all anchored to the current local day, so they must
     // rebuild at a day/week boundary even with an unchanged sessions array.
-  }, [premium, userState.sessions, userState.preferences?.trainingFrequency, dayKey]);
+  }, [premium, userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey]);
   const {
     metrics,
     stamina,
@@ -312,7 +313,9 @@ export function AnalyticsView({
   const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
   const [premiumAnalyticsPaywallOpen, setPremiumAnalyticsPaywallOpen] = useState(false);
   const tankDay = tankDayKey === null ? null : startOfDay(new Date(timeFromDayKey(tankDayKey)));
-  const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
+  // Chronologically most-recently-unlocked achievement (F-099), not whichever
+  // happens to sit last in getAchievements' fixed array order.
+  const latestMilestone = getLatestUnlockedMilestone(achievements, userState.preferences?.achievementUnlockedAt);
   const trainingFrequency = userState.preferences?.trainingFrequency;
   const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions]);
   const returnRateTrend90 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 90) : [], [premium, userState.sessions]);

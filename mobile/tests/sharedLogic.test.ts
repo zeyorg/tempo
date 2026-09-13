@@ -4,7 +4,7 @@ import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
-import { getSessionProgressSignals } from '../src/shared/lib/achievements';
+import { Achievement, getLatestUnlockedMilestone, getSessionProgressSignals } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -566,4 +566,33 @@ test('getSessionProgressSignals: named pattern survives the 3-signal cap on a fa
   assert.ok(signals.some(s => s === 'Pattern data improved: Phone was named.'));
   assert.ok(!signals.some(s => s.startsWith('Failed urge rep')));
   assert.strictEqual(signals.length, 3);
+});
+
+function achievement(overrides: Partial<Achievement>): Achievement {
+  return { id: 'test-id', title: 'Test', description: '', unlocked: true, progress: 1, target: 1, ...overrides };
+}
+
+// F-099: the spotlight must pick by unlock chronology, not array position.
+test('getLatestUnlockedMilestone picks the chronologically-latest unlock, not the last array entry', () => {
+  const earlierByIndexButLater = achievement({ id: 'first-catch', unlocked: true });
+  const laterByIndexButEarlier = achievement({ id: 'clean-rep', unlocked: true });
+  const achievements = [laterByIndexButEarlier, earlierByIndexButLater];
+  const unlockedAt = {
+    'clean-rep': 1000, // lower array index (0), unlocked FIRST (earlier time)
+    'first-catch': 2000, // higher array index (1), unlocked LATER (later time)
+  };
+  const latest = getLatestUnlockedMilestone(achievements, unlockedAt);
+  assert.strictEqual(latest?.id, 'first-catch');
+});
+
+test('getLatestUnlockedMilestone ignores locked achievements and returns null with none unlocked', () => {
+  const achievements = [achievement({ id: 'a', unlocked: false }), achievement({ id: 'b', unlocked: false })];
+  assert.strictEqual(getLatestUnlockedMilestone(achievements, { a: 100, b: 200 }), null);
+});
+
+test('getLatestUnlockedMilestone treats a missing timestamp as unlocked at epoch 0', () => {
+  const withTimestamp = achievement({ id: 'has-time', unlocked: true });
+  const withoutTimestamp = achievement({ id: 'no-time', unlocked: true });
+  const latest = getLatestUnlockedMilestone([withoutTimestamp, withTimestamp], { 'has-time': 500 });
+  assert.strictEqual(latest?.id, 'has-time');
 });

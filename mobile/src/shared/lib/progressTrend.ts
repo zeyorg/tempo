@@ -124,21 +124,46 @@ export function getProgressTrend(sessions: SessionData[]): ProgressTrend {
   const returnSeries = buckets.map(b => (b.attempts > 0 ? b.returns / b.attempts : null));
   const minutesSeries = buckets.map(b => (b.minutes > 0 ? Math.round(b.minutes) : null));
 
-  const last = WEEKS - 1;
-  const prev = WEEKS - 2;
+  // Smoothed 3-week trend (F-104): comparing only the newest window to the one
+  // immediately before it let a single atypical week (one noisy sample)
+  // decide the whole reported direction, contradicting the steadier pattern
+  // visible in the same card's own multi-week sparkline. Averaging the most
+  // recent RECENT_WEEKS weeks against the RECENT_WEEKS before them is far more
+  // resistant to one-off noise.
+  const RECENT_WEEKS = 3;
+
+  const average = (values: (number | null)[]): number | null => {
+    const nums = values.filter((v): v is number => v !== null);
+    if (nums.length === 0) return null;
+    return nums.reduce((sum, v) => sum + v, 0) / nums.length;
+  };
 
   const build = (
     key: TrendKey,
     label: string,
     series: (number | null)[],
     flatBand: number,
-    confident: boolean,
+    // True only when EACH of the RECENT_WEEKS most recent weeks individually
+    // clears this metric's minimum-sample bar -- not their sum, which is what
+    // let one heavy week paper over sibling weeks with zero real data.
+    recentWeeksEachQualify: boolean,
+    roundResult: boolean,
   ): TrendMetric => {
-    const current = series[last];
-    const previous = series[prev];
-    const haveBoth = current !== null && previous !== null;
-    const delta = haveBoth ? (current as number) - (previous as number) : null;
-    const direction = delta !== null && confident ? directionOf(delta, flatBand) : null;
+    const recentGroup = series.slice(series.length - RECENT_WEEKS);
+    const priorGroup = series.slice(0, series.length - RECENT_WEEKS);
+    const recentAvg = average(recentGroup);
+    const priorAvg = average(priorGroup);
+    const haveBoth = recentAvg !== null && priorAvg !== null;
+    const current = recentAvg !== null && roundResult ? Math.round(recentAvg) : recentAvg;
+    const previous = priorAvg !== null && roundResult ? Math.round(priorAvg) : priorAvg;
+    // Confidence requires BOTH a qualifying recent 3-week sample AND an actual
+    // prior baseline to compare against -- fewer than RECENT_WEEKS*2 weeks of
+    // real history (no prior group at all) is exactly the "not enough history
+    // for a reliable trend yet" case, which must report the neutral "early
+    // progress" state below, not a directional claim.
+    const confident = recentWeeksEachQualify && haveBoth;
+    const delta = confident ? (current as number) - (previous as number) : null;
+    const direction = delta !== null ? directionOf(delta, flatBand) : null;
     return {
       key,
       label,
@@ -146,19 +171,26 @@ export function getProgressTrend(sessions: SessionData[]): ProgressTrend {
       previous,
       delta,
       direction,
-      confident: confident && haveBoth,
+      confident,
       series,
-      caption: captionFor(key, direction, confident && haveBoth),
+      caption: captionFor(key, direction, confident),
     };
   };
 
-  const fuseDataPoints = buckets[last].fuseValues.length + buckets[prev].fuseValues.length;
-  const returnAttempts = buckets[last].attempts + buckets[prev].attempts;
+  const recentBuckets = buckets.slice(WEEKS - RECENT_WEEKS);
+  // Per-week minimum: at least one qualifying data point in EVERY one of the
+  // recent 3 weeks, not summed across them (F-104's core fix).
+  const fuseWeeksQualify = recentBuckets.every(b => b.fuseValues.length >= 1);
+  const returnWeeksQualify = recentBuckets.every(b => b.attempts >= 1);
+  // Focus Time previously hardcoded confident: true with no gate at all --
+  // it now needs a real per-week minimum too (F-104): at least some tracked
+  // time every one of the recent 3 weeks.
+  const minutesWeeksQualify = recentBuckets.every(b => b.minutes > 0);
 
   const all: TrendMetric[] = [
-    build('fuse', 'First Urge', fuseSeries, 0.5, fuseDataPoints >= 3),
-    build('returnRate', 'Return Rate', returnSeries, 0.05, returnAttempts >= 3),
-    build('minutes', 'Focus Time', minutesSeries, 5, true),
+    build('fuse', 'First Urge', fuseSeries, 0.5, fuseWeeksQualify, true),
+    build('returnRate', 'Return Rate', returnSeries, 0.05, returnWeeksQualify, false),
+    build('minutes', 'Focus Time', minutesSeries, 5, minutesWeeksQualify, true),
   ];
 
   // Drop metrics with no signal at all across the whole span.

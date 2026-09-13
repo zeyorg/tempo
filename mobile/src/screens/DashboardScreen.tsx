@@ -147,6 +147,7 @@ export function Dashboard({
       today: getTodaySummary(sessions),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
       stamina: getStaminaTracking(sessions),
       capacityRemaining,
@@ -157,7 +158,7 @@ export function Dashboard({
     // dayKey is a dependency, not an input: every value here is scoped to
     // "today", so the memo must rebuild when the local calendar day rolls over
     // even though `sessions` has not changed.
-  }, [userState.sessions, userState.preferences?.trainingFrequency, dayKey]);
+  }, [userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey]);
   const {
     recommended,
     quickRep,

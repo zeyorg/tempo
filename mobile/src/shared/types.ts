@@ -135,6 +135,11 @@ export interface UserPreferences {
   urgeCategories?: string[];
   trainingDays?: number[]; // 0=Sunday..6=Saturday. Days you train; others are rest days that never break a streak. Unset = every day.
   trainingFrequency?: number; // 1-7 days per week
+  // History of trainingFrequency changes (F-103), so weeklyConsistency.ts can
+  // evaluate each historical week against whatever target was actually in
+  // effect during it instead of retroactively applying the current value.
+  // See TrainingFrequencyHistoryEntry in shared/lib/weeklyConsistency.ts.
+  trainingFrequencyHistory?: { effectiveFromWeekStart: number; targetDays: number }[];
   onboardingPaywallChoice?: 'annual' | 'monthly' | 'weekly' | 'free';
   pushPermissionAsked?: boolean;
   notificationsDeferred?: boolean; // "Not now" on the post-first-rep primer; iOS slot not burned
@@ -144,6 +149,11 @@ export interface UserPreferences {
   focusArchetype?: FocusArchetypeLabel; // cached derived label from focusArchetype.ts (recomputable)
   hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
   hasFirstRealReturn?: boolean; // set after first real-rep return; gates streak-#1 confetti + notification primer
+  // Achievement id -> epoch ms the first time its unlocked condition became
+  // true (F-099). Achievements themselves stay fully derived from sessions on
+  // every render; this is the minimal persisted signal needed to answer "which
+  // was unlocked most recently" for Analytics' Latest milestone spotlight.
+  achievementUnlockedAt?: Record<string, number>;
   hasSeenOvertimeReassurance?: boolean; // set after the first over-target rep teaches that overtime is fine
   hasSeenRingCoachmark?: boolean; // set once the stamina-ring first-view coachmark is dismissed/acknowledged
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown
