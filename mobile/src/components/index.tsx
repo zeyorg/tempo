@@ -117,6 +117,7 @@ export function TextField({
   multiline = false,
   keyboardType,
   accessibilityLabel,
+  maxLength,
   className = '',
 }: {
   value: string;
@@ -126,6 +127,8 @@ export function TextField({
   multiline?: boolean;
   keyboardType?: 'default' | 'numeric';
   accessibilityLabel?: string;
+  /** F-092: threaded straight to the native TextInput's own maxLength prop. */
+  maxLength?: number;
   className?: string;
 }) {
   return (
@@ -139,6 +142,7 @@ export function TextField({
       multiline={multiline}
       textAlignVertical={multiline ? 'top' : 'center'}
       keyboardType={keyboardType}
+      maxLength={maxLength}
       className={`rounded-lg border border-rule bg-paper-lift px-4 py-3 text-sm text-ink ${multiline ? 'min-h-24' : 'h-12'} ${className}`}
     />
   );

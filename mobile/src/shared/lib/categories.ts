@@ -128,6 +128,36 @@ export function computeCategoryRenameMap(
   return renameMap;
 }
 
+/**
+ * F-106: smarter default seed for a new category's color -- first palette color
+ * unused by any active category, or (once the palette is fully used) the color
+ * used by the fewest active categories, ties broken by palette order. Not a
+ * validation block: the user can still manually override via the swatch picker.
+ */
+export function pickDefaultCategoryColor(
+  activeCategories: RepCategory[],
+  palette: readonly string[],
+): string {
+  const usageCounts = new Map<string, number>(palette.map(color => [color, 0]));
+  for (const category of activeCategories) {
+    if (usageCounts.has(category.color)) {
+      usageCounts.set(category.color, (usageCounts.get(category.color) ?? 0) + 1);
+    }
+  }
+  const unused = palette.find(color => (usageCounts.get(color) ?? 0) === 0);
+  if (unused) return unused;
+  let best = palette[0];
+  let bestCount = usageCounts.get(best) ?? 0;
+  for (const color of palette) {
+    const count = usageCounts.get(color) ?? 0;
+    if (count < bestCount) {
+      best = color;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 /** Resolve display label — orphaned names become Uncategorised. */
 export function resolveSessionCategoryLabel(
   session: SessionData,

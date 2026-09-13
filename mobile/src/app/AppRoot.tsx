@@ -1546,7 +1546,7 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup, customOtherRouteLabel) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
             preferences: {
@@ -1561,6 +1561,9 @@ function TempoApp() {
               ...(focusGoal ? { focusGoal } : {}),
               ...(focusArchetypeLabel ? { focusArchetype: focusArchetypeLabel } : {}),
               ...(hasCompletedWarmup ? { hasCompletedWarmup: true } : {}),
+              // F-102: same preference field RateSessionScreen/DashboardScreen/
+              // SettingsScreen already read from to substitute for "Other".
+              ...(customOtherRouteLabel ? { customDefaultEscapeRoute: customOtherRouteLabel } : {}),
             },
           }))}
         />
@@ -2065,6 +2068,7 @@ function TempoApp() {
       <EmergencyUrgeSheet
         visible={emergencyOpen}
         defaultRoute={getDefaultEscapeRoutes(userState.preferences)[0]}
+        preferences={userState.preferences}
         onComplete={handleCompleteEmergencyUrge}
         onCancel={() => setEmergencyOpen(false)}
       />

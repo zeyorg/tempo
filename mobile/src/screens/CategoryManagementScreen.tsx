@@ -7,6 +7,7 @@ import {
   CATEGORY_NAME_MAX_LENGTH,
   CategoryNameRejection,
   moveCategory,
+  pickDefaultCategoryColor,
   validateCategoryName,
 } from '../shared/lib/categories';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -113,7 +114,7 @@ export function CategoryManagementView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraftName, setEditingDraftName] = useState('');
   const [newName, setNewName] = useState('');
-  const [newColor, setNewColor] = useState<string>(CATEGORY_COLOR_PALETTE[0]);
+  const [newColor, setNewColor] = useState<string>(() => pickDefaultCategoryColor(categories, CATEGORY_COLOR_PALETTE));
   const [showAdd, setShowAdd] = useState(false);
 
   useEffect(() => {
@@ -178,7 +179,7 @@ export function CategoryManagementView({
     }
     persist([...draft, { id: createId(), name: trimmed, color: newColor }]);
     setNewName('');
-    setNewColor(CATEGORY_COLOR_PALETTE[0]);
+    setNewColor(pickDefaultCategoryColor(draft, CATEGORY_COLOR_PALETTE));
     setShowAdd(false);
   };
 
@@ -286,7 +287,10 @@ export function CategoryManagementView({
         </View>
       ) : (
         <MotionPressable
-          onPress={() => setShowAdd(true)}
+          onPress={() => {
+            setNewColor(pickDefaultCategoryColor(draft, CATEGORY_COLOR_PALETTE));
+            setShowAdd(true);
+          }}
           accessibilityRole="button"
           accessibilityLabel="Add category"
           className="mb-5 min-h-11 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-rule bg-paper-lift px-4 py-3"

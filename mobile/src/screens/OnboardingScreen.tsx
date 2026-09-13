@@ -4,7 +4,7 @@ import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useS
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
-import { AppText, Button, IconButton, Screen } from '../components';
+import { AppText, Button, IconButton, Screen, TextField } from '../components';
 import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
@@ -260,7 +260,10 @@ export function Onboarding({
     trainingTime?: string,
     focusGoal?: string,
     focusArchetypeLabel?: FocusArchetypeLabel,
-    hasCompletedWarmup?: boolean
+    hasCompletedWarmup?: boolean,
+    // F-102: the custom label typed for "Other", so it can be stored into
+    // preferences.customDefaultEscapeRoute the same way Settings does.
+    customOtherRouteLabel?: string
   ) => void;
 }) {
   const { height: windowHeight } = useWindowDimensions();
@@ -273,6 +276,10 @@ export function Onboarding({
   const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);
   const toggleEscapeRoute = (r: EscapeRoute) =>
     setEscapeRoutes(prev => prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]);
+  // F-102: collects a short custom label when "Other" is selected, so the
+  // guided rep (and later, Settings/RateSession/Dashboard) can show a real
+  // name instead of the literal word "Other".
+  const [otherRouteText, setOtherRouteText] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
   const [showExitDrawer, setShowExitDrawer] = useState(false);
@@ -363,7 +370,16 @@ export function Onboarding({
   };
 
   const complete = (choice: PaywallChoice) => {
-    onComplete(trainingFrequency ?? 3, escapeRoutes.length > 0 ? escapeRoutes : undefined, choice, trainingTime, focusGoal, archetypeResult.label, warmupCompleted || undefined);
+    onComplete(
+      trainingFrequency ?? 3,
+      escapeRoutes.length > 0 ? escapeRoutes : undefined,
+      choice,
+      trainingTime,
+      focusGoal,
+      archetypeResult.label,
+      warmupCompleted || undefined,
+      escapeRoutes.includes('Other') ? (otherRouteText.trim() || undefined) : undefined,
+    );
   };
 
   const handleSelectPlan = (plan: PaywallPlan) => {
@@ -566,6 +582,15 @@ export function Onboarding({
                   active={escapeRoutes.includes('Other')}
                   onPress={toggleEscapeRoute}
                 />
+                {escapeRoutes.includes('Other') && (
+                  <TextField
+                    value={otherRouteText}
+                    onChangeText={setOtherRouteText}
+                    placeholder="What is it? (e.g. Discord, a game)"
+                    accessibilityLabel="Name your other escape route"
+                    maxLength={40}
+                  />
+                )}
               </View>
             </ScrollView>
           )}
@@ -574,6 +599,7 @@ export function Onboarding({
           {step === 5 && (
             <GuidedRep
               escapeRoutes={escapeRoutes}
+              otherRouteLabel={otherRouteText}
               onComplete={handleGuidedRepComplete}
             />
           )}
@@ -1453,9 +1479,12 @@ const GuidedAnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 function GuidedRep({
   escapeRoutes,
+  otherRouteLabel,
   onComplete,
 }: {
   escapeRoutes: EscapeRoute[];
+  /** F-102: custom text typed for "Other" in the escape-routes step, substituted below instead of the literal word. */
+  otherRouteLabel?: string;
   onComplete: () => void;
 }) {
   const reduceMotion = useReducedMotionPreference();
@@ -1467,7 +1496,11 @@ function GuidedRep({
   const resolvedRef = useRef(false);
 
   // The user's top escape route names the scripted urge; "your phone" if none.
-  const primaryRoute = escapeRoutes[0] ?? 'your phone';
+  // F-102: "Other" is never itself a real name -- substitute the custom label
+  // collected in the escape-routes step, falling back to the literal word
+  // only if the user left it blank.
+  const rawPrimaryRoute = escapeRoutes[0] ?? 'your phone';
+  const primaryRoute = rawPrimaryRoute === 'Other' ? (otherRouteLabel?.trim() || 'Other') : rawPrimaryRoute;
 
   // Shared values — same drivers as the real timer.
   const haloPhase = useSharedValue(0);

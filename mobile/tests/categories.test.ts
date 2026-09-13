@@ -7,6 +7,7 @@ import {
   isReservedCategoryName,
   matchesCategoryFilter,
   moveCategory,
+  pickDefaultCategoryColor,
   resolveSessionCategoryLabel,
   UNCATEGORISED_BUCKET_KEY,
   UNCATEGORISED_LABEL,
@@ -239,4 +240,36 @@ test('computeCategoryRenameMap is empty when nothing was renamed (add/delete/reo
   const afterAdd = [...before, { id: 'b', name: 'New', color: '#222222', sortOrder: 1, updatedAt: 0 }];
   assert.strictEqual(computeCategoryRenameMap(before, afterAdd).size, 0);
   assert.strictEqual(computeCategoryRenameMap(before, []).size, 0, 'deletions are not renames');
+});
+
+// F-106: smarter default color seed for new categories.
+test('pickDefaultCategoryColor chooses the first palette color unused by any active category', () => {
+  const palette = ['#a', '#b', '#c'] as const;
+  const active = [{ id: '1', name: 'X', color: '#a' }];
+  assert.strictEqual(pickDefaultCategoryColor(active, palette), '#b');
+});
+
+test('pickDefaultCategoryColor falls back to the least-used color, tie-broken by palette order, once every color is taken', () => {
+  const palette = ['#a', '#b', '#c'] as const;
+  const active = [
+    { id: '1', name: 'X', color: '#a' },
+    { id: '2', name: 'Y', color: '#a' },
+    { id: '3', name: 'Z', color: '#b' },
+    { id: '4', name: 'W', color: '#c' },
+  ];
+  // #a used twice, #b and #c used once each -- #b wins the tie by palette order.
+  assert.strictEqual(pickDefaultCategoryColor(active, palette), '#b');
+});
+
+test('pickDefaultCategoryColor returns the first palette color when no categories exist yet', () => {
+  const palette = ['#a', '#b', '#c'] as const;
+  assert.strictEqual(pickDefaultCategoryColor([], palette), '#a');
+});
+
+test('pickDefaultCategoryColor ignores tombstoned categories -- they are never part of the active list passed in', () => {
+  // Sanity check documenting the contract: callers pass ensureRepCategories()'s
+  // active-only output, so a deleted category's old color is free to reuse.
+  const palette = ['#a', '#b'] as const;
+  const activeOnly = [{ id: '1', name: 'X', color: '#a' }];
+  assert.strictEqual(pickDefaultCategoryColor(activeOnly, palette), '#b');
 });

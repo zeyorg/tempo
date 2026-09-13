@@ -23,6 +23,10 @@ import { isPremiumUser } from '../shared/lib/premium';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
+// F-092: the goal field had no length limit anywhere in the stack, unlike
+// category names (CATEGORY_NAME_MAX_LENGTH). Scoped to this field only.
+const PLAN_SESSION_GOAL_MAX_LENGTH = 240;
+
 // Single focus scale shown to the user. Each stop maps to the internal
 // (mode, depth) pair the rest of the app stores and scores against:
 //   Shallow -> depth 'Shallow' (load-exempt admin work, lenient analytics)
@@ -675,7 +679,7 @@ export function PlanSession({
           )}
         </View>
         {editingGoal ? (
-          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline />
+          <TextField value={goal} onChangeText={setGoal} placeholder="What are you working on?" multiline maxLength={PLAN_SESSION_GOAL_MAX_LENGTH} />
         ) : (
           <MotionPressable
             onPress={() => setEditingGoal(true)}
