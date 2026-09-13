@@ -53,6 +53,7 @@ import {
   getReliableRecoveryElapsedSeconds,
   isSessionTooStaleToResume,
   PersistedActiveRep,
+  recomputeResumedElapsedSeconds,
   resolveResumedTimerState,
 } from '../shared/lib/activeRepPersistence';
 import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
@@ -468,8 +469,23 @@ function TempoApp() {
     // TimerView's resume-seeding logic only reads it via one-time mount
     // initializers/refs, so keeping it continuously live cannot interfere
     // with an already-mounted, still-running timer.
+    // The displayed `elapsed` TimerView seeds on (re)mount reads straight
+    // from sessionConfig.durationSeconds -- its own wall-clock effect only
+    // ever corrects that seed when LEAVING a running segment, never when
+    // mounting directly into an already-paused/urge state (runStartRef is
+    // null the whole time in that case, so the correction branch's `if
+    // (runStartRef.current !== null)` guard never fires). Without updating
+    // durationSeconds here too, a paused/urge-surf rep that navigates away
+    // and back remounts showing 0:00 even though timerResumeState's
+    // accumulatedMs/runStartMs are correct internally (P1).
+    const liveDurationSeconds = recomputeResumedElapsedSeconds({
+      accumulatedMs: snapshot.accumulatedMs,
+      runStartMs: snapshot.runStartMs,
+      now: Date.now(),
+    });
     setActiveSession(prev => (prev ? {
       ...prev,
+      durationSeconds: liveDurationSeconds,
       pauses: snapshot.pauses,
       targetDurationMinutes: snapshot.targetMinutes,
     } : prev));
