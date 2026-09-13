@@ -52,6 +52,19 @@ function normalizeTrainingDays(trainingDays?: number[]): number[] {
   return valid.length > 0 ? [...new Set(valid)].sort((a, b) => a - b) : ALL_WEEKDAYS;
 }
 
+// Converts onboarding's Rhythm-step frequency count into concrete weekdays,
+// evenly spread across the week (0=Sunday..6=Saturday), so a lighter chosen
+// cadence (e.g. "3x a week") doesn't fall back to reminders on all 7 days.
+export function spreadTrainingDays(frequency: number): number[] {
+  const count = Math.max(1, Math.min(7, Math.round(frequency)));
+  if (count >= 7) return ALL_WEEKDAYS;
+  const days = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    days.add(Math.floor((i + 0.5) * 7 / count) % 7);
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
 const DAILY_NUDGES = [
   {
     slot: 'morning',
@@ -105,19 +118,39 @@ function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: numb
   // it stays on its fixed Monday slot regardless of which days are selected.
   requests.push({
     identifier: `${DAILY_REMINDER_PREFIX}weekly`,
-    content: { title: 'Weekly recap', body: 'See your strongest skill of the week.' },
-    trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 19, minute: 0 },
+    // Truthful, generic copy (F-111) -- no per-week stat is actually computed
+    // here, so the body must not promise a personalized summary it can't keep.
+    content: { title: 'Weekly check-in', body: 'Open Tempo to see how this week went.' },
+    // expo weekdays are 1=Sunday..7=Saturday; Monday is 2, not 1 (F-005) --
+    // weekday:1 fired this a full day earlier than the fixed Monday slot above.
+    trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 2, hour: 19, minute: 0 },
   });
   return requests;
 }
 
-async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<void> {
-  const scheduled = await N.getAllScheduledNotificationsAsync();
+// Returns whether every matching request was actually cancelled -- callers that
+// need to know cancellation truly succeeded (not just "didn't throw") depend on
+// this being accurate rather than swallowed (F-011/F-145).
+async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boolean> {
+  let scheduled: { identifier: string }[];
+  try {
+    scheduled = await N.getAllScheduledNotificationsAsync();
+  } catch (error) {
+    console.warn('[notifications] Failed to enumerate scheduled notifications', error);
+    return false;
+  }
+  let allCancelled = true;
   for (const request of scheduled) {
     if (prefixes.some(prefix => request.identifier.startsWith(prefix))) {
-      await N.cancelScheduledNotificationAsync(request.identifier);
+      try {
+        await N.cancelScheduledNotificationAsync(request.identifier);
+      } catch (error) {
+        console.warn('[notifications] Failed to cancel a scheduled notification', error);
+        allCancelled = false;
+      }
     }
   }
+  return allCancelled;
 }
 
 export async function scheduleDailyReminders(
@@ -217,14 +250,78 @@ export async function cancelIdleWrapUpNudge(notificationId: string | null): Prom
   }
 }
 
-export async function cancelAllReminders(): Promise<void> {
+// Shared by cancelAllReminders/cancelDailyReminders -- reports whether
+// cancellation actually succeeded (F-011/F-145) so callers must not assume
+// "resolved" means "cancelled."
+async function cancelReminderScope(prefixes: string[]): Promise<boolean> {
+  // Nothing is ever scheduled through the native API on web, so there is
+  // nothing to cancel -- vacuously true, not a failure to retry forever.
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
-    await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+    return await cancelReminderFamilies(N, prefixes);
   } catch (error) {
     console.warn('[notifications] Failed to cancel reminders', error);
+    return false;
   }
+}
+
+export async function cancelAllReminders(): Promise<boolean> {
+  return cancelReminderScope([DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+}
+
+export async function cancelDailyReminders(): Promise<boolean> {
+  return cancelReminderScope([DAILY_REMINDER_PREFIX]);
+}
+
+/**
+ * Cancels every existing Tempo reminder (both families) and, ONLY if that
+ * cancellation is confirmed successful, schedules a fresh set matching
+ * `preferences` (F-011). Returns whether cancellation succeeded, independent
+ * of whether scheduling happened -- callers use this to durably record
+ * whether a retry is needed (F-145). This is the choke point for "replace the
+ * ENTIRE reminder set," used for account switches, account deletion, and the
+ * ordinary enable/disable toggle, so none of them can accidentally interleave
+ * an old account's or a stale schedule's requests with a new one's.
+ */
+export async function reconcileReminders(
+  preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined,
+  trainedRange: number | undefined,
+): Promise<boolean> {
+  const cancelled = await cancelAllReminders();
+  if (cancelled && preferences?.notificationsEnabled === true) {
+    await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime);
+  }
+  return cancelled;
+}
+
+/**
+ * Narrowly-scoped equivalent of reconcileReminders for callers that only need
+ * to refresh the DAILY family (e.g. the morning nudge's trained-range copy
+ * after a level-up) -- cancels and reschedules ONLY the daily family, leaving
+ * any scheduled-rep reminders completely untouched, and still reports real
+ * success/failure so a failure here can feed the same durable retry marker.
+ */
+export async function reconcileDailyReminders(
+  trainedRange: number,
+  trainingDays?: number[],
+  trainingTime?: string,
+): Promise<boolean> {
+  const cancelled = await cancelDailyReminders();
+  if (cancelled) {
+    await scheduleDailyReminders(trainedRange, trainingDays, trainingTime);
+  }
+  return cancelled;
+}
+
+/** Pure decision for whether Tempo can truthfully claim reminders will arrive --
+ * true only when the user wants them on AND the OS is currently blocking delivery.
+ * Kept separate from `notificationsEnabled` (F-014): OS permission is a capability
+ * that can change externally at any time, not the user's saved intent, so this
+ * value must never be persisted over top of the user's actual preference. */
+export function isNotificationDeliveryBlocked(preferenceEnabled: boolean, osPermissionGranted: boolean): boolean {
+  return preferenceEnabled && !osPermissionGranted;
 }
 
 export async function checkNotificationPermissionGranted(): Promise<boolean> {

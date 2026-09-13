@@ -13,6 +13,8 @@ export interface SessionRecommendation {
   reason: string;
   why?: string;
   category?: string;
+  /** ScheduledRep.id this recommendation fulfills, if it came from a due scheduled rep. */
+  scheduledRepId?: string;
 }
 
 export const QUICK_REP_GOAL = 'Focus rep';

@@ -109,6 +109,7 @@ export function SettingsView({
   onUpgrade,
   accountEmail,
   onDeleteAccount,
+  notificationsPermissionBlocked,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -119,6 +120,8 @@ export function SettingsView({
   onUpgrade?: (plan: PaywallPlan) => void;
   accountEmail?: string | null;
   onDeleteAccount?: () => void | Promise<void>;
+  /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
+  notificationsPermissionBlocked?: boolean;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
@@ -195,6 +198,10 @@ export function SettingsView({
       : trainingDays.map(d => DAY_LABELS[d]).join(' · ');
 
   const toggleTrainingDay = (day: number) => {
+    if (trainingDays.length === 1 && trainingDays.includes(day)) {
+      Alert.alert('Pick at least one day', 'Tempo needs at least one training day to schedule reminders.');
+      return;
+    }
     const next = trainingDays.includes(day)
       ? trainingDays.filter(d => d !== day)
       : [...trainingDays, day].sort((a, b) => a - b);
@@ -454,7 +461,14 @@ export function SettingsView({
         <View className="h-px bg-rule" />
         <Toggle
           label="Notifications"
-          description="Daily nudges + scheduled reps. Mobile only."
+          // Truthfully explains blocked delivery (F-014) without touching the
+          // saved preference itself -- the toggle keeps reflecting the user's
+          // actual intent even while the OS is currently blocking delivery.
+          description={
+            notificationsPermissionBlocked
+              ? 'Blocked in system Settings -- enable notifications there for reminders to work.'
+              : 'Daily nudges + scheduled reps. Mobile only.'
+          }
           value={prefs.notificationsEnabled === true}
           onChange={v => updatePref({ notificationsEnabled: v, notificationsAsked: true })}
         />

@@ -65,6 +65,8 @@ export interface SessionData {
   goal: string;
   /** Rep category name at time of session — forward-only snapshot. */
   category?: string;
+  /** ScheduledRep.id this session fulfilled, if started from a due scheduled rep — lets the due-occurrence check see it's already been completed. */
+  scheduledRepId?: string;
   isManual?: boolean;
   /** Manual history recovered from an abandoned persisted timer snapshot. */
   recoveredFromStaleRep?: boolean;

@@ -1,6 +1,79 @@
-import { ScheduledRep } from '../types';
+import { ScheduledRep, SessionData } from '../types';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+// Exact timestamp (ms) of `rep`'s currently-active occurrence, checking both
+// today's and yesterday's calendar-day slot so a late-night schedule's 0-60
+// minute due window can cross midnight instead of hard-clipping at the day
+// boundary. Returns null when no occurrence is within that window right now.
+//
+// Computed once as a real Date (not reconstructed from a rounded elapsed-minute
+// count) so every caller agrees on the exact same anchor instant regardless of
+// which second within the window `now` happens to land on -- reconstructing it
+// from `now - roundedElapsedMinutes*60000` used to drift up to +/-30s, which
+// could make an occurrence started seconds ago wrongly read as still due.
+function getDueOccurrenceAnchor(rep: ScheduledRep, now: Date): number | null {
+  for (const dayOffset of [0, -1]) {
+    const occurrence = new Date(now);
+    occurrence.setDate(occurrence.getDate() + dayOffset);
+    occurrence.setHours(rep.hour, rep.minute, 0, 0);
+    if (!rep.daysOfWeek.includes(occurrence.getDay())) continue;
+    const elapsedMs = now.getTime() - occurrence.getTime();
+    if (elapsedMs >= 0 && elapsedMs <= 60 * 60_000) return occurrence.getTime();
+  }
+  return null;
+}
+
+export function getDueOccurrenceElapsedMinutes(rep: ScheduledRep, now: Date): number | null {
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  return anchor === null ? null : Math.round((now.getTime() - anchor) / 60_000);
+}
+
+/** True once a session already exists for this rep's current occurrence — one saved session per due window is enough to stop offering it again. */
+export function isScheduledOccurrenceCompleted(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  if (anchor === null) return false;
+  return sessions.some(session => session.scheduledRepId === rep.id && session.startTime >= anchor);
+}
+
+export function isScheduledRepDueNow(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {
+  const anchor = getDueOccurrenceAnchor(rep, now);
+  if (anchor === null) return false;
+  return !isScheduledOccurrenceCompleted(rep, now, sessions);
+}
+
+/** Returns the first enabled scheduled rep that is due right now and whose current occurrence has not already been completed. */
+export function getDueScheduledRep(reps: ScheduledRep[], now: Date, sessions: SessionData[]): ScheduledRep | null {
+  for (const rep of reps) {
+    if (!rep.enabled) continue;
+    if (isScheduledRepDueNow(rep, now, sessions)) return rep;
+  }
+  return null;
+}
+
+// Sort key for the "upcoming" preview: a currently-due, not-yet-completed occurrence
+// always sorts ahead of any future occurrence, instead of being pushed a full week
+// out just because its clock time already passed today -- which used to let a due
+// rep silently drop out of a short "next two" preview slice.
+export function getScheduledRepSortOffset(rep: ScheduledRep, now: Date, sessions: SessionData[]): number {
+  if (rep.daysOfWeek.length === 0) return Number.MAX_SAFE_INTEGER;
+  if (isScheduledRepDueNow(rep, now, sessions)) {
+    const elapsedMinutes = getDueOccurrenceElapsedMinutes(rep, now) ?? 0;
+    return elapsedMinutes - 61; // always negative, sorts ahead of any future (>=0) offset
+  }
+  const currentDay = now.getDay();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const repMinutes = rep.hour * 60 + rep.minute;
+  return Math.min(...rep.daysOfWeek.map(day => {
+    const dayOffset = (day - currentDay + 7) % 7;
+    const minuteOffset = repMinutes - currentMinutes;
+    return dayOffset === 0 && minuteOffset <= 0 ? minuteOffset + 7 * 24 * 60 : dayOffset * 24 * 60 + minuteOffset;
+  }));
+}
+
+export function sortScheduledReps(reps: ScheduledRep[], now: Date, sessions: SessionData[]): ScheduledRep[] {
+  return [...reps].sort((a, b) => getScheduledRepSortOffset(a, now, sessions) - getScheduledRepSortOffset(b, now, sessions));
+}
 
 export function getScheduledRepModeLabel(rep: ScheduledRep): string {
   if (rep.depth === 'Shallow') return 'Shallow';

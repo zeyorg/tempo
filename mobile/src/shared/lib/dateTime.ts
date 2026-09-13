@@ -86,3 +86,24 @@ export function formatFirstUrge(minute: number | null) {
   if (minute <= 1) return 'First minute';
   return `Minute ${minute}`;
 }
+
+export interface ClockTime {
+  hour: number;
+  minute: number;
+}
+
+/**
+ * Adjusts a 24h clock time by `deltaMinutes`, carrying/borrowing into the hour
+ * and wrapping both fields across midnight (F-052). Pure and side-effect free,
+ * so it is safe to call from inside a single atomic setState updater -- unlike
+ * nesting a second component's setState call inside this one's updater, which
+ * is not guaranteed to run exactly once (e.g. under React Strict Mode's
+ * double-invocation of updater functions).
+ */
+export function adjustClockTime(time: ClockTime, deltaMinutes: number): ClockTime {
+  let minute = time.minute + deltaMinutes;
+  let hour = time.hour;
+  if (minute >= 60) { hour = (hour + 1) % 24; minute -= 60; }
+  if (minute < 0) { hour = (hour - 1 + 24) % 24; minute += 60; }
+  return { hour, minute };
+}

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Text, View } from 'react-native';
 import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronUp, Pencil, Target, Waves, Zap } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../components';
-import { formatDurationLabel } from '../shared/lib/dateTime';
+import { adjustClockTime, ClockTime, formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
@@ -221,10 +221,17 @@ export function PlanSession({
   }, [appliedTemplateId, scheduledTemplatesExpanded, templateReps]);
 
   const [showSchedulePanel, setShowSchedulePanel] = useState(false);
-  const [schedHour, setSchedHour] = useState(9);
-  const [schedMinute, setSchedMinute] = useState(0);
+  // Hour and minute live in one state atom (not two separate useState calls)
+  // so an adjustment is a single atomic setState with no nested/side-effecting
+  // setState calls inside its updater (F-052) -- nesting setSchedHour inside
+  // setSchedMinute's updater was not safe under React Strict Mode, which can
+  // invoke an updater function twice to detect impurities; a nested setState
+  // call would then fire twice too, double-applying the hour carry/borrow.
+  const [schedTime, setSchedTime] = useState<ClockTime>({ hour: 9, minute: 0 });
   const [schedDays, setSchedDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [schedSaved, setSchedSaved] = useState(false);
+
+  const adjustSchedMinutes = (delta: number) => setSchedTime(prev => adjustClockTime(prev, delta));
 
   const toggleSchedDay = (day: number) => {
     setSchedDays(prev =>
@@ -245,8 +252,8 @@ export function PlanSession({
     const rep: ScheduledRep = {
       id: createId(),
       label: goal.trim() || undefined,
-      hour: schedHour,
-      minute: schedMinute,
+      hour: schedTime.hour,
+      minute: schedTime.minute,
       daysOfWeek: schedDays,
       durationMinutes: duration,
       mode: current.mode,
@@ -736,7 +743,7 @@ export function PlanSession({
           {Platform.OS === 'web' ? (
             <View className="mb-4 flex-row items-center justify-center gap-3">
               <MotionPressable
-                onPress={() => setSchedHour(h => ((h - 1 + 24) % 24))}
+                onPress={() => setSchedTime(prev => ({ ...prev, hour: (prev.hour - 1 + 24) % 24 }))}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Decrease hour"
@@ -747,10 +754,10 @@ export function PlanSession({
                 className="font-bold text-ink"
                 style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24Tall, fontVariant: ['tabular-nums'], paddingBottom: 4 }}
               >
-                {String(schedHour).padStart(2, '0')}:{String(schedMinute).padStart(2, '0')}
+                {String(schedTime.hour).padStart(2, '0')}:{String(schedTime.minute).padStart(2, '0')}
               </Text>
               <MotionPressable
-                onPress={() => setSchedHour(h => (h + 1) % 24)}
+                onPress={() => setSchedTime(prev => ({ ...prev, hour: (prev.hour + 1) % 24 }))}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Increase hour"
@@ -758,7 +765,7 @@ export function PlanSession({
                 <Text className="text-lg text-ink">+h</Text>
               </MotionPressable>
               <MotionPressable
-                onPress={() => setSchedMinute(m => ((m - 5 + 60) % 60))}
+                onPress={() => adjustSchedMinutes(-5)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Decrease minutes"
@@ -766,7 +773,7 @@ export function PlanSession({
                 <Text className="text-lg text-ink">−5</Text>
               </MotionPressable>
               <MotionPressable
-                onPress={() => setSchedMinute(m => (m + 5) % 60)}
+                onPress={() => adjustSchedMinutes(5)}
                 className="h-10 w-10 items-center justify-center rounded-lg border border-rule bg-paper-lift"
                 accessibilityRole="button"
                 accessibilityLabel="Increase minutes"
@@ -776,14 +783,13 @@ export function PlanSession({
             </View>
           ) : (
             <DateTimePicker
-              value={(() => { const d = new Date(); d.setHours(schedHour, schedMinute, 0, 0); return d; })()}
+              value={(() => { const d = new Date(); d.setHours(schedTime.hour, schedTime.minute, 0, 0); return d; })()}
               mode="time"
               display="spinner"
               minuteInterval={5}
               onChange={(_, d) => {
                 if (!d) return;
-                setSchedHour(d.getHours());
-                setSchedMinute(d.getMinutes());
+                setSchedTime({ hour: d.getHours(), minute: d.getMinutes() });
               }}
             />
           )}
