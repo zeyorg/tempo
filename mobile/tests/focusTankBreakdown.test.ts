@@ -115,6 +115,40 @@ test('focus tank breakdown hides sub-minute focus attempts and emergency urges',
   assert.strictEqual(rows[0].kind, 'recovery');
 });
 
+// F-065: a Recovery row must apply the same 30%-of-positive-load cap
+// calculateNetLoad already applies at the aggregate level, or the row can
+// overstate what was actually restored and disagree with the header total.
+test('a recovery row is capped to 30% of positive load, reconciling with the header total', () => {
+  const breakdown = buildFocusTankBreakdown([
+    session({ id: 'rep', mode: 'Moderate', startTime: todayAt(8), durationSeconds: 40 * 60 }), // raw load +40
+    session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', startTime: todayAt(10), durationSeconds: 60 * 60 }), // raw load -45
+  ]);
+
+  const recoveryRow = breakdown.rows.find(r => r.kind === 'recovery');
+  assert.ok(recoveryRow && recoveryRow.kind === 'recovery');
+  // Capped to 30% of the 40-point positive load (12), not the raw 45.
+  assert.strictEqual((recoveryRow as { restoredPoints: number }).restoredPoints, 12);
+  assert.strictEqual(recoveryRow!.label, 'Recovery · -12 pts restored');
+
+  // The header's usedPoints (calculateNetLoad) must reconcile with the rows:
+  // the 40-pt rep minus the same capped 12-pt recovery.
+  assert.strictEqual(breakdown.usedPoints, 28);
+});
+
+test('a recovery row is not capped when its raw restoration is already under 30% of positive load', () => {
+  const breakdown = buildFocusTankBreakdown([
+    session({ id: 'rep', mode: 'Intense', startTime: todayAt(8), durationSeconds: 60 * 60 }), // raw load +90
+    session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', startTime: todayAt(10), durationSeconds: 10 * 60 }), // raw load -7.5
+  ]);
+
+  const recoveryRow = breakdown.rows.find(r => r.kind === 'recovery');
+  assert.ok(recoveryRow && recoveryRow.kind === 'recovery');
+  // Math.round(-7.5) rounds toward +Infinity in JS, i.e. -7, so the displayed
+  // magnitude is 7 -- unchanged from the raw (uncapped) value since the cap
+  // doesn't bind here.
+  assert.strictEqual((recoveryRow as { restoredPoints: number }).restoredPoints, 7);
+});
+
 test('signed point formatting keeps zero neutral', () => {
   assert.strictEqual(formatSignedPoints(5), '+5 pts');
   assert.strictEqual(formatSignedPoints(-3), '-3 pts');

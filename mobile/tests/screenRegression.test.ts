@@ -46,6 +46,14 @@ test('recovery custom duration uses the in-app input sheet, not a platform promp
   assert.ok(!recoverySource.includes('window.prompt'));
 });
 
+// F-107: RecoveryScreen's tank preview must use a real Unicode arrow, matching
+// PlanSessionScreen's near-identical "current% -> after%" widget, not a
+// literal broken-looking "->" string.
+test('recovery tank preview uses a real arrow glyph, matching PlanSessionScreen', () => {
+  assert.match(recoverySource, /\{tankPreview\.currentPct\}% → \{tankPreview\.afterPct\}% remaining/);
+  assert.ok(!recoverySource.includes("{'->'}"));
+});
+
 // F-022: the cap-messaging computation (positiveLoad/existingRecovery) must use
 // the same countable-session filter calculateDailyLoad already applies to the
 // before/after tank totals shown right next to it, or the two halves of the

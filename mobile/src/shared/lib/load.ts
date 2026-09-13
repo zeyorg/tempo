@@ -101,10 +101,13 @@ export function calculateNetLoad(sessions: SessionData[], recoveryCapRatio = 0.3
 export function calculateWeeklyLoadScore(sessions: SessionData[]): number {
   const now = Date.now();
   const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
-  
-  // Filter for ONLY the last rolling week to keep the score active and fresh
-  const recentSessions = sessions.filter(s => s.startTime > sevenDaysAgo);
-  
+
+  // Filter for ONLY the last rolling week to keep the score active and fresh.
+  // Also gate by isCountableLoadSession (F-137), matching calculateDailyLoad's
+  // sibling filter -- otherwise emergency urges and sub-60s reps would inflate
+  // this score the moment it gains a call site.
+  const recentSessions = sessions.filter(s => s.startTime > sevenDaysAgo && isCountableLoadSession(s));
+
   const rawWeeklyLoad = calculateNetLoad(recentSessions);
   const weeklyCap = WEEKLY_CAPACITY_POINTS;
   

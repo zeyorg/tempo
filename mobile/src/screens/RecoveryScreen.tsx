@@ -201,7 +201,7 @@ export function RecoveryView({
 
         <View className="flex-row items-center justify-between">
           <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-            {tankPreview.currentPct}% {'->'} {tankPreview.afterPct}% remaining
+            {tankPreview.currentPct}% → {tankPreview.afterPct}% remaining
           </Text>
           <Text className="text-xs font-semibold uppercase tracking-wide text-sage">
             Restores capacity
