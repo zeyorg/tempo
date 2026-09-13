@@ -252,28 +252,35 @@ export function getRecommendedSession(userState: UserState): SessionRecommendati
 
   const mode = computeSuggestedMode(sessions, durationMinutes, acwr, hasNegativeSignals);
 
-  const reason = hasRecentPhone
-    ? 'This matches your recent pattern. Place the phone face down before starting.'
-    : overestimatedLast
-      ? 'Your last signal suggests a smaller win will rebuild momentum.'
-      : acwr > 1.3
-        ? 'You pushed hard recently. A lighter load today protects the pattern.'
-        : acwr < 0.8
-          ? 'Easing back in after a lighter week. Build back to your rhythm.'
-          : hasRecentTooLong
-            ? 'Recent reps ran long. Shorten the target and finish cleanly.'
+  // F-141: this priority order must match computeSuggestedDuration/computeSuggestedMode's
+  // own priority (overestimatedLast hardest override, then acwr>1.3 overreach protection,
+  // then acwr<0.8, then hasRecentTooLong -- all of which actually change durationMinutes/mode)
+  // with hasRecentPhone checked LAST, since it never affects hasNegativeSignals (see above)
+  // and so never changes the computed number -- it used to be checked first, which could
+  // claim a duration "matches your recent pattern" when overreach protection, not the
+  // recent pattern, was what actually produced it.
+  const reason = overestimatedLast
+    ? 'Your last signal suggests a smaller win will rebuild momentum.'
+    : acwr > 1.3
+      ? 'You pushed hard recently. A lighter load today protects the pattern.'
+      : acwr < 0.8
+        ? 'Easing back in after a lighter week. Build back to your rhythm.'
+        : hasRecentTooLong
+          ? 'Recent reps ran long. Shorten the target and finish cleanly.'
+          : hasRecentPhone
+            ? 'This matches your recent pattern. Place the phone face down before starting.'
             : 'This matches your recent pattern and leaves room to finish cleanly.';
 
-  const why = hasRecentPhone
-    ? 'Tempo is using your recent pattern and adding a phone reminder because that signal appeared recently.'
-    : overestimatedLast
-      ? 'Tempo is keeping the next rep small because your last rep ended from low energy or an overestimated target.'
-      : acwr > 1.3
-        ? 'Tempo is pulling back because your acute load this week is higher than your trained baseline.'
-        : acwr < 0.8
-          ? 'Tempo is suggesting a conservative target because your training volume has been low this week.'
-          : hasRecentTooLong
-            ? 'Tempo is shortening the next target because recent notes say the reps felt too long.'
+  const why = overestimatedLast
+    ? 'Tempo is keeping the next rep small because your last rep ended from low energy or an overestimated target.'
+    : acwr > 1.3
+      ? 'Tempo is pulling back because your acute load this week is higher than your trained baseline.'
+      : acwr < 0.8
+        ? 'Tempo is suggesting a conservative target because your training volume has been low this week.'
+        : hasRecentTooLong
+          ? 'Tempo is shortening the next target because recent notes say the reps felt too long.'
+          : hasRecentPhone
+            ? 'Tempo is using your recent pattern and adding a phone reminder because that signal appeared recently.'
             : 'Tempo is using your recent pattern because your recent signals do not require a reset or shorter target.';
 
   return {

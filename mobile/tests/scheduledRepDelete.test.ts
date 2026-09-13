@@ -1,4 +1,4 @@
-import { getScheduledRepName, migrateScheduledRepCategoryNames, removeScheduledRep } from '../src/shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, migrateScheduledRepCategoryNames, removeScheduledRep } from '../src/shared/lib/scheduledRep';
 import { ScheduledRep } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -69,4 +69,21 @@ test('migrateScheduledRepCategoryNames never touches a category name that was no
   const renameMap = new Map([['Unrelated', 'Also Unrelated']]);
   const next = migrateScheduledRepCategoryNames(reps, renameMap);
   assert.strictEqual(next.find(r => r.id === 'b')?.category, 'Deep Work');
+});
+
+// F-125: pins the canonical helpers' exact output -- AnalyticsScreen's
+// ScheduledRepRow now imports these instead of hand-rolling its own
+// day/time formatting (which joined days with a middle dot, a visible
+// drift from every other screen's default slash separator).
+test('formatScheduledRepDays: every day, weekdays, and an arbitrary subset', () => {
+  assert.strictEqual(formatScheduledRepDays(makeRep({ daysOfWeek: [0, 1, 2, 3, 4, 5, 6] })), 'Every day');
+  assert.strictEqual(formatScheduledRepDays(makeRep({ daysOfWeek: [1, 2, 3, 4, 5] })), 'Weekdays');
+  assert.strictEqual(formatScheduledRepDays(makeRep({ daysOfWeek: [1, 3, 5] })), 'Mo / We / Fr');
+});
+
+test('formatScheduledRepTime: 12-hour conversion including midnight and noon', () => {
+  assert.strictEqual(formatScheduledRepTime(makeRep({ hour: 9, minute: 0 })), '9:00 AM');
+  assert.strictEqual(formatScheduledRepTime(makeRep({ hour: 0, minute: 5 })), '12:05 AM');
+  assert.strictEqual(formatScheduledRepTime(makeRep({ hour: 12, minute: 30 })), '12:30 PM');
+  assert.strictEqual(formatScheduledRepTime(makeRep({ hour: 23, minute: 45 })), '11:45 PM');
 });

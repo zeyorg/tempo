@@ -59,6 +59,7 @@ import { getActiveChallengeViews, ActiveChallengeView, getChallengeById, Challen
 import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
 import { ChallengeProgress, ScheduledRep, UserState } from '../shared/types';
+import { formatScheduledRepDays, formatScheduledRepTime } from '../shared/lib/scheduledRep';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DonutChart, LineChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
@@ -2048,14 +2049,12 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
 }
 
 function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
-  const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-  const dayLabels = rep.daysOfWeek.length === 7
-    ? 'Every day'
-    : rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(d => d >= 1 && d <= 5)
-      ? 'Weekdays'
-      : rep.daysOfWeek.map(d => days[d]).join(' · ');
-  const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
-  const ampm = rep.hour < 12 ? 'AM' : 'PM';
+  // F-125: previously hand-rolled its own day/time formatting (joining days
+  // with a middle dot, a visible drift from the canonical helper's default
+  // slash separator used by DashboardScreen/PlanSessionScreen/SettingsScreen)
+  // instead of importing the shared helpers those three screens already use.
+  const dayLabels = formatScheduledRepDays(rep);
+  const timeLabel = formatScheduledRepTime(rep);
   return (
     <View className={`flex-row items-center justify-between py-2 ${last ? '' : 'border-b border-rule'}`}>
       <View className="flex-1">
@@ -2068,7 +2067,7 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
         className="text-base font-bold text-ink"
         style={{ fontVariant: ['tabular-nums'] }}
       >
-        {hour12}:{String(rep.minute).padStart(2, '0')} {ampm}
+        {timeLabel}
       </Text>
       <View className={`ml-3 h-2 w-2 rounded-full ${rep.enabled ? 'bg-sage' : 'bg-rule'}`} />
     </View>
