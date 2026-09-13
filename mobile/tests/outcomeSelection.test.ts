@@ -320,3 +320,22 @@ test('elapsedSinceClamped: a backward clock jump never goes negative', () => {
   const now = 1_000_000;
   assert.strictEqual(elapsedSinceClamped(now + 10_000, now), 0);
 });
+
+// F-139: 'Zoned out' was removed from the UnloggedEscape type as unreachable
+// dead contract -- this pins escapeRouteToUnloggedEscape's actual, unchanged
+// mapping so a future edit can't silently reintroduce or further collapse it.
+test('escapeRouteToUnloggedEscape maps every route to its expected label', () => {
+  const cases: [EscapeRoute, string][] = [
+    ['None', 'No'],
+    ['Phone', 'Checked phone'],
+    ['Task switching', 'Changed task'],
+    ['Short-form content', 'Switched tab/app'],
+    ['Email', 'Switched tab/app'],
+    ['Fatigue', 'Switched tab/app'],
+    ['Anxiety', 'Switched tab/app'],
+    ['Other', 'Switched tab/app'],
+  ];
+  for (const [route, expected] of cases) {
+    assert.strictEqual(escapeRouteToUnloggedEscape(route), expected, `${route} -> ${expected}`);
+  }
+});

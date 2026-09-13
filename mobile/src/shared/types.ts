@@ -7,7 +7,12 @@ export type EarlyEndReason = 'Task unclear' | 'Energy low' | 'Distracted' | 'Ove
 // themselves (TEM-249). Kept as a plain string, not a closed union, so custom
 // tags type-check alongside the built-ins.
 export type ReflectionTag = string;
-export type UnloggedEscape = 'No' | 'Checked phone' | 'Switched tab/app' | 'Changed task' | 'Zoned out';
+// F-139: 'Zoned out' was declared here but no code path in
+// escapeRouteToUnloggedEscape (sessionHelpers.ts) ever produced it --
+// confirmed unreachable by a repo-wide grep before removal. Narrow
+// deletion-only cleanup per the approved decision; do not add new mapping
+// logic to start producing it.
+export type UnloggedEscape = 'No' | 'Checked phone' | 'Switched tab/app' | 'Changed task';
 export type RepOutcome = 'completed' | 'returned' | 'failed';
 export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'Fatigue' | 'Anxiety' | 'Task switching' | 'Other';
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
