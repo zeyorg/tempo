@@ -283,6 +283,13 @@ function TempoApp() {
     duration?: number;
     mode?: SessionMode;
     depth?: 'Deep' | 'Shallow';
+    // F-053 follow-up: threads pendingSessionFromTomorrowsTaskRef's intent
+    // across a Ritual -> Customize -> Ritual round trip. The ref itself is
+    // reset on every "Back" (so backing out for good never mis-clears the
+    // task), but PlanSession's onStart calls handleStartSession directly,
+    // not handleResumeTomorrowsTask -- without this, re-entering Ritual and
+    // actually starting lost the "clear tomorrowsTask" intent entirely.
+    fromTomorrowsTask?: boolean;
   } | null>(null);
   const [notifPrimerPending, setNotifPrimerPending] = useState(false);
   const notifPrimerPendingRef = useRef(notifPrimerPending);
@@ -450,6 +457,34 @@ function TempoApp() {
   }, [loading]);
 
   const handleTimerProgressChange = useCallback((snapshot: TimerProgressSnapshot) => {
+    // Mirrors the snapshot into AppRoot's OWN live React state, not just
+    // AsyncStorage -- without this, activeSession/timerResumeState were only
+    // ever populated once, at rep start or at a COLD relaunch. Navigating
+    // away from 'timer' and back within the SAME app session (e.g. an
+    // interrupting password-reset deep link) unmounts and remounts
+    // TimerView, which re-seeds from that stale start-of-rep data and
+    // silently resets to 0:00 with the pause/urge history gone. Reuses the
+    // exact TimerResumeState shape the cold-relaunch path already builds --
+    // TimerView's resume-seeding logic only reads it via one-time mount
+    // initializers/refs, so keeping it continuously live cannot interfere
+    // with an already-mounted, still-running timer.
+    setActiveSession(prev => (prev ? {
+      ...prev,
+      pauses: snapshot.pauses,
+      targetDurationMinutes: snapshot.targetMinutes,
+    } : prev));
+    setTimerResumeState({
+      repState: snapshot.repState,
+      accumulatedMs: snapshot.accumulatedMs,
+      runStartMs: snapshot.runStartMs,
+      pauseStart: snapshot.pauseStart,
+      parkedThoughts: snapshot.parkedThoughts,
+      priorLiveActivityId: snapshot.liveActivityId,
+      idleNudgeId: snapshot.idleNudgeId,
+      leaveMirrorShown: snapshot.leaveMirrorShown,
+      leaveStart: snapshot.leaveStart,
+      selectedCategory: snapshot.selectedCategory,
+    });
     saveActiveRep({
       version: 1,
       screen: 'timer',
@@ -1351,12 +1386,16 @@ function TempoApp() {
           initialMode={planDraft?.mode}
           initialDepth={planDraft?.depth}
           onStart={(goal, type, mode, depth, duration, isManual, manualDurationMins, category) => {
+            // Re-arms the ref Ritual's onBack reset, so a Ritual -> Customize
+            // -> Ritual round trip still clears tomorrowsTask once the rep
+            // this task was for actually starts (F-053 follow-up).
+            if (planDraft?.fromTomorrowsTask) pendingSessionFromTomorrowsTaskRef.current = true;
             setPlanDraft(null);
             handleStartSession(goal, type, mode, depth, duration, isManual, manualDurationMins, undefined, undefined, false, category);
           }}
           onCancel={() => { setPlanDraft(null); navigate('dashboard', 'back'); }}
           onManageCategories={(goal, category, duration, mode, depth) => {
-            setPlanDraft({ goal, category, duration, mode, depth });
+            setPlanDraft({ goal, category, duration, mode, depth, fromTomorrowsTask: planDraft?.fromTomorrowsTask });
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}
@@ -1430,6 +1469,7 @@ function TempoApp() {
             navigate('timer');
           }}
           onBack={() => {
+            const wasFromTomorrowsTask = pendingSessionFromTomorrowsTaskRef.current;
             pendingSessionFromTomorrowsTaskRef.current = false;
             const backToRecovery = pendingSession?.mode === 'Recovery';
             // Preserve what the user already set up (goal, category, duration,
@@ -1442,6 +1482,7 @@ function TempoApp() {
                 duration: pendingSession.targetDurationMinutes,
                 mode: pendingSession.mode,
                 depth: pendingSession.depth,
+                fromTomorrowsTask: wasFromTomorrowsTask,
               });
             }
             setPendingSession(null);
