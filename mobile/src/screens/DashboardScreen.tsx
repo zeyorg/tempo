@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -18,7 +18,7 @@ import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
 import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
@@ -34,18 +34,6 @@ const DASHBOARD_FOCUS_TANK_ENTER_DELAY_MS = motion.duration.press;
 const DASHBOARD_CTA_ENTER_DELAY_MS = 120;
 const TODAY_STAT_FADE_MS = 150;
 
-// Returns the first scheduled rep that is due right now (0–60 min window).
-function getDueScheduledRep(reps: ScheduledRep[], now: Date): ScheduledRep | null {
-  const today = now.getDay();
-  const nowMins = now.getHours() * 60 + now.getMinutes();
-  for (const rep of reps) {
-    if (!rep.enabled) continue;
-    if (!rep.daysOfWeek.includes(today)) continue;
-    const repMins = rep.hour * 60 + rep.minute;
-    if (nowMins >= repMins && nowMins - repMins <= 60) return rep;
-  }
-  return null;
-}
 const dashboardStyles = StyleSheet.create({
   ringDepth: {
     shadowColor: COLORS.ink,
@@ -113,22 +101,6 @@ function getRecoveryActionReason(recommendation: SessionRecommendation) {
   if (why.includes('same escape route')) return 'The same escape route repeated recently. Reset, then remove the trigger.';
   if (why.includes('low-energy')) return 'Recent notes show low energy. Reset before another rep.';
   return recommendation.reason;
-}
-
-function sortScheduledReps(reps: ScheduledRep[], now: Date) {
-  const currentDay = now.getDay();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  return [...reps].sort((a, b) => nextRepOffset(a, currentDay, currentMinutes) - nextRepOffset(b, currentDay, currentMinutes));
-}
-
-function nextRepOffset(rep: ScheduledRep, currentDay: number, currentMinutes: number) {
-  if (rep.daysOfWeek.length === 0) return Number.MAX_SAFE_INTEGER;
-  const repMinutes = rep.hour * 60 + rep.minute;
-  return Math.min(...rep.daysOfWeek.map(day => {
-    const dayOffset = (day - currentDay + 7) % 7;
-    const minuteOffset = repMinutes - currentMinutes;
-    return dayOffset === 0 && minuteOffset <= 0 ? minuteOffset + 7 * 24 * 60 : dayOffset * 24 * 60 + minuteOffset;
-  }));
 }
 
 export function Dashboard({
@@ -238,8 +210,8 @@ export function Dashboard({
       : `Rep ${today.focusCount + 1} today`;
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
-  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled), now).slice(0, 2);
-  const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || [], now);
+  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled), now, userState.sessions).slice(0, 2);
+  const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || [], now, userState.sessions);
   const startLabel = dueRep
     ? `Start ${dueRep.label?.trim() || dueRep.category || 'Focus'} rep`
     : 'Start Rep';
@@ -254,6 +226,9 @@ export function Dashboard({
         // session lands in Uncategorised.
         ...(dueRep.category ? { category: dueRep.category } : {}),
         reason: `Scheduled at ${dueRep.hour % 12 || 12}:${String(dueRep.minute).padStart(2, '0')} ${dueRep.hour >= 12 ? 'PM' : 'AM'}`,
+        // Lets the due-occurrence check see this occurrence has been started/completed,
+        // so it stops being offered again inside the same 60-minute due window.
+        scheduledRepId: dueRep.id,
       })
     : () => onStartRep(quickRep);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
@@ -560,6 +535,7 @@ export function Dashboard({
               <ScheduledRepPreview
                 reps={upcomingScheduledReps}
                 now={now}
+                sessions={userState.sessions}
                 onEdit={onSaveScheduledRep ? rep => setEditingRep(rep) : undefined}
               />
             </View>
@@ -640,14 +616,16 @@ export function Dashboard({
     </View>
   );
 }
-function ScheduledRepPreview({ reps, now, onEdit }: { reps: ScheduledRep[]; now: Date; onEdit?: (rep: ScheduledRep) => void }) {
+function ScheduledRepPreview({ reps, now, sessions, onEdit }: { reps: ScheduledRep[]; now: Date; sessions: SessionData[]; onEdit?: (rep: ScheduledRep) => void }) {
   const today = now.getDay();
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
   function repStatus(rep: ScheduledRep): 'now' | number | null {
+    // Shares the same due check the primary CTA uses, so a due rep can never
+    // disagree with (or drop out of) this preview (F-055).
+    if (isScheduledRepDueNow(rep, now, sessions)) return 'now';
     if (!rep.daysOfWeek.includes(today)) return null;
     const repMins = rep.hour * 60 + rep.minute;
-    if (nowMins >= repMins && nowMins - repMins <= 60) return 'now';
     const minsUntil = repMins - nowMins;
     if (minsUntil > 0 && minsUntil <= 20) return minsUntil;
     return null;
@@ -724,6 +702,10 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
   );
 
   const save = () => {
+    if (draft.daysOfWeek.length === 0) {
+      Alert.alert('Pick at least one day', 'A schedule needs a day to fire on.');
+      return;
+    }
     const intensity = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
     onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: undefined });
   };

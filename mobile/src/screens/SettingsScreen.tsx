@@ -195,6 +195,10 @@ export function SettingsView({
       : trainingDays.map(d => DAY_LABELS[d]).join(' · ');
 
   const toggleTrainingDay = (day: number) => {
+    if (trainingDays.length === 1 && trainingDays.includes(day)) {
+      Alert.alert('Pick at least one day', 'Tempo needs at least one training day to schedule reminders.');
+      return;
+    }
     const next = trainingDays.includes(day)
       ? trainingDays.filter(d => d !== day)
       : [...trainingDays, day].sort((a, b) => a - b);

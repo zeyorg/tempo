@@ -1,0 +1,119 @@
+import fs from 'fs';
+import path from 'path';
+import {
+  getDueScheduledRep,
+  isScheduledRepDueNow,
+  sortScheduledReps,
+} from '../src/shared/lib/scheduledRep';
+import { ScheduledRep, SessionData } from '../src/shared/types';
+
+declare const test: (name: string, fn: () => void) => void;
+declare const assert: typeof import('assert');
+
+const dashboardSource = fs.readFileSync(path.join(__dirname, '../src/screens/DashboardScreen.tsx'), 'utf8');
+const settingsSource = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+
+function makeRep(overrides: Partial<ScheduledRep> = {}): ScheduledRep {
+  return {
+    id: 'rep-1',
+    hour: 9,
+    minute: 0,
+    durationMinutes: 25,
+    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+    mode: 'Moderate',
+    depth: 'Deep',
+    label: 'Morning writing',
+    enabled: true,
+    ...overrides,
+  };
+}
+
+function makeSession(overrides: Partial<SessionData> = {}): SessionData {
+  return {
+    id: 's-1',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime: Date.now(),
+    endTime: Date.now(),
+    durationSeconds: 1500,
+    goal: 'Focus rep',
+    ...overrides,
+  };
+}
+
+// F-004: a Sunday 23:30 schedule's 60-minute due window must still be active
+// at Monday 00:15, instead of hard-clipping because the weekday changed.
+test('F-004: a schedule due window survives crossing midnight', () => {
+  const rep = makeRep({ hour: 23, minute: 30, daysOfWeek: [0] }); // Sunday 23:30
+  const mondayJustAfterMidnight = new Date(2026, 8, 14, 0, 15); // Monday 2026-09-14 00:15
+  assert.strictEqual(mondayJustAfterMidnight.getDay(), 1, 'sanity: this date is a Monday');
+  assert.strictEqual(isScheduledRepDueNow(rep, mondayJustAfterMidnight, []), true);
+  assert.deepStrictEqual(getDueScheduledRep([rep], mondayJustAfterMidnight, []), rep);
+});
+
+test('F-004: the same schedule is not due once the 60-minute window has fully elapsed', () => {
+  const rep = makeRep({ hour: 23, minute: 30, daysOfWeek: [0] });
+  const wellPastWindow = new Date(2026, 8, 14, 1, 0); // Monday 01:00 -- 90 minutes after 23:30
+  assert.strictEqual(isScheduledRepDueNow(rep, wellPastWindow, []), false);
+});
+
+// F-027: once a session has been started for a rep's current occurrence, that
+// occurrence must stop being offered as due again within the same window.
+test('F-027: a completed occurrence is no longer due for the rest of its window', () => {
+  const rep = makeRep({ id: 'rep-27', hour: 9, minute: 0, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] });
+  const startedAt = new Date(2026, 8, 14, 9, 0); // 09:00, occurrence start
+  const stillInWindow = new Date(2026, 8, 14, 9, 25); // 09:25, 25 min later, saved
+  const sessionForThisOccurrence = makeSession({ scheduledRepId: 'rep-27', startTime: startedAt.getTime() });
+
+  assert.strictEqual(isScheduledRepDueNow(rep, stillInWindow, []), true, 'sanity: due before completion');
+  assert.strictEqual(
+    isScheduledRepDueNow(rep, stillInWindow, [sessionForThisOccurrence]),
+    false,
+    'no longer due once a session for this occurrence exists',
+  );
+  assert.strictEqual(getDueScheduledRep([rep], stillInWindow, [sessionForThisOccurrence]), null);
+});
+
+test('F-027: a session from a prior occurrence does not suppress a new due occurrence', () => {
+  const rep = makeRep({ id: 'rep-27b', hour: 9, minute: 0, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] });
+  const yesterdaysCompletion = makeSession({
+    scheduledRepId: 'rep-27b',
+    startTime: new Date(2026, 8, 13, 9, 5).getTime(),
+  });
+  const todayDuringWindow = new Date(2026, 8, 14, 9, 10);
+  assert.strictEqual(isScheduledRepDueNow(rep, todayDuringWindow, [yesterdaysCompletion]), true);
+});
+
+// F-055: a rep that is currently due must never be sorted behind two nearer
+// future schedules and fall out of a "next two" preview slice.
+test('F-055: a currently-due rep sorts ahead of nearer same-day future reps', () => {
+  const now = new Date(2026, 8, 14, 9, 30); // Monday 09:30
+  const dueRep = makeRep({ id: 'A', hour: 9, minute: 0, daysOfWeek: [1] }); // due since 09:00
+  const laterToday = makeRep({ id: 'B', hour: 8, minute: 0, daysOfWeek: [2] }); // Tuesday 08:00
+  const evenLater = makeRep({ id: 'C', hour: 8, minute: 0, daysOfWeek: [3] }); // Wednesday 08:00
+
+  const sorted = sortScheduledReps([laterToday, evenLater, dueRep], now, []);
+  assert.strictEqual(sorted[0].id, 'A', 'the due rep must be first, not pushed out by a full week');
+
+  const preview = sorted.slice(0, 2);
+  assert.ok(preview.some(rep => rep.id === 'A'), 'the due rep must survive a two-item preview slice');
+});
+
+// F-051: removing the last selected training day must be rejected instead of
+// silently reinterpreted as "every day".
+test('F-051: Settings blocks deselecting the final training day', () => {
+  assert.match(
+    settingsSource,
+    /const toggleTrainingDay = \(day: number\) => \{\s*if \(trainingDays\.length === 1 && trainingDays\.includes\(day\)\) \{\s*Alert\.alert\(/,
+  );
+});
+
+// F-054: Dashboard's scheduled-rep editor must reject saving a schedule with
+// zero selected days, matching Settings and Plan Session.
+test('F-054: Dashboard schedule edit modal rejects a zero-day save', () => {
+  assert.match(
+    dashboardSource,
+    /const save = \(\) => \{\s*if \(draft\.daysOfWeek\.length === 0\) \{\s*Alert\.alert\('Pick at least one day'/,
+  );
+});

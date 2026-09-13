@@ -70,9 +70,12 @@ test('#3 SessionRecommendation carries an optional category through to handleSta
     appRoot.indexOf('const handleStartRecommended') + 800,
   );
   assert.ok(startRecommended.includes('rec.category'));
-  // category is handleStartSession's 11th parameter — a positional mistake
-  // would silently pass it as skipRitual, so pin the declared signature too.
-  assert.ok(/\r?\n\s*category\?: string,\r?\n\s*\) => \{/.test(appRoot));
+  assert.ok(startRecommended.includes('rec.scheduledRepId'));
+  // category/scheduledRepId are handleStartSession's 11th/12th parameters — a
+  // positional mistake would silently pass one as skipRitual, so pin the
+  // declared signature too (F-027: scheduledRepId lets a saved session mark
+  // its due occurrence consumed).
+  assert.ok(/\r?\n\s*category\?: string,\r?\n\s*scheduledRepId\?: string,\r?\n\s*\) => \{/.test(appRoot));
 });
 
 // ── Finding #12: a challenge celebration is queued, not swapped on a timer ───

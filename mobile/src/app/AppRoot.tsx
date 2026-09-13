@@ -874,6 +874,7 @@ function TempoApp() {
     predictedEscapeRoute?: EscapeRoute,
     skipRitual?: boolean,
     category?: string,
+    scheduledRepId?: string,
   ) => {
     const now = Date.now();
     if (!isManual) fireHaptic('start');
@@ -896,6 +897,7 @@ function TempoApp() {
       wasLowFocusTankAtStart,
       pauses: [],
       ...(category ? { category } : {}),
+      ...(scheduledRepId ? { scheduledRepId } : {}),
       ...(isManual ? { durationSeconds: (manualDurationMins || 0) * 60, endTime: now } : {}),
     };
     if (isManual || skipRitual) {
@@ -924,6 +926,7 @@ function TempoApp() {
       undefined,
       false,
       rec.category,
+      rec.scheduledRepId,
     );
   };
 
