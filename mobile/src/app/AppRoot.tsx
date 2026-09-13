@@ -1099,6 +1099,19 @@ function TempoApp() {
         setTimeout(() => fireHaptic('return'), 220);
       }
 
+      // The morning reminder's "trained range" text is baked in at schedule time,
+      // not recomputed when it fires, so a level-up here would otherwise leave
+      // already-scheduled reminders quoting a stale, lower target indefinitely
+      // (F-006). Only the daily family needs rebuilding -- scheduled reps are unaffected.
+      if (userState.preferences?.notificationsEnabled === true) {
+        const prevTrainedRange = getStaminaTracking(userState.sessions).currentDurationTarget;
+        const nextTrainedRange = getStaminaTracking([...userState.sessions, savedSession]).currentDurationTarget;
+        if (nextTrainedRange !== prevTrainedRange) {
+          scheduleDailyReminders(nextTrainedRange, userState.preferences?.trainingDays, userState.preferences?.trainingTime)
+            .catch(err => console.warn('[tempo] daily reminder rebuild after stamina change failed:', err?.message ?? err));
+        }
+      }
+
       // Reference the rep's own local day, not wall-clock "now" (F-044) -- a
       // rep started before midnight and saved just after it must not be told
       // "Today: 0 reps" for the very rep it's celebrating.

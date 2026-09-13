@@ -147,3 +147,23 @@ test('rebuilding daily nudges leaves scheduled-rep reminders intact', async () =
   await scheduleDailyReminders(45, [5]);
   assert.ok(scheduled.has('tempo-rep-keep-me-1'), 'scheduled-rep reminder should survive a daily rebuild');
 });
+
+test('F-005: the weekly recap fires on Monday, not Sunday', async () => {
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  await scheduleDailyReminders(45);
+  const weekly = scheduledRequests.find(r => r.identifier === 'tempo-daily-weekly');
+  assert.ok(weekly, 'expected a weekly recap request');
+  // expo weekdays are 1=Sunday..7=Saturday, so Monday is 2.
+  assert.strictEqual(weekly.trigger.weekday, 2);
+});
+
+test('F-111: the weekly recap uses truthful, generic copy instead of promising an unbuilt personalized summary', async () => {
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  await scheduleDailyReminders(45);
+  const weekly = scheduledRequests.find(r => r.identifier === 'tempo-daily-weekly');
+  assert.ok(weekly);
+  assert.strictEqual(weekly.content.title, 'Weekly check-in');
+  assert.doesNotMatch(weekly.content.body, /strongest skill/i);
+});

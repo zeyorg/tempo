@@ -118,8 +118,12 @@ function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: numb
   // it stays on its fixed Monday slot regardless of which days are selected.
   requests.push({
     identifier: `${DAILY_REMINDER_PREFIX}weekly`,
-    content: { title: 'Weekly recap', body: 'See your strongest skill of the week.' },
-    trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 1, hour: 19, minute: 0 },
+    // Truthful, generic copy (F-111) -- no per-week stat is actually computed
+    // here, so the body must not promise a personalized summary it can't keep.
+    content: { title: 'Weekly check-in', body: 'Open Tempo to see how this week went.' },
+    // expo weekdays are 1=Sunday..7=Saturday; Monday is 2, not 1 (F-005) --
+    // weekday:1 fired this a full day earlier than the fixed Monday slot above.
+    trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: 2, hour: 19, minute: 0 },
   });
   return requests;
 }
