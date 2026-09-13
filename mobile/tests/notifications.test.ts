@@ -241,3 +241,42 @@ test('F-011: reconcileReminders skips scheduling (but still confirms cancellatio
   assert.strictEqual(succeeded, true);
   assert.strictEqual(scheduledRequests.length, 0);
 });
+
+// F-011/F-145: a failed account-switch cancellation followed shortly after by
+// a completely different caller (first-rep opt-in, or the notification
+// primer's Enable button) must not let that second caller schedule anything
+// while the prior account's reminders are still confirmed-uncancelled --
+// every caller independently re-attempts and re-confirms cancellation through
+// the same gate, rather than any of them assuming an earlier attempt's
+// success. Only once the OS genuinely allows cancellation to succeed does a
+// later attempt schedule.
+test('F-011/F-145: an account-switch cancellation failure blocks scheduling for a later, unrelated caller until cancellation genuinely succeeds', async () => {
+  const newAccountPrefs = { notificationsEnabled: true, scheduledReps: [rep({ id: 'race-rep', daysOfWeek: [4] })] };
+
+  // Attempt 1: account switch. The OS is still holding the prior account's
+  // reminders and refuses to cancel them.
+  cancelShouldFail = true;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-daily-prior-account']);
+  const accountSwitchSucceeded = await reconcileReminders(newAccountPrefs, 45);
+  assert.strictEqual(accountSwitchSucceeded, false);
+  assert.strictEqual(scheduledRequests.length, 0, 'the new account\'s reminders must not be scheduled yet');
+  assert.ok(scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is still live');
+
+  // Attempt 2: shortly after, an unrelated caller (first-rep opt-in / the
+  // notification primer's Enable button) fires against the SAME still-broken
+  // OS state. It must independently re-confirm cancellation, not assume
+  // attempt 1 already handled it -- so it must also refuse to schedule.
+  const firstRepOptInSucceeded = await reconcileReminders(newAccountPrefs, 45);
+  assert.strictEqual(firstRepOptInSucceeded, false);
+  assert.strictEqual(scheduledRequests.length, 0, 'the second, unrelated caller must not schedule either while cancellation is still unconfirmed');
+  assert.ok(scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is still live after the second failed attempt');
+
+  // The OS recovers. The next attempt (whichever caller retries next) finally
+  // confirms cancellation and is the first one allowed to schedule.
+  cancelShouldFail = false;
+  const retrySucceeded = await reconcileReminders(newAccountPrefs, 45);
+  assert.strictEqual(retrySucceeded, true);
+  assert.ok(!scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is finally gone');
+  assert.ok(scheduled.has('tempo-rep-race-rep-4'), 'the new account\'s reminder is now scheduled, only after confirmed cancellation');
+});

@@ -6,7 +6,9 @@
 // safety property they depend on (reconcileReminders never schedules until
 // cancellation is confirmed, and reports real success/failure) is
 // behaviorally tested against a mocked expo-notifications module in
-// mobile/tests/notifications.test.ts.
+// mobile/tests/notifications.test.ts, and the device-local-vs-synced-state
+// property of the retry marker is behaviorally tested in
+// mobile/tests/reminderReconciliationStorage.test.ts.
 import fs from 'fs';
 import path from 'path';
 
@@ -40,11 +42,14 @@ test('F-011: deleting the account routes through applyReminderReconciliation', (
 // F-063: resetting training history must not permanently disable the
 // first-rep notification primer, and must rebuild any already-scheduled
 // reminder copy against the freshly-reset (lower) stamina target.
-test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy', () => {
+test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy through the confirmed-cancellation gate', () => {
   const block = slice('const handleClearData = () => {', 2200);
   assert.match(block, /hasFirstRealReturn: false,/);
   assert.match(block, /if \(preferences\?\.notificationsEnabled === true\) \{/);
-  assert.match(block, /scheduleRepReminders\(preferences\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+  // applyReminderReconciliation (not a bare scheduleRepReminders) so this also
+  // goes through the confirmed-cancellation gate (F-011/F-145).
+  assert.match(block, /applyReminderReconciliation\(preferences, \[\]\)/);
+  assert.doesNotMatch(block, /scheduleRepReminders\(/);
   // Must read the account's live state (userStateRef), not the `userState`
   // render closure -- this handler is bound directly as a native Alert.alert
   // button, which captures whatever closure existed when the confirm dialog
@@ -55,12 +60,17 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 });
 
 // F-145: a durably-recorded cancellation failure must be retried on the next
-// mount/foreground -- driven by the persisted pendingReminderCancellation
-// marker (not a blanket "notifications are off" retry), since that marker is
-// the only accurate signal that a retry is actually needed.
+// mount/foreground -- driven by the device-local pending marker (not a
+// blanket "notifications are off" retry), since that marker is the only
+// accurate signal that a retry is actually needed. F-011: the marker itself
+// must be device-local storage, not synced UserPreferences, or another
+// device's ordinary preference sync could clear THIS device's real retry
+// signal -- see mobile/tests/reminderReconciliationStorage.test.ts for the
+// cross-device behavioral proof.
 test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
+  assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
   const block = slice('const reconcileNotifications = () => {', 900);
-  assert.match(block, /if \(prefs\?\.pendingReminderCancellation === true\) \{\s*applyReminderReconciliation\(userStateRef\.current\.preferences, userStateRef\.current\.sessions\)/);
+  assert.match(block, /getPendingReminderCancellation\(\)\.then\(pending => \{\s*if \(!pending\) return;\s*applyReminderReconciliation\(userStateRef\.current\.preferences, userStateRef\.current\.sessions\)/);
 });
 
 // F-145: handleUpdatePreferences' disable path and handleDeleteAccount both

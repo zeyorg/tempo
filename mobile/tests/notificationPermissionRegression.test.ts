@@ -27,15 +27,18 @@ test('F-012: the already-granted first-rep path respects an explicit opt-out', (
 });
 
 // F-013: both first-rep enablement paths must reconcile existing scheduled
-// reps' OS reminders, not just the daily family.
-test('F-013: the already-granted first-rep path also reconciles scheduled-rep reminders', () => {
-  const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>', 1600);
-  assert.match(block, /scheduleRepReminders\(userState\.preferences\?\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+// reps' OS reminders, not just the daily family -- and (F-011/F-145) must do
+// so through the confirmed-cancellation gate, not a bare scheduleRepReminders.
+test('F-013: the already-granted first-rep path reconciles scheduled-rep reminders through the confirmed-cancellation gate', () => {
+  const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>', 1700);
+  assert.match(block, /applyReminderReconciliation\(\s*\{ \.\.\.\(userState\.preferences \|\| \{\}\), notificationsEnabled: true \},\s*updatedSessions,\s*\)/);
+  assert.doesNotMatch(block, /scheduleRepReminders\(/);
 });
 
-test('F-013: the notification-primer enable path also reconciles scheduled-rep reminders', () => {
-  const block = slice('<NotificationPrimer', 1400);
-  assert.match(block, /scheduleRepReminders\(userState\.preferences\?\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+test('F-013: the notification-primer enable path reconciles scheduled-rep reminders through the confirmed-cancellation gate', () => {
+  const block = slice('<NotificationPrimer', 1700);
+  assert.match(block, /applyReminderReconciliation\(\s*\{ \.\.\.\(userState\.preferences \|\| \{\}\), notificationsEnabled: true \},\s*userState\.sessions,\s*\)/);
+  assert.doesNotMatch(block, /scheduleRepReminders\(/);
 });
 
 // F-014: a permission revoked in system Settings must be reflected in a

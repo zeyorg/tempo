@@ -18,7 +18,8 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileReminders, requestNotificationPermission, scheduleDailyReminders, scheduleRepReminders, spreadTrainingDays } from '../shared/lib/notifications';
+import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
+import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
@@ -550,25 +551,45 @@ function TempoApp() {
     return () => subscription.remove();
   }, [schedulePersistenceRetry]);
 
-  // The single choke point for "replace the reminder set": cancels first,
-  // schedules a fresh set only if that cancellation is CONFIRMED successful
-  // (via the pure, independently-tested `reconcileReminders`), and durably
-  // records success/failure via `pendingReminderCancellation` so a failure
-  // can be retried later instead of silently assumed fixed (F-011/F-145).
-  // Used for account switches, account deletion, the ordinary
-  // enable/disable toggle, and the foreground retry below -- one code path,
-  // so none of them can accidentally interleave a stale schedule with a new one.
+  // Persists whether this DEVICE's cancellation attempt is known to have
+  // failed. Deliberately local storage, not React/UserState (F-011/F-145):
+  // notification scheduling is per-device, so this must never be part of
+  // synced UserPreferences -- another device clearing its own (unrelated)
+  // pending marker via an ordinary preference sync could otherwise erase THIS
+  // device's real retry signal even though this device's stale OS reminders
+  // are still live. See mobile/src/storage/reminderReconciliation.ts.
+  const recordReminderCancellationOutcome = useCallback((cancelled: boolean) => {
+    setPendingReminderCancellation(!cancelled).catch(err =>
+      console.warn('[tempo] failed to persist reminder-cancellation retry marker:', err?.message ?? err));
+  }, []);
+
+  // The choke point for "replace the ENTIRE reminder set" (both daily and
+  // scheduled-rep families): cancels first, schedules a fresh set only if
+  // that cancellation is CONFIRMED successful (via the pure,
+  // independently-tested `reconcileReminders`), and durably records
+  // success/failure so a failure can be retried later instead of silently
+  // assumed fixed (F-011/F-145). Used for account switches, account
+  // deletion, the ordinary enable/disable toggle, the first-rep bootstrap,
+  // notification-primer enablement, and history reset -- one code path, so
+  // none of them can accidentally interleave a stale schedule with a new one.
   const applyReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
     const trainedRange = preferences?.notificationsEnabled === true ? getStaminaTracking(sessions).currentDurationTarget : undefined;
     return reconcileReminders(preferences, trainedRange).then(cancelled => {
-      setUserState(prev => {
-        const currentlyPending = prev.preferences?.pendingReminderCancellation === true;
-        if (currentlyPending === !cancelled) return prev; // already accurate, avoid a no-op write
-        return { ...prev, preferences: { ...(prev.preferences || {}), pendingReminderCancellation: !cancelled } };
-      });
+      recordReminderCancellationOutcome(cancelled);
       return cancelled;
     });
-  }, [setUserState]);
+  }, [recordReminderCancellationOutcome]);
+
+  // Narrowly-scoped equivalent for callers that only need to refresh the
+  // DAILY family (the trained-range refresh below) -- preserves any
+  // scheduled-rep reminders completely untouched, per the same
+  // confirmed-cancellation contract.
+  const applyDailyReminderReconciliation = useCallback((trainedRange: number, trainingDays?: number[], trainingTime?: string) => {
+    return reconcileDailyReminders(trainedRange, trainingDays, trainingTime).then(cancelled => {
+      recordReminderCancellationOutcome(cancelled);
+      return cancelled;
+    });
+  }, [recordReminderCancellationOutcome]);
 
   // Reconciles Tempo's notification state against reality on mount and
   // whenever the app returns to foreground:
@@ -578,8 +599,8 @@ function TempoApp() {
   //    -- only the separate, non-persisted `notificationsPermissionBlocked`
   //    runtime flag is updated, so Settings can truthfully explain blocked
   //    delivery without silently discarding what the user actually asked for.
-  //  - F-145: a prior cancellation failure is durably recorded via
-  //    `pendingReminderCancellation`; this retries it via
+  //  - F-145: a prior cancellation failure is durably recorded in device-local
+  //    storage (not synced state); this retries it via
   //    applyReminderReconciliation, which only reschedules once cancellation
   //    is confirmed to have actually succeeded.
   useEffect(() => {
@@ -594,10 +615,11 @@ function TempoApp() {
       } else {
         setNotificationsPermissionBlocked(false);
       }
-      if (prefs?.pendingReminderCancellation === true) {
+      getPendingReminderCancellation().then(pending => {
+        if (!pending) return;
         applyReminderReconciliation(userStateRef.current.preferences, userStateRef.current.sessions)
           .catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
-      }
+      });
     };
     reconcileNotifications();
     const subscription = AppState.addEventListener('change', state => {
@@ -862,8 +884,8 @@ function TempoApp() {
     // The deleted account's OS reminders otherwise keep firing indefinitely --
     // freshState has no notification preferences of its own, so this is a pure
     // cancellation, not a reschedule (F-011). Uses applyReminderReconciliation
-    // so a failure durably marks pendingReminderCancellation on the fresh
-    // state instead of silently claiming success (F-145).
+    // so a failure durably marks the device-local retry marker instead of
+    // silently claiming success (F-145).
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
       .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
     // Local-only cleanup: admin.deleteUser already invalidated the session
@@ -1134,7 +1156,11 @@ function TempoApp() {
         const prevTrainedRange = getStaminaTracking(userState.sessions).currentDurationTarget;
         const nextTrainedRange = getStaminaTracking([...userState.sessions, savedSession]).currentDurationTarget;
         if (nextTrainedRange !== prevTrainedRange) {
-          scheduleDailyReminders(nextTrainedRange, userState.preferences?.trainingDays, userState.preferences?.trainingTime)
+          // applyDailyReminderReconciliation (not a bare scheduleDailyReminders)
+          // so this also goes through the confirmed-cancellation gate and
+          // durably records a failure, while still only touching the daily
+          // family (F-011/F-145).
+          applyDailyReminderReconciliation(nextTrainedRange, userState.preferences?.trainingDays, userState.preferences?.trainingTime)
             .catch(err => console.warn('[tempo] daily reminder rebuild after stamina change failed:', err?.message ?? err));
         }
       }
@@ -1239,11 +1265,17 @@ function TempoApp() {
           const explicitlyOptedOut = userState.preferences?.notificationsEnabled === false;
           if (alreadyGranted && !explicitlyOptedOut) {
             // Already granted — schedule silently, no primer needed. Uses
-            // scheduleRepReminders (not scheduleDailyReminders alone) so any
-            // scheduled reps saved while notifications were off also get their OS
-            // reminder now, instead of staying silently unreminded (F-013).
-            const stamina = getStaminaTracking(updatedSessions);
-            scheduleRepReminders(userState.preferences?.scheduledReps || [], stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
+            // applyReminderReconciliation (not a bare scheduleRepReminders) so
+            // any scheduled reps saved while notifications were off also get
+            // their OS reminder now instead of staying silently unreminded
+            // (F-013), and so this also goes through the confirmed-cancellation
+            // gate (F-011/F-145). notificationsEnabled is forced true in the
+            // preferences passed here since the setUserState call below hasn't
+            // committed yet at this point in the closure.
+            applyReminderReconciliation(
+              { ...(userState.preferences || {}), notificationsEnabled: true },
+              updatedSessions,
+            ).catch(err => console.warn('[tempo] reminder scheduling after first-rep bootstrap failed:', err?.message ?? err));
             setUserState(prev => ({
               ...prev,
               preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
@@ -1355,7 +1387,7 @@ function TempoApp() {
     if (!notificationSettingsChanged) return;
     if (!enabled) {
       // applyReminderReconciliation (not a bare cancelAllReminders()) so a
-      // failure here durably marks pendingReminderCancellation instead of
+      // failure here durably marks the device-local retry marker instead of
       // silently claiming success (F-145) -- the mount/foreground
       // reconciliation effect retries it from there.
       if (enabledChanged) applyReminderReconciliation(next, userState.sessions);
@@ -1445,9 +1477,10 @@ function TempoApp() {
       // freshly-reset (lower) stamina target instead of leaving stale copy
       // (F-063). sessions is unconditionally [] above regardless of which
       // `prev` the updater actually saw, so getStaminaTracking's input here
-      // doesn't depend on that timing either.
-      const stamina = getStaminaTracking([]);
-      scheduleRepReminders(preferences.scheduledReps || [], stamina.currentDurationTarget, preferences.trainingDays, preferences.trainingTime)
+      // doesn't depend on that timing either. Uses applyReminderReconciliation
+      // (not a bare scheduleRepReminders) so this also goes through the
+      // confirmed-cancellation gate (F-011/F-145).
+      applyReminderReconciliation(preferences, [])
         .catch(err => console.warn('[tempo] reminder rebuild after history reset failed:', err?.message ?? err));
     }
   };
@@ -2055,11 +2088,17 @@ function TempoApp() {
               preferences: { ...(prev.preferences || {}), notificationsEnabled: granted, notificationsDeferred: !granted },
             }));
             if (granted) {
-              // scheduleRepReminders (not scheduleDailyReminders alone) so a scheduled
-              // rep saved while notifications were off also gets its OS reminder here,
-              // instead of staying silently unreminded (F-013).
-              const stamina = getStaminaTracking(userState.sessions);
-              scheduleRepReminders(userState.preferences?.scheduledReps || [], stamina.currentDurationTarget, userState.preferences?.trainingDays, userState.preferences?.trainingTime);
+              // applyReminderReconciliation (not a bare scheduleRepReminders) so
+              // a scheduled rep saved while notifications were off also gets its
+              // OS reminder here instead of staying silently unreminded (F-013),
+              // and so this also goes through the confirmed-cancellation gate
+              // (F-011/F-145). notificationsEnabled is forced true in the
+              // preferences passed here since the setUserState call above
+              // hasn't committed yet at this point in the closure.
+              applyReminderReconciliation(
+                { ...(userState.preferences || {}), notificationsEnabled: true },
+                userState.sessions,
+              ).catch(err => console.warn('[tempo] reminder scheduling after primer enable failed:', err?.message ?? err));
             }
             // Wait for the native permission dialog to fully resolve before queuing the
             // rating prompt, so the two system dialogs can never overlap.

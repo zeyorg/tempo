@@ -250,32 +250,40 @@ export async function cancelIdleWrapUpNudge(notificationId: string | null): Prom
   }
 }
 
-// Reports whether cancellation actually succeeded (F-011/F-145) -- callers
-// must not assume "resolved" means "cancelled" and must not schedule a
-// replacement set of reminders until this returns true.
-export async function cancelAllReminders(): Promise<boolean> {
+// Shared by cancelAllReminders/cancelDailyReminders -- reports whether
+// cancellation actually succeeded (F-011/F-145) so callers must not assume
+// "resolved" means "cancelled."
+async function cancelReminderScope(prefixes: string[]): Promise<boolean> {
   // Nothing is ever scheduled through the native API on web, so there is
   // nothing to cancel -- vacuously true, not a failure to retry forever.
   if (Platform.OS === 'web') return true;
   const N = await getNotifs();
   if (!N) return false;
   try {
-    return await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+    return await cancelReminderFamilies(N, prefixes);
   } catch (error) {
     console.warn('[notifications] Failed to cancel reminders', error);
     return false;
   }
 }
 
+export async function cancelAllReminders(): Promise<boolean> {
+  return cancelReminderScope([DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+}
+
+export async function cancelDailyReminders(): Promise<boolean> {
+  return cancelReminderScope([DAILY_REMINDER_PREFIX]);
+}
+
 /**
- * Cancels every existing Tempo reminder and, ONLY if that cancellation is
- * confirmed successful, schedules a fresh set matching `preferences` (F-011).
- * Returns whether cancellation succeeded, independent of whether scheduling
- * happened -- callers use this to durably record whether a retry is needed
- * (F-145). This is the single choke point for "replace the reminder set,"
- * used for account switches, account deletion, and the ordinary
- * enable/disable toggle, so none of them can accidentally interleave an old
- * account's or a stale schedule's requests with a new one's.
+ * Cancels every existing Tempo reminder (both families) and, ONLY if that
+ * cancellation is confirmed successful, schedules a fresh set matching
+ * `preferences` (F-011). Returns whether cancellation succeeded, independent
+ * of whether scheduling happened -- callers use this to durably record
+ * whether a retry is needed (F-145). This is the choke point for "replace the
+ * ENTIRE reminder set," used for account switches, account deletion, and the
+ * ordinary enable/disable toggle, so none of them can accidentally interleave
+ * an old account's or a stale schedule's requests with a new one's.
  */
 export async function reconcileReminders(
   preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined,
@@ -284,6 +292,25 @@ export async function reconcileReminders(
   const cancelled = await cancelAllReminders();
   if (cancelled && preferences?.notificationsEnabled === true) {
     await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime);
+  }
+  return cancelled;
+}
+
+/**
+ * Narrowly-scoped equivalent of reconcileReminders for callers that only need
+ * to refresh the DAILY family (e.g. the morning nudge's trained-range copy
+ * after a level-up) -- cancels and reschedules ONLY the daily family, leaving
+ * any scheduled-rep reminders completely untouched, and still reports real
+ * success/failure so a failure here can feed the same durable retry marker.
+ */
+export async function reconcileDailyReminders(
+  trainedRange: number,
+  trainingDays?: number[],
+  trainingTime?: string,
+): Promise<boolean> {
+  const cancelled = await cancelDailyReminders();
+  if (cancelled) {
+    await scheduleDailyReminders(trainedRange, trainingDays, trainingTime);
   }
   return cancelled;
 }
