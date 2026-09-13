@@ -1,0 +1,51 @@
+// Regression tests for F-011 (account replacement/deletion leaking OS
+// reminders), F-063 (reset-training-history leaving stale notification state),
+// and F-145 (a failed cancellation never gets retried). The fixes live inside
+// AppRoot.tsx's account/reset handlers, which this repo's test runner cannot
+// render, so each behavior is asserted structurally against the source text.
+import fs from 'fs';
+import path from 'path';
+
+declare const test: (name: string, fn: () => void) => void;
+declare const assert: typeof import('assert');
+
+const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+
+function slice(marker: string, length = 900): string {
+  const index = appRoot.indexOf(marker);
+  assert.ok(index >= 0, `expected to find "${marker}" in AppRoot.tsx`);
+  return appRoot.slice(index, index + length);
+}
+
+// F-011: switching to a different account must reconcile OS reminders instead
+// of leaving the prior account's requests scheduled.
+test('F-011: adopting a different account\'s state cancels and rebuilds reminders', () => {
+  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*cancelAllReminders\(\)/);
+  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;', 500);
+  assert.match(block, /if \(!sameOwner\) reconcileNotificationsAfterAccountReplace\(next\);/);
+});
+
+// F-011: deleting the account must cancel its reminders, not just wipe local data.
+test('F-011: deleting the account cancels its reminders', () => {
+  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 400);
+  assert.match(block, /cancelAllReminders\(\)\.catch\(/);
+});
+
+// F-063: resetting training history must not permanently disable the
+// first-rep notification primer, and must rebuild any already-scheduled
+// reminder copy against the freshly-reset (lower) stamina target.
+test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy', () => {
+  const block = slice('const handleClearData = () => {', 1400);
+  assert.match(block, /hasFirstRealReturn: false,/);
+  assert.match(block, /if \(next\.preferences\?\.notificationsEnabled === true\) \{/);
+  assert.match(block, /scheduleRepReminders\(next\.preferences\.scheduledReps \|\| \[\], stamina\.currentDurationTarget/);
+});
+
+// F-145: a preference that reads Off must retry cancellation on the next
+// mount/foreground, since a prior cancelAllReminders() failure has no other
+// retry signal (it only logs a warning and still resolves successfully).
+test('F-145: foreground/mount reconciliation retries cancellation while notifications read Off', () => {
+  const block = slice('const reconcileNotifications = () => {', 1400);
+  assert.match(block, /if \(userStateRef\.current\.preferences\?\.notificationsEnabled === true\) \{/);
+  assert.match(block, /\} else \{\s*cancelAllReminders\(\)\.catch\(/);
+});

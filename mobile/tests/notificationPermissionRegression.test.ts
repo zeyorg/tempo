@@ -39,12 +39,12 @@ test('F-013: the notification-primer enable path also reconciles scheduled-rep r
 // F-014: a permission revoked in system Settings must correct the persisted
 // preference instead of leaving Tempo claiming notifications are still on.
 test('F-014: foreground/mount reconciliation corrects a revoked OS permission', () => {
-  const block = slice('reconcileNotificationPermission');
+  const block = slice('reconcileNotifications', 1400);
   assert.match(block, /if \(Platform\.OS === 'web'\) return;/);
   assert.match(block, /checkNotificationPermissionGranted\(\)\.then\(granted => \{/);
   assert.match(block, /if \(prev\.preferences\?\.notificationsEnabled !== true\) return prev;/);
   assert.match(block, /notificationsEnabled: false/);
-  assert.match(appRoot, /AppState\.addEventListener\('change', state => \{\s*if \(state === 'active'\) reconcileNotificationPermission\(\);/);
+  assert.match(appRoot, /AppState\.addEventListener\('change', state => \{\s*if \(state === 'active'\) reconcileNotifications\(\);/);
 });
 
 // F-071: if the async permission check resolves after the celebration has
