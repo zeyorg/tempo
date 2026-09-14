@@ -669,6 +669,67 @@ test('stampAchievementUnlocks does not re-stamp an achievement that stays unlock
   assert.strictEqual(second.unlockedAt['longer-fuse'], 1000);
 });
 
+// F-099 merge-blocker fix: AppRoot's in-memory previouslyUnlocked snapshot
+// (previousAchievementUnlockedRef) resets to {} on every fresh mount, i.e.
+// every app relaunch -- even though the persisted `knownUnlockedAt` map is
+// durable across relaunches. Before this fix, stampAchievementUnlocks treated
+// "no entry in previouslyUnlocked" as "was locked", so on every cold start it
+// re-stamped EVERY already-unlocked achievement with `now`, silently
+// destroying real unlock history and corrupting the "Latest milestone"
+// spotlight's chronology on every single app open. Passing {} for
+// previouslyUnlocked (simulating a fresh mount) while knownUnlockedAt already
+// has real, older timestamps for the currently-unlocked achievements must
+// leave those timestamps untouched.
+test('a hydrated/relaunched state does not re-stamp already-unlocked achievements or corrupt milestone chronology', () => {
+  const firstCatch = achievement({ id: 'first-catch', unlocked: true });
+  const cleanRep = achievement({ id: 'clean-rep', unlocked: true });
+  const stillLocked = achievement({ id: 'returned-three', unlocked: false });
+
+  // Simulates state already persisted from a PRIOR app session: two
+  // achievements unlocked long ago, one still locked, no relation to `now`.
+  const persistedUnlockedAt = { 'first-catch': 1000, 'clean-rep': 2000 };
+
+  // Simulates the very first effect run after a fresh app relaunch: the
+  // in-memory previouslyUnlocked ref has just been reset to {}, but the
+  // achievements' live `unlocked` booleans (recomputed from persisted
+  // sessions) and the persisted timestamps are both already correct.
+  const relaunchNow = 999_999;
+  const result = stampAchievementUnlocks(
+    [firstCatch, cleanRep, stillLocked],
+    {},
+    persistedUnlockedAt,
+    relaunchNow,
+  );
+
+  assert.strictEqual(result.changed, false, 'a relaunch with no real state change must not touch any timestamp');
+  assert.strictEqual(result.unlockedAt['first-catch'], 1000, 'must keep the real historical timestamp, not overwrite it with the relaunch time');
+  assert.strictEqual(result.unlockedAt['clean-rep'], 2000, 'must keep the real historical timestamp, not overwrite it with the relaunch time');
+  assert.strictEqual(result.unlockedAt['returned-three'], undefined, 'a still-locked achievement must not gain a timestamp');
+
+  // The milestone spotlight must still correctly pick clean-rep (2000) over
+  // first-catch (1000) -- if the relaunch bug had overwritten both with
+  // relaunchNow, this comparison would be meaningless (both timestamps
+  // identical) and the "genuinely latest" guarantee F-099 exists for would be
+  // lost on every single app open.
+  const latest = getLatestUnlockedMilestone([firstCatch, cleanRep, stillLocked], result.unlockedAt);
+  assert.strictEqual(latest?.id, 'clean-rep');
+
+  // A genuinely NEW unlock on this same relaunch (no prior timestamp at all)
+  // must still be stamped normally -- the fix must not suppress real first
+  // unlocks, only prevent re-stamping ones that already have a timestamp.
+  const newlyUnlocked = achievement({ id: 'returned-once', unlocked: true });
+  const withNewUnlock = stampAchievementUnlocks(
+    [firstCatch, cleanRep, newlyUnlocked],
+    {},
+    persistedUnlockedAt,
+    relaunchNow,
+  );
+  assert.strictEqual(withNewUnlock.changed, true);
+  assert.strictEqual(withNewUnlock.unlockedAt['returned-once'], relaunchNow);
+  assert.strictEqual(withNewUnlock.unlockedAt['first-catch'], 1000);
+  assert.strictEqual(withNewUnlock.unlockedAt['clean-rep'], 2000);
+});
+
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
 // bug -- a sub-60s (non-emergency, non-Recovery) aborted rep with an urge
 // pause must not count as a countable rep OR contribute an urge, matching

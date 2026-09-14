@@ -64,8 +64,15 @@ export function normalizeTrainingFrequency(value: number | undefined): number {
 
 // The calendar week boundary a change made "now" should take effect from --
 // always the NEXT week, never the current one (F-103's approved decision).
+// Must use local calendar-date arithmetic (setDate), not raw millisecond
+// addition: adding a fixed 7*24h to a Monday 00:00 local time lands on Monday
+// 01:00 local time across a US spring-forward DST transition, since that week
+// is actually only 167 hours long. setDate operates on local calendar fields
+// and is DST-safe, matching previousLocalWeekStart's existing approach.
 function nextLocalWeekStart(now: number): number {
-  return startOfLocalWeek(new Date(now)) + 7 * 24 * 60 * 60 * 1000;
+  const start = new Date(startOfLocalWeek(new Date(now)));
+  start.setDate(start.getDate() + 7);
+  return start.getTime();
 }
 
 // Appends a trainingFrequency change to history (F-103). On the very first

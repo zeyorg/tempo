@@ -215,6 +215,20 @@ export interface AchievementUnlockStampResult {
 // merely checking `id in unlockedAt` means a re-unlock always gets a fresh
 // timestamp instead of forever quoting its original unlock time (F-099 review
 // follow-up).
+//
+// `previouslyUnlocked` has no entry at all for an id on the very first call
+// after a fresh mount (e.g. an app relaunch, where the caller's in-memory
+// snapshot resets to `{}` every cold start even though `knownUnlockedAt` is
+// durably persisted). Treating a missing entry as `false` in that case made
+// every already-unlocked achievement look like a brand-new transition on
+// EVERY relaunch and overwrite its real historical timestamp with `now` each
+// time (F-099 cold-start regression). Falling back to "does a timestamp
+// already exist" only when there is no live snapshot to consult fixes this:
+// once a session is running, `previouslyUnlocked` always has an entry for
+// every id (from the prior call's `unlockedNow`, which covers the full fixed
+// achievement list every time), so this fallback only ever applies on that
+// first post-relaunch call -- the longer-fuse re-lock/re-unlock cycle above
+// still works exactly as before within a session.
 export function stampAchievementUnlocks(
   achievements: Achievement[],
   previouslyUnlocked: Record<string, boolean>,
@@ -224,7 +238,9 @@ export function stampAchievementUnlocks(
   const unlockedAt = { ...knownUnlockedAt };
   let changed = false;
   for (const achievement of achievements) {
-    const wasUnlocked = previouslyUnlocked[achievement.id] === true;
+    const wasUnlocked = achievement.id in previouslyUnlocked
+      ? previouslyUnlocked[achievement.id] === true
+      : achievement.id in knownUnlockedAt;
     if (achievement.unlocked && !wasUnlocked) {
       unlockedAt[achievement.id] = now;
       changed = true;
