@@ -41,6 +41,17 @@ export function useCloudSync(
   // ownership is actually verified (and not before).
   onOwnershipVerified?: (userId: string) => void,
   onStatusChange?: (status: CloudSyncStatus) => void,
+  // Fired whenever EITHER reconciliation path below discovers the local
+  // cache belongs to a DIFFERENT account (`!sameOwner`) and is about to
+  // adopt the cloud copy verbatim -- i.e. an account-identity boundary, not
+  // an ordinary same-account merge. Lets the caller reset any of ITS OWN
+  // account-scoped in-memory tracking (e.g. AppRoot's F-099 achievement-
+  // unlock baseline) before that different account's data is processed, the
+  // same way AppRoot.tsx's own handleSignedIn/handleSignOut/
+  // handleDeleteAccount already do for their own account-replacing paths.
+  // Called BEFORE ownerIdRef/setUserState below so nothing can read the
+  // stale tracking state against the new account's data.
+  onDifferentAccountAdopted?: () => void,
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -73,6 +84,7 @@ export function useCloudSync(
         }
         cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
+        if (!sameOwner) onDifferentAccountAdopted?.();
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
         onOwnershipVerified?.(userId);
@@ -90,6 +102,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
     setUserState,
@@ -148,6 +161,7 @@ export function useCloudSync(
             return;
           }
           cloudSyncAuthorization.verify(result.userId);
+          if (!result.sameOwner) onDifferentAccountAdopted?.();
           ownerIdRef.current = result.userId;
           onOwnershipVerified?.(result.userId);
           setUserState(prev => resolveForegroundState(prev, result));
@@ -167,6 +181,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
     setUserState,

@@ -701,6 +701,13 @@ function TempoApp() {
     cloudSyncAuthorizationRef.current,
     handleOwnershipVerified,
     setCloudSyncStatus,
+    // useCloudSync's own initial-pull and foreground-reconcile effects each
+    // have their own independent `!sameOwner` account-adoption path (TEM-243
+    // "device has another account's leftovers") -- separate from
+    // handleSignedIn's. Without this, F-099's tracking refs could still be
+    // reset only at the three AppRoot-level call sites and never at these
+    // two, leaking a stale account's baseline through exactly this path.
+    resetAchievementUnlockTracking,
   );
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
