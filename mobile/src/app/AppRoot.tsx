@@ -1047,7 +1047,7 @@ function TempoApp() {
     const cloudSyncSettled = isSafeToFinalizeAchievementBackfill({
       isSupabaseConfigured,
       hasObservedSyncStart: cloudSyncObservedSyncingRef.current,
-      isCurrentlySyncing: cloudSyncStatus.kind === 'syncing',
+      syncStatusKind: cloudSyncStatus.kind,
     });
     const step = advanceAchievementUnlockTracking(
       userState.sessions,

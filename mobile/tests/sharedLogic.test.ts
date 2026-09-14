@@ -861,7 +861,7 @@ test('isSafeToFinalizeAchievementBackfill: unconfigured builds are always safe t
   assert.strictEqual(isSafeToFinalizeAchievementBackfill({
     isSupabaseConfigured: false,
     hasObservedSyncStart: false,
-    isCurrentlySyncing: false,
+    syncStatusKind: 'idle',
   }), true, 'no sync will ever happen, so there is nothing to wait for');
 });
 
@@ -874,7 +874,7 @@ test('isSafeToFinalizeAchievementBackfill: configured but no sync attempt observ
   assert.strictEqual(isSafeToFinalizeAchievementBackfill({
     isSupabaseConfigured: true,
     hasObservedSyncStart: false,
-    isCurrentlySyncing: false,
+    syncStatusKind: 'idle',
   }), false, 'a configured build that has not yet been observed to start syncing must not finalize');
 });
 
@@ -882,16 +882,40 @@ test('isSafeToFinalizeAchievementBackfill: a sync currently in flight is NOT saf
   assert.strictEqual(isSafeToFinalizeAchievementBackfill({
     isSupabaseConfigured: true,
     hasObservedSyncStart: true,
-    isCurrentlySyncing: true,
+    syncStatusKind: 'syncing',
   }), false, 'must wait for the in-flight pull to settle before finalizing');
 });
 
-test('isSafeToFinalizeAchievementBackfill: a sync that started and has now settled IS safe', () => {
+test('isSafeToFinalizeAchievementBackfill: a sync that settled with a real reconciliation (synced) IS safe', () => {
   assert.strictEqual(isSafeToFinalizeAchievementBackfill({
     isSupabaseConfigured: true,
     hasObservedSyncStart: true,
-    isCurrentlySyncing: false,
-  }), true, 'once a real sync attempt has been observed to both start and settle, it is safe to finalize');
+    syncStatusKind: 'synced',
+  }), true, 'once a real sync attempt has been observed to both start and complete, it is safe to finalize');
+});
+
+test('isSafeToFinalizeAchievementBackfill: a sync that settled with no signed-in cloud account (the applicable observed idle) IS safe', () => {
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true,
+    syncStatusKind: 'idle',
+  }), true, 'an idle observed AFTER a sync attempt started authoritatively establishes there is no cloud account to wait for -- unlike the untouched default idle before any attempt, which is unsafe (see the earlier test)');
+});
+
+// This is the merge-blocker fix itself: Tempo is offline-first, so a failed
+// initial pull is routine (launched offline, no network yet) and MUST NOT be
+// treated the same as a real settle. A later foreground reconciliation retry
+// (useCloudSync.ts's foreground-reconcile effect, gated only on
+// `initialPullSettledRef` -- which becomes true whether the initial pull
+// succeeded OR failed) can still succeed and merge in real historical
+// sessions. Finalizing on the failed attempt would have permanently locked
+// out that later merge's correct backfill treatment.
+test('isSafeToFinalizeAchievementBackfill: an errored sync attempt is NOT safe (a later retry can still succeed)', () => {
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true,
+    syncStatusKind: 'error',
+  }), false, 'a transient offline/network failure must not be treated as settled -- a later foreground retry can still bring in real historical sessions');
 });
 
 // F-099 merge-blocker fix: the cloud-hydration sequence itself. The prior
@@ -964,6 +988,98 @@ test('advanceAchievementUnlockTracking: the full cloud-hydration sequence never 
   assert.strictEqual(step.unlockedAt['friction-builder'], liveNow, 'the genuinely new live unlock must receive the current timestamp');
   assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'the new live unlock must not disturb the historical clean-rep date');
   assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime, 'the new live unlock must not disturb the historical first-catch date');
+});
+
+// F-099 merge-blocker fix: the offline-launch -> failed-pull -> later
+// successful foreground-retry sequence. Tempo is offline-first, so launching
+// with no network is routine, not exceptional -- the initial pull can fail
+// with `error`, and useCloudSync.ts's foreground-reconcile effect still
+// retries the FULL reconciliation on the next foreground event regardless of
+// whether the initial attempt succeeded or failed. This drives
+// `cloudSyncSettled` through `isSafeToFinalizeAchievementBackfill` exactly as
+// AppRoot's effect does, proving the coordinator correctly waits out the
+// failed attempt and only finalizes once the retry actually settles.
+test('advanceAchievementUnlockTracking: offline launch, failed initial pull, then a successful foreground retry merges history correctly', () => {
+  const base = 1_700_000_000_000;
+  const cleanRepSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const firstCatchSession = session({
+    startTime: base + 24 * 60 * 60 * 1000,
+    endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{ type: 'urge', startTime: base + 24 * 60 * 60 * 1000 + 300_000, durationSeconds: 30, pausedAtElapsedSeconds: 300, returnedToFocusAtElapsedSeconds: 330 }],
+  });
+  const historicalSessions = [cleanRepSession, firstCatchSession];
+
+  let baseline: Record<string, boolean> | null = null;
+  let hasObservedSyncStart = false;
+
+  // Render 1: local storage loads with NO sessions (offline launch, no local
+  // history synced down yet either). Sync is configured but hasn't been
+  // observed to start.
+  let cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'idle' });
+  let step = advanceAchievementUnlockTracking([], {}, false, cloudSyncSettled, baseline);
+  assert.strictEqual(step.armBaseline, null);
+  baseline = step.armBaseline;
+
+  // Render 2: useCloudSync's pull effect fires -- status becomes 'syncing'.
+  hasObservedSyncStart = true;
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'syncing' });
+  step = advanceAchievementUnlockTracking([], step.unlockedAt, false, cloudSyncSettled, baseline);
+  assert.strictEqual(step.armBaseline, null, 'must not arm while a pull is in flight');
+  baseline = step.armBaseline;
+
+  // Render 3: the initial pull FAILS (offline/network error) -- status
+  // becomes 'error'. This is the merge-blocker itself: a prior version of
+  // this fix treated this as "settled" and finalized right here, against
+  // still-empty local-only history.
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'error' });
+  assert.strictEqual(cloudSyncSettled, false, 'an errored initial pull must not be treated as settled');
+  step = advanceAchievementUnlockTracking([], step.unlockedAt, false, cloudSyncSettled, baseline);
+  assert.strictEqual(step.armBaseline, null, 'must NOT arm the baseline off a failed pull');
+  assert.strictEqual(step.shouldFinalize, false, 'must NOT finalize off a failed pull');
+  baseline = step.armBaseline;
+
+  // Render 4: the app is still usable locally while offline -- the user logs
+  // a rep. No cloud history yet, so nothing new unlocks; still deferred.
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'error' });
+  step = advanceAchievementUnlockTracking([], step.unlockedAt, false, cloudSyncSettled, baseline);
+  assert.strictEqual(step.armBaseline, null, 'still deferred while the last known status remains error');
+  baseline = step.armBaseline;
+
+  // Render 5: the app comes back online and foregrounds. useCloudSync's
+  // foreground-reconcile effect retries -- status becomes 'syncing' again.
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'syncing' });
+  step = advanceAchievementUnlockTracking(historicalSessions, step.unlockedAt, false, cloudSyncSettled, baseline);
+  assert.strictEqual(step.armBaseline, null, 'still deferred while the retry is in flight, even though the real history just merged in');
+  baseline = step.armBaseline;
+  // The persisted map is still refined progressively while unsettled.
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime);
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime);
+
+  // Render 6: the retry SUCCEEDS -- status becomes 'synced'. This is the
+  // exact settling call.
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'synced' });
+  assert.strictEqual(cloudSyncSettled, true, 'a successful retry settle must be treated as safe to finalize');
+  step = advanceAchievementUnlockTracking(historicalSessions, step.unlockedAt, false, cloudSyncSettled, baseline);
+  assert.notStrictEqual(step.armBaseline, null, 'the successful retry must finally arm the baseline');
+  baseline = step.armBaseline;
+  assert.strictEqual(step.shouldFinalize, true);
+
+  // THE CRUX: the historical timestamps backfilled during the unsettled
+  // (offline/error/retrying) renders above must survive completely
+  // unchanged through this settle -- not be overwritten with now().
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'settling after the retry must NOT overwrite the backfilled clean-rep date with now()');
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime, 'settling after the retry must NOT overwrite the backfilled first-catch date with now()');
+
+  // Render 7: now finalized. A genuinely new later session unlocks a third
+  // achievement live -- only IT gets the current timestamp.
+  const liveNow = base + 100 * 24 * 60 * 60 * 1000;
+  const newSession = session({ startTime: liveNow, endTime: liveNow + 15 * 60 * 1000, actualEscapeRoute: 'Phone' });
+  cloudSyncSettled = isSafeToFinalizeAchievementBackfill({ isSupabaseConfigured: true, hasObservedSyncStart, syncStatusKind: 'synced' });
+  step = advanceAchievementUnlockTracking([...historicalSessions, newSession], step.unlockedAt, true, cloudSyncSettled, baseline, liveNow);
+
+  assert.strictEqual(step.unlockedAt['friction-builder'], liveNow, 'the genuinely new live unlock must receive the current timestamp');
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'the historical clean-rep date must remain untouched');
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime, 'the historical first-catch date must remain untouched');
 });
 
 // Confirms the STEADY-STATE (already-finalized) phase of

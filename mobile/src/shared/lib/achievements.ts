@@ -313,25 +313,54 @@ export function backfillAchievementUnlockTimestamps(
   return { ...existingUnlockedAt, ...backfilled };
 }
 
+// The subset of CloudSyncStatus['kind'] this decision needs to know about.
+// Duplicated here (rather than importing CloudSyncStatus from supabase/)
+// deliberately -- shared/lib must not depend on the supabase/ layer.
+export type ObservedCloudSyncStatusKind = 'idle' | 'syncing' | 'synced' | 'error';
+
 // Decides whether it's safe to permanently finalize the one-time achievement
 // history backfill above (F-099 upgrade-path fix). Cloud sync can bring in
 // real historical sessions well after local storage finishes loading (a
 // fresh install/new device signed into an existing account), so finalizing
-// while a sync attempt might still be pending -- or hasn't even been
-// observed to start yet, on a build where one WILL start -- would lock in a
-// backfill computed against an incomplete session list, permanently
-// "now"-stamping any achievement that only becomes unlocked once the cloud
-// history later merges in. Safe once either no sync will ever happen
-// (`isSupabaseConfigured` false), or a sync attempt has definitely been
-// observed to both start and settle.
+// while a sync attempt might still be pending, hasn't even been observed to
+// start yet, or most recently FAILED, would lock in a backfill computed
+// against an incomplete session list.
+//
+// Tempo is offline-first: a user can launch offline, the initial pull can
+// fail with a transient network error, and a LATER foreground reconciliation
+// retry can succeed and merge in the account's real historical sessions
+// (`useCloudSync.ts`'s foreground-reconcile effect runs this exact retry any
+// time `initialPullSettledRef` is true -- which becomes true whether the
+// initial pull succeeded OR failed). Treating an observed `'error'` as
+// "settled" (as an earlier version of this fix did, since it only checked
+// "not currently syncing") would finalize on that failed attempt, and the
+// later successful retry's newly-merged historical sessions would then be
+// misread as brand-new live unlocks and "now"-stamped.
+//
+// Safe to finalize only when:
+//  - no sync will ever happen at all (`isSupabaseConfigured` is false); or
+//  - a sync attempt has been observed to start AND has authoritatively
+//    settled with a real answer -- `'synced'` (a reconciliation actually
+//    completed), or the applicable `'idle'` (the attempt established there
+//    is no signed-in cloud account to reconcile with; gating this on
+//    `hasObservedSyncStart` is what distinguishes this genuine settled
+//    "not applicable" answer from the UNTOUCHED default `'idle'` before any
+//    attempt has even begun, since every real `'idle'` this decision cares
+//    about is only ever set from inside a reconciliation's own `.then()`,
+//    which always transitions through `'syncing'` first).
+// NOT safe on `'syncing'` (still in flight) or `'error'` (a transient
+// failure that a later retry can still resolve) -- an offline launch must
+// leave the backfill unarmed and unfinalized indefinitely, however many
+// failed attempts occur, until a real settle eventually happens.
 export function isSafeToFinalizeAchievementBackfill(params: {
   isSupabaseConfigured: boolean;
   hasObservedSyncStart: boolean;
-  isCurrentlySyncing: boolean;
+  syncStatusKind: ObservedCloudSyncStatusKind;
 }): boolean {
-  const { isSupabaseConfigured, hasObservedSyncStart, isCurrentlySyncing } = params;
+  const { isSupabaseConfigured, hasObservedSyncStart, syncStatusKind } = params;
   if (!isSupabaseConfigured) return true;
-  return hasObservedSyncStart && !isCurrentlySyncing;
+  if (!hasObservedSyncStart) return false;
+  return syncStatusKind === 'synced' || syncStatusKind === 'idle';
 }
 
 function unlockedAtRecordsEqual(a: Record<string, number>, b: Record<string, number>): boolean {
