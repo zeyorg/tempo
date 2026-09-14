@@ -159,6 +159,10 @@ export interface UserPreferences {
   // every render; this is the minimal persisted signal needed to answer "which
   // was unlocked most recently" for Analytics' Latest milestone spotlight.
   achievementUnlockedAt?: Record<string, number>;
+  // True once the one-time historical backfill below has run for this account
+  // (F-099 upgrade-path fix). Guards against re-walking the full session
+  // history on every relaunch after the first one.
+  achievementHistoryBackfilled?: boolean;
   hasSeenOvertimeReassurance?: boolean; // set after the first over-target rep teaches that overtime is fine
   hasSeenRingCoachmark?: boolean; // set once the stamina-ring first-view coachmark is dismissed/acknowledged
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown

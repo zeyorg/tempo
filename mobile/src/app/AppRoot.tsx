@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { getAchievements, stampAchievementUnlocks } from '../shared/lib/achievements';
+import { backfillAchievementUnlockTimestamps, getAchievements, stampAchievementUnlocks } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -1003,18 +1003,39 @@ function TempoApp() {
   // This stamps each achievement id's unlock time into preferences on every
   // locked -> unlocked transition -- the minimal signal needed to answer "most
   // recently unlocked", not a general achievements-history feature.
+  //
+  // An account with existing session history but no achievementUnlockedAt map
+  // at all (anyone upgrading to this feature) needs a one-time historical
+  // backfill BEFORE this live stamping runs -- otherwise every already-
+  // unlocked achievement looks brand-new on this first post-upgrade launch
+  // and gets stamped with `now` instead of its real historical unlock time.
+  // Both steps run in the same effect/render pass (rather than two separate
+  // effects) so the live stamp always sees the backfilled map immediately,
+  // with no intermediate render where it could see the stale, empty one.
+  // `achievementHistoryBackfilled` marks the backfill done so later
+  // relaunches skip re-walking the full session history.
   useEffect(() => {
     if (loading) return;
+    const alreadyBackfilled = userState.preferences?.achievementHistoryBackfilled === true;
+    const persistedUnlockedAt = userState.preferences?.achievementUnlockedAt || {};
+    const knownUnlockedAt = alreadyBackfilled
+      ? persistedUnlockedAt
+      : backfillAchievementUnlockTimestamps(userState.sessions, persistedUnlockedAt);
+
     const result = stampAchievementUnlocks(
       getAchievements(userState.sessions),
       previousAchievementUnlockedRef.current,
-      userState.preferences?.achievementUnlockedAt || {},
+      knownUnlockedAt,
     );
     previousAchievementUnlockedRef.current = result.unlockedNow;
-    if (!result.changed) return;
+    if (!result.changed && alreadyBackfilled) return;
     setUserState(prev => ({
       ...prev,
-      preferences: { ...(prev.preferences || {}), achievementUnlockedAt: result.unlockedAt },
+      preferences: {
+        ...(prev.preferences || {}),
+        achievementUnlockedAt: result.unlockedAt,
+        achievementHistoryBackfilled: true,
+      },
     }));
   }, [loading, userState.sessions]);
 

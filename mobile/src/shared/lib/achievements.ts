@@ -250,6 +250,69 @@ export function stampAchievementUnlocks(
   return { unlockedAt, unlockedNow, changed };
 }
 
+// The best-known completion instant for a session, used as its historical
+// "unlock moment" candidate below. `endTime` should always be present per the
+// SessionData contract, but this is defensive against any legacy/malformed
+// record slipping through storage/sync -- falling back to a derived instant
+// rather than skipping the session keeps the replay in getAchievements' own
+// deterministic order.
+function sessionCompletionTime(session: SessionData): number {
+  return session.endTime ?? (session.startTime + (session.durationSeconds || 0) * 1000);
+}
+
+// One-time historical backfill for accounts that already have session history
+// but no (or an incomplete) achievementUnlockedAt map -- e.g. any account
+// upgrading to this feature for the first time. Without this, every already-
+// unlocked achievement looks like a brand-new unlock on the very first
+// post-upgrade launch and gets stamped with `now`, making "Latest milestone"
+// an arbitrary same-instant tie decided by getAchievements' fixed array
+// order instead of a truthful "when did the user actually earn this"
+// chronology (F-099 upgrade-path regression).
+//
+// Replays sessions in chronological COMPLETION order (the order the user
+// actually experienced them) and detects each achievement's real locked ->
+// unlocked transitions exactly the way live tracking (stampAchievementUnlocks)
+// would have, had it existed from the start. This naturally handles
+// longer-fuse's non-monotonic relock/re-unlock cycle too: because later
+// transitions overwrite earlier ones as the replay proceeds forward in time,
+// an achievement that unlocked, re-locked, and re-unlocked ends up stamped
+// with its LAST (most recent, still-in-effect) unlock instant -- the same
+// answer live tracking would have recorded.
+//
+// Only ever fills in a timestamp for an id that is BOTH currently unlocked
+// AND missing from `existingUnlockedAt` -- an already-persisted timestamp is
+// always authoritative and is never touched or recomputed here.
+export function backfillAchievementUnlockTimestamps(
+  sessions: SessionData[],
+  existingUnlockedAt: Record<string, number>,
+): Record<string, number> {
+  const missingIds = new Set(
+    getAchievements(sessions)
+      .filter(achievement => achievement.unlocked && !(achievement.id in existingUnlockedAt))
+      .map(achievement => achievement.id),
+  );
+  if (missingIds.size === 0) return existingUnlockedAt;
+
+  const ordered = [...sessions].sort((a, b) => sessionCompletionTime(a) - sessionCompletionTime(b));
+  const backfilled: Record<string, number> = {};
+  let previouslyUnlocked: Record<string, boolean> = {};
+
+  for (let i = 0; i < ordered.length; i++) {
+    const sessionsSoFar = ordered.slice(0, i + 1);
+    const achievementsSoFar = getAchievements(sessionsSoFar);
+    const at = sessionCompletionTime(ordered[i]);
+    for (const achievement of achievementsSoFar) {
+      const wasUnlocked = previouslyUnlocked[achievement.id] === true;
+      if (achievement.unlocked && !wasUnlocked && missingIds.has(achievement.id)) {
+        backfilled[achievement.id] = at;
+      }
+    }
+    previouslyUnlocked = Object.fromEntries(achievementsSoFar.map(a => [a.id, a.unlocked]));
+  }
+
+  return { ...existingUnlockedAt, ...backfilled };
+}
+
 export function getSessionProgressSignals(session: SessionData) {
   const status = getRepStatus(session);
   const urges = getUrgeCount(session);

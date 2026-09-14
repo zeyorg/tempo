@@ -4,7 +4,7 @@ import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from '../src/shared/lib/trainingMetrics';
-import { Achievement, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, stampAchievementUnlocks } from '../src/shared/lib/achievements';
+import { Achievement, backfillAchievementUnlockTimestamps, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, stampAchievementUnlocks } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -728,6 +728,122 @@ test('a hydrated/relaunched state does not re-stamp already-unlocked achievement
   assert.strictEqual(withNewUnlock.unlockedAt['returned-once'], relaunchNow);
   assert.strictEqual(withNewUnlock.unlockedAt['first-catch'], 1000);
   assert.strictEqual(withNewUnlock.unlockedAt['clean-rep'], 2000);
+});
+
+// F-099 upgrade-path fix: an account with existing session history but NO
+// achievementUnlockedAt map at all (anyone upgrading to this feature) must
+// get a truthful, chronologically-accurate backfill -- not have every
+// already-unlocked achievement stamped with `now` on the first post-upgrade
+// launch, which would make "Latest milestone" an arbitrary same-instant tie
+// decided by getAchievements' fixed array order.
+function urgeAtMinuteSessionWithEndTime(startTime: number, firstUrgeMinute: number): SessionData {
+  const durationSeconds = 30 * 60;
+  return session({
+    startTime,
+    endTime: startTime + durationSeconds * 1000,
+    durationSeconds,
+    pauses: [{
+      type: 'urge',
+      startTime: startTime + firstUrgeMinute * 60 * 1000,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: firstUrgeMinute * 60,
+      returnedToFocusAtElapsedSeconds: firstUrgeMinute * 60 + 400,
+    }],
+  });
+}
+
+test('backfill gives a genuinely chronological Latest milestone for an upgrading account, even when the later-earned achievement sits earlier in the fixed array', () => {
+  const base = 1_700_000_000_000; // fixed, deterministic -- no Date.now() dependency
+  // clean-rep (array index 6) is earned FIRST, chronologically.
+  const cleanRepSession = session({
+    startTime: base,
+    endTime: base + 15 * 60 * 1000,
+    outcome: 'completed',
+    pauses: [],
+  });
+  // first-catch (array index 0, earlier in the fixed array) is earned LATER,
+  // a full day afterward -- an upgrading account's very first launch must
+  // not report first-catch as "earlier" just because of its array position.
+  const firstCatchSession = session({
+    startTime: base + 24 * 60 * 60 * 1000,
+    endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{
+      type: 'urge',
+      startTime: base + 24 * 60 * 60 * 1000 + 5 * 60 * 1000,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: 300,
+      returnedToFocusAtElapsedSeconds: 330,
+    }],
+  });
+
+  const backfilled = backfillAchievementUnlockTimestamps([cleanRepSession, firstCatchSession], {});
+
+  assert.strictEqual(backfilled['clean-rep'], cleanRepSession.endTime, 'clean-rep must be stamped with its own session completion time, not now()');
+  assert.strictEqual(backfilled['first-catch'], firstCatchSession.endTime, 'first-catch must be stamped with its own (later) session completion time, not now()');
+  assert.notStrictEqual(backfilled['clean-rep'], backfilled['first-catch'], 'the two must NOT tie at the same instant');
+
+  const achievements = getAchievements([cleanRepSession, firstCatchSession]);
+  const latest = getLatestUnlockedMilestone(achievements, backfilled);
+  assert.strictEqual(latest?.id, 'first-catch', 'the chronologically later unlock must win, despite sitting at a lower array index than clean-rep');
+});
+
+test('backfill never overwrites an already-persisted timestamp, and only fills the ones actually missing', () => {
+  const base = 1_700_000_000_000;
+  const cleanRepSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const firstCatchSession = session({
+    startTime: base + 24 * 60 * 60 * 1000,
+    endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{ type: 'urge', startTime: base + 24 * 60 * 60 * 1000 + 300_000, durationSeconds: 30, pausedAtElapsedSeconds: 300, returnedToFocusAtElapsedSeconds: 330 }],
+  });
+
+  // clean-rep already has a REAL persisted timestamp from before this fix
+  // shipped -- one that deliberately does not match what a fresh replay would
+  // compute, so preservation (not recomputation) is what's actually proven.
+  const existingUnlockedAt = { 'clean-rep': 42 };
+
+  const backfilled = backfillAchievementUnlockTimestamps([cleanRepSession, firstCatchSession], existingUnlockedAt);
+
+  assert.strictEqual(backfilled['clean-rep'], 42, 'an already-persisted timestamp must be preserved exactly, never recomputed');
+  assert.strictEqual(backfilled['first-catch'], firstCatchSession.endTime, 'a genuinely missing timestamp must still be backfilled');
+});
+
+test('backfill replays longer-fuse\'s non-monotonic relock/re-unlock and lands on the LAST unlock, not the first', () => {
+  const base = 1_700_000_000_000;
+  const repA = urgeAtMinuteSessionWithEndTime(base, 5);
+  const repB = urgeAtMinuteSessionWithEndTime(base + 10 * 60 * 1000, 10); // latest(10) > avg([5])=5 -> UNLOCKS
+  const repC = urgeAtMinuteSessionWithEndTime(base + 20 * 60 * 1000, 3); // latest(3) > avg([5,10])=8? no -> RE-LOCKS
+  const repD = urgeAtMinuteSessionWithEndTime(base + 30 * 60 * 1000, 20); // latest(20) > avg([5,10,3])=6 -> RE-UNLOCKS
+
+  const backfilled = backfillAchievementUnlockTimestamps([repA, repB, repC, repD], {});
+
+  assert.strictEqual(
+    backfilled['longer-fuse'],
+    repD.endTime,
+    'longer-fuse must be stamped with the SECOND (final) unlock time (repD), not the first (repB) -- an upgrading account must see the same chronology live tracking would have produced',
+  );
+});
+
+test('backfill does not rewrite its own output on a second pass (idempotent once complete)', () => {
+  const base = 1_700_000_000_000;
+  const cleanRepSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const firstCatchSession = session({
+    startTime: base + 24 * 60 * 60 * 1000,
+    endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{ type: 'urge', startTime: base + 24 * 60 * 60 * 1000 + 300_000, durationSeconds: 30, pausedAtElapsedSeconds: 300, returnedToFocusAtElapsedSeconds: 330 }],
+  });
+  const sessions = [cleanRepSession, firstCatchSession];
+
+  // AppRoot's `achievementHistoryBackfilled` flag is what actually stops this
+  // O(sessions^2) replay from running at all on a second relaunch (not
+  // independently testable without a component-render harness, per this
+  // repo's existing test-runner constraints) -- but the underlying pure
+  // function must itself be stable: feeding its own output back in as the
+  // "existing" map must be a complete no-op, proving a second render/relaunch
+  // (however it gets triggered) can never drift the backfilled values.
+  const firstPass = backfillAchievementUnlockTimestamps(sessions, {});
+  const secondPass = backfillAchievementUnlockTimestamps(sessions, firstPass);
+
+  assert.deepStrictEqual(secondPass, firstPass, 'a second backfill pass over the same history must produce byte-identical output');
 });
 
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
