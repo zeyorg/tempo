@@ -18,7 +18,7 @@ import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
-import { backfillAchievementUnlockTimestamps, getAchievements, stampAchievementUnlocks } from '../shared/lib/achievements';
+import { backfillAchievementUnlockTimestamps, getAchievements, isSafeToFinalizeAchievementBackfill, stampAchievementUnlocks } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -996,6 +996,11 @@ function TempoApp() {
   // timestamp, or a re-unlock would keep quoting its original unlock time
   // instead of the real, most recent one (F-099 review follow-up).
   const previousAchievementUnlockedRef = useRef<Record<string, boolean>>({});
+  // True once a cloud-sync pull has been observed to actually start (see the
+  // achievement-backfill effect below, which uses this to avoid finalizing a
+  // historical backfill before a pending cloud merge could still bring in
+  // more historical sessions).
+  const cloudSyncObservedSyncingRef = useRef(false);
 
   // Achievements are fully derived from sessions on every render (achievements.ts
   // has no persisted "unlocked" state), so Analytics' Latest milestone spotlight
@@ -1012,10 +1017,35 @@ function TempoApp() {
   // Both steps run in the same effect/render pass (rather than two separate
   // effects) so the live stamp always sees the backfilled map immediately,
   // with no intermediate render where it could see the stale, empty one.
-  // `achievementHistoryBackfilled` marks the backfill done so later
-  // relaunches skip re-walking the full session history.
+  //
+  // `loading` only reflects the LOCAL AsyncStorage load finishing -- on a
+  // fresh install/new device signed into an existing account, `useCloudSync`'s
+  // pull-and-merge effect starts only once `loading` is false and can bring
+  // in real historical sessions well after this effect first runs, with
+  // `userState.sessions` still empty/incomplete on that very first pass. If
+  // the backfill were finalized (achievementHistoryBackfilled locked to true)
+  // against that pre-sync session list, every achievement that only becomes
+  // unlocked once the cloud history merges in would be permanently treated as
+  // "not historical" from then on and get "now"-stamped on the render where
+  // it merges in -- reintroducing the exact same-instant-tie bug this whole
+  // fix exists to close, just relocated to cloud-hydration lag instead of a
+  // plain relaunch. So finalizing (persisting the flag) is deferred, via
+  // `cloudSyncObservedSyncingRef` below, until a cloud sync attempt has been
+  // OBSERVED to both start and settle (or Supabase isn't configured at all,
+  // meaning no pull will ever happen) -- until then, this effect keeps
+  // recomputing the backfill fresh against whatever sessions exist so far on
+  // every session-list change, without ever locking in the flag.
+  useEffect(() => {
+    if (cloudSyncStatus.kind === 'syncing') cloudSyncObservedSyncingRef.current = true;
+  }, [cloudSyncStatus]);
+
   useEffect(() => {
     if (loading) return;
+    const cloudSyncSettled = isSafeToFinalizeAchievementBackfill({
+      isSupabaseConfigured,
+      hasObservedSyncStart: cloudSyncObservedSyncingRef.current,
+      isCurrentlySyncing: cloudSyncStatus.kind === 'syncing',
+    });
     const alreadyBackfilled = userState.preferences?.achievementHistoryBackfilled === true;
     const persistedUnlockedAt = userState.preferences?.achievementUnlockedAt || {};
     const knownUnlockedAt = alreadyBackfilled
@@ -1028,16 +1058,20 @@ function TempoApp() {
       knownUnlockedAt,
     );
     previousAchievementUnlockedRef.current = result.unlockedNow;
-    if (!result.changed && alreadyBackfilled) return;
+
+    // Only lock the flag in once we're not mid-backfill-and-still-unsettled --
+    // never finalize on an account whose cloud history might still be en route.
+    const canFinalize = !alreadyBackfilled && cloudSyncSettled;
+    if (!result.changed && (alreadyBackfilled || !cloudSyncSettled)) return;
     setUserState(prev => ({
       ...prev,
       preferences: {
         ...(prev.preferences || {}),
         achievementUnlockedAt: result.unlockedAt,
-        achievementHistoryBackfilled: true,
+        ...(canFinalize ? { achievementHistoryBackfilled: true } : {}),
       },
     }));
-  }, [loading, userState.sessions]);
+  }, [loading, userState.sessions, cloudSyncStatus]);
 
   const handleStartSession = (
     goal: string,

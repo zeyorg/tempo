@@ -313,6 +313,27 @@ export function backfillAchievementUnlockTimestamps(
   return { ...existingUnlockedAt, ...backfilled };
 }
 
+// Decides whether it's safe to permanently finalize the one-time achievement
+// history backfill above (F-099 upgrade-path fix). Cloud sync can bring in
+// real historical sessions well after local storage finishes loading (a
+// fresh install/new device signed into an existing account), so finalizing
+// while a sync attempt might still be pending -- or hasn't even been
+// observed to start yet, on a build where one WILL start -- would lock in a
+// backfill computed against an incomplete session list, permanently
+// "now"-stamping any achievement that only becomes unlocked once the cloud
+// history later merges in. Safe once either no sync will ever happen
+// (`isSupabaseConfigured` false), or a sync attempt has definitely been
+// observed to both start and settle.
+export function isSafeToFinalizeAchievementBackfill(params: {
+  isSupabaseConfigured: boolean;
+  hasObservedSyncStart: boolean;
+  isCurrentlySyncing: boolean;
+}): boolean {
+  const { isSupabaseConfigured, hasObservedSyncStart, isCurrentlySyncing } = params;
+  if (!isSupabaseConfigured) return true;
+  return hasObservedSyncStart && !isCurrentlySyncing;
+}
+
 export function getSessionProgressSignals(session: SessionData) {
   const status = getRepStatus(session);
   const urges = getUrgeCount(session);

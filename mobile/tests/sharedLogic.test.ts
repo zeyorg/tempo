@@ -4,7 +4,7 @@ import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from '../src/shared/lib/trainingMetrics';
-import { Achievement, backfillAchievementUnlockTimestamps, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, stampAchievementUnlocks } from '../src/shared/lib/achievements';
+import { Achievement, backfillAchievementUnlockTimestamps, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, isSafeToFinalizeAchievementBackfill, stampAchievementUnlocks } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -844,6 +844,54 @@ test('backfill does not rewrite its own output on a second pass (idempotent once
   const secondPass = backfillAchievementUnlockTimestamps(sessions, firstPass);
 
   assert.deepStrictEqual(secondPass, firstPass, 'a second backfill pass over the same history must produce byte-identical output');
+});
+
+// F-099 upgrade-path fix, review follow-up: on a fresh install/new device
+// signed into an existing account, cloud sync can bring in real historical
+// sessions well after `loading` first flips false -- with userState.sessions
+// still empty/incomplete on that very first render. Finalizing the backfill
+// (locking achievementHistoryBackfilled) against that pre-sync session list
+// would permanently "now"-stamp any achievement that only becomes unlocked
+// once the cloud history later merges in, reintroducing the exact bug this
+// fix exists to close. isSafeToFinalizeAchievementBackfill is the pure
+// decision AppRoot's effect uses to defer finalizing until a cloud sync
+// attempt (if one will ever happen at all) has definitely both started and
+// settled.
+test('isSafeToFinalizeAchievementBackfill: unconfigured builds are always safe to finalize immediately', () => {
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: false,
+    hasObservedSyncStart: false,
+    isCurrentlySyncing: false,
+  }), true, 'no sync will ever happen, so there is nothing to wait for');
+});
+
+test('isSafeToFinalizeAchievementBackfill: configured but no sync attempt observed yet is NOT safe (the exact race)', () => {
+  // This is the precise first-render state: `loading` just flipped false,
+  // useCloudSync's pull effect is about to fire but its `setCloudSyncStatus`
+  // call hasn't landed in a render yet, so the status is still the default
+  // 'idle' with no sync ever having been observed as started. Treating
+  // default 'idle' as "safe" here is exactly the bug -- it must return false.
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: false,
+    isCurrentlySyncing: false,
+  }), false, 'a configured build that has not yet been observed to start syncing must not finalize');
+});
+
+test('isSafeToFinalizeAchievementBackfill: a sync currently in flight is NOT safe', () => {
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true,
+    isCurrentlySyncing: true,
+  }), false, 'must wait for the in-flight pull to settle before finalizing');
+});
+
+test('isSafeToFinalizeAchievementBackfill: a sync that started and has now settled IS safe', () => {
+  assert.strictEqual(isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true,
+    isCurrentlySyncing: false,
+  }), true, 'once a real sync attempt has been observed to both start and settle, it is safe to finalize');
 });
 
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
