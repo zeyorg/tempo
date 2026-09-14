@@ -44,13 +44,16 @@ export function useCloudSync(
   // Fired whenever EITHER reconciliation path below discovers the local
   // cache belongs to a DIFFERENT account (`!sameOwner`) and is about to
   // adopt the cloud copy verbatim -- i.e. an account-identity boundary, not
-  // an ordinary same-account merge. Lets the caller reset any of ITS OWN
-  // account-scoped in-memory tracking (e.g. AppRoot's F-099 achievement-
-  // unlock baseline) before that different account's data is processed, the
-  // same way AppRoot.tsx's own handleSignedIn/handleSignOut/
-  // handleDeleteAccount already do for their own account-replacing paths.
-  // Called BEFORE ownerIdRef/setUserState below so nothing can read the
-  // stale tracking state against the new account's data.
+  // an ordinary same-account merge. Only fires after `result.verified` and
+  // `isCurrentRevision` have both already been checked above, so it always
+  // represents a verified, current, successful adoption -- never an error,
+  // stale/superseded request, or unverified result. Lets the caller clear
+  // ITS OWN stale account-scoped in-memory tracking (e.g. AppRoot's F-099
+  // achievement-unlock baseline) AND treat this successful pull as that new
+  // account's own observed authoritative sync, the same way AppRoot.tsx's
+  // own handleSignedIn does for its equivalent !sameOwner branch. Called
+  // BEFORE ownerIdRef/setUserState below so nothing can read the stale
+  // tracking state against the new account's data.
   onDifferentAccountAdopted?: () => void,
 ) {
   const pullStartedRef = useRef(false);

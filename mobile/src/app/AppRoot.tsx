@@ -273,17 +273,34 @@ function TempoApp() {
   // flag could let the new account's backfill finalize before ITS OWN sync
   // attempt has even started.
   //
-  // Call this at every boundary where one account's state is REPLACED by a
-  // different owner's (a different account signing in, sign-out to the
-  // anonymous/local state, account deletion) -- one focused helper so a
-  // future auth path can't add a new account-replacing flow while forgetting
-  // to reset one of these refs individually. Do NOT call this for an
+  // Call this at a boundary where one account's state is REPLACED by a
+  // different owner's identity but there is no accompanying successful cloud
+  // reconciliation to observe in the same breath -- sign-out to the
+  // anonymous/local state, or account deletion. Do NOT call this for an
   // ordinary same-account pull, foreground sync, or local state update --
   // the whole point of these refs is to persist tracking correctly ACROSS
   // the unchanged account's own renders.
   const resetAchievementUnlockTracking = useCallback(() => {
     previousAchievementUnlockedRef.current = null;
     cloudSyncObservedSyncingRef.current = false;
+  }, []);
+
+  // Clears the same stale baseline as resetAchievementUnlockTracking, but for
+  // the OTHER kind of account-identity boundary: a different account whose
+  // cloud reconciliation just succeeded, verified, and is still current (not
+  // an error, not a stale/superseded request, not an unverified result).
+  // Naively resetting cloudSyncObservedSyncingRef to `false` here (as
+  // resetAchievementUnlockTracking does) would erase this very sync attempt's
+  // own "syncing" observation moments before its "synced" result lands --
+  // making the new account's own accepted pull look, to
+  // isSafeToFinalizeAchievementBackfill, like it was never observed at all,
+  // and forcing it to wait for a second push or foreground retry before its
+  // historical backfill could finalize. A successful, verified pull of the
+  // new account's real cloud data is itself sufficient authority to finalize
+  // safely, so this marks it observed immediately instead.
+  const adoptAchievementUnlockTrackingForNewOwner = useCallback(() => {
+    previousAchievementUnlockedRef.current = null;
+    cloudSyncObservedSyncingRef.current = true;
   }, []);
   const persistenceBarrierRef = useRef(createPersistenceBarrier());
   const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -702,12 +719,10 @@ function TempoApp() {
     handleOwnershipVerified,
     setCloudSyncStatus,
     // useCloudSync's own initial-pull and foreground-reconcile effects each
-    // have their own independent `!sameOwner` account-adoption path (TEM-243
-    // "device has another account's leftovers") -- separate from
-    // handleSignedIn's. Without this, F-099's tracking refs could still be
-    // reset only at the three AppRoot-level call sites and never at these
-    // two, leaking a stale account's baseline through exactly this path.
-    resetAchievementUnlockTracking,
+    // have their own independent, already-verified `!sameOwner` adoption
+    // path (TEM-243) -- separate from handleSignedIn's. Adopt (not reset),
+    // same reasoning as handleSignedIn's own branch above.
+    adoptAchievementUnlockTrackingForNewOwner,
   );
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
@@ -833,9 +848,12 @@ function TempoApp() {
     setAccountEmail(emailIfPermanent(data.user));
     setAccountVerified(true);
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
-    // A different account's identity is taking over -- reset F-099's live-
-    // tracking state before `next` is processed (F-099 account-boundary fix).
-    if (!sameOwner) resetAchievementUnlockTracking();
+    // A different account's identity is taking over, and this reconciliation
+    // is already verified and current (every guard above has passed) -- adopt
+    // it as B's own observed authoritative sync so its historical backfill
+    // can finalize in this same lifecycle, instead of just resetting to
+    // unobserved and waiting for a later sync (F-099 account-boundary fix).
+    if (!sameOwner) adoptAchievementUnlockTrackingForNewOwner();
     ownerIdRef.current = userId;
     setUserState(next);
     // A different account's state fully replaces local state here -- without
@@ -859,7 +877,7 @@ function TempoApp() {
     }
     if (navigateOnSuccess) navigate('profile', 'back');
     return true;
-  }, [invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();

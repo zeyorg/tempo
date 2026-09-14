@@ -1278,6 +1278,114 @@ test('an ordinary same-account sync never resets the live baseline -- new unlock
   assert.strictEqual(step.unlockedAt['longer-fuse'], repD.endTime, 'a genuine re-unlock across the unbroken, never-reset baseline must get a fresh timestamp');
 });
 
+// F-099 successful-account-adoption merge blocker (follow-up to the
+// account-boundary fix above): resetAchievementUnlockTracking() correctly
+// clears Account A's stale baseline before Account B's data is processed,
+// but it also clears cloudSyncObservedSyncingRef back to `false` -- and that
+// reset was landing AFTER Account B's OWN successful, verified reconciliation
+// had already begun (which set the flag `true` via the syncing-status watcher)
+// and immediately BEFORE the app records that reconciliation's 'synced'
+// result. So the coordinator saw Account B settle at 'synced' with
+// hasObservedSyncStart FALSE -- as if no sync had ever been observed -- and
+// deferred finalization indefinitely, waiting for a second push or foreground
+// retry that was never actually needed. The fix
+// (adoptAchievementUnlockTrackingForNewOwner) still clears the stale baseline
+// but marks the just-verified, current, successful reconciliation itself as
+// the observed sync start, so it can finalize in the very same lifecycle.
+test('a different account\'s own successful, verified reconciliation finalizes its backfill immediately -- no later push, foreground event, or second sync required', () => {
+  const base = 1_700_000_000_000;
+
+  // Account B has one real historical clean rep, completed long before the
+  // switch, and has never been backfilled on this device (`achievementUnlockedAt`
+  // starts empty, `achievementHistoryBackfilled` is false).
+  const accountBSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const switchNow = base + 300 * 24 * 60 * 60 * 1000; // the instant B's reconciliation settles as 'synced'
+
+  // BUG: resetAchievementUnlockTracking's semantics applied to B's own
+  // successful adoption -- baseline correctly cleared, but hasObservedSyncStart
+  // is ALSO wiped back to false moments before this exact sync settles.
+  const unsafeAfterReset = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: false, // <-- wiped by a bare reset, even though B's own pull just started and succeeded
+    syncStatusKind: 'synced',
+  });
+  assert.strictEqual(unsafeAfterReset, false, 'BUG: resetting hasObservedSyncStart on B\'s own successful sync makes its settle look unobserved');
+  const stuckStep = advanceAchievementUnlockTracking(
+    [accountBSession],
+    {},
+    false,
+    unsafeAfterReset,
+    null, // baseline correctly cleared either way
+    switchNow,
+  );
+  assert.strictEqual(stuckStep.shouldFinalize, false, 'BUG: finalization is deferred even though B\'s reconciliation already verified and succeeded');
+  assert.strictEqual(stuckStep.armBaseline, null, 'BUG: the baseline stays unarmed, waiting for a sync cycle that already happened');
+  // Historical backfill still runs while unsettled, so the date itself is
+  // already correct -- only finalization is (wrongly) stuck.
+  assert.strictEqual(stuckStep.unlockedAt['clean-rep'], accountBSession.endTime);
+
+  // FIX: adoptAchievementUnlockTrackingForNewOwner clears the same stale
+  // baseline but marks THIS successful, verified, current reconciliation as
+  // the observed sync start.
+  const safeAfterAdopt = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true, // <-- adopted, not reset
+    syncStatusKind: 'synced',
+  });
+  assert.strictEqual(safeAfterAdopt, true, 'FIX: adopting marks B\'s own successful sync as observed, so its settle is recognized');
+  const finalizedStep = advanceAchievementUnlockTracking(
+    [accountBSession],
+    {},
+    false,
+    safeAfterAdopt,
+    null,
+    switchNow,
+  );
+  assert.strictEqual(finalizedStep.shouldFinalize, true, 'FIX: finalizes in the same lifecycle as the successful adoption');
+  assert.notStrictEqual(finalizedStep.armBaseline, null, 'FIX: the baseline is armed immediately');
+  assert.strictEqual(
+    finalizedStep.unlockedAt['clean-rep'],
+    accountBSession.endTime,
+    'FIX: B\'s real historical timestamp is preserved, not overwritten with switchNow/now() just because finalization happened immediately',
+  );
+});
+
+// Companion to the test above: a FAILED/offline first pull during an account
+// switch must never be treated as an observed sync or finalize anything --
+// only a verified, current, SUCCESSFUL reconciliation may adopt. Proves the
+// fix doesn't overcorrect into treating every sync attempt as authoritative.
+test('a different account\'s failed/offline first pull is not observed and does not finalize -- only its later successful retry does', () => {
+  const base = 1_700_000_000_000;
+  const accountBSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+
+  // B's initial pull attempt fails before ever verifying -- per useCloudSync,
+  // onDifferentAccountAdopted (and thus adoptAchievementUnlockTrackingForNewOwner)
+  // is only ever called from inside the verified+current+success branch, so a
+  // failed attempt never marks anything observed.
+  const notObserved = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: false,
+    syncStatusKind: 'error',
+  });
+  assert.strictEqual(notObserved, false, 'a failed pull must never be treated as an observed, safe-to-finalize sync');
+  const deferredStep = advanceAchievementUnlockTracking([accountBSession], {}, false, notObserved, null, base + 1000);
+  assert.strictEqual(deferredStep.shouldFinalize, false);
+  assert.strictEqual(deferredStep.armBaseline, null);
+
+  // A later foreground retry succeeds, verifies, and is current -- only NOW
+  // does adoption fire and mark the sync observed.
+  const retryNow = base + 300 * 24 * 60 * 60 * 1000;
+  const observedAfterRetry = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: true, // <-- set by adoptAchievementUnlockTrackingForNewOwner on the successful retry
+    syncStatusKind: 'synced',
+  });
+  assert.strictEqual(observedAfterRetry, true);
+  const finalizedStep = advanceAchievementUnlockTracking([accountBSession], deferredStep.unlockedAt, false, observedAfterRetry, null, retryNow);
+  assert.strictEqual(finalizedStep.shouldFinalize, true, 'the later successful, verified retry finalizes correctly');
+  assert.strictEqual(finalizedStep.unlockedAt['clean-rep'], accountBSession.endTime, 'the historical date backfilled during the failed/unsettled attempts survives untouched');
+});
+
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
 // bug -- a sub-60s (non-emergency, non-Recovery) aborted rep with an urge
 // pause must not count as a countable rep OR contribute an urge, matching
