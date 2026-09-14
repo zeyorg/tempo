@@ -4,7 +4,7 @@ import { serializeToCSV, serializeToJSON } from '../src/shared/lib/exportHistory
 import { QUICK_REP_GOAL, getQuickRepDefaults, getRecommendedSession } from '../src/shared/lib/recommendation';
 import { getStaminaTracking } from '../src/shared/lib/stamina';
 import { getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getReviewDisclosure, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from '../src/shared/lib/trainingMetrics';
-import { Achievement, backfillAchievementUnlockTimestamps, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, isSafeToFinalizeAchievementBackfill, stampAchievementUnlocks } from '../src/shared/lib/achievements';
+import { Achievement, advanceAchievementUnlockTracking, backfillAchievementUnlockTimestamps, getAchievements, getLatestUnlockedMilestone, getSessionProgressSignals, isSafeToFinalizeAchievementBackfill, stampAchievementUnlocks } from '../src/shared/lib/achievements';
 import { getStartOfToday } from '../src/shared/lib/dateTime';
 import { getUrgeInsights } from '../src/shared/lib/urgeInsights';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes, orderEscapeRoutesForPicker } from '../src/shared/lib/escapeRoutes';
@@ -892,6 +892,105 @@ test('isSafeToFinalizeAchievementBackfill: a sync that started and has now settl
     hasObservedSyncStart: true,
     isCurrentlySyncing: false,
   }), true, 'once a real sync attempt has been observed to both start and settle, it is safe to finalize');
+});
+
+// F-099 merge-blocker fix: the cloud-hydration sequence itself. The prior
+// cloud-sync fix correctly deferred FINALIZING the backfill flag, but still
+// let stampAchievementUnlocks run (and arm previousAchievementUnlockedRef)
+// while sessions were still incomplete. Once cloud sync later merged in the
+// real history, the now-armed-but-stale `false` baseline entries made
+// stampAchievementUnlocks treat every newly-merged historical unlock as
+// brand-new and overwrite the correctly-backfilled dates with `now()`.
+// advanceAchievementUnlockTracking must never arm the baseline until
+// settlement, so this exact sequence must leave the backfilled dates
+// completely untouched.
+test('advanceAchievementUnlockTracking: the full cloud-hydration sequence never overwrites backfilled dates with now()', () => {
+  const base = 1_700_000_000_000; // fixed, deterministic
+  const cleanRepSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const firstCatchSession = session({
+    startTime: base + 24 * 60 * 60 * 1000,
+    endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{ type: 'urge', startTime: base + 24 * 60 * 60 * 1000 + 300_000, durationSeconds: 30, pausedAtElapsedSeconds: 300, returnedToFocusAtElapsedSeconds: 330 }],
+  });
+  const historicalSessions = [cleanRepSession, firstCatchSession];
+
+  // Render 1: local storage loads with NO sessions at all yet. Sync is
+  // configured but hasn't been observed to start -- the exact stale-render
+  // race window the prior fix left open.
+  let baseline: Record<string, boolean> | null = null;
+  let step = advanceAchievementUnlockTracking([], {}, false, false, baseline);
+  assert.strictEqual(step.armBaseline, null, 'the baseline must stay UNARMED while unsettled, even on the very first call');
+  baseline = step.armBaseline;
+
+  // Render 2: the real historical sessions have just merged in via cloud
+  // sync, but sync status hasn't settled yet (a realistic mid-flight render
+  // where sessions update in the same or an earlier tick than settlement).
+  step = advanceAchievementUnlockTracking(historicalSessions, step.unlockedAt, false, false, baseline);
+  assert.strictEqual(step.armBaseline, null, 'still must not arm while unsettled, even though sessions just grew to the full history');
+  baseline = step.armBaseline;
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime);
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime);
+
+  // Render 3: cloud sync settles. This is the exact SETTLING call.
+  step = advanceAchievementUnlockTracking(historicalSessions, step.unlockedAt, false, true, baseline);
+  assert.notStrictEqual(step.armBaseline, null, 'settlement must arm the baseline for the first time');
+  baseline = step.armBaseline;
+  assert.strictEqual(step.shouldFinalize, true, 'settlement must finalize the flag');
+
+  // THE CRUX ASSERTION: the backfilled historical dates must survive
+  // completely unchanged through settlement -- not be silently overwritten
+  // with now() the way the pre-fix code did.
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'settling must NOT overwrite the backfilled clean-rep date with now()');
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime, 'settling must NOT overwrite the backfilled first-catch date with now()');
+
+  const achievementsAfterSettle = getAchievements(historicalSessions);
+  const latest = getLatestUnlockedMilestone(achievementsAfterSettle, step.unlockedAt);
+  assert.strictEqual(latest?.id, 'first-catch', 'Latest milestone must remain the chronologically later HISTORICAL unlock, not an arbitrary now()-tie');
+
+  // Render 4: now finalized (achievementHistoryBackfilled=true persisted from
+  // render 3 onward). A genuinely NEW, later session unlocks a third
+  // achievement live (friction-builder -- named an actual escape route,
+  // independent of the urge/return conditions the two historical sessions
+  // already satisfy) -- only IT may receive the current timestamp; the two
+  // historical dates must remain exactly as backfilled.
+  const liveNow = base + 100 * 24 * 60 * 60 * 1000; // far in the future, well after settlement
+  const newSession = session({
+    startTime: liveNow,
+    endTime: liveNow + 15 * 60 * 1000,
+    actualEscapeRoute: 'Phone',
+  });
+  step = advanceAchievementUnlockTracking([...historicalSessions, newSession], step.unlockedAt, true, true, baseline, liveNow);
+
+  assert.strictEqual(step.unlockedAt['friction-builder'], liveNow, 'the genuinely new live unlock must receive the current timestamp');
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'the new live unlock must not disturb the historical clean-rep date');
+  assert.strictEqual(step.unlockedAt['first-catch'], firstCatchSession.endTime, 'the new live unlock must not disturb the historical first-catch date');
+});
+
+// Confirms the STEADY-STATE (already-finalized) phase of
+// advanceAchievementUnlockTracking still correctly reproduces longer-fuse's
+// non-monotonic relock/re-unlock behavior once a real armed baseline exists
+// -- the same guarantee the original F-099 review-follow-up test proves for
+// stampAchievementUnlocks directly, now proven through the actual coordinator
+// AppRoot wires up to it.
+test('advanceAchievementUnlockTracking: steady state still re-stamps a genuine longer-fuse re-unlock with a fresh timestamp', () => {
+  const base = 1_700_000_000_000;
+  const repA = urgeAtMinuteSessionWithEndTime(base, 5);
+  const repB = urgeAtMinuteSessionWithEndTime(base + 10 * 60 * 1000, 10); // unlocks
+  const repC = urgeAtMinuteSessionWithEndTime(base + 20 * 60 * 1000, 3); // re-locks
+  const repD = urgeAtMinuteSessionWithEndTime(base + 30 * 60 * 1000, 20); // re-unlocks
+
+  // Arm the baseline as settlement would (already finalized, sync settled,
+  // baseline starts unarmed for this simulated fresh mount).
+  let step = advanceAchievementUnlockTracking([repA, repB], {}, true, true, null, repB.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repB.endTime);
+  let baseline = step.armBaseline;
+
+  step = advanceAchievementUnlockTracking([repA, repB, repC], step.unlockedAt, true, true, baseline, repC.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repB.endTime, 'a re-lock must not touch the previously recorded unlock time');
+  baseline = step.armBaseline;
+
+  step = advanceAchievementUnlockTracking([repA, repB, repC, repD], step.unlockedAt, true, true, baseline, repD.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repD.endTime, 'a genuine re-unlock against an armed baseline must get a FRESH timestamp, not the original one');
 });
 
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat

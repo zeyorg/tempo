@@ -334,6 +334,107 @@ export function isSafeToFinalizeAchievementBackfill(params: {
   return hasObservedSyncStart && !isCurrentlySyncing;
 }
 
+function unlockedAtRecordsEqual(a: Record<string, number>, b: Record<string, number>): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every(id => a[id] === b[id]);
+}
+
+export interface AchievementTrackingStep {
+  /** Updated id -> unlock-epoch-ms map, ready to persist. */
+  unlockedAt: Record<string, number>;
+  /**
+   * When non-null, the caller (AppRoot) must overwrite
+   * previousAchievementUnlockedRef.current with this value. `null` means
+   * "leave the live-tracking baseline exactly as it is" -- used throughout
+   * the UNSETTLED phase so the baseline stays unarmed until settlement.
+   */
+  armBaseline: Record<string, boolean> | null;
+  /** True when `unlockedAt` actually changed and should be persisted. */
+  changed: boolean;
+  /** True when the caller should persist achievementHistoryBackfilled=true now. */
+  shouldFinalize: boolean;
+}
+
+// Coordinates the full F-099 achievement-unlock-timestamp lifecycle across
+// three phases, so live stamping (stampAchievementUnlocks, called here
+// UNMODIFIED) never runs against a stale pre-cloud-history baseline. This is
+// the fix for a review-follow-up regression in the upgrade-path backfill: a
+// fresh install/new device signed into an existing account loads local
+// storage with no/incomplete sessions, and the achievement effect used to
+// call stampAchievementUnlocks immediately with an empty local session list --
+// arming `previousAchievementUnlockedRef` as a full map of `false` values
+// for every achievement (since nothing is unlocked yet locally). Once cloud
+// sync later merged in the account's real historical sessions,
+// backfillAchievementUnlockTimestamps correctly reconstructed the old
+// unlock timestamps, but stampAchievementUnlocks still saw the STALE,
+// already-armed `false` entries in its `previouslyUnlocked` argument and
+// treated every newly-merged unlock as a brand-new transition, overwriting
+// the correct historical timestamps with `now`. The fix is not to change
+// stampAchievementUnlocks itself (that would break its correct handling of
+// longer-fuse's non-monotonic relock/re-unlock) -- it's to never call it at
+// all with a baseline that might already be stale, by controlling exactly
+// when the baseline gets armed:
+//
+//  1. UNSETTLED (cloud sync is configured and has not yet been observed to
+//     both start and settle): only refine the backfilled
+//     `achievementUnlockedAt` map as more of the account's real session
+//     history becomes locally known. stampAchievementUnlocks is never
+//     invoked and `armBaseline` is `null` -- the caller's baseline is left
+//     completely untouched (still unarmed), so it can never go stale.
+//  2. SETTLING (the render where cloud sync first settles, while still not
+//     yet finalized): computes the FINAL backfill against the (now
+//     believed-complete) session list, then calls stampAchievementUnlocks
+//     exactly once with the caller's baseline (still unarmed, i.e. `{}`) and
+//     that final backfill as `knownUnlockedAt`. Because the final backfill
+//     guarantees an entry for every currently-unlocked achievement,
+//     stampAchievementUnlocks' own existing "no baseline entry -> fall back
+//     to knownUnlockedAt" logic (unmodified, from the F-099 cold-start fix)
+//     naturally treats every one of them as already known rather than a
+//     fresh transition -- no special-casing is needed here beyond calling
+//     the two functions in this order. Its `unlockedNow` output becomes the
+//     armed baseline from this point forward, and the caller should persist
+//     `achievementHistoryBackfilled = true`.
+//  3. STEADY STATE (already finalized): plain live stamping against the
+//     caller-supplied (already-armed) baseline -- ordinary future unlocks,
+//     including longer-fuse's non-monotonic relock/re-unlock, are detected
+//     and "now"-stamped exactly as stampAchievementUnlocks already does. An
+//     ordinary app relaunch (not a cloud-hydration race) still resets the
+//     in-memory baseline to unarmed every mount even once finalized --
+//     stampAchievementUnlocks' own existing fallback-to-knownUnlockedAt
+//     logic (persisted, durable) is what correctly handles that case, same
+//     as before this fix.
+export function advanceAchievementUnlockTracking(
+  sessions: SessionData[],
+  persistedUnlockedAt: Record<string, number>,
+  alreadyFinalized: boolean,
+  cloudSyncSettled: boolean,
+  previouslyUnlocked: Record<string, boolean> | null,
+  now: number = Date.now(),
+): AchievementTrackingStep {
+  if (!alreadyFinalized && !cloudSyncSettled) {
+    const unlockedAt = backfillAchievementUnlockTimestamps(sessions, persistedUnlockedAt);
+    return {
+      unlockedAt,
+      armBaseline: null,
+      changed: !unlockedAtRecordsEqual(unlockedAt, persistedUnlockedAt),
+      shouldFinalize: false,
+    };
+  }
+
+  const knownUnlockedAt = alreadyFinalized
+    ? persistedUnlockedAt
+    : backfillAchievementUnlockTimestamps(sessions, persistedUnlockedAt);
+  const result = stampAchievementUnlocks(getAchievements(sessions), previouslyUnlocked ?? {}, knownUnlockedAt, now);
+  return {
+    unlockedAt: result.unlockedAt,
+    armBaseline: result.unlockedNow,
+    changed: result.changed || !alreadyFinalized,
+    shouldFinalize: !alreadyFinalized,
+  };
+}
+
 export function getSessionProgressSignals(session: SessionData) {
   const status = getRepStatus(session);
   const urges = getUrgeCount(session);
