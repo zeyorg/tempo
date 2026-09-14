@@ -28,7 +28,7 @@ function slice(marker: string, length = 900): string {
 // the new account's reminders except through the cancel-confirmed-first path.
 test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
   assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
-  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;', 500);
+  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;');
   assert.match(block, /if \(!sameOwner\) reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 
@@ -43,7 +43,7 @@ test('F-011: deleting the account routes through applyReminderReconciliation', (
 // first-rep notification primer, and must rebuild any already-scheduled
 // reminder copy against the freshly-reset (lower) stamina target.
 test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy through the confirmed-cancellation gate', () => {
-  const block = slice('const handleClearData = () => {', 2200);
+  const block = slice('const handleClearData = () => {', 2400);
   assert.match(block, /hasFirstRealReturn: false,/);
   assert.match(block, /if \(preferences\?\.notificationsEnabled === true\) \{/);
   // applyReminderReconciliation (not a bare scheduleRepReminders) so this also
@@ -79,7 +79,7 @@ test('F-145: foreground/mount reconciliation retries via applyReminderReconcilia
 // silently assumed successful.
 test('F-145: disabling notifications from Settings routes through applyReminderReconciliation', () => {
   const block = slice("if (!enabled) {", 400);
-  assert.match(block, /if \(enabledChanged\) applyReminderReconciliation\(next, userState\.sessions\);/);
+  assert.match(block, /if \(enabledChanged\) applyReminderReconciliation\(nextWithHistory, userState\.sessions\);/);
 });
 
 // F-011/F-145 follow-up: the enable-toggle path (and the "already enabled,
@@ -89,6 +89,6 @@ test('F-145: disabling notifications from Settings routes through applyReminderR
 // alongside a freshly-scheduled set with no failure ever recorded.
 test('F-011/F-145: enabling notifications from Settings also routes through applyReminderReconciliation', () => {
   const block = slice('requestNotificationPermission().then(granted => {', 1000);
-  assert.match(block, /applyReminderReconciliation\(next, userState\.sessions\);\s*\}\);\s*return;\s*\}\s*applyReminderReconciliation\(next, userState\.sessions\);/);
+  assert.match(block, /applyReminderReconciliation\(nextWithHistory, userState\.sessions\);\s*\}\);\s*return;\s*\}\s*applyReminderReconciliation\(nextWithHistory, userState\.sessions\);/);
   assert.doesNotMatch(block, /scheduleRepReminders\(/);
 });

@@ -22,13 +22,38 @@ test('dashboard uses the shared local day key and memoizes session-derived analy
   // The shared day key is part of the deps so Today totals rebuild at midnight
   // without a new session being saved.
   assert.match(dashboardSource, /getWeeklyConsistency\(sessions, \{[\s\S]*?targetDays: userState\.preferences\?\.trainingFrequency/);
-  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, userState\.preferences\?\.trainingFrequency, dayKey\]\)/);
+  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, userState\.preferences\?\.trainingFrequency, userState\.preferences\?\.trainingFrequencyHistory, dayKey\]\)/);
 });
 
 test('analytics memoizes heavyweight session scans', () => {
   assert.match(analyticsSource, /const sessionAnalytics = useMemo\(/);
   assert.match(analyticsSource, /getWeeklyConsistency\(sessions, \{[\s\S]*?targetDays: userState\.preferences\?\.trainingFrequency/);
-  assert.match(analyticsSource, /\[premium, userState\.sessions, userState\.preferences\?\.trainingFrequency, dayKey\]/);
+  assert.match(analyticsSource, /\[premium, userState\.sessions, userState\.preferences\?\.trainingFrequency, userState\.preferences\?\.trainingFrequencyHistory, dayKey\]/);
+});
+
+// F-098: the "urges" quick-stat must agree with the sibling reps/returns
+// numbers in the same TodaySummaryStrip. Both getTodaySummary (reps/returns)
+// and this urge count must apply the same countable-rep gate, or a sub-60s
+// (non-emergency, non-Recovery) aborted rep with an urge pause can show
+// "0 reps · 0 returns · 1 urge" for a rep that doesn't count as a rep at all
+// yet by the app's own "sub-60s reps do not count" convention.
+test('dashboard urge count is gated by isCountableFocusRep, matching the reps/returns numbers next to it', () => {
+  assert.match(dashboardSource, /import \{ getUrgeCount, isCountableFocusRep \} from '\.\.\/shared\/lib\/trainingMetrics';/);
+  const stats = dashboardSource.slice(
+    dashboardSource.indexOf('function getDashboardTodayStats'),
+    dashboardSource.indexOf('function getRecoveryActionReason'),
+  );
+  const todayUrges = stats.slice(stats.indexOf('const todayUrges ='), stats.indexOf('const lastRep ='));
+  // Emergency urges still count as 1 each (excluded from isCountableFocusRep
+  // by design, so they need their own branch) -- but any non-emergency
+  // session must clear isCountableFocusRep BEFORE its pauses are counted,
+  // and the count itself must come from the canonical getUrgeCount helper,
+  // not a hand-rolled pause filter (which is exactly what silently let a
+  // sub-60s aborted rep's urge pause through before this fix).
+  assert.match(todayUrges, /if \(session\.isEmergencyUrge\) return sum \+ 1;/);
+  assert.match(todayUrges, /if \(!isCountableFocusRep\(session\)\) return sum;/);
+  assert.match(todayUrges, /return sum \+ getUrgeCount\(session\);/);
+  assert.doesNotMatch(todayUrges, /pauses\?\.filter/);
 });
 
 test('urge insight peak follows live data until the user selects an hour', () => {

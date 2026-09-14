@@ -11,6 +11,7 @@ import { StaminaRing } from '../shared/components/StaminaRing';
 import { formatDurationLabel, todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
+import { getUrgeCount, isCountableFocusRep } from '../shared/lib/trainingMetrics';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
@@ -83,9 +84,21 @@ function getDashboardTodayStats(sessions: SessionData[]) {
   const todayFocusMinutes = todaysSessions
     .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
     .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
+  // Gated by isCountableFocusRep (F-098) so this agrees with the sibling
+  // reps/returns numbers in the same TodaySummaryStrip, which already come
+  // from getTodaySummary's countable-rep filter -- otherwise a sub-60s
+  // (non-emergency, non-Recovery) aborted rep with an urge pause could show
+  // "0 reps · 0 returns · 1 urge" for a rep the app's own "sub-60s reps do
+  // not count" convention says doesn't exist yet. Emergency urges still
+  // count as 1 each (they're deliberately excluded from isCountableFocusRep,
+  // matching getFocusRepMetrics' urgesHandled + emergencyUrges pattern).
+  // Uses the canonical getUrgeCount helper instead of hand-rolling the pause
+  // filter, matching LogScreen/RepCard/achievements.ts/personalBests.ts/
+  // progressTrend.ts/urgeInsights.ts.
   const todayUrges = todaysSessions.reduce((sum, session) => {
     if (session.isEmergencyUrge) return sum + 1;
-    return sum + (session.pauses?.filter(pause => pause.type === 'urge').length || 0);
+    if (!isCountableFocusRep(session)) return sum;
+    return sum + getUrgeCount(session);
   }, 0);
   const lastRep = [...todaysSessions]
     .filter(session => !session.isEmergencyUrge)
@@ -147,6 +160,7 @@ export function Dashboard({
       today: getTodaySummary(sessions),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
       stamina: getStaminaTracking(sessions),
       capacityRemaining,
@@ -157,7 +171,7 @@ export function Dashboard({
     // dayKey is a dependency, not an input: every value here is scoped to
     // "today", so the memo must rebuild when the local calendar day rolls over
     // even though `sessions` has not changed.
-  }, [userState.sessions, userState.preferences?.trainingFrequency, dayKey]);
+  }, [userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey]);
   const {
     recommended,
     quickRep,
@@ -230,7 +244,14 @@ export function Dashboard({
         // so it stops being offered again inside the same 60-minute due window.
         scheduledRepId: dueRep.id,
       })
-    : () => onStartRep(quickRep);
+    // F-140: this branch only renders/fires when recoveryActionLine is falsy
+    // (see the `recoveryActionLine ? ... : (Next rep card)` split below), so
+    // `recommended` is guaranteed non-Recovery-flavored here already -- no
+    // extra fallback needed. Using `quickRep` here silently discarded
+    // getRecommendedSession's real risk signals (overestimated-last-rep,
+    // ACWR overreach, etc.), offering a HARDER session right after one broke
+    // down. handleStartRecommended already normalizes an empty `goal`.
+    : () => onStartRep(recommended);
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
@@ -470,17 +491,18 @@ export function Dashboard({
                         <Text className="mt-1 text-sm leading-5 text-ink-mute">
                           {likelyEscapeRoute
                             ? `Likely escape route: ${likelyEscapeRoute}`
-                            : `${getModeLabel(quickRep.mode)} rep, tuned to your current range.`}
+                            // F-140: risk-aware recommended.mode, not the unadjusted quickRep.mode.
+                            : `${getModeLabel(recommended.mode)} rep, tuned to your current range.`}
                         </Text>
                       </>
                     )}
                   </View>
                   <View className="items-end">
                     <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.display40Tight, fontVariant: ['tabular-nums'] }}>
-                      {formatDurationLabel(dueRep ? dueRep.durationMinutes : quickRep.durationMinutes)}
+                      {formatDurationLabel(dueRep ? dueRep.durationMinutes : recommended.durationMinutes)}
                     </Text>
                     <Text className="mt-1 text-xs font-bold uppercase tracking-widest text-ink-faint">
-                      {getModeLabel(dueRep?.mode ?? quickRep.mode)}
+                      {getModeLabel(dueRep ? (dueRep.mode ?? quickRep.mode) : recommended.mode)}
                     </Text>
                   </View>
                 </View>
@@ -504,7 +526,8 @@ export function Dashboard({
                   <Text className="mt-0.5 text-center text-xs font-semibold uppercase tracking-widest text-paper/75">
                     {dueRep
                       ? `${formatDurationLabel(dueRep.durationMinutes)} · ${getModeLabel(dueRep.mode ?? quickRep.mode)}`
-                      : `${formatDurationLabel(quickRep.durationMinutes)} · ${getModeLabel(quickRep.mode)}`}
+                      // F-140: risk-aware recommended values, not the unadjusted quickRep ones.
+                      : `${formatDurationLabel(recommended.durationMinutes)} · ${getModeLabel(recommended.mode)}`}
                   </Text>
                 </MotionPressable>
               </View>

@@ -13,11 +13,12 @@ import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
+import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
 import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
+import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -96,7 +97,8 @@ import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
 import { resolvePaywallChoice } from '../shared/constants/paywall';
-import { applyCategoryListEdit, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
+import { applyCategoryListEdit, computeCategoryRenameMap, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
+import { migrateScheduledRepCategoryNames } from '../shared/lib/scheduledRep';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
@@ -242,6 +244,64 @@ function TempoApp() {
   // account on the same device). Null = explicitly local-only; legacy-unknown
   // is quarantined until an account boundary replaces it.
   const ownerIdRef = useRef<CacheOwner>(null);
+
+  // F-099 achievement-unlock-timestamp live tracking, scoped to whichever
+  // account owns the current userState -- see the achievement-backfill
+  // effect further below for the full mechanism. Declared here (next to
+  // ownerIdRef, not next to that effect) specifically so every account-
+  // identity-replacing callback below (handleSignedIn, handleSignOut,
+  // handleDeleteAccount) can reset them via resetAchievementUnlockTracking.
+  //
+  // Tracks each achievement's locked/unlocked state as of the last time the
+  // effect below armed it -- not just "have we ever recorded a timestamp for
+  // it". `null` means UNARMED: no live-stamping baseline exists yet.
+  const previousAchievementUnlockedRef = useRef<Record<string, boolean> | null>(null);
+  // True once a cloud-sync pull has been observed to actually start for the
+  // CURRENTLY active account.
+  const cloudSyncObservedSyncingRef = useRef(false);
+
+  // Resets ALL F-099 achievement-unlock-tracking state above. These are
+  // plain in-memory refs -- replacing userState with a different owner's
+  // data does NOT reset them on its own, so without this, a newly-active
+  // account would inherit whatever account was previously active's live-
+  // tracking baseline and sync-observation history. Concretely: if the
+  // previous account's baseline says achievement X was already unlocked
+  // (`true`) while the new account has never unlocked it, or vice versa, the
+  // new account's real historical timestamp for X can be misread as a
+  // "just now" live transition and overwritten with `now()` the moment its
+  // synced session history arrives -- and a leaked `true` sync-observation
+  // flag could let the new account's backfill finalize before ITS OWN sync
+  // attempt has even started.
+  //
+  // Call this at a boundary where one account's state is REPLACED by a
+  // different owner's identity but there is no accompanying successful cloud
+  // reconciliation to observe in the same breath -- sign-out to the
+  // anonymous/local state, or account deletion. Do NOT call this for an
+  // ordinary same-account pull, foreground sync, or local state update --
+  // the whole point of these refs is to persist tracking correctly ACROSS
+  // the unchanged account's own renders.
+  const resetAchievementUnlockTracking = useCallback(() => {
+    previousAchievementUnlockedRef.current = null;
+    cloudSyncObservedSyncingRef.current = false;
+  }, []);
+
+  // Clears the same stale baseline as resetAchievementUnlockTracking, but for
+  // the OTHER kind of account-identity boundary: a different account whose
+  // cloud reconciliation just succeeded, verified, and is still current (not
+  // an error, not a stale/superseded request, not an unverified result).
+  // Naively resetting cloudSyncObservedSyncingRef to `false` here (as
+  // resetAchievementUnlockTracking does) would erase this very sync attempt's
+  // own "syncing" observation moments before its "synced" result lands --
+  // making the new account's own accepted pull look, to
+  // isSafeToFinalizeAchievementBackfill, like it was never observed at all,
+  // and forcing it to wait for a second push or foreground retry before its
+  // historical backfill could finalize. A successful, verified pull of the
+  // new account's real cloud data is itself sufficient authority to finalize
+  // safely, so this marks it observed immediately instead.
+  const adoptAchievementUnlockTrackingForNewOwner = useCallback(() => {
+    previousAchievementUnlockedRef.current = null;
+    cloudSyncObservedSyncingRef.current = true;
+  }, []);
   const persistenceBarrierRef = useRef(createPersistenceBarrier());
   const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
@@ -658,6 +718,11 @@ function TempoApp() {
     cloudSyncAuthorizationRef.current,
     handleOwnershipVerified,
     setCloudSyncStatus,
+    // useCloudSync's own initial-pull and foreground-reconcile effects each
+    // have their own independent, already-verified `!sameOwner` adoption
+    // path (TEM-243) -- separate from handleSignedIn's. Adopt (not reset),
+    // same reasoning as handleSignedIn's own branch above.
+    adoptAchievementUnlockTrackingForNewOwner,
   );
 
   // Track the signed-in identity so Profile can show account email vs. anon CTAs.
@@ -783,6 +848,12 @@ function TempoApp() {
     setAccountEmail(emailIfPermanent(data.user));
     setAccountVerified(true);
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
+    // A different account's identity is taking over, and this reconciliation
+    // is already verified and current (every guard above has passed) -- adopt
+    // it as B's own observed authoritative sync so its historical backfill
+    // can finalize in this same lifecycle, instead of just resetting to
+    // unobserved and waiting for a later sync (F-099 account-boundary fix).
+    if (!sameOwner) adoptAchievementUnlockTrackingForNewOwner();
     ownerIdRef.current = userId;
     setUserState(next);
     // A different account's state fully replaces local state here -- without
@@ -806,7 +877,7 @@ function TempoApp() {
     }
     if (navigateOnSuccess) navigate('profile', 'back');
     return true;
-  }, [invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -837,6 +908,11 @@ function TempoApp() {
       return;
     }
     ownerIdRef.current = null;
+    // Signing out replaces the account's identity with the anonymous/local
+    // state -- reset F-099's live-tracking baseline/sync-observation state
+    // before that fresh state can be processed, or a later sign-in would
+    // still inherit the just-signed-out account's stale tracking.
+    resetAchievementUnlockTracking();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       // The preflight marker remains durable, so a restart still refuses to
       // reveal the old account cache even if the final replacement fails.
@@ -848,7 +924,7 @@ function TempoApp() {
     setCloudSyncStatus({ kind: 'idle' });
     setAccountEmail(null);
     setAccountVerified(false);
-  }, [invalidateCloudAuthorization]);
+  }, [invalidateCloudAuthorization, resetAchievementUnlockTracking]);
 
   const handleDeleteAccount = useCallback(async () => {
     const freshState = createFreshInstallState();
@@ -876,6 +952,11 @@ function TempoApp() {
     // Reset local state to fresh-install: prefs synced to this account are
     // gone too, so keeping them locally would be stale, orphaned data.
     ownerIdRef.current = null;
+    // The deleted account's identity is gone -- reset F-099's live-tracking
+    // baseline/sync-observation state before the fresh-install state can be
+    // processed, or a later sign-in would still inherit the deleted
+    // account's stale tracking.
+    resetAchievementUnlockTracking();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
     });
@@ -897,7 +978,7 @@ function TempoApp() {
     setAccountEmail(null);
     setAccountVerified(false);
     navigate('profile', 'back');
-  }, [applyReminderReconciliation, navigate]);
+  }, [applyReminderReconciliation, navigate, resetAchievementUnlockTracking]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session
@@ -978,7 +1059,84 @@ function TempoApp() {
       const suggestion = getSuggestedChallenge(userState);
       if (suggestion) setUserState(prev => startChallenge(prev, suggestion.id));
     }
-  }, [loading, userState.onboardingComplete, userState.activeChallenges]);
+    // userState.sessions.length is included (F-023) so a null suggestion attempt
+    // reruns once later session history could plausibly change eligibility (e.g.
+    // crossing the 10-rep deep-cut threshold) while activeChallenges is still
+    // empty -- session count is the smallest stable signal that changes exactly
+    // when getSuggestedChallenge's totalReps/urgesHandled inputs can change.
+  }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.sessions.length]);
+
+  // previousAchievementUnlockedRef/cloudSyncObservedSyncingRef are declared
+  // earlier, next to ownerIdRef -- see resetAchievementUnlockTracking there
+  // for why. Most achievements only ever go locked -> unlocked once and stay
+  // unlocked, but longer-fuse (latest first-urge minute vs. rolling average)
+  // is NOT monotonic: it can unlock, re-lock on a later rep, and re-unlock
+  // again. Only a genuine locked -> unlocked TRANSITION against an ARMED
+  // baseline should ever (re-)stamp a timestamp, or a re-unlock would keep
+  // quoting its original unlock time instead of the real, most recent one
+  // (F-099 review follow-up).
+  //
+  // Achievements are fully derived from sessions on every render (achievements.ts
+  // has no persisted "unlocked" state), so Analytics' Latest milestone spotlight
+  // has no way to know WHEN one was unlocked, only whether it currently is (F-099).
+  // This stamps each achievement id's unlock time into preferences on every
+  // locked -> unlocked transition -- the minimal signal needed to answer "most
+  // recently unlocked", not a general achievements-history feature.
+  //
+  // `loading` only reflects the LOCAL AsyncStorage load finishing -- on a
+  // fresh install/new device signed into an existing account, `useCloudSync`'s
+  // pull-and-merge effect starts only once `loading` is false and can bring
+  // in real historical sessions well after this effect first runs, with
+  // `userState.sessions` still empty/incomplete on that very first pass.
+  //
+  // A prior version of this fix called stampAchievementUnlocks immediately on
+  // that first, incomplete pass -- which armed `previousAchievementUnlockedRef`
+  // as a full map of `false` values (nothing unlocked yet, locally). Once
+  // cloud sync later merged in the real historical sessions,
+  // backfillAchievementUnlockTimestamps correctly reconstructed the old
+  // timestamps, but stampAchievementUnlocks still saw those STALE `false`
+  // entries in the now-armed baseline and treated every newly-merged unlock
+  // as brand-new, overwriting the correct historical timestamps with `now`.
+  // advanceAchievementUnlockTracking (achievements.ts) fixes this by never
+  // arming the baseline at all until a cloud sync attempt (if the build is
+  // configured for one) has been OBSERVED to both start and settle -- while
+  // unsettled, it only refines the persisted backfill, and leaves
+  // `previousAchievementUnlockedRef` untouched (`armBaseline: null`). Only
+  // once settled does it call stampAchievementUnlocks (unmodified) for the
+  // first time, against the FINAL backfill and the still-unarmed baseline,
+  // arm the baseline from that result, and finalize
+  // `achievementHistoryBackfilled`. From then on, only genuine subsequent
+  // session-state changes against that armed baseline can produce a `now`
+  // timestamp.
+  useEffect(() => {
+    if (cloudSyncStatus.kind === 'syncing') cloudSyncObservedSyncingRef.current = true;
+  }, [cloudSyncStatus]);
+
+  useEffect(() => {
+    if (loading) return;
+    const cloudSyncSettled = isSafeToFinalizeAchievementBackfill({
+      isSupabaseConfigured,
+      hasObservedSyncStart: cloudSyncObservedSyncingRef.current,
+      syncStatusKind: cloudSyncStatus.kind,
+    });
+    const step = advanceAchievementUnlockTracking(
+      userState.sessions,
+      userState.preferences?.achievementUnlockedAt || {},
+      userState.preferences?.achievementHistoryBackfilled === true,
+      cloudSyncSettled,
+      previousAchievementUnlockedRef.current,
+    );
+    if (step.armBaseline !== null) previousAchievementUnlockedRef.current = step.armBaseline;
+    if (!step.changed) return;
+    setUserState(prev => ({
+      ...prev,
+      preferences: {
+        ...(prev.preferences || {}),
+        achievementUnlockedAt: step.unlockedAt,
+        ...(step.shouldFinalize ? { achievementHistoryBackfilled: true } : {}),
+      },
+    }));
+  }, [loading, userState.sessions, cloudSyncStatus]);
 
   const handleStartSession = (
     goal: string,
@@ -1371,18 +1529,35 @@ function TempoApp() {
   const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery'];
 
   const handleUpdatePreferences = (next: UserPreferences) => {
-    setUserState(prev => ({ ...prev, preferences: next }));
     const previous = userState.preferences;
-    const enabled = next.notificationsEnabled === true;
+    // A trainingFrequency change takes effect starting the NEXT calendar week,
+    // not retroactively -- historical weeks must keep evaluating against
+    // whatever target was actually in effect during them (F-103). Record the
+    // change in a small history list before persisting; weeklyConsistency.ts's
+    // streak walk looks up each week's target from this history.
+    const trainingFrequencyChanged =
+      typeof next.trainingFrequency === 'number' && next.trainingFrequency !== previous?.trainingFrequency;
+    const nextWithHistory: UserPreferences = trainingFrequencyChanged
+      ? {
+          ...next,
+          trainingFrequencyHistory: recordTrainingFrequencyChange(
+            previous?.trainingFrequencyHistory,
+            previous?.trainingFrequency,
+            next.trainingFrequency as number,
+          ),
+        }
+      : next;
+    setUserState(prev => ({ ...prev, preferences: nextWithHistory }));
+    const enabled = nextWithHistory.notificationsEnabled === true;
     const enabledChanged = enabled !== (previous?.notificationsEnabled === true);
-    const scheduledRepsChanged = JSON.stringify(next.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
+    const scheduledRepsChanged = JSON.stringify(nextWithHistory.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
     // Training days pick which weekdays the daily nudges fire on, so editing
     // them has to cancel and rebuild the reminder family like the other two.
-    const trainingDaysChanged = JSON.stringify(next.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
+    const trainingDaysChanged = JSON.stringify(nextWithHistory.trainingDays || []) !== JSON.stringify(previous?.trainingDays || []);
     // trainingTime feeds scheduleRepReminders' reminder copy/timing just like the other
     // three, so an edit to it must also trigger a rebuild (F-061) even though no current
     // UI edits it through this path yet.
-    const trainingTimeChanged = (next.trainingTime || '') !== (previous?.trainingTime || '');
+    const trainingTimeChanged = (nextWithHistory.trainingTime || '') !== (previous?.trainingTime || '');
     const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged || trainingTimeChanged;
     if (!notificationSettingsChanged) return;
     if (!enabled) {
@@ -1390,7 +1565,7 @@ function TempoApp() {
       // failure here durably marks the device-local retry marker instead of
       // silently claiming success (F-145) -- the mount/foreground
       // reconciliation effect retries it from there.
-      if (enabledChanged) applyReminderReconciliation(next, userState.sessions);
+      if (enabledChanged) applyReminderReconciliation(nextWithHistory, userState.sessions);
       return;
     }
     if (enabledChanged) {
@@ -1407,11 +1582,11 @@ function TempoApp() {
         // records a failure -- otherwise a stale reminder from an earlier
         // failed disable could persist alongside the freshly-scheduled set
         // with nothing recorded (F-011/F-145).
-        applyReminderReconciliation(next, userState.sessions);
+        applyReminderReconciliation(nextWithHistory, userState.sessions);
       });
       return;
     }
-    applyReminderReconciliation(next, userState.sessions);
+    applyReminderReconciliation(nextWithHistory, userState.sessions);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -1469,6 +1644,11 @@ function TempoApp() {
         // notification permission could never be re-offered the first-rep
         // notification primer again (F-063).
         hasFirstRealReturn: false,
+        // Sessions are wiped above, so every achievement's derived unlocked
+        // state resets to false too -- clear the recorded unlock times with it,
+        // or a re-earned achievement after this reset would keep quoting its
+        // stale pre-reset timestamp instead of the real new unlock time (F-099).
+        achievementUnlockedAt: {},
       },
     }));
     if (preferences?.notificationsEnabled === true) {
@@ -1545,7 +1725,7 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
-          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup) => setUserState(prev => ({
+          onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup, customOtherRouteLabel) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
             preferences: {
@@ -1560,6 +1740,9 @@ function TempoApp() {
               ...(focusGoal ? { focusGoal } : {}),
               ...(focusArchetypeLabel ? { focusArchetype: focusArchetypeLabel } : {}),
               ...(hasCompletedWarmup ? { hasCompletedWarmup: true } : {}),
+              // F-102: same preference field RateSessionScreen/DashboardScreen/
+              // SettingsScreen already read from to substitute for "Other".
+              ...(customOtherRouteLabel ? { customDefaultEscapeRoute: customOtherRouteLabel } : {}),
             },
           }))}
         />
@@ -1746,10 +1929,31 @@ function TempoApp() {
       return (
         <CategoryManagementView
           categories={ensureRepCategories(userState)}
-          onSave={categories => setUserState(prev => ({
-            ...prev,
-            repCategories: applyCategoryListEdit(prev.repCategories, categories),
-          }))}
+          tombstonedNames={(userState.repCategories ?? []).filter(category => category.deletedAt).map(category => category.name)}
+          onSave={categories => {
+            // F-017/F-059: a rename only ever touched RepCategory.name, so
+            // anything else that stored the category by that mutable name
+            // string (persisted scheduledReps, the in-flight Plan Session
+            // draft preserved across this trip to Manage) needs the same
+            // old-name -> new-name migration or it silently orphans to
+            // Uncategorised / clears the draft's selection.
+            const renameMap = computeCategoryRenameMap(ensureRepCategories(userState), categories);
+            if (renameMap.size > 0) {
+              setPlanDraft(prev => (prev?.category && renameMap.has(prev.category))
+                ? { ...prev, category: renameMap.get(prev.category)! }
+                : prev);
+            }
+            setUserState(prev => ({
+              ...prev,
+              repCategories: applyCategoryListEdit(prev.repCategories, categories),
+              preferences: renameMap.size > 0 && prev.preferences?.scheduledReps
+                ? {
+                  ...prev.preferences,
+                  scheduledReps: migrateScheduledRepCategoryNames(prev.preferences.scheduledReps, renameMap),
+                }
+                : prev.preferences,
+            }));
+          }}
           onBack={() => setScreen(categoryReturnScreen)}
         />
       );
@@ -1759,6 +1963,7 @@ function TempoApp() {
       const today = getTodaySummary(userState.sessions);
       const consistency = getWeeklyConsistency(userState.sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       });
       return (
         <TimerView
@@ -1940,13 +2145,22 @@ function TempoApp() {
     <LogView
       userState={userState}
       onDeleteSession={id => setUserState(prev => recordSessionDeletion(prev, id, nextSemanticEditTime()))}
-      onUpdateSession={updated => setUserState(prev => ({
-        ...prev,
-        sessions: prev.sessions.map(session =>
-          session.id === updated.id
-            ? { ...updated, updatedAt: nextSemanticEditTime(Math.max(session.updatedAt ?? 0, updated.updatedAt ?? 0)) }
-            : session),
-      }))}
+      onUpdateSession={updated => setUserState(prev => {
+        const withEdit: UserState = {
+          ...prev,
+          sessions: prev.sessions.map(session =>
+            session.id === updated.id
+              ? { ...updated, updatedAt: nextSemanticEditTime(Math.max(session.updatedAt ?? 0, updated.updatedAt ?? 0)) }
+              : session),
+        };
+        // An edited rep's derived challenge progress can newly satisfy an active
+        // challenge (getActiveChallengeViews recomputes from sessions on every
+        // render), but only syncChallengeProgress actually transitions the
+        // persisted challenge lifecycle -- without this call here, the same gap
+        // F-087 closed for the recovered-stale-rep save path (above) (F-019).
+        const { state: synced } = syncChallengeProgress(withEdit);
+        return synced;
+      })}
       dayKey={dayKey}
       initialDayKey={logInitialDayKey}
       onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
@@ -2043,6 +2257,7 @@ function TempoApp() {
       <EmergencyUrgeSheet
         visible={emergencyOpen}
         defaultRoute={getDefaultEscapeRoutes(userState.preferences)[0]}
+        preferences={userState.preferences}
         onComplete={handleCompleteEmergencyUrge}
         onCancel={() => setEmergencyOpen(false)}
       />

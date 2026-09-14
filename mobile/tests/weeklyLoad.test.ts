@@ -1,5 +1,5 @@
 import { getWeeklyLoadTrend } from '../src/shared/lib/analytics';
-import { calculateDailyLoad, isCountableLoadSession } from '../src/shared/lib/load';
+import { calculateDailyLoad, calculateWeeklyLoadScore, isCountableLoadSession } from '../src/shared/lib/load';
 import { buildFocusTankBreakdownForDay, getFocusLoadSessionsForDay } from '../src/shared/lib/focusTankBreakdown';
 import { startOfDay, subDays } from 'date-fns';
 import { SessionData } from '../src/shared/types';
@@ -96,6 +96,20 @@ test('calculateDailyLoad: excludes sub-60s reps and emergency urges from the liv
     session({ id: 'urge', isEmergencyUrge: true, durationSeconds: 300 }),
   ];
   assert.strictEqual(Math.round(calculateDailyLoad(sessions)), 15);
+});
+
+// F-137: calculateWeeklyLoadScore has zero call sites today, but it must still
+// gate by isCountableLoadSession like its sibling calculateDailyLoad -- a pure
+// correctness fix to dead-but-soon-to-be-live code, closed before it ever ships
+// behind a real UI surface.
+test('calculateWeeklyLoadScore excludes sub-60s reps and emergency urges like calculateDailyLoad does', () => {
+  const withNoise = [
+    session({ id: 'real', durationSeconds: 15 * 60 }),
+    session({ id: 'short', durationSeconds: 45 }),
+    session({ id: 'urge', isEmergencyUrge: true, durationSeconds: 300 }),
+  ];
+  const clean = [session({ id: 'real-2', durationSeconds: 15 * 60 })];
+  assert.strictEqual(calculateWeeklyLoadScore(withNoise), calculateWeeklyLoadScore(clean));
 });
 
 test('per-day tank: excludes sub-60s reps and emergency urges', () => {

@@ -41,6 +41,20 @@ export function useCloudSync(
   // ownership is actually verified (and not before).
   onOwnershipVerified?: (userId: string) => void,
   onStatusChange?: (status: CloudSyncStatus) => void,
+  // Fired whenever EITHER reconciliation path below discovers the local
+  // cache belongs to a DIFFERENT account (`!sameOwner`) and is about to
+  // adopt the cloud copy verbatim -- i.e. an account-identity boundary, not
+  // an ordinary same-account merge. Only fires after `result.verified` and
+  // `isCurrentRevision` have both already been checked above, so it always
+  // represents a verified, current, successful adoption -- never an error,
+  // stale/superseded request, or unverified result. Lets the caller clear
+  // ITS OWN stale account-scoped in-memory tracking (e.g. AppRoot's F-099
+  // achievement-unlock baseline) AND treat this successful pull as that new
+  // account's own observed authoritative sync, the same way AppRoot.tsx's
+  // own handleSignedIn does for its equivalent !sameOwner branch. Called
+  // BEFORE ownerIdRef/setUserState below so nothing can read the stale
+  // tracking state against the new account's data.
+  onDifferentAccountAdopted?: () => void,
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -73,6 +87,7 @@ export function useCloudSync(
         }
         cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
+        if (!sameOwner) onDifferentAccountAdopted?.();
         setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
         ownerIdRef.current = userId;
         onOwnershipVerified?.(userId);
@@ -90,6 +105,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
     setUserState,
@@ -148,6 +164,7 @@ export function useCloudSync(
             return;
           }
           cloudSyncAuthorization.verify(result.userId);
+          if (!result.sameOwner) onDifferentAccountAdopted?.();
           ownerIdRef.current = result.userId;
           onOwnershipVerified?.(result.userId);
           setUserState(prev => resolveForegroundState(prev, result));
@@ -167,6 +184,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
     setUserState,

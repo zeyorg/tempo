@@ -45,7 +45,7 @@ import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
 import { AchievementDetailSheet } from '../shared/components/AchievementDetailSheet';
 import { ACHIEVEMENT_IMAGES, ACHIEVEMENT_CATEGORY } from '../shared/lib/achievementDisplay';
-import { getAchievements, getSkillStages, Achievement, SkillStage, SkillStageId } from '../shared/lib/achievements';
+import { getAchievements, getLatestUnlockedMilestone, getSkillStages, Achievement, SkillStage, SkillStageId } from '../shared/lib/achievements';
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
@@ -59,6 +59,7 @@ import { getActiveChallengeViews, ActiveChallengeView, getChallengeById, Challen
 import { getHeatmapCells, heatmapIntensity, HeatmapCell } from '../shared/lib/heatmap';
 import { getUrgeInsights, UrgeInsights } from '../shared/lib/urgeInsights';
 import { ChallengeProgress, ScheduledRep, UserState } from '../shared/types';
+import { formatScheduledRepDays, formatScheduledRepTime } from '../shared/lib/scheduledRep';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DonutChart, LineChart, SegmentedProgressArc } from '../shared/components/Charts';
 import { buildRepStatusChartData, buildShareChartData, canShowShareDonut, ChartSliceDatum } from '../shared/lib/chartData';
@@ -240,6 +241,7 @@ export function AnalyticsView({
       stamina: getStaminaTracking(sessions),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
+        trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
       today: getTodaySummary(sessions),
       urgeInsights: getUrgeInsights(sessions),
@@ -255,7 +257,7 @@ export function AnalyticsView({
     // dayKey is a dependency, not an input: Today, the Focus Tank and the
     // weekly aggregates are all anchored to the current local day, so they must
     // rebuild at a day/week boundary even with an unchanged sessions array.
-  }, [premium, userState.sessions, userState.preferences?.trainingFrequency, dayKey]);
+  }, [premium, userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey]);
   const {
     metrics,
     stamina,
@@ -312,7 +314,9 @@ export function AnalyticsView({
   const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
   const [premiumAnalyticsPaywallOpen, setPremiumAnalyticsPaywallOpen] = useState(false);
   const tankDay = tankDayKey === null ? null : startOfDay(new Date(timeFromDayKey(tankDayKey)));
-  const latestMilestone = achievements.filter(achievement => achievement.unlocked).slice(-1)[0] ?? null;
+  // Chronologically most-recently-unlocked achievement (F-099), not whichever
+  // happens to sit last in getAchievements' fixed array order.
+  const latestMilestone = getLatestUnlockedMilestone(achievements, userState.preferences?.achievementUnlockedAt);
   const trainingFrequency = userState.preferences?.trainingFrequency;
   const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions]);
   const returnRateTrend90 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 90) : [], [premium, userState.sessions]);
@@ -2048,14 +2052,12 @@ function ConsistencyHeatmap({ sessions }: { sessions: UserState['sessions'] }) {
 }
 
 function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
-  const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-  const dayLabels = rep.daysOfWeek.length === 7
-    ? 'Every day'
-    : rep.daysOfWeek.length === 5 && rep.daysOfWeek.every(d => d >= 1 && d <= 5)
-      ? 'Weekdays'
-      : rep.daysOfWeek.map(d => days[d]).join(' · ');
-  const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
-  const ampm = rep.hour < 12 ? 'AM' : 'PM';
+  // F-125: previously hand-rolled its own day/time formatting (joining days
+  // with a middle dot, a visible drift from the canonical helper's default
+  // slash separator used by DashboardScreen/PlanSessionScreen/SettingsScreen)
+  // instead of importing the shared helpers those three screens already use.
+  const dayLabels = formatScheduledRepDays(rep);
+  const timeLabel = formatScheduledRepTime(rep);
   return (
     <View className={`flex-row items-center justify-between py-2 ${last ? '' : 'border-b border-rule'}`}>
       <View className="flex-1">
@@ -2068,7 +2070,7 @@ function ScheduledRepRow({ rep, last }: { rep: ScheduledRep; last: boolean }) {
         className="text-base font-bold text-ink"
         style={{ fontVariant: ['tabular-nums'] }}
       >
-        {hour12}:{String(rep.minute).padStart(2, '0')} {ampm}
+        {timeLabel}
       </Text>
       <View className={`ml-3 h-2 w-2 rounded-full ${rep.enabled ? 'bg-sage' : 'bg-rule'}`} />
     </View>

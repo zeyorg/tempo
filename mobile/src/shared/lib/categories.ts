@@ -82,12 +82,16 @@ export type CategoryNameRejection = 'empty' | 'too_long' | 'reserved' | 'duplica
 /**
  * Validate a proposed category name for creation or rename.
  * `excludeId` is the category being renamed, so it does not collide with itself.
+ * `tombstonedNames` (F-064) are names still held by soft-deleted categories —
+ * without checking these too, deleting a category and reusing its name silently
+ * reattributes that category's historical reps to the new, unrelated record.
  * Returns null when the name is acceptable.
  */
 export function validateCategoryName(
   name: string,
   categories: RepCategory[],
   excludeId?: string,
+  tombstonedNames: string[] = [],
 ): CategoryNameRejection | null {
   const trimmed = name.trim();
   if (!trimmed) return 'empty';
@@ -97,7 +101,61 @@ export function validateCategoryName(
   if (categories.some(category => category.id !== excludeId && category.name.toLowerCase() === lower)) {
     return 'duplicate';
   }
+  if (tombstonedNames.some(tombstoned => tombstoned.toLowerCase() === lower)) {
+    return 'duplicate';
+  }
   return null;
+}
+
+/**
+ * Maps old name -> new name for every category whose name changed between
+ * `previousActive` and `nextActive` (matched by stable id). Feeds both F-017
+ * (migrate scheduledReps referencing the old name) and F-059 (translate a
+ * preserved Plan Session draft's category reference) from one rename detection.
+ */
+export function computeCategoryRenameMap(
+  previousActive: RepCategory[],
+  nextActive: RepCategory[],
+): Map<string, string> {
+  const renameMap = new Map<string, string>();
+  const previousById = new Map(previousActive.map(category => [category.id, category]));
+  for (const next of nextActive) {
+    const prior = previousById.get(next.id);
+    if (prior && prior.name !== next.name) {
+      renameMap.set(prior.name, next.name);
+    }
+  }
+  return renameMap;
+}
+
+/**
+ * F-106: smarter default seed for a new category's color -- first palette color
+ * unused by any active category, or (once the palette is fully used) the color
+ * used by the fewest active categories, ties broken by palette order. Not a
+ * validation block: the user can still manually override via the swatch picker.
+ */
+export function pickDefaultCategoryColor(
+  activeCategories: RepCategory[],
+  palette: readonly string[],
+): string {
+  const usageCounts = new Map<string, number>(palette.map(color => [color, 0]));
+  for (const category of activeCategories) {
+    if (usageCounts.has(category.color)) {
+      usageCounts.set(category.color, (usageCounts.get(category.color) ?? 0) + 1);
+    }
+  }
+  const unused = palette.find(color => (usageCounts.get(color) ?? 0) === 0);
+  if (unused) return unused;
+  let best = palette[0];
+  let bestCount = usageCounts.get(best) ?? 0;
+  for (const color of palette) {
+    const count = usageCounts.get(color) ?? 0;
+    if (count < bestCount) {
+      best = color;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 /** Resolve display label — orphaned names become Uncategorised. */

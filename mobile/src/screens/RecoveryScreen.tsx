@@ -5,7 +5,7 @@ import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../compone
 import { formatDuration } from '../shared/lib/format';
 import { getStartOfToday } from '../shared/lib/dateTime';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
-import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints } from '../shared/lib/load';
+import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints, isCountableLoadSession } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
@@ -43,7 +43,12 @@ export function RecoveryView({
   const tankPreview = useMemo(() => {
     const capacityPts = Math.round(getDailyCapacityPoints(userState.sessions));
     const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
-    const todayLoadSessions = userState.sessions.filter(session => session.startTime >= getStartOfToday());
+    // Same countable-session filter calculateDailyLoad uses internally (F-022) --
+    // otherwise the cap-messaging math below (positiveLoad/existingRecovery) can
+    // disagree with the before/after tank totals shown right next to it, since
+    // those totals already go through calculateDailyLoad's isCountableLoadSession
+    // gate and this computation previously did not.
+    const todayLoadSessions = userState.sessions.filter(session => session.startTime >= getStartOfToday() && isCountableLoadSession(session));
     const positiveLoad = todayLoadSessions.reduce((sum, session) => {
       const load = calculateSessionLoad(session);
       return load > 0 ? sum + load : sum;
@@ -196,7 +201,7 @@ export function RecoveryView({
 
         <View className="flex-row items-center justify-between">
           <Text className="text-xs text-ink-faint" style={{ fontVariant: ['tabular-nums'] }}>
-            {tankPreview.currentPct}% {'->'} {tankPreview.afterPct}% remaining
+            {tankPreview.currentPct}% → {tankPreview.afterPct}% remaining
           </Text>
           <Text className="text-xs font-semibold uppercase tracking-wide text-sage">
             Restores capacity

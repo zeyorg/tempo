@@ -39,7 +39,10 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 3,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 3);
-      const focus = window.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60);
+      // Manual/backfilled entries didn't happen live during the challenge window --
+      // excluding them matches stamina.ts and AppRoot.tsx's isFirstQualifyingRep,
+      // the other two places this same save path already excludes manual (F-129).
+      const focus = window.filter(s => !s.isManual && !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60);
       const days = new Set(focus.map(s => todayKeyFromTime(s.startTime)));
       return Math.min(3, days.size);
     },
@@ -52,7 +55,8 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 7,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 7);
-      return Math.min(3, window.filter(s => getRepStatus(s) === 'returned').length);
+      // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
+      return Math.min(3, window.filter(s => !s.isManual && getRepStatus(s) === 'returned').length);
     },
   },
   {
@@ -63,7 +67,9 @@ export const CHALLENGES: ChallengeDefinition[] = [
     durationDays: 30,
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 30);
+      // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
       return Math.min(1, window.filter(s =>
+        !s.isManual &&
         s.durationSeconds >= 45 * 60 &&
         getRepStatus(s) === 'completed' &&
         !s.isEmergencyUrge &&
@@ -121,8 +127,18 @@ export function getSuggestedChallenge(userState: UserState): ChallengeDefinition
   }) || null;
 }
 
+// A challenge's window has passed (start + durationDays) without completing.
+function isChallengeWindowExpired(startDate: string, durationDays: number): boolean {
+  const endDate = dateKeyDaysFromStart(startDate, durationDays);
+  return isAfterOrEqual(todayKey(), endDate);
+}
+
 export function startChallenge(userState: UserState, challengeId: string): UserState {
   if ((userState.activeChallenges || []).some(c => c.id === challengeId)) return userState;
+  // F-109: also refuse to (re-)start a challenge already completed, mirroring the
+  // active-challenges guard above -- otherwise a future caller could reintroduce
+  // an already-completed challenge and fire a duplicate completion later.
+  if ((userState.completedChallenges || []).some(c => c.id === challengeId)) return userState;
   const def = getChallengeById(challengeId);
   if (!def) return userState;
   const next: ChallengeProgress = { id: challengeId, startDate: todayKey(), progress: 0 };
@@ -135,6 +151,7 @@ export function syncChallengeProgress(userState: UserState): {
 } {
   const active = userState.activeChallenges || [];
   const completed = userState.completedChallenges || [];
+  const completedIds = new Set(completed.map(c => c.id));
   const newlyCompleted: ChallengeDefinition[] = [];
   const remaining: ChallengeProgress[] = [];
   const newCompleted: ChallengeProgress[] = [...completed];
@@ -147,8 +164,20 @@ export function syncChallengeProgress(userState: UserState): {
     }
     const progress = def.computeProgress(userState.sessions, item.startDate);
     if (progress >= def.target) {
-      newlyCompleted.push(def);
-      newCompleted.push({ ...item, progress, completedAt: Date.now() });
+      // F-109: never append a duplicate completion for an ID already completed.
+      if (!completedIds.has(item.id)) {
+        newlyCompleted.push(def);
+        newCompleted.push({ ...item, progress, completedAt: Date.now() });
+        completedIds.add(item.id);
+      }
+      // Already completed elsewhere -- drop the stale active entry silently.
+    } else if (isChallengeWindowExpired(item.startDate, def.durationDays)) {
+      // F-018: the challenge's window passed without completing. It did not
+      // complete, so it must not be added to completedChallenges -- just drop it
+      // from activeChallenges so AppRoot's auto-seed-replacement effect (which
+      // only fires when activeChallenges is empty) can pick a new one instead of
+      // being permanently blocked by a stale, unfinishable challenge.
+      continue;
     } else {
       remaining.push({ ...item, progress });
     }
