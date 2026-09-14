@@ -244,6 +244,47 @@ function TempoApp() {
   // account on the same device). Null = explicitly local-only; legacy-unknown
   // is quarantined until an account boundary replaces it.
   const ownerIdRef = useRef<CacheOwner>(null);
+
+  // F-099 achievement-unlock-timestamp live tracking, scoped to whichever
+  // account owns the current userState -- see the achievement-backfill
+  // effect further below for the full mechanism. Declared here (next to
+  // ownerIdRef, not next to that effect) specifically so every account-
+  // identity-replacing callback below (handleSignedIn, handleSignOut,
+  // handleDeleteAccount) can reset them via resetAchievementUnlockTracking.
+  //
+  // Tracks each achievement's locked/unlocked state as of the last time the
+  // effect below armed it -- not just "have we ever recorded a timestamp for
+  // it". `null` means UNARMED: no live-stamping baseline exists yet.
+  const previousAchievementUnlockedRef = useRef<Record<string, boolean> | null>(null);
+  // True once a cloud-sync pull has been observed to actually start for the
+  // CURRENTLY active account.
+  const cloudSyncObservedSyncingRef = useRef(false);
+
+  // Resets ALL F-099 achievement-unlock-tracking state above. These are
+  // plain in-memory refs -- replacing userState with a different owner's
+  // data does NOT reset them on its own, so without this, a newly-active
+  // account would inherit whatever account was previously active's live-
+  // tracking baseline and sync-observation history. Concretely: if the
+  // previous account's baseline says achievement X was already unlocked
+  // (`true`) while the new account has never unlocked it, or vice versa, the
+  // new account's real historical timestamp for X can be misread as a
+  // "just now" live transition and overwritten with `now()` the moment its
+  // synced session history arrives -- and a leaked `true` sync-observation
+  // flag could let the new account's backfill finalize before ITS OWN sync
+  // attempt has even started.
+  //
+  // Call this at every boundary where one account's state is REPLACED by a
+  // different owner's (a different account signing in, sign-out to the
+  // anonymous/local state, account deletion) -- one focused helper so a
+  // future auth path can't add a new account-replacing flow while forgetting
+  // to reset one of these refs individually. Do NOT call this for an
+  // ordinary same-account pull, foreground sync, or local state update --
+  // the whole point of these refs is to persist tracking correctly ACROSS
+  // the unchanged account's own renders.
+  const resetAchievementUnlockTracking = useCallback(() => {
+    previousAchievementUnlockedRef.current = null;
+    cloudSyncObservedSyncingRef.current = false;
+  }, []);
   const persistenceBarrierRef = useRef(createPersistenceBarrier());
   const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
@@ -785,6 +826,9 @@ function TempoApp() {
     setAccountEmail(emailIfPermanent(data.user));
     setAccountVerified(true);
     const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
+    // A different account's identity is taking over -- reset F-099's live-
+    // tracking state before `next` is processed (F-099 account-boundary fix).
+    if (!sameOwner) resetAchievementUnlockTracking();
     ownerIdRef.current = userId;
     setUserState(next);
     // A different account's state fully replaces local state here -- without
@@ -808,7 +852,7 @@ function TempoApp() {
     }
     if (navigateOnSuccess) navigate('profile', 'back');
     return true;
-  }, [invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [invalidateCloudAuthorization, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -839,6 +883,11 @@ function TempoApp() {
       return;
     }
     ownerIdRef.current = null;
+    // Signing out replaces the account's identity with the anonymous/local
+    // state -- reset F-099's live-tracking baseline/sync-observation state
+    // before that fresh state can be processed, or a later sign-in would
+    // still inherit the just-signed-out account's stale tracking.
+    resetAchievementUnlockTracking();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       // The preflight marker remains durable, so a restart still refuses to
       // reveal the old account cache even if the final replacement fails.
@@ -850,7 +899,7 @@ function TempoApp() {
     setCloudSyncStatus({ kind: 'idle' });
     setAccountEmail(null);
     setAccountVerified(false);
-  }, [invalidateCloudAuthorization]);
+  }, [invalidateCloudAuthorization, resetAchievementUnlockTracking]);
 
   const handleDeleteAccount = useCallback(async () => {
     const freshState = createFreshInstallState();
@@ -878,6 +927,11 @@ function TempoApp() {
     // Reset local state to fresh-install: prefs synced to this account are
     // gone too, so keeping them locally would be stale, orphaned data.
     ownerIdRef.current = null;
+    // The deleted account's identity is gone -- reset F-099's live-tracking
+    // baseline/sync-observation state before the fresh-install state can be
+    // processed, or a later sign-in would still inherit the deleted
+    // account's stale tracking.
+    resetAchievementUnlockTracking();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
     });
@@ -899,7 +953,7 @@ function TempoApp() {
     setAccountEmail(null);
     setAccountVerified(false);
     navigate('profile', 'back');
-  }, [applyReminderReconciliation, navigate]);
+  }, [applyReminderReconciliation, navigate, resetAchievementUnlockTracking]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session
@@ -987,25 +1041,16 @@ function TempoApp() {
     // when getSuggestedChallenge's totalReps/urgesHandled inputs can change.
   }, [loading, userState.onboardingComplete, userState.activeChallenges, userState.sessions.length]);
 
-  // Tracks each achievement's locked/unlocked state as of the last time the
-  // effect below armed it -- not just "have we ever recorded a timestamp for
-  // it". `null` means UNARMED: no live-stamping baseline exists yet, which is
-  // the state this must stay in for as long as cloud sync could still bring
-  // in more historical sessions (see the effect below for why). Most
-  // achievements only ever go locked -> unlocked once and stay unlocked, but
-  // longer-fuse (latest first-urge minute vs. rolling average) is NOT
-  // monotonic: it can unlock, re-lock on a later rep, and re-unlock again.
-  // Only a genuine locked -> unlocked TRANSITION against an ARMED baseline
-  // should ever (re-)stamp a timestamp, or a re-unlock would keep quoting its
-  // original unlock time instead of the real, most recent one (F-099 review
-  // follow-up).
-  const previousAchievementUnlockedRef = useRef<Record<string, boolean> | null>(null);
-  // True once a cloud-sync pull has been observed to actually start (see the
-  // achievement-backfill effect below, which uses this to avoid finalizing a
-  // historical backfill before a pending cloud merge could still bring in
-  // more historical sessions).
-  const cloudSyncObservedSyncingRef = useRef(false);
-
+  // previousAchievementUnlockedRef/cloudSyncObservedSyncingRef are declared
+  // earlier, next to ownerIdRef -- see resetAchievementUnlockTracking there
+  // for why. Most achievements only ever go locked -> unlocked once and stay
+  // unlocked, but longer-fuse (latest first-urge minute vs. rolling average)
+  // is NOT monotonic: it can unlock, re-lock on a later rep, and re-unlock
+  // again. Only a genuine locked -> unlocked TRANSITION against an ARMED
+  // baseline should ever (re-)stamp a timestamp, or a re-unlock would keep
+  // quoting its original unlock time instead of the real, most recent one
+  // (F-099 review follow-up).
+  //
   // Achievements are fully derived from sessions on every render (achievements.ts
   // has no persisted "unlocked" state), so Analytics' Latest milestone spotlight
   // has no way to know WHEN one was unlocked, only whether it currently is (F-099).

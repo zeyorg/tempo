@@ -28,7 +28,7 @@ function slice(marker: string, length = 900): string {
 // the new account's reminders except through the cancel-confirmed-first path.
 test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
   assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
-  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;', 500);
+  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;');
   assert.match(block, /if \(!sameOwner\) reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 

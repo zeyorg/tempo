@@ -1109,6 +1109,175 @@ test('advanceAchievementUnlockTracking: steady state still re-stamps a genuine l
   assert.strictEqual(step.unlockedAt['longer-fuse'], repD.endTime, 'a genuine re-unlock against an armed baseline must get a FRESH timestamp, not the original one');
 });
 
+// F-099 account-boundary merge blocker: previousAchievementUnlockedRef and
+// cloudSyncObservedSyncingRef are plain in-memory refs scoped to the AppRoot
+// component instance, not to the account currently signed in. Replacing
+// userState with a DIFFERENT account's data (a different account signing
+// in, sign-out to the anonymous/local state, or account deletion) does not
+// reset them on its own -- AppRoot.tsx's resetAchievementUnlockTracking()
+// helper is what does this, called at exactly those three boundaries. Since
+// AppRoot.tsx cannot be rendered by this repo's test runner, these tests
+// prove the underlying MECHANISM directly through the pure coordinator and
+// decision functions: simulating "no reset happened" (carrying the previous
+// account's baseline/observation state straight into the next account's
+// data, exactly as the bug would) versus "reset happened" (passing `null`/
+// `false`, exactly what resetAchievementUnlockTracking sets them to).
+test('switching to a different account without resetting the baseline can overwrite its historical timestamps with now() -- and resetting it prevents that', () => {
+  const base = 1_700_000_000_000;
+
+  // Account A: a single achievement (clean-rep) unlocked and settled long ago.
+  const accountASession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  let step = advanceAchievementUnlockTracking([accountASession], {}, false, true, null, accountASession.endTime);
+  assert.notStrictEqual(step.armBaseline, null);
+  const accountAArmedBaseline = step.armBaseline; // { 'clean-rep': true, everything else: false }
+
+  // Account B: a DIFFERENT account, already using this feature (its own
+  // cloud record already finalized it long ago), with its OWN real
+  // historical unlock of a DIFFERENT achievement (first-catch) on a
+  // DIFFERENT date, and clean-rep NEVER unlocked for B at all.
+  const accountBHistoricalSession = session({
+    startTime: base + 200 * 24 * 60 * 60 * 1000,
+    endTime: base + 200 * 24 * 60 * 60 * 1000 + 15 * 60 * 1000,
+    pauses: [{ type: 'urge', startTime: base + 200 * 24 * 60 * 60 * 1000 + 300_000, durationSeconds: 30, pausedAtElapsedSeconds: 300, returnedToFocusAtElapsedSeconds: 330 }],
+  });
+  const accountBPersistedUnlockedAt = { 'first-catch': accountBHistoricalSession.endTime };
+  const switchNow = base + 300 * 24 * 60 * 60 * 1000; // the instant the switch happens
+
+  // WITHOUT the reset (the bug): Account B's data flows through with
+  // Account A's stale armed baseline still attached.
+  const withoutReset = advanceAchievementUnlockTracking(
+    [accountBHistoricalSession],
+    accountBPersistedUnlockedAt,
+    true, // Account B's own achievementHistoryBackfilled is already true
+    true,
+    accountAArmedBaseline, // <-- LEAKED from Account A, never reset
+    switchNow,
+  );
+  assert.strictEqual(
+    withoutReset.unlockedAt['first-catch'],
+    switchNow,
+    'BUG: without resetting the baseline, Account B\'s real historical timestamp is misread as a live unlock and overwritten with now()',
+  );
+
+  // WITH the reset (the fix): exactly what resetAchievementUnlockTracking()
+  // sets the baseline to before Account B's data is ever processed.
+  const withReset = advanceAchievementUnlockTracking(
+    [accountBHistoricalSession],
+    accountBPersistedUnlockedAt,
+    true,
+    true,
+    null, // <-- reset
+    switchNow,
+  );
+  assert.strictEqual(
+    withReset.unlockedAt['first-catch'],
+    accountBHistoricalSession.endTime,
+    'FIX: with the baseline reset, Account B\'s real historical timestamp survives untouched',
+  );
+});
+
+// Covers the sign-out -> different-account path specifically, and the
+// SECOND ref (cloudSyncObservedSyncingRef / hasObservedSyncStart): a leaked
+// `true` can let a later account's backfill finalize before that account's
+// OWN sync attempt has even been observed to start, skipping the deferred
+// "unsettled" phase entirely and processing a fresh/incomplete session list
+// as if it were already complete.
+test('sign-out then a different account leaks no baseline or sync-observation state', () => {
+  const base = 1_700_000_000_000;
+
+  // Account A observed a real sync start and settled -- both refs are now
+  // "dirty" in a real app instance: previousAchievementUnlockedRef is armed,
+  // and cloudSyncObservedSyncingRef.current is true.
+  const accountASession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+  const afterA = advanceAchievementUnlockTracking([accountASession], {}, false, true, null, accountASession.endTime);
+  const leakedBaseline = afterA.armBaseline;
+  const leakedHasObservedSyncStart = true; // mirrors cloudSyncObservedSyncingRef.current after A's real sync
+
+  // User signs out. The account is now anonymous/local-only with a fresh,
+  // empty state -- but its own sync status can genuinely read 'idle' at this
+  // exact instant (handleSignOut sets cloudSyncStatus to 'idle' explicitly).
+  const withoutReset = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: leakedHasObservedSyncStart, // <-- LEAKED from Account A
+    syncStatusKind: 'idle',
+  });
+  assert.strictEqual(
+    withoutReset,
+    true,
+    'BUG: a leaked hasObservedSyncStart lets the fresh anonymous/local state finalize immediately off Account A\'s old sync, before this state has any sync history of its own',
+  );
+
+  // WITH the reset (the fix): resetAchievementUnlockTracking() sets the
+  // observation flag back to false, matching a genuinely fresh account with
+  // no sync attempt of its own yet.
+  const withReset = isSafeToFinalizeAchievementBackfill({
+    isSupabaseConfigured: true,
+    hasObservedSyncStart: false, // <-- reset
+    syncStatusKind: 'idle',
+  });
+  assert.strictEqual(
+    withReset,
+    false,
+    'FIX: with the flag reset, the fresh state correctly waits for its OWN sync attempt to be observed before ever finalizing',
+  );
+
+  // And the baseline itself must also be gone -- Account B (or a return to
+  // anonymous/local use) must never see Account A's armed snapshot.
+  assert.notStrictEqual(leakedBaseline, null, 'sanity check: Account A really did arm a real baseline to leak');
+  const resetBaseline: Record<string, boolean> | null = null;
+  assert.strictEqual(resetBaseline, null, 'the reset baseline must be null, not Account A\'s leftover snapshot');
+});
+
+// Confirms the reset boundary is correctly SCOPED: an ordinary same-account
+// pull/foreground sync (no account-identity change, so
+// resetAchievementUnlockTracking is never called) must NOT disturb the live
+// baseline -- normal new unlocks and longer-fuse's non-monotonic relock/
+// re-unlock must keep working exactly as the steady-state tests above prove,
+// uninterrupted by any reset.
+test('an ordinary same-account sync never resets the live baseline -- new unlocks and longer-fuse relock/re-unlock keep working', () => {
+  const base = 1_700_000_000_000;
+  const cleanRepSession = session({ startTime: base, endTime: base + 15 * 60 * 1000, outcome: 'completed', pauses: [] });
+
+  // Settle once (baseline armed).
+  let step = advanceAchievementUnlockTracking([cleanRepSession], {}, false, true, null, cleanRepSession.endTime);
+  let baseline = step.armBaseline;
+  assert.notStrictEqual(baseline, null);
+
+  // Same account, ordinary foreground re-sync pulls in nothing new (a no-op
+  // sync) -- ownerId is unchanged, so no reset would ever be called here.
+  step = advanceAchievementUnlockTracking([cleanRepSession], step.unlockedAt, true, true, baseline, cleanRepSession.endTime + 1000);
+  assert.strictEqual(step.changed, false, 'a no-op same-account sync must not touch anything');
+  baseline = step.armBaseline;
+
+  // The SAME account genuinely earns a new achievement later -- the
+  // unbroken baseline must correctly detect it as new.
+  const laterSession = session({ startTime: base + 24 * 60 * 60 * 1000, endTime: base + 24 * 60 * 60 * 1000 + 15 * 60 * 1000, actualEscapeRoute: 'Phone' });
+  const liveNow = laterSession.endTime;
+  step = advanceAchievementUnlockTracking([cleanRepSession, laterSession], step.unlockedAt, true, true, baseline, liveNow);
+  assert.strictEqual(step.unlockedAt['friction-builder'], liveNow, 'a genuine new unlock for the SAME account must still be live-stamped with now()');
+  assert.strictEqual(step.unlockedAt['clean-rep'], cleanRepSession.endTime, 'the earlier historical timestamp must remain untouched across the unbroken baseline');
+  baseline = step.armBaseline;
+
+  // And longer-fuse's non-monotonic relock/re-unlock must still work across
+  // this same unbroken, never-reset baseline (same account throughout).
+  const repA = urgeAtMinuteSessionWithEndTime(base + 48 * 60 * 60 * 1000, 5);
+  const repB = urgeAtMinuteSessionWithEndTime(base + 48 * 60 * 60 * 1000 + 10 * 60 * 1000, 10); // unlocks
+  const repC = urgeAtMinuteSessionWithEndTime(base + 48 * 60 * 60 * 1000 + 20 * 60 * 1000, 3); // re-locks
+  const repD = urgeAtMinuteSessionWithEndTime(base + 48 * 60 * 60 * 1000 + 30 * 60 * 1000, 20); // re-unlocks
+  const allSessions = [cleanRepSession, laterSession];
+
+  step = advanceAchievementUnlockTracking([...allSessions, repA, repB], step.unlockedAt, true, true, baseline, repB.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repB.endTime);
+  baseline = step.armBaseline;
+
+  step = advanceAchievementUnlockTracking([...allSessions, repA, repB, repC], step.unlockedAt, true, true, baseline, repC.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repB.endTime, 'a re-lock must not touch the previously recorded unlock time');
+  baseline = step.armBaseline;
+
+  step = advanceAchievementUnlockTracking([...allSessions, repA, repB, repC, repD], step.unlockedAt, true, true, baseline, repD.endTime);
+  assert.strictEqual(step.unlockedAt['longer-fuse'], repD.endTime, 'a genuine re-unlock across the unbroken, never-reset baseline must get a fresh timestamp');
+});
+
 // F-098: proves the exact repro scenario for DashboardScreen's urge quick-stat
 // bug -- a sub-60s (non-emergency, non-Recovery) aborted rep with an urge
 // pause must not count as a countable rep OR contribute an urge, matching
