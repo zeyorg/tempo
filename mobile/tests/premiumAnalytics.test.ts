@@ -4,6 +4,7 @@ import {
   getAvgDurationWindow,
   getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
+  getTrainingDaysInWindow,
 } from '../src/shared/lib/premiumAnalytics';
 import { SessionData } from '../src/shared/types';
 
@@ -109,4 +110,72 @@ test('premium analytics: earliest session offset caps historical navigation', ()
   const now = new Date(2026, 0, 29, 12).getTime();
   const offset = getEarliestSessionDayOffset([session({ startTime: now - 15 * DAY_MS })], now);
   assert.strictEqual(offset, 15);
+});
+
+// --- F-008: DST-crossing calendar-day arithmetic ---------------------------
+// 2026-03-08 is the US spring-forward transition in America/New_York (that
+// local day is only 23 hours). Flooring a millisecond difference between two
+// local midnights by a fixed 24h used to undercount the calendar-day gap by
+// one whenever the window spanned this day.
+
+test('getEarliestSessionDayOffset: a spring-forward (23h) day in the gap still counts as exactly one day', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+
+  try {
+    const now = new Date(2026, 2, 9, 12, 0).getTime(); // 2026-03-09 noon, the day after the transition
+    const earliestSession = session({ startTime: new Date(2026, 2, 8, 8, 0).getTime() }); // 2026-03-08 08:00
+    const offset = getEarliestSessionDayOffset([earliestSession], now);
+    // Old fixed-24h-ms code computed floor(23h / 24h) = 0 here; the correct
+    // calendar-day gap between 03-08 and 03-09 is 1.
+    assert.strictEqual(offset, 1);
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
+});
+
+test('getTrainingDaysInWindow: a window ending on the spring-forward day includes a session from earlier that same (23h) day', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+
+  try {
+    // now is exactly 1 week after the transition; the fixed-ms code
+    // subtracts a full 168h (this week was only 167h), landing the window's
+    // end on 2026-03-07 (one calendar day earlier than intended) instead of
+    // the correct 2026-03-08.
+    const now = new Date(2026, 2, 15, 0, 30).getTime();
+    const sessionOnTransitionDay = session({ startTime: new Date(2026, 2, 8, 0, 15).getTime() });
+
+    const days = getTrainingDaysInWindow([sessionOnTransitionDay], 1, now);
+    assert.strictEqual(days, 1, 'the 2026-03-08 session must fall inside the "1 week ago" window, not be excluded');
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
+});
+
+test('getAvgDurationWindow: a window ending on the spring-forward day includes a rep from earlier that same (23h) day', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+
+  try {
+    const now = new Date(2026, 2, 15, 0, 30).getTime();
+    const repOnTransitionDay = session({ startTime: new Date(2026, 2, 8, 0, 15).getTime(), durationSeconds: 42 * 60 });
+
+    const avg = getAvgDurationWindow([repOnTransitionDay], 1, now);
+    assert.strictEqual(avg, 42, 'the 2026-03-08 rep must fall inside the "1 week ago" window, not be excluded');
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
 });

@@ -1,10 +1,7 @@
-import { endOfDay, startOfDay, subDays } from 'date-fns';
+import { differenceInCalendarDays, endOfDay, startOfDay, subDays } from 'date-fns';
 import { SessionData } from '../types';
 import { getUrgeInsights } from './urgeInsights';
 import { isCountableFocusRep } from './trainingMetrics';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-const WEEK_MS = 7 * DAY_MS;
 
 function startOfIsoWeek(time: number): number {
   const date = startOfDay(new Date(time));
@@ -46,8 +43,12 @@ export function aggregateReturnRateByWindow(sessions: SessionData[], days: numbe
 }
 
 export function getAvgDurationWindow(sessions: SessionData[], weeksAgo: number, now = Date.now()): number | null {
-  const end = endOfDay(new Date(now - weeksAgo * WEEK_MS)).getTime();
-  const start = startOfDay(new Date(end - 6 * DAY_MS)).getTime();
+  // Calendar-week-safe subtraction (date-fns `subDays` respects local DST
+  // transitions), not a fixed 7*24h millisecond offset -- a fixed-ms offset
+  // can land on the wrong calendar day near local midnight during a
+  // DST-shifted week, mis-scoping which 7-day window is being averaged (F-008).
+  const end = endOfDay(subDays(new Date(now), weeksAgo * 7)).getTime();
+  const start = startOfDay(subDays(new Date(end), 6)).getTime();
   const reps = sessions.filter(session =>
     isCountableFocusRep(session) &&
     session.startTime >= start &&
@@ -60,8 +61,9 @@ export function getAvgDurationWindow(sessions: SessionData[], weeksAgo: number, 
 }
 
 export function getTrainingDaysInWindow(sessions: SessionData[], weeksAgo = 0, now = Date.now()): number {
-  const end = endOfDay(new Date(now - weeksAgo * WEEK_MS)).getTime();
-  const start = startOfDay(new Date(end - 6 * DAY_MS)).getTime();
+  // Same DST-safe calendar arithmetic as getAvgDurationWindow above (F-008).
+  const end = endOfDay(subDays(new Date(now), weeksAgo * 7)).getTime();
+  const start = startOfDay(subDays(new Date(end), 6)).getTime();
   return new Set(
     sessions
       .filter(session => isCountableFocusRep(session) && session.startTime >= start && session.startTime <= end)
@@ -82,7 +84,9 @@ export function getEarliestSessionDayOffset(sessions: SessionData[], now = Date.
     min === null ? session.startTime : Math.min(min, session.startTime)
   ), null);
   if (earliest === null) return 0;
-  const today = startOfDay(new Date(now)).getTime();
-  const earliestDay = startOfDay(new Date(earliest)).getTime();
-  return Math.max(0, Math.floor((today - earliestDay) / DAY_MS));
+  // `differenceInCalendarDays` counts local calendar days directly, unlike
+  // flooring a millisecond difference by a fixed 24h -- the latter can be off
+  // by a day across a DST-shifted week, prematurely limiting how far back a
+  // user can navigate analytics history (F-008).
+  return Math.max(0, differenceInCalendarDays(new Date(now), new Date(earliest)));
 }

@@ -1,4 +1,4 @@
-import { buildFocusTankBreakdown, formatSignedPoints, getFocusTankCapacityFill } from '../src/shared/lib/focusTankBreakdown';
+import { buildFocusTankBreakdown, formatSignedPoints, getFocusLoadSessionsForDay, getFocusTankCapacityFill } from '../src/shared/lib/focusTankBreakdown';
 import { SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -153,6 +153,39 @@ test('signed point formatting keeps zero neutral', () => {
   assert.strictEqual(formatSignedPoints(5), '+5 pts');
   assert.strictEqual(formatSignedPoints(-3), '-3 pts');
   assert.strictEqual(formatSignedPoints(0), '0 pts');
+});
+
+// F-008: `getFocusLoadSessionsForDay` used to compute `dayEnd = dayStart +
+// 24h` in fixed milliseconds. 2026-03-08 is the US spring-forward transition
+// in America/New_York, so that local calendar day is only 23 hours long --
+// `dayStart + 24h` overshoots into the FIRST hour of the next calendar day
+// (2026-03-09 01:00), wrongly scoping a session that starts there into
+// 03-08's Focus Tank day.
+test('a session in the first hour after a spring-forward day is not pulled into the prior (23h) day\'s window', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+
+  try {
+    const dayStart = new Date(2026, 2, 8, 0, 0, 0, 0).getTime(); // local midnight, 2026-03-08
+    const nextDayEarlySession = session({
+      id: 'next-day-early',
+      startTime: new Date(2026, 2, 9, 0, 30, 0, 0).getTime(), // local 00:30, 2026-03-09
+    });
+
+    const scoped = getFocusLoadSessionsForDay([nextDayEarlySession], dayStart);
+    assert.strictEqual(scoped.length, 0, 'a session starting on 03-09 must not be scoped into 03-08');
+
+    // Sanity: a session actually inside 03-08 (the short 23h day) is still included.
+    const sameDaySession = session({ id: 'same-day', startTime: new Date(2026, 2, 8, 23, 0, 0, 0).getTime() });
+    const includedSameDay = getFocusLoadSessionsForDay([sameDaySession], dayStart);
+    assert.strictEqual(includedSameDay.length, 1);
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
 });
 
 test('focus tank capacity fill preserves threshold boundaries', () => {

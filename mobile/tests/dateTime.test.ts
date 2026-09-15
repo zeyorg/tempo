@@ -1,9 +1,11 @@
 import {
   daysAgoForDayKey,
   formatClock,
+  formatDurationLabel,
   msUntilNextLocalDay,
   resolveDayKeySelection,
   timeFromDayKey,
+  todayKey,
   todayKeyFromTime,
 } from '../src/shared/lib/dateTime';
 
@@ -138,4 +140,64 @@ test('resolveDayKeySelection: a pinned date crossing a month boundary keeps its 
 test('resolveDayKeySelection: future dates are pinned rather than treated as today', () => {
   const now = at(2026, 7, 20, 8, 0);
   assert.deepStrictEqual(resolveDayKeySelection('2026-07-21', 7, now), { pinnedDayKey: '2026-07-21' });
+});
+
+// --- F-126: todayKey() must honor an injected clock like every sibling ------
+
+test('todayKey: accepts an injectable now and matches todayKeyFromTime for it', () => {
+  assert.strictEqual(todayKey(at(2026, 7, 20, 23, 59)), '2026-07-20');
+  assert.strictEqual(todayKey(at(2026, 12, 31, 0, 1)), '2026-12-31');
+  assert.strictEqual(todayKey(at(2026, 3, 8, 10, 0)), todayKeyFromTime(at(2026, 3, 8, 10, 0)));
+});
+
+test('todayKey: with no argument, agrees with a real "now" read via todayKeyFromTime', () => {
+  // Can't inject Date.now() itself, but both must independently derive the
+  // same local day for whatever instant is "now" -- this fails if todayKey
+  // ever regresses back to its own untestable `new Date()` clock read.
+  const before = Date.now();
+  const key = todayKey();
+  const after = Date.now();
+  assert.ok(
+    key === todayKeyFromTime(before) || key === todayKeyFromTime(after),
+    `expected ${key} to match todayKeyFromTime for "now" (${before}..${after})`,
+  );
+});
+
+// --- F-127: timeFromDayKey/daysAgoForDayKey reject invalid input -----------
+
+test('timeFromDayKey: throws on a malformed key instead of returning NaN', () => {
+  assert.throws(() => timeFromDayKey(''), /invalid day key/);
+  assert.throws(() => timeFromDayKey('not-a-date'), /invalid day key/);
+  assert.throws(() => timeFromDayKey('2026-7-20'), /invalid day key/);
+});
+
+test('timeFromDayKey: throws on a logically-invalid calendar date instead of silently rolling it over', () => {
+  // 2027 is not a leap year -- Feb 29 doesn't exist and would otherwise
+  // silently normalize to March 1 via the Date constructor's auto-rollover.
+  assert.throws(() => timeFromDayKey('2027-02-29'), /not a real calendar date/);
+  assert.throws(() => timeFromDayKey('2026-04-31'), /not a real calendar date/);
+  assert.throws(() => timeFromDayKey('2026-13-01'), /not a real calendar date/);
+});
+
+test('timeFromDayKey: still accepts every real calendar date, including a genuine leap day', () => {
+  assert.strictEqual(todayKeyFromTime(timeFromDayKey('2028-02-29')), '2028-02-29');
+  assert.strictEqual(todayKeyFromTime(timeFromDayKey('2026-04-30')), '2026-04-30');
+});
+
+test('daysAgoForDayKey: propagates the same validation instead of returning NaN', () => {
+  assert.throws(() => daysAgoForDayKey('not-a-date', at(2026, 7, 20)), /invalid day key/);
+});
+
+// --- F-128: formatDurationLabel clamps negative input -----------------------
+
+test('formatDurationLabel: clamps a negative value to 0 instead of rendering "-5m"', () => {
+  assert.strictEqual(formatDurationLabel(-5), '0m');
+  assert.strictEqual(formatDurationLabel(-1), '0m');
+});
+
+test('formatDurationLabel: positive values are unaffected by the clamp', () => {
+  assert.strictEqual(formatDurationLabel(0), '0m');
+  assert.strictEqual(formatDurationLabel(45), '45m');
+  assert.strictEqual(formatDurationLabel(90), '1h 30m');
+  assert.strictEqual(formatDurationLabel(120), '2h');
 });

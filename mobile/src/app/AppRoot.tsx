@@ -7,7 +7,7 @@ import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
-import { formatDurationLabel, msUntilNextLocalDay } from '../shared/lib/dateTime';
+import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../shared/lib/dateTime';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -1591,7 +1591,11 @@ function TempoApp() {
 
   const handleExportData = async (format: 'csv' | 'json') => {
     const sessions = userState.sessions;
-    const dateStamp = new Date().toISOString().slice(0, 10);
+    // Local calendar day, matching the export content's own per-row date and
+    // the in-app Log screen's local-day bucketing -- not the UTC day, which
+    // can name the file with the previous day's date shortly after local
+    // midnight (F-007).
+    const dateStamp = todayKeyFromTime(Date.now());
     const isCSV = format === 'csv';
     const payload = isCSV ? serializeToCSV(sessions) : serializeToJSON(sessions);
     const mimeType = isCSV ? 'text/csv' : 'application/json';
