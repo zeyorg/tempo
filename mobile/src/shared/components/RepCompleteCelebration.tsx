@@ -196,7 +196,16 @@ export function RepCompleteCelebration({
     return () => {
       if (haptic) clearTimeout(haptic);
     };
-  }, [visible, reduceMotion, fade, scale, lineA, lineB, lineC, lineD, segmentFill, hasNewLevelSegment]);
+    // Drive the whole entrance off `visible` only, matching DraggableSheet's
+    // own show/hide effect (DraggableSheet.tsx). `reduceMotion` starts false
+    // and can flip asynchronously (motion.ts); if it were a dependency here,
+    // that flip would re-run this effect while still visible -- replaying the
+    // entrance animation and double-firing `fireHaptic('return')`, and its
+    // cleanup would cancel the already-scheduled haptic timeout without
+    // rescheduling it (F-069). Reading `reduceMotion`'s value only at the
+    // moment the celebration opens (and ignoring a later flip) avoids both.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, fade, scale, lineA, lineB, lineC, lineD, segmentFill, hasNewLevelSegment]);
 
   // Background-aware auto-dismiss (F-085): a plain setTimeout here could fire
   // while the app is backgrounded, cascading straight through the rest of the

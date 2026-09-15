@@ -45,12 +45,37 @@ export function EmergencyUrgeSheet({
   // crediting the real time the user spent riding out the urge.
   const startRef = useRef<number | null>(null);
 
+  // Wall-clock countdown: anchored once per visible session, independent of
+  // `reduceMotion`. This used to live in the same effect as the breathing
+  // animation below, keyed on `reduceMotion` too -- an async reduceMotion
+  // flip (see motion.ts) re-ran that effect and re-anchored `startRef` to
+  // "now", skewing the displayed countdown by however long the flip took to
+  // land (up to ~1s) even though `seconds` itself was never reset (F-074).
+  // Splitting the anchor/interval into its own effect with no `reduceMotion`
+  // dependency means a later flip can no longer touch it.
   useEffect(() => {
     if (!visible) {
       setSeconds(EMERGENCY_URGE_SECONDS);
       setRoute(initial);
-      breath.value = 1;
       startRef.current = null;
+      return;
+    }
+    startRef.current = Date.now();
+    const tick = () => {
+      const elapsedSeconds = Math.floor((Date.now() - (startRef.current ?? Date.now())) / 1000);
+      setSeconds(Math.max(0, EMERGENCY_URGE_SECONDS - elapsedSeconds));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [visible, initial]);
+
+  // Breathing animation: legitimately reacts to `reduceMotion` -- unlike the
+  // countdown above, it's fine (desired, even) for a flip to switch it
+  // between the repeating breath cycle and the reduced-motion static state.
+  useEffect(() => {
+    if (!visible) {
+      breath.value = 1;
       return;
     }
     if (reduceMotion) {
@@ -64,15 +89,7 @@ export function EmergencyUrgeSheet({
         -1,
       );
     }
-    startRef.current = Date.now();
-    const tick = () => {
-      const elapsedSeconds = Math.floor((Date.now() - (startRef.current ?? Date.now())) / 1000);
-      setSeconds(Math.max(0, EMERGENCY_URGE_SECONDS - elapsedSeconds));
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [visible, initial, reduceMotion, breath]);
+  }, [visible, reduceMotion, breath]);
 
   const breathStyle = useAnimatedStyle(() => ({ transform: [{ scale: breath.value }] }));
 
