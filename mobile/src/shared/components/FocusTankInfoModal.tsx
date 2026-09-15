@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Info } from 'lucide-react-native';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
@@ -15,7 +15,7 @@ export function FocusTankInfoModal({
 
   if (!visible) return null;
 
-  return (
+  const content = (
     <View
       className="items-center justify-center px-5"
       style={{
@@ -150,6 +150,22 @@ export function FocusTankInfoModal({
       </ScrollView>
     </View>
   );
+
+  // FocusTankSheet renders this as a sibling of its parent DraggableSheet, and
+  // on iOS that parent promotes itself into a native Modal (a separate native
+  // layer the React tree's own zIndex cannot cross). Without the same
+  // promotion here, this explanation opened invisibly underneath the sheet
+  // (F-048). Presenting it in its own native Modal puts it above the already-
+  // presented parent Modal, since it mounts after the parent is already open.
+  if (Platform.OS === 'ios') {
+    return (
+      <Modal transparent visible animationType="none" presentationStyle="overFullScreen" onRequestClose={onClose}>
+        {content}
+      </Modal>
+    );
+  }
+
+  return content;
 }
 
 type ModeColor = 'muted' | 'sage' | 'clay' | 'ember';

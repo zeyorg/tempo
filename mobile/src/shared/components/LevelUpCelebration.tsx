@@ -270,7 +270,16 @@ export function LevelUpCelebration({
       clearTimeout(hapticTimer);
       clearTimeout(guardTimer);
     };
-  }, [visible, reduceMotion, soundEnabled, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
+    // Drive the whole entrance off `visible` only, matching DraggableSheet's
+    // own show/hide effect (DraggableSheet.tsx). Both `reduceMotion`
+    // (motion.ts) and `soundEnabled` can change while the celebration is
+    // still visible -- as a dependency, either would re-run this effect and
+    // replay the haptic/sound/animation/reset-dismiss-timer, and the
+    // re-run's cleanup would cancel the already-scheduled haptic/guard
+    // timers without rescheduling them (F-060). Reading both values only at
+    // the moment the celebration opens avoids that replay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, fade, medallion, bloom, pulse1, pulse2, burst, rise, lineA, lineB, lineC, lineD, lineF]);
 
   // Background-aware auto-advance (F-085): a plain setTimeout here could fire
   // while backgrounded, cascading straight into the milestone phase (and
@@ -302,6 +311,10 @@ export function LevelUpCelebration({
 
   return (
     <Animated.View
+      // Full-screen takeover: mark it modal so VoiceOver stops traversing the
+      // Dashboard/pager/nav siblings underneath, which stay mounted (just
+      // visually hidden) the whole time this is up (F-049).
+      accessibilityViewIsModal
       style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 110, backgroundColor: ESPRESSO }, backdropStyle]}
     >
       <Pressable

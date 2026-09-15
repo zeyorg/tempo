@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useId, useMemo, useState } from 'react';
+import React, { ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import Animated, {
@@ -29,9 +29,16 @@ const easeOut = Easing.out(Easing.cubic);
 function useChartEntrance(delay = 0) {
   const reduceMotion = useReducedMotionPreference();
   const entrance = useSharedValue(0);
+  // `reduceMotion` starts false and can flip asynchronously (see motion.ts).
+  // Without a guard, that flip re-runs this effect and resets `entrance` back
+  // to 0 before re-animating it to 1, producing a visible snap/flash restart
+  // on every chart (F-073). Only the first run (whichever `reduceMotion`
+  // value it sees) should drive the entrance; a later flip must not replay it.
+  const startedRef = useRef(false);
 
   useEffect(() => {
-    entrance.value = 0;
+    if (startedRef.current) return;
+    startedRef.current = true;
     entrance.value = reduceMotion
       ? withTiming(1, { duration: motion.duration.instant })
       : withDelay(delay, withTiming(1, { duration: CHART_ENTRANCE_DURATION_MS, easing: easeOut }));

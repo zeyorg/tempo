@@ -452,8 +452,12 @@ export function Onboarding({
             step >= 2 && step <= 4 ? stepEnterStyle : undefined,
           ]}
         >
-          {/* Back on the value screens only; the guided rep (5) is immersive, no chrome */}
-          {step > 1 && step <= 4 && (
+          {/* Back on the value screens and the reveal (6); the guided rep (5)
+              is immersive, no chrome. back()'s own step-6 special case
+              already routes correctly (to 4 with the guided rep disabled, to
+              5 by falling through otherwise) -- this render gate was simply
+              never extended to let users reach it (F-105). */}
+          {((step > 1 && step <= 4) || step === 6) && (
             <View className="mb-2">
               <IconButton icon={ArrowLeft} label="Back" onPress={back} />
             </View>

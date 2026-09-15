@@ -2122,6 +2122,7 @@ function TempoApp() {
     <Dashboard
       userState={userState}
       dayKey={dayKey}
+      isActive={screen === 'dashboard'}
       onStartRep={handleStartRecommended}
       onCustomizeRep={() => navigate('customize')}
       onRecoveryClick={() => setScreen('recovery')}
@@ -2195,6 +2196,7 @@ function TempoApp() {
     <AnalyticsView
       userState={userState}
       dayKey={dayKey}
+      isActive={screen === 'profile'}
       onNavigateToDashboard={() => setScreen('dashboard')}
       onNavigateToLog={(targetDayKey) => { setLogInitialDayKey(targetDayKey); setScreen('log'); }}
       onOpenSettings={() => setScreen('settings')}

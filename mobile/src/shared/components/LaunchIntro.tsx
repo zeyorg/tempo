@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withDelay, withTiming } from 'react-native-reanimated';
 import { TempoLogo } from './TempoLogo';
@@ -35,14 +35,37 @@ export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
   const revealWidth = useSharedValue(reduceMotion ? TEXT_REVEAL_WIDTH : 0);
   const containerOpacity = useSharedValue(1);
 
+  // `useReducedMotionPreference` always starts at `false` and flips
+  // asynchronously once AccessibilityInfo resolves (see motion.ts). If that
+  // flip lands mid-animation, this effect re-runs: its cleanup cancels the
+  // full-motion completion timer below, and the old code took the
+  // `if (reduceMotion) return;` early-return branch without ever scheduling
+  // a replacement completion -- so `introDone` never became true and the
+  // launch splash hung indefinitely (F-072). `introDoneRef` makes sure
+  // whichever branch runs first still reaches `setIntroDone(true)` exactly
+  // once, and a later flip can no longer skip that call.
+  const introDoneRef = useRef(false);
+
   useEffect(() => {
-    if (reduceMotion) return;
+    if (introDoneRef.current) return;
+
+    if (reduceMotion) {
+      introDoneRef.current = true;
+      logoBoxSize.value = LOGO_FINAL_BOX;
+      logoInnerScale.value = LOGO_FINAL_SCALE;
+      revealWidth.value = TEXT_REVEAL_WIDTH;
+      setIntroDone(true);
+      return;
+    }
 
     logoBoxSize.value = withDelay(REVEAL_DELAY, withTiming(LOGO_FINAL_BOX, { duration: REVEAL_DURATION, easing: motion.easing.out }));
     logoInnerScale.value = withDelay(REVEAL_DELAY, withTiming(LOGO_FINAL_SCALE, { duration: REVEAL_DURATION, easing: motion.easing.out }));
     revealWidth.value = withDelay(REVEAL_DELAY, withTiming(TEXT_REVEAL_WIDTH, { duration: REVEAL_DURATION, easing: motion.easing.out }));
 
-    const timer = setTimeout(() => setIntroDone(true), INTRO_TOTAL_DURATION);
+    const timer = setTimeout(() => {
+      introDoneRef.current = true;
+      setIntroDone(true);
+    }, INTRO_TOTAL_DURATION);
     return () => clearTimeout(timer);
   }, [reduceMotion]);
 
