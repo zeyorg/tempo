@@ -245,6 +245,40 @@ export function logDayKeys(now: number = Date.now()): string[] {
   return Array.from({ length: LOG_DAY_WINDOW }, (_, offset) => dayKeyForOffset(offset, now));
 }
 
+/**
+ * Whether a pinned day may step further in `deltaDays`' direction (F-112).
+ * Going older (`deltaDays > 0`) is blocked once the step would pass the
+ * user's actual earliest session day -- without this floor, "older" walks
+ * an unbroken string of guaranteed-empty days forever. Going newer
+ * (`deltaDays < 0`) is blocked once the step would move into the future --
+ * a pinned day's offset only goes negative if something upstream ever pins
+ * a future date, and a negative offset never re-enters the in-window range
+ * that would otherwise unpin it.
+ */
+export function canStepPinnedDay(deltaDays: number, steppedOffset: number, earliestSessionOffset: number): boolean {
+  if (deltaDays > 0 && steppedOffset > earliestSessionOffset) return false;
+  if (deltaDays < 0 && steppedOffset < 0) return false;
+  return true;
+}
+
+/**
+ * Functional updaters for the in-window day view (F-113). Passing these
+ * directly to `setDayView` (rather than a plain computed value closed over a
+ * render-scoped `offset`) means two taps queued in the same render/commit
+ * batch each see the other's result and move one day each, instead of both
+ * reading the same stale value and silently collapsing into one day of
+ * movement.
+ */
+export function stepDayViewOlder(prev: LogDayView): number {
+  const current = typeof prev === 'number' ? prev : 0;
+  return Math.min(LOG_DAY_WINDOW - 1, current + 1);
+}
+
+export function stepDayViewNewer(prev: LogDayView): number {
+  const current = typeof prev === 'number' ? prev : 0;
+  return Math.max(0, current - 1);
+}
+
 /** Human label for a day key: "Today", "Yesterday", or e.g. "Mon, Jun 1". */
 export function dayLabelForKey(dayKey: string, now: number = Date.now()): string {
   if (dayKey === dayKeyForOffset(0, now)) return 'Today';

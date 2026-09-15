@@ -1,4 +1,5 @@
 import {
+  canStepPinnedDay,
   formatDurationFilterLabel,
   filterLogSessions,
   getEffortStop,
@@ -8,11 +9,14 @@ import {
   getSessionKind,
   groupLogSessionsByDay,
   isHiddenShortRun,
+  LOG_DAY_WINDOW,
   matchesEffortFilter,
   matchesLogFilter,
   matchesDurationFilter,
   matchesOutcomeFilter,
   matchesTagFilter,
+  stepDayViewNewer,
+  stepDayViewOlder,
 } from '../src/shared/lib/logFilters';
 import { SessionData } from '../src/shared/types';
 
@@ -473,4 +477,59 @@ test('filterLogSessions composes effort + tag + type + outcome + duration', () =
 
   const result = filterLogSessions(sessions, 'reps', 'clean', '15to30', 'moderate', ['Clear goal']);
   assert.deepStrictEqual(result.map(s => s.id), ['match']);
+});
+
+// --- F-112: pinned-day floor/ceiling ----------------------------------------
+
+test('canStepPinnedDay: blocks going older once the step would pass the earliest session day', () => {
+  // Earliest session is 20 days ago; stepping older to day 20 is still fine,
+  // day 21 must be blocked.
+  assert.strictEqual(canStepPinnedDay(1, 20, 20), true);
+  assert.strictEqual(canStepPinnedDay(1, 21, 20), false);
+});
+
+test('canStepPinnedDay: allows going older freely while a user has no session history at all', () => {
+  // getEarliestSessionDayOffset returns 0 for an empty account, which must
+  // still allow reaching day 0 (today) but nothing older.
+  assert.strictEqual(canStepPinnedDay(1, 0, 0), true);
+  assert.strictEqual(canStepPinnedDay(1, 1, 0), false);
+});
+
+test('canStepPinnedDay: blocks going newer once the step would move into the future', () => {
+  assert.strictEqual(canStepPinnedDay(-1, 0, 20), true);
+  assert.strictEqual(canStepPinnedDay(-1, -1, 20), false);
+});
+
+test('canStepPinnedDay: never blocks a step that keeps moving safely within bounds', () => {
+  assert.strictEqual(canStepPinnedDay(1, 10, 20), true);
+  assert.strictEqual(canStepPinnedDay(-1, 10, 20), true);
+});
+
+// --- F-113: functional day-view updaters survive a same-render double-tap --
+
+test('stepDayViewOlder: two taps in the same render/commit batch each move one day', () => {
+  // This is exactly how React applies two functional updates enqueued from
+  // the same render: each sees the previous updater's result, not the same
+  // stale render-scoped value.
+  let state: number | 'all' = 3;
+  state = stepDayViewOlder(state);
+  state = stepDayViewOlder(state);
+  assert.strictEqual(state, 5, 'two queued updates must move two days, not collapse into one');
+});
+
+test('stepDayViewNewer: two taps in the same render/commit batch each move one day', () => {
+  let state: number | 'all' = 5;
+  state = stepDayViewNewer(state);
+  state = stepDayViewNewer(state);
+  assert.strictEqual(state, 3);
+});
+
+test('stepDayViewOlder: clamps at the end of the window and treats "all" as day 0', () => {
+  assert.strictEqual(stepDayViewOlder(LOG_DAY_WINDOW - 1), LOG_DAY_WINDOW - 1);
+  assert.strictEqual(stepDayViewOlder('all'), 1);
+});
+
+test('stepDayViewNewer: clamps at today and treats "all" as day 0', () => {
+  assert.strictEqual(stepDayViewNewer(0), 0);
+  assert.strictEqual(stepDayViewNewer('all'), 0);
 });

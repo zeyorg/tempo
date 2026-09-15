@@ -25,6 +25,7 @@ import {
   LogDayView,
   LogFilter,
   LogOutcomeFilter,
+  canStepPinnedDay,
   dayKeyForOffset,
   dayLabelForKey,
   filterLogSessionsForDay,
@@ -32,8 +33,11 @@ import {
   getHiddenShortRunCount,
   getLoggableSessions,
   groupLogSessionsByDay,
+  stepDayViewNewer,
+  stepDayViewOlder,
 } from '../shared/lib/logFilters';
-import { resolveDayKeySelection, timeFromDayKey } from '../shared/lib/dateTime';
+import { daysAgoForDayKey, resolveDayKeySelection, timeFromDayKey } from '../shared/lib/dateTime';
+import { getEarliestSessionDayOffset } from '../shared/lib/premiumAnalytics';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
@@ -227,11 +231,22 @@ export function LogView({
     [pinnedDayKey, now, userState.sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher],
   );
   const currentSection = pinnedSection ?? (typeof dayView === 'number' ? daySections[offset] : null);
+  // The earliest calendar day the user actually has a session on -- the floor
+  // a pinned day can never step past when going older (F-112). Falls back to
+  // 0 (today) when there are no sessions at all, which correctly disables
+  // "older" rather than allowing an unbounded walk through empty days.
+  const earliestSessionOffset = useMemo(
+    () => getEarliestSessionDayOffset(userState.sessions, now),
+    [userState.sessions, now],
+  );
+  const pinnedOffset = pinnedDayKey ? daysAgoForDayKey(pinnedDayKey, now) : null;
   // While pinned, the arrows step the pinned date itself; otherwise they page
   // the 7-day window exactly as before.
   const stepPinnedDay = (deltaDays: number) => {
     if (!pinnedDayKey) return false;
     const stepped = dayKeyForOffset(deltaDays, timeFromDayKey(pinnedDayKey));
+    const steppedOffset = daysAgoForDayKey(stepped, now);
+    if (!canStepPinnedDay(deltaDays, steppedOffset, earliestSessionOffset)) return true;
     const selection = resolveDayKeySelection(stepped, LOG_DAY_WINDOW, now);
     if ('offset' in selection) {
       setPinnedDayKey(null);
@@ -243,11 +258,14 @@ export function LogView({
   };
   const goOlder = () => {
     if (stepPinnedDay(1)) return;
-    setDayView(Math.min(LOG_DAY_WINDOW - 1, offset + 1));
+    // Functional updater (F-113): two chevron taps landing in the same
+    // render/commit batch must each move one day, not both read the same
+    // stale `offset` and silently collapse into a single day of movement.
+    setDayView(stepDayViewOlder);
   };
   const goNewer = () => {
     if (stepPinnedDay(-1)) return;
-    setDayView(Math.max(0, offset - 1));
+    setDayView(stepDayViewNewer);
   };
   const toggleAll = () => {
     setPinnedDayKey(null);
@@ -565,8 +583,12 @@ export function LogView({
           <LogDayBar
             dayView={dayView}
             label={currentSection?.label ?? 'Today'}
-            canGoOlder={pinnedDayKey !== null || (typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1)}
-            canGoNewer={pinnedDayKey !== null || (typeof dayView === 'number' && offset > 0)}
+            canGoOlder={pinnedDayKey !== null
+              ? pinnedOffset! < earliestSessionOffset
+              : (typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1)}
+            canGoNewer={pinnedDayKey !== null
+              ? pinnedOffset! > 0
+              : (typeof dayView === 'number' && offset > 0)}
             onOlder={goOlder}
             onNewer={goNewer}
             onToggleAll={toggleAll}

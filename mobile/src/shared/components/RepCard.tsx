@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { format } from 'date-fns';
 import { Activity, Route as RouteIcon } from 'lucide-react-native';
 import { formatDuration } from '../lib/format';
+import { getRepCardTargetStats } from '../lib/repCardStats';
 import { getRepStatus, getUrgeCount } from '../lib/trainingMetrics';
 import { resolveSessionCategoryColor, resolveSessionCategoryLabel } from '../lib/categories';
 import { RepCategory, SessionData } from '../types';
@@ -41,12 +42,12 @@ export function RepCard({
   const pill = statusPill(session);
   const urges = getUrgeCount(session);
   const minutes = Math.max(1, Math.round((session.durationSeconds || 0) / 60));
-  const target = session.targetDurationMinutes || minutes;
+  // No fallback to the session's own duration (F-116) -- see repCardStats.ts.
+  const { target, efficiency } = getRepCardTargetStats(session.targetDurationMinutes, minutes);
   const date = new Date(session.startTime);
   const day = format(date, 'MMM d').toUpperCase();
   const time = format(date, 'h:mm a');
   const route = session.actualEscapeRoute && session.actualEscapeRoute !== 'None' ? session.actualEscapeRoute : null;
-  const efficiency = target > 0 ? Math.min(100, Math.round((minutes / target) * 100)) : null;
   const categoryLabel = resolveSessionCategoryLabel(session, categories);
   const categoryColor = resolveSessionCategoryColor(session, categories);
   const showCategory = Boolean(session.category);
@@ -106,7 +107,7 @@ export function RepCard({
         {/* Stat row */}
         <View className="flex-row gap-2">
           <Stat label="Time" value={formatDuration(session.durationSeconds)} />
-          <Stat label="Target" value={`${target}m`} muted />
+          <Stat label="Target" value={target ? formatDuration(target * 60) : 'No target'} muted />
           <Stat label="Urges" value={String(urges)} accent={urges > 0 ? 'ember' : undefined} />
           {efficiency !== null && session.mode !== 'Recovery' && (
             <Stat label="Hit" value={`${efficiency}%`} muted />
