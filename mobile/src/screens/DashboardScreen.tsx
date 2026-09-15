@@ -278,6 +278,12 @@ export function Dashboard({
     setShowFocusTankSheet(false);
     setShowLevelSheet(false);
     setEditingRep(null);
+    // The first-run card's custom-duration picker (DurationPickerSheet) also
+    // renders via DraggableSheet's presentInModal path, so it's subject to
+    // the exact same native-Modal-escapes-tab-switch mechanism as the other
+    // three sheets above -- missing it here left it floating over whichever
+    // tab became active next, reachable by any first-time user (F-068).
+    setFirstRunCustomDurationOpen(false);
   }, [isActive]);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
