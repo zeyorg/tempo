@@ -11,6 +11,7 @@ import Animated, {
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
 import { COLORS } from '../lib/colors';
+import { computeLineChartGeometry, computeSegmentCounts } from '../lib/chartMath';
 
 const PAPER = COLORS.paper;
 const RULE = COLORS.ruleSoft;
@@ -176,8 +177,9 @@ export function SegmentedProgressArc({
   gapDegrees?: number;
 }) {
   const chartStyle = useChartEntrance(40);
-  const segmentCount = Math.max(1, Math.round(total));
-  const filledCount = Math.max(0, Math.min(segmentCount, Math.round(filled)));
+  // See chartMath.ts's computeSegmentCounts for why this needs an explicit
+  // finite guard rather than trusting Math.max(1, ...) alone (F-115).
+  const { segmentCount, filledCount } = computeSegmentCounts(total, filled);
   const radius = size / 2 - 4;
   const innerRadius = radius - strokeWidth;
   const halfSweep = (sweep * Math.PI / 180) / 2;
@@ -242,20 +244,21 @@ export function LineChart({
   const labelWidth = 36;
   const padX = labelWidth + 10;
   const padY = 16;
-  const innerWidth = width - padX - 10;
   const innerHeight = height - padY * 2;
-  const points = values.map((value, index) => {
-    const x = padX + (values.length === 1 ? innerWidth : (index / (values.length - 1)) * innerWidth);
-    const y = padY + (1 - Math.max(0, Math.min(1, value))) * innerHeight;
-    return { x, y };
-  });
-  const line = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
-  const area = points.length
-    ? `${line} L${points[points.length - 1].x},${height - padY} L${points[0].x},${height - padY} Z`
-    : '';
-  const activePoint = activeIndex === null ? null : points[activeIndex];
-  const activeValue = activeIndex === null ? null : values[activeIndex];
-  const activeLabel = activeIndex === null ? '' : labels?.[activeIndex] || `Week ${activeIndex + 1}`;
+  // See chartMath.ts's computeLineChartGeometry: a non-finite value
+  // (null/undefined/NaN) becomes a gap rather than a false-zero dip or a
+  // corrupted SVG path (F-114). Gapped points are never rendered as a dot,
+  // tooltip target, or accessibility label -- only real values are.
+  const { validPoints, linePath: line, areaPath: area } = computeLineChartGeometry(
+    values,
+    width,
+    height,
+    padX,
+    padY,
+  );
+  const activePoint = activeIndex === null ? null : validPoints[activeIndex];
+  const activeValue = activePoint ? activePoint.value : null;
+  const activeLabel = activePoint === null ? '' : labels?.[activePoint.index] || `Week ${activePoint.index + 1}`;
 
   return (
     <Animated.View style={[{ width: '100%', aspectRatio: width / height, position: 'relative' }, chartStyle]}>
@@ -285,15 +288,15 @@ export function LineChart({
         })}
         {!!area && <Path d={area} fill={`url(#${gradientId})`} />}
         {!!line && <Path d={line} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />}
-        {points.map((point, index) => (
-          <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={color} />
+        {validPoints.map((point, index) => (
+          <Circle key={point.index} cx={point.x} cy={point.y} r={index === validPoints.length - 1 ? 4.5 : 3} fill={color} />
         ))}
       </Svg>
-      {points.map((point, index) => (
+      {validPoints.map((point, index) => (
         <Pressable
-          key={index}
+          key={point.index}
           accessibilityRole="button"
-          accessibilityLabel={`${labels?.[index] || `Week ${index + 1}`}: ${Math.round(values[index] * 100)}% return rate`}
+          accessibilityLabel={`${labels?.[point.index] || `Week ${point.index + 1}`}: ${Math.round(point.value * 100)}% return rate`}
           onHoverIn={() => setActiveIndex(index)}
           onHoverOut={() => setActiveIndex(null)}
           onPress={() => setActiveIndex(index)}
