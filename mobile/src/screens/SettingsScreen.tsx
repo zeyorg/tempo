@@ -566,6 +566,11 @@ export function SettingsView({
           animationType="slide"
           presentationStyle="pageSheet"
           onRequestClose={() => { setShowAdd(false); resetDraftState(); }}
+          // `onRequestClose` only covers the Android back button. iOS's own
+          // swipe-to-dismiss gesture on a pageSheet modal doesn't fire it,
+          // so it left `showAdd` stuck true with the sheet permanently
+          // unopenable again until unrelated state changed (F-084).
+          onDismiss={() => { setShowAdd(false); resetDraftState(); }}
         >
           <View className="flex-1 bg-paper" style={{ paddingTop: insets.top }}>
             <View className="flex-row items-center gap-3 border-b border-rule px-4 py-3">

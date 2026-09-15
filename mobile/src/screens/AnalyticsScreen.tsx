@@ -218,6 +218,7 @@ export function AnalyticsView({
   syncStatus,
   onSignOut,
   onUpgrade,
+  isActive = true,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -232,6 +233,11 @@ export function AnalyticsView({
   syncStatus?: CloudSyncStatus;
   onSignOut?: () => void;
   onUpgrade?: (plan: PaywallPlan) => void;
+  /** Whether the Profile tab is the pager's current tab. AppRoot keeps every
+   * tab mounted (just panned off to the side), so a Modal-based sheet opened
+   * here stays presented above whichever tab becomes active next unless it's
+   * explicitly closed on a tab switch (F-068). */
+  isActive?: boolean;
 }) {
   const premium = isPremiumUser(userState.preferences);
   const sessionAnalytics = useMemo(() => {
@@ -286,7 +292,11 @@ export function AnalyticsView({
   );
   const isEmpty = metrics.totalReps === 0 && userState.sessions.length === 0;
   const [activeStage, setActiveStage] = useState<SkillStage | null>(null);
-  const [selectedAchievement, setSelectedAchievement] = useState<Achievement | null>(null);
+  // Store only the id and re-derive the live achievement below (not the
+  // whole object) -- holding a frozen object reference here meant the sheet
+  // kept showing stale progress/unlock data if `achievements` recomputed
+  // while it was open (F-068, same stale-reference mechanism as F-020).
+  const [selectedAchievementId, setSelectedAchievementId] = useState<string | null>(null);
   const [achievementSheetOpen, setAchievementSheetOpen] = useState(false);
 
   const showSkillPath = premium && metrics.totalReps >= SKILL_PATH_UNLOCK_REPS;
@@ -313,6 +323,22 @@ export function AnalyticsView({
   const [tankDayKey, setTankDayKey] = useState<string | null>(null);
   const [categoryPaywallOpen, setCategoryPaywallOpen] = useState(false);
   const [premiumAnalyticsPaywallOpen, setPremiumAnalyticsPaywallOpen] = useState(false);
+
+  // AppRoot's pager keeps every tab mounted and just pans the inactive ones
+  // off-screen (see AppRoot.tsx's tab track). A Modal-based sheet (iOS native
+  // Modal) opened from here ignores that offset entirely and stays presented
+  // above whichever tab becomes active next, so force-close local sheet
+  // state whenever this tab stops being the active one (F-068).
+  useEffect(() => {
+    if (isActive) return;
+    setLevelSheetOpen(false);
+    setFocusTankSheetOpen(false);
+    setTankDayKey(null);
+    setAchievementSheetOpen(false);
+    setActiveStage(null);
+    setCategoryPaywallOpen(false);
+    setPremiumAnalyticsPaywallOpen(false);
+  }, [isActive]);
   const tankDay = tankDayKey === null ? null : startOfDay(new Date(timeFromDayKey(tankDayKey)));
   // Chronologically most-recently-unlocked achievement (F-099), not whichever
   // happens to sit last in getAchievements' fixed array order.
@@ -532,7 +558,7 @@ export function AnalyticsView({
                     key={achievement.id}
                     achievement={achievement}
                     onPress={() => {
-                      setSelectedAchievement(achievement);
+                      setSelectedAchievementId(achievement.id);
                       setAchievementSheetOpen(true);
                     }}
                   />
@@ -570,7 +596,7 @@ export function AnalyticsView({
       />
     )}
     <AchievementDetailSheet
-      achievement={selectedAchievement}
+      achievement={selectedAchievementId ? achievements.find(a => a.id === selectedAchievementId) ?? null : null}
       visible={achievementSheetOpen}
       onClose={() => setAchievementSheetOpen(false)}
     />

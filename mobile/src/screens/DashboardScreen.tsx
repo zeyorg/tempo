@@ -131,6 +131,7 @@ export function Dashboard({
   openLadderSignal,
   onSaveScheduledRep,
   onDismissRingCoachmark,
+  isActive = true,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -148,6 +149,11 @@ export function Dashboard({
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
   /** Persists preferences.hasSeenRingCoachmark = true; wire in AppRoot to a setUserState/preferences update. */
   onDismissRingCoachmark?: () => void;
+  /** Whether the Home tab is the pager's current tab. AppRoot keeps every
+   * tab mounted (just panned off to the side), so a Modal-based sheet opened
+   * here stays presented above whichever tab becomes active next unless it's
+   * explicitly closed on a tab switch (F-068). */
+  isActive?: boolean;
 }) {
   const [now, setNow] = useState(() => new Date());
   const sessionAnalytics = useMemo(() => {
@@ -261,6 +267,18 @@ export function Dashboard({
     const interval = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(interval);
   }, []);
+
+  // AppRoot's pager keeps every tab mounted and just pans the inactive ones
+  // off-screen (see AppRoot.tsx's tab track). A Modal-based sheet (iOS native
+  // Modal) opened from here ignores that offset entirely and stays presented
+  // above whichever tab becomes active next, so force-close local sheet
+  // state whenever this tab stops being the active one (F-068).
+  useEffect(() => {
+    if (isActive) return;
+    setShowFocusTankSheet(false);
+    setShowLevelSheet(false);
+    setEditingRep(null);
+  }, [isActive]);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
