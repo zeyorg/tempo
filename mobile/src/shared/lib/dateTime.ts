@@ -3,12 +3,18 @@ export function getStartOfToday(now = Date.now()): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-export function todayKey() {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+/**
+ * Today's local day key. Accepts an injectable `now` (default `Date.now()`)
+ * like every other time-dependent function in this file (F-126) -- delegating
+ * to `todayKeyFromTime` also means this reads the same single clock source a
+ * test/debug harness mocks via `Date.now`, instead of an independent
+ * no-arg `new Date()` read that such a mock would silently miss.
+ */
+export function todayKey(now: number = Date.now()): string {
+  return todayKeyFromTime(now);
 }
 
-export function todayKeyFromTime(time: number) {
+export function todayKeyFromTime(time: number): string {
   const date = new Date(time);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -23,14 +29,33 @@ export function msUntilNextLocalDay(now: number = Date.now()): number {
   return Math.max(1, nextMidnight - now);
 }
 
+const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * A timestamp inside the local calendar day named by `dayKey` (local noon).
  * Noon keeps the value inside the intended day even across DST shifts, so it is
  * safe to use as the "now" anchor for day-window math.
+ *
+ * Throws on a malformed key or a logically-invalid calendar date (e.g.
+ * `2027-02-29`, which the `Date` constructor would otherwise silently roll
+ * into `2027-03-01`) instead of returning `NaN` or a silently-shifted date
+ * (F-127).
  */
 export function timeFromDayKey(dayKey: string): number {
+  if (!DAY_KEY_PATTERN.test(dayKey)) {
+    throw new Error(`timeFromDayKey: invalid day key "${dayKey}" (expected YYYY-MM-DD)`);
+  }
   const [year, month, day] = dayKey.split('-').map(Number);
-  return new Date(year, month - 1, day, 12, 0, 0, 0).getTime();
+  const time = new Date(year, month - 1, day, 12, 0, 0, 0).getTime();
+  const roundTrip = new Date(time);
+  if (
+    roundTrip.getFullYear() !== year ||
+    roundTrip.getMonth() !== month - 1 ||
+    roundTrip.getDate() !== day
+  ) {
+    throw new Error(`timeFromDayKey: "${dayKey}" is not a real calendar date`);
+  }
+  return time;
 }
 
 /**
@@ -74,9 +99,11 @@ export function formatClock(secs: number) {
 }
 
 export function formatDurationLabel(minutes: number) {
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
+  // Clamp negative input to 0 rather than rendering a nonsensical "-5m" (F-128).
+  const safeMinutes = Math.max(0, minutes);
+  if (safeMinutes < 60) return `${safeMinutes}m`;
+  const hours = Math.floor(safeMinutes / 60);
+  const mins = safeMinutes % 60;
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${mins}m`;
 }

@@ -1,4 +1,5 @@
 import { SessionData } from '../types';
+import { todayKeyFromTime } from './dateTime';
 
 /**
  * Serialize sessions to a CSV string.
@@ -22,7 +23,10 @@ export function serializeToCSV(sessions: SessionData[]): string {
   if (sessions.length === 0) return header + '\n';
 
   const rows = sessions.map(s => {
-    const date = new Date(s.startTime).toISOString().slice(0, 10);
+    // Local calendar day, matching how the in-app Log screen buckets the same
+    // session (`todayKeyFromTime` via logFilters.ts) -- not the UTC day, which
+    // can disagree with the local day near local midnight (F-007).
+    const date = todayKeyFromTime(s.startTime);
     const goal = csvEscape(s.goal ?? '');
     const durationMinutes = parseFloat((s.durationSeconds / 60).toFixed(2));
     const pauses = s.pauses ?? [];

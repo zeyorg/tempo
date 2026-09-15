@@ -1,10 +1,9 @@
+import { addDays } from 'date-fns';
 import { getModeLabel } from '../constants/session';
 import { SessionData } from '../types';
 import { COLORS } from './colors';
 import { getStartOfToday } from './dateTime';
 import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession } from './load';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type FocusTankBreakdownRow =
   | {
@@ -127,7 +126,12 @@ export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now(
 
 // Countable load sessions that fall on the single day starting at `dayStart`.
 export function getFocusLoadSessionsForDay(sessions: SessionData[], dayStart: number): SessionData[] {
-  const dayEnd = dayStart + DAY_MS;
+  // Calendar-day-safe "+1 day" (date-fns `addDays` respects local DST
+  // transitions), not a fixed 24h millisecond add -- a fixed 24h step lands an
+  // hour into the next calendar day on a 23h spring-forward day, or an hour
+  // short of it on a 25h fall-back day, mis-scoping which sessions count
+  // toward that day's Focus Tank (F-008).
+  const dayEnd = addDays(new Date(dayStart), 1).getTime();
   return sessions
     .filter(session => session.startTime >= dayStart && session.startTime < dayEnd && isCountableLoadSession(session))
     .sort((a, b) => a.startTime - b.startTime);
