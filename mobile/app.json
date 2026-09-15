@@ -68,7 +68,8 @@
           "backgroundColor": "#f8f2e6",
           "imageWidth": 140
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "inlineModules": {

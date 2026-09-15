@@ -1,6 +1,8 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -8,6 +10,7 @@ import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
 import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../shared/lib/dateTime';
+import { applyShutdownCompletion } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -24,6 +27,7 @@ import { getPendingReminderCancellation, setPendingReminderCancellation } from '
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
+import { exportDataNative } from '../shared/lib/exportNative';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -1472,19 +1476,9 @@ function TempoApp() {
 
   const handleCompleteShutdown = (firstTask: string, openLoops: string) => {
     const date = todayKey();
-    const trimmedFirstTask = firstTask.trim();
-    const trimmedLoops = openLoops.trim();
     setUserState(prev => ({
       ...prev,
-      lastShutdownDate: date,
-      tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: Date.now() } : prev.tomorrowsTask,
-      shutdownNotes:
-        trimmedFirstTask || trimmedLoops
-          ? [
-              ...(prev.shutdownNotes || []).filter(note => note.date !== date),
-              { id: createId(), date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: Date.now() },
-            ]
-          : prev.shutdownNotes || [],
+      ...applyShutdownCompletion(prev, firstTask, openLoops, date, createId),
     }));
     navigate('dashboard', 'back');
   };
@@ -1621,7 +1615,30 @@ function TempoApp() {
         Alert.alert('Export', 'Open this app in a browser to download your data.');
         return;
       }
-      await Share.share({ message: payload, title: `Tempo rep history (${format.toUpperCase()})` });
+      // Native: write the payload to a real file, then share that file's URI
+      // (F-077) -- see exportNative.ts for why (React Native core's
+      // Share.share only supports plain text, never an actual file).
+      const result = await exportDataNative(
+        {
+          fileName,
+          content: payload,
+          mimeType,
+          dialogTitle: `Tempo rep history (${format.toUpperCase()})`,
+          uti: isCSV ? 'public.comma-separated-values-text' : 'public.json',
+        },
+        {
+          writeFile: async (name, content) => {
+            const file = new File(Paths.cache, name);
+            await file.write(content);
+            return file.uri;
+          },
+          isSharingAvailable: () => Sharing.isAvailableAsync(),
+          share: (uri, options) => Sharing.shareAsync(uri, options),
+        },
+      );
+      if (!result.shared) {
+        Alert.alert('Export failed', 'Sharing is not available on this device.');
+      }
     } catch {
       Alert.alert('Export failed', 'Could not export data. Please try again.');
     }
