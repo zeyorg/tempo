@@ -624,7 +624,11 @@ export function Dashboard({
             <Text className="text-sm font-bold text-ink">Close Day</Text>
           </MotionPressable>
         </View>
-        {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
+        {/* Only offer Undo on the same day the shutdown happened -- bare
+            truthiness let this persist indefinitely across days, unlike the
+            Tomorrow-task card above which correctly gates on a day boundary
+            (F-075). */}
+        {userState.lastShutdownDate === todayKey() && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
       </Screen>
       <DurationPickerSheet
         visible={firstRunCustomDurationOpen}

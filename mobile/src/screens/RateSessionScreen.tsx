@@ -285,8 +285,11 @@ export function RateSession({
     const updatedPauses = pauseSource?.map(p => {
       if (p.type !== 'urge') return p;
       const edit = pauseEdits[p.startTime];
+      // Trim before the truthiness check, matching reflectionNote/goal below
+      // (F-088) -- otherwise whitespace-only text saved as a meaningful note.
+      const trimmedNote = edit?.note?.trim();
       const edited = edit
-        ? { ...p, ...(edit.category ? { category: edit.category } : {}), ...(edit.note ? { note: edit.note } : {}) }
+        ? { ...p, ...(edit.category ? { category: edit.category } : {}), ...(trimmedNote ? { note: trimmedNote } : {}) }
         : p;
       return edited;
     });

@@ -137,7 +137,7 @@ export function RecoveryView({
           Before the next rep.
         </Text>
         <AppText className="max-w-[310px] text-sm leading-5 text-ink-mute">
-          Take {duration} minutes to downshift. Come back with less friction.
+          Take {duration} minute{duration === 1 ? '' : 's'} to downshift. Come back with less friction.
         </AppText>
       </View>
 
