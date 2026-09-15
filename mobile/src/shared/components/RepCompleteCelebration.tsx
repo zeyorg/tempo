@@ -218,6 +218,10 @@ export function RepCompleteCelebration({
   return (
     <Animated.View
       pointerEvents="box-none"
+      // Full-screen takeover: mark it modal so VoiceOver stops traversing the
+      // Dashboard/pager/nav siblings underneath, which stay mounted (just
+      // visually hidden) the whole time this is up (F-049).
+      accessibilityViewIsModal
       style={[
         { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100 },
         backdropStyle,

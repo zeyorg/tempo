@@ -302,6 +302,10 @@ export function LevelUpCelebration({
 
   return (
     <Animated.View
+      // Full-screen takeover: mark it modal so VoiceOver stops traversing the
+      // Dashboard/pager/nav siblings underneath, which stay mounted (just
+      // visually hidden) the whole time this is up (F-049).
+      accessibilityViewIsModal
       style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 110, backgroundColor: ESPRESSO }, backdropStyle]}
     >
       <Pressable

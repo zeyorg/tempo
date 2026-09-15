@@ -776,6 +776,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
                   daysOfWeek: prev.daysOfWeek.includes(day) ? prev.daysOfWeek.filter(d => d !== day) : [...prev.daysOfWeek, day].sort(),
                 }))}
                 accessibilityRole="button"
+                accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
                 className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
               >
                 <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
@@ -787,6 +788,8 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
           <View className="mb-5 flex-row flex-wrap gap-2">
             {[10, 15, 25, 45, 60].map(item => (
               <MotionPressable key={item} onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
+                accessibilityRole="button"
+                accessibilityState={{ selected: draft.durationMinutes === item }}
                 className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}>
                 <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(item)}</Text>
               </MotionPressable>
@@ -805,6 +808,8 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
           <View className="mb-5 flex-row gap-1.5">
             {INTENSITY_STOPS.map(item => (
               <MotionPressable key={item.stop} onPress={() => setStop(item.stop)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: stop === item.stop }}
                 className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (stop === item.stop ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
                 <Text className={'text-xs font-bold ' + (stop === item.stop ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
               </MotionPressable>

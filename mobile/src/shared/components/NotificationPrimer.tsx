@@ -79,6 +79,10 @@ export function NotificationPrimer({
   return (
     <Animated.View
       pointerEvents="box-none"
+      // Full-screen takeover: mark it modal so VoiceOver stops traversing the
+      // Dashboard/pager/nav siblings underneath, which stay mounted (just
+      // visually hidden) the whole time this is up (F-049).
+      accessibilityViewIsModal
       style={[
         { position: 'absolute', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, zIndex: 110 },
         backdropStyle,
