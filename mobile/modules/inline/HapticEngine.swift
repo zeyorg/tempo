@@ -3,6 +3,7 @@ import CoreHaptics
 
 class HapticEngine: Module {
   private var engine: CHHapticEngine?
+  private var activePlayer: CHHapticPatternPlayer?
   private var supportsHaptics = false
 
   private func boot() {
@@ -31,13 +32,19 @@ class HapticEngine: Module {
     )
   }
 
-  private func fire(_ events: [CHHapticEvent]) {
-    guard supportsHaptics, let engine else { return }
+  private func fire(_ events: [CHHapticEvent]) -> Bool {
+    guard supportsHaptics, let engine else { return false }
+    try? activePlayer?.stop(atTime: CHHapticTimeImmediate)
     do {
       let pattern = try CHHapticPattern(events: events, parameters: [])
       let player = try engine.makePlayer(with: pattern)
       try player.start(atTime: CHHapticTimeImmediate)
-    } catch {}
+      activePlayer = player
+      return true
+    } catch {
+      activePlayer = nil
+      return false
+    }
   }
 
   func definition() -> ModuleDefinition {
@@ -45,22 +52,22 @@ class HapticEngine: Module {
 
     OnCreate { boot() }
 
-    Function("play") { (moment: String) in
+    Function("play") { (moment: String) -> Bool in
       switch moment {
       case "start":
         // Light single tap — rep begins
-        fire([transient(0.4, 0.6, at: 0)])
+        return fire([transient(0.4, 0.6, at: 0)])
 
       case "urge":
         // Double pulse — attention needed
-        fire([
+        return fire([
           transient(0.6, 0.5, at: 0),
           transient(0.75, 0.5, at: 0.15),
         ])
 
       case "surfComplete":
         // Rising trio — you surfed the urge
-        fire([
+        return fire([
           transient(0.4, 0.4, at: 0),
           transient(0.62, 0.55, at: 0.1),
           transient(0.85, 0.7, at: 0.22),
@@ -68,11 +75,11 @@ class HapticEngine: Module {
 
       case "complete":
         // Heavy single — clean finish
-        fire([transient(1.0, 0.7, at: 0)])
+        return fire([transient(1.0, 0.7, at: 0)])
 
       case "return":
         // Escalating build then heavy hit — the return moment
-        fire([
+        return fire([
           transient(0.35, 0.3, at: 0),
           transient(0.55, 0.4, at: 0.1),
           transient(0.75, 0.55, at: 0.22),
@@ -80,7 +87,7 @@ class HapticEngine: Module {
         ])
 
       default:
-        break
+        return false
       }
     }
   }

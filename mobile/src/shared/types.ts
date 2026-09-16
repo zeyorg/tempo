@@ -116,6 +116,8 @@ export interface ShutdownNote {
 
 export interface UserPreferences {
   soundEnabled?: boolean;
+  // On by default: vibration feedback for rep milestones and urges.
+  hapticsEnabled?: boolean;
   notificationsEnabled?: boolean;
   notificationsAsked?: boolean;
   // Opt-in: a single neutral notification if a rep runs well past its target

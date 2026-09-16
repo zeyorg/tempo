@@ -25,6 +25,7 @@ import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill }
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { playSound, preloadSound } from '../shared/lib/sounds';
+import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
@@ -396,6 +397,10 @@ function TempoApp() {
   useEffect(() => {
     userStateRef.current = userState;
   }, [userState]);
+
+  useEffect(() => {
+    setHapticsEnabled(userState.preferences?.hapticsEnabled !== false);
+  }, [userState.preferences?.hapticsEnabled]);
 
   const navigate = useCallback((to: AppScreen, type: TransitionType = 'forward') => {
     setTransitionType(type);
