@@ -1,4 +1,4 @@
-import { PREMIUM_GATE_CTA_LABEL } from './premiumGate';
+import { getPremiumGateCtaLabel } from './premiumGate';
 
 export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
@@ -13,23 +13,6 @@ export const PAYWALL_LIVE = process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'tru
 export function resolvePaywallChoice(plan: PaywallChoice, betaUnlock = PAYWALL_LIVE): PaywallChoice {
   return betaUnlock ? plan : 'free';
 }
-
-// Beta-honest paywall copy. Keyed off PAYWALL_LIVE deliberately rather than a
-// second IS_BETA flag: while PAYWALL_LIVE is true the app grants premium with
-// no billing wired up, so the CTA must not promise a charge that never happens
-// (a tester tapping "Start 7-day free trial" and seeing nothing bill them was
-// the original confusion). Production omits the internal beta flag, reverting
-// the behavior and copy together so the two cannot drift.
-// Keep the CTA short: PaywallContinueButton renders it at text-lg bold with
-// numberOfLines={1}, so anything past ~24 characters ellipsizes on a 375pt
-// screen instead of wrapping.
-export const PAYWALL_CTA_LABEL = PAYWALL_LIVE
-  ? 'Unlock free for beta'
-  : PREMIUM_GATE_CTA_LABEL;
-
-export const PAYWALL_PRICE_SUBLINE = PAYWALL_LIVE
-  ? 'Free during beta · no charge'
-  : 'No commitment · cancel anytime';
 
 export type PaywallPlanOption = {
   id: PaywallPlan;
@@ -47,6 +30,76 @@ export const PAYWALL_TRIAL = {
   reminderTiming: '2 days before billing',
   accessLabel: 'Start training with Premium today.',
 } as const;
+
+export type PaywallPresentationCopy = {
+  ctaLabel: string;
+  priceSubline: string;
+  trialBadge: string;
+  confirmationTitle: string;
+  confirmationSubhead: string;
+  confirmationCtaLabel: string;
+  confirmationCloseLabel: string;
+  exitDescription: string;
+  weeklyPlanTitle: string;
+  weeklyPlanDetail: (billing: string) => string;
+  exitCtaLabel: string;
+  exitFootnote: string;
+};
+
+// Keep all paywall state copy in one production model so beta never inherits
+// trial/billing promises and purchase copy cannot drift from PAYWALL_TRIAL.
+// The optional arguments make the contract testable with a changed trial
+// length without changing the configured product value.
+export function getPaywallCtaLabel(
+  betaUnlock = PAYWALL_LIVE,
+  trialDays = PAYWALL_TRIAL.trialDays,
+): string {
+  return betaUnlock ? 'Unlock free for beta' : getPremiumGateCtaLabel(trialDays);
+}
+
+export function getPaywallPresentationCopy(
+  betaUnlock = PAYWALL_LIVE,
+  trialDays = PAYWALL_TRIAL.trialDays,
+): PaywallPresentationCopy {
+  const ctaLabel = getPaywallCtaLabel(betaUnlock, trialDays);
+
+  if (betaUnlock) {
+    return {
+      ctaLabel,
+      priceSubline: 'Free during beta · no charge',
+      trialBadge: 'Free for beta testers',
+      confirmationTitle: 'Premium is free during beta.',
+      confirmationSubhead: 'Unlock everything at no cost, with no card required.',
+      confirmationCtaLabel: ctaLabel,
+      confirmationCloseLabel: 'Close Premium confirmation',
+      exitDescription: 'You can keep training for free. Premium is free while Tempo is in beta.',
+      weeklyPlanTitle: 'Unlock Premium during beta',
+      weeklyPlanDetail: () => 'Full Premium access at no charge while Tempo is in beta.',
+      exitCtaLabel: ctaLabel,
+      exitFootnote: 'Premium stays free while Tempo is in beta. No card or billing is required.',
+    };
+  }
+
+  return {
+    ctaLabel,
+    priceSubline: 'No commitment · cancel anytime',
+    trialBadge: `${trialDays}-day free trial`,
+    confirmationTitle: 'How your trial works.',
+    confirmationSubhead: 'Review the trial, reminder, and billing details before the final tap.',
+    confirmationCtaLabel: ctaLabel,
+    confirmationCloseLabel: 'Close trial confirmation',
+    exitDescription: 'You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.',
+    weeklyPlanTitle: 'Weekly trial',
+    weeklyPlanDetail: billing => `${trialDays} days free, then ${billing}. Cancel anytime.`,
+    exitCtaLabel: ctaLabel,
+    exitFootnote: `${trialDays}-day trial applies before billing starts. No charge today.`,
+  };
+}
+
+// Keep the existing exports as the render-time defaults used by PaywallView.
+// They now all derive from the same configured mode/trial model.
+export const PAYWALL_CTA_LABEL = getPaywallCtaLabel();
+export const PAYWALL_PRICE_SUBLINE = getPaywallPresentationCopy().priceSubline;
 
 export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
   annual: {
@@ -77,11 +130,9 @@ export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
 };
 
 // Badge above the headline. During beta there is no trial to count down --
-// access simply does not expire -- so promising "7-day" would start a clock
-// that never runs.
-export const PAYWALL_TRIAL_BADGE = PAYWALL_LIVE
-  ? 'Free for beta testers'
-  : `${PAYWALL_TRIAL.trialDays}-day free trial`;
+// access simply does not expire -- so promising a fixed trial length would
+// start a clock that never runs.
+export const PAYWALL_TRIAL_BADGE = getPaywallPresentationCopy().trialBadge;
 
 // Per-plan fine print. Prices stay on the cards (useful beta signal), but the
 // "...after trial" tail has to go: nothing is charged after anything.

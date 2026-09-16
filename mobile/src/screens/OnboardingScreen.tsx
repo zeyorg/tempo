@@ -15,7 +15,7 @@ import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
-import { formatPaywallDate, getBillingDate, getPlanFinePrint, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_CTA_LABEL, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -650,7 +650,7 @@ export function Onboarding({
                 onClose={handleDismissTrialConfirmation}
               />
               <View className="mt-4">
-                <PaywallContinueButton label="Start trial" onPress={handleAcceptTrialConfirmation} />
+                <PaywallContinueButton label={PAYWALL_CTA_LABEL} onPress={handleAcceptTrialConfirmation} />
                 <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
                   {getPlanFinePrint(selectedPlan)}.
                 </Text>
@@ -1033,6 +1033,7 @@ function PaywallExitDrawer({
   const { height } = useWindowDimensions();
   const compact = height < 760;
   const weeklyPlan = PAYWALL_PLAN_OPTIONS.weekly;
+  const copy = getPaywallPresentationCopy();
 
   return (
     <DraggableSheet
@@ -1068,22 +1069,22 @@ function PaywallExitDrawer({
         </View>
 
         <AppText className={`${compact ? 'text-sm leading-5' : 'text-sm leading-6'} text-ink-mute`}>
-          You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.
+          {copy.exitDescription}
         </AppText>
 
         {onChooseWeekly && weeklyPlan ? (
           <MotionPressable
             onPress={onChooseWeekly}
             accessibilityRole="button"
-            accessibilityLabel={`Start trial with ${weeklyPlan.label}`}
+            accessibilityLabel={`${copy.exitCtaLabel} with ${weeklyPlan.label}`}
             className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-4"
             pressScale={0.985}
           >
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1">
-                <Text className="text-base font-bold text-ink">Weekly trial</Text>
+                <Text className="text-base font-bold text-ink">{copy.weeklyPlanTitle}</Text>
                 <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
-                  7 days free, then {weeklyPlan.billing}. Cancel anytime.
+                  {copy.weeklyPlanDetail(weeklyPlan.billing)}
                 </Text>
               </View>
               <View className="items-end">
@@ -1101,11 +1102,11 @@ function PaywallExitDrawer({
             <MotionPressable
               onPress={onChooseWeekly}
               accessibilityRole="button"
-              accessibilityLabel="Start 7-day trial"
+              accessibilityLabel={copy.exitCtaLabel}
               className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
               pressScale={0.985}
             >
-              <Text className="text-base font-bold text-paper">Start 7-day trial</Text>
+              <Text className="text-base font-bold text-paper">{copy.exitCtaLabel}</Text>
             </MotionPressable>
           ) : null}
           <MotionPressable
@@ -1129,7 +1130,7 @@ function PaywallExitDrawer({
         </View>
 
         <Text className="text-center text-xs leading-4 text-ink-faint">
-          7-day trial applies before billing starts. No charge today.
+          {copy.exitFootnote}
         </Text>
       </View>
     </DraggableSheet>
@@ -1150,6 +1151,7 @@ function TrialConfirmationStep({
   const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
   const reminderDate = formatPaywallDate(getReminderDate());
   const billingDate = formatPaywallDate(getBillingDate());
+  const copy = getPaywallPresentationCopy();
 
   // While PAYWALL_LIVE is true there is no trial clock and no billing date, so
   // the countdown timeline would name a charge that never arrives. Show what
@@ -1211,7 +1213,7 @@ function TrialConfirmationStep({
         <MotionPressable
           onPress={onClose}
           accessibilityRole="button"
-          accessibilityLabel="Close trial confirmation"
+          accessibilityLabel={copy.confirmationCloseLabel}
           hitSlop={10}
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
           pressScale={0.96}
@@ -1224,10 +1226,10 @@ function TrialConfirmationStep({
         className="text-ink"
         style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
       >
-        How your trial works.
+        {copy.confirmationTitle}
       </Text>
       <AppText className={`${compact ? 'mt-1 text-xs leading-4' : 'mt-2 text-sm leading-5'} text-ink-mute`}>
-        Review the trial, reminder, and billing details before the final tap.
+        {copy.confirmationSubhead}
       </AppText>
 
       <View className={`${compact ? 'mt-5' : 'mt-7'} rounded-xl border border-rule bg-paper-lift px-4 ${compact ? 'py-4' : 'py-5'}`}>

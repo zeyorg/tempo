@@ -1,14 +1,16 @@
 import assert from 'assert';
 import {
   getPlanFinePrint,
+  getPaywallCtaLabel,
+  getPaywallPresentationCopy,
   PaywallPlan,
   PAYWALL_CTA_LABEL,
   PAYWALL_LIVE,
   PAYWALL_PLAN_OPTIONS,
   PAYWALL_PRICE_SUBLINE,
+  PAYWALL_TRIAL,
   PAYWALL_TRIAL_BADGE,
 } from '../src/shared/constants/paywall';
-import { PREMIUM_GATE_CTA_LABEL } from '../src/shared/constants/premiumGate';
 
 declare const test: (name: string, fn: () => void) => void;
 
@@ -54,10 +56,30 @@ test('no beta paywall surface promises a charge while PAYWALL_LIVE is true', () 
 // the real purchase copy.
 test('the production-default path restores the real purchase copy', () => {
   if (PAYWALL_LIVE) return;
-  assert.strictEqual(PAYWALL_CTA_LABEL, PREMIUM_GATE_CTA_LABEL);
+  assert.strictEqual(PAYWALL_CTA_LABEL, getPaywallCtaLabel(false));
   assert.strictEqual(PAYWALL_PRICE_SUBLINE, 'No commitment · cancel anytime');
-  assert.strictEqual(PAYWALL_TRIAL_BADGE, '7-day free trial');
+  assert.strictEqual(PAYWALL_TRIAL_BADGE, `${PAYWALL_TRIAL.trialDays}-day free trial`);
   for (const plan of PLANS) {
     assert.strictEqual(getPlanFinePrint(plan), PAYWALL_PLAN_OPTIONS[plan].finePrint);
   }
+});
+
+test('live purchase CTA and confirmation copy follow a changed configured trial length', () => {
+  assert.strictEqual(getPaywallCtaLabel(false, 14), 'Start 14-day free trial');
+  const copy = getPaywallPresentationCopy(false, 14);
+  assert.strictEqual(copy.ctaLabel, 'Start 14-day free trial');
+  assert.strictEqual(copy.confirmationCtaLabel, 'Start 14-day free trial');
+  assert.strictEqual(copy.trialBadge, '14-day free trial');
+  assert.match(copy.exitFootnote, /^14-day trial/);
+});
+
+test('beta confirmation and exit copy make free access explicit without trial or billing promises', () => {
+  const copy = getPaywallPresentationCopy(true, 14);
+  const confirmation = `${copy.confirmationTitle} ${copy.confirmationSubhead} ${copy.confirmationCtaLabel}`;
+  const exit = `${copy.exitDescription} ${copy.weeklyPlanTitle} ${copy.weeklyPlanDetail('$2.99 per week')} ${copy.exitCtaLabel} ${copy.exitFootnote}`;
+
+  assert.match(confirmation, /free/i);
+  assert.doesNotMatch(confirmation, /trial|billing|renew|charge[ds]?\b|\$/i);
+  assert.match(exit, /free|no charge/i);
+  assert.doesNotMatch(exit, /\btrial\b|\brenew(?:s|al)?\b|\bbilled\b|\$/i);
 });
