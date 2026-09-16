@@ -65,7 +65,15 @@ export function NotificationPrimer({
     scale.value = withSpring(1, { damping: 9, stiffness: 140 });
     lineA.value = withDelay(NOTIFICATION_LINE_A_DELAY_MS, withTiming(1, { duration: NOTIFICATION_LINE_FADE_MS }));
     lineB.value = withDelay(NOTIFICATION_LINE_B_DELAY_MS, withTiming(1, { duration: NOTIFICATION_LINE_FADE_MS }));
-  }, [visible, reduceMotion, fade, scale, lineA, lineB]);
+    // Drive the whole entrance off `visible` only, matching DraggableSheet's
+    // own show/hide effect (DraggableSheet.tsx). `reduceMotion` starts false
+    // and can flip asynchronously (motion.ts); if it were a dependency here,
+    // that flip would re-run this effect while still visible, re-triggering
+    // the delayed line-fade sequences on top of themselves for a visible
+    // double-entrance flash (F-070). Reading its value only at the moment
+    // the primer opens avoids that replay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, fade, scale, lineA, lineB]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -79,6 +87,10 @@ export function NotificationPrimer({
   return (
     <Animated.View
       pointerEvents="box-none"
+      // Full-screen takeover: mark it modal so VoiceOver stops traversing the
+      // Dashboard/pager/nav siblings underneath, which stay mounted (just
+      // visually hidden) the whole time this is up (F-049).
+      accessibilityViewIsModal
       style={[
         { position: 'absolute', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, zIndex: 110 },
         backdropStyle,

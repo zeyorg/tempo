@@ -197,6 +197,12 @@ export function mergeState(local: UserState, remote: UserState): UserState {
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,
     preferences,
     tomorrowsTask: tomorrowsTask.value,
+    // Local-only (mapper.ts never maps it to/from the cloud row, so `remote`
+    // never carries a value here) -- straight passthrough keeps the pending
+    // Undo Shutdown snapshot alive across a cloud merge instead of silently
+    // dropping it, which would otherwise reopen the exact data-loss bug
+    // tomorrowsTaskBeforeShutdown exists to fix.
+    tomorrowsTaskBeforeShutdown: local.tomorrowsTaskBeforeShutdown,
     lastShutdownDate: local.lastShutdownDate ?? remote.lastShutdownDate,
     shutdownNotes: unionById<ShutdownNote>(local.shutdownNotes, remote.shutdownNotes),
     activeChallenges: unionById<ChallengeProgress>(local.activeChallenges, remote.activeChallenges)

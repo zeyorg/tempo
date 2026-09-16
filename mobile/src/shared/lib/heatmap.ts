@@ -1,3 +1,4 @@
+import { differenceInCalendarDays } from 'date-fns';
 import { SessionData } from '../types';
 import { todayKeyFromTime } from './dateTime';
 import { isCountableFocusRep } from './trainingMetrics';
@@ -27,7 +28,11 @@ export function getHeatmapCells(sessions: SessionData[], weeks = 14): HeatmapCel
   }
 
   const cells: HeatmapCell[] = [];
-  const totalDays = Math.ceil((today.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+  // Calendar-day count (date-fns `differenceInCalendarDays`), not elapsed
+  // milliseconds divided by a fixed 24h -- the latter drifts by an hour
+  // across a DST transition inside the window, producing one extra/missing
+  // cell relative to the calendar-based `setDate` walk below (F-008).
+  const totalDays = differenceInCalendarDays(today, start) + 1;
   for (let i = 0; i < totalDays; i += 1) {
     const d = new Date(start);
     d.setDate(start.getDate() + i);

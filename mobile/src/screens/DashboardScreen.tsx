@@ -131,6 +131,7 @@ export function Dashboard({
   openLadderSignal,
   onSaveScheduledRep,
   onDismissRingCoachmark,
+  isActive = true,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -148,6 +149,11 @@ export function Dashboard({
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
   /** Persists preferences.hasSeenRingCoachmark = true; wire in AppRoot to a setUserState/preferences update. */
   onDismissRingCoachmark?: () => void;
+  /** Whether the Home tab is the pager's current tab. AppRoot keeps every
+   * tab mounted (just panned off to the side), so a Modal-based sheet opened
+   * here stays presented above whichever tab becomes active next unless it's
+   * explicitly closed on a tab switch (F-068). */
+  isActive?: boolean;
 }) {
   const [now, setNow] = useState(() => new Date());
   const sessionAnalytics = useMemo(() => {
@@ -261,6 +267,24 @@ export function Dashboard({
     const interval = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(interval);
   }, []);
+
+  // AppRoot's pager keeps every tab mounted and just pans the inactive ones
+  // off-screen (see AppRoot.tsx's tab track). A Modal-based sheet (iOS native
+  // Modal) opened from here ignores that offset entirely and stays presented
+  // above whichever tab becomes active next, so force-close local sheet
+  // state whenever this tab stops being the active one (F-068).
+  useEffect(() => {
+    if (isActive) return;
+    setShowFocusTankSheet(false);
+    setShowLevelSheet(false);
+    setEditingRep(null);
+    // The first-run card's custom-duration picker (DurationPickerSheet) also
+    // renders via DraggableSheet's presentInModal path, so it's subject to
+    // the exact same native-Modal-escapes-tab-switch mechanism as the other
+    // three sheets above -- missing it here left it floating over whichever
+    // tab became active next, reachable by any first-time user (F-068).
+    setFirstRunCustomDurationOpen(false);
+  }, [isActive]);
 
   // Open the Stamina Ladder when the parent signals (e.g. from the level-up milestone CTA).
   useEffect(() => {
@@ -606,7 +630,11 @@ export function Dashboard({
             <Text className="text-sm font-bold text-ink">Close Day</Text>
           </MotionPressable>
         </View>
-        {userState.lastShutdownDate && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
+        {/* Only offer Undo on the same day the shutdown happened -- bare
+            truthiness let this persist indefinitely across days, unlike the
+            Tomorrow-task card above which correctly gates on a day boundary
+            (F-075). */}
+        {userState.lastShutdownDate === todayKey() && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
       </Screen>
       <DurationPickerSheet
         visible={firstRunCustomDurationOpen}
@@ -776,6 +804,7 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
                   daysOfWeek: prev.daysOfWeek.includes(day) ? prev.daysOfWeek.filter(d => d !== day) : [...prev.daysOfWeek, day].sort(),
                 }))}
                 accessibilityRole="button"
+                accessibilityState={{ selected: draft.daysOfWeek.includes(day) }}
                 className={'flex-1 items-center rounded-lg border py-2 ' + (draft.daysOfWeek.includes(day) ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
               >
                 <Text className={'text-xs font-bold ' + (draft.daysOfWeek.includes(day) ? 'text-ember' : 'text-ink-mute')}>{label}</Text>
@@ -787,6 +816,8 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
           <View className="mb-5 flex-row flex-wrap gap-2">
             {[10, 15, 25, 45, 60].map(item => (
               <MotionPressable key={item} onPress={() => setDraft(prev => ({ ...prev, durationMinutes: item }))}
+                accessibilityRole="button"
+                accessibilityState={{ selected: draft.durationMinutes === item }}
                 className={'rounded-lg border px-3 py-2 ' + (draft.durationMinutes === item ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')}>
                 <Text className={draft.durationMinutes === item ? 'font-semibold text-paper' : 'font-semibold text-ink-mute'} style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(item)}</Text>
               </MotionPressable>
@@ -805,6 +836,8 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
           <View className="mb-5 flex-row gap-1.5">
             {INTENSITY_STOPS.map(item => (
               <MotionPressable key={item.stop} onPress={() => setStop(item.stop)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: stop === item.stop }}
                 className={'flex-1 items-center rounded-lg border px-1 py-2 ' + (stop === item.stop ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}>
                 <Text className={'text-xs font-bold ' + (stop === item.stop ? 'text-ember' : 'text-ink-mute')}>{item.stop}</Text>
               </MotionPressable>

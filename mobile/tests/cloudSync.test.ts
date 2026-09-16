@@ -1,4 +1,5 @@
 import { mergeState, mergeSessions } from '../src/supabase/merge';
+import { applyShutdownCompletion, applyShutdownUndo } from '../src/shared/lib/shutdownCompletion';
 import {
   categoryToRow,
   rowToCategory,
@@ -821,4 +822,39 @@ test('foreground reconciliation returns a verified pull without pushing a captur
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;
   }
+});
+
+// mergeState used to silently drop tomorrowsTaskBeforeShutdown (it built a
+// brand-new UserState field-by-field and simply never listed it), so a cloud
+// merge landing between a shutdown and its Undo -- e.g. the AppState
+// foreground reconciliation in sync.ts -- would erase the pending Undo
+// snapshot without any error, defeating F-026/F-031's whole point via a sync
+// event instead of a second shutdown.
+
+test('mergeState preserves the pending Undo Shutdown snapshot across a cloud merge', () => {
+  const beforeShutdown: UserState = { sessions: [], onboardingComplete: true, shutdownNotes: [] };
+  const completion = applyShutdownCompletion(beforeShutdown, '', 'Clear inbox', '2026-09-15', () => 'note-1', 1000);
+  const localAfterShutdown: UserState = { ...beforeShutdown, ...completion };
+  assert.strictEqual(localAfterShutdown.tomorrowsTaskBeforeShutdown, undefined, 'this was the very first shutdown');
+
+  // Simulate an older task that a PRIOR shutdown had already snapshotted, so
+  // there is something real for a merge to either preserve or destroy.
+  const localWithPendingUndo: UserState = {
+    ...localAfterShutdown,
+    tomorrowsTaskBeforeShutdown: { text: 'Draft outline', shutdownDate: '2026-09-14', createdAt: 500 },
+  };
+
+  const remote: UserState = { sessions: [], onboardingComplete: true };
+  const merged = mergeState(localWithPendingUndo, remote);
+
+  assert.deepStrictEqual(
+    merged.tomorrowsTaskBeforeShutdown,
+    localWithPendingUndo.tomorrowsTaskBeforeShutdown,
+    'a cloud merge must not silently drop the pending Undo snapshot',
+  );
+
+  // And Undo, run against the merged (post-sync) state, must still restore
+  // the real snapshot rather than finding it wiped to undefined.
+  const undo = applyShutdownUndo(merged);
+  assert.deepStrictEqual(undo.tomorrowsTask, localWithPendingUndo.tomorrowsTaskBeforeShutdown);
 });

@@ -77,6 +77,8 @@ export function DraggableSheet({
   const [rendered, setRendered] = useState(visible);
   const translateY = useSharedValue(windowHeight);
   const sheetHeight = useSharedValue(windowHeight);
+  // Sheet position captured at the start of each drag gesture (F-117 below).
+  const dragStartOffset = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
@@ -101,8 +103,17 @@ export function DraggableSheet({
   const pan = Gesture.Pan()
     .activeOffsetY([-15, 15])
     .failOffsetX([-24, 24])
+    .onStart(() => {
+      // Capture the sheet's current position as the base for this drag.
+      // Without this, onUpdate wrote the gesture's raw translationY straight
+      // into translateY -- grabbing the sheet mid-animation (e.g. still
+      // sliding in, or mid spring-back from a rejected dismiss) snapped it
+      // instantly to a position relative to 0, not to where it actually was
+      // (F-117).
+      dragStartOffset.value = translateY.value;
+    })
     .onUpdate(event => {
-      translateY.value = resolveSheetDragOffset(event.translationY);
+      translateY.value = dragStartOffset.value + resolveSheetDragOffset(event.translationY);
     })
     .onEnd(event => {
       if (shouldDismissSheet(event.translationY, event.velocityY, dismissDistance, dismissVelocity)) {
@@ -110,7 +121,19 @@ export function DraggableSheet({
           sheetHeight.value || windowHeight,
           { duration: reduceMotion ? 0 : motion.duration.exit, easing: motion.easing.inOut },
           finished => {
-            if (finished) runOnJS(onClose)();
+            if (finished) {
+              // Unmount directly from here instead of relying on the
+              // `visible` prop flipping back through the effect below --
+              // that path replayed a second, redundant close animation
+              // before it finally unmounted, leaving an invisible
+              // touch-absorbing overlay mounted for the extra duration
+              // (F-118). Setting `rendered` false here first means that
+              // once `onClose` flips `visible`, the effect's
+              // `else if (rendered)` branch is already false and does
+              // nothing.
+              runOnJS(setRendered)(false);
+              runOnJS(onClose)();
+            }
           },
         );
       } else {

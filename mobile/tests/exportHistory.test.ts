@@ -45,3 +45,28 @@ test('CSV export neutralizes a formula typed into the goal field', () => {
 test('CSV export emits the goal column even with no sessions', () => {
   assert.strictEqual(serializeToCSV([]), 'date,goal,duration_minutes,urges,returns,outcome,category\n');
 });
+
+// F-007: the exported date must match the LOCAL calendar day the in-app Log
+// screen groups the same session under (todayKeyFromTime), not the UTC day --
+// those disagree right around local midnight in a positive UTC offset. Force
+// TZ=Asia/Manila (matching the ledger's own repro) so this fails regardless
+// of the host machine's own default timezone.
+test('CSV export uses the local calendar day, not the UTC day, near local midnight', () => {
+  const previousTimezone = process.env.TZ;
+  process.env.TZ = 'Asia/Manila';
+
+  try {
+    // Local wall-clock 2026-09-03 00:30 in Asia/Manila (UTC+8) is
+    // 2026-09-02 16:30Z -- a UTC-based date would wrongly read 2026-09-02.
+    const startTime = new Date(2026, 8, 3, 0, 30).getTime();
+    const csv = serializeToCSV([session('Work')].map(s => ({ ...s, startTime })));
+    const [, row] = csv.trim().split('\n');
+    assert.ok(row.startsWith('2026-09-03,'), `expected local day 2026-09-03, got row: ${row}`);
+  } finally {
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
+  }
+});

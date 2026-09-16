@@ -1,13 +1,16 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Dimensions, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
-import { formatDurationLabel, msUntilNextLocalDay } from '../shared/lib/dateTime';
+import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../shared/lib/dateTime';
+import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -24,6 +27,7 @@ import { getPendingReminderCancellation, setPendingReminderCancellation } from '
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
+import { exportDataNative } from '../shared/lib/exportNative';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -1472,19 +1476,9 @@ function TempoApp() {
 
   const handleCompleteShutdown = (firstTask: string, openLoops: string) => {
     const date = todayKey();
-    const trimmedFirstTask = firstTask.trim();
-    const trimmedLoops = openLoops.trim();
     setUserState(prev => ({
       ...prev,
-      lastShutdownDate: date,
-      tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: Date.now() } : prev.tomorrowsTask,
-      shutdownNotes:
-        trimmedFirstTask || trimmedLoops
-          ? [
-              ...(prev.shutdownNotes || []).filter(note => note.date !== date),
-              { id: createId(), date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: Date.now() },
-            ]
-          : prev.shutdownNotes || [],
+      ...applyShutdownCompletion(prev, firstTask, openLoops, date, createId),
     }));
     navigate('dashboard', 'back');
   };
@@ -1591,7 +1585,11 @@ function TempoApp() {
 
   const handleExportData = async (format: 'csv' | 'json') => {
     const sessions = userState.sessions;
-    const dateStamp = new Date().toISOString().slice(0, 10);
+    // Local calendar day, matching the export content's own per-row date and
+    // the in-app Log screen's local-day bucketing -- not the UTC day, which
+    // can name the file with the previous day's date shortly after local
+    // midnight (F-007).
+    const dateStamp = todayKeyFromTime(Date.now());
     const isCSV = format === 'csv';
     const payload = isCSV ? serializeToCSV(sessions) : serializeToJSON(sessions);
     const mimeType = isCSV ? 'text/csv' : 'application/json';
@@ -1617,7 +1615,30 @@ function TempoApp() {
         Alert.alert('Export', 'Open this app in a browser to download your data.');
         return;
       }
-      await Share.share({ message: payload, title: `Tempo rep history (${format.toUpperCase()})` });
+      // Native: write the payload to a real file, then share that file's URI
+      // (F-077) -- see exportNative.ts for why (React Native core's
+      // Share.share only supports plain text, never an actual file).
+      const result = await exportDataNative(
+        {
+          fileName,
+          content: payload,
+          mimeType,
+          dialogTitle: `Tempo rep history (${format.toUpperCase()})`,
+          uti: isCSV ? 'public.comma-separated-values-text' : 'public.json',
+        },
+        {
+          writeFile: async (name, content) => {
+            const file = new File(Paths.cache, name);
+            await file.write(content);
+            return file.uri;
+          },
+          isSharingAvailable: () => Sharing.isAvailableAsync(),
+          share: (uri, options) => Sharing.shareAsync(uri, options),
+        },
+      );
+      if (!result.shared) {
+        Alert.alert('Export failed', 'Sharing is not available on this device.');
+      }
     } catch {
       Alert.alert('Export failed', 'Could not export data. Please try again.');
     }
@@ -2101,24 +2122,12 @@ function TempoApp() {
     <Dashboard
       userState={userState}
       dayKey={dayKey}
+      isActive={screen === 'dashboard'}
       onStartRep={handleStartRecommended}
       onCustomizeRep={() => navigate('customize')}
       onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
-      onUndoShutdownClick={() => setUserState(prev => {
-        // Reverse exactly what THIS shutdown wrote, not just its completion
-        // marker (F-031) -- guarded to the task/note this shutdown itself
-        // created/replaced (matched by date) so Undo never reaches back into
-        // an older task a blank-firstTask shutdown intentionally preserved
-        // (that guard is F-026's own scope, untouched here).
-        const { lastShutdownDate } = prev;
-        return {
-          ...prev,
-          lastShutdownDate: undefined,
-          tomorrowsTask: prev.tomorrowsTask?.shutdownDate === lastShutdownDate ? undefined : prev.tomorrowsTask,
-          shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== lastShutdownDate),
-        };
-      })}
+      onUndoShutdownClick={() => setUserState(prev => ({ ...prev, ...applyShutdownUndo(prev) }))}
       onEmergencyClick={() => setEmergencyOpen(true)}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
@@ -2174,6 +2183,7 @@ function TempoApp() {
     <AnalyticsView
       userState={userState}
       dayKey={dayKey}
+      isActive={screen === 'profile'}
       onNavigateToDashboard={() => setScreen('dashboard')}
       onNavigateToLog={(targetDayKey) => { setLogInitialDayKey(targetDayKey); setScreen('log'); }}
       onOpenSettings={() => setScreen('settings')}
