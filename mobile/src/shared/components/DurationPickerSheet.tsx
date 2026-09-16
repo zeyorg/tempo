@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DraggableSheet } from './DraggableSheet';
 import { MotionPressable } from './MotionPressable';
 import { DurationPickerWheels } from './DurationPickerWheels';
-import { confirmDurationPicker, DurationPickerDraft, getDurationMinuteOptions, openDurationPicker, setDurationPickerHours, setDurationPickerMinutes } from '../lib/durationPicker';
+import { confirmDurationPicker, DurationPickerDraft, getDurationMinuteOptions, openDurationPicker, setDurationPickerHours, setDurationPickerMinutes, snapDurationMinutes } from '../lib/durationPicker';
 import { formatDurationLabel } from '../lib/dateTime';
 import { COLORS } from '../lib/colors';
 
@@ -28,6 +28,8 @@ export function DurationPickerSheet({ visible, initialMinutes, onConfirm, onCanc
 
   const minuteOptions = getDurationMinuteOptions(draft.hours);
   const selectedDuration = confirmDurationPicker(draft);
+  const hasLegacyDuration = !draft.hasChanged
+    && selectedDuration !== snapDurationMinutes(draft.originalMinutes);
   const pickerWidth = Math.min(320, width - 40);
 
   return (
@@ -48,6 +50,9 @@ export function DurationPickerSheet({ visible, initialMinutes, onConfirm, onCanc
         <View className="items-center">
           <Text className="text-lg font-bold text-ink">Custom duration</Text>
           <Text className="mt-0.5 text-sm text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>{formatDurationLabel(selectedDuration)}</Text>
+          {hasLegacyDuration ? (
+            <Text className="mt-1 text-center text-xs text-ink-faint">Choose a five-minute value to change it.</Text>
+          ) : null}
         </View>
         <MotionPressable onPress={() => onConfirm(selectedDuration)} accessibilityRole="button" accessibilityLabel="Done" className="min-h-11 min-w-16 items-end justify-center">
           <Text className="text-base font-bold text-ember">Done</Text>
