@@ -213,6 +213,12 @@ export interface UserState {
   shutdownNotes?: ShutdownNote[];
   preferences?: UserPreferences;
   tomorrowsTask?: TomorrowsTask;
+  /** Snapshot of `tomorrowsTask` from immediately before the most recent
+   *  shutdown ran -- the exact Undo restore target (F-026/F-031). Always
+   *  overwritten together with `lastShutdownDate` on every new shutdown, so
+   *  it can never resurrect a task from an older, already-superseded
+   *  shutdown. Local-only: intentionally not synced (see mapper.ts). */
+  tomorrowsTaskBeforeShutdown?: TomorrowsTask;
   activeChallenges?: ChallengeProgress[];
   completedChallenges?: ChallengeProgress[];
   syncMetadata?: SyncMetadata;

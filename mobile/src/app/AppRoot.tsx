@@ -10,7 +10,7 @@ import { BottomNav } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
 import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../shared/lib/dateTime';
-import { applyShutdownCompletion } from '../shared/lib/shutdownCompletion';
+import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
@@ -2127,20 +2127,7 @@ function TempoApp() {
       onCustomizeRep={() => navigate('customize')}
       onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
-      onUndoShutdownClick={() => setUserState(prev => {
-        // Reverse exactly what THIS shutdown wrote, not just its completion
-        // marker (F-031) -- guarded to the task/note this shutdown itself
-        // created/replaced (matched by date) so Undo never reaches back into
-        // an older task a blank-firstTask shutdown intentionally preserved
-        // (that guard is F-026's own scope, untouched here).
-        const { lastShutdownDate } = prev;
-        return {
-          ...prev,
-          lastShutdownDate: undefined,
-          tomorrowsTask: prev.tomorrowsTask?.shutdownDate === lastShutdownDate ? undefined : prev.tomorrowsTask,
-          shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== lastShutdownDate),
-        };
-      })}
+      onUndoShutdownClick={() => setUserState(prev => ({ ...prev, ...applyShutdownUndo(prev) }))}
       onEmergencyClick={() => setEmergencyOpen(true)}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}

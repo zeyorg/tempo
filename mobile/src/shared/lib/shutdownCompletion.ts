@@ -3,6 +3,9 @@ import { ShutdownNote, TomorrowsTask, UserState } from '../types';
 export interface ShutdownCompletionUpdate {
   lastShutdownDate: string;
   tomorrowsTask?: TomorrowsTask;
+  /** Whatever `tomorrowsTask` held immediately before this shutdown ran --
+   *  the Undo restore target. See UserState.tomorrowsTaskBeforeShutdown. */
+  tomorrowsTaskBeforeShutdown?: TomorrowsTask;
   shutdownNotes: ShutdownNote[];
 }
 
@@ -19,9 +22,16 @@ export interface ShutdownCompletionUpdate {
  * who leaves the first-task field blank on a newer shutdown (filling in only
  * Open loops) can be re-shown a stale task from a much older shutdown, since
  * `lastShutdownDate` advances independently of `tomorrowsTask.shutdownDate`.
+ *
+ * That clear is correct going forward, but it also discards the only copy of
+ * whatever task was there before -- so `tomorrowsTaskBeforeShutdown` snapshots
+ * `prev.tomorrowsTask` here, before it's overwritten, giving Undo Shutdown
+ * (F-031) something real to restore. Because this snapshot is retaken on
+ * every single shutdown, it always reflects exactly the immediately-prior
+ * state, never an older generation a later shutdown already superseded.
  */
 export function applyShutdownCompletion(
-  prev: Pick<UserState, 'shutdownNotes'>,
+  prev: Pick<UserState, 'shutdownNotes' | 'tomorrowsTask'>,
   firstTask: string,
   openLoops: string,
   date: string,
@@ -33,6 +43,7 @@ export function applyShutdownCompletion(
   return {
     lastShutdownDate: date,
     tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: now } : undefined,
+    tomorrowsTaskBeforeShutdown: prev.tomorrowsTask,
     shutdownNotes:
       trimmedFirstTask || trimmedLoops
         ? [
@@ -40,5 +51,30 @@ export function applyShutdownCompletion(
             { id: createId(), date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: now },
           ]
         : prev.shutdownNotes || [],
+  };
+}
+
+export interface ShutdownUndoUpdate {
+  lastShutdownDate: undefined;
+  tomorrowsTask?: TomorrowsTask;
+  tomorrowsTaskBeforeShutdown: undefined;
+  shutdownNotes: ShutdownNote[];
+}
+
+/**
+ * Computes the state update for "Undo Shutdown" (F-031). Restores
+ * `tomorrowsTask` to the pre-shutdown snapshot `applyShutdownCompletion` took
+ * (rather than re-deriving it), and removes the shutdown note this same
+ * shutdown wrote. Extracted from AppRoot.tsx's onUndoShutdownClick for the
+ * same reason as applyShutdownCompletion above -- direct unit testability.
+ */
+export function applyShutdownUndo(
+  prev: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'>,
+): ShutdownUndoUpdate {
+  return {
+    lastShutdownDate: undefined,
+    tomorrowsTask: prev.tomorrowsTaskBeforeShutdown,
+    tomorrowsTaskBeforeShutdown: undefined,
+    shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== prev.lastShutdownDate),
   };
 }
