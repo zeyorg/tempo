@@ -12,27 +12,39 @@ const ASSET_MAP = {
 
 // expo-audio loaded dynamically to keep the web bundle clean
 let cachedModule: any = null;
+let modulePromise: Promise<any | null> | null = null;
 const cachedPlayers: Partial<Record<keyof typeof ASSET_MAP, any>> = {};
 
 async function getExpoAudio() {
   if (cachedModule !== null) return cachedModule || null;
-  try {
-    cachedModule = await import('expo-audio');
-  } catch {
-    cachedModule = false;
-    return null;
-  }
-  try {
-    // Without this, iOS mutes all app audio whenever the hardware ringer
-    // switch is set to silent -- haptics still fire (they ignore the ringer
-    // switch) so playback looked entirely broken with no error anywhere.
-    await cachedModule.setAudioModeAsync({ playsInSilentMode: true });
-  } catch {
-    // Config-only failure -- the module itself loaded fine, so sound should
-    // still play (just possibly muted by the ringer switch) rather than
-    // being disabled outright.
-  }
-  return cachedModule || null;
+  if (modulePromise) return modulePromise;
+
+  const pending = (async () => {
+    try {
+      const module = await import('expo-audio');
+      try {
+        // Without this, iOS mutes all app audio whenever the hardware ringer
+        // switch is set to silent -- haptics still fire (they ignore the ringer
+        // switch) so playback looked entirely broken with no error anywhere.
+        await module.setAudioModeAsync({ playsInSilentMode: true });
+      } catch {
+        // Config-only failure -- the module itself loaded fine, so sound should
+        // still play (just possibly muted by the ringer switch) rather than
+        // being disabled outright.
+      }
+      cachedModule = module;
+      return module;
+    } catch {
+      // Leave the cache empty so a later user action can retry a transient
+      // module-load failure.
+      cachedModule = null;
+      return null;
+    } finally {
+      modulePromise = null;
+    }
+  })();
+  modulePromise = pending;
+  return pending;
 }
 
 function getPlayer(key: keyof typeof ASSET_MAP, expoAudio: any) {
@@ -50,7 +62,7 @@ export async function playSound(key: keyof typeof ASSET_MAP, enabled: boolean) {
     const expoAudio = await getExpoAudio();
     if (!expoAudio) return;
     const player = getPlayer(key, expoAudio);
-    player.seekTo(0);
+    await player.seekTo(0);
     player.play();
   } catch {
     // Sound is enhancement only — silent failure is fine
