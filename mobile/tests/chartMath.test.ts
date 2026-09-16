@@ -31,6 +31,46 @@ test('computeLineChartGeometry: a null value in the middle becomes a gap, not a 
   assert.ok(!geo.linePath.includes('NaN'));
 });
 
+test('computeLineChartGeometry: a continuous series produces exactly one closed area subpath (F-114 fix must not change normal output)', () => {
+  const geo = computeLineChartGeometry([0.2, 0.4, 0.6, 0.8], WIDTH, HEIGHT, PAD_X, PAD_Y);
+  assert.strictEqual((geo.areaPath.match(/M/g) || []).length, 1);
+  assert.strictEqual((geo.areaPath.match(/Z/g) || []).length, 1);
+});
+
+test('computeLineChartGeometry: a middle gap produces two independently-closed area subpaths, not one spanning polygon', () => {
+  const geo = computeLineChartGeometry([0.4, null as unknown as number, 0.6], WIDTH, HEIGHT, PAD_X, PAD_Y);
+  // One "M...Z" fill region per contiguous run either side of the gap -- a
+  // single region spanning both runs (the pre-fix bug) would produce exactly
+  // one M and one Z here instead of two, and would shade across the gap.
+  assert.strictEqual((geo.areaPath.match(/M/g) || []).length, 2, 'must not merge the two runs into one fill region');
+  assert.strictEqual((geo.areaPath.match(/Z/g) || []).length, 2);
+  // Each subpath must be independently closed before the next one starts --
+  // "Z" must always immediately precede the next "M" (or end of string).
+  assert.ok(/Z\s*M/.test(geo.areaPath) || geo.areaPath.trim().endsWith('Z'));
+});
+
+test('computeLineChartGeometry: multiple gaps produce one closed area subpath per contiguous run', () => {
+  // Three separate single-point runs, each isolated by a gap on both sides.
+  const geo = computeLineChartGeometry(
+    [0.3, NaN, 0.5, undefined as unknown as number, 0.7],
+    WIDTH,
+    HEIGHT,
+    PAD_X,
+    PAD_Y,
+  );
+  assert.strictEqual(geo.validPoints.length, 3);
+  assert.strictEqual((geo.linePath.match(/M/g) || []).length, 3, 'three isolated runs must start three subpaths');
+  assert.strictEqual((geo.areaPath.match(/M/g) || []).length, 3, 'each isolated run gets its own fill region');
+  assert.strictEqual((geo.areaPath.match(/Z/g) || []).length, 3);
+  assert.ok(!geo.areaPath.includes('NaN'));
+});
+
+test('computeLineChartGeometry: an all-gap series still produces an empty area path, not a corrupted or spanning one', () => {
+  const geo = computeLineChartGeometry([NaN, NaN, NaN], WIDTH, HEIGHT, PAD_X, PAD_Y);
+  assert.strictEqual(geo.areaPath, '');
+  assert.strictEqual(geo.linePath, '');
+});
+
 test('computeLineChartGeometry: undefined/NaN values never leak a NaN coordinate into the path', () => {
   const geo = computeLineChartGeometry([0.4, undefined as unknown as number, NaN, 0.6], WIDTH, HEIGHT, PAD_X, PAD_Y);
   assert.strictEqual(geo.validPoints.length, 2);

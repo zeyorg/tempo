@@ -31,6 +31,15 @@ export interface LineChartGeometry {
  * or a corrupted path (any arithmetic with NaN propagates NaN into the path
  * string) (F-114). The line path breaks into a new subpath ("M") after each
  * gap instead of drawing a line through it.
+ *
+ * `areaPath` mirrors that same break: it is one independently-closed fill
+ * subpath PER contiguous run of finite points, not one polygon spanning the
+ * whole series. Closing the shape once across a gap (stitching the overall
+ * first/last valid points together) would draw a connecting line AND a
+ * shaded fill region straight through missing data, implying a value that
+ * was never there. SVG's `d` attribute natively supports multiple disjoint
+ * "M...Z" subpaths in one string, each filled independently, so this needs
+ * no change to the single `<Path d={areaPath} />` that renders it.
  */
 export function computeLineChartGeometry(
   values: number[],
@@ -41,6 +50,7 @@ export function computeLineChartGeometry(
 ): LineChartGeometry {
   const innerWidth = width - padX - 10;
   const innerHeight = height - padY * 2;
+  const baselineY = height - padY;
 
   const points: LineChartPoint[] = values.map((value, index) => {
     const finite = Number.isFinite(value);
@@ -55,20 +65,31 @@ export function computeLineChartGeometry(
   );
 
   let linePath = '';
-  let drawing = false;
+  let areaPath = '';
+  let run: { x: number; y: number }[] = [];
+
+  const flushRun = () => {
+    if (run.length === 0) return;
+    let runLine = `M${run[0].x},${run[0].y} `;
+    for (let i = 1; i < run.length; i++) runLine += `L${run[i].x},${run[i].y} `;
+    linePath += runLine;
+    const first = run[0];
+    const last = run[run.length - 1];
+    areaPath += `${runLine}L${last.x},${baselineY} L${first.x},${baselineY} Z `;
+    run = [];
+  };
+
   for (const point of points) {
     if (point.y === null) {
-      drawing = false;
+      flushRun();
       continue;
     }
-    linePath += `${drawing ? 'L' : 'M'}${point.x},${point.y} `;
-    drawing = true;
+    run.push({ x: point.x, y: point.y });
   }
-  linePath = linePath.trim();
+  flushRun();
 
-  const areaPath = validPoints.length
-    ? `${linePath} L${validPoints[validPoints.length - 1].x},${height - padY} L${validPoints[0].x},${height - padY} Z`
-    : '';
+  linePath = linePath.trim();
+  areaPath = areaPath.trim();
 
   return { points, validPoints, linePath, areaPath };
 }
