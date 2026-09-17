@@ -6,6 +6,7 @@ export interface DurationPickerDraft {
   originalMinutes: number;
   hours: number;
   minutes: number;
+  hasChanged: boolean;
 }
 
 export function snapDurationMinutes(minutes: number): number {
@@ -29,22 +30,35 @@ export function getDurationMinuteOptions(hours: number): number[] {
 }
 
 export function openDurationPicker(initialMinutes: number): DurationPickerDraft {
-  return { originalMinutes: initialMinutes, ...splitDurationMinutes(initialMinutes) };
+  return { originalMinutes: initialMinutes, hasChanged: false, ...splitDurationMinutes(initialMinutes) };
 }
 
 export function setDurationPickerHours(draft: DurationPickerDraft, hours: number): DurationPickerDraft {
   const nextHours = Math.min(3, Math.max(0, Math.round(hours)));
   const minuteOptions = getDurationMinuteOptions(nextHours);
   const nextMinutes = minuteOptions.includes(draft.minutes) ? draft.minutes : minuteOptions[0];
-  return { ...draft, hours: nextHours, minutes: nextMinutes };
+  if (nextHours === draft.hours && nextMinutes === draft.minutes) return draft;
+  return { ...draft, hours: nextHours, minutes: nextMinutes, hasChanged: true };
 }
 
 export function setDurationPickerMinutes(draft: DurationPickerDraft, minutes: number): DurationPickerDraft {
   if (!getDurationMinuteOptions(draft.hours).includes(minutes)) return draft;
-  return { ...draft, minutes };
+  if (minutes === draft.minutes) return draft;
+  return { ...draft, minutes, hasChanged: true };
 }
 
 export function confirmDurationPicker(draft: DurationPickerDraft): number {
+  // Older saved durations may be any whole minute from 1 through 180. Keep
+  // those values when the user only opens the picker and taps Done; once a
+  // wheel changes, the new five-minute-step value is intentional.
+  if (
+    !draft.hasChanged
+    && Number.isInteger(draft.originalMinutes)
+    && draft.originalMinutes >= 1
+    && draft.originalMinutes <= MAX_DURATION_MINUTES
+  ) {
+    return draft.originalMinutes;
+  }
   return snapDurationMinutes(draft.hours * 60 + draft.minutes);
 }
 

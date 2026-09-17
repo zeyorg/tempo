@@ -37,6 +37,22 @@ test('duration picker preserves cancel state and constrains the three-hour maxim
   assert.deepStrictEqual(setDurationPickerMinutes(maximum, 55), maximum);
 });
 
+test('duration picker preserves an untouched legacy duration but commits a wheel change', () => {
+  const legacy = openDurationPicker(7);
+
+  assert.strictEqual(legacy.hasChanged, false);
+  assert.deepStrictEqual({ hours: legacy.hours, minutes: legacy.minutes }, { hours: 0, minutes: 5 });
+  assert.strictEqual(confirmDurationPicker(legacy), 7);
+  assert.strictEqual(formatDurationLabel(confirmDurationPicker(legacy)), '7m');
+
+  const changed = setDurationPickerMinutes(legacy, 10);
+  assert.strictEqual(changed.hasChanged, true);
+  assert.strictEqual(confirmDurationPicker(changed), 10);
+
+  const subFive = openDurationPicker(3);
+  assert.strictEqual(confirmDurationPicker(subFive), 3);
+});
+
 test('long duration labels use explicit hours and minutes rather than decimals', () => {
   assert.strictEqual(formatDurationLabel(45), '45m');
   assert.strictEqual(formatDurationLabel(60), '1h');
