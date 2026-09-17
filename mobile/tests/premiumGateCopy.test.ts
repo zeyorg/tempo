@@ -2,7 +2,7 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import {
-  PREMIUM_GATE_CTA_LABEL,
+  getPremiumGateCtaLabel,
   PREMIUM_GATE_FEATURE_GROUPS,
   PREMIUM_GATE_HEADLINE,
   PREMIUM_GATE_SUBHEAD,
@@ -14,7 +14,7 @@ declare const test: (name: string, fn: () => void) => void;
 test('premium analytics gate copy is Tempo-specific and outcome focused', () => {
   assert.strictEqual(PREMIUM_GATE_HEADLINE, 'Train your focus with better insights.');
   assert.strictEqual(PREMIUM_GATE_SUBHEAD, 'See what pulls you away and how often you come back.');
-  assert.strictEqual(PREMIUM_GATE_CTA_LABEL, 'Start 7-day free trial');
+  assert.strictEqual(getPremiumGateCtaLabel(7), 'Start 7-day free trial');
 });
 
 test('premium analytics gate groups match locked analytics acceptance criteria', () => {

@@ -3,7 +3,9 @@ export const PREMIUM_GATE_HEADLINE = 'Train your focus with better insights.';
 export const PREMIUM_GATE_SUBHEAD =
   'See what pulls you away and how often you come back.';
 
-export const PREMIUM_GATE_CTA_LABEL = 'Start 7-day free trial';
+export function getPremiumGateCtaLabel(trialDays: number): string {
+  return `Start ${trialDays}-day free trial`;
+}
 
 export const PREMIUM_GATE_LOCKED_ANALYTICS_TITLE = 'Premium analytics preview';
 
