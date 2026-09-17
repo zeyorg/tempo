@@ -3,7 +3,7 @@ import * as ExpoHaptics from 'expo-haptics';
 
 export type HapticMoment = 'start' | 'urge' | 'surfComplete' | 'complete' | 'return';
 
-type NativeMod = { play: (moment: string) => void };
+type NativeMod = { play: (moment: string) => boolean };
 
 let _mod: NativeMod | null = null;
 let _tried = false;
@@ -30,6 +30,8 @@ function fallback(moment: HapticMoment) {
       ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium).catch(() => {});
       break;
     case 'surfComplete':
+      ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      break;
     case 'return':
       ExpoHaptics.notificationAsync(ExpoHaptics.NotificationFeedbackType.Success).catch(() => {});
       break;
@@ -43,8 +45,11 @@ export function playHaptic(moment: HapticMoment): void {
   if (Platform.OS === 'web') return;
   const mod = getNative();
   if (mod) {
-    mod.play(moment);
-  } else {
-    fallback(moment);
+    try {
+      if (mod.play(moment)) return;
+    } catch {
+      // Expo Go and older native builds can expose a module that cannot play.
+    }
   }
+  fallback(moment);
 }

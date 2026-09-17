@@ -20,13 +20,18 @@ class HapticEngine : Module() {
     }
   }
 
-  private fun vibrate(timings: LongArray, amplitudes: IntArray) {
-    val v = vibrator ?: return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
-    } else {
-      @Suppress("DEPRECATION")
-      v.vibrate(timings, -1)
+  private fun vibrate(timings: LongArray, amplitudes: IntArray): Boolean {
+    val v = vibrator ?: return false
+    return try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+      } else {
+        @Suppress("DEPRECATION")
+        v.vibrate(timings, -1)
+      }
+      true
+    } catch (_: RuntimeException) {
+      false
     }
   }
 
@@ -60,6 +65,7 @@ class HapticEngine : Module() {
           longArrayOf(0, 35, 55, 45, 55, 55, 55, 90),
           intArrayOf(0, 70, 0, 115, 0, 160, 0, 255)
         )
+        else -> false
       }
     }
   }

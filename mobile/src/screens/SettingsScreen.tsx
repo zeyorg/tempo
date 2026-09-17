@@ -460,6 +460,13 @@ export function SettingsView({
         />
         <View className="h-px bg-rule" />
         <Toggle
+          label="Haptics"
+          description="Vibration feedback for rep milestones and urges."
+          value={prefs.hapticsEnabled !== false}
+          onChange={v => updatePref({ hapticsEnabled: v })}
+        />
+        <View className="h-px bg-rule" />
+        <Toggle
           label="Notifications"
           // Truthfully explains blocked delivery (F-014) without touching the
           // saved preference itself -- the toggle keeps reflecting the user's
