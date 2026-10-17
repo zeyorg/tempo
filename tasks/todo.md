@@ -160,3 +160,18 @@
 - The stale picker worktree was not merged wholesale. Only the duration-picker capability was transplanted onto current `main`, preserving newer sync, recovery, paywall, and progression behavior.
 - iOS uses labelled SwiftUI wheel pickers. Android and web use the Expo-compatible native picker package with explicit Hours and Minutes accessibility labels.
 - Playwright covers Plan Rep cancel/confirm, first-rep full-screen overlay bounds, and scheduled-rep cancel/confirm at 375x812. Physical iPhone wheel, VoiceOver, and nested-sheet behavior remain device-validation items.
+
+## TEM-284 — Encryption export declaration
+
+### Acceptance checklist
+
+- [x] Inventory first-party cryptography, relevant direct dependencies, and backend/sign-in HTTPS/TLS with source paths in `docs/export-compliance-encryption.md`.
+- [x] Check Apple/Expo guidance and confirm the existing `ITSAppUsesNonExemptEncryption` value; leave it unchanged because no non-exempt encryption was found.
+- [ ] Link the final inventory from TEM-313 after the branch is published.
+- [x] Run baseline `npm test` (770 passed), `npm run lint`, resolved Expo config assertion (`false`), and `git diff --check`.
+
+### Review
+
+- The source/dependency inventory supports keeping `ITSAppUsesNonExemptEncryption: false`: used crypto is platform Keychain/TLS and SHA-256 auth challenges; Expo Crypto's AES-GCM capability is backed by CryptoKit but unused by app source.
+- No non-exempt cryptography was found, so no follow-up issue is indicated. The generated `mobile/ios` directory and an IPA were absent; this does not claim archive-level verification.
+- TEM-313 evidence link is pending publication of the branch/PR.
