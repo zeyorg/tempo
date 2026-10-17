@@ -146,6 +146,26 @@
 - Supabase leaked-password screening remains unavailable because the provider restricts it to Pro plans; the attempted configuration change was rejected without altering Auth settings.
 - The beta Premium unlock now fails closed by default, is enabled only by explicit internal development/preview EAS profile metadata, and is explicitly disabled in the production profile. No billing behavior is implied or simulated in production.
 
+## TEM-283 Live Activity Embedding
+
+### Acceptance checklist
+
+- [x] Add a credential-free Xcode fixture test asserting the host dependency and the Embed App Extensions phase under PlugIns.
+- [x] Assert the widget bundle identifier and version values match the host app.
+- [x] Make the extension dependency and embed phase explicit in the Expo plugin without changing Live Activity behavior.
+- [x] Fail clearly when a legacy generated project already contains duplicate widget targets.
+- [x] Do not create or edit a native iOS directory in the worktree.
+- [x] Run the focused plugin test, full mobile tests, lint, and diff checks.
+
+### Review
+
+- The fixture test runs the actual Expo Xcode mod on a fresh project, then removes the host dependency, restores the legacy copy-phase name, and stales the widget plist. Re-running the mod repairs those links, refreshes the plist, and keeps exactly one widget target; a second fixture with legacy duplicates fails fast with clean-prebuild guidance.
+- The plugin mirrors the host target's version settings for local builds. Current EAS build-tools source also confirms that remote `CFBundleVersion` is written to every credentialed target; managed target resolution includes configured `appExtensions`, so the registered widget is included before archive.
+- `xcode` is an explicit mobile dev dependency because both the plugin and fixture import it directly.
+- `npm test`: 771 passed, 0 failed. `npm run lint` and `git diff --check` pass.
+- The worktree has no `mobile/ios` directory. Expo skips iOS prebuild on this Windows host; the fixture check needs no signing credentials. Signed archive validation remains TEM-300.
+- Existing generated projects already containing duplicate widget targets require `npx expo prebuild --clean`; the plugin does not attempt risky PBX graph deletion/migration.
+
 ## Native Duration Picker Transplant (2026-08-11)
 
 - [x] Add failing regression coverage for hours/minutes picker logic, native iOS wheels, cross-platform fallback, and current-screen integration.
