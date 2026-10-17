@@ -470,7 +470,7 @@ test('pushState never restores physical replace deletion after a newer pull', as
   try {
     const { pullState, pushState } = require('../src/supabase/sync');
     await pullState();
-    const push = pushState({ sessions: [rep('local')], onboardingComplete: true });
+    const push = pushState({ sessions: [rep('local')], onboardingComplete: true }, 'u1');
     await sessionUpsertStarted;
     await pullState();
     resolveSessionUpsert!({ error: null });
@@ -521,7 +521,7 @@ test('a failed same-account pull cannot restore physical replace deletion', asyn
     readsFail = true;
     await assert.rejects(pullState(), /offline/);
     readsFail = false;
-    await pushState({ sessions: [rep('stale-local')], onboardingComplete: true });
+    await pushState({ sessions: [rep('stale-local')], onboardingComplete: true }, 'u1');
     assert.strictEqual(deleteCalls, 0);
   } finally {
     client.supabase = originalSupabase;
@@ -585,9 +585,9 @@ test('overlapping pushes are serialized so the older snapshot finishes first', a
   try {
     const { invalidateCloudSyncAuthorization, pushState } = require('../src/supabase/sync');
     invalidateCloudSyncAuthorization();
-    const first = pushState({ sessions: [rep('a')], onboardingComplete: true });
+    const first = pushState({ sessions: [rep('a')], onboardingComplete: true }, 'u1');
     await firstStarted;
-    const second = pushState({ sessions: [rep('a'), rep('b')], onboardingComplete: true });
+    const second = pushState({ sessions: [rep('a'), rep('b')], onboardingComplete: true }, 'u1');
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepStrictEqual(rpcSnapshots, [['a']]);
     releaseFirst?.();
@@ -631,7 +631,7 @@ test('a failed profile push rejects and stops all later sync stages', async () =
         sessionTombstones: [{ id: 'gone', deletedAt: 2 }],
         onboardingComplete: true,
         repCategories: [{ id: 'cat', name: 'Study', color: '#123456', sortOrder: 0, updatedAt: 1 }],
-      }),
+      }, 'u1'),
       /profile offline/,
     );
     assert.strictEqual(rpcCalls, 0);
@@ -672,7 +672,7 @@ test('pushState transports session tombstones and never performs physical replac
       sessions: [rep('keep')],
       sessionTombstones: [{ id: 'gone', deletedAt: 9_000 }],
       onboardingComplete: true,
-    });
+    }, 'u1');
     assert.deepStrictEqual(rpcNames, ['upsert_sessions_lww', 'upsert_session_tombstones']);
     assert.strictEqual(deleteCalls, 0);
   } finally {
@@ -736,7 +736,7 @@ test('pushState sends semantic edit clocks through the conditional LWW RPC', asy
       sessions: [rep('edited', { updatedAt: 9_000 })],
       onboardingComplete: true,
       repCategories: [cat('category', 'Study', '#aa0000', 0, 8_000)],
-    });
+    }, 'u1');
     const sessionsCall = rpcCalls.find(call => call.name === 'upsert_sessions_lww')!;
     const categoriesCall = rpcCalls.find(call => call.name === 'upsert_rep_categories_lww')!;
     assert.strictEqual(sessionsCall.args.p_sessions[0].client_updated_at, 9_000);
@@ -769,7 +769,7 @@ test('pushState retries a batch RPC once when Postgres aborts it for a deadlock'
 
   try {
     const { pushState } = require('../src/supabase/sync');
-    await pushState({ sessions: [rep('retry-me')], onboardingComplete: true });
+    await pushState({ sessions: [rep('retry-me')], onboardingComplete: true }, 'u1');
     assert.strictEqual(sessionAttempts, 2);
   } finally {
     client.supabase = originalSupabase;

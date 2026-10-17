@@ -105,9 +105,11 @@ export async function pullState(): Promise<UserState | null> {
   return (await pullStateForCurrentAccount())?.remote ?? null;
 }
 
-async function performPush(state: UserState): Promise<void> {
+async function performPush(state: UserState, ownerId: string): Promise<void> {
+  // The snapshot was built for ownerId. If another account signed in while this
+  // push waited in the queue, skip it rather than write one account's data into another.
   const userId = await getSyncUserId();
-  if (!userId) return;
+  if (!userId || userId !== ownerId) return;
 
   const profileError = (
     await supabase
@@ -144,9 +146,9 @@ async function performPush(state: UserState): Promise<void> {
   }
 }
 
-/** Serialize pushes so an older snapshot can never finish after a newer one. */
-export function pushState(state: UserState): Promise<void> {
-  const queued = pushQueue.then(() => performPush(state));
+/** Serialize pushes so an older snapshot can never finish after a newer one. ownerId is the account the snapshot belongs to. */
+export function pushState(state: UserState, ownerId: string): Promise<void> {
+  const queued = pushQueue.then(() => performPush(state, ownerId));
   pushQueue = queued.catch(() => undefined);
   return queued;
 }

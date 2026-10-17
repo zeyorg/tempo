@@ -875,7 +875,7 @@ function TempoApp() {
     });
     if (sameOwner) {
       setCloudSyncStatus({ kind: 'syncing' });
-      pushState(next)
+      pushState(next, userId)
         .then(() => setCloudSyncStatus({ kind: 'synced' }))
         .catch(err => {
           console.warn('[tempo] post-signin push failed:', err?.message ?? err);

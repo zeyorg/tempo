@@ -121,7 +121,7 @@ export function useCloudSync(
       getSyncUserId().then(userId => {
         if (!userId || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
         const statusOperation = beginStatusOperation();
-        pushState(userState)
+        pushState(userState, userId)
           .then(() => finishStatusOperation(statusOperation, { kind: 'synced' }))
           .catch(err => {
             console.warn('[tempo] cloud push failed:', err?.message ?? err);
