@@ -221,6 +221,8 @@ export interface UserState {
    *  it can never resurrect a task from an older, already-superseded
    *  shutdown. Local-only: intentionally not synced (see mapper.ts). */
   tomorrowsTaskBeforeShutdown?: TomorrowsTask;
+  /** True only on the phone that recorded the current shutdown. Undo needs the local-only snapshot above, which other phones never receive, so Undo is offered only here. Local-only: not synced. */
+  shutdownUndoOnThisPhone?: boolean;
   activeChallenges?: ChallengeProgress[];
   completedChallenges?: ChallengeProgress[];
   syncMetadata?: SyncMetadata;

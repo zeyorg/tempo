@@ -6,6 +6,8 @@ export interface ShutdownCompletionUpdate {
   /** Whatever `tomorrowsTask` held immediately before this shutdown ran --
    *  the Undo restore target. See UserState.tomorrowsTaskBeforeShutdown. */
   tomorrowsTaskBeforeShutdown?: TomorrowsTask;
+  /** Set on the phone that ran this shutdown. See UserState.shutdownUndoOnThisPhone. */
+  shutdownUndoOnThisPhone: boolean;
   shutdownNotes: ShutdownNote[];
 }
 
@@ -44,6 +46,7 @@ export function applyShutdownCompletion(
     lastShutdownDate: date,
     tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: now } : undefined,
     tomorrowsTaskBeforeShutdown: prev.tomorrowsTask,
+    shutdownUndoOnThisPhone: true,
     shutdownNotes:
       trimmedFirstTask || trimmedLoops
         ? [
@@ -58,6 +61,7 @@ export interface ShutdownUndoUpdate {
   lastShutdownDate: undefined;
   tomorrowsTask?: TomorrowsTask;
   tomorrowsTaskBeforeShutdown: undefined;
+  shutdownUndoOnThisPhone: undefined;
   shutdownNotes: ShutdownNote[];
 }
 
@@ -75,6 +79,20 @@ export function applyShutdownUndo(
     lastShutdownDate: undefined,
     tomorrowsTask: prev.tomorrowsTaskBeforeShutdown,
     tomorrowsTaskBeforeShutdown: undefined,
+    shutdownUndoOnThisPhone: undefined,
     shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== prev.lastShutdownDate),
   };
+}
+
+/**
+ * True only on the phone that ran the shutdown, and only on the same day.
+ * Undo restores the snapshot above, which is local-only, so other phones
+ * have nothing to restore. Without this check, Undo on another phone clears
+ * the tomorrow task that synced to it.
+ */
+export function canUndoShutdownHere(
+  state: Pick<UserState, 'lastShutdownDate' | 'shutdownUndoOnThisPhone'>,
+  today: string,
+): boolean {
+  return state.lastShutdownDate === today && state.shutdownUndoOnThisPhone === true;
 }

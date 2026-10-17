@@ -203,6 +203,7 @@ export function mergeState(local: UserState, remote: UserState): UserState {
     // dropping it, which would otherwise reopen the exact data-loss bug
     // tomorrowsTaskBeforeShutdown exists to fix.
     tomorrowsTaskBeforeShutdown: local.tomorrowsTaskBeforeShutdown,
+    shutdownUndoOnThisPhone: local.shutdownUndoOnThisPhone,
     lastShutdownDate: local.lastShutdownDate ?? remote.lastShutdownDate,
     shutdownNotes: unionById<ShutdownNote>(local.shutdownNotes, remote.shutdownNotes),
     activeChallenges: unionById<ChallengeProgress>(local.activeChallenges, remote.activeChallenges)
