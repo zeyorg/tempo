@@ -49,11 +49,18 @@ import {
 import {
   type CacheOwner,
   cancelLocalAccountReset,
+  completeLocalAccountDeletion,
   completeLocalAccountReset,
+  deleteLegacyBackup,
+  keepLegacyBackup,
+  loadLegacyBackup,
   loadUserState,
   prepareLocalAccountReset,
   saveUserState,
+  subscribeLegacyBackupCreated,
 } from '../storage';
+import { addLegacyItemsToAccount } from '../shared/lib/legacyBackup';
+import { showLegacyBackupPrompt } from '../shared/lib/legacyBackupPrompt';
 import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
 import {
@@ -250,6 +257,42 @@ function TempoApp() {
   // account on the same device). Null = explicitly local-only; legacy-unknown
   // is quarantined until an account boundary replaces it.
   const ownerIdRef = useRef<CacheOwner>(null);
+
+  // F-058: when an old unowned cache is copied aside before an account replaces it,
+  // ask the account what to do with the copy. Checked after each new copy and once the
+  // cache has loaded (this covers a copy made in an earlier session). Shown at most
+  // once per app session; a declined or unanswered copy stays on the phone.
+  const [legacyBackupCheck, setLegacyBackupCheck] = useState(0);
+  const legacyBackupPromptShownRef = useRef(false);
+  useEffect(() => subscribeLegacyBackupCreated(() => setLegacyBackupCheck(count => count + 1)), []);
+  useEffect(() => {
+    if (loading || legacyBackupPromptShownRef.current) return;
+    let active = true;
+    loadLegacyBackup()
+      .then(backup => {
+        const signedInOwner = ownerIdRef.current;
+        if (!active || !backup || backup.status !== 'pending') return;
+        if (!signedInOwner || signedInOwner === 'legacy-unknown') return;
+        if (backup.ownerId !== null && backup.ownerId !== signedInOwner) return;
+        legacyBackupPromptShownRef.current = true;
+        showLegacyBackupPrompt(backup, {
+          onAdd: () => {
+            setUserState(previous => addLegacyItemsToAccount(previous, backup.legacy));
+            keepLegacyBackup().catch(err => console.warn('[tempo] legacy backup update failed:', err?.message ?? err));
+          },
+          onKeep: () => {
+            keepLegacyBackup().catch(err => console.warn('[tempo] legacy backup update failed:', err?.message ?? err));
+          },
+          onDelete: () => {
+            deleteLegacyBackup().catch(err => console.warn('[tempo] legacy backup delete failed:', err?.message ?? err));
+          },
+        });
+      })
+      .catch(err => console.warn('[tempo] legacy backup check failed:', err?.message ?? err));
+    return () => {
+      active = false;
+    };
+  }, [loading, legacyBackupCheck, setUserState]);
 
   // F-099 achievement-unlock-timestamp live tracking, scoped to whichever
   // account owns the current userState -- see the achievement-backfill
@@ -942,7 +985,7 @@ function TempoApp() {
   const handleDeleteAccount = useCallback(async () => {
     const freshState = createFreshInstallState();
     try {
-      await prepareLocalAccountReset(freshState);
+      await prepareLocalAccountReset(freshState, { deletesAccount: true });
     } catch (error) {
       Alert.alert('Delete failed', 'Tempo could not safely prepare the local wipe. No account data was deleted.');
       return;
@@ -970,7 +1013,7 @@ function TempoApp() {
     // processed, or a later sign-in would still inherit the deleted
     // account's stale tracking.
     resetAchievementUnlockTracking();
-    await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
+    await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState)).catch(err => {
       console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
     });
     setUserStateRaw(freshState);
