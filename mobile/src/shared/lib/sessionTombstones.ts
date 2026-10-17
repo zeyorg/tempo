@@ -20,3 +20,11 @@ export function recordSessionDeletion(
     ],
   };
 }
+
+/** Clear every rep from history, recording a deletion for each one so a cloud copy cannot bring them back on the next pull. */
+export function clearSessionHistory(state: UserState, deletedAt: number): UserState {
+  return state.sessions.reduce(
+    (next, session) => recordSessionDeletion(next, session.id, deletedAt),
+    state,
+  );
+}

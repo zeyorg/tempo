@@ -18,7 +18,7 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
-import { recordSessionDeletion } from '../shared/lib/sessionTombstones';
+import { clearSessionHistory, recordSessionDeletion } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
@@ -1659,9 +1659,9 @@ function TempoApp() {
     // read is only for deciding the F-063 notification rebuild below, whose
     // inputs (preferences) this handler never itself mutates.
     const preferences = userStateRef.current.preferences;
+    // Each cleared rep gets a deletion record, so a cloud copy cannot bring it back on the next pull (F-024/F-056 regression).
     setUserState(prev => ({
-      ...prev,
-      sessions: [],
+      ...clearSessionHistory(prev, Date.now()),
       activeChallenges: [],
       completedChallenges: [],
       preferences: {
