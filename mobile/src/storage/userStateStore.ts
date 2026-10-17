@@ -199,9 +199,11 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     },
     async completeAccountDeletion(freshState: UserState): Promise<void> {
       await save(freshState, null);
-      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
       // A deleted account leaves nothing behind on the phone, including the old-cache copy.
       await legacyBackups.clear();
+      // Keep the marker until every deletion has succeeded so a restart retries
+      // backup cleanup instead of treating the partial wipe as complete.
+      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async clearForRecovery(): Promise<void> {
       // Remove the potentially corrupt primary payload first. A leftover reset

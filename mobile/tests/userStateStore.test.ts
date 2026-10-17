@@ -3,6 +3,7 @@ import {
   createUserStateStore,
   USER_STATE_KEY,
 } from '../src/storage/userStateStore';
+import { LEGACY_BACKUP_KEY } from '../src/storage/legacyBackupStore';
 import { UserState } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -152,6 +153,40 @@ test('local recovery reset removes both user state and an account-reset marker',
 
   assert.strictEqual(values.has(USER_STATE_KEY), false);
   assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+});
+
+test('failed account-deletion backup cleanup retains the marker and retries on next load', async () => {
+  const fresh = { ...state, onboardingComplete: false };
+  const { backend, values } = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
+    [LEGACY_BACKUP_KEY]: JSON.stringify({
+      version: 1,
+      status: 'pending',
+      ownerId: 'account-a',
+      savedAt: 1,
+      missingReps: 1,
+      missingNotes: 0,
+      legacy: { ...state, sessions: [{ id: 'old-rep', startTime: 1, endTime: 2 }] },
+    }),
+  });
+  const failingBackend = {
+    ...backend,
+    removeItem: async (key: string) => {
+      if (key === LEGACY_BACKUP_KEY) throw new Error('disk busy');
+      values.delete(key);
+    },
+  };
+  const store = createUserStateStore(failingBackend);
+  await store.prepareAccountReset(fresh, { deletesAccount: true });
+
+  await assert.rejects(store.completeAccountDeletion(fresh), /disk busy/);
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), true);
+  assert.strictEqual(values.has(LEGACY_BACKUP_KEY), true);
+
+  const loaded = await createUserStateStore(backend).load();
+  assert.deepStrictEqual(loaded, { state: fresh, ownerId: null });
+  assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+  assert.strictEqual(values.has(LEGACY_BACKUP_KEY), false);
 });
 
 function storeBackendWithFailedRemove(backend: ReturnType<typeof memoryBackend>['backend']) {

@@ -209,6 +209,8 @@ export interface ChallengeProgress {
 export interface UserState {
   sessions: SessionData[];
   sessionTombstones?: SessionTombstone[];
+  /** Account-wide history reset cutoff; synced through the profile row to stop stale devices from restoring older reps. */
+  sessionHistoryResetAt?: number;
   repCategories?: RepCategory[];
   onboardingComplete: boolean;
   lastShutdownDate?: string;
@@ -221,8 +223,8 @@ export interface UserState {
    *  it can never resurrect a task from an older, already-superseded
    *  shutdown. Local-only: intentionally not synced (see mapper.ts). */
   tomorrowsTaskBeforeShutdown?: TomorrowsTask;
-  /** True only on the phone that recorded the current shutdown. Undo needs the local-only snapshot above, which other phones never receive, so Undo is offered only here. Local-only: not synced. */
-  shutdownUndoOnThisPhone?: boolean;
+  /** Local-only ID of the shutdown note this phone may undo; it prevents an older undo from applying after a newer shutdown syncs. */
+  shutdownUndoOnThisPhone?: string;
   activeChallenges?: ChallengeProgress[];
   completedChallenges?: ChallengeProgress[];
   syncMetadata?: SyncMetadata;

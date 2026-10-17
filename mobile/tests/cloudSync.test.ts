@@ -858,3 +858,79 @@ test('mergeState preserves the pending Undo Shutdown snapshot across a cloud mer
   const undo = applyShutdownUndo(merged);
   assert.deepStrictEqual(undo.tomorrowsTask, localWithPendingUndo.tomorrowsTaskBeforeShutdown);
 });
+
+test('session history reset watermark round-trips through the account profile row', () => {
+  const profile = stateToProfile({
+    sessions: [],
+    onboardingComplete: true,
+    sessionHistoryResetAt: 9_000,
+  });
+  assert.strictEqual(profile.session_history_reset_at, 9_000);
+  assert.strictEqual(
+    profileToState({ ...profile, id: 'u1' } as never).sessionHistoryResetAt,
+    9_000,
+  );
+});
+
+test('profile pushes omit an unset reset watermark for compatibility with an unmigrated database', () => {
+  const profile = stateToProfile({ sessions: [], onboardingComplete: true });
+  assert.strictEqual(
+    Object.prototype.hasOwnProperty.call(profile, 'session_history_reset_at'),
+    false,
+  );
+});
+
+test('pushState sends the reset watermark with the profile before session rows', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const calls: { kind: string; value: any }[] = [];
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { upsert: async (row: any) => { calls.push({ kind: 'profile', value: row }); return { error: null }; } }
+      : {},
+    rpc: async (name: string) => { calls.push({ kind: 'rpc', value: name }); return { error: null }; },
+  };
+
+  try {
+    const { pushState } = require('../src/supabase/sync');
+    await pushState({
+      sessions: [rep('new-rep', { startTime: 10_000 })],
+      onboardingComplete: true,
+      sessionHistoryResetAt: 9_000,
+    }, 'u1');
+    assert.strictEqual(calls[0].kind, 'profile');
+    assert.strictEqual(calls[0].value.session_history_reset_at, 9_000);
+    assert.deepStrictEqual(calls.slice(1).map(call => call.value), ['upsert_sessions_lww']);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('pullState restores the account-wide history reset watermark', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'u1', is_anonymous: false } } } }) },
+    from: (table: string) => table === 'profiles'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({
+          data: { id: 'u1', session_history_reset_at: 9_000 }, error: null,
+        }) }) }) }
+      : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
+  };
+
+  try {
+    const { invalidateCloudSyncAuthorization, pullState } = require('../src/supabase/sync');
+    invalidateCloudSyncAuthorization();
+    const state = await pullState();
+    assert.strictEqual(state?.sessionHistoryResetAt, 9_000);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});

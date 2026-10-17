@@ -18,7 +18,11 @@ import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shar
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
-import { clearSessionHistory, recordSessionDeletion } from '../shared/lib/sessionTombstones';
+import {
+  clearSessionHistory,
+  getSessionHistoryResetScope,
+  recordSessionDeletion,
+} from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
@@ -59,7 +63,7 @@ import {
   saveUserState,
   subscribeLegacyBackupCreated,
 } from '../storage';
-import { addLegacyItemsToAccount } from '../shared/lib/legacyBackup';
+import { addLegacyItemsToAccount, completeLegacyBackupAdd } from '../shared/lib/legacyBackup';
 import { showLegacyBackupPrompt } from '../shared/lib/legacyBackupPrompt';
 import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { loadActiveRep, saveActiveRep } from '../storage/activeRep';
@@ -76,7 +80,7 @@ import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivi
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
-import { pushState, fetchAccountReconciliation, invalidateCloudSyncAuthorization } from '../supabase/sync';
+import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 import { establishSessionFromUrl, getAuthCallbackKind, signOut as authSignOut, deleteAccount } from '../supabase/auth';
@@ -257,6 +261,20 @@ function TempoApp() {
   // account on the same device). Null = explicitly local-only; legacy-unknown
   // is quarantined until an account boundary replaces it.
   const ownerIdRef = useRef<CacheOwner>(null);
+  const persistenceBarrierRef = useRef(createPersistenceBarrier());
+  const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
+    persistenceBarrierRef.current.run(() => saveUserState(state, ownerId))
+  ), []);
+  const schedulePersistenceRetry = useCallback(() => {
+    if (persistenceRetryTimerRef.current) return;
+    persistenceRetryTimerRef.current = setTimeout(() => {
+      persistenceRetryTimerRef.current = null;
+      persistenceBarrierRef.current.retry().catch(err => {
+        console.warn('[tempo] local state retry failed:', err?.message ?? err);
+      });
+    }, 1000);
+  }, []);
 
   // F-058: when an old unowned cache is copied aside before an account replaces it,
   // ask the account what to do with the copy. Checked after each new copy and once the
@@ -277,14 +295,40 @@ function TempoApp() {
         legacyBackupPromptShownRef.current = true;
         showLegacyBackupPrompt(backup, {
           onAdd: () => {
-            setUserState(previous => addLegacyItemsToAccount(previous, backup.legacy));
-            keepLegacyBackup().catch(err => console.warn('[tempo] legacy backup update failed:', err?.message ?? err));
+            const previous = userStateRef.current;
+            const next = prepareUserState(previous, addLegacyItemsToAccount(previous, backup.legacy));
+            const ownerId = ownerIdRef.current;
+            setUserStateRaw(next);
+            userStateRef.current = next;
+            completeLegacyBackupAdd(
+              next,
+              state => persistenceBarrierRef.current.runExact(() => saveUserState(state, ownerId)),
+              keepLegacyBackup,
+            ).catch(err => {
+              console.warn('[tempo] legacy backup update failed:', err?.message ?? err);
+              if (persistenceBarrierRef.current.hasPending()) schedulePersistenceRetry();
+              Alert.alert(
+                'Could not add the old data',
+                'Tempo could not finish saving that choice. The old copy stays on this phone, so nothing is lost. Tap OK to try again.',
+                [{
+                  text: 'OK',
+                  onPress: () => {
+                    legacyBackupPromptShownRef.current = false;
+                    setLegacyBackupCheck(count => count + 1);
+                  },
+                }],
+              );
+            });
           },
-          onKeep: () => {
-            keepLegacyBackup().catch(err => console.warn('[tempo] legacy backup update failed:', err?.message ?? err));
-          },
-          onDelete: () => {
-            deleteLegacyBackup().catch(err => console.warn('[tempo] legacy backup delete failed:', err?.message ?? err));
+          onKeepAccountOnly: () => {
+            deleteLegacyBackup().catch(err => {
+              console.warn('[tempo] legacy backup delete failed:', err?.message ?? err);
+              Alert.alert(
+                'Could not delete the old copy',
+                'The old copy may still be on this phone. Your account is unchanged. Reopen Tempo to check or try again.',
+                [{ text: 'OK' }],
+              );
+            });
           },
         });
       })
@@ -292,7 +336,7 @@ function TempoApp() {
     return () => {
       active = false;
     };
-  }, [loading, legacyBackupCheck, setUserState]);
+  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);
 
   // F-099 achievement-unlock-timestamp live tracking, scoped to whichever
   // account owns the current userState -- see the achievement-backfill
@@ -350,20 +394,6 @@ function TempoApp() {
   const adoptAchievementUnlockTrackingForNewOwner = useCallback(() => {
     previousAchievementUnlockedRef.current = null;
     cloudSyncObservedSyncingRef.current = true;
-  }, []);
-  const persistenceBarrierRef = useRef(createPersistenceBarrier());
-  const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
-    persistenceBarrierRef.current.run(() => saveUserState(state, ownerId))
-  ), []);
-  const schedulePersistenceRetry = useCallback(() => {
-    if (persistenceRetryTimerRef.current) return;
-    persistenceRetryTimerRef.current = setTimeout(() => {
-      persistenceRetryTimerRef.current = null;
-      persistenceBarrierRef.current.retry().catch(err => {
-        console.warn('[tempo] local state retry failed:', err?.message ?? err);
-      });
-    }, 1000);
   }, []);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
   // Present only for the one render where AppRoot resumes a rep/reset that
@@ -976,11 +1006,14 @@ function TempoApp() {
     });
     setUserStateRaw(freshState);
     userStateRef.current = freshState;
+    // The signed-out state has no reminder preferences, so this cancels the
+    // prior account's notification set without scheduling a replacement.
+    reconcileNotificationsAfterAccountReplace(freshState);
     invalidateCloudAuthorization();
     setCloudSyncStatus({ kind: 'idle' });
     setAccountEmail(null);
     setAccountVerified(false);
-  }, [invalidateCloudAuthorization, resetAchievementUnlockTracking]);
+  }, [invalidateCloudAuthorization, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking]);
 
   const handleDeleteAccount = useCallback(async () => {
     const freshState = createFreshInstallState();
@@ -1696,7 +1729,22 @@ function TempoApp() {
     }
   };
 
-  const handleClearData = () => {
+  const handleClearData = async () => {
+    let signedInUserId: string | null;
+    try {
+      signedInUserId = await getSyncUserId();
+    } catch {
+      Alert.alert('Could not check account', 'Your history was not reset. Try again in a moment.');
+      return;
+    }
+    const resetScope = getSessionHistoryResetScope(ownerIdRef.current, signedInUserId);
+    if (resetScope === 'blocked') {
+      Alert.alert(
+        'Account still syncing',
+        'Wait until Tempo finishes verifying this account on this phone, then reset history again.',
+      );
+      return;
+    }
     // Reads userStateRef (not the `userState` render closure) because this is
     // bound as a native Alert.alert button handler in SettingsScreen -- it's
     // captured at the moment the confirm dialog opens, so any state update
@@ -1706,9 +1754,10 @@ function TempoApp() {
     // read is only for deciding the F-063 notification rebuild below, whose
     // inputs (preferences) this handler never itself mutates.
     const preferences = userStateRef.current.preferences;
-    // Each cleared rep gets a deletion record, so a cloud copy cannot bring it back on the next pull (F-024/F-056 regression).
+    // Per-rep tombstones cover this device's known history. The account-wide
+    // watermark also blocks older reps that another device has not uploaded yet.
     setUserState(prev => ({
-      ...clearSessionHistory(prev, Date.now()),
+      ...clearSessionHistory(prev, Date.now(), { syncAcrossDevices: resetScope === 'account' }),
       activeChallenges: [],
       completedChallenges: [],
       preferences: {

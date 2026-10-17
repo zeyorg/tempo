@@ -6,8 +6,8 @@ export interface ShutdownCompletionUpdate {
   /** Whatever `tomorrowsTask` held immediately before this shutdown ran --
    *  the Undo restore target. See UserState.tomorrowsTaskBeforeShutdown. */
   tomorrowsTaskBeforeShutdown?: TomorrowsTask;
-  /** Set on the phone that ran this shutdown. See UserState.shutdownUndoOnThisPhone. */
-  shutdownUndoOnThisPhone: boolean;
+  /** The note ID identifies the exact shutdown this phone can undo locally. */
+  shutdownUndoOnThisPhone: string;
   shutdownNotes: ShutdownNote[];
 }
 
@@ -42,23 +42,24 @@ export function applyShutdownCompletion(
 ): ShutdownCompletionUpdate {
   const trimmedFirstTask = firstTask.trim();
   const trimmedLoops = openLoops.trim();
+  const shutdownEventId = createId();
   return {
     lastShutdownDate: date,
     tomorrowsTask: trimmedFirstTask ? { text: trimmedFirstTask, shutdownDate: date, createdAt: now } : undefined,
     tomorrowsTaskBeforeShutdown: prev.tomorrowsTask,
-    shutdownUndoOnThisPhone: true,
+    shutdownUndoOnThisPhone: shutdownEventId,
     shutdownNotes:
       trimmedFirstTask || trimmedLoops
         ? [
             ...(prev.shutdownNotes || []).filter(note => note.date !== date),
-            { id: createId(), date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: now },
+            { id: shutdownEventId, date, firstTask: trimmedFirstTask, openLoops: trimmedLoops, createdAt: now },
           ]
         : prev.shutdownNotes || [],
   };
 }
 
 export interface ShutdownUndoUpdate {
-  lastShutdownDate: undefined;
+  lastShutdownDate: string | undefined;
   tomorrowsTask?: TomorrowsTask;
   tomorrowsTaskBeforeShutdown: undefined;
   shutdownUndoOnThisPhone: undefined;
@@ -73,26 +74,39 @@ export interface ShutdownUndoUpdate {
  * same reason as applyShutdownCompletion above -- direct unit testability.
  */
 export function applyShutdownUndo(
-  prev: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'>,
-): ShutdownUndoUpdate {
+  prev: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'>,
+): Partial<ShutdownUndoUpdate> {
+  if (!currentShutdownUndoNote(prev)) return {};
+  const shutdownNotes = (prev.shutdownNotes || []).filter(note => note.id !== prev.shutdownUndoOnThisPhone);
   return {
-    lastShutdownDate: undefined,
+    lastShutdownDate: shutdownNotes.reduce<string | undefined>(
+      (latest, note) => latest === undefined || note.date > latest ? note.date : latest,
+      undefined,
+    ),
     tomorrowsTask: prev.tomorrowsTaskBeforeShutdown,
     tomorrowsTaskBeforeShutdown: undefined,
     shutdownUndoOnThisPhone: undefined,
-    shutdownNotes: (prev.shutdownNotes || []).filter(note => note.date !== prev.lastShutdownDate),
+    shutdownNotes,
   };
 }
 
+function currentShutdownUndoNote(
+  state: Pick<UserState, 'lastShutdownDate' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'>,
+) {
+  if (!state.lastShutdownDate || typeof state.shutdownUndoOnThisPhone !== 'string') return null;
+  const notes = (state.shutdownNotes || []).filter(note => note.date === state.lastShutdownDate);
+  return notes.length === 1 && notes[0].id === state.shutdownUndoOnThisPhone ? notes[0] : null;
+}
+
 /**
- * True only on the phone that ran the shutdown, and only on the same day.
- * Undo restores the snapshot above, which is local-only, so other phones
- * have nothing to restore. Without this check, Undo on another phone clears
- * the tomorrow task that synced to it.
+ * True only on the phone that ran the shutdown, on the same day, and while its
+ * exact note is the only same-day note. A merged conflict has no trustworthy
+ * cross-device event order, so Undo fails closed rather than undoing a stale
+ * shutdown or deleting another device's note.
  */
 export function canUndoShutdownHere(
-  state: Pick<UserState, 'lastShutdownDate' | 'shutdownUndoOnThisPhone'>,
+  state: Pick<UserState, 'lastShutdownDate' | 'shutdownUndoOnThisPhone' | 'shutdownNotes'>,
   today: string,
 ): boolean {
-  return state.lastShutdownDate === today && state.shutdownUndoOnThisPhone === true;
+  return state.lastShutdownDate === today && currentShutdownUndoNote(state) !== null;
 }

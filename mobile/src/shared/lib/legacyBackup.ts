@@ -44,3 +44,14 @@ export function describeLegacyItems({ reps, notes }: LegacyItemCounts): string {
   if (notes > 0) parts.push(`${notes} end-of-day ${notes === 1 ? 'note' : 'notes'}`);
   return parts.join(' and ');
 }
+
+/** Do not resolve the backup prompt until the account copy is durably saved. */
+export async function completeLegacyBackupAdd(
+  nextState: UserState,
+  persist: (state: UserState) => Promise<boolean | void>,
+  markKept: () => Promise<void>,
+): Promise<void> {
+  const saved = await persist(nextState);
+  if (saved === false) throw new Error('Legacy backup merge was not persisted');
+  await markKept();
+}

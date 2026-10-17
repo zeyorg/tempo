@@ -10,7 +10,7 @@ export interface LegacyBackup {
   version: 1;
   /**
    * 'pending': some old items are not in the account, and the user has not chosen yet.
-   * 'kept': nothing is missing, or the user chose to keep the account's data only.
+   * 'kept': nothing is missing, or the user resolved the prompt while keeping this local copy.
    */
   status: 'pending' | 'kept';
   /** The account whose sign-in made the copy. null if no account was signed in. */

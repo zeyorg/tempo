@@ -100,6 +100,10 @@ async function runQueued(tests, { timeoutMs = TEST_TIMEOUT_MS, log = console } =
   return { passed, failed, total: tests.length };
 }
 
+function isTestRunSuccessful({ passed, failed, total }) {
+  return total > 0 && failed.length === 0 && passed.length === total;
+}
+
 async function main() {
   // Stays 1 unless every test finishes and passes, so an early exit cannot look like a pass.
   process.exitCode = 1;
@@ -121,10 +125,10 @@ async function main() {
 
   const { passed, failed, total } = await runQueued(queuedTests);
   console.log(`\n${passed.length} passed, ${failed.length} failed, ${total} total`);
-  if (failed.length === 0 && passed.length === total) process.exitCode = 0;
+  if (isTestRunSuccessful({ passed, failed, total })) process.exitCode = 0;
 }
 
-module.exports = { runQueued };
+module.exports = { isTestRunSuccessful, runQueued };
 
 // Only the entry point runs the suite. Test files that import this module for
 // runQueued must not start a second run.

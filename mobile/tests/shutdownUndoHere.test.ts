@@ -49,3 +49,64 @@ test('the phone-only marker survives a cloud merge, and another phone cannot gra
   const otherPhone = mergeState(empty, shutdownPhone);
   assert.strictEqual(canUndoShutdownHere(otherPhone, TODAY), false);
 });
+
+test('a newer same-day shutdown from another phone invalidates stale Undo without removing its note', () => {
+  const shutdownPhone = afterShutdown(empty, 'Write chapter 3');
+  const remoteNewer: UserState = {
+    ...empty,
+    lastShutdownDate: TODAY,
+    shutdownNotes: [{
+      id: 'note-2',
+      date: TODAY,
+      firstTask: 'Review notes',
+      openLoops: '',
+      createdAt: 2000,
+    }],
+  };
+  const merged = mergeState(shutdownPhone, remoteNewer);
+
+  assert.strictEqual(canUndoShutdownHere(merged, TODAY), false);
+  assert.deepStrictEqual({ ...merged, ...applyShutdownUndo(merged) }, merged);
+  assert.deepStrictEqual(merged.shutdownNotes?.map(note => note.id).sort(), ['note-1', 'note-2']);
+  assert.deepStrictEqual(merged.tomorrowsTask, shutdownPhone.tomorrowsTask);
+});
+
+test('a newer shutdown date received from another phone supersedes the local Undo date', () => {
+  const shutdownPhone = afterShutdown(empty, 'Write chapter 3');
+  const remoteNewer: UserState = {
+    ...empty,
+    lastShutdownDate: NEXT_DAY,
+    shutdownNotes: [{
+      id: 'note-2',
+      date: NEXT_DAY,
+      firstTask: 'Review notes',
+      openLoops: '',
+      createdAt: 2000,
+    }],
+  };
+
+  const merged = mergeState(shutdownPhone, remoteNewer);
+  assert.strictEqual(merged.lastShutdownDate, NEXT_DAY);
+  assert.strictEqual(canUndoShutdownHere(merged, TODAY), false);
+});
+
+test('Undo is suppressed when an ambiguous same-day shutdown note remains after merge', () => {
+  const shutdownPhone = afterShutdown(empty, 'Write chapter 3');
+  const remoteOlder: UserState = {
+    ...empty,
+    lastShutdownDate: TODAY,
+    shutdownNotes: [{
+      id: 'older-note',
+      date: TODAY,
+      firstTask: 'Earlier plan',
+      openLoops: '',
+      createdAt: 500,
+    }],
+  };
+  const merged = mergeState(shutdownPhone, remoteOlder);
+
+  assert.strictEqual(canUndoShutdownHere(merged, TODAY), false);
+  const attemptedUndo = { ...merged, ...applyShutdownUndo(merged) };
+  assert.deepStrictEqual(attemptedUndo, merged);
+  assert.deepStrictEqual(merged.shutdownNotes?.map(note => note.id).sort(), ['note-1', 'older-note']);
+});

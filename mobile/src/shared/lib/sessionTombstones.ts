@@ -21,10 +21,42 @@ export function recordSessionDeletion(
   };
 }
 
-/** Clear every rep from history, recording a deletion for each one so a cloud copy cannot bring them back on the next pull. */
-export function clearSessionHistory(state: UserState, deletedAt: number): UserState {
-  return state.sessions.reduce(
-    (next, session) => recordSessionDeletion(next, session.id, deletedAt),
+export type SessionHistoryResetScope = 'local-only' | 'account' | 'blocked';
+
+/** Never attach a reset to a signed-in account until the saved cache owner matches it. */
+export function getSessionHistoryResetScope(
+  cacheOwnerId: string | null | 'legacy-unknown',
+  signedInUserId: string | null,
+): SessionHistoryResetScope {
+  if (signedInUserId === null) {
+    return cacheOwnerId !== null && cacheOwnerId !== 'legacy-unknown'
+      ? 'account'
+      : 'local-only';
+  }
+  if (cacheOwnerId === null || cacheOwnerId === 'legacy-unknown') return 'blocked';
+  return cacheOwnerId === signedInUserId ? 'account' : 'blocked';
+}
+
+/** Clear known reps and optionally persist an account-wide cutoff for stale devices. */
+export function clearSessionHistory(
+  state: UserState,
+  deletedAt: number,
+  options: { syncAcrossDevices?: boolean } = {},
+): UserState {
+  const latestKnownStartTime = state.sessions.reduce(
+    (latest, session) => Math.max(latest, session.startTime),
+    0,
+  );
+  const resetAt = Math.max(
+    deletedAt,
+    (state.sessionHistoryResetAt ?? 0) + 1,
+    latestKnownStartTime + 1,
+  );
+  const cleared = state.sessions.reduce(
+    (next, session) => recordSessionDeletion(next, session.id, resetAt),
     state,
   );
+  return options.syncAcrossDevices
+    ? { ...cleared, sessionHistoryResetAt: resetAt }
+    : cleared;
 }
