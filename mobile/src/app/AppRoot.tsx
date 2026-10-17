@@ -24,6 +24,7 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
+import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
@@ -684,18 +685,21 @@ function TempoApp() {
       } else {
         setNotificationsPermissionBlocked(false);
       }
-      getPendingReminderCancellation().then(pending => {
-        if (!pending) return;
-        applyReminderReconciliation(userStateRef.current.preferences, userStateRef.current.sessions)
-          .catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
-      });
+      // Waits for saved state: before it loads, preferences are empty (see retryPendingReminderCancellation).
+      retryPendingReminderCancellation({
+        stateLoaded: !loading,
+        preferences: userStateRef.current.preferences,
+        sessions: userStateRef.current.sessions,
+        readPending: getPendingReminderCancellation,
+        reconcile: applyReminderReconciliation,
+      }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
     };
     reconcileNotifications();
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') reconcileNotifications();
     });
     return () => subscription.remove();
-  }, [applyReminderReconciliation]);
+  }, [applyReminderReconciliation, loading]);
 
   useEffect(() => () => {
     if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
