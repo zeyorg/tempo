@@ -685,9 +685,9 @@ function TempoApp() {
       } else {
         setNotificationsPermissionBlocked(false);
       }
-      // Waits for saved state: before it loads, preferences are empty (see retryPendingReminderCancellation).
+      // Waits for saved state to load successfully; a failed load falls back to empty state (see retryPendingReminderCancellation).
       retryPendingReminderCancellation({
-        stateLoaded: !loading,
+        stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded(),
         preferences: userStateRef.current.preferences,
         sessions: userStateRef.current.sessions,
         readPending: getPendingReminderCancellation,

@@ -70,7 +70,7 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
   assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
   const block = slice('const reconcileNotifications = () => {', 1200);
-  assert.match(block, /retryPendingReminderCancellation\(\{\s*stateLoaded: !loading,\s*preferences: userStateRef\.current\.preferences,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,/);
+  assert.match(block, /retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\),\s*preferences: userStateRef\.current\.preferences,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,/);
   assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 

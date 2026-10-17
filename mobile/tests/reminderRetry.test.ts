@@ -30,7 +30,19 @@ test('a pending reminder cancellation is not retried before saved state has load
   assert.deepStrictEqual(calls, []);
 });
 
-test('a pending reminder cancellation is not retried without preferences, because that would cancel every reminder', async () => {
+test('a pending reminder cancellation is not retried after a failed load, which falls back to empty state', async () => {
+  const { calls, reconcile } = recordReconciles();
+  await retryPendingReminderCancellation({
+    stateLoaded: false,
+    preferences: undefined,
+    sessions: [],
+    readPending: async () => true,
+    reconcile,
+  });
+  assert.deepStrictEqual(calls, []);
+});
+
+test('a pending cancellation is retried for a signed-out or deleted account with no preferences, so its stale reminders are cancelled', async () => {
   const { calls, reconcile } = recordReconciles();
   await retryPendingReminderCancellation({
     stateLoaded: true,
@@ -39,7 +51,7 @@ test('a pending reminder cancellation is not retried without preferences, becaus
     readPending: async () => true,
     reconcile,
   });
-  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(calls, [[undefined, []]]);
 });
 
 test('a pending reminder cancellation is retried once saved state and preferences are loaded', async () => {
