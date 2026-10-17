@@ -70,7 +70,7 @@ This applies to Linear issue execution, direct code requests, and any other task
 
 ## Visual / UI Verification
 
-Use the **Playwright CLI** (`@playwright/test` is installed in `mobile/`) for all UI verification. **Never use `mcp__playwright__*` MCP tools** — they are blocked by a PreToolUse hook. Do **not** use Chrome DevTools MCP for routine verification either. Write a self-contained script and run it with one Bash call.
+Use Playwright for Expo web UI verification and Maestro for a small set of native end-to-end flows on local Android/iOS emulators or devices. Choose Maestro when native rendering, app lifecycle, accessibility, or OS interactions matter; it complements web and unit tests, and should not replace tests for pure logic. **Never use `mcp__playwright__*` MCP tools** — they are blocked by a PreToolUse hook. Do **not** use Chrome DevTools MCP for routine verification either.
 
 **Tool priority:**
 1. **Codex in-app Browser/preview** — use first when in Codex Desktop.
@@ -89,7 +89,12 @@ Use the **Playwright CLI** (`@playwright/test` is installed in `mobile/`) for al
 - Always set `{ viewport: { width: 375, height: 812 } }` on launch.
 - Use `page.locator` + `expect` assertions — don't just screenshot blindly.
 
-Use the Expo tunnel (`/tunnel`) only for true **native/device** behavior (haptics, Live Activity, real gestures) — not for routine visual checks, which the web build covers faster.
+**Native UI flows (Maestro):**
+- Use Maestro for high-value user journeys that need the native app, such as launch/onboarding, timer lifecycle and recovery, permission prompts, notifications, or background/foreground transitions. Prefer stable accessibility labels and assert meaningful state changes.
+- Prefer local emulators/devices. Do not use paid/cloud runs or upload source without explicit user approval. On Windows, generate native projects and build artifacts in an isolated copy, not the main checkout; keep `.env` and secrets out of test copies.
+- Maestro verifies user-visible behavior; it does not prove haptic feel or native-module internals. Use the relevant platform's simulator/device for platform-specific validation.
+
+Use the Expo tunnel (`/tunnel`) for true **hardware/device** checks (haptic feel, Live Activity, physical gestures), not routine web visuals. Maestro can automate native UI flows but cannot assess tactile output.
 
 ## Native Modules
 
