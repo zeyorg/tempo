@@ -1,11 +1,17 @@
 // Real addresses can use non-ASCII letters ("josé@example.com", "bücher.de").
-// Any non-ASCII character is allowed here; the server has the final say.
-const LOCAL_PART_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\u0080-\uFFFF-]+$/;
-const DOMAIN_LABEL_PATTERN = /^[A-Za-z0-9\u0080-\uFFFF](?:[A-Za-z0-9\u0080-\uFFFF-]*[A-Za-z0-9\u0080-\uFFFF])?$/;
+// Non-ASCII characters are allowed except C1 controls and surrogate pairs
+// (emoji). Whitespace and invisible format characters are rejected separately
+// below. The server has the final say.
+const LOCAL_PART_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\u00A0-\uD7FF\uE000-\uFFFF-]+$/;
+const DOMAIN_LABEL_PATTERN = /^[A-Za-z0-9\u00A0-\uD7FF\uE000-\uFFFF](?:[A-Za-z0-9\u00A0-\uD7FF\uE000-\uFFFF-]*[A-Za-z0-9\u00A0-\uD7FF\uE000-\uFFFF])?$/;
+// Whitespace (including U+00A0, U+3000, U+2028, U+FEFF) and invisible format
+// characters (zero-width, bidi controls, soft hyphen) never belong in an address.
+const WHITESPACE_OR_INVISIBLE = /[\s\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
 
 export function isValidEmail(value: string): boolean {
   const email = value.trim();
   if (email.length > 254) return false;
+  if (WHITESPACE_OR_INVISIBLE.test(email)) return false;
 
   const parts = email.split('@');
   if (parts.length !== 2) return false;
