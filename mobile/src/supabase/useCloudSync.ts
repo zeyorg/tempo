@@ -116,10 +116,13 @@ export function useCloudSync(
   useEffect(() => {
     if (loading || !isSupabaseConfigured || !initialPullSettledRef.current) return;
     if (pushTimer.current) clearTimeout(pushTimer.current);
+    // userState belongs to the owner captured here. If the account changes before
+    // the timer fires, skip the push rather than send this snapshot as the new account.
+    const ownerAtSchedule = ownerIdRef.current;
     pushTimer.current = setTimeout(() => {
       if (foregroundReconcileInFlightRef.current) return;
       getSyncUserId().then(userId => {
-        if (!userId || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
+        if (!userId || userId !== ownerAtSchedule || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
         const statusOperation = beginStatusOperation();
         pushState(userState, userId)
           .then(() => finishStatusOperation(statusOperation, { kind: 'synced' }))
