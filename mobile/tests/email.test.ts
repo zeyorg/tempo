@@ -27,6 +27,12 @@ test('email validation rejects malformed local parts and domain labels', () => {
   }
 });
 
+test('email validation accepts non-ASCII letters in real addresses', () => {
+  for (const value of ['josé@example.com', 'müller@bücher.de', 'user@xn--bcher-kva.de']) {
+    assert.strictEqual(isValidEmail(value), true, value);
+  }
+});
+
 for (const flow of ['sign in', 'sign up']) {
   test(`${flow} submission executes one request and one success callback for same-task double submit`, async () => {
     const guard = { current: false };

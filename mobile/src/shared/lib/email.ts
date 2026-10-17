@@ -1,5 +1,7 @@
-const LOCAL_PART_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
-const DOMAIN_LABEL_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+// Real addresses can use non-ASCII letters ("josé@example.com", "bücher.de").
+// Any non-ASCII character is allowed here; the server has the final say.
+const LOCAL_PART_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\u0080-\uFFFF-]+$/;
+const DOMAIN_LABEL_PATTERN = /^[A-Za-z0-9\u0080-\uFFFF](?:[A-Za-z0-9\u0080-\uFFFF-]*[A-Za-z0-9\u0080-\uFFFF])?$/;
 
 export function isValidEmail(value: string): boolean {
   const email = value.trim();
