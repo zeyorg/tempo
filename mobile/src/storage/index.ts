@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { UserState } from '../shared/types';
+import { createLegacyBackupStore } from './legacyBackupStore';
+import type { LegacyBackup } from './legacyBackupStore';
 import {
   CacheOwner,
   createUserStateStore,
@@ -30,7 +32,23 @@ const backend: UserStateStorageBackend = {
   },
 };
 
-const store = createUserStateStore(backend);
+type LegacyBackupListener = () => void;
+const legacyBackupListeners = new Set<LegacyBackupListener>();
+
+const store = createUserStateStore(backend, {
+  onLegacyBackupCreated: () => {
+    legacyBackupListeners.forEach(listener => listener());
+  },
+});
+const legacyBackups = createLegacyBackupStore(backend);
+
+/** Fires after an old unowned cache was copied aside (F-058). Returns an unsubscribe function. */
+export function subscribeLegacyBackupCreated(listener: LegacyBackupListener): () => void {
+  legacyBackupListeners.add(listener);
+  return () => {
+    legacyBackupListeners.delete(listener);
+  };
+}
 
 export async function loadUserState(): Promise<LoadedUserState | null> {
   return store.load();
@@ -40,8 +58,11 @@ export async function saveUserState(state: UserState, ownerId: CacheOwner = null
   return store.save(state, ownerId);
 }
 
-export async function prepareLocalAccountReset(freshState: UserState): Promise<void> {
-  return store.prepareAccountReset(freshState);
+export async function prepareLocalAccountReset(
+  freshState: UserState,
+  options: { deletesAccount?: boolean } = {},
+): Promise<void> {
+  return store.prepareAccountReset(freshState, options);
 }
 
 export async function cancelLocalAccountReset(): Promise<void> {
@@ -52,6 +73,23 @@ export async function completeLocalAccountReset(freshState: UserState): Promise<
   return store.completeAccountReset(freshState);
 }
 
+/** Account deletion: also removes the old-cache copy, so nothing from the deleted account stays on the phone (F-058). */
+export async function completeLocalAccountDeletion(freshState: UserState): Promise<void> {
+  return store.completeAccountDeletion(freshState);
+}
+
 export async function clearLocalUserStateForRecovery(): Promise<void> {
   return store.clearForRecovery();
+}
+
+export async function loadLegacyBackup(): Promise<LegacyBackup | null> {
+  return legacyBackups.load();
+}
+
+export async function keepLegacyBackup(): Promise<void> {
+  return legacyBackups.markKept();
+}
+
+export async function deleteLegacyBackup(): Promise<void> {
+  return legacyBackups.clear();
 }

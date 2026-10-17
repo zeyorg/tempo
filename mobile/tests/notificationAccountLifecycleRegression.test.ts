@@ -39,11 +39,23 @@ test('F-011: deleting the account routes through applyReminderReconciliation', (
   assert.match(block, /applyReminderReconciliation\(freshState\.preferences, freshState\.sessions\)\s*\.catch\(/);
 });
 
+test('F-011: successful sign-out cancels the previous account\'s reminders', () => {
+  const block = slice('const handleSignOut = useCallback(async () => {', 2400);
+  const authSignOutIndex = block.indexOf('const outcome = await authSignOut();');
+  const failedSignOutIndex = block.indexOf('if (!outcome.ok)');
+  const ownerResetIndex = block.indexOf('ownerIdRef.current = null;');
+  const reconcileIndex = block.indexOf('reconcileNotificationsAfterAccountReplace(freshState)');
+
+  assert.ok(authSignOutIndex >= 0 && failedSignOutIndex > authSignOutIndex);
+  assert.ok(ownerResetIndex > failedSignOutIndex);
+  assert.ok(reconcileIndex > ownerResetIndex, 'cancel reminders only after sign-out succeeds');
+});
+
 // F-063: resetting training history must not permanently disable the
 // first-rep notification primer, and must rebuild any already-scheduled
 // reminder copy against the freshly-reset (lower) stamina target.
 test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy through the confirmed-cancellation gate', () => {
-  const block = slice('const handleClearData = () => {', 2400);
+  const block = slice('const handleClearData = async () => {', 4200);
   assert.match(block, /hasFirstRealReturn: false,/);
   assert.match(block, /if \(preferences\?\.notificationsEnabled === true\) \{/);
   // applyReminderReconciliation (not a bare scheduleRepReminders) so this also
@@ -56,6 +68,9 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
   // opened, so a plain `userState` read here would silently use stale data if
   // any other update landed while that dialog was showing.
   assert.match(block, /const preferences = userStateRef\.current\.preferences;/);
+  assert.match(block, /signedInUserId = await getSyncUserId\(\)/);
+  assert.match(block, /getSessionHistoryResetScope\(ownerIdRef\.current, signedInUserId\)/);
+  assert.match(block, /clearSessionHistory\(prev, Date\.now\(\), \{ syncAcrossDevices: resetScope === 'account' \}\)/);
   assert.match(block, /setUserState\(prev => \(\{/);
 });
 
@@ -69,8 +84,9 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 // cross-device behavioral proof.
 test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
   assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
-  const block = slice('const reconcileNotifications = () => {', 900);
-  assert.match(block, /getPendingReminderCancellation\(\)\.then\(pending => \{\s*if \(!pending\) return;\s*applyReminderReconciliation\(userStateRef\.current\.preferences, userStateRef\.current\.sessions\)/);
+  const block = slice('const reconcileNotifications = () => {', 1200);
+  assert.match(block, /retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\),\s*preferences: userStateRef\.current\.preferences,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,/);
+  assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 
 // F-145: handleUpdatePreferences' disable path and handleDeleteAccount both

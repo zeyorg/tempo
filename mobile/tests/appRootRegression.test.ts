@@ -77,8 +77,9 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
-  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState)') < deletion.indexOf('deleteAccount()'));
-  assert.ok(deletion.includes('runExact(() => completeLocalAccountReset'));
+  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true })') < deletion.indexOf('deleteAccount()'));
+  // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
+  assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
 });
 

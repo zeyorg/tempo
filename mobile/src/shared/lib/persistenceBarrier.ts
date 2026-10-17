@@ -4,6 +4,7 @@ export interface PersistenceBarrier {
   runExact(operation: () => void | Promise<void>): Promise<boolean>;
   retry(): Promise<boolean>;
   hasPending(): boolean;
+  hasLoadSucceeded(): boolean;
 }
 
 interface QueueEntry {
@@ -77,6 +78,9 @@ export function createPersistenceBarrier(): PersistenceBarrier {
     retry() {
       if (!loadSucceeded || queue.length === 0) return Promise.resolve(false);
       return drain();
+    },
+    hasLoadSucceeded() {
+      return loadSucceeded;
     },
     hasPending() {
       return queue.length > 0;

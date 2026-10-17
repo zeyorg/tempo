@@ -1,4 +1,6 @@
 import { UserState } from '../shared/types';
+import { createLegacyBackupStore } from './legacyBackupStore';
+import type { LegacyBackup } from './legacyBackupStore';
 
 export const USER_STATE_KEY = 'tempo_user_state';
 export const ACCOUNT_RESET_PENDING_KEY = 'tempo_account_reset_pending';
@@ -11,6 +13,8 @@ interface PendingResetMarker {
   version: 1;
   status: 'pending';
   freshState: UserState;
+  /** Set when the reset finishes an account deletion, which also removes the old-cache copy (F-058). */
+  deletesAccount?: boolean;
 }
 
 interface CancelledResetMarker {
@@ -27,6 +31,11 @@ export interface UserStateStorageBackend {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
+}
+
+export interface UserStateStoreOptions {
+  /** Called after an old unowned cache was copied aside, before it is overwritten (F-058). */
+  onLegacyBackupCreated?: (backup: LegacyBackup) => void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -73,7 +82,12 @@ function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMar
     if (!isRecord(parsed) || parsed.version !== RESET_MARKER_VERSION) return null;
     if (parsed.status === 'cancelled') return { version: 1, status: 'cancelled' };
     if (parsed.status === 'pending' && isUserState(parsed.freshState)) {
-      return { version: 1, status: 'pending', freshState: parsed.freshState };
+      return {
+        version: 1,
+        status: 'pending',
+        freshState: parsed.freshState,
+        deletesAccount: parsed.deletesAccount === true,
+      };
     }
     return null;
   } catch {
@@ -81,13 +95,34 @@ function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMar
   }
 }
 
-export function createUserStateStore(backend: UserStateStorageBackend) {
+export function createUserStateStore(backend: UserStateStorageBackend, options: UserStateStoreOptions = {}) {
+  const legacyBackups = createLegacyBackupStore(backend);
+  // Owner of the cache as this store last wrote it. Undefined until the first save.
+  let storedOwner: CacheOwner | undefined;
+
   const save = async (state: UserState, ownerId: CacheOwner = null): Promise<void> => {
+    // F-058: an old cache with no recorded owner is not overwritten with another
+    // owner's data until a copy of it is stored. If the copy fails, the save fails
+    // and the old cache stays in place.
+    if (ownerId !== 'legacy-unknown' && (storedOwner === undefined || storedOwner === 'legacy-unknown')) {
+      const previousRaw = await backend.getItem(USER_STATE_KEY);
+      const previous = previousRaw ? parseStoredState(previousRaw) : null;
+      if (previous?.ownerId === 'legacy-unknown') {
+        const backup = await legacyBackups.saveReplacedCache({
+          legacy: previous.state,
+          ownerId,
+          account: state,
+          savedAt: Date.now(),
+        });
+        options.onLegacyBackupCreated?.(backup);
+      }
+    }
     await backend.setItem(USER_STATE_KEY, JSON.stringify({
       version: STORAGE_VERSION,
       state,
       ownerId,
     }));
+    storedOwner = ownerId;
   };
 
   return {
@@ -107,6 +142,7 @@ export function createUserStateStore(backend: UserStateStorageBackend) {
         if (marker?.status === 'pending') {
           try {
             await save(marker.freshState, null);
+            if (marker.deletesAccount) await legacyBackups.clear();
             await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
           } catch {
             // The marker retains the intended replacement for the next launch.
@@ -128,11 +164,12 @@ export function createUserStateStore(backend: UserStateStorageBackend) {
       return saved ? parseStoredState(saved) : null;
     },
     save,
-    async prepareAccountReset(freshState: UserState): Promise<void> {
+    async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean } = {}): Promise<void> {
       await backend.setItem(ACCOUNT_RESET_PENDING_KEY, JSON.stringify({
         version: RESET_MARKER_VERSION,
         status: 'pending',
         freshState,
+        deletesAccount: resetOptions.deletesAccount === true,
       } satisfies PendingResetMarker));
     },
     async cancelAccountReset(): Promise<void> {
@@ -158,6 +195,14 @@ export function createUserStateStore(backend: UserStateStorageBackend) {
     },
     async completeAccountReset(freshState: UserState): Promise<void> {
       await save(freshState, null);
+      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+    },
+    async completeAccountDeletion(freshState: UserState): Promise<void> {
+      await save(freshState, null);
+      // A deleted account leaves nothing behind on the phone, including the old-cache copy.
+      await legacyBackups.clear();
+      // Keep the marker until every deletion has succeeded so a restart retries
+      // backup cleanup instead of treating the partial wipe as complete.
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async clearForRecovery(): Promise<void> {
