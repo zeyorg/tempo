@@ -11,7 +11,7 @@
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
 
-const { withDangerousMod, withXcodeProject, withInfoPlist } = require('expo/config-plugins');
+const { IOSConfig, withDangerousMod, withXcodeProject, withInfoPlist } = require('expo/config-plugins');
 const path = require('path');
 const fs = require('fs');
 
@@ -84,12 +84,16 @@ function withLiveActivityXcode(config) {
     const platformRoot = config.modRequest.platformProjectRoot; // .../ios/
     const projectRoot = config.modRequest.projectRoot;           // .../mobile/
 
-    // ── Idempotency guard ──
-    const allTargets = Object.values(project.pbxNativeTargetSection() || {});
-    if (allTargets.some((t) => t && t.name === WIDGET_TARGET)) {
-      return config;
+    const nativeTargets = project.pbxNativeTargetSection() || {};
+    // xcode serializes added target names with quotes; normalize them for repeat prebuilds.
+    const widgetTargets = Object.entries(nativeTargets).filter(([, target]) =>
+      target?.isa === 'PBXNativeTarget' && String(target.name).replace(/^"(.*)"$/, '$1') === WIDGET_TARGET,
+    );
+    // shortcut: don't merge legacy duplicate PBX graphs; regenerate them with a clean prebuild.
+    if (widgetTargets.length > 1) {
+      throw new Error('Multiple TempoWidget targets found. Run `npx expo prebuild --clean` to regenerate the iOS project.');
     }
-
+    const existingWidget = widgetTargets[0];
     const bundleId = `${config.ios?.bundleIdentifier ?? 'com.tempo.focus'}.widget`;
     const developmentTeam = config.ios?.appleTeamId ?? process.env.EXPO_APPLE_TEAM_ID ?? '3879GPB4L5';
 
@@ -103,39 +107,59 @@ function withLiveActivityXcode(config) {
       fs.copyFileSync(path.join(srcDir, file), path.join(dstDir, file));
     }
 
-    // ── Add target ──
-    const widgetTarget = project.addTarget(
-      WIDGET_TARGET,
-      'app_extension',
-      WIDGET_TARGET,
-      bundleId,
+    let widgetTargetUuid;
+    let widgetProjectTarget;
+    if (existingWidget) {
+      [widgetTargetUuid, widgetProjectTarget] = existingWidget;
+    } else {
+      const widgetTarget = project.addTarget(
+        WIDGET_TARGET,
+        'app_extension',
+        WIDGET_TARGET,
+        bundleId,
+      );
+      widgetTargetUuid = widgetTarget.uuid;
+      widgetProjectTarget = project.pbxNativeTargetSection()[widgetTargetUuid];
+
+      const swiftFiles = widgetFiles.filter((f) => f.endsWith('.swift'));
+      const widgetGroup = project.addPbxGroup(
+        swiftFiles,
+        WIDGET_TARGET,
+        WIDGET_TARGET,
+      );
+      const firstProject = project.getFirstProject().firstProject;
+      project.addToPbxGroup(widgetGroup.uuid, firstProject.mainGroup);
+      project.addBuildPhase(
+        swiftFiles,
+        'PBXSourcesBuildPhase',
+        'Sources',
+        widgetTargetUuid,
+      );
+    }
+
+    // ── Make the host dependency and extension embed phase explicit ──
+    const hostTargetUuid = project.getFirstTarget().uuid;
+    const hostTarget = project.pbxNativeTargetSection()[hostTargetUuid];
+    const targetDependencies = project.hash.project.objects.PBXTargetDependency ?? {};
+    const hasHostDependency = (hostTarget.dependencies ?? []).some(({ value }) =>
+      targetDependencies[value]?.target === widgetTargetUuid,
     );
+    if (!hasHostDependency) project.addTargetDependency(hostTargetUuid, [widgetTargetUuid]);
 
-    // ── Add source files to a PBX group ──
-    const swiftFiles = widgetFiles.filter((f) => f.endsWith('.swift'));
-    const widgetGroup = project.addPbxGroup(
-      swiftFiles,
-      WIDGET_TARGET,
-      WIDGET_TARGET,
-    );
+    const copyFilesBuildPhases = project.hash.project.objects.PBXCopyFilesBuildPhase ?? {};
+    const buildFiles = project.pbxBuildFileSection();
+    const embedPhase = (hostTarget.buildPhases ?? [])
+      .map(({ value }) => copyFilesBuildPhases[value])
+      .find((phase) => phase?.files?.some(({ value }) =>
+        buildFiles[value]?.fileRef === widgetProjectTarget.productReference,
+      ));
+    if (!embedPhase) throw new Error('Could not find the TempoWidget product in a host copy phase.');
+    embedPhase.name = '"Embed App Extensions"';
+    embedPhase.dstSubfolderSpec = 13;
 
-    // Attach group to the project's main group
-    const firstProject = project.getFirstProject().firstProject;
-    project.addToPbxGroup(widgetGroup.uuid, firstProject.mainGroup);
-
-    // ── Add Swift source files to the Sources build phase ──
-    project.addBuildPhase(
-      swiftFiles,
-      'PBXSourcesBuildPhase',
-      'Sources',
-      widgetTarget.uuid,
-    );
-
-    // ── Embed the extension in the main app ──
     // ── Configure build settings for the widget target ──
     const buildConfigs = project.pbxXCBuildConfigurationSection();
-    const targetConfigList =
-      project.pbxNativeTargetSection()[widgetTarget.uuid]?.buildConfigurationList;
+    const targetConfigList = widgetProjectTarget.buildConfigurationList;
     const configListId = targetConfigList?.value ?? targetConfigList;
 
     if (configListId) {
@@ -145,9 +169,11 @@ function withLiveActivityXcode(config) {
       for (const configId of configIds) {
         const cfg = buildConfigs[configId];
         if (!cfg?.buildSettings) continue;
-
         Object.assign(cfg.buildSettings, {
           PRODUCT_BUNDLE_IDENTIFIER: bundleId,
+          // Expo's host Info.plist version mods read app config; template Xcode settings can remain stale.
+          MARKETING_VERSION: IOSConfig.Version.getVersion(config),
+          CURRENT_PROJECT_VERSION: IOSConfig.Version.getBuildNumber(config),
           DEVELOPMENT_TEAM: developmentTeam,
           SWIFT_VERSION: '5.9',
           IPHONEOS_DEPLOYMENT_TARGET: DEPLOYMENT_TARGET,
