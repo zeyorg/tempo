@@ -237,14 +237,14 @@ class LiveActivity: Module {
     // call afterward -- that used to leave a real window where the widget
     // ticked from elapsed-0 until whichever native push happened to land
     // second (not guaranteed to be the correcting one).
-    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool, initialElapsedSeconds: Int, wrapUpBufferSeconds: Int) -> String? in
+    AsyncFunction("startActivity") { (goal: String, repNumber: Int, targetMinutes: Int, isRecovery: Bool, initialElapsedSeconds: Int, wrapUpBufferSeconds: Int, initialIsPaused: Bool) -> String? in
       guard #available(iOS 16.2, *) else { return nil }
       guard ActivityAuthorizationInfo().areActivitiesEnabled else { return nil }
 
       let initialElapsed = max(0, initialElapsedSeconds)
       let initialState = TempoLiveActivityAttributes.ContentState(
         virtualStartDate: Date().addingTimeInterval(-Double(initialElapsed)),
-        isPaused: false,
+        isPaused: initialIsPaused,
         pausedElapsedSeconds: initialElapsed,
         targetMinutes: targetMinutes,
         wrapUpBufferSeconds: wrapUpBufferSeconds
@@ -266,9 +266,9 @@ class LiveActivity: Module {
       let targetSeconds = targetMinutes * 60
       let wrapUpAt = targetSeconds + wrapUpBufferSeconds
       var staleDate: Date? = nil
-      if initialElapsed < targetSeconds {
+      if !initialIsPaused && initialElapsed < targetSeconds {
         staleDate = Date().addingTimeInterval(TimeInterval(targetSeconds - initialElapsed))
-      } else if initialElapsed < wrapUpAt {
+      } else if !initialIsPaused && initialElapsed < wrapUpAt {
         staleDate = Date().addingTimeInterval(TimeInterval(wrapUpAt - initialElapsed))
       }
 

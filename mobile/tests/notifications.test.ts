@@ -39,11 +39,14 @@ Module._load = function notificationLoad(request: string, parent: unknown, isMai
 
 const {
   cancelAllReminders,
+  replaceIdleWrapUpNudge,
+  scheduleIdleWrapUpNudgeAt,
   getScheduledRepNotificationContent,
   reconcileReminders,
   scheduleDailyReminders,
   scheduleRepReminders,
 } = require('../src/shared/lib/notifications');
+const { resolveLeaveMirrorCorrection } = require('../src/shared/lib/sessionHelpers');
 
 function rep(overrides: Partial<ScheduledRep> = {}): ScheduledRep {
   return {
@@ -144,6 +147,74 @@ test('empty or unset training days fall back to every day', async () => {
   const nudges = scheduledRequests.filter(r => r.identifier !== 'tempo-daily-weekly');
   assert.strictEqual(nudges.length, 21);
   assert.strictEqual(new Set(nudges.map(r => r.trigger.weekday)).size, 7);
+});
+
+test('timer Log it replaces the old idle nudge once, and clears it instead of scheduling in the past', async () => {
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  cancelShouldFail = false;
+
+  let id = await replaceIdleWrapUpNudge(null, 240);
+  assert.ok(id);
+  assert.strictEqual(scheduled.size, 1);
+
+  const correction = resolveLeaveMirrorCorrection({
+    leaveStartMs: 1_700_000_000_000,
+    awaySeconds: 120,
+    elapsedAtReturn: 1560,
+    consumed: false,
+  }, 1860, 1500);
+  assert.ok(correction);
+  id = await replaceIdleWrapUpNudge(id, 1800 - correction.elapsedSeconds);
+  assert.strictEqual(scheduled.size, 1, 'the previous request is cancelled before one corrected request is scheduled');
+  assert.strictEqual(scheduledRequests.at(-1).trigger.seconds, 60);
+
+  id = await replaceIdleWrapUpNudge(id, 30);
+  assert.strictEqual(scheduled.size, 1, 'a repeated correction still leaves exactly one request');
+  assert.strictEqual(scheduledRequests.at(-1).trigger.seconds, 30);
+
+  id = await replaceIdleWrapUpNudge(id, 1800 - 1900);
+  assert.strictEqual(id, null, 'a corrected time past the threshold leaves no replacement');
+  assert.strictEqual(scheduled.size, 0);
+  assert.strictEqual(scheduledRequests.length, 3);
+});
+
+test('a failed old-nudge cancellation does not create a duplicate replacement', async () => {
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  cancelShouldFail = false;
+  const id = await replaceIdleWrapUpNudge(null, 60);
+  assert.ok(id);
+
+  cancelShouldFail = true;
+  try {
+    assert.strictEqual(await replaceIdleWrapUpNudge(id, 30), id);
+    assert.strictEqual(scheduled.size, 1);
+    assert.strictEqual(scheduledRequests.length, 1);
+  } finally {
+    cancelShouldFail = false;
+  }
+});
+
+test('absolute idle-nudge deadlines are rechecked after notification loading', async () => {
+  const originalNow = Date.now;
+  const start = 1_700_000_000_000;
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  try {
+    Date.now = () => start;
+    const pastDeadline = scheduleIdleWrapUpNudgeAt(start + 1_000);
+    Date.now = () => start + 2_000;
+    assert.strictEqual(await pastDeadline, null, 'loading delay must not create a request for an expired deadline');
+    assert.strictEqual(scheduledRequests.length, 0);
+
+    Date.now = () => start;
+    const id = await scheduleIdleWrapUpNudgeAt(start + 5_000);
+    assert.ok(id);
+    assert.strictEqual(scheduledRequests.at(-1).trigger.seconds, 5);
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test('rebuilding daily nudges leaves scheduled-rep reminders intact', async () => {

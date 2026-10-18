@@ -221,10 +221,12 @@ export async function scheduleRepReminders(
 
 // Neutral, non-judgmental idle nudge fired after a rep has run well past its
 // target unattended. Informational only — never implies the user escaped.
-export async function scheduleIdleWrapUpNudge(delaySeconds: number): Promise<string | null> {
+async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const N = await getNotifs();
   if (!N) return null;
+  const delaySeconds = resolveDelay();
+  if (!Number.isFinite(delaySeconds) || delaySeconds <= 0) return null;
   try {
     return await N.scheduleNotificationAsync({
       content: {
@@ -239,15 +241,128 @@ export async function scheduleIdleWrapUpNudge(delaySeconds: number): Promise<str
   }
 }
 
-export async function cancelIdleWrapUpNudge(notificationId: string | null): Promise<void> {
-  if (!notificationId) return;
+export function scheduleIdleWrapUpNudge(delaySeconds: number): Promise<string | null> {
+  return scheduleIdleWrapUpNudgeWithDelay(() => delaySeconds);
+}
+
+// Re-evaluate after loading expo-notifications so import latency cannot move
+// an absolute focus deadline later than intended (or schedule it in the past).
+export function scheduleIdleWrapUpNudgeAt(dueAtMs: number): Promise<string | null> {
+  return scheduleIdleWrapUpNudgeWithDelay(() => Math.ceil((dueAtMs - Date.now()) / 1000));
+}
+
+export async function cancelIdleWrapUpNudge(notificationId: string | null): Promise<boolean> {
+  if (!notificationId || Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
     await N.cancelScheduledNotificationAsync(notificationId);
+    return true;
   } catch (error) {
     console.warn('[notifications] Failed to cancel idle wrap-up nudge', error);
+    return false;
   }
+}
+
+export function createIdleWrapUpNudgeCoordinator({
+  initialId,
+  schedule,
+  scheduleAt,
+  cancel,
+  now = Date.now,
+  onIdChange,
+}: {
+  initialId: string | null;
+  schedule: (delaySeconds: number) => Promise<string | null>;
+  scheduleAt?: (dueAtMs: number) => Promise<string | null>;
+  cancel: (notificationId: string | null) => Promise<boolean>;
+  now?: () => number;
+  onIdChange: (notificationId: string | null) => void;
+}) {
+  let requestId = initialId;
+  let requestDueAt: number | undefined;
+  let desiredDueAt: number | null = null;
+  let hasDeclaredDesired = false;
+  let mounted = false;
+  let revision = 0;
+  let work: Promise<void> = Promise.resolve();
+
+  function enqueue(): Promise<void> {
+    const operation = work.then(reconcile, reconcile);
+    work = operation.catch(() => {});
+    return operation.catch(() => {});
+  }
+
+  async function reconcile(): Promise<void> {
+    const generation = revision;
+    const dueAt = mounted ? desiredDueAt : null;
+
+    if (requestId !== null) {
+      if (dueAt !== null && requestDueAt === dueAt) return;
+
+      const previousId = requestId;
+      let cancelled = false;
+      try {
+        cancelled = await cancel(previousId);
+      } catch {
+        cancelled = false;
+      }
+      if (!cancelled) return;
+
+      if (requestId === previousId) {
+        requestId = null;
+        requestDueAt = undefined;
+        if (mounted) onIdChange(null);
+      }
+      // A newer update owns the desired state now. Its queued reconciliation
+      // will schedule from its own absolute deadline after this cancellation.
+      if (!mounted || generation !== revision || desiredDueAt !== dueAt) return;
+    }
+
+    if (!mounted || dueAt === null) return;
+    const delaySeconds = Math.ceil((dueAt - now()) / 1000);
+    if (!Number.isFinite(delaySeconds) || delaySeconds <= 0) return;
+
+    let nextId: string | null = null;
+    try {
+      nextId = scheduleAt ? await scheduleAt(dueAt) : await schedule(delaySeconds);
+    } catch {
+      return;
+    }
+    if (!nextId) return;
+
+    // Keep ownership internally so the next serialized generation can cancel
+    // this request, but never publish a superseded ID to progress persistence.
+    requestId = nextId;
+    requestDueAt = dueAt;
+    if (!mounted || desiredDueAt !== dueAt) return;
+    onIdChange(nextId);
+  }
+
+  return {
+    setMounted(next: boolean): Promise<void> {
+      if (mounted === next) return work;
+      mounted = next;
+      revision++;
+      hasDeclaredDesired = false;
+      if (next) return work;
+      desiredDueAt = null;
+      return enqueue();
+    },
+    setDesiredDueAt(nextDueAt: number | null): Promise<void> {
+      const normalizedDueAt = Number.isFinite(nextDueAt) ? nextDueAt : null;
+      if (mounted && hasDeclaredDesired && desiredDueAt === normalizedDueAt) return work;
+      desiredDueAt = mounted ? normalizedDueAt : null;
+      hasDeclaredDesired = mounted;
+      revision++;
+      return enqueue();
+    },
+  };
+}
+
+export async function replaceIdleWrapUpNudge(notificationId: string | null, delaySeconds: number): Promise<string | null> {
+  if (!await cancelIdleWrapUpNudge(notificationId)) return notificationId;
+  return scheduleIdleWrapUpNudge(delaySeconds);
 }
 
 // Shared by cancelAllReminders/cancelDailyReminders -- reports whether

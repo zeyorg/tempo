@@ -1,4 +1,4 @@
-import { subtractAwayTimeFromElapsed } from '../src/shared/lib/sessionHelpers';
+import { resolveLeaveMirrorCorrection, subtractAwayTimeFromElapsed } from '../src/shared/lib/sessionHelpers';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -27,4 +27,38 @@ test('away period spans the target boundary: pre-target portion still deducted, 
 
 test('untargeted rep (target 0): floors at 0, never at target', () => {
   assert.strictEqual(subtractAwayTimeFromElapsed(500, 600, 0), 0);
+});
+
+test('delayed Log it uses the foreground snapshot, records the real leave time, and consumes once', () => {
+  const leaveStartMs = 1_700_000_000_000;
+  const prompt = {
+    leaveStartMs,
+    awaySeconds: 120,
+    elapsedAtReturn: 1560,
+    consumed: false,
+  };
+
+  const correction = resolveLeaveMirrorCorrection(prompt, 1860, 1500);
+
+  assert.ok(correction);
+  assert.strictEqual(correction.elapsedSeconds, 1740, '1740 focus seconds = 1440 before leaving + 300 after return');
+  assert.strictEqual(correction.pause.startTime, leaveStartMs, 'the pause starts when the user left, not when they tapped');
+  assert.strictEqual(correction.pause.durationSeconds, 120);
+  assert.strictEqual(correction.pause.pausedAtElapsedSeconds, 1440);
+  assert.strictEqual(correction.pause.returnedToFocusAtElapsedSeconds, 1440);
+  assert.strictEqual(resolveLeaveMirrorCorrection(prompt, 1860, 1500), null, 'a repeated response must not deduct twice');
+});
+
+test('a quick response keeps the existing target-floor behavior', () => {
+  const prompt = {
+    leaveStartMs: 1_700_000_000_000,
+    awaySeconds: 120,
+    elapsedAtReturn: 1560,
+    consumed: false,
+  };
+
+  const correction = resolveLeaveMirrorCorrection(prompt, 1562, 1500);
+
+  assert.ok(correction);
+  assert.strictEqual(correction.elapsedSeconds, 1500);
 });

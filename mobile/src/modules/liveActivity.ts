@@ -4,7 +4,7 @@ type PushTokenEvent = { activityId: string; token: string };
 
 type LiveActivityMod = {
   isSupported(): boolean;
-  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number, wrapUpBufferSeconds: number): Promise<string | null>;
+  startActivity(goal: string, repNumber: number, targetMinutes: number, isRecovery: boolean, initialElapsedSeconds: number, wrapUpBufferSeconds: number, initialIsPaused: boolean): Promise<string | null>;
   updateActivity(activityId: string, elapsedSeconds: number, isPaused: boolean, targetMinutes: number, wrapUpBufferSeconds: number): Promise<void>;
   endActivity(activityId: string): Promise<void>;
   endOrphanedActivities(keepActivityId: string | null): Promise<void>;
@@ -14,6 +14,12 @@ type LiveActivityMod = {
 
 let _mod: LiveActivityMod | null = null;
 let _tried = false;
+let nativePushTokenSubscription: { remove(): void } | null = null;
+let liveActivityStarts = 0;
+let pendingPushTokenEvents: PushTokenEvent[] = [];
+const activeActivityIds = new Set<string>();
+const pushTokenListeners = new Set<(event: PushTokenEvent) => void>();
+const deliveredPushTokens = new Map<string, Set<string>>();
 
 function getMod(): LiveActivityMod | null {
   if (_tried) return _mod;
@@ -29,6 +35,35 @@ function getMod(): LiveActivityMod | null {
   return _mod;
 }
 
+function emitPushToken(event: PushTokenEvent): void {
+  const delivered = deliveredPushTokens.get(event.activityId) ?? new Set<string>();
+  if (delivered.has(event.token)) return;
+  delivered.add(event.token);
+  deliveredPushTokens.set(event.activityId, delivered);
+  pushTokenListeners.forEach(listener => listener(event));
+}
+
+function ensurePushTokenSubscription(mod: LiveActivityMod): void {
+  if (nativePushTokenSubscription) return;
+  nativePushTokenSubscription = mod.addListener('onPushToken', event => {
+    if (!event || typeof event.activityId !== 'string' || typeof event.token !== 'string') return;
+    if (activeActivityIds.has(event.activityId)) {
+      emitPushToken(event);
+    } else if (liveActivityStarts > 0 && !pendingPushTokenEvents.some(
+      pending => pending.activityId === event.activityId && pending.token === event.token,
+    )) {
+      pendingPushTokenEvents.push(event);
+    }
+  });
+}
+
+function removePushTokenSubscriptionIfIdle(): void {
+  if (liveActivityStarts > 0 || pushTokenListeners.size > 0) return;
+  nativePushTokenSubscription?.remove();
+  nativePushTokenSubscription = null;
+  pendingPushTokenEvents = [];
+}
+
 export async function startLiveActivity(
   goal: string,
   repNumber: number,
@@ -36,10 +71,27 @@ export async function startLiveActivity(
   isRecovery: boolean,
   initialElapsedSeconds = 0,
   wrapUpBufferSeconds: number,
+  initialIsPaused = false,
 ): Promise<string | null> {
   const mod = getMod();
   if (!mod || !mod.isSupported()) return null;
-  return mod.startActivity(goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds, wrapUpBufferSeconds);
+  ensurePushTokenSubscription(mod);
+  liveActivityStarts++;
+  try {
+    const activityId = await mod.startActivity(
+      goal, repNumber, targetMinutes, isRecovery, initialElapsedSeconds, wrapUpBufferSeconds, initialIsPaused,
+    );
+    if (!activityId) return null;
+    activeActivityIds.add(activityId);
+    const matchingEvents = pendingPushTokenEvents.filter(event => event.activityId === activityId);
+    pendingPushTokenEvents = pendingPushTokenEvents.filter(event => event.activityId !== activityId);
+    matchingEvents.forEach(emitPushToken);
+    return activityId;
+  } finally {
+    liveActivityStarts--;
+    if (liveActivityStarts === 0) pendingPushTokenEvents = [];
+    removePushTokenSubscriptionIfIdle();
+  }
 }
 
 export function updateLiveActivity(
@@ -53,7 +105,11 @@ export function updateLiveActivity(
 }
 
 export function endLiveActivity(activityId: string): void {
+  activeActivityIds.delete(activityId);
+  deliveredPushTokens.delete(activityId);
+  pendingPushTokenEvents = pendingPushTokenEvents.filter(event => event.activityId !== activityId);
   getMod()?.endActivity(activityId);
+  removePushTokenSubscriptionIfIdle();
 }
 
 // Ends every Tempo Live Activity the OS still has running except
@@ -63,6 +119,16 @@ export function endLiveActivity(activityId: string): void {
 // of them.
 export function endOrphanedLiveActivities(keepActivityId: string | null): void {
   getMod()?.endOrphanedActivities(keepActivityId);
+  for (const activityId of activeActivityIds) {
+    if (activityId !== keepActivityId) {
+      activeActivityIds.delete(activityId);
+      deliveredPushTokens.delete(activityId);
+    }
+  }
+  pendingPushTokenEvents = keepActivityId
+    ? pendingPushTokenEvents.filter(event => event.activityId === keepActivityId)
+    : [];
+  removePushTokenSubscriptionIfIdle();
 }
 
 // Reads and clears a pending action left by a lock-screen button tap
@@ -82,6 +148,10 @@ export function consumePendingLiveActivityAction(activityId: string): { action: 
 export function onLiveActivityPushToken(listener: (event: { activityId: string; token: string }) => void): () => void {
   const mod = getMod();
   if (!mod) return () => {};
-  const subscription = mod.addListener('onPushToken', listener);
-  return () => subscription.remove();
+  pushTokenListeners.add(listener);
+  ensurePushTokenSubscription(mod);
+  return () => {
+    pushTokenListeners.delete(listener);
+    removePushTokenSubscriptionIfIdle();
+  };
 }
