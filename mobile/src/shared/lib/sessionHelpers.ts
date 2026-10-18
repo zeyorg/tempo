@@ -1,4 +1,4 @@
-import { EscapeRoute, SessionData, UnloggedEscape } from '../types';
+import { EscapeRoute, PauseBlock, SessionData, UnloggedEscape } from '../types';
 
 export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape {
   switch (route) {
@@ -23,20 +23,46 @@ export function didSessionGoOverTarget(session: Partial<SessionData>): boolean {
   return targetSeconds > 0 && (session.durationSeconds || 0) > targetSeconds;
 }
 
+export type LeaveMirrorPromptSnapshot = {
+  leaveStartMs: number;
+  awaySeconds: number;
+  elapsedAtReturn: number;
+  consumed: boolean;
+};
+
+export function resolveLeaveMirrorCorrection(
+  prompt: LeaveMirrorPromptSnapshot,
+  currentElapsed: number,
+  target: number,
+): { elapsedSeconds: number; pause: PauseBlock } | null {
+  if (prompt.consumed) return null;
+  prompt.consumed = true;
+  const elapsedWhenAwayStarted = Math.max(0, prompt.elapsedAtReturn - prompt.awaySeconds);
+  return {
+    elapsedSeconds: subtractAwayTimeFromElapsed(currentElapsed, prompt.awaySeconds, target, prompt.elapsedAtReturn),
+    pause: {
+      type: 'urge',
+      startTime: prompt.leaveStartMs,
+      durationSeconds: prompt.awaySeconds,
+      pausedAtElapsedSeconds: elapsedWhenAwayStarted,
+      returnedToFocusAtElapsedSeconds: elapsedWhenAwayStarted,
+    },
+  };
+}
+
 // Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
 // wall-clock -- but only the portion of it that was genuine pre-target
-// distraction. If the rep had already reached target before the away period
-// even started, none of that time gets deducted: the goal was already
-// secured, so stepping away during overtime doesn't undo it. Without this
-// check, a long stretch of overtime (e.g. +10 minutes) could be nearly
-// wiped out by a single "Log it" tap, since the away period and the
-// overtime accumulated over the same stretch of wall-clock time. When the
-// away period does start before target, the target itself is still the
-// floor (not 0) -- otherwise subtracting away time could pull elapsed back
-// below target, making a rep that reached overtime look like it reset to
-// still counting down.
-export function subtractAwayTimeFromElapsed(currentElapsed: number, awaySeconds: number, target: number): number {
-  const elapsedWhenAwayStarted = currentElapsed - awaySeconds;
+// distraction. The optional return snapshot keeps a delayed "Log it" anchored
+// to when the prompt appeared instead of moving the away interval forward to
+// the time the user eventually answered.
+export function subtractAwayTimeFromElapsed(
+  currentElapsed: number,
+  awaySeconds: number,
+  target: number,
+  elapsedAtReturn = currentElapsed,
+): number {
+  const elapsedWhenAwayStarted = elapsedAtReturn - awaySeconds;
+  // Preserve a target secured before leaving and keep the existing target floor for quick replies.
   if (target > 0 && elapsedWhenAwayStarted >= target) return currentElapsed;
   const floor = target > 0 && currentElapsed >= target ? target : 0;
   return Math.max(floor, currentElapsed - awaySeconds);

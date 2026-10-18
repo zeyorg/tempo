@@ -25,7 +25,7 @@ import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { cancelLiveActivityPush, registerLiveActivityPushToken } from '../supabase/pushTokens';
-import { cancelIdleWrapUpNudge, scheduleIdleWrapUpNudge } from '../shared/lib/notifications';
+import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
 import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
 import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
@@ -35,7 +35,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { shouldShowSubSixtyWarning, subtractAwayTimeFromElapsed } from '../shared/lib/sessionHelpers';
+import { LeaveMirrorPromptSnapshot, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -220,6 +220,7 @@ export function TimerView({
   );
   const [parkThoughtOpen, setParkThoughtOpen] = useState(false);
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
+  const [awayTimeCorrectionRevision, setAwayTimeCorrectionRevision] = useState(0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
@@ -364,7 +365,7 @@ export function TimerView({
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
   // over a stale pauseStart/elapsed from the render that registered them.
-  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (awaySeconds: number) => void; resyncOnForeground: () => void }>({
+  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (prompt: LeaveMirrorPromptSnapshot) => void; resyncOnForeground: () => void }>({
     resumeFromPause: () => {},
     returnFocus: () => {},
     triggerUrgeSurf: () => {},
@@ -441,6 +442,26 @@ export function TimerView({
   // Seeded from resumeState so a still-scheduled nudge from before a kill can
   // be cancelled before its replacement is scheduled below (F-038).
   const idleNudgeIdRef = useRef<string | null>(resumeState?.idleNudgeId ?? null);
+  const idleNudgeCoordinatorRef = useRef<ReturnType<typeof createIdleWrapUpNudgeCoordinator> | null>(null);
+  if (!idleNudgeCoordinatorRef.current) {
+    idleNudgeCoordinatorRef.current = createIdleWrapUpNudgeCoordinator({
+      initialId: idleNudgeIdRef.current,
+      schedule: scheduleIdleWrapUpNudge,
+      scheduleAt: scheduleIdleWrapUpNudgeAt,
+      cancel: cancelIdleWrapUpNudge,
+      onIdChange: id => {
+        idleNudgeIdRef.current = id;
+        persistLatestSnapshot({ idleNudgeId: id });
+      },
+    });
+  }
+  useEffect(() => {
+    const coordinator = idleNudgeCoordinatorRef.current;
+    if (!coordinator) return;
+    void coordinator.setMounted(true);
+    return () => { void coordinator.setMounted(false); };
+  }, []);
+
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
 
@@ -470,23 +491,30 @@ export function TimerView({
     // activity (rare race on rapid start/stop) can't register against it.
     const virtualStartDate = new Date(Date.now() - initialElapsed * 1000);
     virtualStartDateRef.current = virtualStartDate;
-    const unsubscribePushToken = onLiveActivityPushToken(event => {
+    const pendingPushTokens: Array<{ activityId: string; token: string }> = [];
+    const registerPushToken = (event: { activityId: string; token: string }) => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
       // A token refresh while genuinely paused/urge-surfing must not re-arm
       // the server push F-144's cancelLiveActivityPush just deactivated --
       // resuming will register it correctly via rescheduleLiveActivityPush.
       if (stateRef.current !== 'running') return;
-      // Reads the REF, not the `virtualStartDate` local above -- a pause or
-      // resume can rebase virtualStartDateRef before this token event ever
-      // fires (registration is async), and closing over the mount-time
-      // local would then register the server with an already-stale value.
+      // Read the ref because pause/resume may rebase it before token delivery.
       registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
         virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
       });
+    };
+    const unsubscribePushToken = onLiveActivityPushToken(event => {
+      if (liveActivityIdRef.current === null) {
+        if (!pendingPushTokens.some(token => token.activityId === event.activityId && token.token === event.token)) {
+          pendingPushTokens.push(event);
+        }
+        return;
+      }
+      registerPushToken(event);
     });
 
     startLiveActivity(
@@ -496,26 +524,32 @@ export function TimerView({
       isRecovery,
       initialElapsed,
       IDLE_WRAP_UP_BUFFER_SECONDS,
+      state !== 'running',
     ).then(id => {
       // The effect may have already cleaned up (fast start-then-discard) by
       // the time this resolves -- assigning to the ref here would orphan a
       // real Activity that cleanup already had its one chance to end.
       if (cancelled) {
+        pendingPushTokens.length = 0;
         if (id) endLiveActivity(id);
         return;
       }
       liveActivityIdRef.current = id;
-      // startActivity's native ContentState always begins isPaused: false --
-      // a cold-resumed paused/urge rep would otherwise show its replacement
-      // Live Activity as actively running until some LATER state/target
-      // change happened to correct it (F-037). Push the true current state
-      // the instant the ID exists instead of waiting for that next change.
       if (id) {
         const isPaused = stateRef.current !== 'running';
         const freshElapsed = isPaused
           ? Math.floor(accumulatedMsRef.current / 1000)
           : Math.floor((accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? Date.now())) / 1000);
+        // Rebase before draining early tokens: a paused restore can resume
+        // while ActivityKit creation is pending, so the mount-time deadline is
+        // no longer authoritative when the matching token becomes available.
+        if (!isPaused) virtualStartDateRef.current = new Date(Date.now() - freshElapsed * 1000);
+        for (const event of pendingPushTokens.splice(0)) {
+          if (event.activityId === id) registerPushToken(event);
+        }
         updateLiveActivity(id, freshElapsed, isPaused, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+      } else {
+        pendingPushTokens.length = 0;
       }
       // Reports the freshly-started activity's ID right away (TEM-251) so a
       // kill moments later still has something to reconcile against, rather
@@ -532,6 +566,7 @@ export function TimerView({
       latestSnapshotRef.current = merged;
       onProgressChangeRef.current?.(merged);
     }).catch(() => {
+      pendingPushTokens.length = 0;
       if (cancelled) return;
       // Only a genuine startActivity rejection reaches here now. Treat it
       // the same as the existing null-result case (disabled/unsupported
@@ -542,6 +577,7 @@ export function TimerView({
     return () => {
       cancelled = true;
       unsubscribePushToken();
+      pendingPushTokens.length = 0;
       if (liveActivityIdRef.current) {
         endLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
@@ -551,53 +587,14 @@ export function TimerView({
   }, []);
 
   // Optional, opt-in: one neutral nudge if the rep is still running well past
-  // its target. Kept in its own effect (rather than the mount effect above)
-  // so extending/shortening the target via the +/-1 min buttons reschedules
-  // it against the new target instead of firing at the stale original time.
+  // its target. The coordinator owns cancellation and replacement across async
+  // effect generations; this effect only declares the current absolute deadline.
   useEffect(() => {
-    // Paused and urge-surf time is excluded from the wall-clock elapsed bank
-    // (see the running-segment effect above), so a nudge scheduled against
-    // "now" while running would drift out of sync with real focus time the
-    // moment the rep leaves 'running' -- gate on it and let re-entering
-    // 'running' reschedule against the then-current elapsed.
-    // Cross-platform: scheduleIdleWrapUpNudge/cancelIdleWrapUpNudge are plain
-    // expo-notifications calls with no iOS-specific dependency -- this used to
-    // be gated to iOS only, silently disabling a toggle Android users could
-    // still switch on in Settings with no indication it was doing nothing.
-    if (isRecovery || !idleReminderEnabled || state !== 'running' || targetMinutes <= 0) return;
-    // A resumed rep may have inherited a still-scheduled nudge from before the
-    // app was killed (F-038) -- cancel it before scheduling its replacement,
-    // or the OS ends up holding two live requests for the same rep. A no-op
-    // on a normal re-run, since this effect's own cleanup already nulled the
-    // ref before this body runs again.
-    if (idleNudgeIdRef.current) {
-      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
-      idleNudgeIdRef.current = null;
-    }
-    let cancelled = false;
-    const targetSeconds = targetMinutes * 60;
-    // Remaining time to the combined target+buffer threshold, not remaining-
-    // to-target clamped to zero first (F-041) -- the old order added the full
-    // buffer again once elapsed had already passed target, scheduling the
-    // nudge minutes later than the threshold it's supposed to represent.
-    const remaining = Math.max(0, targetSeconds + IDLE_WRAP_UP_BUFFER_SECONDS - elapsedRef.current);
-    scheduleIdleWrapUpNudge(remaining).then(id => {
-      // The effect may have already cleaned up (target changed again, or
-      // unmounted) by the time this resolves -- assigning to the ref here
-      // would silently un-cancel a nudge the cleanup below already cancelled.
-      if (cancelled) {
-        cancelIdleWrapUpNudge(id);
-        return;
-      }
-      idleNudgeIdRef.current = id;
-      persistLatestSnapshot({ idleNudgeId: id });
-    });
-    return () => {
-      cancelled = true;
-      cancelIdleWrapUpNudge(idleNudgeIdRef.current);
-      idleNudgeIdRef.current = null;
-    };
-  }, [idleReminderEnabled, isRecovery, state, targetMinutes]);
+    const shouldSchedule = !isRecovery && idleReminderEnabled && state === 'running' && targetMinutes > 0;
+    const remainingSeconds = targetMinutes * 60 + IDLE_WRAP_UP_BUFFER_SECONDS - elapsedRef.current;
+    const dueAt = shouldSchedule ? Date.now() + remainingSeconds * 1000 : null;
+    void idleNudgeCoordinatorRef.current?.setDesiredDueAt(dueAt);
+  }, [awayTimeCorrectionRevision, idleReminderEnabled, isRecovery, state, targetMinutes]);
 
   // The Live Activity ticks its countdown natively (Text(timerInterval:)) once
   // started, so it only needs a push when the rep's running/paused state
@@ -733,8 +730,10 @@ export function TimerView({
       // Everything below is the leave-mirror's own guess -- urge-specific,
       // recovery-exempt.
       if (isRecovery) return;
-      if (leaveStartRef.current === null) return;
-      const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartRef.current) / 1000);
+      const leaveStartMs = leaveStartRef.current;
+      if (leaveStartMs === null) return;
+      const returnedAt = Date.now();
+      const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartMs, returnedAt) / 1000);
       leaveStartRef.current = null;
       persistLatestSnapshot({ leaveStart: null });
       if (handledByPendingAction) return;
@@ -745,12 +744,20 @@ export function TimerView({
       // Persisted immediately (F-042): the "once per rep" guard must survive
       // a resume, not just this mount.
       persistLatestSnapshot({ leaveMirrorShown: true });
+      const prompt: LeaveMirrorPromptSnapshot = {
+        leaveStartMs,
+        awaySeconds,
+        elapsedAtReturn: Math.floor(
+          (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+        ),
+        consumed: false,
+      };
       Alert.alert(
         'You returned to the rep',
         'If an urge pulled you away, log the return. No effect on this rep either way.',
         [
           { text: 'Not now', style: 'cancel' },
-          { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
+          { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
         ],
       );
     };
@@ -769,7 +776,8 @@ export function TimerView({
     if (Platform.OS === 'web' || isRecovery) return;
     const leaveStart = resumeState?.leaveStart;
     if (leaveStart == null) return;
-    const awaySeconds = Math.floor(elapsedSinceClamped(leaveStart) / 1000);
+    const returnedAt = Date.now();
+    const awaySeconds = Math.floor(elapsedSinceClamped(leaveStart, returnedAt) / 1000);
     leaveStartRef.current = null;
     persistLatestSnapshot({ leaveStart: null });
     if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
@@ -777,12 +785,20 @@ export function TimerView({
     if (resumeState?.repState !== 'running') return;
     leaveMirrorShownRef.current = true;
     persistLatestSnapshot({ leaveMirrorShown: true });
+    const prompt: LeaveMirrorPromptSnapshot = {
+      leaveStartMs: leaveStart,
+      awaySeconds,
+      elapsedAtReturn: Math.floor(
+        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+      ),
+      consumed: false,
+    };
     Alert.alert(
       'You returned to the rep',
       'If an urge pulled you away, log the return. No effect on this rep either way.',
       [
         { text: 'Not now', style: 'cancel' },
-        { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(awaySeconds) },
+        { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
       ],
     );
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -879,6 +895,7 @@ export function TimerView({
   }, [elapsed, isRecovery, state, target]);
 
   const finish = () => {
+    void idleNudgeCoordinatorRef.current?.setMounted(false);
     fireHaptic('complete');
     const isUrge = state === 'urge';
     onFinish(
@@ -902,6 +919,7 @@ export function TimerView({
   // Dev-only: synthesize an ended rep with N urges and a chosen outcome, then route it
   // through the normal completion/rating path (escaped uses the leave-early failure path).
   const devFinish = (outcome: DevTimerOutcome) => {
+    void idleNudgeCoordinatorRef.current?.setMounted(false);
     const targetSeconds = target > 0 ? target : 25 * 60;
     const syntheticElapsed = outcome === 'escaped' ? Math.max(60, Math.floor(targetSeconds * 0.4)) : targetSeconds;
     const now = Date.now();
@@ -1025,43 +1043,23 @@ export function TimerView({
     }
   };
 
-  // Leave-mirror "Log it": the user is already back by the time this fires
-  // (the prompt only shows on return), so there's nothing left to surf --
-  // routing through triggerUrgeSurf would send them into a 30s breathing
-  // screen for a moment that's already over. Just record the away period as
-  // an urge pause after the fact, with a brief pulse instead of a full screen.
-  const logPastUrge = (awaySeconds: number) => {
-    // This Alert's onPress is a stale callback that can fire well after it
-    // was raised -- e.g. the user leaves it unanswered, gets pulled away
-    // again, taps a lock-screen action that changes state via the pending-
-    // action path, then finally answers the old prompt. The away-time
-    // accounting below only makes sense for the 'running' segment it was
-    // raised against; if state has since moved on, applying it now would
-    // mutate elapsed/accumulatedMs out from under whatever state transition
-    // already happened, so just drop the stale answer instead.
-    if (stateRef.current !== 'running') return;
-    // The wall clock kept ticking through the away period since there was no
-    // open pause block for it -- back the away time out of the banked elapsed
-    // now, or the rep's saved duration/target credit would silently include
-    // time the user just told us they were pulled away for.
+  const logPastUrge = (prompt: LeaveMirrorPromptSnapshot) => {
+    // Consume the prompt on the first response even if another action already
+    // changed timer state; a stale alert must not apply later after a resume.
+    if (prompt.consumed) return;
+    const now = Date.now();
+    const runStart = runStartRef.current;
     const currentElapsed = Math.floor(
-      (accumulatedMsRef.current + (runStartRef.current ? elapsedSinceClamped(runStartRef.current) : 0)) / 1000,
+      (accumulatedMsRef.current + (runStart === null ? 0 : elapsedSinceClamped(runStart, now))) / 1000,
     );
-    const adjustedElapsed = subtractAwayTimeFromElapsed(currentElapsed, awaySeconds, target);
-    accumulatedMsRef.current = adjustedElapsed * 1000;
-    if (stateRef.current === 'running') runStartRef.current = Date.now();
-    elapsedRef.current = adjustedElapsed;
-    setElapsed(adjustedElapsed);
-    setPauses(prev => [
-      ...prev,
-      {
-        type: 'urge',
-        startTime: Date.now() - awaySeconds * 1000,
-        durationSeconds: awaySeconds,
-        pausedAtElapsedSeconds: adjustedElapsed,
-        returnedToFocusAtElapsedSeconds: adjustedElapsed,
-      },
-    ]);
+    const correction = resolveLeaveMirrorCorrection(prompt, currentElapsed, target);
+    if (!correction || stateRef.current !== 'running') return;
+    accumulatedMsRef.current = correction.elapsedSeconds * 1000;
+    runStartRef.current = now;
+    elapsedRef.current = correction.elapsedSeconds;
+    setElapsed(correction.elapsedSeconds);
+    setAwayTimeCorrectionRevision(revision => revision + 1);
+    setPauses(prev => [...prev, correction.pause]);
     fireHaptic('return');
     if (reduceMotion) {
       pulse.value = 1;
@@ -1106,6 +1104,7 @@ export function TimerView({
   };
 
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
+    void idleNudgeCoordinatorRef.current?.setMounted(false);
     fireHaptic('complete');
     const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
     if (onLeaveEarly) {

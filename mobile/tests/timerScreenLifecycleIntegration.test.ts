@@ -1,0 +1,680 @@
+import assert from 'assert';
+import path from 'path';
+import fs from 'fs';
+import Module from 'module';
+import ts from 'typescript';
+
+declare const test: (name: string, fn: () => void | Promise<void>) => void;
+
+const timerScreenPath = path.resolve(__dirname, '../src/screens/TimerScreen.tsx');
+const originalNow = Date.now;
+const originalSetInterval = globalThis.setInterval;
+const originalClearInterval = globalThis.clearInterval;
+const originalDev = (globalThis as any).__DEV__;
+(globalThis as any).__DEV__ = false;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+type Scheduler = {
+  active: Set<string>;
+  scheduled: Array<{ delay: number; result: ReturnType<typeof deferred<string | null>> }>;
+  cancellations: Array<{ id: string; result: ReturnType<typeof deferred<boolean>> }>;
+  deferSchedules: boolean;
+  deferCancellations: boolean;
+  failCancellation: boolean;
+  nextId: number;
+};
+
+const runtime: any = {
+  now: 1_700_000_000_000,
+  platform: 'android',
+  appState: new Set<(state: string) => void>(),
+  alerts: [] as Array<{ title: string; message: string; buttons: Array<{ text: string; onPress?: () => void }> }>,
+  progress: [] as any[],
+  registrations: [] as any[],
+  liveActivityStarts: [] as any[][],
+  liveActivityStartResults: [] as Array<Promise<string | null>>,
+  liveActivityListeners: new Set<(event: { activityId: string; token: string }) => void>(),
+  liveActivityEnds: [] as string[],
+  liveActivityUpdates: [] as any[][],
+  consumedActions: [] as Array<{ action: string; atMs: number } | null>,
+  scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
+  cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
+  scheduler: null as Scheduler | null,
+};
+
+function resetRuntime() {
+  runtime.now = 1_700_000_000_000;
+  runtime.platform = 'android';
+  runtime.appState = new Set();
+  runtime.alerts = [];
+  runtime.progress = [];
+  runtime.registrations = [];
+  runtime.liveActivityStarts = [];
+  runtime.liveActivityStartResults = [];
+  runtime.liveActivityListeners = new Set();
+  runtime.liveActivityEnds = [];
+  runtime.liveActivityUpdates = [];
+  runtime.consumedActions = [];
+  runtime.scheduler = {
+    active: new Set(), scheduled: [], cancellations: [], deferSchedules: false,
+    deferCancellations: false, failCancellation: false, nextId: 0,
+  };
+  runtime.scheduleNudge = (delay: number) => {
+    const result = deferred<string | null>();
+    runtime.scheduler.scheduled.push({ delay, result });
+    const id = `nudge-${++runtime.scheduler.nextId}`;
+    if (runtime.scheduler.deferSchedules) {
+      return result.promise.then(resolvedId => {
+        if (resolvedId) runtime.scheduler.active.add(resolvedId);
+        return resolvedId;
+      });
+    }
+    runtime.scheduler.active.add(id);
+    result.resolve(id);
+    return Promise.resolve(id);
+  };
+  runtime.cancelNudge = (id: string | null) => {
+    if (id === null) return Promise.resolve(true);
+    const result = deferred<boolean>();
+    runtime.scheduler.cancellations.push({ id, result });
+    if (runtime.scheduler.deferCancellations) {
+      return result.promise.then(success => {
+        if (success) runtime.scheduler.active.delete(id);
+        return success;
+      });
+    }
+    const success = !runtime.scheduler.failCancellation;
+    if (success) runtime.scheduler.active.delete(id);
+    result.resolve(success);
+    return Promise.resolve(success);
+  };
+}
+
+const hookSlots: any[] = [];
+let hookCursor = 0;
+let pendingEffects: Array<{ index: number; create: () => void | (() => void); deps?: unknown[] }> = [];
+let dirty = false;
+let currentTimerView: (props: any) => any;
+
+const ReactShim: any = {
+  Fragment: 'Fragment',
+  createElement(type: unknown, props: any, ...children: unknown[]) {
+    return { type, props: { ...(props ?? {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+  },
+  useState(initial: unknown) {
+    const index = hookCursor++;
+    let slot = hookSlots[index];
+    if (!slot || slot.kind !== 'state') {
+      slot = { kind: 'state', value: typeof initial === 'function' ? (initial as () => unknown)() : initial };
+      slot.setter = (value: unknown) => {
+        const next = typeof value === 'function' ? (value as (old: unknown) => unknown)(slot.value) : value;
+        if (!Object.is(next, slot.value)) { slot.value = next; dirty = true; }
+      };
+      hookSlots[index] = slot;
+    }
+    return [slot.value, slot.setter];
+  },
+  useRef(initial: unknown) {
+    const index = hookCursor++;
+    let slot = hookSlots[index];
+    if (!slot || slot.kind !== 'ref') {
+      slot = { kind: 'ref', value: { current: initial } };
+      hookSlots[index] = slot;
+    }
+    return slot.value;
+  },
+  useMemo(factory: () => unknown, deps?: unknown[]) {
+    const index = hookCursor++;
+    let slot = hookSlots[index];
+    if (!slot || slot.kind !== 'memo' || depsChanged(slot.deps, deps)) {
+      slot = { kind: 'memo', deps, value: factory() };
+      hookSlots[index] = slot;
+    }
+    return slot.value;
+  },
+  useEffect(create: () => void | (() => void), deps?: unknown[]) {
+    const index = hookCursor++;
+    if (!hookSlots[index] || hookSlots[index].kind !== 'effect') hookSlots[index] = { kind: 'effect', deps: undefined, cleanup: undefined };
+    pendingEffects.push({ index, create, deps });
+  },
+};
+
+function depsChanged(previous?: unknown[], next?: unknown[]) {
+  if (previous === undefined || next === undefined || previous.length !== next.length) return true;
+  return previous.some((value, index) => !Object.is(value, next[index]));
+}
+
+const dummy = 'TestComponent';
+const fakeAnimated: any = {
+  View: dummy,
+  Text: dummy,
+  createAnimatedComponent: (component: unknown) => component,
+};
+const easing: any = {
+  bezier: (...values: unknown[]) => values,
+  out: (value: unknown) => value,
+  inOut: (value: unknown) => value,
+  cubic: 'cubic',
+  quad: 'quad',
+};
+const animation = { duration: (_value: number) => animation, easing: (_value: unknown) => animation };
+const reanimated = {
+  __esModule: true,
+  default: fakeAnimated,
+  Easing: easing,
+  FadeIn: animation,
+  FadeOut: animation,
+  SlideInDown: animation,
+  useAnimatedProps: (callback: () => unknown) => callback(),
+  useAnimatedStyle: (callback: () => unknown) => callback(),
+  useSharedValue: (value: unknown) => ReactShim.useRef({ value }).current,
+  withRepeat: (value: unknown) => value,
+  withSequence: (...values: unknown[]) => values.at(-1),
+  withTiming: (value: unknown) => value,
+};
+
+const nativeModules = new Map<string, (...args: any[]) => any>();
+const fakeLiveActivity = {
+  consumePendingLiveActivityAction: () => runtime.consumedActions.shift() ?? null,
+  endLiveActivity: (id: string) => { runtime.liveActivityEnds.push(id); },
+  onLiveActivityPushToken: (listener: (event: { activityId: string; token: string }) => void) => {
+    runtime.liveActivityListeners.add(listener);
+    return () => runtime.liveActivityListeners.delete(listener);
+  },
+  startLiveActivity: (...args: any[]) => {
+    runtime.liveActivityStarts.push(args);
+    return runtime.liveActivityStartResults.shift() ?? Promise.resolve(`activity-${runtime.liveActivityStarts.length}`);
+  },
+  updateLiveActivity: (...args: any[]) => { runtime.liveActivityUpdates.push(args); },
+};
+
+const reactNative: any = {
+  Alert: { alert: (title: string, message: string, buttons: any[]) => runtime.alerts.push({ title, message, buttons }) },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      runtime.appState.add(listener);
+      return { remove: () => runtime.appState.delete(listener) };
+    },
+  },
+  Platform: {
+    get OS() { return runtime.platform; },
+    select: (values: any) => values?.[runtime.platform] ?? values?.default,
+  },
+  Pressable: dummy,
+  Text: dummy,
+  View: dummy,
+};
+
+const notificationModule = require('../src/shared/lib/notifications');
+
+const timerScreenImports: Record<string, () => any> = {
+  react: () => ReactShim,
+  'react-native': () => reactNative,
+  'react-native-safe-area-context': () => ({ SafeAreaView: dummy, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }),
+  'react-native-reanimated': () => reanimated,
+  'react-native-svg': () => ({ __esModule: true, default: dummy, Circle: dummy }),
+  'lucide-react-native': () => new Proxy({}, { get: (_target, key) => String(key) }),
+  '../components': () => ({ AppText: dummy, Button: dummy, IconButton: dummy, StatLabel: dummy }),
+  '../shared/lib/haptics': () => ({ fireHaptic: () => {} }),
+  '../shared/lib/sounds': () => ({ playSound: () => {}, preloadSound: () => {} }),
+  '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
+  '../modules/liveActivity': () => fakeLiveActivity,
+  '../supabase/pushTokens': () => ({ cancelLiveActivityPush: () => {}, registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload) }),
+  '../shared/lib/notifications': () => {
+    const actual = notificationModule;
+    return {
+      ...actual,
+      cancelIdleWrapUpNudge: (id: string | null) => runtime.cancelNudge(id),
+      replaceIdleWrapUpNudge: async (id: string | null, delay: number) => {
+        if (!await runtime.cancelNudge(id)) return id;
+        return runtime.scheduleNudge(delay);
+      },
+      scheduleIdleWrapUpNudge: (delay: number) => runtime.scheduleNudge(delay),
+      scheduleIdleWrapUpNudgeAt: (dueAtMs: number) => runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000)),
+    };
+  },
+  '../shared/lib/activeRepPersistence': () => ({ mergeLiveActivityId: (snapshot: any, id: string | null) => ({ ...snapshot, liveActivityId: id }) }),
+  '../shared/lib/trainingMetrics': () => ({ getMinimumReturnSeconds: () => 60 }),
+  '../modules/deviceLockState': () => ({ isDeviceLocked: () => false }),
+  '../shared/components/MotionPressable': () => ({ MotionPressable: dummy }),
+  '../shared/components/ConfirmSheet': () => ({ ConfirmSheet: dummy }),
+  '../shared/components/TextInputSheet': () => ({ TextInputSheet: dummy }),
+  '../shared/components/textInputSheetInput': () => ({ PARK_THOUGHT_INPUT: {} }),
+  '../shared/lib/fonts': () => ({ DISPLAY_FONT: 'test-font', TYPE_STYLES: new Proxy({}, { get: () => ({}) }) }),
+  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => true }),
+  '../shared/lib/colors': () => ({ COLORS: new Proxy({}, { get: () => '#000000' }) }),
+};
+
+const previousLoad = Module._load;
+Module._load = function timerScreenTestLoad(request: string, parent: any, isMain: boolean) {
+  if (parent?.filename && path.resolve(parent.filename) === timerScreenPath && timerScreenImports[request]) {
+    return timerScreenImports[request]();
+  }
+  return previousLoad.call(this, request, parent, isMain);
+};
+
+require.extensions['.tsx'] = function loadTsx(module: any, filename: string) {
+  const source = fs.readFileSync(filename, 'utf8');
+  const output = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+      jsx: ts.JsxEmit.React,
+    },
+    fileName: filename,
+  });
+  module._compile(output.outputText, filename);
+};
+
+try {
+  currentTimerView = require(timerScreenPath).TimerView;
+} finally {
+  Module._load = previousLoad;
+  if (originalDev === undefined) delete (globalThis as any).__DEV__;
+  else (globalThis as any).__DEV__ = originalDev;
+}
+
+function makeProps(overrides: Record<string, unknown> = {}) {
+  return {
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    onFinish: () => {},
+    onLeaveEarly: () => {},
+    onCancel: () => {},
+    idleReminderEnabled: false,
+    leaveMirrorEnabled: true,
+    soundEnabled: false,
+    onProgressChange: (snapshot: any) => runtime.progress.push(snapshot),
+    ...overrides,
+  };
+}
+
+function mountTimer(props: Record<string, unknown>) {
+  let tree: any;
+  let mounted = true;
+  const render = () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      dirty = false;
+      hookCursor = 0;
+      pendingEffects = [];
+      tree = currentTimerView(props);
+      for (const effect of pendingEffects) {
+        const slot = hookSlots[effect.index];
+        if (depsChanged(slot.deps, effect.deps)) {
+          slot.cleanup?.();
+          slot.deps = effect.deps;
+          slot.cleanup = effect.create() ?? undefined;
+        }
+      }
+      if (!dirty) return tree;
+    }
+    throw new Error('test hook renderer exceeded render limit');
+  };
+  hookSlots.length = 0;
+  render();
+  return {
+    props,
+    get tree() { return tree; },
+    render,
+    unmount() {
+      if (!mounted) return;
+      mounted = false;
+      for (const slot of hookSlots) {
+        if (slot?.kind === 'effect') {
+          slot.cleanup?.();
+          slot.cleanup = undefined;
+        }
+      }
+    },
+  };
+}
+
+function findElement(root: any, predicate: (node: any) => boolean): any | null {
+  if (!root || typeof root !== 'object') return null;
+  if (predicate(root)) return root;
+  const children = root.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = findElement(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+
+function pressByLabel(tree: any, label: string) {
+  const button = findElement(tree, node => node.props?.accessibilityLabel === label && typeof node.props?.onPress === 'function');
+  assert.ok(button, `button "${label}" exists in rendered TimerView`);
+  button.props.onPress();
+}
+
+function emitAppState(next: string) {
+  for (const listener of [...runtime.appState]) listener(next);
+}
+
+function emitLiveActivityToken(event: { activityId: string; token: string }) {
+  for (const listener of [...runtime.liveActivityListeners]) listener(event);
+}
+
+const settle = async () => { for (let index = 0; index < 12; index++) await Promise.resolve(); };
+
+async function withRuntime(run: () => void | Promise<void>) {
+  resetRuntime();
+  Date.now = () => runtime.now;
+  globalThis.setInterval = (() => 1) as any;
+  globalThis.clearInterval = (() => {}) as any;
+  try {
+    await run();
+  } finally {
+    Date.now = originalNow;
+    globalThis.setInterval = originalSetInterval;
+    globalThis.clearInterval = originalClearInterval;
+  }
+}
+
+function runningResumeState(overrides: Record<string, unknown> = {}) {
+  return {
+    repState: 'running', accumulatedMs: 0, runStartMs: null, pauseStart: null,
+    parkedThoughts: [], priorLiveActivityId: null, idleNudgeId: null,
+    leaveMirrorShown: false, leaveStart: null, selectedCategory: null,
+    ...overrides,
+  };
+}
+
+test('TimerView finish then unmount cannot overwrite AppRoot rate persistence after nudge cancellation resolves', async () => withRuntime(async () => {
+  runtime.scheduler.deferCancellations = true;
+  let persisted: any = null;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 1500, pauses: [] },
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+    onProgressChange: (snapshot: any) => { runtime.progress.push(snapshot); persisted = { screen: 'timer', ...snapshot }; },
+    onFinish: () => { persisted = { screen: 'rate' }; },
+  }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 1);
+  pressByLabel(mount.tree, 'Finish rep');
+  assert.deepStrictEqual(persisted, { screen: 'rate' });
+  mount.unmount();
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 1);
+  runtime.scheduler.cancellations[0].result.resolve(true);
+  await settle();
+  assert.strictEqual(persisted.screen, 'rate', 'nudge cleanup must not publish timer progress after finish');
+}));
+
+test('TimerView finish suppresses an in-flight nudge result before unmount commits', async () => withRuntime(async () => {
+  runtime.scheduler.deferSchedules = true;
+  let persisted: any = null;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 1500, pauses: [] },
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+    onProgressChange: (snapshot: any) => { runtime.progress.push(snapshot); persisted = { screen: 'timer', ...snapshot }; },
+    onFinish: () => { persisted = { screen: 'rate' }; },
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'Finish rep');
+  assert.strictEqual(persisted.screen, 'rate');
+  runtime.scheduler.scheduled[0].result.resolve('late-after-finish');
+  await settle();
+  assert.strictEqual(persisted.screen, 'rate', 'a resolved schedule cannot write after the finish boundary');
+  assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.idleNudgeId === 'late-after-finish'), false);
+  mount.unmount();
+}));
+
+test('TimerView discard then unmount cannot restore a cleared active rep after nudge cancellation resolves', async () => withRuntime(async () => {
+  runtime.scheduler.deferCancellations = true;
+  let persisted: any = { screen: 'timer' };
+  const mount = mountTimer(makeProps({
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+    onProgressChange: (snapshot: any) => { runtime.progress.push(snapshot); persisted = { screen: 'timer', ...snapshot }; },
+    onCancel: () => { persisted = null; },
+  }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 1);
+  // AppRoot's discard callback is the persistence boundary; the component then unmounts.
+  (mount as any).props?.onCancel?.();
+  mount.unmount();
+  await settle();
+  runtime.scheduler.cancellations[0].result.resolve(true);
+  await settle();
+  assert.strictEqual(persisted, null, 'cleanup must not resurrect the discarded rep');
+}));
+
+test('TimerView cancels a nudge that resolves after unmount without publishing stale progress', async () => withRuntime(async () => {
+  runtime.scheduler.deferSchedules = true;
+  const mount = mountTimer(makeProps({
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+    onProgressChange: (snapshot: any) => { runtime.progress.push(snapshot); },
+  }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.scheduled.length, 1);
+  mount.unmount();
+  const writesBeforeResolution = runtime.progress.length;
+  runtime.scheduler.scheduled[0].result.resolve('late-nudge');
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['late-nudge']);
+  assert.strictEqual(runtime.progress.length, writesBeforeResolution, 'late scheduler results cannot publish after unmount');
+}));
+
+test('TimerView cancels a restored idle nudge when reminders are opted out', async () => withRuntime(async () => {
+  runtime.scheduler.active.add('restored-nudge');
+  const mount = mountTimer(makeProps({
+    resumeState: runningResumeState({ idleNudgeId: 'restored-nudge' }),
+    idleReminderEnabled: false,
+  }));
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['restored-nudge']);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  assert.strictEqual(runtime.progress.at(-1).idleNudgeId, null);
+  mount.unmount();
+}));
+
+test('TimerView serializes a running → pause → resume nudge update behind pending cancellation', async () => withRuntime(async () => {
+  const start = runtime.now;
+  runtime.scheduler.active.add('restored-nudge');
+  runtime.scheduler.deferCancellations = true;
+  const mount = mountTimer(makeProps({
+    resumeState: runningResumeState({ idleNudgeId: 'restored-nudge' }),
+    idleReminderEnabled: true,
+  }));
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['restored-nudge']);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+
+  runtime.now = start + 5_000;
+  pressByLabel(mount.tree, 'Pause');
+  mount.render();
+  runtime.now = start + 10_000;
+  pressByLabel(mount.tree, 'Resume timer');
+  mount.render();
+  await settle();
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0, 'pause/resume cannot schedule while the old cancellation is pending');
+
+  runtime.now = start + 15_000;
+  runtime.scheduler.cancellations[0].result.resolve(true);
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2390]);
+  assert.strictEqual(runtime.scheduler.active.size, 1);
+  mount.unmount();
+}));
+
+test('TimerView serializes a target correction behind an in-flight nudge schedule', async () => withRuntime(async () => {
+  runtime.scheduler.deferSchedules = true;
+  const mount = mountTimer(makeProps({
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+  }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.scheduled.length, 1);
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  assert.strictEqual(runtime.scheduler.scheduled.length, 1, 'repeated correction generations must wait for the in-flight request ID');
+
+  runtime.scheduler.scheduled[0].result.resolve('superseded-nudge');
+  runtime.scheduler.deferSchedules = false;
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['superseded-nudge']);
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2400, 2520]);
+  assert.strictEqual(runtime.scheduler.active.size, 1);
+  mount.unmount();
+}));
+
+test('TimerView executes foreground delayed Log it with real AppState timing and persists the corrected focus state once', async () => withRuntime(async () => {
+  const start = runtime.now;
+  let persisted: any = null;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+    idleReminderEnabled: true,
+    onProgressChange: (snapshot: any) => { runtime.progress.push(snapshot); persisted = { screen: 'timer', ...snapshot }; },
+  }));
+  await settle();
+
+  runtime.now = start + 1440_000;
+  emitAppState('background');
+  runtime.now = start + 1560_000;
+  emitAppState('active');
+  mount.render();
+  assert.strictEqual(runtime.alerts.length, 1);
+  const logIt = runtime.alerts[0].buttons.find(button => button.text === 'Log it');
+  assert.ok(logIt?.onPress, 'foreground return shows the production Log it action');
+
+  runtime.now = start + 1860_000;
+  logIt.onPress();
+  logIt.onPress();
+  mount.render();
+  await settle();
+  const corrected = runtime.progress.at(-1);
+  assert.strictEqual(corrected.accumulatedMs, 1_740_000);
+  assert.strictEqual(corrected.pauses.length, 1);
+  assert.strictEqual(corrected.pauses[0].startTime, start + 1440_000);
+  assert.strictEqual(corrected.pauses[0].pausedAtElapsedSeconds, 1440);
+  assert.strictEqual(persisted.accumulatedMs, 1_740_000, 'corrected state reaches the real progress callback boundary');
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2400, 660]);
+  assert.strictEqual(runtime.scheduler.active.size, 1, 'the corrected timer leaves exactly one nudge');
+  mount.unmount();
+}));
+
+test('TimerView cold-resume delayed Log it uses the saved departure and preserves quick-response target floor', async () => withRuntime(async () => {
+  const start = runtime.now;
+  const leaveStart = start + 1440_000;
+  runtime.now = start + 1560_000;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState({ leaveStart, runStartMs: start }),
+    idleReminderEnabled: false,
+  }));
+  assert.strictEqual(runtime.alerts.length, 1, 'cold resume reconciles the saved leave immediately');
+  const quickLog = runtime.alerts[0].buttons.find(button => button.text === 'Log it');
+  runtime.now = start + 1562_000;
+  quickLog?.onPress?.();
+  quickLog?.onPress?.();
+  mount.render();
+  await settle();
+  assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_500_000, 'the established target floor remains for a quick reply');
+  assert.strictEqual(runtime.progress.at(-1).pauses.length, 1, 'a duplicate response records the leave once');
+  assert.strictEqual(runtime.progress.at(-1).pauses[0].startTime, leaveStart);
+  mount.unmount();
+}));
+
+test('TimerView rebases a buffered token deadline from the latest paused-to-running timer refs', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  const startResult = deferred<string | null>();
+  runtime.liveActivityStartResults.push(startResult.promise);
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 300, pauses: [] },
+    resumeState: runningResumeState({
+      repState: 'paused', accumulatedMs: 300_000, runStartMs: null,
+      pauseStart: start - 10_000,
+    }),
+  }));
+  assert.strictEqual(runtime.liveActivityStarts.length, 1);
+  assert.deepStrictEqual(runtime.liveActivityStarts[0].slice(4), [300, 900, true]);
+  emitLiveActivityToken({ activityId: 'activity-resumed', token: 'early-token' });
+  emitLiveActivityToken({ activityId: 'activity-resumed', token: 'early-token' });
+  emitLiveActivityToken({ activityId: 'unknown-activity', token: 'ignored-token' });
+  runtime.now = start + 10_000;
+  pressByLabel(mount.tree, 'Resume timer');
+  mount.render();
+  runtime.now = start + 20_000;
+  startResult.resolve('activity-resumed');
+  await settle();
+
+  assert.strictEqual(runtime.registrations.length, 1);
+  assert.strictEqual(runtime.registrations[0].virtualStartDate.getTime(), start - 290_000,
+    'registration deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
+  emitLiveActivityToken({ activityId: 'unknown-after-start', token: 'ignored-after-start' });
+  assert.strictEqual(runtime.registrations.length, 1, 'tokens for unknown activities are ignored after the start ID resolves');
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 310);
+  mount.unmount();
+}));
+
+test('TimerView starts restored paused, urge, and running Live Activities with matching first-frame inputs', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const states = [
+    { repState: 'paused', initialIsPaused: true },
+    { repState: 'urge', initialIsPaused: true },
+    { repState: 'running', initialIsPaused: false },
+  ];
+  for (const item of states) {
+    const mount = mountTimer(makeProps({
+      sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 300, pauses: [] },
+      resumeState: runningResumeState({ repState: item.repState, accumulatedMs: 300_000, runStartMs: null }),
+    }));
+    const args = runtime.liveActivityStarts.at(-1);
+    assert.strictEqual(args?.[4], 300);
+    assert.strictEqual(args?.[6], item.initialIsPaused);
+    mount.unmount();
+    await settle();
+  }
+}));
+
+test('TimerView ignores token startup after cleanup and handles null or rejected starts without registration', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const pending = deferred<string | null>();
+  runtime.liveActivityStartResults.push(pending.promise);
+  const mount = mountTimer(makeProps({ resumeState: runningResumeState() }));
+  emitLiveActivityToken({ activityId: 'late-activity', token: 'late-token' });
+  mount.unmount();
+
+  // A replacement screen may start before the abandoned native promise settles.
+  const replacement = mountTimer(makeProps({ resumeState: runningResumeState() }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-2', token: 'current-token' });
+  await settle();
+  pending.resolve('late-activity');
+  await settle();
+  assert.ok(runtime.liveActivityEnds.includes('late-activity'));
+  assert.deepStrictEqual(runtime.registrations.map(item => item.activityId), ['activity-2']);
+  assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.liveActivityId === 'late-activity'), false);
+  replacement.unmount();
+
+  resetRuntime();
+  runtime.platform = 'ios';
+  runtime.liveActivityStartResults.push(Promise.resolve(null));
+  const nullStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
+  await settle();
+  nullStart.unmount();
+  assert.strictEqual(runtime.registrations.length, 0);
+
+  runtime.liveActivityStartResults.push(Promise.reject(new Error('native start failed')));
+  const rejectedStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
+  await settle();
+  rejectedStart.unmount();
+  assert.strictEqual(runtime.registrations.length, 0);
+}));

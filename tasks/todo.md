@@ -183,6 +183,7 @@
 - iOS uses labelled SwiftUI wheel pickers. Android and web use the Expo-compatible native picker package with explicit Hours and Minutes accessibility labels.
 - Playwright covers Plan Rep cancel/confirm, first-rep full-screen overlay bounds, and scheduled-rep cancel/confirm at 375x812. Physical iPhone wheel, VoiceOver, and nested-sheet behavior remain device-validation items.
 
+
 ## TEM-282 — UserDefaults privacy-manifest reason
 
 ### Acceptance checklist
@@ -219,3 +220,24 @@
 - The source/dependency inventory supports keeping `ITSAppUsesNonExemptEncryption: false`: used crypto is platform Keychain/TLS and SHA-256 auth challenges; Expo Crypto's AES-GCM capability is backed by CryptoKit but unused by app source.
 - No non-exempt cryptography was found, so no follow-up issue is indicated. The generated `mobile/ios` directory and an IPA were absent; this does not claim archive-level verification.
 - The TEM-313 evidence comment links the published branch document and was read back successfully.
+
+## TEM-288–TEM-291 Timer, Notifications, and Live Activity
+
+### Acceptance checklist
+
+- [x] Reconfirm the existing branch, worktree, base SHA, and dirty/untracked starting state; preserve all existing issue changes and the untracked bridge test.
+- [x] Read repository guidance, workflow, lessons, and retrieve all four current Linear descriptions/acceptance criteria; issue priorities remain Medium/P2.
+- [x] TEM-288: Serialize idle-nudge ownership, cancellation, and replacement across effect generations; keep the previous ID on cancellation failure and compute due time after async waits.
+- [x] TEM-288: Add integrated fake-scheduler regressions for finish/discard/unmount, late schedule resolution, future/past deadline, repeated corrections, overlapping generations, pause/resume, correction during cancel/schedule, and failed cancellation.
+- [x] TEM-289: Exercise foreground and cold-resume leave → return → delayed “Log it” production path with controlled time/AppState/Alert callbacks; verify the 1,740-second result, actual departure pause, duplicate-tap idempotency, quick response, and progress persistence boundary.
+- [x] TEM-290: Rebase virtual start from the latest timer refs before draining matching buffered tokens; test actual startup/registration behavior for early, duplicate, unknown, ended, paused→running, cleanup, null/rejected, and overlapping start cases.
+- [x] TEM-291: Exercise the actual TimerScreen startup behavior for restored paused, urge, and running states using a fake native bridge, asserting initial pause state and elapsed.
+- [x] Run focused regressions, full mobile tests, TypeScript lint, diff hygiene, and final diff review; record native compilation and hardware limitations separately.
+- [x] Preserve boundaries: no Linear updates, commit, push, PR, merge, OTA publish, credential changes, new dependencies/infrastructure, or paid remote build without separate approval.
+
+### Review
+
+- Review found lifecycle/integration gaps after the earlier 779/779 run. Added the production-used idle-nudge coordinator and TimerView behavioral coverage for serialization, cancellation failure, finish/discard, deadlines, corrections, and pause/resume.
+- Added actual TimerView coverage for the foreground/cold-resume Log it flow (1,740 focused seconds, departure timestamp, exactly-once correction, quick-response floor), buffered-token deadline rebasing, and restored paused/urge/running Live Activity startup inputs.
+- Final automated verification: `npm test` — 792 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — exit 0; `git diff --check` — clean. `npm exec expo export -- --platform ios --output-dir C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-ios-export` also bundled the iOS JavaScript successfully.
+- EAS build `048bcce9-e321-40ca-8adf-8f210a1f970d` previously compiled the native Swift change; no new remote build was started. The export validates JS bundling, not native compilation or runtime. Physical iOS first-frame/device behavior remains deferred as requested.
