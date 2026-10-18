@@ -27,6 +27,29 @@ test('email validation rejects malformed local parts and domain labels', () => {
   }
 });
 
+test('email validation accepts non-ASCII letters in real addresses', () => {
+  for (const value of ['josé@example.com', 'müller@bücher.de', 'user@xn--bcher-kva.de']) {
+    assert.strictEqual(isValidEmail(value), true, value);
+  }
+});
+
+test('email validation rejects whitespace, invisible characters, and emoji inside an otherwise valid address', () => {
+  for (const value of [
+    'a\u00A0b@example.com',
+    'a\u3000b@example.com',
+    'a\u2028b@example.com',
+    'a\u200Bb@example.com',
+    'a\u202Eb@example.com',
+    'a\u00ADb@example.com',
+    'a\uFEFFb@example.com',
+    'a\u0085b@example.com',
+    'a\uD83D\uDE00@example.com',
+    'user@exa\u200Bmple.com',
+  ]) {
+    assert.strictEqual(isValidEmail(value), false, JSON.stringify(value));
+  }
+});
+
 for (const flow of ['sign in', 'sign up']) {
   test(`${flow} submission executes one request and one success callback for same-task double submit`, async () => {
     const guard = { current: false };

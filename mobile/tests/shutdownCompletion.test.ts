@@ -80,10 +80,11 @@ test('a normal first-ever shutdown that sets a task can be fully undone', () => 
   const empty: Pick<UserState, 'shutdownNotes' | 'tomorrowsTask'> = { shutdownNotes: [] };
   const completion = applyShutdownCompletion(empty, 'Draft outline', 'Reply to Sam', '2026-09-14', createId, 1000);
 
-  const stateAfterShutdown: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'> = {
+  const stateAfterShutdown: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'> = {
     lastShutdownDate: completion.lastShutdownDate,
     tomorrowsTaskBeforeShutdown: completion.tomorrowsTaskBeforeShutdown,
     shutdownNotes: completion.shutdownNotes,
+    shutdownUndoOnThisPhone: completion.shutdownUndoOnThisPhone,
   };
   const undo = applyShutdownUndo(stateAfterShutdown);
 
@@ -108,15 +109,16 @@ test('Undo after a blank-first-task shutdown restores the older task F-026 corre
   assert.strictEqual(tuesday.tomorrowsTask, undefined, 'F-026: cleared going forward');
 
   // Undoing Tuesday's shutdown must restore Monday's task, not leave it blank.
-  const stateAfterTuesday: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'> = {
+  const stateAfterTuesday: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'> = {
     lastShutdownDate: tuesday.lastShutdownDate,
     tomorrowsTaskBeforeShutdown: tuesday.tomorrowsTaskBeforeShutdown,
     shutdownNotes: tuesday.shutdownNotes,
+    shutdownUndoOnThisPhone: tuesday.shutdownUndoOnThisPhone,
   };
   const undo = applyShutdownUndo(stateAfterTuesday);
 
   assert.deepStrictEqual(undo.tomorrowsTask, monday.tomorrowsTask, "Undo must restore Monday's task");
-  assert.strictEqual(undo.lastShutdownDate, undefined);
+  assert.strictEqual(undo.lastShutdownDate, '2026-09-14');
 });
 
 test('a stale Undo on a later shutdown cannot resurrect an older, already-superseded task', () => {
@@ -147,10 +149,11 @@ test('a stale Undo on a later shutdown cannot resurrect an older, already-supers
 
   // Undoing Wednesday's shutdown must restore what was there right before
   // Wednesday (nothing) -- NOT reach back past Tuesday into Monday's Task A.
-  const stateAfterWednesday: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'> = {
+  const stateAfterWednesday: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'> = {
     lastShutdownDate: wednesday.lastShutdownDate,
     tomorrowsTaskBeforeShutdown: wednesday.tomorrowsTaskBeforeShutdown,
     shutdownNotes: wednesday.shutdownNotes,
+    shutdownUndoOnThisPhone: wednesday.shutdownUndoOnThisPhone,
   };
   const undo = applyShutdownUndo(stateAfterWednesday);
 
@@ -159,12 +162,13 @@ test('a stale Undo on a later shutdown cannot resurrect an older, already-supers
 
   // A second, repeated Undo call against the now-undone state is a safe no-op
   // -- it cannot pull anything back either, since the snapshot is consumed.
-  const stateAfterFirstUndo: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes'> = {
+  const stateAfterFirstUndo: Pick<UserState, 'lastShutdownDate' | 'tomorrowsTaskBeforeShutdown' | 'shutdownNotes' | 'shutdownUndoOnThisPhone'> = {
     lastShutdownDate: undo.lastShutdownDate,
     tomorrowsTaskBeforeShutdown: undo.tomorrowsTaskBeforeShutdown,
     shutdownNotes: undo.shutdownNotes,
+    shutdownUndoOnThisPhone: undo.shutdownUndoOnThisPhone,
   };
   const repeatedUndo = applyShutdownUndo(stateAfterFirstUndo);
-  assert.strictEqual(repeatedUndo.tomorrowsTask, undefined);
-  assert.deepStrictEqual(repeatedUndo.shutdownNotes, undo.shutdownNotes);
+  assert.deepStrictEqual(repeatedUndo, {});
+  assert.deepStrictEqual({ ...stateAfterFirstUndo, ...repeatedUndo }, stateAfterFirstUndo);
 });

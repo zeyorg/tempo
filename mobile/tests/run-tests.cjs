@@ -59,38 +59,82 @@ require.extensions['.ts'] = function loadTs(module, filename) {
   module._compile(output.outputText, filename);
 };
 
-// Tests are registered (queued) here at require-time but run one at a time,
-// in order, below -- NOT fired concurrently. Some tests (e.g. cloudSync.test.ts)
-// monkey-patch the shared supabase client singleton for the duration of the
-// test; running tests concurrently let one test's patch stomp another's
-// mid-flight (surfaced when a second file started doing the same thing).
-const queuedTests = [];
-global.test = (name, fn) => {
-  queuedTests.push({ name, fn });
-};
+// A test that never settles must not end the run quietly: Node exits with code 0
+// once nothing is left to wait for, and the tests after it would never run. Each
+// test gets this long before it fails by name; the remaining tests still run.
+const TEST_TIMEOUT_MS = 30_000;
 
-global.assert = assert;
+// Captured before any test runs, so a test that replaces the global timers
+// cannot break the runner's own timeouts.
+const nativeSetTimeout = globalThis.setTimeout;
+const nativeClearTimeout = globalThis.clearTimeout;
 
-const testFiles = fs
-  .readdirSync(__dirname)
-  .filter(file => file.endsWith('.test.ts'))
-  .sort();
-
-for (const file of testFiles) {
-  require(path.join(__dirname, file));
+function withTimeout(promise, name, timeoutMs) {
+  let timer;
+  const timedOut = new Promise((_, reject) => {
+    timer = nativeSetTimeout(() => {
+      reject(new Error(`"${name}" did not finish within ${timeoutMs} ms`));
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timedOut]).finally(() => nativeClearTimeout(timer));
 }
 
-(async () => {
-  let failed = false;
-  for (const { name, fn } of queuedTests) {
+// Runs tests one at a time, in order -- NOT fired concurrently. Some tests (e.g.
+// cloudSync.test.ts) monkey-patch the shared supabase client singleton for the
+// duration of the test; running tests concurrently let one test's patch stomp
+// another's mid-flight.
+async function runQueued(tests, { timeoutMs = TEST_TIMEOUT_MS, log = console } = {}) {
+  const passed = [];
+  const failed = [];
+  for (const { name, fn } of tests) {
     try {
-      await fn();
-      console.log(`ok - ${name}`);
+      await withTimeout(Promise.resolve().then(fn), name, timeoutMs);
+      passed.push(name);
+      log.log(`ok - ${name}`);
     } catch (error) {
-      console.error(`not ok - ${name}`);
-      console.error(error);
-      failed = true;
+      failed.push(name);
+      log.error(`not ok - ${name}`);
+      log.error(error);
     }
   }
-  if (failed) process.exitCode = 1;
-})();
+  return { passed, failed, total: tests.length };
+}
+
+function isTestRunSuccessful({ passed, failed, total }) {
+  return total > 0 && failed.length === 0 && passed.length === total;
+}
+
+async function main() {
+  // Stays 1 unless every test finishes and passes, so an early exit cannot look like a pass.
+  process.exitCode = 1;
+
+  // Tests are registered (queued) here at require-time, then run by runQueued.
+  const queuedTests = [];
+  global.test = (name, fn) => {
+    queuedTests.push({ name, fn });
+  };
+  global.assert = assert;
+
+  const testFiles = fs
+    .readdirSync(__dirname)
+    .filter(file => file.endsWith('.test.ts'))
+    .sort();
+  for (const file of testFiles) {
+    require(path.join(__dirname, file));
+  }
+
+  const { passed, failed, total } = await runQueued(queuedTests);
+  console.log(`\n${passed.length} passed, ${failed.length} failed, ${total} total`);
+  if (isTestRunSuccessful({ passed, failed, total })) process.exitCode = 0;
+}
+
+module.exports = { isTestRunSuccessful, runQueued };
+
+// Only the entry point runs the suite. Test files that import this module for
+// runQueued must not start a second run.
+if (require.main === module) {
+  main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

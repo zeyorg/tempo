@@ -146,6 +146,28 @@
 - Supabase leaked-password screening remains unavailable because the provider restricts it to Pro plans; the attempted configuration change was rejected without altering Auth settings.
 - The beta Premium unlock now fails closed by default, is enabled only by explicit internal development/preview EAS profile metadata, and is explicitly disabled in the production profile. No billing behavior is implied or simulated in production.
 
+## TEM-283 Live Activity Embedding
+
+### Acceptance checklist
+
+- [x] Add a credential-free Xcode fixture test asserting the host dependency and the Embed App Extensions phase under PlugIns.
+- [x] Assert the widget bundle identifier derives from the host and effective widget Info.plist version/build values match the host.
+- [x] Make the extension dependency and embed phase explicit in the Expo plugin without changing Live Activity behavior.
+- [x] Fail clearly when a legacy generated project already contains duplicate widget targets.
+- [x] Do not create or edit a native iOS directory in the worktree.
+- [x] Run the focused plugin test, full mobile tests, lint, and diff checks.
+
+### Review
+
+- The fixture test runs the actual Expo Xcode mod on a fresh project, then removes the host dependency, restores the legacy copy-phase name, and stales the widget plist. Re-running the mod repairs those links, refreshes the plist, and keeps exactly one widget target; a second fixture with legacy duplicates fails fast with clean-prebuild guidance.
+- The version regression fixture uses the locked Expo 57.0.12 template defaults (`1.0` / `1`), applies Expo's version setters to derive host Info.plist values, and resolves widget plist placeholders for both version fields. The added assertion failed before the fix (`1.0` vs `0.1.0`) and passes after.
+- The widget target uses `IOSConfig.Version.getVersion/getBuildNumber(config)` instead of mirroring stale host Xcode settings. Expo's `xcodeproj` mod runs before its host Info.plist version mods, so these getters supply the same app-config values those mods later write.
+- With `cli.appVersionSource: remote`, current EAS build tools update version fields in each credentialed target's Info.plist; managed target resolution includes configured `appExtensions`, so the registered widget is included before archive.
+- `xcode` is an explicit mobile dev dependency because both the plugin and fixture import it directly.
+- `npm test`: 771 passed, 0 failed on the issue branch; 772 passed, 0 failed after integrating TEM-282. `npm run lint` and `git diff --check` pass.
+- The worktree has no `mobile/ios` directory. Expo skips iOS prebuild on this Windows host; the fixture check needs no signing credentials. Signed archive validation remains TEM-300.
+- Existing generated projects already containing duplicate widget targets require `npx expo prebuild --clean`; the plugin does not attempt risky PBX graph deletion/migration.
+
 ## Native Duration Picker Transplant (2026-08-11)
 
 - [x] Add failing regression coverage for hours/minutes picker logic, native iOS wheels, cross-platform fallback, and current-screen integration.
@@ -160,3 +182,62 @@
 - The stale picker worktree was not merged wholesale. Only the duration-picker capability was transplanted onto current `main`, preserving newer sync, recovery, paywall, and progression behavior.
 - iOS uses labelled SwiftUI wheel pickers. Android and web use the Expo-compatible native picker package with explicit Hours and Minutes accessibility labels.
 - Playwright covers Plan Rep cancel/confirm, first-rep full-screen overlay bounds, and scheduled-rep cancel/confirm at 375x812. Physical iPhone wheel, VoiceOver, and nested-sheet behavior remain device-validation items.
+
+
+## TEM-282 — UserDefaults privacy-manifest reason
+
+### Acceptance checklist
+
+- [x] Declare only UserDefaults reason CA92.1 through `expo.ios.privacyManifests`.
+- [x] Add a repeatable mobile config test that fails if the entry is missing or changed.
+- [x] Verify first-party UserDefaults access is app-only and no App Group is used; preserve the search evidence for the PR.
+- [x] Do not edit or create generated iOS project files.
+
+### Verification and review
+
+- [x] Run the focused config test, full mobile tests, lint, and Expo public-config evaluation.
+- [x] Review the final diff and record exact verification results.
+
+### Evidence
+
+- The test failed as expected before the manifest was added (`actual: undefined`); afterward, `npm test` reported 771 passed, 0 failed on the issue branch.
+- `npm run lint` passed; `npx expo config --type public --json` emitted the exact CA92.1 declaration.
+- First-party UserDefaults use is confined to `LiveActivity.swift` (three writes at lines 64–66 and a read/clear at lines 214–220). The intent runs in the app process; no App Group entitlement or generated `mobile/ios` directory exists.
+- Apple's required-reason documentation describes CA92.1 as app-only UserDefaults access.
+
+## TEM-284 — Encryption export declaration
+
+### Acceptance checklist
+
+- [x] Inventory first-party cryptography, relevant direct dependencies, and backend/sign-in HTTPS/TLS with source paths in `docs/export-compliance-encryption.md`.
+- [x] Check Apple/Expo guidance and confirm the existing `ITSAppUsesNonExemptEncryption` value; leave it unchanged because no non-exempt encryption was found.
+- [x] Link the final inventory from TEM-313 in verified Linear comment `6c128054-3830-489b-83dd-700dc8338f2f`.
+- [x] Run baseline `npm test` (770 passed); after integrating TEM-282/TEM-283, verify the combined suite, `npm run lint`, resolved Expo config assertion (`false`), and `git diff --check`.
+
+### Review
+
+- After integrating TEM-282/TEM-283, `npm test` reported 772 passed, 0 failed; lint passed; public config confirmed encryption=false and the widget version/build at 0.1.0/17; `git diff --check` passed with no generated `mobile/ios` directory.
+- The source/dependency inventory supports keeping `ITSAppUsesNonExemptEncryption: false`: used crypto is platform Keychain/TLS and SHA-256 auth challenges; Expo Crypto's AES-GCM capability is backed by CryptoKit but unused by app source.
+- No non-exempt cryptography was found, so no follow-up issue is indicated. The generated `mobile/ios` directory and an IPA were absent; this does not claim archive-level verification.
+- The TEM-313 evidence comment links the published branch document and was read back successfully.
+
+## TEM-288–TEM-291 Timer, Notifications, and Live Activity
+
+### Acceptance checklist
+
+- [x] Reconfirm the existing branch, worktree, base SHA, and dirty/untracked starting state; preserve all existing issue changes and the untracked bridge test.
+- [x] Read repository guidance, workflow, lessons, and retrieve all four current Linear descriptions/acceptance criteria; issue priorities remain Medium/P2.
+- [x] TEM-288: Serialize idle-nudge ownership, cancellation, and replacement across effect generations; keep the previous ID on cancellation failure and compute due time after async waits.
+- [x] TEM-288: Add integrated fake-scheduler regressions for finish/discard/unmount, late schedule resolution, future/past deadline, repeated corrections, overlapping generations, pause/resume, correction during cancel/schedule, and failed cancellation.
+- [x] TEM-289: Exercise foreground and cold-resume leave → return → delayed “Log it” production path with controlled time/AppState/Alert callbacks; verify the 1,740-second result, actual departure pause, duplicate-tap idempotency, quick response, and progress persistence boundary.
+- [x] TEM-290: Rebase virtual start from the latest timer refs before draining matching buffered tokens; test actual startup/registration behavior for early, duplicate, unknown, ended, paused→running, cleanup, null/rejected, and overlapping start cases.
+- [x] TEM-291: Exercise the actual TimerScreen startup behavior for restored paused, urge, and running states using a fake native bridge, asserting initial pause state and elapsed.
+- [x] Run focused regressions, full mobile tests, TypeScript lint, diff hygiene, and final diff review; record native compilation and hardware limitations separately.
+- [x] Preserve boundaries: no Linear updates, commit, push, PR, merge, OTA publish, credential changes, new dependencies/infrastructure, or paid remote build without separate approval.
+
+### Review
+
+- Review found lifecycle/integration gaps after the earlier 779/779 run. Added the production-used idle-nudge coordinator and TimerView behavioral coverage for serialization, cancellation failure, finish/discard, deadlines, corrections, and pause/resume.
+- Added actual TimerView coverage for the foreground/cold-resume Log it flow (1,740 focused seconds, departure timestamp, exactly-once correction, quick-response floor), buffered-token deadline rebasing, and restored paused/urge/running Live Activity startup inputs.
+- Final automated verification: `npm test` — 792 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — exit 0; `git diff --check` — clean. `npm exec expo export -- --platform ios --output-dir C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-ios-export` also bundled the iOS JavaScript successfully.
+- EAS build `048bcce9-e321-40ca-8adf-8f210a1f970d` previously compiled the native Swift change; no new remote build was started. The export validates JS bundling, not native compilation or runtime. Physical iOS first-frame/device behavior remains deferred as requested.

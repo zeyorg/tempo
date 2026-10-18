@@ -181,6 +181,11 @@ export function mergeState(local: UserState, remote: UserState): UserState {
     remote.sessionTombstones,
   );
   const deletedSessionIds = new Set(sessionTombstones.map(tombstone => tombstone.id));
+  const hasSessionHistoryReset =
+    local.sessionHistoryResetAt !== undefined || remote.sessionHistoryResetAt !== undefined;
+  const sessionHistoryResetAt = hasSessionHistoryReset
+    ? Math.max(local.sessionHistoryResetAt ?? 0, remote.sessionHistoryResetAt ?? 0)
+    : undefined;
   const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote);
   const tomorrowsTask = mergeTomorrowsTask(local, remote);
   const completedChallenges = unionById<ChallengeProgress>(
@@ -190,20 +195,26 @@ export function mergeState(local: UserState, remote: UserState): UserState {
   const completedChallengeIds = new Set(completedChallenges.map(challenge => challenge.id));
   return {
     sessions: mergeSessions(local.sessions, remote.sessions)
-      .filter(session => !deletedSessionIds.has(session.id)),
+      .filter(session =>
+        !deletedSessionIds.has(session.id) &&
+        (sessionHistoryResetAt === undefined || session.startTime > sessionHistoryResetAt)
+      ),
     sessionTombstones,
+    sessionHistoryResetAt,
     repCategories: mergeRepCategories(local.repCategories, remote.repCategories),
     // Once onboarded on any device, stay onboarded.
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,
     preferences,
     tomorrowsTask: tomorrowsTask.value,
     // Local-only (mapper.ts never maps it to/from the cloud row, so `remote`
-    // never carries a value here) -- straight passthrough keeps the pending
-    // Undo Shutdown snapshot alive across a cloud merge instead of silently
-    // dropping it, which would otherwise reopen the exact data-loss bug
-    // tomorrowsTaskBeforeShutdown exists to fix.
+    // never carries a value here). The note ID is retained locally, then
+    // validated against the fully merged same-day notes before Undo is offered.
     tomorrowsTaskBeforeShutdown: local.tomorrowsTaskBeforeShutdown,
-    lastShutdownDate: local.lastShutdownDate ?? remote.lastShutdownDate,
+    shutdownUndoOnThisPhone: local.shutdownUndoOnThisPhone,
+    // Shutdown dates use ISO YYYY-MM-DD keys, so lexical max is chronological.
+    lastShutdownDate: local.lastShutdownDate && remote.lastShutdownDate
+      ? (local.lastShutdownDate >= remote.lastShutdownDate ? local.lastShutdownDate : remote.lastShutdownDate)
+      : local.lastShutdownDate ?? remote.lastShutdownDate,
     shutdownNotes: unionById<ShutdownNote>(local.shutdownNotes, remote.shutdownNotes),
     activeChallenges: unionById<ChallengeProgress>(local.activeChallenges, remote.activeChallenges)
       .filter(challenge => !completedChallengeIds.has(challenge.id)),

@@ -147,6 +147,9 @@ export function stateToProfile(state: UserState): Omit<ProfileInsert, 'id'> {
     completed_challenges: (state.completedChallenges ?? []) as unknown as ProfileInsert['completed_challenges'],
     client_edit_clocks: (state.syncMetadata ?? {}) as unknown as ProfileInsert['client_edit_clocks'],
     last_shutdown_date: state.lastShutdownDate ?? null,
+    ...(state.sessionHistoryResetAt === undefined
+      ? {}
+      : { session_history_reset_at: state.sessionHistoryResetAt }),
   };
 }
 
@@ -161,6 +164,7 @@ export function profileToState(p: ProfileRow): Omit<UserState, 'sessions'> {
     completedChallenges: (p.completed_challenges ?? undefined) as ChallengeProgress[] | undefined,
     syncMetadata: (p.client_edit_clocks ?? undefined) as SyncMetadata | undefined,
     lastShutdownDate: p.last_shutdown_date ?? undefined,
+    sessionHistoryResetAt: p.session_history_reset_at ?? undefined,
     repCategories: p.rep_categories
       ? normalizeCategoryRecords(p.rep_categories as unknown as RepCategory[])
       : undefined,

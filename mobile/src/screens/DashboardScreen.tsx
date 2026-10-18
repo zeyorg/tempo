@@ -27,6 +27,7 @@ import { TempoLogo } from '../shared/components/TempoLogo';
 import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
+import { canUndoShutdownHere } from '../shared/lib/shutdownCompletion';
 
 const DASHBOARD_RING_SIZE = 236;
 const TANK_FILL_DURATION_MS = 500;
@@ -634,7 +635,7 @@ export function Dashboard({
             truthiness let this persist indefinitely across days, unlike the
             Tomorrow-task card above which correctly gates on a day boundary
             (F-075). */}
-        {userState.lastShutdownDate === todayKey() && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
+        {canUndoShutdownHere(userState, todayKey()) && <Button variant="ghost" onPress={onUndoShutdownClick}>Undo Shutdown</Button>}
       </Screen>
       <DurationPickerSheet
         visible={firstRunCustomDurationOpen}
