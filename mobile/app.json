@@ -12,6 +12,14 @@
     ],
     "ios": {
       "supportsTablet": true,
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          }
+        ]
+      },
       "bundleIdentifier": "com.tempo.focustrainer",
       "appleTeamId": "3879GPB4L5",
       "buildNumber": "17",
