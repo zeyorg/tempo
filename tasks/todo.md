@@ -182,3 +182,24 @@
 - The stale picker worktree was not merged wholesale. Only the duration-picker capability was transplanted onto current `main`, preserving newer sync, recovery, paywall, and progression behavior.
 - iOS uses labelled SwiftUI wheel pickers. Android and web use the Expo-compatible native picker package with explicit Hours and Minutes accessibility labels.
 - Playwright covers Plan Rep cancel/confirm, first-rep full-screen overlay bounds, and scheduled-rep cancel/confirm at 375x812. Physical iPhone wheel, VoiceOver, and nested-sheet behavior remain device-validation items.
+
+## TEM-282 — UserDefaults privacy-manifest reason
+
+### Acceptance checklist
+
+- [x] Declare only UserDefaults reason CA92.1 through `expo.ios.privacyManifests`.
+- [x] Add a repeatable mobile config test that fails if the entry is missing or changed.
+- [x] Verify first-party UserDefaults access is app-only and no App Group is used; preserve the search evidence for the PR.
+- [x] Do not edit or create generated iOS project files.
+
+### Verification and review
+
+- [x] Run the focused config test, full mobile tests, lint, and Expo public-config evaluation.
+- [x] Review the final diff and record exact verification results.
+
+### Evidence
+
+- The test failed as expected before the manifest was added (`actual: undefined`); afterward, `npm test` reported 771 passed, 0 failed.
+- `npm run lint` passed; `npx expo config --type public --json` emitted the exact CA92.1 declaration.
+- First-party UserDefaults use is confined to `LiveActivity.swift` (three writes at lines 64–66 and a read/clear at lines 214–220). The intent runs in the app process; no App Group entitlement or generated `mobile/ios` directory exists.
+- Apple's required-reason documentation describes CA92.1 as app-only UserDefaults access.
