@@ -164,7 +164,7 @@
 - The widget target uses `IOSConfig.Version.getVersion/getBuildNumber(config)` instead of mirroring stale host Xcode settings. Expo's `xcodeproj` mod runs before its host Info.plist version mods, so these getters supply the same app-config values those mods later write.
 - With `cli.appVersionSource: remote`, current EAS build tools update version fields in each credentialed target's Info.plist; managed target resolution includes configured `appExtensions`, so the registered widget is included before archive.
 - `xcode` is an explicit mobile dev dependency because both the plugin and fixture import it directly.
-- `npm test`: 771 passed, 0 failed. `npm run lint` and `git diff --check` pass.
+- `npm test`: 771 passed, 0 failed on the issue branch; 772 passed, 0 failed after integrating TEM-282. `npm run lint` and `git diff --check` pass.
 - The worktree has no `mobile/ios` directory. Expo skips iOS prebuild on this Windows host; the fixture check needs no signing credentials. Signed archive validation remains TEM-300.
 - Existing generated projects already containing duplicate widget targets require `npx expo prebuild --clean`; the plugin does not attempt risky PBX graph deletion/migration.
 
