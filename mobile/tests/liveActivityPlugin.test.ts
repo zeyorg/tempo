@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const xcode = require('xcode');
+const { IOSConfig } = require('expo/config-plugins');
 const withLiveActivity = require('../plugins/withLiveActivity');
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -9,8 +10,17 @@ declare const assert: typeof import('assert');
 
 const appConfig = require('../app.json').expo;
 const APP_BUNDLE_IDENTIFIER = appConfig.ios.bundleIdentifier;
-const APP_VERSION = appConfig.version;
-const APP_BUILD_NUMBER = appConfig.ios.buildNumber;
+// Expo SDK 57's locked template starts at 1.0/1; the built-in version mods
+// replace the host Info.plist values with the configured app version/build.
+const HOST_INFO_PLIST = IOSConfig.Version.setBuildNumber(
+  appConfig,
+  IOSConfig.Version.setVersion(appConfig, {
+    CFBundleShortVersionString: '1.0',
+    CFBundleVersion: '1',
+  }),
+);
+const APP_VERSION = HOST_INFO_PLIST.CFBundleShortVersionString;
+const APP_BUILD_NUMBER = HOST_INFO_PLIST.CFBundleVersion;
 const WIDGET_BUNDLE_IDENTIFIER = `${APP_BUNDLE_IDENTIFIER}.widget`;
 
 function normalize(value: unknown): string {
@@ -26,6 +36,29 @@ function getBuildSettings(project: any, target: any): Record<string, any> {
       return [normalize(configuration?.name), configuration?.buildSettings ?? {}];
     }),
   );
+}
+
+function assertWidgetVersionsMatchHost(project: any, widgetPlist: string): void {
+  const widgetTarget = Object.values(project.pbxNativeTargetSection()).find((target: any) =>
+    target?.isa === 'PBXNativeTarget' && normalize(target.name) === 'TempoWidget',
+  );
+  assert.ok(widgetTarget, 'Generated project must contain the TempoWidget target');
+
+  const settingsByConfiguration = getBuildSettings(project, widgetTarget);
+  const resolve = (value: string, settings: Record<string, any>) => value.replace(
+    /\$\(([^)]+)\)/g,
+    (placeholder, key) => settings[key] == null ? placeholder : normalize(settings[key]),
+  );
+  const readString = (key: string) => {
+    const match = widgetPlist.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`));
+    assert.ok(match, `Widget Info.plist must contain ${key}`);
+    return match[1];
+  };
+
+  for (const settings of Object.values(settingsByConfiguration)) {
+    assert.strictEqual(resolve(readString('CFBundleShortVersionString'), settings), HOST_INFO_PLIST.CFBundleShortVersionString);
+    assert.strictEqual(resolve(readString('CFBundleVersion'), settings), HOST_INFO_PLIST.CFBundleVersion);
+  }
 }
 
 function assertLiveActivityProject(project: any): void {
@@ -66,8 +99,6 @@ function assertLiveActivityProject(project: any): void {
     const widget = widgetSettings[configuration];
     assert.strictEqual(normalize(host.PRODUCT_BUNDLE_IDENTIFIER), APP_BUNDLE_IDENTIFIER);
     assert.strictEqual(normalize(widget.PRODUCT_BUNDLE_IDENTIFIER), WIDGET_BUNDLE_IDENTIFIER);
-    assert.strictEqual(normalize(widget.MARKETING_VERSION), normalize(host.MARKETING_VERSION));
-    assert.strictEqual(normalize(widget.CURRENT_PROJECT_VERSION), normalize(host.CURRENT_PROJECT_VERSION));
   }
 }
 
@@ -171,8 +202,8 @@ function createFixtureProject(projectPath: string): any {
             isa: 'XCBuildConfiguration',
             buildSettings: {
               PRODUCT_BUNDLE_IDENTIFIER: APP_BUNDLE_IDENTIFIER,
-              MARKETING_VERSION: APP_VERSION,
-              CURRENT_PROJECT_VERSION: '18',
+              MARKETING_VERSION: '1.0',
+              CURRENT_PROJECT_VERSION: '1',
             },
             name: 'Debug',
           },
@@ -181,8 +212,8 @@ function createFixtureProject(projectPath: string): any {
             isa: 'XCBuildConfiguration',
             buildSettings: {
               PRODUCT_BUNDLE_IDENTIFIER: APP_BUNDLE_IDENTIFIER,
-              MARKETING_VERSION: APP_VERSION,
-              CURRENT_PROJECT_VERSION: '18',
+              MARKETING_VERSION: '1.0',
+              CURRENT_PROJECT_VERSION: '1',
             },
             name: 'Release',
           },
@@ -254,6 +285,7 @@ test('Live Activity plugin embeds and versions the widget extension in an Xcode 
 
     const widgetPlistPath = path.join(scratchRoot, 'ios', 'TempoWidget', 'TempoWidget-Info.plist');
     const widgetPlist = fs.readFileSync(widgetPlistPath, 'utf8');
+    assertWidgetVersionsMatchHost(generatedProject, widgetPlist);
     assert.match(widgetPlist, /<key>CFBundleShortVersionString<\/key>\s*<string>\$\(MARKETING_VERSION\)<\/string>/);
     assert.match(widgetPlist, /<key>CFBundleVersion<\/key>\s*<string>\$\(CURRENT_PROJECT_VERSION\)<\/string>/);
 
@@ -297,6 +329,7 @@ test('Live Activity plugin embeds and versions the widget extension in an Xcode 
     assert.strictEqual(reconciledWidgetTargets.length, 1, 'Re-running the plugin must not add a duplicate widget target');
     assertLiveActivityProject(reconciledProject);
     const reconciledWidgetPlist = fs.readFileSync(widgetPlistPath, 'utf8');
+    assertWidgetVersionsMatchHost(reconciledProject, reconciledWidgetPlist);
     assert.match(reconciledWidgetPlist, /<key>CFBundleShortVersionString<\/key>\s*<string>\$\(MARKETING_VERSION\)<\/string>/);
     assert.match(reconciledWidgetPlist, /<key>CFBundleVersion<\/key>\s*<string>\$\(CURRENT_PROJECT_VERSION\)<\/string>/);
 

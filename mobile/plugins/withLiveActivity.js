@@ -11,7 +11,7 @@
 // Runs during: npx expo prebuild (or eas build, which prebuild first)
 // Safe to re-run: idempotent — skips target creation if already present
 
-const { withDangerousMod, withXcodeProject, withInfoPlist } = require('expo/config-plugins');
+const { IOSConfig, withDangerousMod, withXcodeProject, withInfoPlist } = require('expo/config-plugins');
 const path = require('path');
 const fs = require('fs');
 
@@ -159,13 +159,6 @@ function withLiveActivityXcode(config) {
 
     // ── Configure build settings for the widget target ──
     const buildConfigs = project.pbxXCBuildConfigurationSection();
-    const hostConfigList = hostTarget.buildConfigurationList;
-    const hostConfigListId = hostConfigList?.value ?? hostConfigList;
-    const hostConfigurations = project.pbxXCConfigurationList()?.[hostConfigListId]?.buildConfigurations ?? [];
-    const hostBuildSettingsByName = new Map(hostConfigurations.map(({ value }) => {
-      const hostConfig = buildConfigs[value];
-      return [String(hostConfig?.name ?? '').replace(/^"(.*)"$/, '$1'), hostConfig?.buildSettings ?? {}];
-    }));
     const targetConfigList = widgetProjectTarget.buildConfigurationList;
     const configListId = targetConfigList?.value ?? targetConfigList;
 
@@ -176,12 +169,11 @@ function withLiveActivityXcode(config) {
       for (const configId of configIds) {
         const cfg = buildConfigs[configId];
         if (!cfg?.buildSettings) continue;
-        const hostBuildSettings = hostBuildSettingsByName.get(String(cfg.name ?? '').replace(/^"(.*)"$/, '$1'));
-
         Object.assign(cfg.buildSettings, {
           PRODUCT_BUNDLE_IDENTIFIER: bundleId,
-          MARKETING_VERSION: hostBuildSettings?.MARKETING_VERSION ?? config.version,
-          CURRENT_PROJECT_VERSION: hostBuildSettings?.CURRENT_PROJECT_VERSION ?? config.ios?.buildNumber,
+          // Expo's host Info.plist version mods read app config; template Xcode settings can remain stale.
+          MARKETING_VERSION: IOSConfig.Version.getVersion(config),
+          CURRENT_PROJECT_VERSION: IOSConfig.Version.getBuildNumber(config),
           DEVELOPMENT_TEAM: developmentTeam,
           SWIFT_VERSION: '5.9',
           IPHONEOS_DEPLOYMENT_TARGET: DEPLOYMENT_TARGET,

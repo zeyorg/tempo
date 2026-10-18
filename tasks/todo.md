@@ -151,7 +151,7 @@
 ### Acceptance checklist
 
 - [x] Add a credential-free Xcode fixture test asserting the host dependency and the Embed App Extensions phase under PlugIns.
-- [x] Assert the widget bundle identifier and version values match the host app.
+- [x] Assert the widget bundle identifier derives from the host and effective widget Info.plist version/build values match the host.
 - [x] Make the extension dependency and embed phase explicit in the Expo plugin without changing Live Activity behavior.
 - [x] Fail clearly when a legacy generated project already contains duplicate widget targets.
 - [x] Do not create or edit a native iOS directory in the worktree.
@@ -160,7 +160,9 @@
 ### Review
 
 - The fixture test runs the actual Expo Xcode mod on a fresh project, then removes the host dependency, restores the legacy copy-phase name, and stales the widget plist. Re-running the mod repairs those links, refreshes the plist, and keeps exactly one widget target; a second fixture with legacy duplicates fails fast with clean-prebuild guidance.
-- The plugin mirrors the host target's version settings for local builds. Current EAS build-tools source also confirms that remote `CFBundleVersion` is written to every credentialed target; managed target resolution includes configured `appExtensions`, so the registered widget is included before archive.
+- The version regression fixture uses the locked Expo 57.0.12 template defaults (`1.0` / `1`), applies Expo's version setters to derive host Info.plist values, and resolves widget plist placeholders for both version fields. The added assertion failed before the fix (`1.0` vs `0.1.0`) and passes after.
+- The widget target uses `IOSConfig.Version.getVersion/getBuildNumber(config)` instead of mirroring stale host Xcode settings. Expo's `xcodeproj` mod runs before its host Info.plist version mods, so these getters supply the same app-config values those mods later write.
+- With `cli.appVersionSource: remote`, current EAS build tools update version fields in each credentialed target's Info.plist; managed target resolution includes configured `appExtensions`, so the registered widget is included before archive.
 - `xcode` is an explicit mobile dev dependency because both the plugin and fixture import it directly.
 - `npm test`: 771 passed, 0 failed. `npm run lint` and `git diff --check` pass.
 - The worktree has no `mobile/ios` directory. Expo skips iOS prebuild on this Windows host; the fixture check needs no signing credentials. Signed archive validation remains TEM-300.
