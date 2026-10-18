@@ -199,7 +199,23 @@
 
 ### Evidence
 
-- The test failed as expected before the manifest was added (`actual: undefined`); afterward, `npm test` reported 771 passed, 0 failed.
+- The test failed as expected before the manifest was added (`actual: undefined`); afterward, `npm test` reported 771 passed, 0 failed on the issue branch.
 - `npm run lint` passed; `npx expo config --type public --json` emitted the exact CA92.1 declaration.
 - First-party UserDefaults use is confined to `LiveActivity.swift` (three writes at lines 64–66 and a read/clear at lines 214–220). The intent runs in the app process; no App Group entitlement or generated `mobile/ios` directory exists.
 - Apple's required-reason documentation describes CA92.1 as app-only UserDefaults access.
+
+## TEM-284 — Encryption export declaration
+
+### Acceptance checklist
+
+- [x] Inventory first-party cryptography, relevant direct dependencies, and backend/sign-in HTTPS/TLS with source paths in `docs/export-compliance-encryption.md`.
+- [x] Check Apple/Expo guidance and confirm the existing `ITSAppUsesNonExemptEncryption` value; leave it unchanged because no non-exempt encryption was found.
+- [x] Link the final inventory from TEM-313 in verified Linear comment `6c128054-3830-489b-83dd-700dc8338f2f`.
+- [x] Run baseline `npm test` (770 passed); after integrating TEM-282/TEM-283, verify the combined suite, `npm run lint`, resolved Expo config assertion (`false`), and `git diff --check`.
+
+### Review
+
+- After integrating TEM-282/TEM-283, `npm test` reported 772 passed, 0 failed; lint passed; public config confirmed encryption=false and the widget version/build at 0.1.0/17; `git diff --check` passed with no generated `mobile/ios` directory.
+- The source/dependency inventory supports keeping `ITSAppUsesNonExemptEncryption: false`: used crypto is platform Keychain/TLS and SHA-256 auth challenges; Expo Crypto's AES-GCM capability is backed by CryptoKit but unused by app source.
+- No non-exempt cryptography was found, so no follow-up issue is indicated. The generated `mobile/ios` directory and an IPA were absent; this does not claim archive-level verification.
+- The TEM-313 evidence comment links the published branch document and was read back successfully.
