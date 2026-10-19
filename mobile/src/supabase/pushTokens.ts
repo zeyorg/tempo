@@ -32,6 +32,8 @@ export async function registerLiveActivityPushToken(params: {
   token: string;
   virtualStartDate: Date;
   targetMinutes: number;
+  // Owner when the rep started. A token that arrives after an account switch must not register under the new account.
+  expectedUserId: string | null;
 }): Promise<void> {
   if (!isSupabaseConfigured) return;
   let userId: string | null;
@@ -41,6 +43,7 @@ export async function registerLiveActivityPushToken(params: {
     console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
     return;
   }
+  if (userId !== params.expectedUserId) return;
 
   if (userId) {
     let deviceId: string;

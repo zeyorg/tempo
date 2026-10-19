@@ -21,6 +21,7 @@ import {
   validateRegistrationPayload,
   validateActivityDeactivationPayload,
   validateActivityRestorePayload,
+  activityOwnerTag,
   createActivityRestoreToken,
   verifyActivityRestoreToken,
 } from '../supabase/functions/_shared/liveActivityGuards';
@@ -226,12 +227,22 @@ test('account-change rollback token is bound to the affected row owner and exact
     activityId, deviceId, deactivatedAt, rollbackToken: token,
   }, now + 1);
   assert.deepStrictEqual(claims, {
-    userId: 'account-b',
+    ownerTag: await activityOwnerTag(secret, 'account-b'),
     activityId,
     deviceId,
     deactivatedAt,
     expiresAt: now + ACCOUNT_CHANGE_ROLLBACK_TTL_MS,
   });
+  // The owner id must not be readable from the token; only its keyed tag is carried.
+  const payload = Buffer.from(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.ok(!payload.includes('account-b'));
+  assert.notStrictEqual(await activityOwnerTag(secret, 'account-c'), claims?.ownerTag);
+  assert.strictEqual(await verifyActivityRestoreToken('wrong-secret', {
+    activityId, deviceId, deactivatedAt, rollbackToken: token,
+  }, now + 1), null);
+  assert.strictEqual(await verifyActivityRestoreToken(secret, {
+    activityId, deviceId: 'device-zzzzzzzz', deactivatedAt, rollbackToken: token,
+  }, now + 1), null);
   assert.strictEqual(await verifyActivityRestoreToken(secret, {
     activityId: 'activity-other', deviceId, deactivatedAt, rollbackToken: token,
   }, now + 1), null);
@@ -253,7 +264,9 @@ test('TEM-285 account-boundary endpoint requires a permanent JWT and scopes curr
   assert.match(endpoint, /createActivityRestoreToken\(\s*serviceRoleKey,\s*rowOwnerId/);
   assert.match(endpoint, /const rowOwnerId = updated\[0\]\?\.user_id/);
   assert.match(endpoint, /verifyActivityRestoreToken\(serviceRoleKey,\s*validated\.value\)/);
-  assert.match(endpoint, /\.eq\("user_id", restoreClaims\.userId\)/);
+  assert.match(endpoint, /activityOwnerTag\(serviceRoleKey, row\.user_id\)/);
+  assert.match(endpoint, /constantTimeEquals\(await activityOwnerTag\(serviceRoleKey, row\.user_id\), restoreClaims\.ownerTag\)/);
+  assert.match(endpoint, /\.update\(\{ sent_at: null \}\)\s*\.eq\("activity_id", activityId\)\s*\.eq\("user_id", row\.user_id\)\s*\.eq\("sent_at", deactivatedAt\)/);
 
   const currentRowPath = endpoint.slice(
     endpoint.indexOf('// The random device/activity pair'),
@@ -273,12 +286,12 @@ test('TEM-285 account-boundary endpoint requires a permanent JWT and scopes curr
   assert.match(legacyRowPath, /\.not\("user_id", "is", null\)/);
   assert.match(legacyRowPath, /\.is\("sent_at", null\)/);
 
-  const restoreFallback = endpoint.slice(
-    endpoint.indexOf('// The migration that introduced device_id'),
+  const restoreRowPath = endpoint.slice(
+    endpoint.indexOf('// Locate the exact row version'),
     endpoint.indexOf('return json({ ok: true }, 200);'),
   );
-  assert.match(restoreFallback, /\.eq\("activity_id", activityId\)/);
-  assert.match(restoreFallback, /\.is\("device_id", null\)/);
-  assert.match(restoreFallback, /\.eq\("user_id", restoreClaims\.userId\)/);
-  assert.match(restoreFallback, /\.eq\("sent_at", deactivatedAt\)/);
+  assert.match(restoreRowPath, /\.eq\("activity_id", activityId\)/);
+  assert.match(restoreRowPath, /\.eq\("sent_at", deactivatedAt\)/);
+  // Pre-device rows (device_id null) stay restorable by the exact activity and timestamp.
+  assert.match(restoreRowPath, /row\.device_id !== null/);
 });

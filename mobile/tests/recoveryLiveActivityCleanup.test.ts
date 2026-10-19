@@ -64,4 +64,10 @@ test('unfinished-rep choices persist their decision before cleaning up native ac
   assert.ok(review.indexOf('cleanUpActivity()') < review.indexOf("navigate('rate')"));
   assert.ok(discard.indexOf('writeActiveRep(null)') < discard.indexOf('cleanUpActivity()'));
   assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf("navigate('dashboard', 'back')"));
+  // A failed persist must return before native cleanup or navigation.
+  const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
+  assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
+  // Discard cleans up only inside the successful write branch.
+  assert.ok(discard.indexOf('.then(') < discard.indexOf('cleanUpActivity()'));
+  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf('.catch('));
 });

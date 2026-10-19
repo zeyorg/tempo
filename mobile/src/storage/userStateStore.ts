@@ -334,9 +334,13 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         // Legacy timestamp markers lack a replacement state, so preserve the
         // prior privacy-safe behavior while upgrading from the first build.
         try {
+          const saved = await backend.getItem(USER_STATE_KEY);
+          // Unreadable state is quarantined and thrown, never deleted unseen.
+          if (saved !== null) await parseSavedState(saved);
           await backend.removeItem(USER_STATE_KEY);
           await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
-        } catch {
+        } catch (error) {
+          if (error instanceof UnreadableUserStateError) throw error;
           // Returning null remains privacy-safe and lets AppRoot write fresh state.
         }
         return null;

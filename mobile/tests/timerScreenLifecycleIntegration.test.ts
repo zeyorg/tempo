@@ -227,6 +227,7 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
   '../supabase/pushTokens': () => ({ cancelLiveActivityPush: () => {}, registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload) }),
+  '../supabase/sync': () => ({ getSyncUserId: async () => 'account-a' }),
   '../shared/lib/notifications': () => {
     const actual = notificationModule;
     return {

@@ -15,8 +15,9 @@ project_id = "spzhyejksfcwwzhxldjr"
 verify_jwt = true
 
 [functions.deactivate-live-activity-push]
-# A verified permanent session and device/activity pair are required to deactivate
-# one prior Live Activity row after the current auth session has changed.
+# A verified permanent session is required to deactivate one prior Live Activity row
+# after the current auth session has changed. Rows with a device id match by the
+# device/activity pair; pre-device rows (device id null) match by activity id alone.
 verify_jwt = true
 
 [functions.send-live-activity-push]

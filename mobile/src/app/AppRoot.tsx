@@ -1351,6 +1351,7 @@ function TempoApp() {
     const { remote, userId, sameOwner } = result;
     if (userId !== signedInUserId) {
       if (cloudSyncAuthorizationRef.current.isVerifiedFor(userId)) invalidateCloudAuthorization();
+      setCloudSyncStatus({ kind: 'idle' });
       return false;
     }
     // Only set accountEmail now that reconciliation has actually verified --
@@ -1734,6 +1735,8 @@ function TempoApp() {
       console.warn('[tempo] deleted-account in-memory active rep cleanup failed:', err?.message ?? err);
     });
     ownerIdRef.current = null;
+    // Revoke write authorization with the owner, as sign-out does.
+    invalidateCloudAuthorization();
     // The deleted account's identity is gone -- reset F-099's live-tracking
     // baseline/sync-observation state before the fresh-install state can be
     // processed, or a later sign-in would still inherit the deleted
@@ -1761,7 +1764,7 @@ function TempoApp() {
     setAccountVerified(false);
     navigate('profile', 'back');
     setActiveRepBoundaryInProgress(false);
-  }, [applyReminderReconciliation, clearActiveRepForAccountBoundary, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
+  }, [applyReminderReconciliation, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session
@@ -2183,11 +2186,18 @@ function TempoApp() {
         : synced;
       const durableState = prepareUserState(userState, nextState);
       const durableOwnerId = ownerIdRef.current;
+      let ownerChangedBeforeSave = false;
       try {
-        const persisted = await persistenceBarrierRef.current.runExact(
-          () => saveUserState(durableState, durableOwnerId),
-        );
-        if (!isCurrentOperation()) return;
+        const persisted = await persistenceBarrierRef.current.runExact(async () => {
+          // Re-check ownership inside the barrier: a sign-out queued ahead of this save
+          // must not let the rated rep land in the signed-out cache under its old owner.
+          if (ownerIdRef.current !== durableOwnerId) {
+            ownerChangedBeforeSave = true;
+            return;
+          }
+          await saveUserState(durableState, durableOwnerId);
+        });
+        if (!isCurrentOperation() || ownerChangedBeforeSave) return;
         if (!persisted) throw new Error('Local persistence is not ready');
       } catch (error) {
         if (!isCurrentOperation()) return;

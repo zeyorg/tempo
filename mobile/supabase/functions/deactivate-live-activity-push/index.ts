@@ -1,6 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
+  activityOwnerTag,
+  constantTimeEquals,
   createActivityRestoreToken,
   validateActivityDeactivationPayload,
   validateActivityRestorePayload,
@@ -46,39 +48,41 @@ Deno.serve(async req => {
     const validated = validateActivityRestorePayload(body);
     if (!validated.ok) return json({ error: validated.error }, validated.status);
     const { activityId, deviceId, deactivatedAt } = validated.value;
-    // The HMAC capability carries the affected row's owner, so rollback can
-    // still succeed if account adoption switched the current JWT meanwhile.
+    // The HMAC capability carries a keyed owner tag, so rollback can still succeed
+    // if account adoption switched the current JWT meanwhile.
     const restoreClaims = await verifyActivityRestoreToken(serviceRoleKey, validated.value);
     if (!restoreClaims) {
       return json({ error: "rollback not authorized" }, 403);
     }
-    const { data: restored, error: restoreError } = await admin
+    // Locate the exact row version this capability deactivated. activity_id is the
+    // primary key, so the row is unique; prove its owner from the tag before updating.
+    const { data: rows, error: lookupError } = await admin
+      .from("live_activity_push_tokens")
+      .select("user_id, device_id")
+      .eq("activity_id", activityId)
+      .eq("sent_at", deactivatedAt);
+    if (lookupError) {
+      console.error("[tempo] Live Activity rollback lookup failed:", lookupError.message);
+      return json({ error: "Could not restore the prior activity." }, 500);
+    }
+    const row = rows?.[0];
+    // Rows from before device_id existed (device_id null) match by the same exact activity and timestamp.
+    if (!row || (row.device_id !== deviceId && row.device_id !== null)) {
+      return json({ ok: true }, 200);
+    }
+    if (typeof row.user_id !== "string" ||
+        !constantTimeEquals(await activityOwnerTag(serviceRoleKey, row.user_id), restoreClaims.ownerTag)) {
+      return json({ error: "rollback not authorized" }, 403);
+    }
+    const { error: restoreError } = await admin
       .from("live_activity_push_tokens")
       .update({ sent_at: null })
       .eq("activity_id", activityId)
-      .eq("device_id", deviceId)
-      .eq("user_id", restoreClaims.userId)
-      .eq("sent_at", deactivatedAt)
-      .select("activity_id, user_id");
+      .eq("user_id", row.user_id)
+      .eq("sent_at", deactivatedAt);
     if (restoreError) {
       console.error("[tempo] Live Activity account-boundary rollback failed:", restoreError.message);
       return json({ error: "Could not restore the prior activity." }, 500);
-    }
-    if (!restored?.length) {
-      // The migration that introduced device_id left existing rows nullable.
-      // Match that legacy row only by its unique ActivityKit id and the exact
-      // timestamp this request deactivated; never broaden to another device.
-      const { error: legacyRestoreError } = await admin
-        .from("live_activity_push_tokens")
-        .update({ sent_at: null })
-        .eq("activity_id", activityId)
-        .is("device_id", null)
-        .eq("user_id", restoreClaims.userId)
-        .eq("sent_at", deactivatedAt);
-      if (legacyRestoreError) {
-        console.error("[tempo] legacy Live Activity rollback failed:", legacyRestoreError.message);
-        return json({ error: "Could not restore the prior activity." }, 500);
-      }
     }
     return json({ ok: true }, 200);
   }

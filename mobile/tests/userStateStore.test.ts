@@ -3,6 +3,7 @@ import {
   createUserStateStore,
   USER_STATE_QUARANTINE_KEY,
   USER_STATE_KEY,
+  UnreadableUserStateError,
 } from '../src/storage/userStateStore';
 import { LEGACY_BACKUP_KEY } from '../src/storage/legacyBackupStore';
 import { UserState } from '../src/shared/types';
@@ -262,6 +263,17 @@ test('cancelling a prepared reset preserves the prior account cache', async () =
   assert.deepStrictEqual(loaded?.state, state);
 });
 
+test('an unreadable primary is quarantined, not deleted, when a legacy reset marker is present', async () => {
+  const unreadable = '{"version":2,"state":{"sessions":[';
+  const { backend, values } = memoryBackend({
+    [USER_STATE_KEY]: unreadable,
+    [ACCOUNT_RESET_PENDING_KEY]: 'not-json',
+  });
+  await assert.rejects(createUserStateStore(backend).load(), UnreadableUserStateError);
+  assert.strictEqual(values.get(USER_STATE_KEY), unreadable);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), unreadable);
+});
+
 test('successful reset completion leaves a fresh explicit local-only cache', async () => {
   const { backend } = memoryBackend();
   const store = createUserStateStore(backend);
@@ -275,7 +287,7 @@ test('successful reset completion leaves a fresh explicit local-only cache', asy
   assert.deepStrictEqual(loaded?.state, fresh);
 });
 
-test('a failed interrupted-reset cleanup keeps the marker and never returns stale state', async () => {
+test('a failed legacy reset-marker cleanup keeps both keys and never returns stale state', async () => {
   const { backend, values } = memoryBackend({
     [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
     [ACCOUNT_RESET_PENDING_KEY]: 'pending',

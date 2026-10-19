@@ -25,6 +25,7 @@ import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { cancelLiveActivityPush, registerLiveActivityPushToken } from '../supabase/pushTokens';
+import { getSyncUserId } from '../supabase/sync';
 import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
 import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
@@ -355,6 +356,8 @@ export function TimerView({
   // larger target is actually reached.
   const pushTokenRef = useRef<string | null>(null);
   const virtualStartDateRef = useRef<Date | null>(null);
+  // The rep's owner when its Live Activity started. A push token that arrives after an account switch must not register under the new account.
+  const liveActivityOwnerRef = useRef<Promise<string | null> | null>(null);
   const elapsedRef = useRef(elapsed);
   const stateRef = useRef(state);
   const targetMinutesRef = useRef(targetMinutes);
@@ -491,6 +494,9 @@ export function TimerView({
     // activity (rare race on rapid start/stop) can't register against it.
     const virtualStartDate = new Date(Date.now() - initialElapsed * 1000);
     virtualStartDateRef.current = virtualStartDate;
+    // The owner when this rep started. Token events can arrive after an account switch.
+    const ownerAtStart = getSyncUserId().catch(() => null);
+    liveActivityOwnerRef.current = ownerAtStart;
     const pendingPushTokens: Array<{ activityId: string; token: string }> = [];
     const registerPushToken = (event: { activityId: string; token: string }) => {
       if (event.activityId !== liveActivityIdRef.current) return;
@@ -500,12 +506,13 @@ export function TimerView({
       // resuming will register it correctly via rescheduleLiveActivityPush.
       if (stateRef.current !== 'running') return;
       // Read the ref because pause/resume may rebase it before token delivery.
-      registerLiveActivityPushToken({
+      void ownerAtStart.then(expectedUserId => registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
         virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
-      });
+        expectedUserId,
+      }));
     };
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (liveActivityIdRef.current === null) {
@@ -1123,7 +1130,7 @@ export function TimerView({
     const token = pushTokenRef.current;
     const virtualStartDate = virtualStartDateRef.current;
     if (!activityId || !token || !virtualStartDate) return;
-    registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes });
+    void liveActivityOwnerRef.current?.then(expectedUserId => registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes, expectedUserId }));
   };
 
   const addMinute = () => {

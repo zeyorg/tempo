@@ -172,7 +172,8 @@ export function constantTimeEquals(a: string, b: string): boolean {
 }
 
 interface ActivityRestoreClaims {
-  userId: string;
+  // Keyed tag of the row owner id. The id itself never leaves the server.
+  ownerTag: string;
   activityId: string;
   deviceId: string;
   deactivatedAt: string;
@@ -208,6 +209,11 @@ async function signActivityRestorePayload(secret: string, encodedClaims: string)
   return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** Keyed tag for a row owner id, so a token can prove its owner without naming them. */
+export function activityOwnerTag(secret: string, userId: string): Promise<string> {
+  return signActivityRestorePayload(secret, `owner:${userId}`);
+}
+
 /** Sign a short-lived, exact-row rollback capability with a server-only secret. */
 export async function createActivityRestoreToken(
   secret: string,
@@ -218,7 +224,7 @@ export async function createActivityRestoreToken(
   nowMs = Date.now(),
 ): Promise<string> {
   const claims: ActivityRestoreClaims = {
-    userId,
+    ownerTag: await activityOwnerTag(secret, userId),
     activityId,
     deviceId,
     deactivatedAt,
@@ -250,7 +256,7 @@ export async function verifyActivityRestoreToken(
   }
   if (typeof claims !== 'object' || claims === null) return null;
   const value = claims as Record<string, unknown>;
-  if (typeof value.userId !== 'string' || !value.userId ||
+  if (typeof value.ownerTag !== 'string' || !/^[0-9a-f]{64}$/.test(value.ownerTag) ||
       value.activityId !== input.activityId ||
       value.deviceId !== input.deviceId ||
       value.deactivatedAt !== input.deactivatedAt ||
@@ -258,7 +264,7 @@ export async function verifyActivityRestoreToken(
     return null;
   }
   return {
-    userId: value.userId,
+    ownerTag: value.ownerTag,
     activityId: input.activityId,
     deviceId: input.deviceId,
     deactivatedAt: input.deactivatedAt,

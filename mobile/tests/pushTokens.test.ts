@@ -94,8 +94,21 @@ test('Live Activity registration binds the row to a stable per-install id', asyn
     token: 'a'.repeat(64),
     virtualStartDate: new Date(1_700_000_000_000),
     targetMinutes: 25,
+    expectedUserId: 'account-a',
   });
   assert.strictEqual(state.upserts[0].device_id, 'device-abcdefgh');
+});
+
+test('a push token from a replaced owner is never registered under the current account', async () => {
+  reset();
+  await pushTokens.registerLiveActivityPushToken({
+    activityId: 'activity-abcdefgh',
+    token: 'a'.repeat(64),
+    virtualStartDate: new Date(1_700_000_000_000),
+    targetMinutes: 25,
+    expectedUserId: 'account-z',
+  });
+  assert.deepStrictEqual(state.upserts, []);
 });
 
 test('non-blocking Live Activity push updates skip when session ownership cannot be verified', async () => {
@@ -109,6 +122,7 @@ test('non-blocking Live Activity push updates skip when session ownership cannot
       token: 'a'.repeat(64),
       virtualStartDate: new Date(1_700_000_000_000),
       targetMinutes: 25,
+      expectedUserId: 'account-a',
     });
     await pushTokens.cancelLiveActivityPush('activity-abcdefgh');
   } finally {
@@ -187,7 +201,7 @@ test('account-adoption cleanup aborts when session ownership cannot be verified'
   assert.deepStrictEqual(state.invocations, []);
 });
 
-test('account-adoption cleanup can restore the exact server row if local snapshot clearing fails', async () => {
+test('account-adoption rollback sends the exact row tuple and rollback token', async () => {
   reset();
   state.userId = 'account-b';
   const rollback = await pushTokens.deactivateLiveActivityPushForAccountChange('activity-abcdefgh');

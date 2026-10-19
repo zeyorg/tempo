@@ -70,6 +70,7 @@ export function useCloudSync(
     pullStartedRef.current = true;
     const reconciliationRevision = cloudSyncAuthorization.captureRevision();
     const statusOperation = beginStatusOperation();
+    let grantedRevision: number | null = null;
     fetchAccountReconciliation(ownerIdRef.current)
       .then(async result => {
         if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
@@ -80,6 +81,7 @@ export function useCloudSync(
         cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
         const verifiedRevision = cloudSyncAuthorization.captureRevision();
+        grantedRevision = verifiedRevision;
         const commitAdoption = () => {
           if (!sameOwner) onDifferentAccountAdopted?.();
           setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
@@ -104,6 +106,8 @@ export function useCloudSync(
       })
       .catch(err => {
         console.warn('[tempo] cloud pull failed:', err?.message ?? err);
+        // Fail closed: write authorization granted to an unfinished adoption is revoked.
+        if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
         finishStatusOperation(statusOperation, { kind: 'error' });
       })
       .finally(() => {
@@ -175,6 +179,7 @@ export function useCloudSync(
       foregroundReconcileInFlightRef.current = true;
       const reconciliationRevision = cloudSyncAuthorization.captureRevision();
       const statusOperation = beginStatusOperation();
+      let grantedRevision: number | null = null;
       reconcileForegroundState(ownerIdRef.current)
         .then(async result => {
           if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
@@ -184,6 +189,7 @@ export function useCloudSync(
           }
           cloudSyncAuthorization.verify(result.userId);
           const verifiedRevision = cloudSyncAuthorization.captureRevision();
+          grantedRevision = verifiedRevision;
           const commitAdoption = () => {
             if (!result.sameOwner) onDifferentAccountAdopted?.();
             ownerIdRef.current = result.userId;
@@ -208,6 +214,8 @@ export function useCloudSync(
         })
         .catch(err => {
           console.warn('[tempo] foreground reconcile failed:', err?.message ?? err);
+          // Fail closed: write authorization granted to an unfinished adoption is revoked.
+          if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
           finishStatusOperation(statusOperation, { kind: 'error' });
         })
         .finally(() => {

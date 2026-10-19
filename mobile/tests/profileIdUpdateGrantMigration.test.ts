@@ -16,7 +16,7 @@ function grantMigrationSql() {
   return fs.readFileSync(path.join(migrationsDir, file!), 'utf8').toLowerCase();
 }
 
-test('profile saves can update id, and the migration opens no premium or paywall column', () => {
+test('migration grants UPDATE on profiles.id and opens no premium or paywall column', () => {
   const sql = grantMigrationSql();
   assert.ok(
     sql.includes('grant update (id) on public.profiles to authenticated;'),
