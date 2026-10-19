@@ -1,6 +1,7 @@
 import {
   ACCOUNT_RESET_PENDING_KEY,
   createUserStateStore,
+  USER_STATE_QUARANTINE_KEY,
   USER_STATE_KEY,
 } from '../src/storage/userStateStore';
 import { LEGACY_BACKUP_KEY } from '../src/storage/legacyBackupStore';
@@ -33,6 +34,199 @@ test('legacy ownerless account caches are explicitly quarantined', async () => {
   });
   const loaded = await createUserStateStore(backend).load();
   assert.strictEqual(loaded?.ownerId, 'legacy-unknown');
+});
+
+test('malformed JSON is quarantined without replacing the original payload', async () => {
+  const raw = '{"sessions":';
+  const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+  const store = createUserStateStore(backend);
+
+  await assert.rejects(store.load(), (error: Error) => error.name === 'UnreadableUserStateError');
+
+  assert.strictEqual(values.get(USER_STATE_KEY), raw);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+});
+
+test('unsupported storage versions are quarantined without replacing the original payload', async () => {
+  const raw = JSON.stringify({ version: 99, state });
+  const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+  await assert.rejects(
+    createUserStateStore(backend).load(),
+    (error: Error & { reason?: string; quarantineCopied?: boolean }) => (
+      error.name === 'UnreadableUserStateError' &&
+      error.reason === 'unsupported-format' &&
+      error.quarantineCopied === true
+    ),
+  );
+
+  assert.strictEqual(values.get(USER_STATE_KEY), raw);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+});
+
+test('malformed nested preferences are quarantined before any save can replace the original', async () => {
+  const raw = JSON.stringify({
+    version: 2,
+    state: { ...state, preferences: 'corrupt' },
+    ownerId: 'account-a',
+  });
+  const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+  const store = createUserStateStore(backend);
+
+  await assert.rejects(
+    store.load(),
+    (error: Error & { reason?: string }) => (
+      error.name === 'UnreadableUserStateError' && error.reason === 'unsupported-format'
+    ),
+  );
+  await assert.rejects(store.save(state, 'account-a'), /UnreadableUserStateError/);
+
+  assert.strictEqual(values.get(USER_STATE_KEY), raw);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+});
+
+test('malformed nested session pause and parked-thought data is quarantined intact', async () => {
+  for (const session of [
+    { pauses: {} },
+    { pauses: [{}] },
+    { pauses: [{ type: 'urge', startTime: 'bad', durationSeconds: 30 }] },
+    { parkedThoughts: {} },
+    { parkedThoughts: [{}] },
+  ]) {
+    const raw = JSON.stringify({
+      version: 2,
+      state: { ...state, sessions: [session] },
+      ownerId: 'account-a',
+    });
+    const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+    await assert.rejects(createUserStateStore(backend).load(), /UnreadableUserStateError/);
+    assert.strictEqual(values.get(USER_STATE_KEY), raw);
+    assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+  }
+});
+
+test('malformed scheduled-rep preference containers and entries are quarantined intact', async () => {
+  for (const scheduledReps of ['corrupt', [{}]]) {
+    const raw = JSON.stringify({
+      version: 2,
+      state: { ...state, preferences: { scheduledReps } },
+      ownerId: 'account-a',
+    });
+    const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+    await assert.rejects(createUserStateStore(backend).load(), /UnreadableUserStateError/);
+    assert.strictEqual(values.get(USER_STATE_KEY), raw);
+    assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+  }
+});
+
+test('scheduled-rep weekdays outside the calendar range are quarantined intact', async () => {
+  for (const daysOfWeek of [[7], [-1], [1.5]]) {
+    const raw = JSON.stringify({
+      version: 2,
+      state: {
+        ...state,
+        preferences: {
+          scheduledReps: [{
+            id: 'schedule-a',
+            hour: 9,
+            minute: 0,
+            daysOfWeek,
+            durationMinutes: 25,
+            enabled: true,
+          }],
+        },
+      },
+      ownerId: 'account-a',
+    });
+    const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+    await assert.rejects(createUserStateStore(backend).load(), /UnreadableUserStateError/);
+    assert.strictEqual(values.get(USER_STATE_KEY), raw);
+    assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+  }
+});
+
+test('scheduled-rep clock values outside integer clock ranges are quarantined intact', async () => {
+  for (const [hour, minute] of [[24, 0], [-1, 0], [1.5, 0], [9, 60], [9, -1], [9, 0.5]]) {
+    const raw = JSON.stringify({
+      version: 2,
+      state: {
+        ...state,
+        preferences: {
+          scheduledReps: [{
+            id: 'invalid-time',
+            hour,
+            minute,
+            daysOfWeek: [1],
+            durationMinutes: 25,
+            enabled: true,
+          }],
+        },
+      },
+      ownerId: 'account-a',
+    });
+    const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+    await assert.rejects(createUserStateStore(backend).load(), /UnreadableUserStateError/);
+    assert.strictEqual(values.get(USER_STATE_KEY), raw);
+    assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+  }
+});
+
+test('scheduled reps accept Sunday and Saturday weekday indices', async () => {
+  const raw = JSON.stringify({
+    version: 2,
+    state: {
+      ...state,
+      preferences: {
+        scheduledReps: [{
+          id: 'weekend',
+          hour: 9,
+          minute: 0,
+          daysOfWeek: [0, 6],
+          durationMinutes: 25,
+          enabled: true,
+        }],
+      },
+    },
+    ownerId: 'account-a',
+  });
+  const { backend } = memoryBackend({ [USER_STATE_KEY]: raw });
+
+  const loaded = await createUserStateStore(backend).load();
+  assert.deepStrictEqual(loaded?.state.preferences?.scheduledReps?.[0].daysOfWeek, [0, 6]);
+});
+
+test('a direct save cannot overwrite an unreadable payload before recovery', async () => {
+  const raw = '{';
+  const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw });
+  const store = createUserStateStore(backend);
+
+  await assert.rejects(store.save(state, 'account-a'), /UnreadableUserStateError/);
+
+  assert.strictEqual(values.get(USER_STATE_KEY), raw);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
+});
+
+test('missing, current, and pre-envelope legacy state keep their supported load behavior', async () => {
+  const empty = memoryBackend();
+  assert.strictEqual(await createUserStateStore(empty.backend).load(), null);
+
+  const current = memoryBackend({
+    [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
+  });
+  assert.deepStrictEqual(await createUserStateStore(current.backend).load(), {
+    state,
+    ownerId: 'account-a',
+  });
+
+  const legacy = memoryBackend({ [USER_STATE_KEY]: JSON.stringify(state) });
+  assert.deepStrictEqual(await createUserStateStore(legacy.backend).load(), {
+    state,
+    ownerId: 'legacy-unknown',
+  });
 });
 
 test('an explicitly local-only cache remains eligible for account adoption', async () => {
@@ -148,11 +342,13 @@ test('local recovery reset removes both user state and an account-reset marker',
   const { backend, values } = memoryBackend({
     [USER_STATE_KEY]: JSON.stringify({ version: 2, state, ownerId: 'account-a' }),
     [ACCOUNT_RESET_PENDING_KEY]: 'pending',
+    [USER_STATE_QUARANTINE_KEY]: '{ corrupt copy',
   });
   await createUserStateStore(backend).clearForRecovery();
 
   assert.strictEqual(values.has(USER_STATE_KEY), false);
   assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
+  assert.strictEqual(values.has(USER_STATE_QUARANTINE_KEY), false);
 });
 
 test('failed account-deletion backup cleanup retains the marker and retries on next load', async () => {

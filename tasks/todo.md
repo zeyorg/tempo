@@ -241,3 +241,209 @@
 - Added actual TimerView coverage for the foreground/cold-resume Log it flow (1,740 focused seconds, departure timestamp, exactly-once correction, quick-response floor), buffered-token deadline rebasing, and restored paused/urge/running Live Activity startup inputs.
 - Final automated verification: `npm test` — 792 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — exit 0; `git diff --check` — clean. `npm exec expo export -- --platform ios --output-dir C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-ios-export` also bundled the iOS JavaScript successfully.
 - EAS build `048bcce9-e321-40ca-8adf-8f210a1f970d` previously compiled the native Swift change; no new remote build was started. The export validates JS bundling, not native compilation or runtime. Physical iOS first-frame/device behavior remains deferred as requested.
+
+## TEM-285 / TEM-287 / TEM-307 — Local account and active-rep recovery
+
+### Plan and acceptance checklist
+
+- [x] TEM-285: Bind active-rep snapshots to their account owner; retain local-only and same-account resume.
+- [x] TEM-285: Clear snapshot, Live Activity, and pending server row after successful sign-out, deletion, or adopting a different account; retain snapshot/session when sign-out or deletion fails.
+- [x] TEM-285: Prove owner mismatch never resumes running, paused, urge, or rate snapshots after relaunch.
+- [x] TEM-287: Preserve missing-key, current, and legacy state loading; quarantine malformed/unsupported raw data without overwriting it.
+- [x] TEM-287: Present and test an explicit user-initiated recovery action; prevent empty-state auto-save before recovery.
+- [x] TEM-307 (after TEM-285): Retry failed snapshot writes/clears with bounded backoff, surface a recoverable notice, preserve write order, and prevent completed-rep resurrection after a failed clear.
+- [x] Run focused tests, `npm test`, `npm run lint`, and final diff/status review; do not install dependencies, update Linear, commit, push, or create a PR.
+
+### Review
+
+- [x] TEM-285: make account exit abort if the active-rep snapshot cannot be cleared; restore the exact snapshot and Live Activity row if sign-out/deletion fails.
+- [x] TEM-285: cover nullable legacy push rows and prove cross-account cleanup remains limited to this device/activity capability.
+- [x] TEM-285: replace/extend source-slice assertions with lifecycle behavior checks where practical; fix the stale AppRoot memo assertion.
+- [x] TEM-287: quarantine raw malformed/unsupported state before allowing an explicit reset; ensure normal persistence cannot overwrite it before user choice.
+- [x] TEM-287: route unreadable hydration into the existing ErrorBoundary retry/reset flow and test that the persistence barrier remains closed until recovery.
+- [x] TEM-307: implement bounded retry/recoverable notice and verify write ordering plus failed-clear/relaunch behavior.
+- [x] Review follow-up: revalidate the authenticated owner after awaited account cleanup in `useCloudSync` and `handleSignedIn`; cover auth changes during the wait.
+- [x] Review follow-up: assign in-memory rep ownership at every rep start and fail closed when owner is unknown; cover the pending-reconciliation case.
+- [x] Review follow-up: validate malformed nested user-state containers so invalid data is quarantined before any write; preserve original raw data in tests.
+- [x] Review follow-up: cancel prepared account-reset markers before any awaited active-rep rollback on sign-out/deletion failures.
+- [x] Review follow-up: validate recognized nested preference fields and scheduled-rep records; quarantine malformed values without replacing the raw payload.
+- [x] Review follow-up: reset the active-rep resume attempt guard when startup storage loading fails.
+- [x] Run focused tests, full mobile tests, lint, diff check, and final self-review; report any environment-only failures separately.
+- [x] Obtain a fresh independent read-only review after the reset-marker and nested-state follow-up fixes; address its remaining account-identity and startup-retry findings.
+- [x] Review follow-up: bind sign-out/deletion and Live Activity preflight/rollback to the initiating owner; abort before the remote account action if ownership changes.
+- [x] Review follow-up: retry startup active-rep loading once automatically and again on foreground after transient failures, without an unbounded retry loop.
+- [x] Obtain a fresh independent read-only review after the account-identity and startup-retry fixes; address its three latest findings below.
+- Current automated verification after the latest fixes: `npm test` — 862 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — passed; cached Deno check for the Edge Function/shared guard — passed; `git diff --check` — clean.
+
+## Latest review follow-ups
+
+- [x] Defer auth deep-link callbacks until an account boundary ends; cover callbacks arriving during sign-out/deletion.
+- [x] Block new rep starts during active-rep owner preflight, and read the current screen after the awaited snapshot load.
+- [x] Quarantine scheduled-rep weekdays unless they are integer values from 0 through 6; preserve raw storage in tests.
+- [x] Rerun complete verification after callback and action-guard changes.
+- [x] Obtain a final independent read-only review of the latest diff; address its findings below.
+
+## Latest final-review findings
+
+- [x] Carry the identity of a callback-established session through verification failures and safely roll it back after any active account boundary.
+- [x] Check sign-in attempt freshness and current session identity before rollback can sign out.
+- [x] Guard recovery review/discard and rate save/discard continuations against account-owner changes.
+- [x] Guard Ritual's direct start callback during the owner preflight lock.
+- [x] Run the full verification suite after these fixes.
+- [x] Obtain a final read-only review of these fixes; record its two new P2 findings below.
+
+## Follow-up review findings
+
+- [x] Invalidate recovery/rating actions immediately when the authenticated session owner differs from the rep/cache owner, before account adoption starts.
+- [x] Bind account-change Live Activity rollback to a server-signed capability for the initiating authenticated user and exact deactivated row version.
+- [x] Add regression tests for both findings, then rerun the full verification suite.
+- [x] Obtain a fresh independent read-only review of these follow-up fixes; preserve the additional same-owner no-snapshot finding below.
+
+## Final review follow-up
+
+- [x] Preserve a matching in-memory rep when the same account has no persisted snapshot; cover missing/mismatched owners and recovery state.
+- [x] Rerun the full verification suite after this final data-loss fix: 862 tests, lint, cached Deno check, and diff check passed.
+- [x] Obtain a fresh independent read-only review of the latest diff; resolve its findings below.
+
+## Final-review findings (second pass)
+
+- [x] Allow same-device local rep actions on an unresolved legacy cache only while signed out and ownership/generation remain unchanged.
+- [x] Revalidate the live owner before account-boundary snapshot deletion and restore its snapshot if the initiating owner returns during an awaited clear.
+- [x] Recheck the live identity before startup rep recovery; defer and schedule one bounded retry if auth changed while loading.
+- [x] Quarantine malformed nested session pause/parked-thought data without overwriting the raw cache.
+- [x] Quarantine scheduled reps with non-integer/out-of-range hour or minute values.
+- [x] Run focused tests and full verification: `npm test` — 871 passed, 0 failed; `npm run lint`, cached Deno check, and `git diff --check origin/main` passed.
+- [x] Obtain a fresh independent read-only review after fixing these findings; resolve both P2 findings below.
+
+## Final-review findings (third pass)
+
+- [x] Owner-scope every snapshot rollback, including storage-clear rejection and failed sign-out/deletion rollback; test cache/auth/live-owner agreement.
+- [x] Allow account-boundary push-row rollback after the current account changes by signing a short-lived capability for the affected row owner and exact version; keep the row update owner-scoped.
+- [x] Run focused and full verification after these fixes: `npm test` — 873 passed, 0 failed; `npm run lint`, cached Deno check, and `git diff --check origin/main` passed.
+- [x] Obtain a final independent read-only review after these fixes; resolve its four P2 findings below.
+
+## Final-review findings (fourth pass)
+
+- [x] Route failed sign-out snapshot rollback through the owner-checked account-exit helper.
+- [x] Recheck live/cache ownership inside the serialized active-rep rollback write, after earlier writes settle.
+- [x] Block new rep starts until auth identity is resolved and cache ownership matches; preserve safe signed-out local-only starts.
+- [x] Exclude nullable-owner Live Activity rows from deactivation updates so the endpoint cannot mutate then fail to mint rollback capability.
+- [x] Add focused regression coverage for sign-out rollback, queued writes, unresolved rep-start ownership, and nullable-owner rows.
+- [x] Rerun full mobile tests, TypeScript lint, cached Deno check, and diff check.
+- [x] Obtain a fresh independent read-only review after these fixes; resolve its three P2 findings below.
+
+### Fourth-pass verification
+
+- `npm test`: 875 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- Cached Deno check for the account-boundary Edge Function and shared guard: passed.
+- `git diff --check origin/main`: clean.
+- Live Supabase and physical-device checks remain pending.
+
+## Fifth-pass review findings
+
+- [x] Give new signed-out reps on a legacy cache an explicit local-only owner while keeping old ambiguous snapshots non-resumable.
+- [x] Select the newest same-owner queued snapshot for account-exit rollback; serialize reads with earlier and later writes.
+- [x] Arm Tomorrow-task intent only after an accepted rep start and clear it with pending setup at an account boundary.
+- [x] Add focused ownership, storage-queue, rollback-selection, and Tomorrow-task regression coverage.
+- [x] Rerun complete mobile tests and lint after these fixes.
+- [x] Obtain a fresh independent read-only review of the latest diff; resolve its two P2 findings below.
+
+### Fifth-pass verification
+
+- `npm test`: 880 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- `deno check --cached-only supabase/functions/_shared/liveActivityGuards.ts`: passed.
+- Edge Function Deno typecheck is blocked because the cached Supabase edge-runtime type declaration requires `npm:openai@^4.52.5`, which is unavailable locally; no dependency was installed.
+- `git diff --check origin/main`: clean.
+
+## Sixth-pass review findings
+
+- [x] Allow rollback of the explicit legacy-local snapshot only when its legacy cache remains signed out; use the same guard in the actual account-exit writer.
+- [x] Keep auth identity unresolved when the startup `getUser()` lookup reports an error; allow the cached `INITIAL_SESSION` owner to decide start eligibility.
+- [x] Add regression tests for legacy-local rollback during account-adoption supersession and the failed-lookup/cached-session interleaving.
+- [x] Rerun the full mobile test suite, lint, and diff checks.
+- [ ] Obtain a fresh independent read-only review of the latest diff.
+
+### Sixth-pass verification
+
+- `npm test`: 885 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- `git diff --check origin/main`: clean.
+- Edge Function Deno typecheck, live Supabase checks, and physical-device behavior remain unverified; see the prior Deno dependency limitation above.
+
+## Session-read error review follow-up
+
+- [x] Treat `getSession()` errors as failed identity checks instead of signed-out results; preserve fail-closed active-rep/account-boundary behavior.
+- [x] Surface debounced cloud owner-check failures as sync errors; keep non-blocking Live Activity push updates from rejecting on an unverified owner.
+- [x] Add regression tests for errored session reads, unresolved account cleanup, cloud-sync status, and Live Activity account cleanup.
+- [x] Rerun full mobile tests, TypeScript lint, and diff hygiene.
+- [x] Obtain a fresh independent read-only review of the latest diff.
+
+### Session-read error follow-up verification
+
+- `npm test`: 890 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- `git diff --check origin/main`: clean.
+- Edge Function Deno typecheck, live Supabase checks, and physical-device behavior remain unverified; no dependency was installed.
+
+## Seventh-pass review follow-up
+
+- [x] Commit sign-in/cloud account adoption only inside the successful account-boundary cleanup path; keep owner verification before destructive cleanup and remove fallible post-cleanup owner checks.
+- [x] Add deferred-cleanup, stale-owner, cleanup-failure, and call-site wiring regressions.
+- [x] Run full mobile tests, TypeScript lint, and diff hygiene.
+- [x] Obtain a fresh independent read-only review of this follow-up; address the owner-verification callback finding below.
+
+### Seventh-pass verification
+
+- `npm test`: 894 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- `git diff --check origin/main`: clean.
+- Edge Function typecheck, live Supabase checks, and physical-device behavior remain unverified; no dependency was installed.
+
+## Eighth-pass review follow-up
+
+- [x] Run account ownership verification only after boundary cleanup releases its lock; preserve atomic state adoption inside the cleanup callback.
+- [x] Add regression coverage for both initial and foreground reconciliation callback ordering.
+- [x] Run full mobile tests, TypeScript lint, and diff hygiene.
+- [x] Obtain a fresh independent read-only review of this follow-up; address the stale `getUser()` result finding below.
+
+### Eighth-pass verification
+
+- `npm test`: 895 passed, 0 failed.
+- `npm run lint` (`tsc --noEmit`): passed.
+- `git diff --check origin/main`: passed in the full verification chain.
+
+## Ninth-pass review follow-up
+
+- [x] Reject account-verification lookup results if the auth session version or account boundary changes while `getUser()` is pending.
+- [x] Add a deferred stale-lookup regression and verify AppRoot checks the current owner before setting account state.
+- [x] Run full mobile tests, TypeScript lint, and diff hygiene.
+- [x] Obtain a fresh independent read-only review of this follow-up; it reported no actionable findings.
+
+### Ninth-pass and follow-up verification
+
+- Fresh rerun: `npm test` — 897 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — passed; `git diff --check origin/main` — clean.
+- `expo export --platform web --output-dir C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-web-export-17738-5022` — passed; Metro bundled 3,781 modules.
+- Manual race-path review confirmed `handleOwnershipVerified` captures the auth-session version before `getUser()` and checks lookup errors, current owner, session version, and account-boundary state before updating account UI state.
+- Independent review reported no findings. It noted that the delayed-`getUser()` test checks the helper/source wiring rather than running the race through a mounted auth flow; runtime auth-event ordering remains an integration-test gap.
+- After approval to fetch Deno dependencies into the global cache, `deno check --no-config --no-lock --node-modules-dir=none --cached-only supabase/functions/deactivate-live-activity-push/index.ts` passed; the helper is included in that entrypoint graph and no project lockfile or `node_modules` changes were made.
+- A broader `deno check --all` reached third-party `@supabase/auth-js@2.118.0` declarations but failed on 29 missing WebAuthn DOM type names there; the default Edge Function entrypoint check passes.
+
+- A one-off Deno handler harness passed 9 request/rollback checks against the actual endpoint module with a mocked Supabase client.
+- `supabase functions serve` smoke-tested the actual handler in a temporary isolated Supabase stack on ports 55421/55422: GET returned 405 and unauthenticated POST returned 401. No database mutation or live project access occurred.
+- Stopped only the temporary `tempo-supabase-isolated` stack with `--no-backup`; verified its containers were gone and ports 55421/55422 closed while the pre-existing Supabase stack remained running.
+- Later on the isolated stack, sign-in and RLS were exercised with disposable users (see the 2026-10-19 section below). The mounted account-switch race and physical iPhone ActivityKit checks remain untested; no iOS device was connected (Maestro found none; Android emulator and Chromium were disconnected).
+
+## Local verification without phone or live project (2026-10-19)
+- Web bundle built against the isolated local API: local URL present; live host and anon key absent.
+- Playwright at 375x812 on the local stack: TEM-287 unreadable-state quarantine and explicit reset pass; TEM-307 failed-save Retry notice and persisted rep pass; new-account sign-in shows the signed-in email on the You tab pass.
+- RLS red/green on `live_activity_push_tokens`: with RLS disabled, 4 of 23 checks fail; after restore 23/23 pass and RLS is confirmed enabled.
+- Not verified: cross-account rep isolation in the browser. Web does not persist sessions and React Native Web's `Alert` is a no-op, so sign-out cannot run on web. Needs Expo Go, an emulator, or a device.
+- Finding (pre-existing on main, not this branch; Linear TEM-315): live catalog shows `authenticated` has INSERT on every profile column the app writes but no UPDATE on `profiles.id`. The sign-in profile upsert is the likely failure point, and `performPush` stops before any session push. Cloud data stops at 2026-07-04. Confirmed by a local test (bundle note below). (Corrects an earlier note: migration `20260702021929` re-grants column-level insert and update, it does not revoke them entirely.)
+- Finding (decision needed): on web, an owned active rep is removed at a signed-out boot, so it cannot return after a reload. Native behavior not verified.
+- Profile upsert fix bundled in this worktree (uncommitted; not applied to live; Linear TEM-315): migration `20261019120000_profiles_update_id_grant.sql` grants UPDATE on `profiles.id` to `authenticated`, with a static test in `profileIdUpdateGrantMigration.test.ts`.
+- Local isolated stack: before the migration, the sign-in profile save returned 403 `permission denied for table profiles`. After it, all 7 checks in the local profile check script pass: own save, session push, cross-account write and id change refused, signed-out refused, grant present.
+- Local web app sign-in after the migration: no "Sync needs attention", no push errors, no REST 4xx responses, and the test account's profile row was written.
+- `npm test`: 898 passed, 0 failed. `npm run lint` passed.
+- Not done: applying the migration to live (needs approval), committing, and moving session pushes off the profile save (follow-up).

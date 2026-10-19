@@ -11,6 +11,7 @@ import {
 } from './userStateStore';
 
 export type { CacheOwner, LoadedUserState } from './userStateStore';
+export { UnreadableUserStateError } from './userStateStore';
 
 function webStorage() {
   const storage = globalThis.localStorage;

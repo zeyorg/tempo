@@ -63,6 +63,113 @@ test('auth callback parser distinguishes recovery from email confirmation links'
   assert.strictEqual(getAuthCallbackKind('tempo://profile'), null);
 });
 
+test('unverified callback outcomes retain the identity of the session they established', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      verifyOtp: async () => ({
+        data: { user: { id: 'account-b' }, session: { user: { id: 'account-b' } } },
+        error: null,
+      }),
+      getUser: async () => ({ data: { user: null }, error: { message: 'verification unavailable' } }),
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const outcome = await establishSessionFromUrl('tempo://auth/callback?type=signup&token_hash=example');
+    assert.deepStrictEqual(outcome, {
+      ok: false,
+      message: 'This account link did not establish a verified account session.',
+      sessionUserId: 'account-b',
+    });
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('callback verification rejects a live user that differs from the exchanged session', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      verifyOtp: async () => ({
+        data: { user: { id: 'account-b' }, session: { user: { id: 'account-b' } } },
+        error: null,
+      }),
+      getUser: async () => ({ data: { user: { id: 'account-c' } }, error: null }),
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const outcome = await establishSessionFromUrl('tempo://auth/callback?type=signup&token_hash=example');
+    assert.strictEqual(outcome.ok, false);
+    assert.strictEqual(outcome.sessionUserId, 'account-b');
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('unverified PKCE callbacks retain the exchanged session identity', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      exchangeCodeForSession: async () => ({
+        data: { user: { id: 'account-c' }, session: { user: { id: 'account-c' } } },
+        error: null,
+      }),
+      getUser: async () => ({ data: { user: null }, error: { message: 'verification unavailable' } }),
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const outcome = await establishSessionFromUrl('tempo://reset-password?code=example');
+    assert.strictEqual(outcome.ok, false);
+    assert.strictEqual(outcome.sessionUserId, 'account-c');
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
+test('unverified implicit callbacks retain the set session identity', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: {
+      setSession: async () => ({
+        data: { user: { id: 'account-d' }, session: { user: { id: 'account-d' } } },
+        error: null,
+      }),
+      getUser: async () => ({ data: { user: null }, error: { message: 'verification unavailable' } }),
+    },
+  };
+
+  try {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const outcome = await establishSessionFromUrl('tempo://auth/callback#access_token=access&refresh_token=refresh');
+    assert.strictEqual(outcome.ok, false);
+    assert.strictEqual(outcome.sessionUserId, 'account-d');
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
 test('email signup supplies the in-app confirmation redirect', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
@@ -158,7 +265,10 @@ test('verified recovery returns the exact session user required by password upda
   client.isSupabaseConfigured = true;
   client.supabase = {
     auth: {
-      verifyOtp: async () => ({ error: null }),
+      verifyOtp: async () => ({
+        data: { user: { id: 'account-a' }, session: { user: { id: 'account-a' } } },
+        error: null,
+      }),
       getUser: async () => ({ data: { user: { id: 'account-a', email: 'a@example.com' } }, error: null }),
       updateUser: async (value: unknown) => { updates.push(value); return { error: null }; },
     },

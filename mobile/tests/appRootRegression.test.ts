@@ -5,6 +5,7 @@ const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
+const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
 
 test('removed reward and push-permission paths stay removed', () => {
   const combined = [appRoot, appScreens, screenTypes, sessionHelpers].join('\n');
@@ -70,6 +71,13 @@ test('local AppRoot updates stamp profile edit clocks while startup hydration st
   assert.match(appRoot, /setUserStateRaw\(\{ \.\.\.base, repCategories \}\)/);
 });
 
+test('unreadable startup state reaches the existing recovery boundary without opening persistence', () => {
+  assert.ok(appRoot.includes('hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current)'));
+  assert.ok(appRoot.includes("if (result.status === 'unreadable')"));
+  assert.ok(appRoot.includes('setUnreadableUserStateError(result.error)'));
+  assert.ok(appRoot.includes('if (unreadableUserStateError) throw unreadableUserStateError;'));
+});
+
 test('account exit prepares a durable local reset before remote sign-out or deletion', () => {
   const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
@@ -83,12 +91,273 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(deletion.includes('createFreshInstallState()'));
 });
 
+test('failed sign-out and deletion cancel reset markers before awaiting rep rollback', () => {
+  const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+
+  for (const block of [signOut, deletion]) {
+    const prepare = block.indexOf('await prepareLocalAccountReset(');
+    const prepareCatch = block.indexOf('catch (error) {', prepare);
+    const clear = block.indexOf('await writeActiveRep(null);', prepare);
+    const clearCatch = block.indexOf('catch (error) {', clear);
+    const remoteAction = block.indexOf('let outcome:', clear);
+    const prepareFailure = block.slice(prepareCatch, clear);
+    const clearFailure = block.slice(clearCatch, remoteAction);
+
+    assert.ok(prepareFailure.indexOf('await cancelLocalAccountReset()')
+      < prepareFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+    assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
+      < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  }
+});
+
+test('sign-out and deletion revalidate the initiating account before remote cleanup and action', () => {
+  const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+
+  for (const [block, remoteAction] of [
+    [signOut, 'outcome = await authSignOut();'],
+    [deletion, 'outcome = await deleteAccount();'],
+  ]) {
+    const capture = block.indexOf('const initiatingUserId = ownerIdRef.current;');
+    const selectSnapshot = block.indexOf('selectActiveRepSnapshotForRollback(');
+    const load = block.indexOf('await loadActiveRep()');
+    const cleanup = block.indexOf('await deactivateLiveActivityPushBeforeSignOut(activityId, initiatingUserId)');
+    const action = block.indexOf(remoteAction);
+    const finalOwnerCheck = block.lastIndexOf('await isInitiatingAccountCurrent()', action);
+
+    assert.ok(capture >= 0 && capture < selectSnapshot && selectSnapshot < load);
+    assert.ok(block.includes('latestActiveRepWriteRef.current'));
+    assert.ok(block.indexOf('const isInitiatingAccountCurrent = () => isCurrentAccountExitOwner(initiatingUserId);', capture) < load);
+    assert.ok(cleanup > load, 'preflight cleanup must use the captured account id');
+    assert.ok(finalOwnerCheck > cleanup && finalOwnerCheck < action);
+  }
+
+  const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
+  assert.ok(signedIn.includes('if (isAccountBoundaryInProgress()) return false;'));
+  assert.ok(appRoot.includes('if ((boundaryAlreadyInProgress || activeRepBoundaryPreflightRef.current) && !force)'));
+});
+
+test('auth deep links are deferred until account-boundary cleanup is safe', () => {
+  const callback = appRoot.slice(
+    appRoot.indexOf('// Deep-link handler for password recovery'),
+    appRoot.indexOf('// Dev/web hook so Playwright can exercise the routing'),
+  );
+  const boundaryCheck = callback.indexOf('isAccountBoundaryInProgress()');
+  const establishSession = callback.indexOf('establishSessionFromUrl(url)');
+  assert.ok(boundaryCheck >= 0 && boundaryCheck < establishSession,
+    'do not establish a linked session while account cleanup is locked');
+  assert.ok(callback.includes('pendingAuthCallbacksRef.current.push'),
+    'retain callbacks received during the lock for processing after it ends');
+  assert.ok(appRoot.includes('activeRepBoundaryInProgressRef.current || activeRepBoundaryPreflightRef.current'));
+  assert.ok(appRoot.includes('processPendingAuthCallbacksRef.current()'),
+    'drain deferred callbacks when the account-boundary lock is released');
+});
+
+test('active-rep owner preflight blocks starts before storage awaits and reads the screen afterward', () => {
+  const boundary = appRoot.slice(
+    appRoot.indexOf('const clearActiveRepForAccountBoundary'),
+    appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
+  );
+  const startGuard = boundary.indexOf('activeRepBoundaryPreflightRef.current = true');
+  const load = boundary.indexOf('await loadActiveRep()');
+  assert.ok(startGuard >= 0 && startGuard < load,
+    'block rep starts before awaiting the persisted owner snapshot');
+  assert.ok(boundary.indexOf('const currentScreen = screenRef.current;') > load,
+    'use the screen current after the asynchronous snapshot load');
+  assert.ok(boundary.includes('persisted === null &&'));
+  assert.ok(boundary.includes('shouldPreserveInMemoryActiveRepForAccountBoundary(memoryOwner, targetOwner, staleRecovery?.ownerId)'));
+  assert.ok(boundary.includes('accountChangeRollback = await deactivateLiveActivityPushForAccountChange(activityId)'));
+  assert.ok(boundary.includes('restoreLiveActivityPushAfterFailedAccountChange(activityId, accountChangeRollback)'));
+
+  const startSession = appRoot.slice(
+    appRoot.indexOf('const handleStartSession'),
+    appRoot.indexOf('const handleStartRecommended'),
+  );
+  const guard = startSession.indexOf('if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(');
+  assert.ok(guard >= 0 && guard < startSession.indexOf('const now = Date.now();'));
+  assert.ok(startSession.includes('authIdentityResolvedRef.current'));
+  assert.ok(startSession.includes('ownerIdRef.current'));
+  assert.ok(startSession.includes('authenticatedOwnerIdRef.current'));
+  const authObserver = appRoot.slice(
+    appRoot.indexOf('const observeAuthenticatedOwner'),
+    appRoot.indexOf('const setActiveRepBoundaryInProgress'),
+  );
+  assert.ok(authObserver.indexOf('authIdentityResolvedRef.current = true') < authObserver.indexOf('if (authenticatedOwnerIdRef.current === userId) return;'),
+    'an observed signed-out/null session must also unblock local-only starts');
+
+  for (const [start, end] of [
+    ['const handleSignOut = useCallback(async () => {', 'const handleDeleteAccount'],
+    ['const handleDeleteAccount = useCallback(async () => {', '// Deep-link handler'],
+  ]) {
+    const exitHandler = appRoot.slice(appRoot.indexOf(start), appRoot.indexOf(end, appRoot.indexOf(start)));
+    assert.ok(exitHandler.includes('if (isAccountBoundaryInProgress()) return;'),
+      'do not let a second account exit release an owner preflight lock');
+  }
+  const timerCancelStart = appRoot.lastIndexOf('onCancel={() => {');
+  const timerCancel = appRoot.slice(timerCancelStart, appRoot.indexOf('const cancel = () => {', timerCancelStart));
+  assert.ok(timerCancel.includes('if (isAccountBoundaryInProgress() || timerGeneration !== activeRepGenerationRef.current) return;'));
+});
+
+test('failed startup getUser results never resolve auth identity as signed out', () => {
+  const lookup = appRoot.slice(
+    appRoot.indexOf('supabase.auth.getUser().then('),
+    appRoot.indexOf('const { data: sub }', appRoot.indexOf('supabase.auth.getUser().then(')),
+  );
+  assert.ok(lookup.includes('getOwnerIdFromAuthLookup(data.user, error)'));
+  assert.ok(lookup.includes('const lookupStillCurrent = authSessionVersionRef.current === authSessionVersion;'));
+  assert.ok(lookup.includes('if (lookupStillCurrent && initialOwnerId !== undefined) observeAuthenticatedOwner(initialOwnerId);'));
+  assert.ok(lookup.includes('authenticatedOwnerIdRef.current === data.user.id'));
+  assert.ok(lookup.includes('if (authSessionVersionRef.current !== authSessionVersion) return;'));
+});
+
+test('account verification rejects stale getUser results after an auth event or boundary', () => {
+  const verification = appRoot.slice(
+    appRoot.indexOf('const handleOwnershipVerified'),
+    appRoot.indexOf('const cloudSyncAuthorizationRef'),
+  );
+  const capturedVersion = verification.indexOf('const authSessionVersion = authSessionVersionRef.current;');
+  const lookup = verification.indexOf('await supabase.auth.getUser()');
+  const currentCheck = verification.indexOf('isAuthOwnerLookupCurrent(');
+  const stateUpdate = verification.indexOf('setAccountEmail(email)');
+
+  assert.ok(capturedVersion >= 0 && capturedVersion < lookup);
+  assert.ok(lookup < currentCheck && currentCheck < stateUpdate);
+  assert.ok(verification.includes('ownerIdRef.current !== userId'));
+  assert.ok(verification.includes('isAccountBoundaryInProgress()'));
+  assert.ok(verification.includes('if (error ||'));
+});
+
+test('account-exit snapshot writer uses the tested cache/live-owner rollback guard', () => {
+  const writer = appRoot.slice(
+    appRoot.indexOf('const writeActiveRepForCurrentOwner'),
+    appRoot.indexOf('const writeActiveRepWithNotice', appRoot.indexOf('const writeActiveRepForCurrentOwner')),
+  );
+  assert.ok(writer.includes('isActiveRepOwnerCurrentForStorageWrite(data.ownerId, ownerIdRef.current, liveOwnerId)'));
+});
+
+test('Tomorrow-task intent is armed only after a successful start and cleared with dropped boundary setup', () => {
+  const startSession = appRoot.slice(
+    appRoot.indexOf('const handleStartSession'),
+    appRoot.indexOf('const handleStartRecommended'),
+  );
+  assert.ok(startSession.includes('return false;'));
+  assert.ok(startSession.includes('return true;'));
+
+  const resumeTask = appRoot.slice(
+    appRoot.indexOf('const handleResumeTomorrowsTask'),
+    appRoot.indexOf('const ratingOperationGuard'),
+  );
+  const resumeStart = resumeTask.indexOf('const started = handleStartSession(');
+  const resumeIntent = resumeTask.indexOf('pendingSessionFromTomorrowsTaskRef.current = true;');
+  assert.ok(resumeStart >= 0 && resumeIntent > resumeStart);
+  assert.ok(resumeTask.includes('if (!started) return;'));
+
+  const customize = appRoot.slice(
+    appRoot.indexOf("if (screen === 'customize')"),
+    appRoot.indexOf("if (screen === 'ritual')"),
+  );
+  const customizeStart = customize.indexOf('const started = handleStartSession(');
+  const customizeIntent = customize.indexOf('pendingSessionFromTomorrowsTaskRef.current = true;');
+  assert.ok(customizeStart >= 0 && customizeIntent > customizeStart);
+  assert.ok(customize.includes('if (!started) return;'));
+
+  const boundary = appRoot.slice(
+    appRoot.indexOf('const clearActiveRepForAccountBoundary'),
+    appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
+  );
+  assert.ok(boundary.includes('pendingSessionFromTomorrowsTaskRef.current = false;'));
+  assert.ok(boundary.includes('setPlanDraft(null);'));
+});
+
+test('account-boundary cleanup revalidates identity around destructive snapshot writes and compensates', () => {
+  const boundary = appRoot.slice(
+    appRoot.indexOf('const clearActiveRepForAccountBoundary'),
+    appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
+  );
+  const load = boundary.indexOf('await loadActiveRep()');
+  const remoteDeactivate = boundary.indexOf('await deactivateLiveActivityPushForAccountChange(activityId)');
+  const ownerScopedClear = boundary.indexOf('await clearActiveRepSnapshotForCurrentOwner(');
+  const snapshotClear = boundary.indexOf('clear: () => writeActiveRep(null)');
+  const snapshotRestore = boundary.indexOf('writeActiveRepForCurrentOwner(snapshotToRestore)');
+
+  assert.ok(boundary.includes('getSyncUserId()'));
+  assert.ok(load < boundary.indexOf('await requireCurrentBoundaryOwner()'));
+  assert.ok(remoteDeactivate < boundary.indexOf('await requireCurrentBoundaryOwner()', remoteDeactivate));
+  assert.ok(boundary.indexOf('await requireCurrentBoundaryOwner()', remoteDeactivate) < ownerScopedClear);
+  assert.ok(ownerScopedClear < snapshotClear);
+  assert.ok(snapshotRestore > snapshotClear);
+  assert.ok(boundary.includes('restoreActiveRepSnapshotForCurrentOwner'));
+  assert.ok(boundary.includes('getCacheOwnerId: () => ownerIdRef.current'));
+});
+
+test('account cleanup keeps owner unresolved when the live session lookup fails', () => {
+  const boundary = appRoot.slice(
+    appRoot.indexOf('const clearActiveRepForAccountBoundary'),
+    appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
+  );
+  const liveOwnerLookup = boundary.slice(
+    boundary.indexOf('const getLiveOwner'),
+    boundary.indexOf('const isBoundaryOwnerCurrent'),
+  );
+
+  assert.match(liveOwnerLookup, /await getSyncUserId\(\)[\s\S]*observeAuthenticatedOwner\(liveOwnerId\)[\s\S]*catch \{\s*return undefined;/);
+});
+
+test('failed account-exit rollback verifies cache and live owner before restoring the rep snapshot', () => {
+  const restore = appRoot.slice(
+    appRoot.indexOf('const restoreActiveRepAfterFailedAccountExit'),
+    appRoot.indexOf('const handleSignOut'),
+  );
+  assert.ok(restore.includes('restoreActiveRepSnapshotForCurrentOwner'));
+  assert.ok(restore.includes('getCacheOwnerId: () => ownerIdRef.current'));
+  assert.ok(restore.includes('getObservedOwnerId: () => authenticatedOwnerIdRef.current'));
+  assert.ok(restore.includes('const liveOwnerId = await getSyncUserId()'));
+  assert.ok(restore.includes('if (!restored) restoreFailed = true'));
+  assert.ok(restore.indexOf('restoreActiveRepSnapshotForCurrentOwner') < restore.indexOf('restore: () => writeActiveRepForCurrentOwner(persisted)'));
+});
+
+test('startup rep recovery rechecks the live owner after storage and auth reads settle', () => {
+  const recovery = appRoot.slice(
+    appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'),
+    appRoot.indexOf('const handleTimerProgressChange'),
+  );
+  const liveOwnerCheck = recovery.indexOf('await getSyncUserId()');
+  const restoreOwner = recovery.indexOf('activeRepOwnerRef.current = persisted.ownerId');
+  assert.ok(liveOwnerCheck >= 0 && liveOwnerCheck < restoreOwner);
+  assert.ok(recovery.indexOf('isAccountBoundarySessionCurrent') < restoreOwner);
+  assert.ok(recovery.includes('resumeAttemptedRef.current = false'));
+  assert.ok(recovery.includes('setResumeRetryVersion(version => version + 1)'));
+});
+
+test('a failed startup active-rep read resets the guard so a later effect can retry', () => {
+  const recovery = appRoot.slice(
+    appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'),
+    appRoot.indexOf('const handleTimerProgressChange'),
+  );
+  const firstCatch = recovery.slice(
+    recovery.indexOf("console.error('[AppRoot] active rep recovery failed"),
+    recovery.indexOf('}).catch(error =>'),
+  );
+
+  assert.ok(firstCatch.includes('resumeAttemptedRef.current = false'));
+  assert.ok(firstCatch.includes('resumeDeferredForOwnershipRef.current = true'));
+  assert.ok(!firstCatch.includes('endOrphanedLiveActivities(null)'));
+  assert.ok(recovery.includes('resumeRetryVersion'));
+  assert.ok(recovery.includes('}, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRepWithNotice]'));
+});
+
 test('completed reps become durable before their rate recovery snapshot is cleared', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const resume = appRoot.slice(appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'), appRoot.indexOf('const handleTimerProgressChange'));
+  const alreadySavedIdCheck = resume.indexOf('const persistedId = persisted.sessionConfig.id');
   assert.match(saveRating, /const handleSaveRating = async/);
   assert.ok(saveRating.indexOf('const durableOwnerId = ownerIdRef.current') < saveRating.indexOf('runExact('));
-  assert.ok(saveRating.indexOf('runExact(') < saveRating.indexOf('await saveActiveRep(null)'));
-  assert.match(appRoot, /persisted\.screen === 'rate'[\s\S]*userStateRef\.current\.sessions\.some/);
+  assert.ok(saveRating.indexOf('runExact(') < saveRating.indexOf('await writeActiveRepWithNotice(null)'));
+  assert.ok(alreadySavedIdCheck >= 0 && alreadySavedIdCheck < resume.indexOf("if (persisted.screen === 'rate')"));
+  assert.ok(alreadySavedIdCheck < resume.indexOf("if (persisted.screen !== 'timer')"));
+  assert.ok(resume.indexOf('userStateRef.current.sessions.some(session => session.id === persistedId)') > alreadySavedIdCheck);
+  assert.ok(resume.indexOf('await writeActiveRepWithNotice(null)', alreadySavedIdCheck) > alreadySavedIdCheck);
 });
 
 test('ordinary local persistence reports failures and retries pending state on foreground', () => {
@@ -97,21 +366,56 @@ test('ordinary local persistence reports failures and retries pending state on f
 });
 
 test('font timeout unlocks both the intro memo and the dashboard pager', () => {
-  assert.match(appRoot, /\}, \[activeSession, loading, fontsLoaded, fontsTimedOut,/);
+  assert.match(appRoot, /\}, \[activeRepGenerationVersion, activeSession, loading, fontsLoaded,/);
   assert.match(appRoot, /const isDashboardReady = !loading && \(fontsLoaded \|\| fontsTimedOut\)/);
 });
 
 test('auth deep links reconcile the verified callback identity before navigation', () => {
   const deepLinkStart = appRoot.indexOf('// Deep-link handler');
   const deepLinks = appRoot.slice(deepLinkStart, appRoot.indexOf('useEffect(() => {', deepLinkStart + 500));
+  const handleUrlStart = deepLinks.indexOf('const handleUrl = async');
+  const processQueueStart = deepLinks.indexOf('const processPendingAuthCallbacks');
+  const handleUrl = deepLinks.slice(handleUrlStart, processQueueStart);
+  const establishedSession = deepLinks.slice(0, handleUrlStart);
   assert.match(appRoot, /const result = await establishSessionFromUrl\(url\)/);
   assert.match(appRoot, /expectedUserId: result\.userId/);
   assert.match(appRoot, /setPasswordRecoveryUserId\(result\.userId\)/);
   assert.match(appRoot, /result\.kind === 'recovery'/);
   assert.match(appRoot, /Email confirmed/);
-  assert.ok(deepLinks.indexOf('establishSessionFromUrl(url)') < deepLinks.indexOf('invalidateCloudAuthorization()'));
-  assert.match(appRoot, /ownerIdRef\.current !== session\.user\.id[\s\S]*invalidateCloudAuthorization\(\)/);
+  assert.ok(handleUrl.indexOf('establishSessionFromUrl(url)') < handleUrl.indexOf('await handleEstablishedSession(result, authFlowToken)'));
+  assert.ok(handleUrl.includes('const authFlowToken = ++authFlowGenerationRef.current'));
+  assert.ok(establishedSession.includes('retryCount < 1'));
+  assert.ok(establishedSession.includes('currentSessionUserId === result.userId'));
+  assert.ok(establishedSession.includes('handleEstablishedSession(result, authFlowToken, retryCount + 1)'));
+  assert.ok(deepLinks.includes("Linking.addEventListener('url'"));
+  assert.ok(deepLinks.includes('Linking.getInitialURL()'));
+  assert.ok(deepLinks.includes("win.addEventListener('tempo:simulate-deeplink'"));
+  assert.ok(establishedSession.indexOf('invalidateCloudAuthorization()') < establishedSession.indexOf('await handleSignedIn('));
+  assert.match(appRoot, /const authenticatedOwnerId = session\?\.user[\s\S]*observeAuthenticatedOwner\(authenticatedOwnerId\)[\s\S]*ownerIdRef\.current !== authenticatedOwnerId[\s\S]*invalidateCloudAuthorization\(\)/);
   assert.doesNotMatch(appRoot, /await establishSessionFromUrl\(url as string\);\s*setScreen\('resetPassword'\)/);
+});
+
+test('unverified auth callbacks defer and roll back only their own established session', () => {
+  const callback = appRoot.slice(
+    appRoot.indexOf('// Deep-link handler for password recovery'),
+    appRoot.indexOf('// Dev/web hook so Playwright can exercise the routing'),
+  );
+  const failure = callback.slice(
+    callback.indexOf('const handleAuthCallbackFailure'),
+    callback.indexOf('const handleUrl = async'),
+  );
+
+  assert.ok(failure.includes('enqueueAuthCallback'));
+  assert.ok(failure.includes('result.sessionUserId'));
+  assert.ok(failure.includes('rollbackIncompleteSignIn(rollbackToken, result.sessionUserId)'));
+  assert.ok(failure.indexOf('await supabase.auth.getSession()') < failure.indexOf('rollbackIncompleteSignIn'));
+
+  const rollback = appRoot.slice(
+    appRoot.indexOf('const rollbackIncompleteSignIn'),
+    appRoot.indexOf('// After a successful sign-in'),
+  );
+  assert.ok(rollback.indexOf('signInTokenRef.current !== token') < rollback.indexOf('const rollback = await authSignOut()'));
+  assert.ok(rollback.indexOf('await supabase.auth.getSession()') < rollback.indexOf('const rollback = await authSignOut()'));
 });
 
 test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as incomplete sign-in', () => {
@@ -170,4 +474,113 @@ test('level-up folding of personal best and challenge completions is expressed e
   // and a standalone challenge celebration (both fold into staminaLabel, no separate screen).
   assert.ok(saveRating.indexOf('const personalBest = levelUpPayload ? null : detectedPersonalBest;')
     < saveRating.indexOf('if (levelUpPayload) {'));
+});
+
+test('AppRoot routes active-rep storage writes through the recoverable writer', () => {
+  const executable = appRoot.replace(/^\s*\/\/.*$/gm, '');
+  const progress = appRoot.slice(appRoot.indexOf('const handleTimerProgressChange'), appRoot.indexOf('useEffect(() => {', appRoot.indexOf('const handleTimerProgressChange')));
+  const timer = appRoot.slice(appRoot.indexOf("if (screen === 'timer' && activeSession)"), appRoot.indexOf("if (screen === 'rate' && activeSession)"));
+
+  assert.doesNotMatch(executable, /\bsaveActiveRep\s*\(/);
+  assert.match(progress, /writeActiveRepWithNotice/);
+  assert.match(timer, /writeActiveRepWithNotice/);
+});
+
+test('new active reps record their owner before timer persistence can start', () => {
+  const directStart = appRoot.slice(
+    appRoot.indexOf('const handleStartSession'),
+    appRoot.indexOf('const handleStartRecommended'),
+  );
+  const directRepStart = directStart.slice(directStart.indexOf('if (isManual || skipRitual)'));
+  const ritualStart = appRoot.slice(
+    appRoot.indexOf('onStart={ritual =>'),
+    appRoot.indexOf('onBack={() =>', appRoot.indexOf('onStart={ritual =>')),
+  );
+
+  assert.ok(directRepStart.indexOf('activeRepOwnerRef.current = getActiveRepOwnerForNewSession(')
+    < directRepStart.indexOf('setActiveSession(sessionBase)'));
+  assert.ok(ritualStart.indexOf('activeRepOwnerRef.current = getActiveRepOwnerForNewSession(')
+    < ritualStart.indexOf('setActiveSession({ ...pendingSession'));
+  assert.ok(appRoot.includes('isActiveRepOwnerKnownAndMatches(memoryOwner, targetOwner)'));
+});
+
+test('Ritual start rechecks the account-boundary preflight lock', () => {
+  const ritualStart = appRoot.slice(
+    appRoot.indexOf('onStart={ritual =>'),
+    appRoot.indexOf('onBack={() =>', appRoot.indexOf('onStart={ritual =>')),
+  );
+
+  assert.ok(ritualStart.indexOf('if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(')
+    < ritualStart.indexOf('if (!pendingSession)'));
+});
+
+test('cloud reconciliation commits account adoption inside owner cleanup after a final preflight check', () => {
+  const initialPull = cloudSync.slice(cloudSync.indexOf('// Pull + merge once'), cloudSync.indexOf('// Debounced push'));
+  const foreground = cloudSync.slice(cloudSync.indexOf('// On returning to the foreground'), cloudSync.indexOf('return () => sub.remove();'));
+  for (const reconciliation of [initialPull, foreground]) {
+    assert.ok(reconciliation.includes('commitOwnerChangeAfterCleanup('));
+    assert.match(reconciliation, /commit => onAccountOwnerChanging\([^,]+, commit\)/);
+    assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState\(/);
+    assert.doesNotMatch(reconciliation, /await onAccountOwnerChanging\?\(/);
+  }
+});
+
+test('sign-in account adoption commits from active-rep cleanup after its owner guards pass', () => {
+  const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
+  const commit = signIn.indexOf('const commitSignInAdoption = () => {');
+  const cleanup = signIn.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)');
+  const adoption = signIn.indexOf('cloudSyncAuthorizationRef.current.verify(userId)', commit);
+  const handlerEnd = signIn.indexOf('const handleStandardSignIn', cleanup);
+
+  assert.ok(commit >= 0 && adoption > commit && cleanup > adoption);
+  assert.doesNotMatch(signIn.slice(cleanup, handlerEnd), /await getSyncUserId\(\)/);
+});
+
+test('active-rep cleanup invokes its commit only after cleanup succeeds and before releasing the boundary', () => {
+  const boundary = appRoot.slice(
+    appRoot.indexOf('const clearActiveRepForAccountBoundary'),
+    appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
+  );
+  const successCommit = boundary.indexOf('commit?.();', boundary.indexOf('if (clearError) throw clearError;'));
+  const finallyBlock = boundary.indexOf('} finally {', successCommit);
+
+  assert.ok(successCommit > 0);
+  assert.ok(finallyBlock > successCommit);
+});
+
+test('timer and rate discard clear the recovery snapshot before leaving and can retry', () => {
+  const timer = appRoot.slice(appRoot.indexOf("if (screen === 'timer' && activeSession)"), appRoot.indexOf("if (screen === 'rate' && activeSession)"));
+  const rate = appRoot.slice(appRoot.indexOf("if (screen === 'rate' && activeSession)"), appRoot.indexOf('return null;', appRoot.indexOf("if (screen === 'rate' && activeSession)")));
+
+  assert.ok(timer.indexOf('writeActiveRep(null).then') < timer.indexOf('setActiveSession(null)'));
+  assert.ok(timer.includes('activeRepWriteRetryActionRef.current = cancel'));
+  assert.ok(rate.indexOf('writeActiveRep(null).then') < rate.indexOf('setActiveSession(null)'));
+  assert.ok(rate.includes('activeRepWriteRetryActionRef.current = discard'));
+});
+
+test('recovery and rate actions stop after an account-boundary generation changes', () => {
+  const recovery = appRoot.slice(
+    appRoot.indexOf("if (screen === 'unfinishedRep' && staleRecovery)"),
+    appRoot.indexOf("if (screen === 'onboarding')"),
+  );
+  const review = recovery.slice(recovery.indexOf('const review = async'), recovery.indexOf('const discard ='));
+  const recoveryDiscard = recovery.slice(recovery.indexOf('const discard ='), recovery.indexOf('return ('));
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const rate = appRoot.slice(appRoot.indexOf("if (screen === 'rate' && activeSession)"), appRoot.indexOf('return null;', appRoot.indexOf("if (screen === 'rate' && activeSession)")));
+  const content = appRoot.slice(appRoot.indexOf('const content = useMemo'), appRoot.indexOf('const isDashboardReady'));
+
+  assert.ok(content.includes('const isCurrentOperation = captureActiveRepOperationGuard();'));
+  assert.ok(saveRating.includes('const isCurrentOperation = ratingOperationGuard;'));
+  assert.ok(appRoot.includes('authenticatedOwnerId: authenticatedOwnerIdRef.current'));
+  assert.ok(appRoot.includes('observeAuthenticatedOwner(authenticatedOwnerId)'));
+  for (const action of [review, recoveryDiscard, saveRating, rate]) {
+    assert.ok(action.includes('if (!isCurrentOperation()) return;'));
+  }
+  assert.ok(review.indexOf('await writeActiveRep(reviewSnapshot)') < review.lastIndexOf('if (!isCurrentOperation()) return;'));
+  assert.ok(recoveryDiscard.indexOf('if (!isCurrentOperation()) return;', recoveryDiscard.indexOf('writeActiveRep(null).then'))
+    > recoveryDiscard.indexOf('writeActiveRep(null).then'));
+  assert.ok(saveRating.indexOf('if (!isCurrentOperation()) return;', saveRating.indexOf('persistenceBarrierRef.current.runExact'))
+    > saveRating.indexOf('persistenceBarrierRef.current.runExact'));
+  assert.ok(rate.indexOf('if (!isCurrentOperation()) return;', rate.indexOf('writeActiveRep(null).then'))
+    > rate.indexOf('writeActiveRep(null).then'));
 });

@@ -28,10 +28,21 @@ test('stale prompt remains durable until review or discard and both choices clea
     appRootSource.indexOf('if (isSessionTooStaleToResume'),
     appRootSource.indexOf('const pendingAction = persisted.liveActivityId'),
   );
+  const recoveryBranch = appRootSource.slice(
+    appRootSource.indexOf("if (screen === 'unfinishedRep' && staleRecovery)"),
+    appRootSource.indexOf("if (screen === 'onboarding')"),
+  );
+  const reviewStart = recoveryBranch.indexOf('const review = async () =>');
+  const discardStart = recoveryBranch.indexOf('const discard = () =>');
+  const review = recoveryBranch.slice(reviewStart, discardStart);
+  const discard = recoveryBranch.slice(discardStart);
   assert.match(staleBranch, /setStaleRecovery\(persisted\)/);
-  assert.doesNotMatch(staleBranch, /saveActiveRep\(null\)/);
+  assert.doesNotMatch(staleBranch, /writeActiveRep(?:WithNotice)?\(null\)/);
   assert.match(appRootSource, /screen: 'rate'/);
-  assert.match(appRootSource, /cleanUpActivity\(\);[\s\S]*saveActiveRep\(null\)/);
+  assert.ok(review.indexOf('await writeActiveRep(reviewSnapshot)') < review.indexOf('cleanUpActivity()'));
+  assert.ok(review.indexOf('cleanUpActivity()') < review.indexOf("navigate('rate')"));
+  assert.ok(discard.indexOf('writeActiveRep(null)') < discard.indexOf('cleanUpActivity()'));
+  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf("navigate('dashboard', 'back')"));
 });
 
 test('recovered manual history cannot trigger the first-live-rep celebration, but does sync challenge progress', () => {

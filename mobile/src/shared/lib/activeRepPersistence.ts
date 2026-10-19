@@ -61,8 +61,218 @@ export function isSessionTooStaleToResume({
 // machine after a cold relaunch -- a superset of what AppRoot's `activeSession`
 // already tracks (which only reflects state as of the last finish/leave/cancel)
 // plus the live, in-progress fields TimerScreen otherwise keeps to itself.
+export type ActiveRepOwner = string | null | 'legacy-unknown';
+export const LEGACY_LOCAL_ACTIVE_REP_OWNER = 'tempo:legacy-local-only';
+
+export function getActiveRepOwnerForNewSession(
+  cacheOwner: ActiveRepOwner,
+  authenticatedOwner: string | null,
+): ActiveRepOwner {
+  return cacheOwner === 'legacy-unknown' && authenticatedOwner === null
+    ? LEGACY_LOCAL_ACTIVE_REP_OWNER
+    : cacheOwner;
+}
+
+/** Only resume a saved rep when both its cache and live auth identity agree. */
+export function isActiveRepOwnedByCurrentUser(
+  snapshotOwner: ActiveRepOwner,
+  cacheOwner: ActiveRepOwner,
+  authenticatedOwner: string | null,
+): boolean {
+  if (snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER) {
+    return cacheOwner === 'legacy-unknown' && authenticatedOwner === null;
+  }
+  return snapshotOwner !== 'legacy-unknown' &&
+    cacheOwner !== 'legacy-unknown' &&
+    snapshotOwner === cacheOwner &&
+    authenticatedOwner === cacheOwner;
+}
+
+/** Permit new reps only after auth is resolved and its cache owner is safe to use. */
+export function canStartActiveRepForCurrentOwner(
+  cacheOwner: ActiveRepOwner,
+  authenticatedOwner: string | null,
+  authResolved: boolean,
+): boolean {
+  if (!authResolved) return false;
+  if (authenticatedOwner !== null) return cacheOwner === authenticatedOwner;
+  return cacheOwner === null || cacheOwner === 'legacy-unknown';
+}
+
+/** A failed initial user lookup is unresolved, not proof of a signed-out session. */
+export function getOwnerIdFromAuthLookup(
+  user: { id: string; is_anonymous?: boolean } | null,
+  error: unknown,
+): string | null | undefined {
+  if (error) return undefined;
+  return user && !user.is_anonymous ? user.id : null;
+}
+
+/** An in-memory rep without an owner is never safe to retain across an account boundary. */
+export function isActiveRepOwnerKnownAndMatches(
+  memoryOwner: ActiveRepOwner | undefined,
+  targetOwner: ActiveRepOwner,
+): boolean {
+  return memoryOwner !== undefined && memoryOwner === targetOwner;
+}
+
+/** Keep matching in-memory rep state when storage has no snapshot to compare. */
+export function shouldPreserveInMemoryActiveRepForAccountBoundary(
+  memoryOwner: ActiveRepOwner | undefined,
+  targetOwner: ActiveRepOwner,
+  recoveryOwner: ActiveRepOwner | undefined,
+): boolean {
+  return targetOwner !== 'legacy-unknown' &&
+    memoryOwner !== 'legacy-unknown' &&
+    isActiveRepOwnerKnownAndMatches(memoryOwner, targetOwner) &&
+    (recoveryOwner === undefined || recoveryOwner === targetOwner);
+}
+
+export function isAccountBoundarySessionCurrent(
+  expectedOwnerId: string | null,
+  observedOwnerId: string | null,
+  liveOwnerId: string | null,
+): boolean {
+  return expectedOwnerId === observedOwnerId && expectedOwnerId === liveOwnerId;
+}
+
+export function shouldRestoreActiveRepAfterBoundarySuperseded(
+  snapshotOwner: ActiveRepOwner,
+  liveOwnerId: string | null,
+): boolean {
+  return snapshotOwner === 'legacy-unknown' || snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER
+    ? liveOwnerId === null
+    : snapshotOwner === liveOwnerId;
+}
+
+function isActiveRepOwnerCompatibleWithCache(
+  snapshotOwner: ActiveRepOwner,
+  cacheOwner: ActiveRepOwner,
+): boolean {
+  return snapshotOwner === cacheOwner ||
+    (snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER && cacheOwner === 'legacy-unknown');
+}
+
+export function isActiveRepOwnerCurrentForStorageWrite(
+  snapshotOwner: ActiveRepOwner,
+  cacheOwner: ActiveRepOwner,
+  liveOwnerId: string | null,
+): boolean {
+  return isActiveRepOwnerCompatibleWithCache(snapshotOwner, cacheOwner) &&
+    (snapshotOwner === 'legacy-unknown' || snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER
+      ? liveOwnerId === null
+      : snapshotOwner === liveOwnerId);
+}
+
+export async function restoreActiveRepSnapshotForCurrentOwner({
+  snapshotOwner,
+  getCacheOwnerId,
+  getObservedOwnerId,
+  getLiveOwnerId,
+  restore,
+}: {
+  snapshotOwner: ActiveRepOwner;
+  getCacheOwnerId: () => ActiveRepOwner;
+  getObservedOwnerId: () => string | null;
+  getLiveOwnerId: () => Promise<string | null | undefined>;
+  restore: () => Promise<void | boolean>;
+}): Promise<boolean> {
+  let liveOwnerId: string | null | undefined;
+  try {
+    liveOwnerId = await getLiveOwnerId();
+  } catch {
+    return false;
+  }
+  if (liveOwnerId === undefined ||
+      !isActiveRepOwnerCurrentForStorageWrite(snapshotOwner, getCacheOwnerId(), liveOwnerId) ||
+      !isAccountBoundarySessionCurrent(liveOwnerId, getObservedOwnerId(), liveOwnerId) ||
+      !shouldRestoreActiveRepAfterBoundarySuperseded(snapshotOwner, liveOwnerId)) {
+    return false;
+  }
+  return (await restore()) !== false;
+}
+
+export async function clearActiveRepSnapshotForCurrentOwner({
+  expectedOwnerId,
+  getCacheOwnerId,
+  getObservedOwnerId,
+  getLiveOwnerId,
+  snapshotOwner,
+  clear,
+  restore,
+}: {
+  expectedOwnerId: string | null;
+  getCacheOwnerId: () => ActiveRepOwner;
+  getObservedOwnerId: () => string | null;
+  getLiveOwnerId: () => Promise<string | null | undefined>;
+  snapshotOwner?: ActiveRepOwner;
+  clear: () => Promise<void>;
+  restore: () => Promise<void | boolean>;
+}): Promise<boolean> {
+  const readLiveOwner = async (): Promise<string | null | undefined> => {
+    try {
+      return await getLiveOwnerId();
+    } catch {
+      return undefined;
+    }
+  };
+  const isCurrent = async () => {
+    const liveOwnerId = await readLiveOwner();
+    return liveOwnerId !== undefined && isAccountBoundarySessionCurrent(
+      expectedOwnerId,
+      getObservedOwnerId(),
+      liveOwnerId,
+    );
+  };
+
+  if (!await isCurrent()) return false;
+  await clear();
+  if (await isCurrent()) return true;
+
+  if (snapshotOwner !== undefined) {
+    await restoreActiveRepSnapshotForCurrentOwner({
+      snapshotOwner,
+      getCacheOwnerId,
+      getObservedOwnerId,
+      getLiveOwnerId,
+      restore,
+    });
+  }
+  return false;
+}
+
+export interface ActiveRepOperationState {
+  ownerId: ActiveRepOwner;
+  memoryOwner: ActiveRepOwner | undefined;
+  authenticatedOwnerId: string | null;
+  generation: number;
+  boundaryInProgress: boolean;
+}
+
+/** Reject delayed rep actions when cache/live auth ownership or boundary generation changes. */
+export function isActiveRepOperationCurrent(
+  captured: ActiveRepOperationState,
+  current: ActiveRepOperationState,
+): boolean {
+  const capturedOwnerIsActionable = captured.ownerId === captured.authenticatedOwnerId ||
+    (captured.ownerId === 'legacy-unknown' && captured.authenticatedOwnerId === null);
+  const capturedMemoryOwnerMatchesCache = captured.memoryOwner === captured.ownerId ||
+    (captured.memoryOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER &&
+      captured.ownerId === 'legacy-unknown' && captured.authenticatedOwnerId === null);
+  return !captured.boundaryInProgress &&
+    !current.boundaryInProgress &&
+    capturedOwnerIsActionable &&
+    current.authenticatedOwnerId === captured.authenticatedOwnerId &&
+    captured.memoryOwner !== undefined &&
+    capturedMemoryOwnerMatchesCache &&
+    current.ownerId === captured.ownerId &&
+    current.memoryOwner === captured.memoryOwner &&
+    current.generation === captured.generation;
+}
+
 export interface PersistedActiveRep {
   version: 1;
+  ownerId: ActiveRepOwner;
   screen: 'timer' | 'rate';
   sessionConfig: Partial<SessionData>;
   repState: 'running' | 'paused' | 'urge';
@@ -91,6 +301,17 @@ export interface PersistedActiveRep {
   // loses the category the user already picked (F-043).
   selectedCategory: string | null;
   savedAt: number;
+}
+
+export function selectActiveRepSnapshotForRollback(
+  persisted: PersistedActiveRep | null,
+  latestQueued: PersistedActiveRep | null,
+  expectedOwnerId: string,
+): PersistedActiveRep | null {
+  return latestQueued?.ownerId === expectedOwnerId &&
+    (persisted === null || persisted.ownerId === expectedOwnerId)
+    ? latestQueued
+    : persisted;
 }
 
 /**

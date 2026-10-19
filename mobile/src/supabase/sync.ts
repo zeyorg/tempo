@@ -25,15 +25,17 @@ async function runWithTransactionRetry<T extends { error: { code?: string } | nu
   return operation();
 }
 
-/** The user id to sync against, or null when there's nothing to sync.
+/** The user id to sync against, or null when unconfigured or successfully signed out.
  *  Local-first: cloud sync only runs once the user has a REAL account. We never
  *  create an anonymous user here — local AsyncStorage is the source of truth
  *  until sign-up/sign-in, at which point data is pushed to the cloud. Anonymous
  *  sessions (legacy installs) are treated as signed-out so their data stays
- *  local and we stop generating orphaned anon rows in auth.users. */
+ *  local and we stop generating orphaned anon rows in auth.users. A failed
+ *  session lookup rejects instead of being mistaken for a signed-out user. */
 export async function getSyncUserId(): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
   const user = data.session?.user;
   return user && !user.is_anonymous ? user.id : null;
 }

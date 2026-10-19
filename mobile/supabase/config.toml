@@ -14,6 +14,11 @@ project_id = "spzhyejksfcwwzhxldjr"
 # the verified token, never from the request body.
 verify_jwt = true
 
+[functions.deactivate-live-activity-push]
+# A verified permanent session and device/activity pair are required to deactivate
+# one prior Live Activity row after the current auth session has changed.
+verify_jwt = true
+
 [functions.send-live-activity-push]
 # pg_cron has no user session, so it cannot present a JWT and the platform gate
 # cannot be the control here. Authorization is instead the server-only

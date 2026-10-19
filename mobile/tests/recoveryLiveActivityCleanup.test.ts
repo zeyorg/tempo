@@ -45,12 +45,23 @@ test('recovery cleanup still sweeps every orphan when no known activity was pers
   assert.deepStrictEqual(calls, ['sweep:null']);
 });
 
-test('both unfinished-rep choices run the shared activity cleanup before changing durable recovery state', () => {
+test('unfinished-rep choices persist their decision before cleaning up native activity state', () => {
   const appRootSource = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'app', 'AppRoot.tsx'),
     'utf8',
   );
+  const recoveryBranch = appRootSource.slice(
+    appRootSource.indexOf("if (screen === 'unfinishedRep' && staleRecovery)"),
+    appRootSource.indexOf("if (screen === 'onboarding')"),
+  );
+  const reviewStart = recoveryBranch.indexOf('const review = async () =>');
+  const discardStart = recoveryBranch.indexOf('const discard = () =>');
+  const review = recoveryBranch.slice(reviewStart, discardStart);
+  const discard = recoveryBranch.slice(discardStart);
 
-  assert.match(appRootSource, /onReview=\{\(\) => \{\s*cleanUpActivity\(\);[\s\S]*?saveActiveRep\(\{/);
-  assert.match(appRootSource, /onDiscard=\{\(\) => \{\s*cleanUpActivity\(\);[\s\S]*?saveActiveRep\(null\)/);
+  assert.ok(reviewStart >= 0 && discardStart > reviewStart);
+  assert.ok(review.indexOf('await writeActiveRep(reviewSnapshot)') < review.indexOf('cleanUpActivity()'));
+  assert.ok(review.indexOf('cleanUpActivity()') < review.indexOf("navigate('rate')"));
+  assert.ok(discard.indexOf('writeActiveRep(null)') < discard.indexOf('cleanUpActivity()'));
+  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf("navigate('dashboard', 'back')"));
 });
