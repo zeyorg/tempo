@@ -293,5 +293,6 @@ test('TEM-285 account-boundary endpoint requires a permanent JWT and scopes curr
   assert.match(restoreRowPath, /\.eq\("activity_id", activityId\)/);
   assert.match(restoreRowPath, /\.eq\("sent_at", deactivatedAt\)/);
   // Pre-device rows (device_id null) stay restorable by the exact activity and timestamp.
+  assert.match(restoreRowPath, /row\.device_id !== deviceId/);
   assert.match(restoreRowPath, /row\.device_id !== null/);
 });

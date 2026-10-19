@@ -23,6 +23,13 @@ test('recovery-aware rating exposes name, actual duration, target, category, out
   assert.match(rateSource, /const candidate = isRecoveredRep \? recoveredSessionForOutcome : sessionForOutcome/);
 });
 
+// A bare indexOf comparison passes when a marker is missing (-1 < n), so both markers must exist.
+function assertInOrder(text: string, first: string, second: string): void {
+  const a = text.indexOf(first);
+  const b = text.indexOf(second);
+  assert.ok(a >= 0 && b >= 0 && a < b, 'marker missing or out of order: ' + first + ' / ' + second);
+}
+
 test('stale prompt remains durable until review or discard and both choices clean up native activity state', () => {
   const staleBranch = appRootSource.slice(
     appRootSource.indexOf('if (isSessionTooStaleToResume'),
@@ -39,16 +46,16 @@ test('stale prompt remains durable until review or discard and both choices clea
   assert.match(staleBranch, /setStaleRecovery\(persisted\)/);
   assert.doesNotMatch(staleBranch, /writeActiveRep(?:WithNotice)?\(null\)/);
   assert.match(appRootSource, /screen: 'rate'/);
-  assert.ok(review.indexOf('await writeActiveRep(reviewSnapshot)') < review.indexOf('cleanUpActivity()'));
-  assert.ok(review.indexOf('cleanUpActivity()') < review.indexOf("navigate('rate')"));
-  assert.ok(discard.indexOf('writeActiveRep(null)') < discard.indexOf('cleanUpActivity()'));
-  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf("navigate('dashboard', 'back')"));
+  assertInOrder(review, 'await writeActiveRep(reviewSnapshot)', 'cleanUpActivity()');
+  assertInOrder(review, 'cleanUpActivity()', "navigate('rate')");
+  assertInOrder(discard, 'writeActiveRep(null)', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', "navigate('dashboard', 'back')");
   // A failed persist must return before native cleanup or navigation.
   const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
   assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
   // Discard cleans up only inside the successful write branch.
-  assert.ok(discard.indexOf('.then(') < discard.indexOf('cleanUpActivity()'));
-  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf('.catch('));
+  assertInOrder(discard, '.then(', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', '.catch(');
 });
 
 test('recovered manual history cannot trigger the first-live-rep celebration, but does sync challenge progress', () => {

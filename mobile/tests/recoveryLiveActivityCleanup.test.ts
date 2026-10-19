@@ -45,6 +45,13 @@ test('recovery cleanup still sweeps every orphan when no known activity was pers
   assert.deepStrictEqual(calls, ['sweep:null']);
 });
 
+// A bare indexOf comparison passes when a marker is missing (-1 < n), so both markers must exist.
+function assertInOrder(text: string, first: string, second: string): void {
+  const a = text.indexOf(first);
+  const b = text.indexOf(second);
+  assert.ok(a >= 0 && b >= 0 && a < b, 'marker missing or out of order: ' + first + ' / ' + second);
+}
+
 test('unfinished-rep choices persist their decision before cleaning up native activity state', () => {
   const appRootSource = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'app', 'AppRoot.tsx'),
@@ -60,14 +67,14 @@ test('unfinished-rep choices persist their decision before cleaning up native ac
   const discard = recoveryBranch.slice(discardStart);
 
   assert.ok(reviewStart >= 0 && discardStart > reviewStart);
-  assert.ok(review.indexOf('await writeActiveRep(reviewSnapshot)') < review.indexOf('cleanUpActivity()'));
-  assert.ok(review.indexOf('cleanUpActivity()') < review.indexOf("navigate('rate')"));
-  assert.ok(discard.indexOf('writeActiveRep(null)') < discard.indexOf('cleanUpActivity()'));
-  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf("navigate('dashboard', 'back')"));
+  assertInOrder(review, 'await writeActiveRep(reviewSnapshot)', 'cleanUpActivity()');
+  assertInOrder(review, 'cleanUpActivity()', "navigate('rate')");
+  assertInOrder(discard, 'writeActiveRep(null)', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', "navigate('dashboard', 'back')");
   // A failed persist must return before native cleanup or navigation.
   const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
   assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
   // Discard cleans up only inside the successful write branch.
-  assert.ok(discard.indexOf('.then(') < discard.indexOf('cleanUpActivity()'));
-  assert.ok(discard.indexOf('cleanUpActivity()') < discard.indexOf('.catch('));
+  assertInOrder(discard, '.then(', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', '.catch(');
 });
