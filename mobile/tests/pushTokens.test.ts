@@ -111,6 +111,28 @@ test('a push token from a replaced owner is never registered under the current a
   assert.deepStrictEqual(state.upserts, []);
 });
 
+test('a push token is not written once its rep is no longer current, even after the owner check passes', async () => {
+  reset();
+  await pushTokens.registerLiveActivityPushToken({
+    activityId: 'activity-abcdefgh',
+    token: 'a'.repeat(64),
+    virtualStartDate: new Date(1_700_000_000_000),
+    targetMinutes: 25,
+    expectedUserId: 'account-a',
+    isStillCurrent: () => false,
+  });
+  assert.deepStrictEqual(state.upserts, []);
+  await pushTokens.registerLiveActivityPushToken({
+    activityId: 'activity-abcdefgh',
+    token: 'a'.repeat(64),
+    virtualStartDate: new Date(1_700_000_000_000),
+    targetMinutes: 25,
+    expectedUserId: 'account-a',
+    isStillCurrent: () => true,
+  });
+  assert.strictEqual(state.upserts.length, 1);
+});
+
 test('non-blocking Live Activity push updates skip when session ownership cannot be verified', async () => {
   reset();
   state.sessionError = new Error('session refresh failed');

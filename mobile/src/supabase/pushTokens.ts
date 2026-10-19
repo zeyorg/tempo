@@ -34,6 +34,8 @@ export async function registerLiveActivityPushToken(params: {
   targetMinutes: number;
   // Owner when the rep started. A token that arrives after an account switch must not register under the new account.
   expectedUserId: string | null;
+  // Re-checked after the last await, so a rep that paused or ended during registration cannot re-arm its push.
+  isStillCurrent?: () => boolean;
 }): Promise<void> {
   if (!isSupabaseConfigured) return;
   let userId: string | null;
@@ -53,6 +55,7 @@ export async function registerLiveActivityPushToken(params: {
       console.warn('[tempo] failed to load live activity device id:', error instanceof Error ? error.message : error);
       return;
     }
+    if (params.isStillCurrent && !params.isStillCurrent()) return;
     const targetAt = new Date(params.virtualStartDate.getTime() + params.targetMinutes * 60_000);
     const { error } = await supabase.from('live_activity_push_tokens').upsert({
       activity_id: params.activityId,

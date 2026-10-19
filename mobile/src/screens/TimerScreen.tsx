@@ -512,6 +512,7 @@ export function TimerView({
         virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
         expectedUserId,
+        isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === event.activityId,
       }));
     };
     const unsubscribePushToken = onLiveActivityPushToken(event => {
@@ -1130,7 +1131,7 @@ export function TimerView({
     const token = pushTokenRef.current;
     const virtualStartDate = virtualStartDateRef.current;
     if (!activityId || !token || !virtualStartDate) return;
-    void liveActivityOwnerRef.current?.then(expectedUserId => registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes, expectedUserId }));
+    void liveActivityOwnerRef.current?.then(expectedUserId => registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes, expectedUserId, isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === activityId }));
   };
 
   const addMinute = () => {
