@@ -60,7 +60,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
       if (state.sessionError) throw state.sessionError;
       return state.userId;
     } };
-    if (request === '../storage/deviceId') return { getDeviceId: async () => state.deviceId };
+    if (request === '../storage/deviceId') return { getDeviceId: async () => { state.afterDeviceLookup?.(); return state.deviceId; } };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -131,6 +131,25 @@ test('a push token is not written once its rep is no longer current, even after 
     isStillCurrent: () => true,
   });
   assert.strictEqual(state.upserts.length, 1);
+});
+
+test('a push token is not written if its rep stops being current during the device lookup', async () => {
+  reset();
+  let current = true;
+  state.afterDeviceLookup = () => { current = false; };
+  try {
+    await pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: new Date(1_700_000_000_000),
+      targetMinutes: 25,
+      expectedUserId: 'account-a',
+      isStillCurrent: () => current,
+    });
+  } finally {
+    state.afterDeviceLookup = undefined;
+  }
+  assert.deepStrictEqual(state.upserts, []);
 });
 
 test('non-blocking Live Activity push updates skip when session ownership cannot be verified', async () => {
