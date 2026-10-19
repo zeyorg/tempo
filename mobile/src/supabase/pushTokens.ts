@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './client';
 import { getSyncUserId } from './sync';
+import { getDeviceId } from '../storage/deviceId';
 
 /** Sandbox vs production APNs host depends on which provisioning profile the
  *  binary was signed with -- Development profiles get aps-environment:
@@ -22,27 +23,44 @@ function apnsEnvironment(): 'sandbox' | 'production' {
  *  ActivityKit's own staleDate re-render is only a best-effort hint the OS
  *  can silently skip while backgrounded.
  *
- *  Works whether or not the user has an account. Signed-in: upserts directly
- *  (RLS scopes it to their own row, same as every other cloud-sync path --
- *  see getSyncUserId in sync.ts). No account: anon has zero grants on this
- *  table by design, so a stable per-install device id (see deviceId.ts) goes
- *  through register-live-activity-push instead, which does the write with
- *  the service role. Silently no-ops on failure rather than erroring so a
- *  rep never fails to start over a registration hiccup. */
+ *  Signed-in users upsert their own row under RLS; the stable per-install id
+ *  also lets a verified account change deactivate only this device's old row.
+ *  Anonymous users have no row by design. Registration failure never blocks
+ *  starting a rep. */
 export async function registerLiveActivityPushToken(params: {
   activityId: string;
   token: string;
   virtualStartDate: Date;
   targetMinutes: number;
+  // Owner when the rep started. A token that arrives after an account switch must not register under the new account.
+  expectedUserId: string | null;
+  // Re-checked after the last await, so a rep that paused or ended during registration cannot re-arm its push.
+  isStillCurrent?: () => boolean;
 }): Promise<void> {
   if (!isSupabaseConfigured) return;
-  const userId = await getSyncUserId();
+  let userId: string | null;
+  try {
+    userId = await getSyncUserId();
+  } catch (error) {
+    console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+    return;
+  }
+  if (userId !== params.expectedUserId) return;
 
   if (userId) {
+    let deviceId: string;
+    try {
+      deviceId = await getDeviceId();
+    } catch (error) {
+      console.warn('[tempo] failed to load live activity device id:', error instanceof Error ? error.message : error);
+      return;
+    }
+    if (params.isStillCurrent && !params.isStillCurrent()) return;
     const targetAt = new Date(params.virtualStartDate.getTime() + params.targetMinutes * 60_000);
     const { error } = await supabase.from('live_activity_push_tokens').upsert({
       activity_id: params.activityId,
       user_id: userId,
+      device_id: deviceId,
       push_token: params.token,
       apns_environment: apnsEnvironment(),
       virtual_start_date: params.virtualStartDate.toISOString(),
@@ -80,7 +98,13 @@ export async function registerLiveActivityPushToken(params: {
  *  registerLiveActivityPushToken -- there is no row to deactivate. */
 export async function cancelLiveActivityPush(activityId: string): Promise<void> {
   if (!isSupabaseConfigured) return;
-  const userId = await getSyncUserId();
+  let userId: string | null;
+  try {
+    userId = await getSyncUserId();
+  } catch (error) {
+    console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+    return;
+  }
   if (!userId) return;
 
   const { error } = await supabase
@@ -88,4 +112,80 @@ export async function cancelLiveActivityPush(activityId: string): Promise<void> 
     .update({ sent_at: new Date().toISOString() })
     .eq('activity_id', activityId);
   if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
+}
+
+/** Deactivate an account's pending row while its JWT is still installed. */
+export async function deactivateLiveActivityPushBeforeSignOut(activityId: string, expectedUserId: string): Promise<string | null> {
+  if (!isSupabaseConfigured) return null;
+  const userId = await getSyncUserId();
+  if (!userId) return null;
+  if (userId !== expectedUserId) throw new Error('Account changed before Live Activity deactivation.');
+
+  const deactivatedAt = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('live_activity_push_tokens')
+    .update({ sent_at: deactivatedAt })
+    .eq('activity_id', activityId)
+    .eq('user_id', userId)
+    .is('sent_at', null)
+    .select('activity_id');
+  if (error) throw new Error(error.message);
+  return data?.length ? deactivatedAt : null;
+}
+
+/** Restore only the row version this sign-out attempt deactivated. */
+export async function restoreLiveActivityPushAfterFailedSignOut(
+  activityId: string,
+  deactivatedAt: string | null,
+  expectedUserId: string,
+): Promise<void> {
+  if (!deactivatedAt || !isSupabaseConfigured) return;
+  const userId = await getSyncUserId();
+  if (!userId || userId !== expectedUserId) return;
+
+  const { error } = await supabase
+    .from('live_activity_push_tokens')
+    .update({ sent_at: null })
+    .eq('activity_id', activityId)
+    .eq('user_id', userId)
+    .eq('sent_at', deactivatedAt)
+    .select('activity_id');
+  if (error) throw new Error(error.message);
+}
+
+/** A new session cannot update the prior owner's row through RLS. The server
+ *  instead checks the opaque activity id AND this install's stable device id. */
+export type AccountChangeRollback = { deactivatedAt: string; rollbackToken: string };
+
+export async function deactivateLiveActivityPushForAccountChange(activityId: string): Promise<AccountChangeRollback | null> {
+  if (!isSupabaseConfigured || !(await getSyncUserId())) return null;
+  const deviceId = await getDeviceId();
+  const { data, error } = await supabase.functions.invoke<{
+    deactivatedAt?: string | null;
+    rollbackToken?: string | null;
+  }>('deactivate-live-activity-push', {
+    body: { activityId, deviceId },
+  });
+  if (error) throw new Error(error.message);
+  if (typeof data?.deactivatedAt !== 'string' || typeof data.rollbackToken !== 'string') return null;
+  return { deactivatedAt: data.deactivatedAt, rollbackToken: data.rollbackToken };
+}
+
+/** Undo only this account-boundary attempt if its local snapshot clear fails. */
+export async function restoreLiveActivityPushAfterFailedAccountChange(
+  activityId: string,
+  rollback: AccountChangeRollback | null,
+): Promise<void> {
+  if (!rollback || !isSupabaseConfigured || !(await getSyncUserId())) return;
+  const deviceId = await getDeviceId();
+  const { error } = await supabase.functions.invoke('deactivate-live-activity-push', {
+    body: {
+      operation: 'restore',
+      activityId,
+      deviceId,
+      deactivatedAt: rollback.deactivatedAt,
+      rollbackToken: rollback.rollbackToken,
+    },
+  });
+  if (error) throw new Error(error.message);
 }

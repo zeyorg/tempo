@@ -115,9 +115,9 @@ test('F-030 follow-up wiring: handleTimerProgressChange calls the extracted help
   // The derivation itself is now covered behaviorally (above) by calling
   // deriveWarmResumeStateFromProgress directly -- this test only proves
   // AppRoot's real handler actually calls it and uses BOTH halves of its
-  // result, plus that AsyncStorage durability is preserved alongside it.
+  // result, plus that active-rep persistence is preserved alongside it.
   const start = appRootSource.indexOf('const handleTimerProgressChange = useCallback');
-  const end = appRootSource.indexOf('}, [activeSession]);', start);
+  const end = appRootSource.indexOf('\n  }, [', start);
   assert.notStrictEqual(start, -1, 'handleTimerProgressChange was not found');
   assert.notStrictEqual(end, -1, 'end of handleTimerProgressChange was not found');
   const body = appRootSource.slice(start, end);
@@ -125,9 +125,8 @@ test('F-030 follow-up wiring: handleTimerProgressChange calls the extracted help
   assert.match(body, /deriveWarmResumeStateFromProgress\(snapshot\)/);
   assert.match(body, /setActiveSession\(prev => \(prev \? \{ \.\.\.prev, \.\.\.activeSessionPatch \} : prev\)\);/);
   assert.match(body, /setTimerResumeState\(liveResumeState\);/);
-  // saveActiveRep (AsyncStorage) must still happen -- this is additive, not
-  // a replacement for the existing cold-relaunch durability path.
-  assert.match(body, /saveActiveRep\(\{/);
+  // The retrying wrapper keeps the existing cold-relaunch durability path.
+  assert.match(body, /writeActiveRepWithNotice\(\{/);
 });
 
 test('F-053 follow-up: the tomorrows-task intent survives a Ritual -> Customize -> Ritual round trip', () => {
@@ -145,7 +144,10 @@ test('F-053 follow-up: the tomorrows-task intent survives a Ritual -> Customize 
   // planDraft, or the task is never cleared on the second attempt.
   const customizeStart = appRootSource.indexOf("if (screen === 'customize')");
   const customizeOnStart = appRootSource.slice(customizeStart, appRootSource.indexOf('onUpgrade=', customizeStart));
-  assert.match(customizeOnStart, /if \(planDraft\?\.fromTomorrowsTask\) pendingSessionFromTomorrowsTaskRef\.current = true;/);
+  const startCall = customizeOnStart.indexOf('const started = handleStartSession(');
+  const rearm = customizeOnStart.indexOf('if (fromTomorrowsTask) pendingSessionFromTomorrowsTaskRef.current = true;');
+  assert.ok(startCall >= 0 && rearm > startCall);
+  assert.ok(customizeOnStart.includes('if (!started) return;'));
 
   // A category-management detour from Customize must not silently drop the
   // flag by overwriting planDraft without it.

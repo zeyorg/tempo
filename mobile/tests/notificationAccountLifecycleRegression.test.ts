@@ -39,16 +39,52 @@ test('F-011: deleting the account routes through applyReminderReconciliation', (
   assert.match(block, /applyReminderReconciliation\(freshState\.preferences, freshState\.sessions\)\s*\.catch\(/);
 });
 
-test('F-011: successful sign-out cancels the previous account\'s reminders', () => {
-  const block = slice('const handleSignOut = useCallback(async () => {', 2400);
-  const authSignOutIndex = block.indexOf('const outcome = await authSignOut();');
+test('TEM-285: sign-out clears the active-rep snapshot before auth changes and restores it on failure', () => {
+  const start = appRoot.indexOf('const handleSignOut = useCallback(async () => {');
+  const block = appRoot.slice(start, appRoot.indexOf('const handleDeleteAccount', start));
+  const clearSnapshotIndex = block.indexOf('await writeActiveRep(null);');
+  const authSignOutIndex = block.indexOf('outcome = await authSignOut();');
   const failedSignOutIndex = block.indexOf('if (!outcome.ok)');
+  const restoreSnapshotIndex = block.indexOf('await restoreActiveRepAfterFailedAccountExit(', failedSignOutIndex);
+  const successfulCleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');
   const ownerResetIndex = block.indexOf('ownerIdRef.current = null;');
   const reconcileIndex = block.indexOf('reconcileNotificationsAfterAccountReplace(freshState)');
 
-  assert.ok(authSignOutIndex >= 0 && failedSignOutIndex > authSignOutIndex);
+  assert.ok(clearSnapshotIndex >= 0 && clearSnapshotIndex < authSignOutIndex, 'do not sign out until the snapshot clear is durable');
+  assert.ok(failedSignOutIndex > authSignOutIndex && restoreSnapshotIndex > failedSignOutIndex);
+  assert.doesNotMatch(block.slice(failedSignOutIndex, block.indexOf('return;', failedSignOutIndex)), /writeActiveRep\(persisted\)/);
+  assert.ok(successfulCleanupIndex > failedSignOutIndex, 'clear in-memory rep state only after sign-out succeeds');
   assert.ok(ownerResetIndex > failedSignOutIndex);
   assert.ok(reconcileIndex > ownerResetIndex, 'cancel reminders only after sign-out succeeds');
+});
+
+test('TEM-285: account deletion clears locally before the remote delete and restores on failure', () => {
+  const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const block = appRoot.slice(start, appRoot.indexOf('// Deep-link handler', start));
+  const clearSnapshotIndex = block.indexOf('await writeActiveRep(null);');
+  const deleteIndex = block.indexOf('outcome = await deleteAccount();');
+  const failedDeleteIndex = block.indexOf('if (!outcome.ok)');
+  const restoreSnapshotIndex = block.indexOf('restoreActiveRepAfterFailedAccountExit(', failedDeleteIndex);
+  const cleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');
+
+  assert.ok(clearSnapshotIndex >= 0 && clearSnapshotIndex < deleteIndex, 'do not delete the account until the local snapshot clear is durable');
+  assert.ok(failedDeleteIndex > deleteIndex && restoreSnapshotIndex > failedDeleteIndex);
+  assert.ok(cleanupIndex > failedDeleteIndex, 'clear in-memory rep state only after deletion succeeds');
+});
+
+test('TEM-285: sign-out and deletion freeze timer writes before asynchronous boundary preflight', () => {
+  const signOutStart = appRoot.indexOf('const handleSignOut = useCallback(async () => {');
+  const deletionStart = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const signOut = appRoot.slice(signOutStart, deletionStart);
+  const deletion = appRoot.slice(deletionStart, appRoot.indexOf('// Deep-link handler', deletionStart));
+
+  for (const [name, block] of [['sign-out', signOut], ['deletion', deletion]]) {
+    const boundaryIndex = block.indexOf('setActiveRepBoundaryInProgress(true);');
+    const snapshotReadIndex = block.indexOf('await loadActiveRep()');
+    const serverCleanupIndex = block.indexOf('await deactivateLiveActivityPushBeforeSignOut(activityId, initiatingUserId)');
+    assert.ok(boundaryIndex >= 0 && boundaryIndex < snapshotReadIndex, `${name} must block timer writes before reading the snapshot`);
+    assert.ok(boundaryIndex < serverCleanupIndex, `${name} must block timer writes before server cleanup`);
+  }
 });
 
 // F-063: resetting training history must not permanently disable the

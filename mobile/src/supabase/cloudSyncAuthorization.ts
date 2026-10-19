@@ -42,3 +42,49 @@ export function createCloudSyncAuthorization(): CloudSyncAuthorization {
     },
   };
 }
+
+/** Recheck that an awaited account-boundary operation still belongs to the authorized live user. */
+export async function isCurrentAuthorizedUser(
+  authorization: CloudSyncAuthorization,
+  revision: number,
+  expectedUserId: string,
+  getCurrentUserId: () => Promise<string | null>,
+): Promise<boolean> {
+  if (!authorization.isCurrentRevision(revision) || !authorization.isVerifiedFor(expectedUserId)) return false;
+  const currentUserId = await getCurrentUserId();
+  return currentUserId === expectedUserId &&
+    authorization.isCurrentRevision(revision) &&
+    authorization.isVerifiedFor(expectedUserId);
+}
+
+export function isAuthOwnerLookupCurrent(
+  expectedUserId: string,
+  resolvedUserId: string | null,
+  lookupSessionVersion: number,
+  currentSessionVersion: number,
+  boundaryInProgress: boolean,
+): boolean {
+  return !boundaryInProgress &&
+    lookupSessionVersion === currentSessionVersion &&
+    resolvedUserId === expectedUserId;
+}
+
+/** Recheck the owner before destructive cleanup, then commit adoption inside that cleanup's success path. */
+export async function commitOwnerChangeAfterCleanup(
+  authorization: CloudSyncAuthorization,
+  revision: number,
+  expectedUserId: string,
+  getCurrentUserId: () => Promise<string | null>,
+  cleanup: (commit: () => void) => void | Promise<void>,
+  commit: () => void,
+): Promise<boolean> {
+  if (!await isCurrentAuthorizedUser(authorization, revision, expectedUserId, getCurrentUserId)) return false;
+
+  let committed = false;
+  await cleanup(() => {
+    if (committed) return;
+    committed = true;
+    commit();
+  });
+  return committed;
+}

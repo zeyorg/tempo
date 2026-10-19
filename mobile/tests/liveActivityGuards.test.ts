@@ -9,13 +9,21 @@
 // NOT covered here (deferred, per the doc): the live deployed functions, the
 // pg_cron request actually carrying the secret, and a physical iPhone Live
 // Activity flipping to overtime.
+import fs from 'fs';
+import path from 'path';
 import {
   isAuthorizedSchedulerRequest,
   isRateLimited,
   orderDueRows,
   REGISTRATION_LIMITS,
   SCHEDULER_SECRET_HEADER,
+  ACCOUNT_CHANGE_ROLLBACK_TTL_MS,
   validateRegistrationPayload,
+  validateActivityDeactivationPayload,
+  validateActivityRestorePayload,
+  activityOwnerTag,
+  createActivityRestoreToken,
+  verifyActivityRestoreToken,
 } from '../supabase/functions/_shared/liveActivityGuards';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -157,4 +165,134 @@ test('#1 due rows: oldest-due first inside each group, input not mutated', () =>
   const original = [...rows];
   assert.deepStrictEqual(orderDueRows(rows).map(r => r.activity_id), ['a', 'b']);
   assert.deepStrictEqual(rows, original);
+});
+
+test('account-change cleanup validates both activity and device identifiers', () => {
+  assert.deepStrictEqual(validateActivityDeactivationPayload({
+    activityId: 'activity-abcdefgh',
+    deviceId: 'device-abcdefgh',
+    oldUserId: 'untrusted-owner-claim',
+  }), {
+    ok: true,
+    value: { activityId: 'activity-abcdefgh', deviceId: 'device-abcdefgh' },
+  });
+});
+
+test('account-change cleanup rejects missing or malformed activity/device identifiers', () => {
+  assert.strictEqual(validateActivityDeactivationPayload({ activityId: 'short', deviceId: 'device-abcdefgh' }).ok, false);
+  assert.strictEqual(validateActivityDeactivationPayload({ activityId: 'activity-abcdefgh', deviceId: 42 }).ok, false);
+  assert.strictEqual(validateActivityDeactivationPayload(null).ok, false);
+});
+
+test('account-change rollback validates the exact activity, device, and deactivation timestamp', () => {
+  const rollbackToken = `eyJ2IjoxfQ.${'a'.repeat(64)}`;
+  assert.deepStrictEqual(validateActivityRestorePayload({
+    activityId: 'activity-abcdefgh',
+    deviceId: 'device-abcdefgh',
+    deactivatedAt: '2026-10-18T10:00:00.000Z',
+    rollbackToken,
+  }), {
+    ok: true,
+    value: {
+      activityId: 'activity-abcdefgh',
+      deviceId: 'device-abcdefgh',
+      deactivatedAt: '2026-10-18T10:00:00.000Z',
+      rollbackToken,
+    },
+  });
+  assert.strictEqual(validateActivityRestorePayload({
+    activityId: 'activity-abcdefgh',
+    deviceId: 'device-abcdefgh',
+    deactivatedAt: 'not a timestamp',
+    rollbackToken,
+  }).ok, false);
+  assert.strictEqual(validateActivityRestorePayload({
+    activityId: 'activity-abcdefgh',
+    deviceId: 'device-abcdefgh',
+    deactivatedAt: '2026-10-18T10:00:00.000Z',
+    rollbackToken: 'forged',
+  }).ok, false);
+});
+
+test('account-change rollback token is bound to the affected row owner and exact row version', async () => {
+  const secret = 'server-only-test-secret';
+  const activityId = 'activity-abcdefgh';
+  const deviceId = 'device-abcdefgh';
+  const deactivatedAt = '2026-10-18T10:00:00.000Z';
+  const now = Date.parse('2026-10-18T10:00:00.000Z');
+  const token = await createActivityRestoreToken(secret, 'account-b', activityId, deviceId, deactivatedAt, now);
+
+  assert.match(token, /^[A-Za-z0-9_-]+\.[0-9a-f]{64}$/);
+  const claims = await verifyActivityRestoreToken(secret, {
+    activityId, deviceId, deactivatedAt, rollbackToken: token,
+  }, now + 1);
+  assert.deepStrictEqual(claims, {
+    ownerTag: await activityOwnerTag(secret, 'account-b'),
+    activityId,
+    deviceId,
+    deactivatedAt,
+    expiresAt: now + ACCOUNT_CHANGE_ROLLBACK_TTL_MS,
+  });
+  // The owner id must not be readable from the token; only its keyed tag is carried.
+  const payload = Buffer.from(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.ok(!payload.includes('account-b'));
+  assert.notStrictEqual(await activityOwnerTag(secret, 'account-c'), claims?.ownerTag);
+  assert.strictEqual(await verifyActivityRestoreToken('wrong-secret', {
+    activityId, deviceId, deactivatedAt, rollbackToken: token,
+  }, now + 1), null);
+  assert.strictEqual(await verifyActivityRestoreToken(secret, {
+    activityId, deviceId: 'device-zzzzzzzz', deactivatedAt, rollbackToken: token,
+  }, now + 1), null);
+  assert.strictEqual(await verifyActivityRestoreToken(secret, {
+    activityId: 'activity-other', deviceId, deactivatedAt, rollbackToken: token,
+  }, now + 1), null);
+  assert.strictEqual(await verifyActivityRestoreToken(secret, {
+    activityId, deviceId, deactivatedAt: '2026-10-18T10:01:00.000Z', rollbackToken: token,
+  }, now + 1), null);
+  assert.strictEqual(await verifyActivityRestoreToken(secret, {
+    activityId, deviceId, deactivatedAt, rollbackToken: token,
+  }, now + ACCOUNT_CHANGE_ROLLBACK_TTL_MS + 1), null);
+});
+
+test('TEM-285 account-boundary endpoint requires a permanent JWT and scopes current plus legacy rows', () => {
+  const endpoint = fs.readFileSync(
+    path.join(__dirname, '../supabase/functions/deactivate-live-activity-push/index.ts'),
+    'utf8',
+  );
+  assert.match(endpoint, /admin\.auth\.getUser\(authorization\.slice\(7\)\)/);
+  assert.match(endpoint, /!data\.user \|\| data\.user\.is_anonymous/);
+  assert.match(endpoint, /createActivityRestoreToken\(\s*serviceRoleKey,\s*rowOwnerId/);
+  assert.match(endpoint, /const rowOwnerId = updated\[0\]\?\.user_id/);
+  assert.match(endpoint, /verifyActivityRestoreToken\(serviceRoleKey,\s*validated\.value\)/);
+  assert.match(endpoint, /activityOwnerTag\(serviceRoleKey, row\.user_id\)/);
+  assert.match(endpoint, /constantTimeEquals\(await activityOwnerTag\(serviceRoleKey, row\.user_id\), restoreClaims\.ownerTag\)/);
+  assert.match(endpoint, /\.update\(\{ sent_at: null \}\)\s*\.eq\("activity_id", activityId\)\s*\.eq\("user_id", row\.user_id\)\s*\.eq\("sent_at", deactivatedAt\)/);
+
+  const currentRowPath = endpoint.slice(
+    endpoint.indexOf('// The random device/activity pair'),
+    endpoint.indexOf('if (updateError)'),
+  );
+  assert.match(currentRowPath, /\.eq\("activity_id", validated\.value\.activityId\)/);
+  assert.match(currentRowPath, /\.eq\("device_id", validated\.value\.deviceId\)/);
+  assert.match(currentRowPath, /\.not\("user_id", "is", null\)/);
+  assert.match(currentRowPath, /\.is\("sent_at", null\)/);
+
+  const legacyRowPath = endpoint.slice(
+    endpoint.indexOf('// Before device_id was added'),
+    endpoint.indexOf('return json({ ok: true, deactivatedAt: legacyUpdated'),
+  );
+  assert.match(legacyRowPath, /\.eq\("activity_id", validated\.value\.activityId\)/);
+  assert.match(legacyRowPath, /\.is\("device_id", null\)/);
+  assert.match(legacyRowPath, /\.not\("user_id", "is", null\)/);
+  assert.match(legacyRowPath, /\.is\("sent_at", null\)/);
+
+  const restoreRowPath = endpoint.slice(
+    endpoint.indexOf('// Locate the exact row version'),
+    endpoint.indexOf('return json({ ok: true }, 200);'),
+  );
+  assert.match(restoreRowPath, /\.eq\("activity_id", activityId\)/);
+  assert.match(restoreRowPath, /\.eq\("sent_at", deactivatedAt\)/);
+  // Pre-device rows (device_id null) stay restorable by the exact activity and timestamp.
+  assert.match(restoreRowPath, /row\.device_id !== deviceId/);
+  assert.match(restoreRowPath, /row\.device_id !== null/);
 });

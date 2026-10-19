@@ -23,15 +23,39 @@ test('recovery-aware rating exposes name, actual duration, target, category, out
   assert.match(rateSource, /const candidate = isRecoveredRep \? recoveredSessionForOutcome : sessionForOutcome/);
 });
 
+// A bare indexOf comparison passes when a marker is missing (-1 < n), so both markers must exist.
+function assertInOrder(text: string, first: string, second: string): void {
+  const a = text.indexOf(first);
+  const b = text.indexOf(second);
+  assert.ok(a >= 0 && b >= 0 && a < b, 'marker missing or out of order: ' + first + ' / ' + second);
+}
+
 test('stale prompt remains durable until review or discard and both choices clean up native activity state', () => {
   const staleBranch = appRootSource.slice(
     appRootSource.indexOf('if (isSessionTooStaleToResume'),
     appRootSource.indexOf('const pendingAction = persisted.liveActivityId'),
   );
+  const recoveryBranch = appRootSource.slice(
+    appRootSource.indexOf("if (screen === 'unfinishedRep' && staleRecovery)"),
+    appRootSource.indexOf("if (screen === 'onboarding')"),
+  );
+  const reviewStart = recoveryBranch.indexOf('const review = async () =>');
+  const discardStart = recoveryBranch.indexOf('const discard = () =>');
+  const review = recoveryBranch.slice(reviewStart, discardStart);
+  const discard = recoveryBranch.slice(discardStart);
   assert.match(staleBranch, /setStaleRecovery\(persisted\)/);
-  assert.doesNotMatch(staleBranch, /saveActiveRep\(null\)/);
+  assert.doesNotMatch(staleBranch, /writeActiveRep(?:WithNotice)?\(null\)/);
   assert.match(appRootSource, /screen: 'rate'/);
-  assert.match(appRootSource, /cleanUpActivity\(\);[\s\S]*saveActiveRep\(null\)/);
+  assertInOrder(review, 'await writeActiveRep(reviewSnapshot)', 'cleanUpActivity()');
+  assertInOrder(review, 'cleanUpActivity()', "navigate('rate')");
+  assertInOrder(discard, 'writeActiveRep(null)', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', "navigate('dashboard', 'back')");
+  // A failed persist must return before native cleanup or navigation.
+  const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
+  assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
+  // Discard cleans up only inside the successful write branch.
+  assertInOrder(discard, '.then(', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', '.catch(');
 });
 
 test('recovered manual history cannot trigger the first-live-rep celebration, but does sync challenge progress', () => {

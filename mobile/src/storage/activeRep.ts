@@ -23,6 +23,12 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
+function getWebStorage(): Storage {
+  const storage = globalThis.localStorage;
+  if (!storage) throw new Error('Local storage unavailable');
+  return storage;
+}
+
 // Validates every field AppRoot actually trusts on resume, not just the
 // envelope -- a partially-corrupt or future-schema record would otherwise
 // pass this guard and let AppRoot resume with NaN elapsed or an invalid
@@ -31,6 +37,7 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
   return (
     isRecord(value) &&
     value.version === 1 &&
+    (value.ownerId === undefined || value.ownerId === null || typeof value.ownerId === 'string') &&
     (value.screen === 'timer' || value.screen === 'rate') &&
     isRecord(value.sessionConfig) &&
     (value.repState === 'running' || value.repState === 'paused' || value.repState === 'urge') &&
@@ -55,9 +62,9 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
   );
 }
 
-export async function loadActiveRep(): Promise<PersistedActiveRep | null> {
+async function readActiveRepFromStorage(): Promise<PersistedActiveRep | null> {
   const saved = Platform.OS === 'web'
-    ? globalThis.localStorage?.getItem(STORAGE_KEY) ?? null
+    ? getWebStorage().getItem(STORAGE_KEY)
     : await AsyncStorage.getItem(STORAGE_KEY);
   if (!saved) return null;
   try {
@@ -65,6 +72,8 @@ export async function loadActiveRep(): Promise<PersistedActiveRep | null> {
     if (!isPersistedActiveRep(parsed)) return null;
     return {
       ...parsed,
+      // Legacy snapshots have no provable owner and must never be resumed.
+      ownerId: parsed.ownerId === undefined ? 'legacy-unknown' : parsed.ownerId,
       idleNudgeId: parsed.idleNudgeId ?? null,
       leaveMirrorShown: parsed.leaveMirrorShown ?? false,
       leaveStart: parsed.leaveStart ?? null,
@@ -75,10 +84,16 @@ export async function loadActiveRep(): Promise<PersistedActiveRep | null> {
   }
 }
 
+export function loadActiveRep(): Promise<PersistedActiveRep | null> {
+  const result = writeChain.then(readActiveRepFromStorage);
+  writeChain = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 async function writeActiveRep(data: PersistedActiveRep | null): Promise<void> {
   if (data === null) {
     if (Platform.OS === 'web') {
-      globalThis.localStorage?.removeItem(STORAGE_KEY);
+      getWebStorage().removeItem(STORAGE_KEY);
       return;
     }
     await AsyncStorage.removeItem(STORAGE_KEY);
@@ -86,25 +101,69 @@ async function writeActiveRep(data: PersistedActiveRep | null): Promise<void> {
   }
   const serialized = JSON.stringify(data);
   if (Platform.OS === 'web') {
-    globalThis.localStorage?.setItem(STORAGE_KEY, serialized);
+    getWebStorage().setItem(STORAGE_KEY, serialized);
     return;
   }
   await AsyncStorage.setItem(STORAGE_KEY, serialized);
 }
 
-// Every call is chained onto the previous one so writes always apply in CALL
-// order rather than completion order (CodeRabbit, TEM-251 review): callers
-// (AppRoot) never await saveActiveRep, so an in-flight progress-snapshot
-// write and a finish/cancel's saveActiveRep(null) could otherwise resolve out
-// of order and let a stale snapshot resurrect an already-finished rep on the
-// next launch.
+const WRITE_RETRY_DELAYS_MS = [100, 250] as const;
+
+async function writeActiveRepWithRetry(data: PersistedActiveRep | null): Promise<void> {
+  let retries = 0;
+  for (;;) {
+    try {
+      await writeActiveRep(data);
+      return;
+    } catch (error) {
+      if (retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
+    }
+  }
+}
+
+async function writeActiveRepForCurrentOwner(
+  data: PersistedActiveRep,
+  isCurrentOwner: () => boolean | Promise<boolean>,
+): Promise<boolean> {
+  let retries = 0;
+  for (;;) {
+    let isCurrent = false;
+    try {
+      isCurrent = await isCurrentOwner();
+    } catch {
+      return false;
+    }
+    if (!isCurrent) return false;
+    try {
+      await writeActiveRep(data);
+      return true;
+    } catch (error) {
+      if (retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
+    }
+  }
+}
+
+// Every call is chained so a terminal save/clear waits behind progress writes
+// and an older snapshot cannot resurrect a completed rep on the next launch.
 let writeChain: Promise<void> = Promise.resolve();
 
 export function saveActiveRep(data: PersistedActiveRep | null): Promise<void> {
-  const result = writeChain.then(() => writeActiveRep(data));
+  const result = writeChain.then(() => writeActiveRepWithRetry(data));
   // The chain itself must never reject, or every write queued after a single
   // failure would silently stop applying -- callers that care about this
   // specific write's outcome still get the real result via the returned promise.
   writeChain = result.catch(() => undefined);
+  return result;
+}
+
+/** Queue a rollback snapshot and re-check ownership after any earlier writes settle. */
+export function saveActiveRepIfCurrent(
+  data: PersistedActiveRep,
+  isCurrentOwner: () => boolean | Promise<boolean>,
+): Promise<boolean> {
+  const result = writeChain.then(() => writeActiveRepForCurrentOwner(data, isCurrentOwner));
+  writeChain = result.then(() => undefined, () => undefined);
   return result;
 }

@@ -3,6 +3,7 @@ import { createLegacyBackupStore } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
 
 export const USER_STATE_KEY = 'tempo_user_state';
+export const USER_STATE_QUARANTINE_KEY = 'tempo_user_state_quarantine';
 export const ACCOUNT_RESET_PENDING_KEY = 'tempo_account_reset_pending';
 
 const STORAGE_VERSION = 2;
@@ -27,6 +28,21 @@ export interface LoadedUserState {
   ownerId: CacheOwner;
 }
 
+export type UnreadableUserStateReason = 'malformed-json' | 'unsupported-format';
+
+export class UnreadableUserStateError extends Error {
+  readonly name = 'UnreadableUserStateError';
+
+  constructor(
+    readonly reason: UnreadableUserStateReason,
+    readonly quarantineCopied = false,
+  ) {
+    super(reason === 'malformed-json'
+      ? 'Saved local user state is malformed.'
+      : 'Saved local user state uses an unsupported format.');
+  }
+}
+
 export interface UserStateStorageBackend {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -39,15 +55,128 @@ export interface UserStateStoreOptions {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRecordArray(value: unknown): value is Record<string, unknown>[] {
+  return Array.isArray(value) && value.every(isRecord);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isOptionalFieldsValid(
+  record: Record<string, unknown>,
+  keys: string[],
+  isValid: (value: unknown) => boolean,
+): boolean {
+  return keys.every(key => record[key] === undefined || isValid(record[key]));
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every(isFiniteNumber);
+}
+
+function isStringArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+function isNumberRecord(value: unknown): boolean {
+  return isRecord(value) && Object.values(value).every(isFiniteNumber);
+}
+
+function isScheduledRep(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.id === 'string' &&
+    isFiniteNumber(value.hour) && Number.isInteger(value.hour) && value.hour >= 0 && value.hour <= 23 &&
+    isFiniteNumber(value.minute) && Number.isInteger(value.minute) && value.minute >= 0 && value.minute <= 59 &&
+    isNumberArray(value.daysOfWeek) &&
+    value.daysOfWeek.every(day => Number.isInteger(day) && day >= 0 && day <= 6) &&
+    isFiniteNumber(value.durationMinutes) &&
+    typeof value.enabled === 'boolean' &&
+    isOptionalFieldsValid(value, ['mode', 'depth', 'category', 'label', 'escapeRoute'], item => typeof item === 'string');
+}
+
+function isPauseBlock(value: unknown): boolean {
+  return isRecord(value) &&
+    (value.type === 'urge' || value.type === 'valid') &&
+    isFiniteNumber(value.startTime) &&
+    isFiniteNumber(value.durationSeconds) &&
+    isOptionalFieldsValid(value, ['pausedAtElapsedSeconds', 'returnedToFocusAtElapsedSeconds'], isFiniteNumber) &&
+    isOptionalFieldsValid(value, ['category', 'note'], item => typeof item === 'string') &&
+    isOptionalFieldsValid(value, ['recalled'], item => typeof item === 'boolean');
+}
+
+function isParkedThought(value: unknown): boolean {
+  return isRecord(value) &&
+    typeof value.text === 'string' &&
+    isFiniteNumber(value.capturedAtSeconds);
+}
+
+function isSessionRecord(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) &&
+    (value.pauses === undefined || (Array.isArray(value.pauses) && value.pauses.every(isPauseBlock))) &&
+    (value.parkedThoughts === undefined ||
+      (Array.isArray(value.parkedThoughts) && value.parkedThoughts.every(isParkedThought)));
+}
+
+function isUserPreferences(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+
+  const booleanKeys = [
+    'soundEnabled', 'hapticsEnabled', 'notificationsEnabled', 'notificationsAsked', 'idleReminderEnabled',
+    'leaveMirrorEnabled', 'pushPermissionAsked', 'notificationsDeferred', 'hasCompletedWarmup',
+    'hasFirstRealReturn', 'achievementHistoryBackfilled', 'hasSeenOvertimeReassurance', 'hasSeenRingCoachmark',
+    'ratingPrompted',
+  ];
+  const stringKeys = [
+    'defaultEscapeRoute', 'customDefaultEscapeRoute', 'onboardingPaywallChoice', 'trainingTime', 'focusGoal',
+    'focusArchetype',
+  ];
+  const numberKeys = ['seenLadderLevel', 'trainingFrequency', 'ratingPromptedAt'];
+  if (!isOptionalFieldsValid(value, booleanKeys, item => typeof item === 'boolean') ||
+      !isOptionalFieldsValid(value, stringKeys, item => typeof item === 'string') ||
+      !isOptionalFieldsValid(value, numberKeys, isFiniteNumber)) return false;
+
+  const stringArrayKeys = ['defaultEscapeRoutes', 'customReflectionTags', 'urgeCategories'];
+  const numberArrayKeys = ['customDurations', 'trainingDays'];
+  if (!isOptionalFieldsValid(value, stringArrayKeys, isStringArray) ||
+      !isOptionalFieldsValid(value, numberArrayKeys, isNumberArray)) return false;
+
+  if (value.scheduledReps !== undefined &&
+      (!Array.isArray(value.scheduledReps) || !value.scheduledReps.every(isScheduledRep))) return false;
+  if (value.trainingFrequencyHistory !== undefined &&
+      (!isRecordArray(value.trainingFrequencyHistory) || !value.trainingFrequencyHistory.every(entry =>
+        isFiniteNumber(entry.effectiveFromWeekStart) && isFiniteNumber(entry.targetDays)))) return false;
+  if (value.achievementUnlockedAt !== undefined && !isNumberRecord(value.achievementUnlockedAt)) return false;
+  if (value.customRitualItems !== undefined &&
+      (!isRecordArray(value.customRitualItems) || !value.customRitualItems.every(item =>
+        typeof item.id === 'string' && typeof item.label === 'string' &&
+        (item.sub === undefined || typeof item.sub === 'string')))) return false;
+
+  return true;
+}
+
+function isSyncMetadata(value: unknown): boolean {
+  return isRecord(value) &&
+    isOptionalFieldsValid(value, ['tomorrowsTaskUpdatedAt'], isFiniteNumber) &&
+    isOptionalFieldsValid(value, ['preferenceUpdatedAt'], isNumberRecord);
 }
 
 function isUserState(value: unknown): value is UserState {
-  return (
-    isRecord(value) &&
-    Array.isArray(value.sessions) &&
-    typeof value.onboardingComplete === 'boolean'
-  );
+  if (!isRecord(value) || !Array.isArray(value.sessions) || !value.sessions.every(isSessionRecord) ||
+      typeof value.onboardingComplete !== 'boolean') return false;
+
+  const recordArrayKeys = ['sessionTombstones', 'repCategories', 'shutdownNotes', 'activeChallenges', 'completedChallenges'];
+  if (!recordArrayKeys.every(key => value[key] === undefined || isRecordArray(value[key]))) return false;
+
+  const recordKeys = ['tomorrowsTask', 'tomorrowsTaskBeforeShutdown'];
+  if (!recordKeys.every(key => value[key] === undefined || isRecord(value[key]))) return false;
+  if (value.preferences !== undefined && !isUserPreferences(value.preferences)) return false;
+
+  const syncMetadata = value.syncMetadata;
+  return syncMetadata === undefined || isSyncMetadata(syncMetadata);
 }
 
 function parseOwner(value: unknown): CacheOwner | undefined {
@@ -56,24 +185,26 @@ function parseOwner(value: unknown): CacheOwner | undefined {
     : undefined;
 }
 
-function parseStoredState(saved: string): LoadedUserState | null {
+function parseStoredState(saved: string): LoadedUserState {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(saved) as unknown;
-    if (isRecord(parsed) && parsed.version === STORAGE_VERSION && isUserState(parsed.state)) {
-      const ownerId = parseOwner(parsed.ownerId);
-      return ownerId === undefined ? null : { state: parsed.state, ownerId };
-    }
-    if (isRecord(parsed) && parsed.version === 1 && isUserState(parsed.state)) {
-      const hasOwner = Object.prototype.hasOwnProperty.call(parsed, 'ownerId');
-      const ownerId = hasOwner ? parseOwner(parsed.ownerId) : 'legacy-unknown';
-      return ownerId === undefined ? null : { state: parsed.state, ownerId };
-    }
-    // Pre-envelope builds also cannot prove that a cache was never account-linked.
-    if (isUserState(parsed)) return { state: parsed, ownerId: 'legacy-unknown' };
-    return null;
+    parsed = JSON.parse(saved) as unknown;
   } catch {
-    return null;
+    throw new UnreadableUserStateError('malformed-json');
   }
+
+  if (isRecord(parsed) && parsed.version === STORAGE_VERSION && isUserState(parsed.state)) {
+    const ownerId = parseOwner(parsed.ownerId);
+    if (ownerId !== undefined) return { state: parsed.state, ownerId };
+  }
+  if (isRecord(parsed) && parsed.version === 1 && isUserState(parsed.state)) {
+    const hasOwner = Object.prototype.hasOwnProperty.call(parsed, 'ownerId');
+    const ownerId = hasOwner ? parseOwner(parsed.ownerId) : 'legacy-unknown';
+    if (ownerId !== undefined) return { state: parsed.state, ownerId };
+  }
+  // Pre-envelope builds also cannot prove that a cache was never account-linked.
+  if (isUserState(parsed)) return { state: parsed, ownerId: 'legacy-unknown' };
+  throw new UnreadableUserStateError('unsupported-format');
 }
 
 function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMarker | null {
@@ -99,15 +230,64 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
   const legacyBackups = createLegacyBackupStore(backend);
   // Owner of the cache as this store last wrote it. Undefined until the first save.
   let storedOwner: CacheOwner | undefined;
+  let unreadableStateError: UnreadableUserStateError | null = null;
+
+  const failForExistingQuarantine = async (raw: string): Promise<never> => {
+    let reason: UnreadableUserStateReason = 'unsupported-format';
+    try {
+      parseStoredState(raw);
+    } catch (error) {
+      if (error instanceof UnreadableUserStateError) reason = error.reason;
+      else throw error;
+    }
+    unreadableStateError = new UnreadableUserStateError(reason, true);
+    throw unreadableStateError;
+  };
+
+  const quarantineUnreadableState = async (
+    raw: string,
+    reason: UnreadableUserStateReason,
+  ): Promise<never> => {
+    let quarantineCopied = false;
+    try {
+      const existing = await backend.getItem(USER_STATE_QUARANTINE_KEY);
+      if (existing === null) {
+        await backend.setItem(USER_STATE_QUARANTINE_KEY, raw);
+        quarantineCopied = true;
+      } else {
+        quarantineCopied = existing === raw;
+      }
+    } catch {
+      // The original remains untouched in USER_STATE_KEY if copying is unavailable.
+    }
+    unreadableStateError = new UnreadableUserStateError(reason, quarantineCopied);
+    throw unreadableStateError;
+  };
+
+  const parseSavedState = async (raw: string): Promise<LoadedUserState> => {
+    try {
+      return parseStoredState(raw);
+    } catch (error) {
+      if (error instanceof UnreadableUserStateError) {
+        return quarantineUnreadableState(raw, error.reason);
+      }
+      throw error;
+    }
+  };
 
   const save = async (state: UserState, ownerId: CacheOwner = null): Promise<void> => {
+    if (unreadableStateError) throw unreadableStateError;
     // F-058: an old cache with no recorded owner is not overwritten with another
     // owner's data until a copy of it is stored. If the copy fails, the save fails
     // and the old cache stays in place.
-    if (ownerId !== 'legacy-unknown' && (storedOwner === undefined || storedOwner === 'legacy-unknown')) {
+    if (storedOwner === undefined || storedOwner === 'legacy-unknown') {
       const previousRaw = await backend.getItem(USER_STATE_KEY);
-      const previous = previousRaw ? parseStoredState(previousRaw) : null;
-      if (previous?.ownerId === 'legacy-unknown') {
+      const previous = previousRaw === null ? null : await parseSavedState(previousRaw);
+      if (previousRaw === null) {
+        const quarantined = await backend.getItem(USER_STATE_QUARANTINE_KEY);
+        if (quarantined !== null) return failForExistingQuarantine(quarantined);
+      }
+      if (ownerId !== 'legacy-unknown' && previous?.ownerId === 'legacy-unknown') {
         const backup = await legacyBackups.saveReplacedCache({
           legacy: previous.state,
           ownerId,
@@ -137,14 +317,15 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
             // Safe to retain: the marker still says cancelled on the next load.
           }
           const saved = await backend.getItem(USER_STATE_KEY);
-          return saved ? parseStoredState(saved) : null;
+          return saved === null ? null : parseSavedState(saved);
         }
         if (marker?.status === 'pending') {
           try {
             await save(marker.freshState, null);
             if (marker.deletesAccount) await legacyBackups.clear();
             await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
-          } catch {
+          } catch (error) {
+            if (error instanceof UnreadableUserStateError) throw error;
             // The marker retains the intended replacement for the next launch.
           }
           return { state: marker.freshState, ownerId: null };
@@ -153,15 +334,22 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         // Legacy timestamp markers lack a replacement state, so preserve the
         // prior privacy-safe behavior while upgrading from the first build.
         try {
+          const saved = await backend.getItem(USER_STATE_KEY);
+          // Unreadable state is quarantined and thrown, never deleted unseen.
+          if (saved !== null) await parseSavedState(saved);
           await backend.removeItem(USER_STATE_KEY);
           await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
-        } catch {
+        } catch (error) {
+          if (error instanceof UnreadableUserStateError) throw error;
           // Returning null remains privacy-safe and lets AppRoot write fresh state.
         }
         return null;
       }
       const saved = await backend.getItem(USER_STATE_KEY);
-      return saved ? parseStoredState(saved) : null;
+      if (saved !== null) return parseSavedState(saved);
+      const quarantined = await backend.getItem(USER_STATE_QUARANTINE_KEY);
+      if (quarantined !== null) return failForExistingQuarantine(quarantined);
+      return null;
     },
     save,
     async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean } = {}): Promise<void> {
@@ -210,6 +398,9 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       // marker can only restore its explicit fresh state or remain cancelled.
       await backend.removeItem(USER_STATE_KEY);
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+      await backend.removeItem(USER_STATE_QUARANTINE_KEY);
+      unreadableStateError = null;
+      storedOwner = undefined;
     },
   };
 }

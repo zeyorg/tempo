@@ -45,12 +45,36 @@ test('recovery cleanup still sweeps every orphan when no known activity was pers
   assert.deepStrictEqual(calls, ['sweep:null']);
 });
 
-test('both unfinished-rep choices run the shared activity cleanup before changing durable recovery state', () => {
+// A bare indexOf comparison passes when a marker is missing (-1 < n), so both markers must exist.
+function assertInOrder(text: string, first: string, second: string): void {
+  const a = text.indexOf(first);
+  const b = text.indexOf(second);
+  assert.ok(a >= 0 && b >= 0 && a < b, 'marker missing or out of order: ' + first + ' / ' + second);
+}
+
+test('unfinished-rep choices persist their decision before cleaning up native activity state', () => {
   const appRootSource = fs.readFileSync(
     path.join(__dirname, '..', 'src', 'app', 'AppRoot.tsx'),
     'utf8',
   );
+  const recoveryBranch = appRootSource.slice(
+    appRootSource.indexOf("if (screen === 'unfinishedRep' && staleRecovery)"),
+    appRootSource.indexOf("if (screen === 'onboarding')"),
+  );
+  const reviewStart = recoveryBranch.indexOf('const review = async () =>');
+  const discardStart = recoveryBranch.indexOf('const discard = () =>');
+  const review = recoveryBranch.slice(reviewStart, discardStart);
+  const discard = recoveryBranch.slice(discardStart);
 
-  assert.match(appRootSource, /onReview=\{\(\) => \{\s*cleanUpActivity\(\);[\s\S]*?saveActiveRep\(\{/);
-  assert.match(appRootSource, /onDiscard=\{\(\) => \{\s*cleanUpActivity\(\);[\s\S]*?saveActiveRep\(null\)/);
+  assert.ok(reviewStart >= 0 && discardStart > reviewStart);
+  assertInOrder(review, 'await writeActiveRep(reviewSnapshot)', 'cleanUpActivity()');
+  assertInOrder(review, 'cleanUpActivity()', "navigate('rate')");
+  assertInOrder(discard, 'writeActiveRep(null)', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', "navigate('dashboard', 'back')");
+  // A failed persist must return before native cleanup or navigation.
+  const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
+  assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
+  // Discard cleans up only inside the successful write branch.
+  assertInOrder(discard, '.then(', 'cleanUpActivity()');
+  assertInOrder(discard, 'cleanUpActivity()', '.catch(');
 });

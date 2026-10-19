@@ -8,6 +8,7 @@ import {
   recomputeResumedElapsedSeconds,
   resolveResumedTimerState,
   STALE_REP_MAX_AGE_MS,
+  selectActiveRepSnapshotForRollback,
 } from '../src/shared/lib/activeRepPersistence';
 import { hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 
@@ -66,6 +67,7 @@ test('staleness: a custom cutoff overrides the default', () => {
 
 const STALE_SNAPSHOT: PersistedActiveRep = {
   version: 1,
+  ownerId: 'account-a',
   screen: 'timer',
   sessionConfig: {
     id: 'stale-1',
@@ -86,6 +88,18 @@ const STALE_SNAPSHOT: PersistedActiveRep = {
   liveActivityId: 'activity-1',
   savedAt: 1_390_000,
 };
+
+test('account-exit rollback prefers a newer queued snapshot only for its initiating owner', () => {
+  const latest = {
+    ...STALE_SNAPSHOT,
+    sessionConfig: { ...STALE_SNAPSHOT.sessionConfig, id: 'latest-queued-rep' },
+    savedAt: STALE_SNAPSHOT.savedAt + 1,
+  };
+  assert.strictEqual(selectActiveRepSnapshotForRollback(null, latest, 'account-a'), latest);
+  assert.strictEqual(selectActiveRepSnapshotForRollback(STALE_SNAPSHOT, latest, 'account-a'), latest);
+  assert.strictEqual(selectActiveRepSnapshotForRollback(STALE_SNAPSHOT, latest, 'account-b'), STALE_SNAPSHOT);
+  assert.strictEqual(selectActiveRepSnapshotForRollback(null, latest, 'account-b'), null);
+});
 
 test('stale recovery: running duration stops at the last reliable saved snapshot', () => {
   assert.strictEqual(getReliableRecoveryElapsedSeconds(STALE_SNAPSHOT), 5 * 60 + 30);

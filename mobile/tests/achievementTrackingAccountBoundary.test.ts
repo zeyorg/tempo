@@ -51,7 +51,7 @@ test('adoptAchievementUnlockTrackingForNewOwner is declared once, clears the bas
 // every verified/current guard above it has already passed (F-099
 // successful-adoption fix).
 test('handleSignedIn adopts tracking for a DIFFERENT account\'s verified sign-in, not on a same-owner merge', () => {
-  const block = sliceFrom(appRoot, "A different account's identity is taking over");
+  const block = sliceFrom(appRoot, 'const commitSignInAdoption = () => {');
   assert.match(block, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
 });
 
@@ -72,22 +72,28 @@ test('handleDeleteAccount resets tracking before replacing local state with a fr
 // "device has another account's leftovers, adopt the cloud copy verbatim"),
 // entirely separate from handleSignedIn's. A prior version of this fix only
 // reset tracking at the three AppRoot-level call sites above and missed
-// these two -- an independent review caught it. Both must invoke the
-// `onDifferentAccountAdopted` callback threaded in from AppRoot -- which is
-// now adoptAchievementUnlockTrackingForNewOwner, not the bare reset, since
-// both call sites only ever fire after their own verified/current checks
-// pass (see the test just below).
-test('useCloudSync\'s initial-pull effect invokes onDifferentAccountAdopted on its own !sameOwner path', () => {
+// these two -- an independent review caught it. Both now commit the callback
+// inside account cleanup, after its final owner validation.
+test('useCloudSync initial-pull adoption is committed from the account-cleanup callback', () => {
   const block = sliceFrom(useCloudSyncSource, 'const { remote, userId, sameOwner } = result;');
-  assert.match(block, /if \(!sameOwner\) onDifferentAccountAdopted\?\.\(\);/);
+  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(userId, commit\)[\s\S]*commitAdoption/);
+  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
 });
 
-test('useCloudSync\'s foreground-reconcile effect invokes onDifferentAccountAdopted on its own separate !sameOwner path', () => {
-  const block = sliceFrom(useCloudSyncSource, "const sub = AppState.addEventListener('change', status => {", 1400);
-  assert.match(block, /if \(!result\.sameOwner\) onDifferentAccountAdopted\?\.\(\);/);
+test('useCloudSync foreground adoption is committed from the account-cleanup callback', () => {
+  const block = sliceFrom(useCloudSyncSource, "const sub = AppState.addEventListener('change', status => {", 2500);
+  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(result\.userId, commit\)[\s\S]*commitAdoption/);
+  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!result\.sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
 });
 
 test('AppRoot wires adoptAchievementUnlockTrackingForNewOwner (not the bare reset) into useCloudSync\'s onDifferentAccountAdopted parameter', () => {
   const block = sliceFrom(appRoot, 'useCloudSync(', 700);
   assert.match(block, /adoptAchievementUnlockTrackingForNewOwner,/);
+});
+
+test('AppRoot wires account-owned active-rep cleanup before cloud-owner adoption', () => {
+  const callback = sliceFrom(appRoot, 'const commitCloudOwnerChange = useCallback');
+  assert.match(callback, /clearActiveRepForAccountBoundary\(userId, false, undefined, commit\)/);
+  const block = sliceFrom(appRoot, 'useCloudSync(', 700);
+  assert.match(block, /commitCloudOwnerChange,/);
 });
