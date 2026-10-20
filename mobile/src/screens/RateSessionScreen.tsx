@@ -19,12 +19,14 @@ import {
 } from '../shared/types';
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
+import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
+import { canDiscardRateRep } from '../shared/lib/rateDiscard';
 
 function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
   const reduceMotion = useReducedMotionPreference();
@@ -57,7 +59,8 @@ function Pill<T extends string>({ value, label, active, onPress }: { value: T; l
 export function RateSession({
   activeSession,
   onSave,
-  onDiscard,
+  onBack,
+  onDiscardRep,
   urgeCategories,
   preferences,
   onAddCustomTag,
@@ -81,7 +84,8 @@ export function RateSession({
       category?: string;
     },
   ) => void;
-  onDiscard: () => void;
+  onBack: () => void;
+  onDiscardRep: () => void;
   urgeCategories?: string[];
   preferences?: UserPreferences;
   // Persists a newly typed tag to the user's saved tag set (TEM-249). Optional
@@ -100,6 +104,9 @@ export function RateSession({
   const [recoveredUrgePauses, setRecoveredUrgePauses] = useState<PauseBlock[]>(initialUrgePauses);
   const urgePauses = isRecoveredRep ? recoveredUrgePauses : initialUrgePauses;
   const hadUrge = urgePauses.length > 0;
+  const canDiscard = canDiscardRateRep(activeSession, hadUrge);
+  const [confirmBackVisible, setConfirmBackVisible] = useState(false);
+  const [confirmDiscardVisible, setConfirmDiscardVisible] = useState(false);
 
   // Edit-on-return: duration defaults to the measured wall-clock time; the user
   // can optionally trim a drifted/forgotten tail. Non-destructive.
@@ -318,7 +325,7 @@ export function RateSession({
   return (
     <Screen>
       <View className="mb-6 flex-row items-center justify-between">
-        <IconButton icon={ArrowLeft} label="Back" onPress={onDiscard} />
+        <IconButton icon={ArrowLeft} label="Back" onPress={activeSession.isManual ? () => setConfirmBackVisible(true) : onBack} />
         <Text className="text-lg font-bold text-ink">{saveLabel}</Text>
         <View className="h-10 w-10" />
       </View>
@@ -420,6 +427,16 @@ export function RateSession({
       >
         {saveLabel}
       </Button>
+      {canDiscard && (
+        <MotionPressable
+          onPress={() => setConfirmDiscardVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Discard rep"
+          className="mb-4 items-center justify-center py-3"
+        >
+          <Text className="text-sm font-semibold text-rust">Discard rep</Text>
+        </MotionPressable>
+      )}
 
       {/* Duration — measured wall-clock, optionally editable */}
       <Card className="mb-4">
@@ -781,6 +798,26 @@ export function RateSession({
       {showReflection && !isRecovery && (
         <TextField value={note} onChangeText={setNote} placeholder="Optional note..." accessibilityLabel="Reflection note" multiline />
       )}
+      <ConfirmSheet
+        visible={confirmBackVisible}
+        title="Discard this entry?"
+        description="Your unsaved entry will be lost."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        destructive
+        onConfirm={() => { setConfirmBackVisible(false); onBack(); }}
+        onCancel={() => setConfirmBackVisible(false)}
+      />
+      <ConfirmSheet
+        visible={confirmDiscardVisible}
+        title="Discard this rep?"
+        description="Nothing will be saved, so it won't count toward your reps or streak."
+        confirmLabel="Discard rep"
+        cancelLabel="Keep rep"
+        destructive
+        onConfirm={() => { setConfirmDiscardVisible(false); onDiscardRep(); }}
+        onCancel={() => setConfirmDiscardVisible(false)}
+      />
     </Screen>
   );
 }

@@ -90,7 +90,7 @@ import {
   resolveResumedTimerState,
 } from '../shared/lib/activeRepPersistence';
 import type { ActiveRepOperationState, ActiveRepOwner, PersistedActiveRep } from '../shared/lib/activeRepPersistence';
-import { consumePendingLiveActivityAction, endLiveActivity, endOrphanedLiveActivities } from '../modules/liveActivity';
+import { consumePendingLiveActivityAction, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivityCleanup';
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
@@ -102,6 +102,7 @@ import { establishSessionFromUrl, getAuthCallbackKind, signOut as authSignOut, d
 import {
   deactivateLiveActivityPushBeforeSignOut,
   deactivateLiveActivityPushForAccountChange,
+  endRepLiveActivity,
   restoreLiveActivityPushAfterFailedSignOut,
   restoreLiveActivityPushAfterFailedAccountChange,
 } from '../supabase/pushTokens';
@@ -789,7 +790,7 @@ function TempoApp() {
       }
       if (activityId) {
         consumePendingLiveActivityAction(activityId);
-        endLiveActivity(activityId);
+        void endRepLiveActivity(activityId);
       }
       if (clearSnapshot) endOrphanedLiveActivities(null);
       if (clearSnapshot && persisted?.idleNudgeId) {
@@ -898,7 +899,7 @@ function TempoApp() {
         // appears, so end it without clearing the durable recovery record.
         if (persisted.liveActivityId) {
           consumePendingLiveActivityAction(persisted.liveActivityId);
-          endLiveActivity(persisted.liveActivityId);
+          void endRepLiveActivity(persisted.liveActivityId);
         } else {
           endOrphanedLiveActivities(null);
         }
@@ -2627,7 +2628,7 @@ function TempoApp() {
       const cleanUpActivity = () => {
         cleanUpRecoveredLiveActivities(staleRecovery.liveActivityId, {
           consumePendingAction: consumePendingLiveActivityAction,
-          endActivity: endLiveActivity,
+          endActivity: endRepLiveActivity,
           endOrphanedActivities: endOrphanedLiveActivities,
         });
         // F-136: neither exit path previously reached the idle nudge's id
@@ -3060,7 +3061,7 @@ function TempoApp() {
             if (existing.some(t => t.toLowerCase() === tag.toLowerCase())) return prev;
             return { ...prev, preferences: { ...(prev.preferences || {}), customReflectionTags: [...existing, tag] } };
           })}
-          onDiscard={() => {
+          onBack={() => {
             if (!isCurrentOperation()) return;
             // Manual log entries have no timer to return to -- back means discard.
             // Timer-originated reps (finished/left early) should resume exactly
@@ -3081,6 +3082,25 @@ function TempoApp() {
               }).catch(error => {
                 if (!isCurrentOperation()) return;
                 console.warn('[tempo] rated rep discard failed:', error instanceof Error ? error.message : error);
+                activeRepWriteRetryActionRef.current = discard;
+                showActiveRepWriteFailure();
+              });
+            };
+            discard();
+          }}
+          onDiscardRep={() => {
+            if (!isCurrentOperation()) return;
+            // The timer already ended this rep's Live Activity and push row on finish/leave (TEM-309), so discard needs no server call.
+            const discard = () => {
+              if (!isCurrentOperation()) return;
+              void writeActiveRep(null).then(() => {
+                if (!isCurrentOperation()) return;
+                setActiveSession(null);
+                setTimerResumeState(undefined);
+                navigate('dashboard', 'back');
+              }).catch(error => {
+                if (!isCurrentOperation()) return;
+                console.warn('[tempo] rep discard failed:', error instanceof Error ? error.message : error);
                 activeRepWriteRetryActionRef.current = discard;
                 showActiveRepWriteFailure();
               });

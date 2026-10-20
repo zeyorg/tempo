@@ -333,6 +333,7 @@ export function createIdleWrapUpNudgeCoordinator({
 
     // Keep ownership internally so the next serialized generation can cancel
     // this request, but never publish a superseded ID to progress persistence.
+    // shortcut: a kill between the native schedule and the snapshot write orphans the nudge, upgrade by persisting a generated identifier before scheduling.
     requestId = nextId;
     requestDueAt = dueAt;
     if (!mounted || desiredDueAt !== dueAt) return;

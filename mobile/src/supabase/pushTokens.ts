@@ -1,6 +1,7 @@
 import { supabase, isSupabaseConfigured } from './client';
 import { getSyncUserId } from './sync';
 import { getDeviceId } from '../storage/deviceId';
+import { endLiveActivity } from '../modules/liveActivity';
 
 /** Sandbox vs production APNs host depends on which provisioning profile the
  *  binary was signed with -- Development profiles get aps-environment:
@@ -69,7 +70,12 @@ export async function registerLiveActivityPushToken(params: {
       sent_at: null,
       apns_status: null,
     });
-    if (error) console.warn('[tempo] failed to register live activity push token:', error.message);
+    if (error) {
+      console.warn('[tempo] failed to register live activity push token:', error.message);
+    } else if (params.isStillCurrent && !params.isStillCurrent()) {
+      // A rep that ended mid-upsert was deactivated before this row existed.
+      await cancelLiveActivityPush(params.activityId);
+    }
     return;
   }
 
@@ -110,8 +116,18 @@ export async function cancelLiveActivityPush(activityId: string): Promise<void> 
   const { error } = await supabase
     .from('live_activity_push_tokens')
     .update({ sent_at: new Date().toISOString() })
-    .eq('activity_id', activityId);
+    .eq('activity_id', activityId)
+    .is('sent_at', null);
   if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
+}
+
+/** Ends the native Live Activity and deactivates its server push row. Never
+ *  rejects: a failed deactivation is logged, and the native end has already happened. */
+export function endRepLiveActivity(activityId: string): Promise<void> {
+  endLiveActivity(activityId);
+  return cancelLiveActivityPush(activityId).catch(error => {
+    console.warn('[tempo] failed to deactivate live activity push row:', error instanceof Error ? error.message : error);
+  });
 }
 
 /** Deactivate an account's pending row while its JWT is still installed. */

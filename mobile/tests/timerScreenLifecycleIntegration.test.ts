@@ -41,6 +41,7 @@ const runtime: any = {
   liveActivityStartResults: [] as Array<Promise<string | null>>,
   liveActivityListeners: new Set<(event: { activityId: string; token: string }) => void>(),
   liveActivityEnds: [] as string[],
+  serverDeactivations: [] as string[],
   liveActivityUpdates: [] as any[][],
   consumedActions: [] as Array<{ action: string; atMs: number } | null>,
   scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
@@ -59,6 +60,7 @@ function resetRuntime() {
   runtime.liveActivityStartResults = [];
   runtime.liveActivityListeners = new Set();
   runtime.liveActivityEnds = [];
+  runtime.serverDeactivations = [];
   runtime.liveActivityUpdates = [];
   runtime.consumedActions = [];
   runtime.scheduler = {
@@ -226,7 +228,11 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/lib/sounds': () => ({ playSound: () => {}, preloadSound: () => {} }),
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
-  '../supabase/pushTokens': () => ({ cancelLiveActivityPush: () => {}, registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload) }),
+  '../supabase/pushTokens': () => ({
+    cancelLiveActivityPush: () => {},
+    registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload),
+    endRepLiveActivity: (id: string) => { runtime.serverDeactivations.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
+  }),
   '../supabase/sync': () => ({ getSyncUserId: async () => 'account-a' }),
   '../shared/lib/notifications': () => {
     const actual = notificationModule;
@@ -662,6 +668,7 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   pending.resolve('late-activity');
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('late-activity'));
+  assert.ok(runtime.serverDeactivations.includes('late-activity'), 'start-then-discard deactivates the late row');
   assert.deepStrictEqual(runtime.registrations.map(item => item.activityId), ['activity-2']);
   assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.liveActivityId === 'late-activity'), false);
   replacement.unmount();
@@ -679,4 +686,94 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   await settle();
   rejectedStart.unmount();
   assert.strictEqual(runtime.registrations.length, 0);
+}));
+
+test('TimerView unmount deactivates the server push row of the activity it ends', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-unmount'));
+  const mount = mountTimer(makeProps({ resumeState: runningResumeState() }));
+  await settle();
+  mount.unmount();
+  assert.ok(runtime.liveActivityEnds.includes('activity-unmount'));
+  assert.ok(runtime.serverDeactivations.includes('activity-unmount'));
+}));
+
+test('TimerView finish deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-finish'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 1500, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'Finish rep');
+  mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
+  await settle();
+  assert.ok(runtime.liveActivityEnds.includes('activity-finish'));
+  assert.ok(runtime.serverDeactivations.includes('activity-finish'));
+}));
+
+test('TimerView leave deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-leave'));
+  let left = false;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+    onLeaveEarly: () => { left = true; },
+  }));
+  await settle();
+  findElement(mount.tree, node => node.props?.label === 'Leave early').props.onPress();
+  mount.render();
+  findElement(mount.tree, node => node.props?.title === 'Leave this rep?').props.onConfirm();
+  mount.render();
+  pressByLabel(mount.tree, 'Had to go, life stuff. Rep saved, not Escaped.');
+  assert.ok(left, 'the leave choice reports the rep as left early');
+  mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
+  await settle();
+  assert.ok(runtime.liveActivityEnds.includes('activity-leave'));
+  assert.ok(runtime.serverDeactivations.includes('activity-leave'));
+}));
+
+test('TimerView relaunch into paused cancels the persisted idle nudge and schedules none', async () => withRuntime(async () => {
+  runtime.scheduler.active.add('persisted-nudge');
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState({ repState: 'paused', idleNudgeId: 'persisted-nudge' }),
+    idleReminderEnabled: true,
+  }));
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: any) => call.id), ['persisted-nudge']);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  mount.unmount();
+}));
+
+test('TimerView relaunch into urge cancels the persisted idle nudge and schedules none', async () => withRuntime(async () => {
+  runtime.scheduler.active.add('persisted-nudge');
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState({ repState: 'urge', pauseStart: runtime.now - 5_000, idleNudgeId: 'persisted-nudge' }),
+    idleReminderEnabled: true,
+  }));
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: any) => call.id), ['persisted-nudge']);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  mount.unmount();
+}));
+
+test('TimerView relaunch into running replaces the persisted idle nudge with one fresh request from current elapsed', async () => withRuntime(async () => {
+  runtime.scheduler.active.add('persisted-nudge');
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState({ accumulatedMs: 600_000, runStartMs: runtime.now, idleNudgeId: 'persisted-nudge' }),
+    idleReminderEnabled: true,
+  }));
+  await settle();
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: any) => call.id), ['persisted-nudge']);
+  // 25 min target + 15 min buffer - 10 min elapsed
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: any) => call.delay), [1800]);
+  assert.deepStrictEqual([...runtime.scheduler.active], ['nudge-1']);
+  mount.unmount();
 }));

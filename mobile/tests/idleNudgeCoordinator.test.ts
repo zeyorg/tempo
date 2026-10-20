@@ -3,6 +3,7 @@ import assert from 'assert';
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
 const { createIdleWrapUpNudgeCoordinator } = require('../src/shared/lib/notifications');
+const { idleWrapUpDueAtMs } = require('../src/shared/lib/activeRepLifecycle');
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -169,4 +170,88 @@ test('idle nudge coordinator handles past deadlines, pause/resume, and unmount w
   await unmount;
   assert.deepStrictEqual([...scheduler.active], []);
   assert.ok(changes.includes(activeId), 'active nudge ownership is reported while mounted');
+});
+
+// TimerScreen's mount calls: setMounted(true), then one setDesiredDueAt from
+// idleWrapUpDueAtMs. A relaunch is a new coordinator seeded with the nudge ID
+// that survived the kill, because the OS keeps that request pending.
+function relaunch(scheduler: ReturnType<typeof createScheduler>, persistedId: string | null, running: boolean, elapsedSeconds = 0) {
+  const { controller, changes } = makeController(scheduler, persistedId);
+  return {
+    changes,
+    mount: async () => {
+      await controller.setMounted(true);
+      await controller.setDesiredDueAt(idleWrapUpDueAtMs({
+        enabled: true,
+        running,
+        targetMinutes: 30,
+        elapsedSeconds,
+        nowMs: scheduler.now(),
+      }));
+    },
+  };
+}
+
+test('idle due time is owed only by a running rep with a target', () => {
+  const base = { enabled: true, running: true, targetMinutes: 30, elapsedSeconds: 600, nowMs: 1_000_000 };
+  // 30 min target + 15 min buffer - 10 min elapsed = 35 min
+  assert.strictEqual(idleWrapUpDueAtMs(base), 1_000_000 + 2_100_000);
+  assert.strictEqual(idleWrapUpDueAtMs({ ...base, running: false }), null, 'paused and urge');
+  assert.strictEqual(idleWrapUpDueAtMs({ ...base, enabled: false }), null, 'toggle off or Recovery');
+  assert.strictEqual(idleWrapUpDueAtMs({ ...base, targetMinutes: 0 }), null, 'no target');
+});
+
+test('relaunch into paused or urge cancels the persisted nudge and schedules none', async () => {
+  const scheduler = createScheduler();
+  scheduler.active.add('persisted');
+  const relaunched = relaunch(scheduler, 'persisted', false, 600);
+  await relaunched.mount();
+  assert.deepStrictEqual(scheduler.cancellations.map(call => call.id), ['persisted']);
+  assert.strictEqual(scheduler.scheduled.length, 0);
+  assert.deepStrictEqual([...scheduler.active], []);
+  assert.deepStrictEqual(relaunched.changes, [null]);
+});
+
+test('relaunch into running replaces the persisted nudge with exactly one fresh request', async () => {
+  const scheduler = createScheduler();
+  scheduler.active.add('persisted');
+  const relaunched = relaunch(scheduler, 'persisted', true, 600);
+  await relaunched.mount();
+  assert.deepStrictEqual(scheduler.cancellations.map(call => call.id), ['persisted']);
+  assert.deepStrictEqual(scheduler.scheduled.map(call => call.delay), [2100]);
+  assert.deepStrictEqual([...scheduler.active], ['nudge-1']);
+  assert.deepStrictEqual(relaunched.changes, [null, 'nudge-1']);
+});
+
+test('force-quit while running, then relaunch into paused, leaves no nudge pending', async () => {
+  const scheduler = createScheduler();
+  const beforeKill = relaunch(scheduler, null, true);
+  await beforeKill.mount();
+  const persisted = beforeKill.changes.at(-1) ?? null; // what storage holds at the kill
+  assert.ok(persisted);
+
+  const afterRelaunch = relaunch(scheduler, persisted, false, 120);
+  await afterRelaunch.mount();
+  assert.deepStrictEqual([...scheduler.active], []);
+  assert.strictEqual(scheduler.scheduled.length, 1, 'only the pre-kill schedule happened');
+});
+
+test('repeated kill and relaunch into running never holds two live nudges', async () => {
+  const scheduler = createScheduler();
+  let persisted: string | null = null;
+  for (let session = 0; session < 3; session++) {
+    const relaunched = relaunch(scheduler, persisted, true, session * 60);
+    await relaunched.mount();
+    persisted = relaunched.changes.at(-1) ?? null;
+    assert.strictEqual(scheduler.active.size, 1, `session ${session} holds one request`);
+  }
+  assert.strictEqual(scheduler.scheduled.length, 3);
+});
+
+test('relaunch into running after the persisted nudge already fired schedules one fresh request', async () => {
+  const scheduler = createScheduler(); // 'gone' is no longer pending in the OS
+  const relaunched = relaunch(scheduler, 'gone', true, 600);
+  await relaunched.mount();
+  assert.deepStrictEqual(scheduler.scheduled.map(call => call.delay), [2100]);
+  assert.deepStrictEqual([...scheduler.active], ['nudge-1']);
 });

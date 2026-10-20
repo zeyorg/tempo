@@ -117,6 +117,7 @@ export function endLiveActivity(activityId: string): void {
 // session to resume into, so a Live Activity orphaned by a killed app (or a
 // cleared AsyncStorage) can never linger indefinitely. Pass null to end all
 // of them.
+// shortcut: the sweep ends the OS activity but its server push row stays active until target time, so the sender may push once to an ended activity; upgrade by deactivating this device's rows here if a device run shows a visible update.
 export function endOrphanedLiveActivities(keepActivityId: string | null): void {
   getMod()?.endOrphanedActivities(keepActivityId);
   for (const activityId of activeActivityIds) {

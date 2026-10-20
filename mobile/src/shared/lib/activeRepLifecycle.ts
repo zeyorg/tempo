@@ -18,6 +18,25 @@ export function elapsedSinceClamped(ref: number, now: number = Date.now()): numb
   return Math.max(0, now - ref);
 }
 
+// Absolute time the idle nudge should fire, or null to cancel it. Only a running
+// rep with a target owes one, so every other state yields null.
+export function idleWrapUpDueAtMs({
+  enabled,
+  running,
+  targetMinutes,
+  elapsedSeconds,
+  nowMs,
+}: {
+  enabled: boolean;
+  running: boolean;
+  targetMinutes: number;
+  elapsedSeconds: number;
+  nowMs: number;
+}): number | null {
+  if (!enabled || !running || targetMinutes <= 0) return null;
+  return nowMs + (targetMinutes * 60 + IDLE_WRAP_UP_BUFFER_SECONDS - elapsedSeconds) * 1000;
+}
+
 // A rep's outcome is driven purely by the intentional urge signal now.
 // Backgrounding is never treated as an escape (we can't reliably tell "put the
 // phone down to focus" from "switched to another app"), so it never downgrades
