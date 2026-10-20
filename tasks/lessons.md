@@ -9,6 +9,7 @@
 - For dense circular progress rings, rounded stroke caps can make segments read like pills and exaggerate gaps. Test flat caps when the UI should feel precise and dial-like.
 - If a user asks for "smooth corners" on arc segments, prefer filled arc paths with `cornerRadius` over SVG stroke caps. Stroke caps are all-or-nothing and cannot express a small radius.
 - 2026-06-25: For merge-only PR requests, trust Zey's merge brief unless current GitHub status contradicts it. Query only narrow status fields (`mergeable`, `isDraft`, `statusCheckRollup`, branch names), merge green PRs, and inspect full comments/bodies only when checks fail, conflicts appear, or Zey asks. Do not treat old CodeRabbit review history as current blockers or make speculative fixes from stale bot comments.
+- For Tempo Expo/React Native Web Playwright in isolated worktrees, a `mobile/node_modules` junction caused visibility failures; the same feature source passed after switching to a physical copy. Use a physical copy of the existing dependency tree for E2E runs (`robocopy`; no `npm install`).
 
 # Liquid Glass navigation
 
