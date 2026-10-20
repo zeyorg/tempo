@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   isAuthorizedSchedulerRequest,
+  isPushDue,
   isRateLimited,
   orderDueRows,
   REGISTRATION_LIMITS,
@@ -28,6 +29,25 @@ import {
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
+
+test('the sender skips rows a terminal rep path deactivated, even after their target passed', () => {
+  const now = Date.parse('2026-10-18T11:00:00.000Z');
+  assert.strictEqual(isPushDue({ sent_at: '2026-10-18T10:30:00.000Z', target_at: '2026-10-18T10:00:00.000Z' }, now), false);
+});
+
+test('a row deleted after the sender selected it is not pushed', () => {
+  assert.strictEqual(isPushDue(null, Date.parse('2026-10-18T10:00:00.000Z')), false);
+});
+
+test('an active rep still gets its overtime push once the target passes (TEM-252)', () => {
+  const now = Date.parse('2026-10-18T11:00:00.000Z');
+  assert.strictEqual(isPushDue({ sent_at: null, target_at: '2026-10-18T10:00:00.000Z' }, now), true);
+});
+
+test('an active rep is not pushed before its target is reached', () => {
+  const now = Date.parse('2026-10-18T11:00:00.000Z');
+  assert.strictEqual(isPushDue({ sent_at: null, target_at: '2026-10-18T11:05:00.000Z' }, now), false);
+});
 
 const NOW = Date.UTC(2026, 6, 21, 12, 0, 0);
 const VALID_TOKEN = 'a'.repeat(64);

@@ -1,17 +1,19 @@
 const Module = require('module');
 const originalLoad = Module._load;
 const state = {
-  userId: 'account-a',
+  userId: 'account-a' as string | null,
   deviceId: 'device-abcdefgh',
   configured: true,
-  rows: [],
-  upserts: [],
-  invocations: [],
+  rows: [] as Array<Record<string, any>>,
+  upserts: [] as any[],
+  invocations: [] as any[],
   deactivatedAt: '2026-10-18T10:00:00.000Z',
   rollbackToken: `eyJ2IjoxfQ.${'b'.repeat(64)}`,
-  updateError: null,
+  updateError: null as { message: string } | null,
   invokeError: null,
   sessionError: null,
+  nativeEnds: [] as string[],
+  beforeUpsertCommit: null as null | (() => Promise<void>),
 };
 
 const supabaseMock = {
@@ -19,22 +21,25 @@ const supabaseMock = {
     assert.strictEqual(table, 'live_activity_push_tokens');
     return {
       upsert: async row => {
+        await state.beforeUpsertCommit?.();
         state.upserts.push(row);
+        state.rows = [...state.rows.filter(candidate => candidate.activity_id !== row.activity_id), { ...row }];
         return { error: null };
       },
       update(values) {
-        const filters = [];
+        const filters: Array<[string, string, unknown]> = [];
+        const apply = () => {
+          if (state.updateError) return { data: null, error: state.updateError };
+          const rows = state.rows.filter(candidate => filters.every(([column, , value]) => candidate[column] === value));
+          rows.forEach(row => Object.assign(row, values));
+          return { data: rows.map(row => ({ activity_id: row.activity_id })), error: null };
+        };
         return {
           eq(column, value) { filters.push([column, 'eq', value]); return this; },
           is(column, value) { filters.push([column, 'is', value]); return this; },
-          select: async () => {
-            if (state.updateError) return { data: null, error: state.updateError };
-            const row = state.rows.find(candidate => filters.every(([column, op, value]) =>
-              op === 'eq' ? candidate[column] === value : candidate[column] === value));
-            if (!row) return { data: [], error: null };
-            Object.assign(row, values);
-            return { data: [{ activity_id: row.activity_id }], error: null };
-          },
+          select: async () => apply(),
+          // Awaiting the chain without select() (as cancelLiveActivityPush does) must also apply the update.
+          then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => Promise.resolve(apply()).then(resolve, reject),
         };
       },
     };
@@ -61,6 +66,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
       return state.userId;
     } };
     if (request === '../storage/deviceId') return { getDeviceId: async () => { state.afterDeviceLookup?.(); return state.deviceId; } };
+    if (request === '../modules/liveActivity') return { endLiveActivity: (activityId: string) => { state.nativeEnds.push(activityId); } };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -85,7 +91,76 @@ function reset() {
   state.updateError = null;
   state.invokeError = null;
   state.sessionError = null;
+  state.nativeEnds = [];
 }
+
+test('ending a rep ends its native activity and deactivates only its own active row', async () => {
+  reset();
+  state.rows = [
+    { activity_id: 'activity-abcdefgh', user_id: 'account-a', device_id: 'device-abcdefgh', sent_at: null },
+    { activity_id: 'activity-other00', user_id: 'account-a', device_id: 'device-abcdefgh', sent_at: null },
+  ];
+  await pushTokens.endRepLiveActivity('activity-abcdefgh');
+  assert.deepStrictEqual(state.nativeEnds, ['activity-abcdefgh']);
+  assert.strictEqual(typeof state.rows[0].sent_at, 'string');
+  assert.strictEqual(state.rows[1].sent_at, null);
+});
+
+test('deactivating an already-deactivated row keeps its first deactivation time', async () => {
+  reset();
+  state.rows[0].sent_at = '2026-10-18T10:00:00.000Z';
+  await pushTokens.endRepLiveActivity('activity-abcdefgh');
+  assert.strictEqual(state.rows[0].sent_at, '2026-10-18T10:00:00.000Z');
+});
+
+test('a failed deactivation is logged and never blocks the native end', async () => {
+  reset();
+  state.updateError = { message: 'network down' };
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.join(' ')); };
+  try {
+    await pushTokens.endRepLiveActivity('activity-abcdefgh');
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(state.nativeEnds, ['activity-abcdefgh']);
+  assert.ok(warnings.some(text => text.includes('network down')));
+  assert.strictEqual(state.rows[0].sent_at, null);
+});
+
+test('a signed-out rep still ends natively and writes no push row', async () => {
+  reset();
+  state.userId = null;
+  await pushTokens.endRepLiveActivity('activity-abcdefgh');
+  assert.deepStrictEqual(state.nativeEnds, ['activity-abcdefgh']);
+  assert.strictEqual(state.rows[0].sent_at, null);
+});
+
+test('a rep that ends while its registration is in flight stays deactivated', async () => {
+  reset();
+  state.rows = [];
+  let current = true;
+  state.beforeUpsertCommit = async () => {
+    // The rep ends mid-upsert: its deactivation runs before the row exists.
+    current = false;
+    await pushTokens.cancelLiveActivityPush('activity-abcdefgh');
+  };
+  try {
+    await pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: new Date(1_700_000_000_000),
+      targetMinutes: 25,
+      expectedUserId: 'account-a',
+      isStillCurrent: () => current,
+    });
+  } finally {
+    state.beforeUpsertCommit = null;
+  }
+  assert.strictEqual(state.rows.length, 1);
+  assert.strictEqual(typeof state.rows[0].sent_at, 'string', 'the late row is deactivated again');
+});
 
 test('Live Activity registration binds the row to a stable per-install id', async () => {
   reset();

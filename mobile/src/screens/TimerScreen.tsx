@@ -23,11 +23,11 @@ import { DEFAULT_URGE_CATEGORIES } from '../shared/constants/session';
 import { fireHaptic } from '../shared/lib/haptics';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { formatClock } from '../shared/lib/dateTime';
-import { consumePendingLiveActivityAction, endLiveActivity, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
-import { cancelLiveActivityPush, registerLiveActivityPushToken } from '../supabase/pushTokens';
+import { consumePendingLiveActivityAction, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
+import { cancelLiveActivityPush, endRepLiveActivity, registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { getSyncUserId } from '../supabase/sync';
 import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
-import { elapsedSinceClamped, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
 import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
@@ -475,7 +475,7 @@ export function TimerView({
     // before starting its replacement below, or the user would see two
     // concurrent Live Activities for what's conceptually one rep.
     if (resumeState?.priorLiveActivityId) {
-      endLiveActivity(resumeState.priorLiveActivityId);
+      void endRepLiveActivity(resumeState.priorLiveActivityId);
     }
     const initialElapsed = sessionConfig.durationSeconds ?? 0;
     // Seeded from the same targetMinutes state the screen itself uses (which
@@ -539,7 +539,7 @@ export function TimerView({
       // real Activity that cleanup already had its one chance to end.
       if (cancelled) {
         pendingPushTokens.length = 0;
-        if (id) endLiveActivity(id);
+        if (id) void endRepLiveActivity(id);
         return;
       }
       liveActivityIdRef.current = id;
@@ -587,7 +587,7 @@ export function TimerView({
       unsubscribePushToken();
       pendingPushTokens.length = 0;
       if (liveActivityIdRef.current) {
-        endLiveActivity(liveActivityIdRef.current);
+        void endRepLiveActivity(liveActivityIdRef.current);
         liveActivityIdRef.current = null;
       }
     };
@@ -598,9 +598,13 @@ export function TimerView({
   // its target. The coordinator owns cancellation and replacement across async
   // effect generations; this effect only declares the current absolute deadline.
   useEffect(() => {
-    const shouldSchedule = !isRecovery && idleReminderEnabled && state === 'running' && targetMinutes > 0;
-    const remainingSeconds = targetMinutes * 60 + IDLE_WRAP_UP_BUFFER_SECONDS - elapsedRef.current;
-    const dueAt = shouldSchedule ? Date.now() + remainingSeconds * 1000 : null;
+    const dueAt = idleWrapUpDueAtMs({
+      enabled: !isRecovery && !!idleReminderEnabled,
+      running: state === 'running',
+      targetMinutes,
+      elapsedSeconds: elapsedRef.current,
+      nowMs: Date.now(),
+    });
     void idleNudgeCoordinatorRef.current?.setDesiredDueAt(dueAt);
   }, [awayTimeCorrectionRevision, idleReminderEnabled, isRecovery, state, targetMinutes]);
 

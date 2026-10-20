@@ -7,6 +7,13 @@ const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.t
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
 
+test('AppRoot ends stale and account-boundary Live Activities through the row-deactivating helper', () => {
+  assert.ok(appRoot.includes('void endRepLiveActivity(activityId);'), 'account-boundary clear');
+  assert.ok(appRoot.includes('void endRepLiveActivity(persisted.liveActivityId);'), 'stale prompt');
+  assert.ok(appRoot.includes('endActivity: endRepLiveActivity,'), 'stale recovery');
+  assert.ok(!appRoot.includes('endLiveActivity('), 'no direct native end skips the server deactivation');
+});
+
 test('removed reward and push-permission paths stay removed', () => {
   const combined = [appRoot, appScreens, screenTypes, sessionHelpers].join('\n');
   assert.ok(!combined.includes('LastSavedReward'));

@@ -303,6 +303,13 @@ export type DueRow = {
   target_at: string;
 };
 
+// Only active rows are pushable: a terminal rep path deactivates its row by
+// setting sent_at, and the sender must never push a rep that already ended.
+// null means the row was deleted after the sender selected it.
+export function isPushDue(row: { sent_at: string | null; target_at: string } | null, nowMs: number): boolean {
+  return row !== null && row.sent_at === null && Date.parse(row.target_at) <= nowMs;
+}
+
 /** Signed-in rows first, then oldest-due first inside each group. Without this
  *  a flood of anonymous rows sharing the same due instant could fill the
  *  batch limit every poll and starve real accounts indefinitely. */

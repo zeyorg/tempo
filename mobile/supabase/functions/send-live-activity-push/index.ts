@@ -12,6 +12,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   isAuthorizedSchedulerRequest,
+  isPushDue,
   orderDueRows,
   SCHEDULER_SECRET_HEADER,
 } from "../_shared/liveActivityGuards.ts";
@@ -157,6 +158,15 @@ async function handle(): Promise<Response> {
   let sent = 0;
 
   for (const row of orderDueRows(due)) {
+    // Re-read so a rep that ended mid-batch is not pushed; on a failed read, skip and let the next poll retry.
+    // shortcut: a push already in flight when a rep ends still lands (the re-read only narrows the window to one round trip), upgrade to an atomic claim before the APNs call if a device run shows a late push.
+    const { data: fresh, error: freshError } = await supabase
+      .from("live_activity_push_tokens")
+      .select("sent_at, target_at")
+      .eq("activity_id", row.activity_id)
+      .maybeSingle();
+    if (freshError || !isPushDue(fresh, Date.now())) continue;
+
     const host = row.apns_environment === "production"
       ? "https://api.push.apple.com"
       : "https://api.sandbox.push.apple.com";
