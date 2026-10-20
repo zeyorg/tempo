@@ -584,3 +584,24 @@ test('recovery and rate actions stop after an account-boundary generation change
   assert.ok(rate.indexOf('if (!isCurrentOperation()) return;', rate.indexOf('writeActiveRep(null).then'))
     > rate.indexOf('writeActiveRep(null).then'));
 });
+
+test('TEM-306: a device-local sign-out runs the same signed-out transition as a server sign-out', () => {
+  const start = appRoot.indexOf('const handleSignOut = useCallback(async () => {');
+  const block = appRoot.slice(start, appRoot.indexOf('const handleDeleteAccount', start));
+  const failureEnd = block.indexOf('return;', block.indexOf('if (!outcome.ok)')) + 'return;'.length;
+  const success = block.slice(failureEnd);
+
+  // signOut is ok both for a server-confirmed and a device-only sign-out, so cleanup must not branch on serverRevoked.
+  assert.doesNotMatch(success, /serverRevoked/);
+  for (const step of [
+    'clearActiveRepForAccountBoundary(null, true, persisted)',
+    'ownerIdRef.current = null;',
+    'completeLocalAccountReset(freshState)',
+    'setUserStateRaw(freshState);',
+    'invalidateCloudAuthorization();',
+    'setAccountEmail(null);',
+    'setAccountVerified(false);',
+  ]) {
+    assert.ok(success.includes(step), `signed-out transition is missing: ${step}`);
+  }
+});
