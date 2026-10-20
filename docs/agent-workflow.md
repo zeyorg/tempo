@@ -22,6 +22,8 @@ While editing:
 Before PR:
 - Run the narrowest useful verification command for the task.
 - For structural or behavior changes, run `npm run lint` and `npm test` from `mobile/` when feasible.
+- On a fresh machine, after `npm ci`, run `npx playwright install chromium` once from `mobile/` to install the version-matched browser; npm package installation does not download Playwright browser binaries.
+- Release validation from `mobile/` runs `npm run lint`, `npm run typecheck:tests`, `npm test`, and `npm run test:e2e`. The E2E command starts Expo web on port 8109 by default and runs all seven `tests/verify-*.spec.ts` Playwright specs at 375×812; set `PLAYWRIGHT_PORT` to a unique port when running sessions/worktrees concurrently.
 - If a broad check has unrelated failures, say that plainly in the PR and include the targeted checks that passed.
 - Review the diff for unrelated changes.
 - Open a draft PR by default.

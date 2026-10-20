@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const PORT = 8111;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
-
 test.use({ viewport: { width: 375, height: 812 } });
 
 test('category names expose and enforce the synced 80-character limit', async ({ page }) => {
@@ -23,7 +20,7 @@ test('category names expose and enforce the synced 80-character limit', async ({
     }));
   });
 
-  await page.goto(BASE_URL);
+  await page.goto('/');
   await page.getByRole('button', { name: 'You' }).click();
   await page.getByRole('button', { name: 'Open settings' }).focus();
   await page.keyboard.press('Enter');

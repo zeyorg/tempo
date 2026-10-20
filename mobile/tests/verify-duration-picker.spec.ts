@@ -1,13 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const PORT = process.env.PORT ?? '8199';
-const BASE_URL = `http://localhost:${PORT}`;
 const STORAGE_KEY = 'tempo_user_state';
 
 async function seedReturningUser(page: Page) {
-  await page.addInitScript(([key, value]) => {
+  await page.addInitScript(({ key, value }) => {
     window.localStorage.setItem(key, JSON.stringify(value));
-  }, [STORAGE_KEY, {
+  }, { key: STORAGE_KEY, value: {
     version: 1,
     state: {
       onboardingComplete: true,
@@ -20,13 +18,13 @@ async function seedReturningUser(page: Page) {
       },
       sessions: [],
     },
-  }]);
+  } });
 }
 
 async function seedFirstRepUser(page: Page) {
-  await page.addInitScript(([key, value]) => {
+  await page.addInitScript(({ key, value }) => {
     window.localStorage.setItem(key, JSON.stringify(value));
-  }, [STORAGE_KEY, {
+  }, { key: STORAGE_KEY, value: {
     version: 1,
     state: {
       onboardingComplete: true,
@@ -39,14 +37,14 @@ async function seedFirstRepUser(page: Page) {
       },
       sessions: [],
     },
-  }]);
+  } });
 }
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
 test('custom duration supports cancel and hours-plus-minutes confirmation', async ({ page }) => {
   await seedReturningUser(page);
-  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
 
   await page.getByRole('button', { name: 'Plan session' }).first().click();
   await page.getByRole('button', { name: 'Custom duration' }).click();
@@ -77,7 +75,7 @@ test('custom duration supports cancel and hours-plus-minutes confirmation', asyn
 
 test('first-rep custom duration opens as a full-screen-root overlay', async ({ page }) => {
   await seedFirstRepUser(page);
-  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
 
   await expect(page.getByText('Your first rep', { exact: true })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: 'Custom duration' }).click();
@@ -96,7 +94,7 @@ test('first-rep custom duration opens as a full-screen-root overlay', async ({ p
 
 test('scheduled-rep custom duration cancels cleanly and confirms a long duration', async ({ page }) => {
   await seedReturningUser(page);
-  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 90_000 });
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
 
   await page.getByRole('tab', { name: 'You' }).click();
   await page.getByRole('button', { name: 'Open settings' }).click();

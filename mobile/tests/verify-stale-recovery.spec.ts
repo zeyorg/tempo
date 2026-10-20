@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const PORT = 8173;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
-
 test.use({ viewport: { width: 375, height: 812 } });
 
 test('stale rep survives reload and opens the full recovery editor', async ({ page }) => {
@@ -25,6 +22,7 @@ test('stale rep survives reload and opens the full recovery editor', async ({ pa
     }));
     localStorage.setItem('tempo_active_rep', JSON.stringify({
       version: 1,
+      ownerId: null,
       screen: 'timer',
       sessionConfig: {
         id: 'stale-browser-rep',
@@ -47,7 +45,7 @@ test('stale rep survives reload and opens the full recovery editor', async ({ pa
     }));
   }, { startTime, savedAt });
 
-  await page.goto(BASE_URL);
+  await page.goto('/');
   await expect(page.getByText('Unfinished rep found')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel('Recorded time 5m')).toBeVisible();
   await page.reload();

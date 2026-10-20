@@ -6,8 +6,6 @@ import { expect, test } from '@playwright/test';
 // F-140: Dashboard's primary "Start Rep" CTA must read the risk-aware
 // getRecommendedSession output, not the unadjusted getQuickRepDefaults one,
 // after a signal (e.g. an overestimated last rep) that should shrink it.
-const PORT = 8199;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 test.use({ viewport: { width: 375, height: 812 } });
 test.setTimeout(60000);
@@ -35,7 +33,7 @@ test('F-125: scheduled rep row in Analytics ("You" tab) joins days with " / ", n
       },
     }));
   });
-  await page.goto(BASE_URL);
+  await page.goto('/');
   await page.getByRole('tab', { name: 'You' }).click();
   await expect(page.getByText('Mo / We / Fr')).toBeVisible();
   await expect(page.getByText('Mo · We · Fr')).toHaveCount(0);
@@ -70,7 +68,7 @@ test('F-140: Start Rep CTA reflects the risk-aware recommendation after an overe
       },
     }));
   }, { dayMs: DAY_MS });
-  await page.goto(BASE_URL);
+  await page.goto('/');
 
   await expect(page.getByRole('button', { name: 'Start Rep' })).toBeVisible();
   // The unadjusted quickRep value (45m) must not be what the CTA offers --

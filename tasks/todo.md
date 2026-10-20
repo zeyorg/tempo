@@ -242,6 +242,7 @@
 - Final automated verification: `npm test` — 792 passed, 0 failed; `npm run lint` (`tsc --noEmit`) — exit 0; `git diff --check` — clean. `npm exec expo export -- --platform ios --output-dir C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-ios-export` also bundled the iOS JavaScript successfully.
 - EAS build `048bcce9-e321-40ca-8adf-8f210a1f970d` previously compiled the native Swift change; no new remote build was started. The export validates JS bundling, not native compilation or runtime. Physical iOS first-frame/device behavior remains deferred as requested.
 
+
 ## TEM-285 / TEM-287 / TEM-307 — Local account and active-rep recovery
 
 ### Plan and acceptance checklist
@@ -447,3 +448,56 @@
 - Local web app sign-in after the migration: no "Sync needs attention", no push errors, no REST 4xx responses, and the test account's profile row was written.
 - `npm test`: 898 passed, 0 failed. `npm run lint` passed.
 - Not done: applying the migration to live (needs approval), committing, and moving session pushes off the profile save (follow-up).
+
+## TEM-296 / TEM-310 / TEM-311 — Test infrastructure
+
+### Acceptance checklist
+
+- [x] Read `AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow.md`, and all three Linear issue descriptions and relations.
+- [x] Create an isolated worktree from verified `origin/main` (`e7771400ce85632066ded998db59e9b90b55ddc8`).
+- [x] At initial worktree creation, dependencies were absent; after owner approval, `npm ci` ran once from the lockfile. This continuation verified the existing installation and did not reinstall.
+- [x] Current preflight: `typescript@6.0.3`, `@playwright/test@1.61.1`, and `expo@57.0.12` are present in `mobile/node_modules`.
+- [x] Obtain owner approval for isolated-worktree `npm ci`; the install was lockfile-based and did not change `package.json` or `package-lock.json`.
+- [x] TEM-296: `npm run lint` exited 0; `npm test` reported 794 passed, 0 failed, 794 total (exit 0).
+- [x] TEM-310: Add one documented command to start Expo web and run all seven existing Playwright specs at 375×812; record each result and update release validation docs. `npm run test:e2e` passed all 12 tests across the seven specs.
+- [x] TEM-311: Add a separate test TypeScript config/script, keep the main config unchanged except necessary references, and include it in release validation. The check runs but exits 2 with 126 diagnostics across 21 test files after rebasing; follow-up TEM-314 tracks these errors.
+
+### Planned touchpoints
+
+- `mobile/package.json`: add the E2E and test type-check scripts only.
+- `mobile/tests/playwright.config.ts` and the existing verify specs: centralize Expo web startup, fixed base URL/viewport, and spec discovery.
+- `mobile/tsconfig.tests.json`: type-check the full tests folder without changing the app config.
+- `docs/agent-workflow.md`: document the release-validation command set.
+
+### Verification
+
+- [x] TEM-296 preflight: `npm ci` added 737 packages; TypeScript lint passed; all 794 unit tests passed. Manifest/lockfile diff is empty.
+- [x] Run test type-check and all seven Playwright specs after implementing TEM-310/TEM-311; record exact outcomes below.
+- [x] At the initial review, only requested test-infrastructure/docs/checklist files were changed in the worktree; `package-lock.json` and `mobile/tsconfig.json` were unchanged; `git diff --check` was clean; shared `main` was clean and two commits ahead of `origin/main`; TEM-296/310/311 statuses were Todo/Backlog/Backlog. No commit, PR, or status change had been made at that point.
+
+### Preflight review
+
+- `npm ci` reported 42 dependency advisories (5 moderate, 36 high, 1 critical); no audit fix or dependency changes were made.
+- `npm run lint`: `tsc --noEmit`, exit 0.
+- `npm test`: `794 passed, 0 failed, 794 total`, exit 0. Node emitted a `punycode` deprecation warning.
+- No unit-test failures; no follow-up issue was needed for TEM-296.
+- Continuation preflight: no reinstall; `npm run lint` exited 0 and `npm test` again reported 794 passed, 0 failed, 794 total (exit 0; Node emitted the same `punycode` deprecation warning).
+- `npm run test:e2e`: 12 passed, 0 failed. Per spec: `verify-beta-paywall.spec.ts` 1/1; `verify-category-boundary.spec.ts` 1/1; `verify-stale-recovery.spec.ts` 1/1; `verify-duration-picker.spec.ts` 3/3; `verify-w4e3.spec.ts` 2/2; `verify-w4e2-seeded.spec.ts` 3/3; `verify-w4e2-onboarding-other-label.spec.ts` 1/1.
+- Initial pre-rebase `npm run typecheck:tests`: exit 2 with 70 diagnostics across 17 test files; TEM-314 records that baseline. The latest post-rebase run exits 2 with 126 diagnostics across 21 files. No unrelated test typing was changed to mask the errors.
+
+### Merge-readiness review
+
+- First review pass found that Playwright browser binaries are not downloaded by `npm ci`; documented `npx playwright install chromium` after `npm ci` from `mobile/`.
+- Second review pass found fixed port 8195 could collide across worktrees, contrary to `AGENTS.md`'s unique-port guidance. Changed the default to 8109 (`8099 + TEM-310 % 100`) and added validated `PLAYWRIGHT_PORT` override used by both Expo and Playwright.
+- After those fixes, a fresh three-agent review was attempted but timed out. Completed a direct review of the full current diff; no further actionable findings.
+- Pre-rebase verification: lint exit 0; unit tests 794/794; E2E 12/12 on default port 8109 and 12/12 on override port 8110; invalid port input was rejected before test startup; `git diff --check` clean.
+- The Playwright browser is already cached on this machine, so a clean-cache browser installation plus E2E run was not exercised; the setup step is documented.
+- The local `main` sync has been pushed to `origin/main` at `2aa4d2c`, and the EAS development/preview update workflow succeeded. The test-infrastructure commit is rebased onto that main; only the append-only `tasks/todo.md` conflict needed resolution, preserving both histories. The feature has not yet been merged into local `main` or pushed; no PR or Linear status change has been made.
+
+### Post-rebase verification
+
+- Updated the stale-recovery browser fixture with `ownerId: null`, matching its signed-out local cache; the newer main intentionally rejects ownerless legacy snapshots. Focused test and full E2E suite pass.
+- `npm run lint`: passed. `npm test`: 902 passed, 0 failed.
+- `npm run test:e2e`: 12 passed, 0 failed.
+- `npm run typecheck:tests`: exit 2 with 126 diagnostics across 21 test files; TEM-314 remains the separate follow-up. No unrelated test typing was changed.
+- `git diff --check main...HEAD`: clean.

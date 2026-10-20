@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const PORT = 8112;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
-
 test.use({ viewport: { width: 375, height: 812 } });
 
 test('internal beta paywall promises free access without a fake trial', async ({ page }) => {
@@ -19,7 +16,7 @@ test('internal beta paywall promises free access without a fake trial', async ({
     }));
   });
 
-  await page.goto(BASE_URL);
+  await page.goto('/');
   await page.getByRole('button', { name: 'You' }).click();
   await page.getByRole('button', { name: 'Upgrade to Premium' }).focus();
   await page.keyboard.press('Enter');

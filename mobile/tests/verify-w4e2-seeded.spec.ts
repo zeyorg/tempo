@@ -4,8 +4,6 @@ import { expect, test } from '@playwright/test';
 // (Plan Session goal field 240-char cap), and F-106 (smart default color seed
 // for new categories) against a seeded, onboarding-complete, premium state --
 // avoiding a slow full onboarding run for findings that don't need it.
-const PORT = 8199;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 test.use({ viewport: { width: 375, height: 812 } });
 test.setTimeout(60000);
@@ -47,7 +45,7 @@ test.beforeEach(async ({ page }) => {
       },
     }));
   });
-  await page.goto(BASE_URL);
+  await page.goto('/');
 });
 
 test('F-081: Emergency Urge Sheet substitutes the custom "Other" label', async ({ page }) => {

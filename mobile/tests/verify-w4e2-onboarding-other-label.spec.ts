@@ -4,14 +4,12 @@ import { expect, test } from '@playwright/test';
 // for "Other" instead of the literal word "Other". Runs through onboarding
 // from a clean slate (no seeded tempo_user_state) since this is exactly the
 // text-collection UI under test.
-const PORT = 8199;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 test.use({ viewport: { width: 375, height: 812 } });
 test.setTimeout(60000);
 
 test('guided rep substitutes the custom "Other" escape-route label', async ({ page }) => {
-  await page.goto(BASE_URL);
+  await page.goto('/');
 
   // Step 1 — Hook
   await page.getByRole('button', { name: "Let's go" }).click();
