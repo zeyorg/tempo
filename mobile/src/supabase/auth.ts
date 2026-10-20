@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { supabase, isSupabaseConfigured } from './client';
+import { supabase, isSupabaseConfigured, authStorage, authStorageKey } from './client';
 
 // Lets the in-app browser hand the OAuth redirect back to the app (web/native).
 WebBrowser.maybeCompleteAuthSession();
@@ -29,6 +29,9 @@ export type AuthCallbackKind = 'recovery' | 'confirmation';
 export type AuthSessionOutcome =
   | { ok: true; kind: AuthCallbackKind; userId: string; email: string | null }
   | (AuthFailure & { sessionUserId?: string });
+
+// serverRevoked is false when the server call failed and only this device was signed out.
+export type SignOutOutcome = { ok: true; serverRevoked: boolean } | AuthFailure;
 
 const NOT_CONFIGURED: AuthFailure = {
   ok: false,
@@ -147,11 +150,29 @@ export async function updatePassword(password: string, recoveryUserId: string): 
   return { ok: true };
 }
 
-export async function signOut(): Promise<AuthOutcome> {
+// Removes this device's persisted session. Needed offline, where auth-js keeps it.
+async function clearPersistedSession(): Promise<void> {
+  await authStorage.removeItem(authStorageKey);
+  await authStorage.removeItem(`${authStorageKey}-code-verifier`);
+}
+
+export async function signOut(): Promise<SignOutOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  const { error } = await supabase.auth.signOut();
-  if (error) return authError(error, 'Sign-out failed. Please try again.');
-  return { ok: true };
+  // Current session only: a normal sign-out must not revoke the account's other devices.
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (!error) return { ok: true, serverRevoked: true };
+  // Offline, auth-js keeps the persisted session. Remove it, then sign out again: with no
+  // session left auth-js sends nothing and emits SIGNED_OUT, so the app state follows.
+  try {
+    await clearPersistedSession();
+    const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
+    if (localError) throw localError;
+  } catch (localError) {
+    console.warn('[tempo] local sign-out failed:', localError);
+    return authError(error, 'Sign-out failed. Please try again.');
+  }
+  console.warn('[tempo] server sign-out failed; signed out on this device only:', error.message);
+  return { ok: true, serverRevoked: false };
 }
 
 /** Permanently deletes the caller's account server-side (auth.users row +
