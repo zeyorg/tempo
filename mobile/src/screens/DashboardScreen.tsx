@@ -711,7 +711,14 @@ function ScheduledRepPreview({ reps, now, sessions, onEdit }: { reps: ScheduledR
                 <View className="flex-row items-center gap-2">
                   <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
                   {onEdit && (
-                    <MotionPressable onPress={() => onEdit(rep)} accessibilityRole="button" accessibilityLabel="Edit scheduled rep" className="h-7 w-7 items-center justify-center">
+                    // Keep the lower hit slop within the existing gap above the optional status badge.
+                    <MotionPressable
+                      onPress={() => onEdit(rep)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit scheduled rep"
+                      className="h-7 w-7 items-center justify-center"
+                      hitSlop={{ top: 12, bottom: 4, left: 8, right: 8 }}
+                    >
                       <Pencil size={14} color={COLORS.inkSoft} />
                     </MotionPressable>
                   )}

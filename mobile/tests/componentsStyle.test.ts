@@ -8,6 +8,14 @@ const componentsSource = fs.readFileSync(
   path.join(__dirname, '../src/components/index.tsx'),
   'utf8',
 );
+const dashboardSource = fs.readFileSync(
+  path.join(__dirname, '../src/screens/DashboardScreen.tsx'),
+  'utf8',
+);
+const analyticsSource = fs.readFileSync(
+  path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'),
+  'utf8',
+);
 
 test('shared Button locks primary and teal CTA sizing/typography contract', () => {
   assert.match(componentsSource, /const isPrimaryAction = variant === 'primary' \|\| variant === 'teal';/);
@@ -29,4 +37,22 @@ test('Reset nav icon selected state stays ember without a filled icon backdrop',
   assert.match(componentsSource, /fill="none"/);
   assert.match(componentsSource, /stroke=\{active \? '#a33028' : color\}/);
   assert.doesNotMatch(componentsSource, /stroke=\{active \? '#f8f2e6' : color\}/);
+});
+
+test('scheduled-rep edit keeps its 28pt visual size and has a 44pt target with unchanged accessibility', () => {
+  assert.match(
+    dashboardSource,
+    /accessibilityRole="button"\s+accessibilityLabel="Edit scheduled rep"\s+className="h-7 w-7 items-center justify-center"\s+hitSlop=\{\{ top: 12, bottom: 4, left: 8, right: 8 \}\}/,
+  );
+});
+
+test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlapping targets', () => {
+  assert.match(
+    analyticsSource,
+    /accessibilityRole="button"\s+accessibilityLabel="Show previous week"\s+className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"\s+hitSlop=\{\{ top: 4, bottom: 4, left: 8, right: 0 \}\}/,
+  );
+  assert.match(
+    analyticsSource,
+    /accessibilityRole="button"\s+accessibilityLabel="Show next week"\s+className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"\s+hitSlop=\{\{ top: 4, bottom: 4, left: 0, right: 8 \}\}/,
+  );
 });

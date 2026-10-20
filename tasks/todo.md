@@ -517,3 +517,15 @@
 - Captured p50/p95: sort/preparation 0.587/0.669 ms; Reps filter 0.646/0.706 ms; seven-day grouping 4.667/5.177 ms.
 - `npm test`: 902 passed, 0 failed; all Log filtering, sorting, grouping, and LogScreen regression tests passed. `node --check scripts/benchmark-log-baseline.cjs` and `git diff --check` passed.
 - No Log data-flow or dependency files changed. The desktop-only result does not justify an optimization issue; mobile-device performance remains unmeasured.
+
+## TEM-293 — 44pt touch targets
+
+### Plan
+- [x] Confirm native `hitSlop` support and `MotionPressable` prop forwarding; keep existing visible bounds and a11y labels/roles.
+- [x] Extend the style test for the edit control and both week arrows; add only hit-area props needed for 44×44 targets.
+- [x] Run focused/full checks and Playwright CLI at 375×812, save a screenshot, and review scope.
+
+### Review
+- Review pass found the original symmetric edit slop overlapped the optional status badge below; it now uses 12pt top / 4pt bottom / 8pt sides for an unobstructed 44×44 target on its 28pt frame, without changing layout. Each 36pt Analytics arrow uses 4pt vertical and 8pt outward horizontal slop, producing separated 44×44 targets across the existing 4pt gap.
+- Verification passed: focused style tests 5/5, full mobile tests 796/796, `npm run lint` (`tsc --noEmit`), and Playwright CLI 1/1 at 375×812. Playwright opened/closed the scheduled-rep editor and navigated previous then next week; final screenshots are saved as `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tem-293-final-dashboard-375x812.png` and `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tem-293-final-analytics-375x812.png`. Visual comparison with baseline showed no control/layout shift; Dashboard seed content differs, and both web captures retain the same pre-existing fallback rendering artifacts.
+- Native `Pressable`/`MotionPressable` accept and forward `hitSlop`; React Native Web's Pressable does not implement it, so Playwright verified layout and ordinary control actions, not native edge taps. Physical iOS/Android edge taps remain unverified; no EAS build was started.

@@ -1877,6 +1877,7 @@ function WeeklyGraph({
                 accessibilityRole="button"
                 accessibilityLabel="Show previous week"
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                hitSlop={{ top: 4, bottom: 4, left: 8, right: 0 }}
                 pressScale={0.94}
               >
                 <ChevronLeft size={17} color={canGoBack ? INK_MUTE : COLORS.ruleSoft} />
@@ -1887,6 +1888,7 @@ function WeeklyGraph({
                 accessibilityRole="button"
                 accessibilityLabel="Show next week"
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
+                hitSlop={{ top: 4, bottom: 4, left: 0, right: 8 }}
                 pressScale={0.94}
               >
                 <ChevronRight size={17} color={canGoForward ? INK_MUTE : COLORS.ruleSoft} />
