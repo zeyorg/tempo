@@ -1575,8 +1575,7 @@ function TempoApp() {
         deactivatedAt,
         restorePush,
       ) || cleanupFailed;
-      // Signal from GoTrueClient.signOut: on a network failure the local session
-      // is left intact (not just the remote one), so don't claim success here.
+      // A failed signOut keeps this device's session, so the rep and session stay as they were.
       Alert.alert('Sign-out failed', cleanupFailed
         ? `${outcome.message} Tempo could not fully roll back cleanup; keep the app open and try again.`
         : outcome.message);
