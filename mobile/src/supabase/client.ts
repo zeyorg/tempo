@@ -32,12 +32,17 @@ const nativeAuthStorage = {
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
 };
 
+export const authStorage = Platform.OS === 'web' ? webAuthStorage : nativeAuthStorage;
+// supabase-js's default key, pinned so sessions saved by earlier builds still load.
+export const authStorageKey = `sb-${new URL(supabaseUrl ?? 'http://localhost').hostname.split('.')[0]}-auth-token`;
+
 export const supabase = createClient<Database>(
   supabaseUrl ?? 'http://localhost',
   supabaseKey ?? 'public-anon-key',
   {
     auth: {
-      storage: Platform.OS === 'web' ? webAuthStorage : nativeAuthStorage,
+      storage: authStorage,
+      storageKey: authStorageKey,
       autoRefreshToken: true,
       persistSession: Platform.OS !== 'web',
       detectSessionInUrl: false,
