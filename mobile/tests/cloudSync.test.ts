@@ -42,6 +42,27 @@ test('only explicit local-only or matching ownership can merge into an account',
   assert.strictEqual(isSameCacheOwner('legacy-unknown', 'account-b'), false);
 });
 
+test('getSyncUserId rejects a failed session refresh instead of reporting signed-out', async () => {
+  const client = require('../src/supabase/client');
+  const originalSupabase = client.supabase;
+  const originalConfigured = client.isSupabaseConfigured;
+  const refreshError = new Error('session refresh failed');
+  client.isSupabaseConfigured = true;
+  client.supabase = {
+    auth: { getSession: async () => ({ data: { session: null }, error: refreshError }) },
+  };
+
+  try {
+    const { getSyncUserId } = require('../src/supabase/sync');
+    await assert.rejects(getSyncUserId(), error => error === refreshError);
+    client.supabase.auth.getSession = async () => ({ data: { session: null }, error: null });
+    assert.strictEqual(await getSyncUserId(), null);
+  } finally {
+    client.supabase = originalSupabase;
+    client.isSupabaseConfigured = originalConfigured;
+  }
+});
+
 test('mergeSessions keeps the newest semantic edit on conflict', () => {
   const local = [rep('a', { goal: 'local-a', updatedAt: 2_000 }), rep('b')];
   const remote = [rep('a', { goal: 'remote-a', updatedAt: 3_000 }), rep('c')];

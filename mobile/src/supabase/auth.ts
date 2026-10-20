@@ -28,7 +28,7 @@ export type AuthOutcome =
 export type AuthCallbackKind = 'recovery' | 'confirmation';
 export type AuthSessionOutcome =
   | { ok: true; kind: AuthCallbackKind; userId: string; email: string | null }
-  | AuthFailure;
+  | (AuthFailure & { sessionUserId?: string });
 
 const NOT_CONFIGURED: AuthFailure = {
   ok: false,
@@ -337,18 +337,21 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
   if (!kind) return { ok: false, message: 'This account link is not recognized.' };
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
   let sessionError: { message: string } | null = null;
+  let sessionUserId: string | undefined;
 
   if (qp.token_hash) {
     const otpType = qp.type === 'email_change' || qp.type === 'email' || qp.type === 'signup' || qp.type === 'recovery'
       ? qp.type
       : kind === 'recovery' ? 'recovery' : 'signup';
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: qp.token_hash,
       type: otpType,
     });
+    sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(qp.code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(qp.code);
+    sessionUserId = data.session?.user.id;
     sessionError = error;
   } else {
     // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
@@ -359,14 +362,19 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     if (!access_token || !refresh_token) {
       return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
     }
-    const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+    const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
+    sessionUserId = data.session?.user.id;
     sessionError = error;
   }
 
   if (sessionError) return authError(sessionError, 'Could not verify this account link. Request a new link and try again.');
   const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user || data.user.is_anonymous) {
-    return { ok: false, message: 'This account link did not establish a verified account session.' };
+  if (error || !data.user || data.user.is_anonymous || (sessionUserId && data.user.id !== sessionUserId)) {
+    return {
+      ok: false,
+      message: 'This account link did not establish a verified account session.',
+      ...(sessionUserId ? { sessionUserId } : {}),
+    };
   }
   return { ok: true, kind, userId: data.user.id, email: data.user.email ?? null };
 }

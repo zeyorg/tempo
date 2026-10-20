@@ -43,6 +43,10 @@ export type ValidatedRegistration = RegistrationInput & {
   targetAt: Date;
 };
 
+export type ActivityDeactivationInput = Pick<RegistrationInput, 'activityId' | 'deviceId'>;
+export type ActivityRestoreInput = ActivityDeactivationInput & { deactivatedAt: string; rollbackToken: string };
+export const ACCOUNT_CHANGE_ROLLBACK_TTL_MS = 10 * 60 * 1000;
+
 export type GuardFailure = { ok: false; status: number; error: string };
 export type GuardSuccess<T> = { ok: true; value: T };
 export type GuardResult<T> = GuardSuccess<T> | GuardFailure;
@@ -115,6 +119,42 @@ export function validateRegistrationPayload(
   };
 }
 
+/** The caller may deactivate only the row bound to this ActivityKit id and
+ *  per-install id; neither identifier is accepted without the registration
+ *  format's allowlist validation. */
+export function validateActivityDeactivationPayload(
+  body: unknown,
+): GuardResult<ActivityDeactivationInput> {
+  if (typeof body !== 'object' || body === null) return fail(400, 'invalid payload');
+  const { activityId, deviceId } = body as Record<string, unknown>;
+  if (typeof activityId !== 'string' || !ID_PATTERN.test(activityId)) {
+    return fail(400, 'invalid activityId');
+  }
+  if (typeof deviceId !== 'string' || !ID_PATTERN.test(deviceId)) {
+    return fail(400, 'invalid deviceId');
+  }
+  return { ok: true, value: { activityId, deviceId } };
+}
+
+/** A rollback may reactivate only the exact row version this device just deactivated. */
+export function validateActivityRestorePayload(body: unknown): GuardResult<ActivityRestoreInput> {
+  if (typeof body !== 'object' || body === null) return fail(400, 'invalid payload');
+  const { activityId, deviceId, deactivatedAt, rollbackToken } = body as Record<string, unknown>;
+  if (typeof activityId !== 'string' || !ID_PATTERN.test(activityId)) {
+    return fail(400, 'invalid activityId');
+  }
+  if (typeof deviceId !== 'string' || !ID_PATTERN.test(deviceId)) {
+    return fail(400, 'invalid deviceId');
+  }
+  if (typeof deactivatedAt !== 'string' || Number.isNaN(Date.parse(deactivatedAt))) {
+    return fail(400, 'invalid deactivatedAt');
+  }
+  if (typeof rollbackToken !== 'string' || !/^[A-Za-z0-9_-]{1,1024}\.[0-9a-f]{64}$/.test(rollbackToken)) {
+    return fail(400, 'invalid rollbackToken');
+  }
+  return { ok: true, value: { activityId, deviceId, deactivatedAt, rollbackToken } };
+}
+
 /** Length-independent equality. Avoids leaking secret length or a match prefix
  *  through timing on the scheduler/proof comparisons. */
 export function constantTimeEquals(a: string, b: string): boolean {
@@ -129,6 +169,107 @@ export function constantTimeEquals(a: string, b: string): boolean {
     diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
   }
   return diff === 0;
+}
+
+interface ActivityRestoreClaims {
+  // Keyed tag of the row owner id. The id itself never leaves the server.
+  ownerTag: string;
+  activityId: string;
+  deviceId: string;
+  deactivatedAt: string;
+  expiresAt: number;
+}
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeBase64Url(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/')
+    .padEnd(Math.ceil(value.length / 4) * 4, '=');
+  const binary = atob(base64);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+async function signActivityRestorePayload(secret: string, encodedClaims: string): Promise<string> {
+  if (!secret) throw new Error('Missing account-boundary rollback signing secret.');
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const messageBytes = new TextEncoder().encode(encodedClaims);
+  const message = new ArrayBuffer(messageBytes.byteLength);
+  new Uint8Array(message).set(messageBytes);
+  const signature = await crypto.subtle.sign('HMAC', key, message);
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** Keyed tag for a row owner id, so a token can prove its owner without naming them. */
+export function activityOwnerTag(secret: string, userId: string): Promise<string> {
+  return signActivityRestorePayload(secret, `owner:${userId}`);
+}
+
+/** Sign a short-lived, exact-row rollback capability with a server-only secret. */
+export async function createActivityRestoreToken(
+  secret: string,
+  userId: string,
+  activityId: string,
+  deviceId: string,
+  deactivatedAt: string,
+  nowMs = Date.now(),
+): Promise<string> {
+  const claims: ActivityRestoreClaims = {
+    ownerTag: await activityOwnerTag(secret, userId),
+    activityId,
+    deviceId,
+    deactivatedAt,
+    expiresAt: nowMs + ACCOUNT_CHANGE_ROLLBACK_TTL_MS,
+  };
+  const encodedClaims = encodeBase64Url(new TextEncoder().encode(JSON.stringify(claims)));
+  return `${encodedClaims}.${await signActivityRestorePayload(secret, encodedClaims)}`;
+}
+
+/** A capability can restore only its signed owner and exact row version. */
+export async function verifyActivityRestoreToken(
+  secret: string,
+  input: ActivityRestoreInput,
+  nowMs = Date.now(),
+): Promise<ActivityRestoreClaims | null> {
+  const [encodedClaims, presentedSignature, extraPart] = input.rollbackToken.split('.');
+  if (!encodedClaims || !presentedSignature || extraPart !== undefined ||
+      !/^[A-Za-z0-9_-]{1,1024}$/.test(encodedClaims) || !/^[0-9a-f]{64}$/.test(presentedSignature)) {
+    return null;
+  }
+  const expectedSignature = await signActivityRestorePayload(secret, encodedClaims);
+  if (!constantTimeEquals(expectedSignature, presentedSignature)) return null;
+
+  let claims: unknown;
+  try {
+    claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(encodedClaims)));
+  } catch {
+    return null;
+  }
+  if (typeof claims !== 'object' || claims === null) return null;
+  const value = claims as Record<string, unknown>;
+  if (typeof value.ownerTag !== 'string' || !/^[0-9a-f]{64}$/.test(value.ownerTag) ||
+      value.activityId !== input.activityId ||
+      value.deviceId !== input.deviceId ||
+      value.deactivatedAt !== input.deactivatedAt ||
+      typeof value.expiresAt !== 'number' || !Number.isInteger(value.expiresAt) || value.expiresAt <= nowMs) {
+    return null;
+  }
+  return {
+    ownerTag: value.ownerTag,
+    activityId: input.activityId,
+    deviceId: input.deviceId,
+    deactivatedAt: input.deactivatedAt,
+    expiresAt: value.expiresAt,
+  };
 }
 
 /** The scheduled sender does no work at all until this passes. Fails closed:

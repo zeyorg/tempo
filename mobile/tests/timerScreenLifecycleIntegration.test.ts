@@ -227,6 +227,7 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
   '../supabase/pushTokens': () => ({ cancelLiveActivityPush: () => {}, registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload) }),
+  '../supabase/sync': () => ({ getSyncUserId: async () => 'account-a' }),
   '../shared/lib/notifications': () => {
     const actual = notificationModule;
     return {
@@ -616,6 +617,7 @@ test('TimerView rebases a buffered token deadline from the latest paused-to-runn
   await settle();
 
   assert.strictEqual(runtime.registrations.length, 1);
+  assert.strictEqual(runtime.registrations[0].expectedUserId, 'account-a', 'the owner captured at rep start must travel with the registration');
   assert.strictEqual(runtime.registrations[0].virtualStartDate.getTime(), start - 290_000,
     'registration deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
   emitLiveActivityToken({ activityId: 'unknown-after-start', token: 'ignored-after-start' });

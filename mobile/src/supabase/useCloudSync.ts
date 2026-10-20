@@ -11,6 +11,7 @@ import {
   resolveForegroundState,
 } from './sync';
 import { mergeState } from './merge';
+import { commitOwnerChangeAfterCleanup, isCurrentAuthorizedUser } from './cloudSyncAuthorization';
 import type { CloudSyncAuthorization, CloudSyncStatus } from './cloudSyncAuthorization';
 
 const PUSH_DEBOUNCE_MS = 1500;
@@ -41,20 +42,11 @@ export function useCloudSync(
   // ownership is actually verified (and not before).
   onOwnershipVerified?: (userId: string) => void,
   onStatusChange?: (status: CloudSyncStatus) => void,
-  // Fired whenever EITHER reconciliation path below discovers the local
-  // cache belongs to a DIFFERENT account (`!sameOwner`) and is about to
-  // adopt the cloud copy verbatim -- i.e. an account-identity boundary, not
-  // an ordinary same-account merge. Only fires after `result.verified` and
-  // `isCurrentRevision` have both already been checked above, so it always
-  // represents a verified, current, successful adoption -- never an error,
-  // stale/superseded request, or unverified result. Lets the caller clear
-  // ITS OWN stale account-scoped in-memory tracking (e.g. AppRoot's F-099
-  // achievement-unlock baseline) AND treat this successful pull as that new
-  // account's own observed authoritative sync, the same way AppRoot.tsx's
-  // own handleSignedIn does for its equivalent !sameOwner branch. Called
-  // BEFORE ownerIdRef/setUserState below so nothing can read the stale
-  // tracking state against the new account's data.
+  // Fired when a verified, current reconciliation adopts a different account.
+  // Owner cleanup receives the commit callback so state is adopted inside its
+  // final synchronous success path, not after another fallible owner check.
   onDifferentAccountAdopted?: () => void,
+  onAccountOwnerChanging?: (userId: string, commit: () => void) => void | Promise<void>,
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -78,8 +70,9 @@ export function useCloudSync(
     pullStartedRef.current = true;
     const reconciliationRevision = cloudSyncAuthorization.captureRevision();
     const statusOperation = beginStatusOperation();
+    let grantedRevision: number | null = null;
     fetchAccountReconciliation(ownerIdRef.current)
-      .then(result => {
+      .then(async result => {
         if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
         if (!result.verified) {
           finishStatusOperation(statusOperation, { kind: 'idle' });
@@ -87,14 +80,34 @@ export function useCloudSync(
         }
         cloudSyncAuthorization.verify(result.userId);
         const { remote, userId, sameOwner } = result;
-        if (!sameOwner) onDifferentAccountAdopted?.();
-        setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
-        ownerIdRef.current = userId;
+        const verifiedRevision = cloudSyncAuthorization.captureRevision();
+        grantedRevision = verifiedRevision;
+        const commitAdoption = () => {
+          if (!sameOwner) onDifferentAccountAdopted?.();
+          setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
+          ownerIdRef.current = userId;
+          finishStatusOperation(statusOperation, { kind: 'synced' });
+        };
+        if (ownerIdRef.current !== userId && onAccountOwnerChanging) {
+          const committed = await commitOwnerChangeAfterCleanup(
+            cloudSyncAuthorization,
+            verifiedRevision,
+            userId,
+            getSyncUserId,
+            commit => onAccountOwnerChanging(userId, commit),
+            commitAdoption,
+          );
+          if (!committed) return;
+        } else {
+          if (!await isCurrentAuthorizedUser(cloudSyncAuthorization, verifiedRevision, userId, getSyncUserId)) return;
+          commitAdoption();
+        }
         onOwnershipVerified?.(userId);
-        finishStatusOperation(statusOperation, { kind: 'synced' });
       })
       .catch(err => {
         console.warn('[tempo] cloud pull failed:', err?.message ?? err);
+        // Fail closed: write authorization granted to an unfinished adoption is revoked.
+        if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
         finishStatusOperation(statusOperation, { kind: 'error' });
       })
       .finally(() => {
@@ -105,6 +118,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onAccountOwnerChanging,
     onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
@@ -121,15 +135,21 @@ export function useCloudSync(
     const ownerAtSchedule = ownerIdRef.current;
     pushTimer.current = setTimeout(() => {
       if (foregroundReconcileInFlightRef.current) return;
+      const statusOperation = beginStatusOperation();
       getSyncUserId().then(userId => {
-        if (!userId || userId !== ownerAtSchedule || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) return;
-        const statusOperation = beginStatusOperation();
+        if (!userId || userId !== ownerAtSchedule || !cloudSyncAuthorization.isVerifiedFor(userId) || ownerIdRef.current !== userId) {
+          finishStatusOperation(statusOperation, { kind: 'idle' });
+          return;
+        }
         pushState(userState, userId)
           .then(() => finishStatusOperation(statusOperation, { kind: 'synced' }))
           .catch(err => {
             console.warn('[tempo] cloud push failed:', err?.message ?? err);
             finishStatusOperation(statusOperation, { kind: 'error' });
           });
+      }).catch(err => {
+        console.warn('[tempo] cloud push owner check failed:', err?.message ?? err);
+        finishStatusOperation(statusOperation, { kind: 'error' });
       });
     }, PUSH_DEBOUNCE_MS);
     return () => {
@@ -159,22 +179,43 @@ export function useCloudSync(
       foregroundReconcileInFlightRef.current = true;
       const reconciliationRevision = cloudSyncAuthorization.captureRevision();
       const statusOperation = beginStatusOperation();
+      let grantedRevision: number | null = null;
       reconcileForegroundState(ownerIdRef.current)
-        .then(result => {
+        .then(async result => {
           if (!cloudSyncAuthorization.isCurrentRevision(reconciliationRevision)) return;
           if (!result.verified) {
             finishStatusOperation(statusOperation, { kind: 'idle' });
             return;
           }
           cloudSyncAuthorization.verify(result.userId);
-          if (!result.sameOwner) onDifferentAccountAdopted?.();
-          ownerIdRef.current = result.userId;
+          const verifiedRevision = cloudSyncAuthorization.captureRevision();
+          grantedRevision = verifiedRevision;
+          const commitAdoption = () => {
+            if (!result.sameOwner) onDifferentAccountAdopted?.();
+            ownerIdRef.current = result.userId;
+            setUserState(prev => resolveForegroundState(prev, result));
+            finishStatusOperation(statusOperation, { kind: 'synced' });
+          };
+          if (ownerIdRef.current !== result.userId && onAccountOwnerChanging) {
+            const committed = await commitOwnerChangeAfterCleanup(
+              cloudSyncAuthorization,
+              verifiedRevision,
+              result.userId,
+              getSyncUserId,
+              commit => onAccountOwnerChanging(result.userId, commit),
+              commitAdoption,
+            );
+            if (!committed) return;
+          } else {
+            if (!await isCurrentAuthorizedUser(cloudSyncAuthorization, verifiedRevision, result.userId, getSyncUserId)) return;
+            commitAdoption();
+          }
           onOwnershipVerified?.(result.userId);
-          setUserState(prev => resolveForegroundState(prev, result));
-          finishStatusOperation(statusOperation, { kind: 'synced' });
         })
         .catch(err => {
           console.warn('[tempo] foreground reconcile failed:', err?.message ?? err);
+          // Fail closed: write authorization granted to an unfinished adoption is revoked.
+          if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
           finishStatusOperation(statusOperation, { kind: 'error' });
         })
         .finally(() => {
@@ -187,6 +228,7 @@ export function useCloudSync(
     cloudSyncAuthorization,
     finishStatusOperation,
     loading,
+    onAccountOwnerChanging,
     onDifferentAccountAdopted,
     onOwnershipVerified,
     ownerIdRef,
