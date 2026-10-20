@@ -501,3 +501,19 @@
 - `npm run test:e2e`: 12 passed, 0 failed.
 - `npm run typecheck:tests`: exit 2 with 126 diagnostics across 21 test files; TEM-314 remains the separate follow-up. No unrelated test typing was changed.
 - `git diff --check main...HEAD`: clean.
+
+## TEM-295 — Reproducible Log performance baseline
+
+### Acceptance checklist
+
+- [x] Add a deterministic generated fixture with at least 5,000 synthetic sessions and no real user data.
+- [x] Measure the production Log sort, filter, and seven-day grouping functions; record runtime/environment and p50/p95.
+- [x] Keep the baseline reproducible with a minimal script and instructions; do not optimize or change Log data flow.
+- [x] Keep existing Log tests green.
+
+### Review
+
+- Benchmark output and reproduction steps are recorded in `docs/log-performance-baseline-tem-295.md`; fixture is 5,000 generated sessions.
+- Captured p50/p95: sort/preparation 0.587/0.669 ms; Reps filter 0.646/0.706 ms; seven-day grouping 4.667/5.177 ms.
+- `npm test`: 902 passed, 0 failed; all Log filtering, sorting, grouping, and LogScreen regression tests passed. `node --check scripts/benchmark-log-baseline.cjs` and `git diff --check` passed.
+- No Log data-flow or dependency files changed. The desktop-only result does not justify an optimization issue; mobile-device performance remains unmeasured.
