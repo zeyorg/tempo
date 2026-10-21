@@ -15,7 +15,7 @@ test('a failed startup read blocks every guarded write until a later read succee
   });
 
   assert.strictEqual(blocked, false);
-  assert.deepStrictEqual(persisted, []);
+  assert.deepStrictEqual(persisted, [] as string[]);
 
   barrier.markLoadSucceeded();
   const saved = await barrier.run(() => {

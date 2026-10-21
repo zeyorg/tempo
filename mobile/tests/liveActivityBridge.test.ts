@@ -53,7 +53,7 @@ test('Live Activity bridge buffers early tokens, filters unknown IDs, and dedupl
   const register = (event: { activityId: string; token: string }) => {
     if (event.activityId === currentActivityId) registrations.push(event);
   };
-  const unsubscribe = onLiveActivityPushToken(event => {
+  const unsubscribe = onLiveActivityPushToken((event: { activityId: string; token: string }) => {
     received.push(event);
     if (currentActivityId === null) pendingRegistrations.push(event);
     else register(event);

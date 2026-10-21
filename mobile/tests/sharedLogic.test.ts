@@ -165,7 +165,6 @@ test('low capacity recommends recovery', () => {
     })
   );
   const userState: UserState = {
-    trainingGoal: 'Hard Work',
     sessions: heavySessions,
     onboardingComplete: true,
   };
@@ -190,8 +189,8 @@ test('a completed reset of any length clears the repeated-failure recovery trigg
     goal: 'Let attention reset.',
   });
 
-  const beforeReset: UserState = { trainingGoal: 'Hard Work', sessions: [failed1, failed2], onboardingComplete: true };
-  const afterReset: UserState = { trainingGoal: 'Hard Work', sessions: [failed1, failed2, tenSecondReset], onboardingComplete: true };
+  const beforeReset: UserState = { sessions: [failed1, failed2], onboardingComplete: true };
+  const afterReset: UserState = { sessions: [failed1, failed2, tenSecondReset], onboardingComplete: true };
 
   assert.strictEqual(getRecommendedSession(beforeReset).kind, 'recovery');
   assert.notStrictEqual(getRecommendedSession(afterReset).kind, 'recovery');
@@ -219,8 +218,8 @@ test('a reset does not erase the overestimated-last signal from the real last re
   });
 
   const overestimatedWhy = 'Tempo is keeping the next rep small because your last rep ended from low energy or an overestimated target.';
-  const beforeReset: UserState = { trainingGoal: 'Hard Work', sessions: [overestimatedRep], onboardingComplete: true };
-  const afterReset: UserState = { trainingGoal: 'Hard Work', sessions: [overestimatedRep, tenSecondReset], onboardingComplete: true };
+  const beforeReset: UserState = { sessions: [overestimatedRep], onboardingComplete: true };
+  const afterReset: UserState = { sessions: [overestimatedRep, tenSecondReset], onboardingComplete: true };
 
   assert.strictEqual(getRecommendedSession(beforeReset).why, overestimatedWhy);
   assert.strictEqual(getRecommendedSession(afterReset).why, overestimatedWhy);
@@ -244,7 +243,6 @@ test('quick rep stays a focus rep even when recovery is recommended', () => {
     })
   );
   const userState: UserState = {
-    trainingGoal: 'Hard Work',
     sessions: heavySessions,
     onboardingComplete: true,
   };
@@ -262,10 +260,9 @@ test('quick rep uses stamina target duration when history is thin, Light mode fo
     session({ id: 'latest', goal: 'Draft the intro', type: 'Focus', mode: 'Moderate', depth: 'Deep', targetDurationMinutes: 15 }),
   ];
   const userState: UserState = {
-    trainingGoal: 'Exam Prep',
     sessions,
     onboardingComplete: true,
-    preferences: { defaultEscapeRoute: 'YouTube' },
+    preferences: { defaultEscapeRoute: 'Short-form content' },
   };
 
   const quickRep = getQuickRepDefaults(userState);
@@ -276,7 +273,7 @@ test('quick rep uses stamina target duration when history is thin, Light mode fo
   assert.strictEqual(quickRep.mode, 'Light');
   assert.strictEqual(quickRep.depth, 'Deep');
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(sessions).currentDurationTarget);
-  assert.strictEqual(quickRep.predictedEscapeRoute, undefined);
+  assert.ok(!('predictedEscapeRoute' in quickRep));
 });
 
 test('quick rep starts with a neutral title and no predicted route', () => {
@@ -284,12 +281,11 @@ test('quick rep starts with a neutral title and no predicted route', () => {
     session({
       id: 'recent-route',
       goal: '',
-      type: 'Problem Solving',
+      type: 'Focus',
       predictedEscapeRoute: 'Phone',
     }),
   ];
   const userState: UserState = {
-    trainingGoal: 'Coding Sprint',
     sessions,
     onboardingComplete: true,
   };
@@ -297,7 +293,7 @@ test('quick rep starts with a neutral title and no predicted route', () => {
   const quickRep = getQuickRepDefaults(userState);
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
-  assert.strictEqual(quickRep.predictedEscapeRoute, undefined);
+  assert.ok(!('predictedEscapeRoute' in quickRep));
 });
 
 test('default escape route patch stores routes array and mirrors first route for legacy fallback', () => {
@@ -412,7 +408,6 @@ test('serializeToJSON preserves session shape', () => {
 test('sub-minute attempts do not trigger reset recommendations', () => {
   const now = Date.now();
   const userState: UserState = {
-    trainingGoal: 'Hard Work',
     onboardingComplete: true,
     sessions: [
       session({
@@ -479,8 +474,8 @@ test('emergency urges recovery and manual logs do not unlock review analytics', 
     session({ id: 'live-1' }),
     session({ id: 'manual-1', isManual: true }),
     session({ id: 'manual-2', isManual: true }),
-    session({ id: 'recovery-1', mode: 'Recovery', type: 'Walk', depth: 'Shallow' }),
-    session({ id: 'urge-1', isEmergencyUrge: true, type: 'Admin', depth: 'Shallow', targetDurationMinutes: 0, durationSeconds: 30 }),
+    session({ id: 'recovery-1', mode: 'Recovery', type: 'Recovery', depth: 'Shallow' }),
+    session({ id: 'urge-1', isEmergencyUrge: true, type: 'Focus', depth: 'Shallow', targetDurationMinutes: 0, durationSeconds: 30 }),
   ]);
   const disclosure = getReviewDisclosure(metrics);
 

@@ -10,23 +10,24 @@ const state = {
   deactivatedAt: '2026-10-18T10:00:00.000Z',
   rollbackToken: `eyJ2IjoxfQ.${'b'.repeat(64)}`,
   updateError: null as { message: string } | null,
-  invokeError: null,
-  sessionError: null,
+  invokeError: null as Error | null,
+  sessionError: null as Error | null,
   nativeEnds: [] as string[],
   beforeUpsertCommit: null as null | (() => Promise<void>),
+  afterDeviceLookup: undefined as (() => void) | undefined,
 };
 
 const supabaseMock = {
-  from(table) {
+  from(table: string) {
     assert.strictEqual(table, 'live_activity_push_tokens');
     return {
-      upsert: async row => {
+      upsert: async (row: Record<string, unknown>) => {
         await state.beforeUpsertCommit?.();
         state.upserts.push(row);
         state.rows = [...state.rows.filter(candidate => candidate.activity_id !== row.activity_id), { ...row }];
         return { error: null };
       },
-      update(values) {
+      update(values: Record<string, unknown>) {
         const filters: Array<[string, string, unknown]> = [];
         const apply = () => {
           if (state.updateError) return { data: null, error: state.updateError };
@@ -35,8 +36,8 @@ const supabaseMock = {
           return { data: rows.map(row => ({ activity_id: row.activity_id })), error: null };
         };
         return {
-          eq(column, value) { filters.push([column, 'eq', value]); return this; },
-          is(column, value) { filters.push([column, 'is', value]); return this; },
+          eq(column: string, value: unknown) { filters.push([column, 'eq', value]); return this; },
+          is(column: string, value: unknown) { filters.push([column, 'is', value]); return this; },
           select: async () => apply(),
           // Awaiting the chain without select() (as cancelLiveActivityPush does) must also apply the update.
           then: (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => Promise.resolve(apply()).then(resolve, reject),
@@ -45,7 +46,7 @@ const supabaseMock = {
     };
   },
   functions: {
-    invoke: async (name, options) => {
+    invoke: async (name: string, options: { body?: { operation?: string } }) => {
       state.invocations.push({ name, options });
       return {
         data: options.body?.operation === 'restore' ? { restored: true } : {
@@ -58,7 +59,7 @@ const supabaseMock = {
   },
 };
 
-Module._load = function patchedLoad(request, parent, isMain) {
+Module._load = function patchedLoad(request: string, parent: NodeModule | null, isMain: boolean) {
   if (parent?.filename.endsWith('src\\supabase\\pushTokens.ts') || parent?.filename.endsWith('src/supabase/pushTokens.ts')) {
     if (request === './client') return { supabase: supabaseMock, isSupabaseConfigured: state.configured };
     if (request === './sync') return { getSyncUserId: async () => {

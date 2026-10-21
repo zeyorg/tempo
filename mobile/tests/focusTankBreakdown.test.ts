@@ -16,7 +16,7 @@ function session(overrides: Partial<SessionData>): SessionData {
 
   return {
     id: overrides.id || `session-${startTime}`,
-    type: overrides.type || 'Problem Solving',
+    type: overrides.type || 'Focus',
     mode: overrides.mode || 'Moderate',
     depth: overrides.depth || 'Deep',
     startTime,
@@ -35,7 +35,7 @@ test('focus tank breakdown sorts today rows and formats per-rep load deltas', ()
   const rows = buildFocusTankBreakdown([
     session({ id: 'old', startTime: yesterday, endTime: yesterday + 20 * 60 * 1000 }),
     session({ id: 'tiny', startTime: todayAt(8), mode: 'Light', durationSeconds: 30 }),
-    session({ id: 'urge', startTime: todayAt(8, 30), isEmergencyUrge: true, type: 'Admin', depth: 'Shallow', durationSeconds: 30 }),
+    session({ id: 'urge', startTime: todayAt(8, 30), isEmergencyUrge: true, type: 'Focus', depth: 'Shallow', durationSeconds: 30 }),
     session({ id: 'intense', startTime: todayAt(11), mode: 'Intense', durationSeconds: 20 * 60 }),
     session({ id: 'light', startTime: todayAt(9), mode: 'Light', durationSeconds: 10 * 60 }),
     session({ id: 'recovery', startTime: todayAt(12), mode: 'Recovery', depth: 'Shallow', durationSeconds: 12 * 60 }),
@@ -107,7 +107,7 @@ test('focus tank breakdown hides sub-minute focus attempts and emergency urges',
   const rows = buildFocusTankBreakdown([
     session({ id: 'short-light', mode: 'Light', durationSeconds: 59 }),
     session({ id: 'short-moderate', mode: 'Moderate', durationSeconds: 30 }),
-    session({ id: 'emergency', isEmergencyUrge: true, type: 'Admin', depth: 'Shallow', durationSeconds: 30 }),
+    session({ id: 'emergency', isEmergencyUrge: true, type: 'Focus', depth: 'Shallow', durationSeconds: 30 }),
     session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', durationSeconds: 30 }),
   ]).rows;
 

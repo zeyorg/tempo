@@ -28,7 +28,7 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
 
   return {
     id: overrides.id || `session-${now}-${Math.random()}`,
-    type: overrides.type || 'Problem Solving',
+    type: overrides.type || 'Focus',
     mode: overrides.mode || 'Light',
     depth: overrides.depth || 'Deep',
     startTime: overrides.startTime || now - 15 * 60 * 1000,
@@ -45,7 +45,7 @@ test('getSessionKind classifies reps, urges, and resets', () => {
   assert.strictEqual(getSessionKind(session({ isManual: true })), 'rep');
   assert.strictEqual(getSessionKind(session({ depth: 'Shallow', mode: 'Light' })), 'rep');
   assert.strictEqual(getSessionKind(session({ isEmergencyUrge: true })), 'urge');
-  assert.strictEqual(getSessionKind(session({ mode: 'Recovery', type: 'Walk' })), 'reset');
+  assert.strictEqual(getSessionKind(session({ mode: 'Recovery', type: 'Recovery' })), 'reset');
 });
 
 test('urge classification wins even if mode is Recovery', () => {
@@ -55,7 +55,7 @@ test('urge classification wins even if mode is Recovery', () => {
 
 test('reps and resets appear under their type and under All', () => {
   const rep = session({ id: 'rep' });
-  const reset = session({ id: 'reset', mode: 'Recovery', type: 'Meditation' });
+  const reset = session({ id: 'reset', mode: 'Recovery', type: 'Recovery' });
 
   assert.strictEqual(matchesLogFilter(rep, 'reps'), true);
   assert.strictEqual(matchesLogFilter(rep, 'all'), true);
@@ -112,7 +112,7 @@ test('filterLogSessions composes hiding, filtering, and sort order', () => {
     session({ id: 'rep-old', startTime: 1_000, durationSeconds: 15 * 60 }),
     session({ id: 'short-rep', startTime: 2_000, durationSeconds: 30 }),
     session({ id: 'urge', startTime: 3_000, isEmergencyUrge: true, durationSeconds: 30 }),
-    session({ id: 'reset', startTime: 4_000, mode: 'Recovery', type: 'Walk' }),
+    session({ id: 'reset', startTime: 4_000, mode: 'Recovery', type: 'Recovery' }),
     session({ id: 'rep-new', startTime: 5_000, durationSeconds: 15 * 60 }),
   ];
 

@@ -7,7 +7,7 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
     id: overrides.id || `session-${now}`,
-    type: overrides.type || 'Problem Solving',
+    type: overrides.type || 'Focus',
     mode: overrides.mode || 'Light',
     depth: overrides.depth || 'Deep',
     startTime: overrides.startTime || now - 15 * 60 * 1000,

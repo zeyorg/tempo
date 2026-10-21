@@ -83,6 +83,10 @@ function withTimeout(promise, name, timeoutMs) {
 // cloudSync.test.ts) monkey-patch the shared supabase client singleton for the
 // duration of the test; running tests concurrently let one test's patch stomp
 // another's mid-flight.
+/**
+ * @param {Array<{ name: string, fn: () => unknown }>} tests
+ * @param {{ timeoutMs?: number, log?: Pick<Console, 'log' | 'error'> }} [options]
+ */
 async function runQueued(tests, { timeoutMs = TEST_TIMEOUT_MS, log = console } = {}) {
   const passed = [];
   const failed = [];

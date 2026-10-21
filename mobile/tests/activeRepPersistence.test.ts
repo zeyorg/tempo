@@ -86,6 +86,10 @@ const STALE_SNAPSHOT: PersistedActiveRep = {
   parkedThoughts: [],
   targetMinutes: 25,
   liveActivityId: 'activity-1',
+  idleNudgeId: null,
+  leaveMirrorShown: false,
+  leaveStart: null,
+  selectedCategory: null,
   savedAt: 1_390_000,
 };
 
