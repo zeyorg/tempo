@@ -79,6 +79,10 @@ test('Hermes privacy manifest plugin adds one build phase, first, on the host ta
       'NSPrivacyTracking',
       'NSPrivacyCollectedDataTypes',
       'NSPrivacyAccessedAPITypes',
+      '${SRCROOT}/../node_modules/expo-file-system/ios/PrivacyInfo.xcprivacy',
+      '${BUILT_PRODUCTS_DIR}/ExpoFileSystem/ExpoFileSystem_privacy.bundle',
+      'NSPrivacyAccessedAPICategorySystemBootTime',
+      '35F9.1',
     ]) {
       assert.ok(String(phase.shellScript).includes(fragment), `Hermes manifest script must contain: ${fragment}`);
     }
