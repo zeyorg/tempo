@@ -25,7 +25,6 @@
       "buildNumber": "17",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Tempo does not currently use the microphone.",
         "NSMotionUsageDescription": "Tempo does not currently use motion or fitness data.",
         "NSPhotoLibraryUsageDescription": "Tempo does not currently access your photo library.",
         "NSAppTransportSecurity": {
@@ -67,7 +66,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Tempo does not currently use the microphone.",
           "recordAudioAndroid": false,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
