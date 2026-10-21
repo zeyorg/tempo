@@ -25,6 +25,8 @@
       "buildNumber": "17",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSMotionUsageDescription": "Tempo does not currently use motion or fitness data.",
+        "NSPhotoLibraryUsageDescription": "Tempo does not currently access your photo library.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         }
@@ -48,6 +50,7 @@
       "expo-font",
       "expo-dev-client",
       "./plugins/withLiveActivity",
+      "./plugins/withHermesPrivacyManifest",
       "expo-notifications",
       "expo-asset",
       "@react-native-community/datetimepicker",
@@ -63,7 +66,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Tempo does not currently use the microphone.",
           "recordAudioAndroid": false,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
