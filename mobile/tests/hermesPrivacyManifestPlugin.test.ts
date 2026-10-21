@@ -7,8 +7,8 @@ const withHermesPrivacyManifest = require('../plugins/withHermesPrivacyManifest'
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
-// The podspec vendors Hermes from this xcframework (sdks/hermes-engine/hermes-engine.podspec).
-const HERMES_MARKER = 'hermesvm.xcframework';
+// The phase script names the Hermes framework that the app embeds.
+const HERMES_MARKER = 'hermesvm.framework';
 
 function createHostProject(projectPath: string): any {
   const project = xcode.project(projectPath);
@@ -67,14 +67,14 @@ test('Hermes privacy manifest plugin adds one build phase, first, on the host ta
     assert.strictEqual(hermesPhases.length, 1, 'Expected exactly one Hermes privacy manifest phase');
     assert.ok(
       String(shellPhases[host.buildPhases[0].value]?.shellScript ?? '').includes(HERMES_MARKER),
-      'The Hermes privacy manifest phase must run before CocoaPods copies the framework',
+      'The Hermes privacy manifest phase must run before the app embeds the framework',
     );
 
     const [phase] = hermesPhases;
     assert.strictEqual(phase.shellPath, '/bin/sh');
     for (const fragment of [
       'set -e',
-      'hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/*/hermesvm.framework',
+      '${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermesvm.framework',
       'PrivacyInfo.xcprivacy',
       'NSPrivacyTracking',
       'NSPrivacyCollectedDataTypes',

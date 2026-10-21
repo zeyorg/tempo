@@ -2,13 +2,14 @@
 //
 // Runs as a build phase, not a Podfile hook: on Release builds the "[Hermes] Replace Hermes"
 // phase re-extracts Pods/hermes-engine and would delete a file written during pod install.
-// This phase runs after that one and before CocoaPods copies and signs the framework.
+// This phase runs after CocoaPods copies hermesvm.framework into XCFrameworkIntermediates and
+// before the embed step copies it into the app, so the manifest goes into that copy.
 // Remove this plugin once React Native ships hermesvm.framework/PrivacyInfo.xcprivacy.
 
 const { withXcodeProject } = require('expo/config-plugins');
 
 const PHASE_NAME = 'Hermes privacy manifest';
-const HERMES_MARKER = 'hermesvm.xcframework';
+const HERMES_MARKER = 'hermesvm.framework';
 
 // No tracking, no collected data, no required-reason API categories. Checked against the
 // built Hermes binary: no Apple-listed API symbols or strings, and no networking imports.
@@ -32,11 +33,11 @@ const PRIVACY_MANIFEST_LINES = [
 // Fails the build if the framework is missing, rather than shipping without the manifest.
 const SHELL_SCRIPT = [
   'set -e',
-  'for FW in "${PODS_ROOT}"/hermes-engine/destroot/Library/Frameworks/universal/hermesvm.xcframework/*/hermesvm.framework; do',
-  `  cat > "$FW/PrivacyInfo.xcprivacy" <<'PLIST'`,
+  'FW="${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermesvm.framework"',
+  '[ -d "$FW" ] || { echo "error: Hermes framework missing at $FW" >&2; exit 1; }',
+  `cat > "$FW/PrivacyInfo.xcprivacy" <<'PLIST'`,
   ...PRIVACY_MANIFEST_LINES,
   'PLIST',
-  'done',
 ].join('\\n'); // Xcode stores script newlines as \n escapes inside the pbxproj string
 
 function withHermesPrivacyManifest(config) {
