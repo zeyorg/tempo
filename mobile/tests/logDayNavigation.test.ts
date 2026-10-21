@@ -16,7 +16,7 @@ function session(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
     id: overrides.id || `session-${now}-${Math.random()}`,
-    type: overrides.type || 'Problem Solving',
+    type: overrides.type || 'Focus',
     mode: overrides.mode || 'Light',
     depth: overrides.depth || 'Deep',
     startTime: overrides.startTime || now,
@@ -88,7 +88,7 @@ test('filterLogSessionsForDay composes the type filter with a single day', () =>
   const sessions = [
     session({ id: 'today-rep', startTime: atLocalNoonDaysAgo(0, now) }),
     session({ id: 'today-urge', startTime: atLocalNoonDaysAgo(0, now), isEmergencyUrge: true, durationSeconds: 30 }),
-    session({ id: 'today-reset', startTime: atLocalNoonDaysAgo(0, now), mode: 'Recovery', type: 'Walk' }),
+    session({ id: 'today-reset', startTime: atLocalNoonDaysAgo(0, now), mode: 'Recovery', type: 'Recovery' }),
     session({ id: 'yesterday-rep', startTime: atLocalNoonDaysAgo(1, now) }),
   ];
   const todayKey = dayKeyForOffset(0, now);

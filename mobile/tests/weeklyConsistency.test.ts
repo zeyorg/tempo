@@ -6,7 +6,7 @@ function rep(iso: string): SessionData {
   const startTime = new Date(`${iso}T12:00:00`).getTime();
   return {
     id: iso,
-    type: 'focus',
+    type: 'Focus',
     mode: 'Light',
     depth: 'Deep',
     startTime,

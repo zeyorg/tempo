@@ -27,7 +27,7 @@ import { consumePendingLiveActivityAction, onLiveActivityPushToken, startLiveAct
 import { cancelLiveActivityPush, endRepLiveActivity, registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { getSyncUserId } from '../supabase/sync';
 import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
-import { elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
+import { deriveLiveRepOutcome, elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
 import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
@@ -1085,12 +1085,18 @@ export function TimerView({
 
   latestActionsRef.current = { resumeFromPause, returnFocus, triggerUrgeSurf, startPause, logPastUrge, resyncOnForeground };
 
+  // Leaving mid-urge means Return to task was never pressed, so it saves as Escaped unless an earlier comeback already counted.
+  const leftMidUrgeRef = useRef(false);
+
   const triggerLeave = () => {
+    leftMidUrgeRef.current = state === 'urge'
+      && deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes }) !== 'returned';
+    // An open Pause is a valid pause; only an open urge surf is recorded as an urge (same rule as finish()).
     if (pauseStart) {
       setPauses(prev => [
         ...prev,
         buildPauseBlock({
-          type: 'urge',
+          type: state === 'urge' ? 'urge' : 'valid',
           startTime: pauseStart,
           elapsed,
           category: selectedCategory,
@@ -1118,7 +1124,7 @@ export function TimerView({
   const leaveEarly = (choice: 'hadToGo' | 'gaveIn') => {
     void idleNudgeCoordinatorRef.current?.setMounted(false);
     fireHaptic('complete');
-    const outcome: RepOutcome | undefined = choice === 'gaveIn' ? 'failed' : undefined;
+    const outcome: RepOutcome | undefined = choice === 'gaveIn' || leftMidUrgeRef.current ? 'failed' : undefined;
     if (onLeaveEarly) {
       onLeaveEarly(elapsed, pauses, outcome, parkedThoughts, targetMinutes);
     } else {
@@ -1256,11 +1262,11 @@ export function TimerView({
                 <MotionPressable
                   onPress={() => leaveEarly('hadToGo')}
                   accessibilityRole="button"
-                  accessibilityLabel="Had to go, life stuff. Rep saved, not Escaped."
+                  accessibilityLabel="Had to go, life stuff. Escaped if you had an urge and didn't come back."
                   className="w-full min-h-24 items-center justify-center rounded-2xl border border-rule bg-paper-lift px-5 py-4"
                 >
                   <Text className="text-base font-semibold text-ink text-center leading-5">Had to go. Life stuff.</Text>
-                  <Text className="text-xs text-ink-faint text-center mt-1">Saved, not Escaped.</Text>
+                  <Text className="text-xs text-ink-faint text-center mt-1">Escaped if you had an urge and didn't come back.</Text>
                 </MotionPressable>
 
                 <MotionPressable

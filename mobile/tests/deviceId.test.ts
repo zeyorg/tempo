@@ -12,15 +12,15 @@ function loadDeviceIdModule() {
   const previousLoad = Module._load;
   const modulePath = require.resolve('../src/storage/deviceId');
   const previousModule = require.cache[modulePath];
-  Module._load = function patchedLoad(request, parent, isMain) {
+  Module._load = function patchedLoad(request: string, parent: NodeModule | null, isMain: boolean) {
     if (parent?.filename.endsWith('src\\storage\\deviceId.ts') || parent?.filename.endsWith('src/storage/deviceId.ts')) {
       if (request === '@react-native-async-storage/async-storage') {
         return {
           __esModule: true,
           default: {
-            getItem: async key => legacyStorage.get(key) ?? null,
-            setItem: async (key, value) => { legacyStorage.set(key, value); },
-            removeItem: async key => { legacyStorage.delete(key); },
+            getItem: async (key: string) => legacyStorage.get(key) ?? null,
+            setItem: async (key: string, value: string) => { legacyStorage.set(key, value); },
+            removeItem: async (key: string) => { legacyStorage.delete(key); },
           },
         };
       }
@@ -29,8 +29,8 @@ function loadDeviceIdModule() {
       }
       if (request === 'expo-secure-store') {
         return {
-          getItemAsync: async key => secureStorage.get(key) ?? null,
-          setItemAsync: async (key, value) => { secureStorage.set(key, value); },
+          getItemAsync: async (key: string) => secureStorage.get(key) ?? null,
+          setItemAsync: async (key: string, value: string) => { secureStorage.set(key, value); },
         };
       }
       if (request === 'react-native') {

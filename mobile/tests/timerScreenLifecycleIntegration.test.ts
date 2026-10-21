@@ -1,8 +1,9 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import Module from 'module';
 import ts from 'typescript';
+import { deriveLiveRepOutcome } from '../src/shared/lib/activeRepLifecycle';
+import type { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
@@ -259,6 +260,9 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/lib/colors': () => ({ COLORS: new Proxy({}, { get: () => '#000000' }) }),
 };
 
+type ModuleLoad = (this: unknown, request: string, parent: NodeModule | null, isMain: boolean) => unknown;
+// Node's loader hook is undocumented and absent from @types/node; type only the hook this test patches.
+const Module: { _load: ModuleLoad } = require('module');
 const previousLoad = Module._load;
 Module._load = function timerScreenTestLoad(request: string, parent: any, isMain: boolean) {
   if (parent?.filename && path.resolve(parent.filename) === timerScreenPath && timerScreenImports[request]) {
@@ -468,7 +472,7 @@ test('TimerView cancels a nudge that resolves after unmount without publishing s
   const writesBeforeResolution = runtime.progress.length;
   runtime.scheduler.scheduled[0].result.resolve('late-nudge');
   await settle();
-  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['late-nudge']);
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: { id: string }) => call.id), ['late-nudge']);
   assert.strictEqual(runtime.progress.length, writesBeforeResolution, 'late scheduler results cannot publish after unmount');
 }));
 
@@ -479,7 +483,7 @@ test('TimerView cancels a restored idle nudge when reminders are opted out', asy
     idleReminderEnabled: false,
   }));
   await settle();
-  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['restored-nudge']);
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: { id: string }) => call.id), ['restored-nudge']);
   assert.strictEqual(runtime.scheduler.scheduled.length, 0);
   assert.strictEqual(runtime.scheduler.active.size, 0);
   assert.strictEqual(runtime.progress.at(-1).idleNudgeId, null);
@@ -495,7 +499,7 @@ test('TimerView serializes a running → pause → resume nudge update behind pe
     idleReminderEnabled: true,
   }));
   await settle();
-  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['restored-nudge']);
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: { id: string }) => call.id), ['restored-nudge']);
   assert.strictEqual(runtime.scheduler.scheduled.length, 0);
 
   runtime.now = start + 5_000;
@@ -510,7 +514,7 @@ test('TimerView serializes a running → pause → resume nudge update behind pe
   runtime.now = start + 15_000;
   runtime.scheduler.cancellations[0].result.resolve(true);
   await settle();
-  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2390]);
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2390]);
   assert.strictEqual(runtime.scheduler.active.size, 1);
   mount.unmount();
 }));
@@ -534,8 +538,8 @@ test('TimerView serializes a target correction behind an in-flight nudge schedul
   runtime.scheduler.scheduled[0].result.resolve('superseded-nudge');
   runtime.scheduler.deferSchedules = false;
   await settle();
-  assert.deepStrictEqual(runtime.scheduler.cancellations.map(call => call.id), ['superseded-nudge']);
-  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2400, 2520]);
+  assert.deepStrictEqual(runtime.scheduler.cancellations.map((call: { id: string }) => call.id), ['superseded-nudge']);
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 2520]);
   assert.strictEqual(runtime.scheduler.active.size, 1);
   mount.unmount();
 }));
@@ -557,7 +561,7 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   emitAppState('active');
   mount.render();
   assert.strictEqual(runtime.alerts.length, 1);
-  const logIt = runtime.alerts[0].buttons.find(button => button.text === 'Log it');
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   assert.ok(logIt?.onPress, 'foreground return shows the production Log it action');
 
   runtime.now = start + 1860_000;
@@ -571,7 +575,7 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   assert.strictEqual(corrected.pauses[0].startTime, start + 1440_000);
   assert.strictEqual(corrected.pauses[0].pausedAtElapsedSeconds, 1440);
   assert.strictEqual(persisted.accumulatedMs, 1_740_000, 'corrected state reaches the real progress callback boundary');
-  assert.deepStrictEqual(runtime.scheduler.scheduled.map(call => call.delay), [2400, 660]);
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 660]);
   assert.strictEqual(runtime.scheduler.active.size, 1, 'the corrected timer leaves exactly one nudge');
   mount.unmount();
 }));
@@ -586,7 +590,7 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
     idleReminderEnabled: false,
   }));
   assert.strictEqual(runtime.alerts.length, 1, 'cold resume reconciles the saved leave immediately');
-  const quickLog = runtime.alerts[0].buttons.find(button => button.text === 'Log it');
+  const quickLog = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   runtime.now = start + 1562_000;
   quickLog?.onPress?.();
   quickLog?.onPress?.();
@@ -669,7 +673,7 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('late-activity'));
   assert.ok(runtime.serverDeactivations.includes('late-activity'), 'start-then-discard deactivates the late row');
-  assert.deepStrictEqual(runtime.registrations.map(item => item.activityId), ['activity-2']);
+  assert.deepStrictEqual(runtime.registrations.map((item: { activityId: string }) => item.activityId), ['activity-2']);
   assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.liveActivityId === 'late-activity'), false);
   replacement.unmount();
 
@@ -727,12 +731,129 @@ test('TimerView leave deactivates the server push row once the rep leaves the sc
   mount.render();
   findElement(mount.tree, node => node.props?.title === 'Leave this rep?').props.onConfirm();
   mount.render();
-  pressByLabel(mount.tree, 'Had to go, life stuff. Rep saved, not Escaped.');
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
   assert.ok(left, 'the leave choice reports the rep as left early');
   mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('activity-leave'));
   assert.ok(runtime.serverDeactivations.includes('activity-leave'));
+}));
+
+type LeaveArgs = [number, SessionData['pauses'], RepOutcome | undefined, unknown, number];
+
+function openLeaveChoices(mount: ReturnType<typeof mountTimer>) {
+  findElement(mount.tree, node => node.props?.label === 'Leave early').props.onPress();
+  mount.render();
+  findElement(mount.tree, node => node.props?.title === 'Leave this rep?').props.onConfirm();
+  mount.render();
+}
+
+test('TimerView "Had to go" caption and label say an urge without a return is Escaped', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  openLeaveChoices(mount);
+  assert.ok(findElement(mount.tree, node => node.props?.children === "Escaped if you had an urge and didn't come back."), 'the Had to go caption states the urge rule');
+  assert.ok(findElement(mount.tree, node => node.props?.accessibilityLabel === "Had to go, life stuff. Escaped if you had an urge and didn't come back."), 'the Had to go label matches the caption');
+  mount.unmount();
+}));
+
+test('TimerView "Had to go" with no urge derives a Clean rep', async () => withRuntime(async () => {
+  const leaves: LeaveArgs[] = [];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+    onLeaveEarly: (...args: LeaveArgs) => { leaves.push(args); },
+  }));
+  await settle();
+  openLeaveChoices(mount);
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
+  assert.strictEqual(leaves.length, 1);
+  const [elapsed, pauses, outcome, , targetMinutes] = leaves[0];
+  assert.deepStrictEqual(pauses, []);
+  assert.strictEqual(deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes, endTime: runtime.now, outcome }), 'completed');
+  mount.unmount();
+}));
+
+test('TimerView "Had to go" after an urge with no return derives an Escaped rep', async () => withRuntime(async () => {
+  const leaves: LeaveArgs[] = [];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+    onLeaveEarly: (...args: LeaveArgs) => { leaves.push(args); },
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'I want to escape. Start an urge surf');
+  mount.render();
+  openLeaveChoices(mount);
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
+  assert.strictEqual(leaves.length, 1);
+  const [elapsed, pauses, outcome, , targetMinutes] = leaves[0];
+  assert.ok(pauses?.some(pause => pause.type === 'urge'), 'the open urge is recorded before Had to go');
+  assert.strictEqual(deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes, endTime: runtime.now, outcome }), 'failed');
+  mount.unmount();
+}));
+
+test('TimerView "Had to go" after a long urge with no return saves Escaped, not Returned', async () => withRuntime(async () => {
+  const leaves: LeaveArgs[] = [];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+    onLeaveEarly: (...args: LeaveArgs) => { leaves.push(args); },
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'I want to escape. Start an urge surf');
+  mount.render();
+  runtime.now += 6 * 60 * 1000; // still in the urge six minutes later: Return to task was never pressed
+  openLeaveChoices(mount);
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
+  assert.strictEqual(leaves.length, 1);
+  const [elapsed, pauses, outcome, , targetMinutes] = leaves[0];
+  assert.strictEqual(deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes, endTime: runtime.now, outcome }), 'failed');
+  mount.unmount();
+}));
+
+test('TimerView "Had to go" mid-urge still derives Returned when an earlier comeback already banked', async () => withRuntime(async () => {
+  const leaves: LeaveArgs[] = [];
+  const earlierComeback = { type: 'urge' as const, startTime: runtime.now - 9 * 60 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 60, returnedToFocusAtElapsedSeconds: 60 };
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [earlierComeback] },
+    resumeState: runningResumeState({ accumulatedMs: 600_000 }),
+    onLeaveEarly: (...args: LeaveArgs) => { leaves.push(args); },
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'I want to escape. Start an urge surf');
+  mount.render();
+  runtime.now += 6 * 60 * 1000;
+  openLeaveChoices(mount);
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
+  assert.strictEqual(leaves.length, 1);
+  const [elapsed, pauses, outcome, , targetMinutes] = leaves[0];
+  assert.strictEqual(outcome, undefined, 'an earlier banked comeback leaves the saved outcome to the normal rule');
+  assert.strictEqual(deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes, endTime: runtime.now, outcome }), 'returned');
+  mount.unmount();
+}));
+
+test('TimerView "Had to go" during a valid Pause saves a valid pause, not an urge, so the rep stays Clean', async () => withRuntime(async () => {
+  const leaves: LeaveArgs[] = [];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+    onLeaveEarly: (...args: LeaveArgs) => { leaves.push(args); },
+  }));
+  await settle();
+  pressByLabel(mount.tree, 'Pause');
+  mount.render();
+  runtime.now += 2 * 60 * 1000; // paused for two minutes; no urge was ever started
+  openLeaveChoices(mount);
+  pressByLabel(mount.tree, "Had to go, life stuff. Escaped if you had an urge and didn't come back.");
+  assert.strictEqual(leaves.length, 1);
+  const [elapsed, pauses, outcome, , targetMinutes] = leaves[0];
+  assert.deepStrictEqual(pauses?.map(pause => pause.type), ['valid'], 'the open pause is saved as valid, not as an urge');
+  assert.strictEqual(deriveLiveRepOutcome({ pauses, durationSeconds: elapsed, targetDurationMinutes: targetMinutes, endTime: runtime.now, outcome }), 'completed');
+  mount.unmount();
 }));
 
 test('TimerView relaunch into paused cancels the persisted idle nudge and schedules none', async () => withRuntime(async () => {

@@ -10,7 +10,7 @@ function makeSession(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
     id: `session-${now}`,
-    type: 'Problem Solving',
+    type: 'Focus',
     mode: 'Light',
     depth: 'Deep',
     startTime: now - 15 * 60 * 1000,
@@ -122,7 +122,7 @@ test('backgrounding never downgrades a completed target rep', () => {
     durationSeconds: 15 * 60,
     targetDurationMinutes: 15,
     pauses: [
-      { type: 'background', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60, reason: null },
+      { type: 'valid', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60 },
     ],
   });
   assert.strictEqual(deriveLiveRepOutcome(s), 'completed');
@@ -134,7 +134,7 @@ test('backgrounding before the target no longer downgrades to Escaped', () => {
     durationSeconds: 2 * 60,
     targetDurationMinutes: 15,
     pauses: [
-      { type: 'background', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60, reason: null },
+      { type: 'valid', startTime: now - 2 * 60 * 1000, durationSeconds: 2 * 60 },
     ],
   });
   assert.strictEqual(deriveLiveRepOutcome(s), 'completed');
@@ -306,7 +306,7 @@ test('#2 Escaped WITH a named route stays Escaped and records the unlogged escap
 });
 
 test('#2 legacy session: unloggedEscape with no explicit outcome still reads as Escaped', () => {
-  const legacy = makeSession({ unloggedEscape: 'Phone' });
+  const legacy = makeSession({ unloggedEscape: 'Checked phone' });
   delete (legacy as { outcome?: RepOutcome }).outcome;
   assert.strictEqual(getRepStatus(legacy), 'failed');
 });

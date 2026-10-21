@@ -1,3 +1,4 @@
+import type { PersistedActiveRep } from '../src/shared/lib/activeRepPersistence';
 const Module = require('module');
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -11,7 +12,7 @@ function loadActiveRepModule(storage: {
   const previousLoad = Module._load;
   const modulePath = require.resolve('../src/storage/activeRep');
   const previousModule = require.cache[modulePath];
-  Module._load = function patchedLoad(request, parent, isMain) {
+  Module._load = function patchedLoad(request: string, parent: NodeModule | null, isMain: boolean) {
     const parentPath = parent?.filename.replace(/\\/g, '/');
     if (parentPath?.endsWith('/src/storage/activeRep.ts')) {
       if (request === '@react-native-async-storage/async-storage') {
@@ -160,7 +161,7 @@ test('active-rep reads wait for earlier queued writes before capturing rollback 
   const queuedWrite = storage.saveActiveRep(snapshot('rep-with-latest-progress'));
   await blockingWriteStarted;
   let readSettled = false;
-  const queuedRead = storage.loadActiveRep().then(value => {
+  const queuedRead = storage.loadActiveRep().then((value: PersistedActiveRep | null) => {
     readSettled = true;
     return value;
   });

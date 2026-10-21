@@ -52,14 +52,14 @@ export type PaywallPresentationCopy = {
 // length without changing the configured product value.
 export function getPaywallCtaLabel(
   betaUnlock = PAYWALL_LIVE,
-  trialDays = PAYWALL_TRIAL.trialDays,
+  trialDays: number = PAYWALL_TRIAL.trialDays,
 ): string {
   return betaUnlock ? 'Unlock free for beta' : getPremiumGateCtaLabel(trialDays);
 }
 
 export function getPaywallPresentationCopy(
   betaUnlock = PAYWALL_LIVE,
-  trialDays = PAYWALL_TRIAL.trialDays,
+  trialDays: number = PAYWALL_TRIAL.trialDays,
 ): PaywallPresentationCopy {
   const ctaLabel = getPaywallCtaLabel(betaUnlock, trialDays);
 

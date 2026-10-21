@@ -8,7 +8,7 @@ test('active-rep recovery notice offers a retry action without retrying before s
 
   presentActiveRepWriteFailure({
     isWeb: false,
-    alert: (nextTitle, nextMessage, nextButtons) => {
+    alert: (nextTitle: string, nextMessage: string, nextButtons: Array<{ text: string; onPress?: () => void }>) => {
       title = nextTitle;
       message = nextMessage;
       buttons = nextButtons;
@@ -26,7 +26,7 @@ test('active-rep recovery notice offers a retry action without retrying before s
 
   presentActiveRepWriteFailure({
     isWeb: false,
-    alert: (_nextTitle, _nextMessage, nextButtons) => { buttons = nextButtons; },
+    alert: (_nextTitle: string, _nextMessage: string, nextButtons: Array<{ text: string; onPress?: () => void }>) => { buttons = nextButtons; },
     onRetry: () => { retries += 1; },
     onLater: () => { later += 1; },
   });

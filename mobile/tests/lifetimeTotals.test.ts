@@ -15,7 +15,7 @@ function repDaysAgo(daysAgo: number, durationSeconds = 15 * 60, overrides: Parti
   const start = noon.getTime() - daysAgo * DAY_MS;
   return {
     id: `lt-${seq}`,
-    type: 'Problem Solving',
+    type: 'Focus',
     mode: 'Light',
     depth: 'Shallow',
     startTime: start,

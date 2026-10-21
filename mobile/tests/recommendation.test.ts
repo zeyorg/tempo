@@ -86,7 +86,7 @@ test('F-141: overreach-protection copy wins over the phone-nearby copy when both
     `expected the ACWR overreach reason, got: ${reason}`,
   );
   assert.ok(
-    why.includes('acute load this week is higher'),
+    why?.includes('acute load this week is higher'),
     `expected the ACWR overreach "why", got: ${why}`,
   );
   assert.ok(!reason.includes('phone face down'), 'phone-nearby copy must not win when overreach protection fired');

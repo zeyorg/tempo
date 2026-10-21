@@ -10,7 +10,7 @@ function baseSession(overrides: Partial<SessionData> = {}): SessionData {
   const start = Date.now() - seq * 60 * 60 * 1000;
   return {
     id: `s-${seq}`,
-    type: 'Problem Solving',
+    type: 'Focus',
     mode: 'Light',
     depth: 'Shallow', // Shallow keeps stamina level flat so range never masks other PRs
     startTime: start,
