@@ -44,6 +44,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { ReflectionTag, RepCategory, RepOutcome, SessionData, UserState } from '../shared/types';
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
@@ -111,6 +112,9 @@ export function LogView({
   dayKey,
   initialDayKey = null,
   onUpgrade,
+  onRestorePurchases,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
   onManageCategories,
 }: {
   userState: UserState;
@@ -120,7 +124,10 @@ export function LogView({
   dayKey?: string;
   /** Exact local date (YYYY-MM-DD) to open on, e.g. from an Analytics bar tap. */
   initialDayKey?: string | null;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onManageCategories?: () => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
@@ -148,7 +155,7 @@ export function LogView({
     FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * LOG_REP_CARD_STAGGER_MS)
       .duration(reduceMotion ? motion.duration.instant : motion.duration.fast);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
-  const premium = isPremiumUser(userState.preferences);
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const categoryMatcher = useMemo(
     () => (session: SessionData, filter: string | null) => matchesCategoryFilter(session, categories, filter),
     [categories],
@@ -469,6 +476,7 @@ export function LogView({
               selectedName={selectedCategoryName}
               onSelect={handleCategoryChange}
               preferences={userState.preferences}
+              hasPremiumEntitlement={hasPremiumEntitlement}
               onManage={() => onManageCategories?.()}
               onLockedPress={() => setPaywallOpen(true)}
             />
@@ -551,12 +559,11 @@ export function LogView({
         )}
       </Screen>
       <UpgradePaywallSheet
-        visible={paywallOpen}
+        visible={paywallOpen} hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
+        onPurchase={onUpgrade}
+        onRestorePurchases={onRestorePurchases}
+        revenueCatPlanDetails={revenueCatPlanDetails}
       />
     </>
     );
@@ -660,12 +667,11 @@ export function LogView({
       />
     </Screen>
     <UpgradePaywallSheet
-      visible={paywallOpen}
+      visible={paywallOpen} hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPaywallOpen(false)}
-      onSelectPlan={plan => {
-        setPaywallOpen(false);
-        onUpgrade?.(plan);
-      }}
+      onPurchase={onUpgrade}
+      onRestorePurchases={onRestorePurchases}
+      revenueCatPlanDetails={revenueCatPlanDetails}
     />
   </>
   );

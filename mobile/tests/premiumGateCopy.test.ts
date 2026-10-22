@@ -23,7 +23,6 @@ test('premium analytics gate groups match locked analytics acceptance criteria',
     [
       { title: 'Return trends', detail: 'See whether coming back is getting easier.' },
       { title: 'Urge patterns', detail: 'Learn when and where escapes usually begin.' },
-      { title: 'Full history', detail: 'Review every rep, urge, return, and record.' },
     ],
   );
   assert.deepStrictEqual(PREMIUM_GATE_PREVIEW_SECTIONS, ['Return trend', 'Urge timing', 'Records', 'History']);
@@ -38,6 +37,32 @@ test('paywall leads with proof, then plans, while keeping purchase action pinned
   assert.ok(previewIndex < benefitsIndex);
   assert.ok(previewIndex < plansIndex);
   assert.ok(source.includes("position: 'absolute', left: 0, right: 0, bottom: 0"));
-  assert.ok(source.includes("PAYWALL_PLAN_OPTIONS[selectedPlan].primaryPrice"));
+  assert.ok(source.includes("primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
+  assert.ok(source.includes("PAYWALL_LIVE ? selectedPlanOption.primaryPrice : selectedOffer?.localizedPrice ?? '—'"));
   assert.ok(!source.includes('Your ${archetypeLabel} training map.'));
+});
+
+test('paywall lets users retry a missing App Store price lookup', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PaywallView.tsx'), 'utf8');
+  assert.ok(source.includes('const canRetryPrice ='));
+  assert.ok(source.includes("canRetryPrice ? 'Retry price'"));
+  assert.ok(source.includes('!canPurchase && !canRetryPrice'));
+});
+
+test('trial confirmation shows its renewal price without promising an unavailable reminder', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+
+  assert.ok(source.includes('renews at ${priceLabel}. Cancel anytime in App Store settings.'));
+  assert.ok(!source.includes('Tempo reminds you'));
+});
+
+test('beta confirmation avoids promising future pricing notices', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+  const betaStart = source.indexOf('const betaBeats = [');
+  const trialStart = source.indexOf('const trialBeats = [', betaStart);
+
+  assert.ok(betaStart >= 0 && trialStart > betaStart, 'beta beats should be present before trial beats');
+  const betaCopy = source.slice(betaStart, trialStart);
+  assert.ok(betaCopy.includes('Billing is not switched on, so you are never charged.'));
+  assert.doesNotMatch(betaCopy, /We will tell you well before anything costs money\./);
 });

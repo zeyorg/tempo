@@ -153,7 +153,6 @@ export function RecoveryView({
             accessibilityRole="button"
             accessibilityState={{ selected: duration === item }}
             className={'min-h-12 min-w-[72px] items-center justify-center rounded-lg border px-4 py-3 ' + (duration === item ? 'border-sage bg-sage' : 'border-rule bg-paper-lift')}
-            pressScale={0.985}
           >
             <Text
               className={duration === item ? 'text-lg text-paper' : 'text-base font-semibold text-ink-mute'}
@@ -168,7 +167,6 @@ export function RecoveryView({
           accessibilityRole="button"
           accessibilityLabel="Custom reset length"
           className="min-h-12 min-w-[92px] items-center justify-center rounded-lg border border-dashed border-rule bg-paper-lift px-4 py-3"
-          pressScale={0.985}
         >
           <Text className="text-base font-semibold text-ink-mute">Custom...</Text>
         </MotionPressable>
@@ -228,7 +226,6 @@ export function RecoveryView({
         accessibilityRole="button"
         accessibilityLabel="Already recovered off-app? Log it"
         className="mb-4 items-center py-1"
-        pressScale={0.98}
       >
         <Text className="text-xs font-semibold text-ink-faint">
           {showManualLog ? 'Cancel' : 'Already recovered off-app? Log it'}
@@ -246,7 +243,6 @@ export function RecoveryView({
                 accessibilityRole="button"
                 accessibilityState={{ selected: manualDuration === item }}
                 className={'flex-1 min-h-11 items-center justify-center rounded-lg border ' + (manualDuration === item ? 'border-sage bg-sage' : 'border-rule bg-paper')}
-                pressScale={0.985}
               >
                 <Text
                   className={manualDuration === item ? 'text-sm font-bold text-paper' : 'text-sm font-semibold text-ink-mute'}
@@ -274,7 +270,6 @@ export function RecoveryView({
           onPress={() => setShowHistory(prev => !prev)}
           accessibilityRole="button"
           className="mb-4 min-h-12 w-full items-center justify-center rounded-lg border border-rule bg-paper-lift px-4 py-3"
-          pressScale={0.985}
         >
           <Text className="text-sm font-semibold text-ink">{showHistory ? 'Hide history' : 'View history'}</Text>
         </MotionPressable>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import { SkillStage } from '../lib/achievements';
 import { MotionPressable } from './MotionPressable';
 
@@ -15,8 +15,8 @@ export function SkillStageModal({
   if (!stage) return null;
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
-      <MotionPressable pressScale={0.985} onPress={onClose} className="flex-1 items-center justify-center bg-paper/90 px-6">
-        <MotionPressable pressScale={0.985} onPress={() => undefined} className="w-full rounded-2xl border border-rule bg-paper-lift p-6" style={{ maxWidth: 360 }}>
+      <MotionPressable onPress={onClose} sinkDepth={0} className="flex-1 items-center justify-center bg-paper/90 px-6">
+        <Pressable onPress={() => undefined} className="w-full rounded-2xl border border-rule bg-paper-lift p-6" style={{ maxWidth: 360 }}>
           <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ember">
             Stage · {stage.label}
           </Text>
@@ -30,10 +30,10 @@ export function SkillStageModal({
             <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-sage">Next action</Text>
             <Text className="text-sm leading-5 text-ink">{stage.nextAction}</Text>
           </View>
-          <MotionPressable pressScale={0.93} onPress={onClose} className="min-h-12 items-center justify-center rounded-xl bg-ember px-4 py-3">
+          <MotionPressable onPress={onClose} className="min-h-12 items-center justify-center rounded-xl bg-ember px-4 py-3">
             <Text className="text-center text-base font-semibold text-paper">Got it</Text>
           </MotionPressable>
-        </MotionPressable>
+        </Pressable>
       </MotionPressable>
     </Modal>
   );

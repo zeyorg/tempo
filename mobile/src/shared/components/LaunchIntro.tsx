@@ -13,6 +13,8 @@ interface LaunchIntroProps {
 const REVEAL_DELAY = 400;
 const REVEAL_DURATION = 550;
 const INTRO_TOTAL_DURATION = REVEAL_DELAY + REVEAL_DURATION;
+// Startup can stall (sign-in check or fonts); never hold the logo longer than this.
+const LAUNCH_MAX_WAIT_MS = 5000;
 
 // Must match app.json's expo-splash-screen "imageWidth" exactly -- this is
 // what makes the native launch screen hand off to this component with zero
@@ -29,6 +31,7 @@ const TEXT_REVEAL_WIDTH = 96;
 export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
   const reduceMotion = useReducedMotionPreference();
   const [introDone, setIntroDone] = useState(reduceMotion);
+  const [waitCapReached, setWaitCapReached] = useState(false);
 
   const logoBoxSize = useSharedValue(reduceMotion ? LOGO_FINAL_BOX : LOGO_NATIVE_SIZE);
   const logoInnerScale = useSharedValue(reduceMotion ? LOGO_FINAL_SCALE : 1);
@@ -70,11 +73,16 @@ export function LaunchIntro({ ready, onFadeOutComplete }: LaunchIntroProps) {
   }, [reduceMotion]);
 
   useEffect(() => {
-    if (!ready || !introDone) return;
+    const timer = setTimeout(() => setWaitCapReached(true), LAUNCH_MAX_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if ((!ready && !waitCapReached) || !introDone) return;
     containerOpacity.value = withTiming(0, { duration: motion.duration.standard, easing: motion.easing.out });
     const timer = setTimeout(onFadeOutComplete, motion.duration.standard);
     return () => clearTimeout(timer);
-  }, [ready, introDone]);
+  }, [ready, waitCapReached, introDone]);
 
   const logoBoxStyle = useAnimatedStyle(() => ({
     width: logoBoxSize.value,

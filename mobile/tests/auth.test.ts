@@ -53,6 +53,84 @@ test('deleteAccount no-ops when Supabase is not configured', async () => {
   }
 });
 
+// Runs one test against a stubbed Supabase client, then restores the shared client.
+async function withStubbedClient(stub: unknown, run: () => Promise<void>, configured = true) {
+  const client = require('../src/supabase/client');
+  const original = { supabase: client.supabase, configured: client.isSupabaseConfigured };
+  client.isSupabaseConfigured = configured;
+  client.supabase = stub;
+  try {
+    await run();
+  } finally {
+    client.supabase = original.supabase;
+    client.isSupabaseConfigured = original.configured;
+  }
+}
+
+// Fails the way supabase-js reports a non-2xx reply: FunctionsHttpError.context is the fetch Response.
+async function deleteFailure(body: unknown): Promise<unknown> {
+  const { FunctionsHttpError } = require('@supabase/supabase-js');
+  let outcome: unknown;
+  await withStubbedClient({
+    functions: {
+      invoke: async () => ({ data: null, error: new FunctionsHttpError(new Response(JSON.stringify(body), { status: 400 })) }),
+    },
+  }, async () => {
+    outcome = await require('../src/supabase/auth').deleteAccount();
+  });
+  return outcome;
+}
+
+test('deleteAccount sends the Apple authorization code in the request body', async () => {
+  const calls: unknown[][] = [];
+  await withStubbedClient({
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: null, error: null }; } },
+  }, async () => {
+    const { deleteAccount } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await deleteAccount('code-123'), { ok: true });
+  });
+  assert.deepStrictEqual(calls, [['delete-account', { body: { authorizationCode: 'code-123' } }]]);
+});
+
+test('deleteAccount sends an empty body when no authorization code is given', async () => {
+  const calls: unknown[][] = [];
+  await withStubbedClient({
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: null, error: null }; } },
+  }, async () => {
+    const { deleteAccount } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await deleteAccount(), { ok: true });
+  });
+  assert.deepStrictEqual(calls, [['delete-account', { body: {} }]]);
+});
+
+test('deleteAccount maps apple_reauth_required to the confirm-with-Apple message', async () => {
+  assert.deepStrictEqual(await deleteFailure({ code: 'apple_reauth_required' }), {
+    ok: false,
+    message: 'Confirm with Apple to delete your account. Nothing was deleted.',
+  });
+});
+
+test('deleteAccount maps apple_account_mismatch to the wrong-Apple-ID message', async () => {
+  assert.deepStrictEqual(await deleteFailure({ code: 'apple_account_mismatch' }), {
+    ok: false,
+    message: 'That Apple ID does not match this account. Nothing was deleted.',
+  });
+});
+
+test('deleteAccount maps apple_revocation_failed to the disconnect message', async () => {
+  assert.deepStrictEqual(await deleteFailure({ code: 'apple_revocation_failed' }), {
+    ok: false,
+    message: 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.',
+  });
+});
+
+test('deleteAccount maps not_configured to the unavailable message', async () => {
+  assert.deepStrictEqual(await deleteFailure({ code: 'not_configured' }), {
+    ok: false,
+    message: 'Account deletion is unavailable right now. Nothing was deleted.',
+  });
+});
+
 test('auth callback parser distinguishes recovery from email confirmation links', () => {
   const { getAuthCallbackKind } = require('../src/supabase/auth');
 
@@ -466,4 +544,231 @@ test('a device signed out offline stays signed out after relaunch', async () => 
     await signOut();
     assert.strictEqual(await relaunch(), null);
   });
+});
+
+// getAppleAuthModule() requires expo-apple-authentication on first use. A cached stand-in keeps the
+// native package out of the test run; each test sets what signInAsync does.
+const appleAuthentication: {
+  AppleAuthenticationScope: Record<string, string>;
+  signInAsync: (options: unknown) => Promise<unknown>;
+} = {
+  AppleAuthenticationScope: { FULL_NAME: 'FULL_NAME', EMAIL: 'EMAIL' },
+  signInAsync: async () => { throw new Error('signInAsync was not stubbed'); },
+};
+const appleAuthPath = require.resolve('expo-apple-authentication');
+const appleAuthStub = new (require('module'))(appleAuthPath);
+appleAuthStub.exports = appleAuthentication;
+appleAuthStub.loaded = true;
+require.cache[appleAuthPath] = appleAuthStub;
+
+// Loads a private copy of auth.ts with the native modules a test needs. The runner's stubs are fresh
+// per require and lack what auth.ts calls: Platform.OS, Crypto nonces and the browser session.
+function loadAuth({ os = 'ios', openAuthSessionAsync = async () => ({ type: 'cancel' }) }: {
+  os?: string;
+  openAuthSessionAsync?: () => Promise<unknown>;
+} = {}) {
+  const nodeModule = require('module');
+  const authPath = require.resolve('../src/supabase/auth');
+  const load = nodeModule._load;
+  nodeModule._load = function patchedLoad(this: unknown, request: string, ...rest: unknown[]) {
+    const mod = load.call(this, request, ...rest);
+    if (request === 'react-native') return { ...mod, Platform: { ...mod.Platform, OS: os } };
+    if (request === 'expo-crypto') {
+      return {
+        ...mod,
+        randomUUID: () => 'raw-nonce',
+        digestStringAsync: async (_algorithm: string, value: string) => `digest(${value})`,
+        CryptoDigestAlgorithm: { SHA256: 'SHA256' },
+      };
+    }
+    if (request === 'expo-web-browser') return { ...mod, openAuthSessionAsync };
+    return mod;
+  };
+  delete require.cache[authPath];
+  try {
+    return require(authPath);
+  } finally {
+    nodeModule._load = load;
+    delete require.cache[authPath];
+  }
+}
+
+test('signInWithAppleNative reports a dismissed Apple sheet as cancelled', async () => {
+  appleAuthentication.signInAsync = async () => {
+    throw Object.assign(new Error('canceled'), { code: 'ERR_REQUEST_CANCELED' });
+  };
+  await withStubbedClient({}, async () => {
+    const { signInWithAppleNative } = loadAuth();
+    assert.deepStrictEqual(await signInWithAppleNative(), {
+      ok: false,
+      cancelled: true,
+      message: 'Sign in was cancelled.',
+    });
+  });
+});
+
+test('signInWithAppleNative returns the Supabase session user id on success', async () => {
+  appleAuthentication.signInAsync = async () => ({ identityToken: 'apple-token', authorizationCode: 'code-1', fullName: null });
+  await withStubbedClient({
+    auth: {
+      signInWithIdToken: async () => ({
+        data: { user: { id: 'user-apple' }, session: { user: { id: 'user-apple' } } },
+        error: null,
+      }),
+    },
+  }, async () => {
+    const { signInWithAppleNative } = loadAuth();
+    assert.deepStrictEqual(await signInWithAppleNative(), { ok: true, userId: 'user-apple' });
+  });
+});
+
+test('signInWithAppleNative reports a dismissed browser fallback as cancelled', async () => {
+  await withStubbedClient({
+    auth: { signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }) },
+  }, async () => {
+    const { signInWithAppleNative } = loadAuth({ os: 'android' });
+    assert.deepStrictEqual(await signInWithAppleNative(), {
+      ok: false,
+      cancelled: true,
+      message: 'Sign-in was cancelled.',
+    });
+  });
+});
+
+test('signInWithAppleNative returns the session user id from the browser fallback', async () => {
+  await withStubbedClient({
+    auth: {
+      signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+      exchangeCodeForSession: async (code: string) => ({
+        data: { session: { user: { id: `user-${code}` } } },
+        error: null,
+      }),
+    },
+  }, async () => {
+    const { signInWithAppleNative } = loadAuth({
+      os: 'android',
+      openAuthSessionAsync: async () => ({ type: 'success', url: 'tempo://auth-callback?code=abc' }),
+    });
+    assert.deepStrictEqual(await signInWithAppleNative(), { ok: true, userId: 'user-abc' });
+  });
+});
+
+test('reauthenticateWithAppleForDeletion returns the authorization code and leaves the session alone', async () => {
+  const requests: string[] = [];
+  let options: unknown;
+  appleAuthentication.signInAsync = async (value: unknown) => {
+    options = value;
+    return { authorizationCode: 'code-123', identityToken: 'unused' };
+  };
+  await withSignedInDevice(recordingFetch(requests), async device => {
+    const { reauthenticateWithAppleForDeletion } = loadAuth();
+    const { supabase, authStorageKey } = require('../src/supabase/client');
+    assert.deepStrictEqual(await reauthenticateWithAppleForDeletion(), { ok: true, authorizationCode: 'code-123' });
+    assert.deepStrictEqual(options, { requestedScopes: [] });
+    assert.deepStrictEqual(requests, []);
+    assert.strictEqual(device.items.has(authStorageKey), true);
+    assert.ok((await supabase.auth.getSession()).data.session);
+  });
+});
+
+test('reauthenticateWithAppleForDeletion reports a dismissed Apple sheet as cancelled', async () => {
+  appleAuthentication.signInAsync = async () => {
+    throw Object.assign(new Error('canceled'), { code: 'ERR_REQUEST_CANCELED' });
+  };
+  assert.deepStrictEqual(await loadAuth().reauthenticateWithAppleForDeletion(), {
+    ok: false,
+    cancelled: true,
+    message: 'Confirmation was cancelled. Nothing was deleted.',
+  });
+});
+
+test('reauthenticateWithAppleForDeletion fails when Apple returns no authorization code', async () => {
+  appleAuthentication.signInAsync = async () => ({ identityToken: 'unused', authorizationCode: null });
+  assert.deepStrictEqual(await loadAuth().reauthenticateWithAppleForDeletion(), {
+    ok: false,
+    message: 'Apple did not confirm your account. Nothing was deleted.',
+  });
+});
+
+test('reauthenticateWithAppleForDeletion fails when Apple rejects the request', async () => {
+  appleAuthentication.signInAsync = async () => {
+    throw Object.assign(new Error('The credential is missing required fields.'), { code: 'ERR_REQUEST_FAILED' });
+  };
+  assert.deepStrictEqual(await loadAuth().reauthenticateWithAppleForDeletion(), {
+    ok: false,
+    message: 'Apple did not confirm your account. Nothing was deleted.',
+  });
+});
+
+test('reauthenticateWithAppleForDeletion is unavailable off iOS and never calls Apple', async () => {
+  let calls = 0;
+  appleAuthentication.signInAsync = async () => {
+    calls += 1;
+    return { authorizationCode: 'code-123' };
+  };
+  assert.deepStrictEqual(await loadAuth({ os: 'android' }).reauthenticateWithAppleForDeletion(), {
+    ok: false,
+    message: 'Confirm with Apple is unavailable on this device. Nothing was deleted.',
+  });
+  assert.strictEqual(calls, 0);
+});
+
+test('isAppleAccount is false when signed out', async () => {
+  await withStubbedClient({
+    auth: { getSession: async () => ({ data: { session: null }, error: null }) },
+  }, async () => {
+    const { isAppleAccount } = require('../src/supabase/auth');
+    assert.strictEqual(await isAppleAccount(), false);
+  });
+});
+
+test('isAppleAccount is true when the account has an Apple identity', async () => {
+  await withStubbedClient({
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: { id: 'user-1', identities: [{ provider: 'email' }, { provider: 'apple' }] } } },
+        error: null,
+      }),
+    },
+  }, async () => {
+    const { isAppleAccount } = require('../src/supabase/auth');
+    assert.strictEqual(await isAppleAccount(), true);
+  });
+});
+
+test('isAppleAccount is false for an email-only account', async () => {
+  await withStubbedClient({
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: { id: 'user-1', identities: [{ provider: 'email' }] } } },
+        error: null,
+      }),
+    },
+  }, async () => {
+    const { isAppleAccount } = require('../src/supabase/auth');
+    assert.strictEqual(await isAppleAccount(), false);
+  });
+});
+
+test('isAppleAccount is false when Supabase is not configured', async () => {
+  await withStubbedClient({}, async () => {
+    const { isAppleAccount } = require('../src/supabase/auth');
+    assert.strictEqual(await isAppleAccount(), false);
+  }, false);
+});
+
+test('isAppleAccount never throws when the session cannot be read', async () => {
+  await withStubbedClient({
+    auth: { getSession: async () => { throw new Error('storage unavailable'); } },
+  }, async () => {
+    const { isAppleAccount } = require('../src/supabase/auth');
+    assert.strictEqual(await isAppleAccount(), false);
+  });
+});
+
+test('auth.ts keeps no Google sign-in code', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const source = fs.readFileSync(path.join(__dirname, '../src/supabase/auth.ts'), 'utf8');
+  assert.doesNotMatch(source, /google/i);
 });

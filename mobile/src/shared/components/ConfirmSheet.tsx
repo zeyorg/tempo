@@ -46,7 +46,6 @@ export function ConfirmSheet({
           onPress={onConfirm}
           accessibilityRole="button"
           className={`mb-3 min-h-[52px] items-center justify-center rounded-[14px] ${destructive ? 'bg-rust' : 'bg-ember'}`}
-          pressScale={0.985}
         >
           <Text className="text-base font-bold text-paper">{confirmLabel}</Text>
         </MotionPressable>
@@ -54,7 +53,6 @@ export function ConfirmSheet({
           onPress={onCancel}
           accessibilityRole="button"
           className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
-          pressScale={0.985}
         >
           <Text className="text-base font-semibold text-ink-mute">{cancelLabel}</Text>
         </MotionPressable>

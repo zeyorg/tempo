@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -24,13 +24,14 @@ import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
+import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
 // module at import time unconditionally, which throws and blackscreens the
 // entire web bundle if statically imported (even though tint() is only ever
-// called on iOS). Lazy-require it, same pattern as getGoogleSignInModule /
-// getAppleAuthModule in supabase/auth.ts, so the web bundle never evaluates it.
+// called on iOS). Lazy-require it, same pattern as getAppleAuthModule in
+// supabase/auth.ts, so the web bundle never evaluates it.
 let _swiftUiModifiersMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
 function getTintModifier(color: string): any[] | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (Platform.OS !== 'ios') return undefined;
@@ -107,8 +108,13 @@ export function SettingsView({
   onBack,
   onManageCategories,
   onUpgrade,
+  onRestorePurchases,
+  onManageSubscriptions,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
   accountEmail,
   onDeleteAccount,
+  onSignOut,
   notificationsPermissionBlocked,
 }: {
   userState: UserState;
@@ -117,19 +123,27 @@ export function SettingsView({
   onClearData: () => void;
   onBack?: () => void;
   onManageCategories?: () => void;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  onManageSubscriptions?: () => Promise<{ status: 'error'; message: string } | undefined>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   accountEmail?: string | null;
   onDeleteAccount?: () => void | Promise<void>;
+  onSignOut?: () => void;
   /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
   notificationsPermissionBlocked?: boolean;
 }) {
   const prefs = userState.preferences || {};
-  const premium = isPremiumUser(prefs);
+  const premium = isPremiumUser(prefs, hasPremiumEntitlement);
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [billingStatus, setBillingStatus] = useState<RevenueCatOperationState>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const billingActionInProgressRef = useRef(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -332,6 +346,26 @@ export function SettingsView({
         Alert.alert('Export failed', 'Something went wrong while exporting. Please try again.');
       })
       .finally(() => setExportLoading(false));
+  };
+
+  const handleManageSubscriptions = async () => {
+    if (!onManageSubscriptions) return;
+    setManageError(null);
+    const failure = await onManageSubscriptions();
+    if (failure) setManageError(failure.message);
+  };
+
+  const handleRestorePurchases = async () => {
+    if (!onRestorePurchases || billingActionInProgressRef.current) return;
+    billingActionInProgressRef.current = true;
+    setBillingStatus({ status: 'restoring' });
+    try {
+      setBillingStatus(await onRestorePurchases());
+    } catch {
+      setBillingStatus({ status: 'error', message: 'We could not restore purchases. Please try again.' });
+    } finally {
+      billingActionInProgressRef.current = false;
+    }
   };
 
   return (
@@ -697,6 +731,7 @@ export function SettingsView({
                 selectedName={activeSelectedCategory}
                 onSelect={setSelectedCategory}
                 preferences={userState.preferences}
+                hasPremiumEntitlement={hasPremiumEntitlement}
                 onLockedPress={() => {
                   setPaywallContext('categories');
                   setPaywallOpen(true);
@@ -721,62 +756,113 @@ export function SettingsView({
         More settings below. Scroll for data export and reset.
       </AppText>
 
-      {accountEmail && onDeleteAccount && (
+      {accountEmail && (onSignOut || onDeleteAccount) && (
         <>
           <SettingsLabel>Account</SettingsLabel>
           <Card className="mb-5">
-            <MotionPressable
-              onPress={() => {
-                if (deleteLoading) return;
-                Alert.alert(
-                  'Delete your account?',
-                  `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Continue',
-                      style: 'destructive',
-                      onPress: () => {
-                        Alert.alert(
-                          'Are you sure?',
-                          'Your account and all its data will be permanently deleted. There is no way to recover it.',
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            {
-                              text: 'Delete account',
-                              style: 'destructive',
-                              onPress: async () => {
-                                setDeleteLoading(true);
-                                try {
-                                  await onDeleteAccount();
-                                } finally {
-                                  setDeleteLoading(false);
-                                }
+            {onSignOut && (
+              <MotionPressable
+                onPress={() => {
+                  Alert.alert(
+                    'Sign out?',
+                    premium
+                      ? 'Premium turns off on this phone. Your plan stays on your account.'
+                      : "You'll need to sign in again to sync your data.",
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Sign out', style: 'destructive', onPress: onSignOut },
+                    ],
+                  );
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out"
+                className="py-3"
+              >
+                <Text className="text-sm font-semibold text-ink">Sign out</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Signed in as {accountEmail}</Text>
+              </MotionPressable>
+            )}
+            {onDeleteAccount && (
+              <MotionPressable
+                onPress={() => {
+                  if (deleteLoading) return;
+                  Alert.alert(
+                    'Delete your account?',
+                    `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Continue',
+                        style: 'destructive',
+                        onPress: () => {
+                          Alert.alert(
+                            'Are you sure?',
+                            'Your account and all its data will be permanently deleted. There is no way to recover it.',
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Delete account',
+                                style: 'destructive',
+                                onPress: async () => {
+                                  setDeleteLoading(true);
+                                  try {
+                                    await onDeleteAccount();
+                                  } finally {
+                                    setDeleteLoading(false);
+                                  }
+                                },
                               },
-                            },
-                          ],
-                        );
+                            ],
+                          );
+                        },
                       },
-                    },
-                  ],
-                );
-              }}
-              disabled={deleteLoading}
+                    ],
+                  );
+                }}
+                disabled={deleteLoading}
+                accessibilityRole="button"
+                accessibilityLabel="Delete account"
+                className="flex-row items-center gap-3 py-3"
+              >
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
+                  {deleteLoading ? (
+                    <ActivityIndicator size="small" color={COLORS.rust} />
+                  ) : (
+                    <Trash2 size={16} color={COLORS.rust} />
+                  )}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-rust">Delete account</Text>
+                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                </View>
+              </MotionPressable>
+            )}
+          </Card>
+        </>
+      )}
+
+      {hasPremiumEntitlement && onManageSubscriptions && (
+        <>
+          <SettingsLabel>Subscription</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={handleManageSubscriptions}
               accessibilityRole="button"
-              accessibilityLabel="Delete account"
-              className="flex-row items-center gap-3 py-3"
+              accessibilityLabel="Manage subscription"
+              accessibilityHint="Opens Apple's subscription settings, where you can cancel or change your plan"
+              className="min-h-12 flex-row items-center gap-3 py-3"
             >
-              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
-                {deleteLoading ? (
-                  <ActivityIndicator size="small" color={COLORS.rust} />
-                ) : (
-                  <Trash2 size={16} color={COLORS.rust} />
-                )}
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <CreditCard size={16} color="#a33028" />
               </View>
               <View className="flex-1">
-                <Text className="text-sm font-semibold text-rust">Delete account</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                <Text className="text-sm font-semibold text-ink">Manage subscription</Text>
+                <Text className="mt-0.5 text-xs leading-4 text-ink-mute">Cancel or change your plan</Text>
+                {manageError && (
+                  <Text accessibilityLiveRegion="polite" className="mt-1 text-xs leading-4 text-rust">{manageError}</Text>
+                )}
               </View>
+              <ChevronRight size={16} color={COLORS.inkSoft} />
             </MotionPressable>
           </Card>
         </>
@@ -887,6 +973,31 @@ export function SettingsView({
             <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
           </View>
         </MotionPressable>
+        {onRestorePurchases && (
+          <>
+            <View className="my-1 h-px bg-rule" />
+            <MotionPressable
+              onPress={handleRestorePurchases}
+              disabled={billingStatus?.status === 'restoring'}
+              accessibilityRole="button"
+              accessibilityState={{ busy: billingStatus?.status === 'restoring' }}
+              className="min-h-12 flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <RotateCcw size={16} color="#a33028" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">{billingStatus?.status === 'restoring' ? 'Restoring purchases…' : 'Restore purchases'}</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Check purchases made with your Apple ID.</Text>
+                {billingStatus && (
+                  <Text accessibilityLiveRegion="polite" className="mt-1 text-xs leading-4 text-ink-mute">
+                    {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
+                  </Text>
+                )}
+              </View>
+            </MotionPressable>
+          </>
+        )}
       </Card>
       </Screen>
       <DurationPickerSheet
@@ -905,11 +1016,11 @@ export function SettingsView({
       )}
       <UpgradePaywallSheet
         visible={paywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
+        onPurchase={onUpgrade}
+        onRestorePurchases={onRestorePurchases}
+        revenueCatPlanDetails={revenueCatPlanDetails}
       />
 
       <ConfirmSheet

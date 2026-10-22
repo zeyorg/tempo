@@ -15,8 +15,9 @@ import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
-import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_CTA_LABEL, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
+import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
@@ -105,7 +106,6 @@ function OnboardingSelectionRow({
       className={`min-h-[68px] flex-row items-center rounded-[14px] border px-4 py-3 ${
         active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
       }`}
-      pressScale={0.985}
     >
       <View
         className={`mr-3 h-9 w-9 items-center justify-center rounded-xl border ${
@@ -252,6 +252,10 @@ function trackPaywallEvent(name: PaywallAnalyticsEventName, details?: PaywallAna
 // Step 5 (guided rep) is gated by GUIDED_REP_ENABLED — when off, step 4 skips to step 6.
 export function Onboarding({
   onComplete,
+  onUpgrade,
+  onRestorePurchases,
+  revenueCatPlanDetails,
+  hasPremiumEntitlement,
 }: {
   onComplete: (
     trainingFrequency: number,
@@ -265,6 +269,10 @@ export function Onboarding({
     // preferences.customDefaultEscapeRoute the same way Settings does.
     customOtherRouteLabel?: string
   ) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
+  hasPremiumEntitlement: boolean;
 }) {
   const { height: windowHeight } = useWindowDimensions();
   const escapeCompact = windowHeight < 780;
@@ -281,7 +289,19 @@ export function Onboarding({
   // name instead of the literal word "Other".
   const [otherRouteText, setOtherRouteText] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
+  const selectedPlanOffer = revenueCatPlanDetails?.[selectedPlan];
+  const paywallCopy = getPaywallPresentationCopy(
+    PAYWALL_LIVE,
+    PAYWALL_TRIAL.trialDays,
+    selectedPlanOffer?.trialEligible,
+    revenueCatPlanDetails?.weekly?.trialEligible,
+  );
+  const canPurchaseSelectedPlan = PAYWALL_LIVE || Boolean(selectedPlanOffer?.localizedPrice);
+  const canRetrySelectedPrice = !PAYWALL_LIVE && revenueCatPlanDetails !== undefined && !selectedPlanOffer?.localizedPrice;
   const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
+  const [billingStatus, setBillingStatus] = useState<RevenueCatOperationState>(null);
+  const billingActionInProgressRef = useRef(false);
+  const pendingPurchasePlanRef = useRef<PaywallPlan | null>(null);
   const [showExitDrawer, setShowExitDrawer] = useState(false);
   const hasTrackedPaywallView = useRef(false);
   // Set true once the guided rep (step 5) finishes; persisted as hasCompletedWarmup.
@@ -382,6 +402,13 @@ export function Onboarding({
     );
   };
 
+  useEffect(() => {
+    const approvedPlan = pendingPurchasePlanRef.current;
+    if (billingStatus?.status !== 'pending' || !hasPremiumEntitlement || !approvedPlan) return;
+    pendingPurchasePlanRef.current = null;
+    complete(approvedPlan);
+  }, [billingStatus?.status, complete, hasPremiumEntitlement]);
+
   const handleSelectPlan = (plan: PaywallPlan) => {
     trackPaywallEvent('paywall_plan_selected', { plan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
     setSelectedPlan(plan);
@@ -393,6 +420,10 @@ export function Onboarding({
 
   const handlePaywallContinue = () => {
     trackPaywallEvent('paywall_continue_tapped', { plan: selectedPlan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+    if (canRetrySelectedPrice) {
+      void handleAcceptTrialConfirmation();
+      return;
+    }
     setShowTrialConfirmation(true);
   };
 
@@ -426,6 +457,7 @@ export function Onboarding({
   };
 
   const handleDismissTrialConfirmation = () => {
+    pendingPurchasePlanRef.current = null;
     complete('free');
   };
 
@@ -433,8 +465,47 @@ export function Onboarding({
     setShowTrialConfirmation(false);
   };
 
-  const handleAcceptTrialConfirmation = () => {
-    complete(selectedPlan);
+  const handleAcceptTrialConfirmation = async () => {
+    if (PAYWALL_LIVE) {
+      complete(selectedPlan);
+      return;
+    }
+    if (billingActionInProgressRef.current) return;
+    if (!onUpgrade) {
+      setBillingStatus({ status: 'error', message: 'Purchases are unavailable right now. Please try again later.' });
+      return;
+    }
+    billingActionInProgressRef.current = true;
+    setBillingStatus({ status: canRetrySelectedPrice ? 'refreshing_prices' : 'purchasing' });
+    try {
+      const result = await onUpgrade(selectedPlan);
+      if (!result) {
+        setBillingStatus({ status: 'error', message: 'We could not confirm the purchase. Please try again.' });
+        return;
+      }
+      pendingPurchasePlanRef.current = result.status === 'pending' ? selectedPlan : null;
+      setBillingStatus(result);
+      if (result.status === 'purchased') complete(selectedPlan);
+    } catch {
+      setBillingStatus({ status: 'error', message: 'We could not complete that purchase. Please try again.' });
+    } finally {
+      billingActionInProgressRef.current = false;
+    }
+  };
+
+  const handleRestorePurchases = async () => {
+    if (!onRestorePurchases || billingActionInProgressRef.current) return;
+    billingActionInProgressRef.current = true;
+    setBillingStatus({ status: 'restoring' });
+    try {
+      const result = await onRestorePurchases();
+      setBillingStatus(result);
+      if (result.status === 'restored') complete('free');
+    } catch {
+      setBillingStatus({ status: 'error', message: 'We could not restore purchases. Please try again.' });
+    } finally {
+      billingActionInProgressRef.current = false;
+    }
   };
 
   return (
@@ -636,6 +707,9 @@ export function Onboarding({
                 onContinue={handlePaywallContinue}
                 onClose={handleClosePaywall}
                 onViewAllPlans={handleViewAllPlans}
+                onRestorePurchases={onRestorePurchases ? handleRestorePurchases : undefined}
+                billingStatus={billingStatus}
+                revenueCatPlanDetails={revenueCatPlanDetails}
               />
             </View>
           )}
@@ -646,15 +720,28 @@ export function Onboarding({
             >
               <TrialConfirmationStep
                 selectedPlan={selectedPlan}
+                revenueCatPlanDetails={revenueCatPlanDetails}
                 onBack={handleBackFromTrialConfirmation}
                 onClose={handleDismissTrialConfirmation}
               />
               <View className="mt-4">
-                <PaywallContinueButton label={PAYWALL_CTA_LABEL} onPress={handleAcceptTrialConfirmation} />
+                <PaywallContinueButton
+                  label={billingStatus?.status === 'refreshing_prices' ? 'Checking price…' : billingStatus?.status === 'purchasing'
+                    ? 'Starting purchase…'
+                    : billingStatus?.status === 'pending' ? 'Awaiting approval…' : canRetrySelectedPrice ? 'Retry price' : paywallCopy.confirmationCtaLabel}
+                  disabled={(!canPurchaseSelectedPlan && !canRetrySelectedPrice) || billingStatus?.status === 'purchasing' || billingStatus?.status === 'refreshing_prices' || billingStatus?.status === 'restoring' || billingStatus?.status === 'pending'}
+                  busy={billingStatus?.status === 'purchasing' || billingStatus?.status === 'refreshing_prices' || billingStatus?.status === 'restoring'}
+                  onPress={handleAcceptTrialConfirmation}
+                />
                 <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
-                  {getPlanFinePrint(selectedPlan)}.
+                  {getPlanFinePrint(selectedPlan, selectedPlanOffer?.localizedPrice, selectedPlanOffer?.trialEligible)}.
                 </Text>
-                <FooterLinks />
+                {billingStatus && (
+                  <Text accessibilityLiveRegion="polite" className="mt-2 text-center text-xs leading-4 text-ink-mute">
+                    {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
+                  </Text>
+                )}
+                <FooterLinks onRestorePurchases={onRestorePurchases ? handleRestorePurchases : undefined} billingStatus={billingStatus} />
               </View>
             </ScrollView>
           )}
@@ -714,9 +801,10 @@ export function Onboarding({
     {step === 7 && showExitDrawer && (
       <PaywallExitDrawer
         selectedPlan={selectedPlan}
+        revenueCatPlanDetails={revenueCatPlanDetails}
         onContinueFree={handleExitDrawerFree}
         onReturnToPlans={handleExitDrawerReturnToPlans}
-        onChooseWeekly={PAYWALL_PLAN_OPTIONS.weekly ? handleExitDrawerWeekly : undefined}
+        onChooseWeekly={PAYWALL_LIVE || revenueCatPlanDetails?.weekly?.localizedPrice ? handleExitDrawerWeekly : undefined}
       />
     )}
     </View>
@@ -948,7 +1036,6 @@ function FocusBaselineReveal({
         accessibilityLabel="How we calculated this"
         accessibilityState={{ expanded: showCalc }}
         className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
-        pressScale={0.97}
       >
         <Info size={14} color={COLORS.inkSoft} strokeWidth={2} />
         <Text className="text-sm font-semibold text-ink-mute">How we calculated this</Text>
@@ -1020,11 +1107,13 @@ function CalcRow({ label, value }: { label: string; value: string }) {
 
 function PaywallExitDrawer({
   selectedPlan,
+  revenueCatPlanDetails,
   onContinueFree,
   onReturnToPlans,
   onChooseWeekly,
 }: {
   selectedPlan: PaywallPlan;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onContinueFree: () => void;
   onReturnToPlans: () => void;
   onChooseWeekly?: () => void;
@@ -1033,7 +1122,17 @@ function PaywallExitDrawer({
   const { height } = useWindowDimensions();
   const compact = height < 760;
   const weeklyPlan = PAYWALL_PLAN_OPTIONS.weekly;
-  const copy = getPaywallPresentationCopy();
+  const weeklyOffer = revenueCatPlanDetails?.weekly;
+  const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
+  const copy = getPaywallPresentationCopy(
+    PAYWALL_LIVE,
+    PAYWALL_TRIAL.trialDays,
+    selectedOffer?.trialEligible,
+    weeklyOffer?.trialEligible,
+  );
+  const weeklyBilling = PAYWALL_LIVE
+    ? weeklyPlan.billing
+    : weeklyOffer?.localizedPrice ? getPlanPriceLabel('weekly', weeklyOffer.localizedPrice) : 'App Store price unavailable';
 
   return (
     <DraggableSheet
@@ -1062,7 +1161,6 @@ function PaywallExitDrawer({
             accessibilityLabel="Back to plans"
             hitSlop={10}
             className="h-9 w-9 items-center justify-center rounded-full bg-paper-lift"
-            pressScale={0.96}
           >
             <X size={18} color={COLORS.inkSoft} strokeWidth={2} />
           </MotionPressable>
@@ -1078,18 +1176,17 @@ function PaywallExitDrawer({
             accessibilityRole="button"
             accessibilityLabel={`${copy.exitCtaLabel} with ${weeklyPlan.label}`}
             className="rounded-2xl border border-sage/35 bg-sage/10 px-4 py-4"
-            pressScale={0.985}
           >
             <View className="flex-row items-center justify-between gap-3">
               <View className="min-w-0 flex-1">
                 <Text className="text-base font-bold text-ink">{copy.weeklyPlanTitle}</Text>
                 <Text className="mt-0.5 text-xs leading-4 text-ink-mute">
-                  {copy.weeklyPlanDetail(weeklyPlan.billing)}
+                  {copy.weeklyPlanDetail(weeklyBilling)}
                 </Text>
               </View>
               <View className="items-end">
                 <Text className="text-xl text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
-                  {weeklyPlan.primaryPrice}
+                  {PAYWALL_LIVE ? weeklyPlan.primaryPrice : weeklyOffer?.localizedPrice ?? '—'}
                 </Text>
                 <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>
               </View>
@@ -1104,7 +1201,6 @@ function PaywallExitDrawer({
               accessibilityRole="button"
               accessibilityLabel={copy.exitCtaLabel}
               className="min-h-[52px] items-center justify-center rounded-xl bg-ember px-4 py-3"
-              pressScale={0.985}
             >
               <Text className="text-base font-bold text-paper">{copy.exitCtaLabel}</Text>
             </MotionPressable>
@@ -1114,7 +1210,6 @@ function PaywallExitDrawer({
             accessibilityRole="button"
             accessibilityLabel="Continue with free access"
             className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
-            pressScale={0.985}
           >
             <Text className="text-sm font-bold text-ink-mute">Continue with free access</Text>
           </MotionPressable>
@@ -1123,7 +1218,6 @@ function PaywallExitDrawer({
             accessibilityRole="button"
             accessibilityLabel="See annual and monthly plans"
             className="items-center justify-center px-4 py-1"
-            pressScale={0.985}
           >
             <Text className="text-sm font-bold text-ink-faint">See annual and monthly plans</Text>
           </MotionPressable>
@@ -1139,19 +1233,31 @@ function PaywallExitDrawer({
 
 function TrialConfirmationStep({
   selectedPlan,
+  revenueCatPlanDetails,
   onBack,
   onClose,
 }: {
   selectedPlan: PaywallPlan;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onBack: () => void;
   onClose: () => void;
 }) {
   const { height } = useWindowDimensions();
   const compact = height < 760;
   const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
-  const reminderDate = formatPaywallDate(getReminderDate());
+  const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
+  const trialEligible = selectedOffer?.trialEligible === true;
+  const priceLabel = selectedOffer?.localizedPrice
+    ? getPlanPriceLabel(selectedPlan, selectedOffer.localizedPrice)
+    : 'App Store price unavailable';
+  const noChargeToday = PAYWALL_LIVE || trialEligible;
   const billingDate = formatPaywallDate(getBillingDate());
-  const copy = getPaywallPresentationCopy();
+  const copy = getPaywallPresentationCopy(
+    PAYWALL_LIVE,
+    PAYWALL_TRIAL.trialDays,
+    trialEligible,
+    revenueCatPlanDetails?.weekly?.trialEligible,
+  );
 
   // While PAYWALL_LIVE is true there is no trial clock and no billing date, so
   // the countdown timeline would name a charge that never arrives. Show what
@@ -1171,13 +1277,6 @@ function TrialConfirmationStep({
       detail: 'Billing is not switched on, so you are never charged.',
       color: CLAY,
     },
-    {
-      icon: Clock3,
-      label: 'Later',
-      title: 'When pricing starts',
-      detail: 'We will tell you well before anything costs money.',
-      color: EMBER,
-    },
   ];
 
   const trialBeats = [
@@ -1189,22 +1288,32 @@ function TrialConfirmationStep({
       color: SAGE,
     },
     {
-      icon: Bell,
-      label: `Day ${PAYWALL_TRIAL.reminderDay}`,
-      title: 'Reminder',
-      detail: `Tempo reminds you on ${reminderDate}, ${PAYWALL_TRIAL.reminderTiming}.`,
-      color: CLAY,
-    },
-    {
       icon: Clock3,
       label: `Day ${PAYWALL_TRIAL.trialDays}`,
       title: 'Billing',
-      detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews at ${plan.billing}.`,
+      detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews at ${priceLabel}. Cancel anytime in App Store settings.`,
       color: EMBER,
     },
   ];
 
-  const beats = PAYWALL_LIVE ? betaBeats : trialBeats;
+  const purchaseBeats = [
+    {
+      icon: Check,
+      label: 'Now',
+      title: 'Premium starts',
+      detail: 'Premium begins after the App Store confirms your purchase.',
+      color: SAGE,
+    },
+    {
+      icon: Clock3,
+      label: 'Today',
+      title: 'Billing',
+      detail: `Your ${plan.label.toLowerCase()} is billed today at ${priceLabel}. Cancel anytime.`,
+      color: EMBER,
+    },
+  ];
+
+  const beats = PAYWALL_LIVE ? betaBeats : trialEligible ? trialBeats : purchaseBeats;
 
   return (
     <View className={`${compact ? 'pt-1' : 'pt-2'}`}>
@@ -1216,7 +1325,6 @@ function TrialConfirmationStep({
           accessibilityLabel={copy.confirmationCloseLabel}
           hitSlop={10}
           className={`${compact ? 'h-9 w-9' : 'h-10 w-10'} items-center justify-center rounded-full bg-paper-lift/70`}
-          pressScale={0.96}
         >
           <X size={19} color={COLORS.inkSoft} strokeWidth={1.9} />
         </MotionPressable>
@@ -1243,13 +1351,15 @@ function TrialConfirmationStep({
         ))}
       </View>
 
-      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg bg-sage/10`}>
+      <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg ${noChargeToday ? 'bg-sage/10' : 'bg-paper-lift'}`}>
         <View className="flex-row items-center gap-2">
-          <ShieldCheck size={16} color={SAGE} strokeWidth={2} />
-          <Text className="text-sm font-bold text-sage">No charge today</Text>
+          <ShieldCheck size={16} color={noChargeToday ? SAGE : EMBER} strokeWidth={2} />
+          <Text className={`text-sm font-bold ${noChargeToday ? 'text-sage' : 'text-ember'}`}>
+            {noChargeToday ? 'No charge today' : 'Billed today'}
+          </Text>
         </View>
         <AppText className="mt-1.5 text-xs leading-4 text-ink-mute">
-          {getPlanFinePrint(plan.id)}.
+          {getPlanFinePrint(plan.id, selectedOffer?.localizedPrice, trialEligible)}.
         </AppText>
       </View>
     </View>
@@ -1805,7 +1915,6 @@ function GuidedRep({
                 accessibilityRole="button"
                 accessibilityLabel="I want to escape. Start an urge surf"
                 className="min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
-                pressScale={0.97}
               >
                 <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
               </MotionPressable>

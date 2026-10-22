@@ -1,0 +1,248 @@
+import assert from 'assert';
+import {
+  createRevenueCatBilling,
+  getRevenueCatStatusCopy,
+  hasPremiumEntitlement,
+  type RevenueCatSdk,
+} from '../src/modules/revenueCat';
+import type {
+  CustomerInfo,
+  PurchasesOfferings,
+  PurchasesPackage,
+} from 'react-native-purchases';
+
+declare const test: (name: string, fn: () => void) => void;
+
+const packageFor = (identifier: string) => {
+  const plan = identifier.replace('$rc_', '') as 'annual' | 'monthly' | 'weekly';
+  const products = {
+    annual: { priceString: '€39,99', introPrice: { price: 0, periodUnit: 'DAY', periodNumberOfUnits: 7 } },
+    monthly: { priceString: '£7.99', introPrice: { price: 0.99, periodUnit: 'DAY', periodNumberOfUnits: 7 } },
+    weekly: { priceString: '¥2.99', introPrice: { price: 0, periodUnit: 'DAY', periodNumberOfUnits: 7 } },
+  } as const;
+  return {
+    identifier,
+    product: { identifier: `product-${plan}`, ...products[plan] },
+  } as PurchasesPackage;
+};
+
+function customerInfo(active: boolean): CustomerInfo {
+  return {
+    entitlements: { active: active ? { tempo_premium: { isActive: true } } : {} },
+  } as CustomerInfo;
+}
+
+test('RevenueCat entitlement lookup matches the configured Tempo entitlement key', () => {
+  assert.strictEqual(hasPremiumEntitlement(customerInfo(true)), true);
+});
+
+function fakeSdk(options: {
+  active?: boolean;
+  purchaseError?: string;
+  loginError?: boolean;
+  restoreActive?: boolean;
+  packages?: string[];
+  purchaseGate?: Promise<void>;
+} = {}) {
+  const calls: string[] = [];
+  let anonymous = true;
+  let info = customerInfo(options.active ?? false);
+  const sdk: RevenueCatSdk = {
+    PURCHASES_ERROR_CODE: {
+      PURCHASE_CANCELLED_ERROR: '1',
+      PAYMENT_PENDING_ERROR: '20',
+    },
+    async logIn(userId) {
+      calls.push(`logIn:${userId}`);
+      if (options.loginError) throw new Error('identity failed');
+      anonymous = false;
+      return undefined;
+    },
+    async logOut() {
+      calls.push('logOut');
+      anonymous = true;
+      info = customerInfo(false);
+      return info;
+    },
+    async isAnonymous() {
+      return anonymous;
+    },
+    async getOfferings() {
+      calls.push('getOfferings');
+      return {
+        current: options.packages === undefined
+          ? { availablePackages: ['$rc_weekly', '$rc_monthly', '$rc_annual'].map(packageFor) }
+          : options.packages.length
+            ? { availablePackages: options.packages.map(packageFor) }
+            : null,
+      } as PurchasesOfferings;
+    },
+    async purchasePackage(selectedPackage) {
+      calls.push(`purchase:${selectedPackage.identifier}:start`);
+      if (options.purchaseGate) await options.purchaseGate;
+      if (options.purchaseError) throw { code: options.purchaseError };
+      info = customerInfo(options.active ?? true);
+      calls.push(`purchase:${selectedPackage.identifier}:end`);
+      return { productIdentifier: 'com.tempo.premium', customerInfo: info } as never;
+    },
+    async restorePurchases() {
+      calls.push('restorePurchases');
+      info = customerInfo(options.restoreActive ?? false);
+      return info;
+    },
+    async getCustomerInfo() {
+      calls.push('getCustomerInfo');
+      return info;
+    },
+    addCustomerInfoUpdateListener() {},
+    removeCustomerInfoUpdateListener() { return true; },
+  };
+  return { sdk, calls };
+}
+
+test('RevenueCat purchase uses the selected package and reports active Premium', async () => {
+  const { sdk, calls } = fakeSdk({ active: true });
+  const billing = createRevenueCatBilling(async () => sdk);
+
+  const result = await billing.purchase('user-a', 'annual');
+
+  assert.deepStrictEqual(result, { status: 'purchased', hasPremium: true });
+  assert.deepStrictEqual(calls, ['logIn:user-a', 'getOfferings', 'purchase:$rc_annual:start', 'purchase:$rc_annual:end']);
+});
+
+test('each plan purchases its live RevenueCat package lookup key', async () => {
+  for (const plan of ['weekly', 'monthly', 'annual'] as const) {
+    const { sdk, calls } = fakeSdk({ active: true });
+    await createRevenueCatBilling(async () => sdk).purchase('user-a', plan);
+    assert.ok(calls.includes(`purchase:$rc_${plan}:end`), plan);
+  }
+});
+
+test('RevenueCat purchase reports cancellation and pending without granting access', async () => {
+  const cancelled = fakeSdk({ purchaseError: '1' });
+  const cancelledResult = await createRevenueCatBilling(async () => cancelled.sdk).purchase('user-a', 'monthly');
+  assert.deepStrictEqual(cancelledResult, { status: 'cancelled' });
+
+  const pending = fakeSdk({ purchaseError: '20' });
+  const pendingResult = await createRevenueCatBilling(async () => pending.sdk).purchase('user-a', 'weekly');
+  assert.deepStrictEqual(pendingResult, { status: 'pending' });
+});
+
+test('a resolved purchase without Premium reports a confirmation error, not pending approval', async () => {
+  const { sdk } = fakeSdk({ active: false });
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+  assert.strictEqual(result.status, 'error');
+  assert.match(result.status === 'error' ? result.message : '', /purchase completed.*premium could not be confirmed/i);
+});
+
+test('RevenueCat purchase fails clearly when the current offering lacks the selected package', async () => {
+  const { sdk } = fakeSdk({ packages: ['$rc_monthly'] });
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+  assert.strictEqual(result.status, 'error');
+  assert.match(result.message ?? '', /not available/i);
+});
+
+test('RevenueCat purchase fails closed when the account identity cannot be synchronized', async () => {
+  const { sdk, calls } = fakeSdk({ loginError: true });
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+  assert.strictEqual(result.status, 'error');
+  assert.ok(!calls.includes('getOfferings'));
+});
+
+test('RevenueCat restore distinguishes an active entitlement from no purchases', async () => {
+  const restored = fakeSdk({ restoreActive: true });
+  assert.deepStrictEqual(
+    await createRevenueCatBilling(async () => restored.sdk).restore('user-a'),
+    { status: 'restored', hasPremium: true },
+  );
+
+  const empty = fakeSdk({ restoreActive: false });
+  assert.deepStrictEqual(
+    await createRevenueCatBilling(async () => empty.sdk).restore('user-a'),
+    { status: 'nothing_to_restore', hasPremium: false },
+  );
+});
+
+test('RevenueCat customer info reads the active Tempo entitlement', async () => {
+  const { sdk } = fakeSdk({ active: true });
+  const billing = createRevenueCatBilling(async () => sdk);
+  assert.strictEqual(await billing.getPremium('user-a'), true);
+  assert.strictEqual(await billing.getPremium('user-a'), true);
+});
+
+test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
+  const { sdk, calls } = fakeSdk();
+  const sdkWithEligibility = {
+    ...sdk,
+    INTRO_ELIGIBILITY_STATUS: { INTRO_ELIGIBILITY_STATUS_ELIGIBLE: 2 },
+    async checkTrialOrIntroductoryPriceEligibility(productIdentifiers: string[]) {
+      calls.push(`checkEligibility:${productIdentifiers.length}`);
+      return {
+        'product-annual': { status: 2, description: 'Eligible' },
+        'product-monthly': { status: 2, description: 'Eligible' },
+        'product-weekly': { status: 1, description: 'Ineligible' },
+      };
+    },
+  } as unknown as RevenueCatSdk;
+  const billing = createRevenueCatBilling(async () => sdkWithEligibility);
+  const details = await billing.getPlanDetails('user-a');
+
+  assert.deepStrictEqual(details, {
+    annual: { localizedPrice: '€39,99', trialEligible: true },
+    monthly: { localizedPrice: '£7.99', trialEligible: false },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+  });
+  assert.ok(calls.includes('checkEligibility:3'));
+});
+
+test('RevenueCat plan details never promise a trial when eligibility cannot be checked', async () => {
+  const { sdk } = fakeSdk();
+  const details = await createRevenueCatBilling(async () => sdk).getPlanDetails('user-a');
+
+  assert.deepStrictEqual(details, {
+    annual: { localizedPrice: '€39,99', trialEligible: false },
+    monthly: { localizedPrice: '£7.99', trialEligible: false },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+  });
+});
+
+test('RevenueCat status copy includes loading and transaction outcomes', () => {
+  assert.match(getRevenueCatStatusCopy('purchasing'), /connecting/i);
+  assert.match(getRevenueCatStatusCopy('refreshing_prices'), /checking.*price/i);
+  assert.match(getRevenueCatStatusCopy('cancelled'), /cancelled/i);
+  assert.match(getRevenueCatStatusCopy('pending'), /pending/i);
+  assert.match(getRevenueCatStatusCopy('error', 'Try again.'), /Try again/);
+  assert.match(getRevenueCatStatusCopy('restored'), /active/i);
+  assert.match(getRevenueCatStatusCopy('nothing_to_restore'), /no active/i);
+});
+
+test('a queued account switch waits until an in-flight purchase finishes', async () => {
+  let finishPurchase!: () => void;
+  const purchaseGate = new Promise<void>(resolve => { finishPurchase = resolve; });
+  const { sdk, calls } = fakeSdk({ active: true, purchaseGate });
+  const billing = createRevenueCatBilling(async () => sdk);
+
+  const purchase = billing.purchase('user-a', 'monthly');
+  await Promise.resolve();
+  const switchAccount = billing.syncUser('user-b');
+  finishPurchase();
+  await Promise.all([purchase, switchAccount]);
+
+  assert.ok(calls.indexOf('purchase:$rc_monthly:end') < calls.indexOf('logIn:user-b'));
+});
+
+test('manage subscriptions opens the native sheet and reports a failure instead of throwing', async () => {
+  const { sdk } = fakeSdk();
+  let opened = 0;
+  const openable = { ...sdk, showManageSubscriptions: async () => { opened += 1; } } as RevenueCatSdk;
+  assert.strictEqual(await createRevenueCatBilling(async () => openable).manageSubscriptions(), undefined);
+  assert.strictEqual(opened, 1);
+
+  const throwing = { ...sdk, showManageSubscriptions: async () => { throw new Error('sheet failed'); } } as RevenueCatSdk;
+  const failed = await createRevenueCatBilling(async () => throwing).manageSubscriptions();
+  assert.match(failed?.message ?? '', /open subscription settings/i);
+
+  const unsupported = await createRevenueCatBilling(async () => sdk).manageSubscriptions();
+  assert.match(unsupported?.message ?? '', /open subscription settings/i);
+});

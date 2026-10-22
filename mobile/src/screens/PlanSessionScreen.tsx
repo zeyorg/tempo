@@ -20,6 +20,7 @@ import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIc
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { COLORS } from '../shared/lib/colors';
 import { isPremiumUser } from '../shared/lib/premium';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
@@ -87,6 +88,9 @@ export function PlanSession({
   onLadderSeen,
   onManageCategories,
   onUpgrade,
+  onRestorePurchases,
+  hasPremiumEntitlement,
+  revenueCatPlanDetails,
   onScheduleRep,
   onAddCustomDuration,
 }: {
@@ -116,7 +120,10 @@ export function PlanSession({
     mode?: SessionMode,
     depth?: 'Deep' | 'Shallow',
   ) => void;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onScheduleRep?: (rep: ScheduledRep) => void;
   onAddCustomDuration?: (duration: number) => void;
 }) {
@@ -159,7 +166,7 @@ export function PlanSession({
     }),
     [userState.preferences?.scheduledReps],
   );
-  const premium = isPremiumUser(userState.preferences);
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const canUseScheduledRepTemplates = premium && templateReps.length > 0;
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [scheduledTemplatesExpanded, setScheduledTemplatesExpanded] = useState(false);
@@ -423,7 +430,6 @@ export function PlanSession({
                     'flex-row items-center gap-3 rounded-lg border px-3 py-3 ' +
                     (selected ? 'border-ember bg-ember/10' : 'border-rule bg-paper')
                   }
-                  pressScale={0.99}
                 >
                   <View className={'h-8 w-8 items-center justify-center rounded-lg ' + (selected ? 'bg-ember' : 'bg-sage/15')}>
                     {selected ? <Check size={15} color={COLORS.paperLift} /> : <CalendarDays size={15} color={COLORS.sage} />}
@@ -581,7 +587,6 @@ export function PlanSession({
                 'flex-1 items-center rounded-2xl border px-1.5 py-3 ' +
                 (isActive ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
               }
-              pressScale={0.985}
             >
               <View className="h-4 flex-row gap-0.5">
                 {getPlanSessionEffortIconNames(item.depthMarks).map((iconName, i) => (
@@ -703,6 +708,7 @@ export function PlanSession({
         selectedName={activeSelectedCategory}
         onSelect={setSelectedCategory}
         preferences={userState.preferences}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onManage={() => onManageCategories?.(goal, activeSelectedCategory, duration, current.mode, current.depth)}
         onLockedPress={() => setPaywallOpen(true)}
       />
@@ -844,11 +850,11 @@ export function PlanSession({
     />
     <UpgradePaywallSheet
       visible={paywallOpen}
+      hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPaywallOpen(false)}
-      onSelectPlan={plan => {
-        setPaywallOpen(false);
-        onUpgrade?.(plan);
-      }}
+      onPurchase={onUpgrade}
+      onRestorePurchases={onRestorePurchases}
+      revenueCatPlanDetails={revenueCatPlanDetails}
     />
   </>
   );

@@ -62,7 +62,7 @@ test('TEM-285: account deletion clears locally before the remote delete and rest
   const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
   const block = appRoot.slice(start, appRoot.indexOf('// Deep-link handler', start));
   const clearSnapshotIndex = block.indexOf('await writeActiveRep(null);');
-  const deleteIndex = block.indexOf('outcome = await deleteAccount();');
+  const deleteIndex = block.indexOf('outcome = await deleteAccount(authorizationCode);');
   const failedDeleteIndex = block.indexOf('if (!outcome.ok)');
   const restoreSnapshotIndex = block.indexOf('restoreActiveRepAfterFailedAccountExit(', failedDeleteIndex);
   const cleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');

@@ -13,6 +13,7 @@ export function CategoryPickerSection({
   selectedName,
   onSelect,
   preferences,
+  hasPremiumEntitlement = false,
   onManage,
   onLockedPress,
 }: {
@@ -20,10 +21,11 @@ export function CategoryPickerSection({
   selectedName: string | null;
   onSelect: (name: string | null) => void;
   preferences?: UserPreferences;
+  hasPremiumEntitlement?: boolean;
   onManage?: () => void;
   onLockedPress: () => void;
 }) {
-  const premium = isPremiumUser(preferences);
+  const premium = isPremiumUser(preferences, hasPremiumEntitlement);
 
   if (!premium) {
     return (

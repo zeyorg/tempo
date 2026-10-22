@@ -174,10 +174,8 @@ test('session tombstones round-trip their stable id and deletion clock', () => {
   assert.deepStrictEqual(rowToSessionTombstone(row as never), original);
 });
 
-// Regression: a reinstall's fresh onboarding ("Continue Free") must never
-// silently overwrite a real paid entitlement already synced to the cloud --
-// mergeState's whole-object preferences merge used to let this happen.
-test('mergeState: a freshly-onboarded free local preference does not clobber a remote paid entitlement', () => {
+// A selected plan is preference data, not proof of an active RevenueCat entitlement.
+test('mergeState: production keeps a fresh local free choice over a remote plan choice', () => {
   const local: UserState = {
     sessions: [],
     onboardingComplete: true,
@@ -188,11 +186,28 @@ test('mergeState: a freshly-onboarded free local preference does not clobber a r
     onboardingComplete: true,
     preferences: { onboardingPaywallChoice: 'annual' },
   };
-  const merged = mergeState(local, remote);
+  const merged = mergeState(local, remote, false);
+  assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'free');
+});
+
+test('mergeState: beta keeps an account premium unlock when a fresh device chooses free', () => {
+  const local: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'free' },
+  };
+  const remote: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: { onboardingPaywallChoice: 'annual' },
+  };
+
+  const merged = mergeState(local, remote, true);
+
   assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'annual');
 });
 
-test('mergeState: local premium still wins over a remote free/unset entitlement', () => {
+test('mergeState: local plan choice still wins a normal field-level tie', () => {
   const local: UserState = {
     sessions: [],
     onboardingComplete: true,

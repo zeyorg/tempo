@@ -341,7 +341,6 @@ export function Dashboard({
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
               accessibilityLabel={`Level ${stamina.level} stamina ring. Tap to view level progression.`}
-              pressScale={0.98}
               className="items-center justify-center"
             >
               <View
@@ -384,7 +383,6 @@ export function Dashboard({
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss stamina ring tip"
                 hitSlop={8}
-                pressScale={0.9}
                 style={{ marginTop: -2 }}
               >
                 <X size={15} color={COLORS.inkFaint} />
@@ -398,7 +396,6 @@ export function Dashboard({
               onPress={() => setShowFocusTankSheet(true)}
               accessibilityRole="button"
               accessibilityLabel="View today's focus load breakdown."
-              pressScale={0.99}
             >
               <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
@@ -489,7 +486,6 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
@@ -561,7 +557,6 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
@@ -624,7 +619,6 @@ export function Dashboard({
             onPress={onShutdownClick}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
-            pressScale={0.97}
             style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
             <Moon size={16} color={COLORS.inkSoft} />
@@ -926,7 +920,6 @@ function DashboardChallengeCard({
       onPress={() => onOpenChallenge?.()}
       accessibilityRole="button"
       accessibilityLabel={`Open Stats for challenge ${challenge.definition.name}.`}
-      pressScale={0.99}
       style={[dashboardStyles.challengeCard, { marginTop: 12, width: '100%', borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 12, paddingVertical: 8 }]}
     >
       <View className="gap-1.5">
@@ -1010,7 +1003,6 @@ function FirstRunBanner({
               onPress={() => onChangeDuration(d)}
               accessibilityRole="button"
               accessibilityState={{ selected: d === duration }}
-              pressScale={0.96}
               className={`flex-1 items-center justify-center rounded-lg border py-2 ${
                 d === duration ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift'
               }`}
@@ -1028,7 +1020,6 @@ function FirstRunBanner({
         </Text>
         {/* In-app sheet works on every platform (was Android-dead via Alert.prompt). */}
         <MotionPressable
-          pressScale={0.96}
           onPress={onOpenCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
@@ -1069,7 +1060,6 @@ function FirstRunBanner({
       </View>
 
       <MotionPressable
-        pressScale={0.96}
         onPress={onDismiss}
         accessibilityRole="button"
         accessibilityLabel="Skip for now"

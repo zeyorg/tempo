@@ -2,16 +2,14 @@ import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import {
   sendPasswordReset,
   signInWithAppleNative,
   signInWithEmail,
-  signInWithGoogleNative,
-  signInWithOAuth,
-  type OAuthProvider,
 } from '../supabase/auth';
-import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
+import { AppleSignInButton, GridBackground, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
 import { isValidEmail, runEmailSubmit } from '../shared/lib/email';
 
@@ -59,19 +57,17 @@ export function SignInView({
     });
   };
 
-  const handleOAuth = async (provider: OAuthProvider) => {
+  const handleOAuth = async () => {
     if (loading || oauthLoadingRef.current || emailLoadingRef.current) return;
     oauthLoadingRef.current = true;
     setLoading(true);
     setError(null);
     setNotice(null);
     try {
-      const result =
-        provider === 'google' ? await signInWithGoogleNative()
-        : provider === 'apple' ? await signInWithAppleNative()
-        : await signInWithOAuth(provider);
+      // Dismissing Apple's sheet is not an error.
+      const result = await signInWithAppleNative();
       if (result.ok) await onSuccess();
-      else setError(result.message);
+      else if (!result.cancelled) setError(result.message);
     } finally {
       oauthLoadingRef.current = false;
       setLoading(false);
@@ -123,6 +119,26 @@ export function SignInView({
             >
               Sign in to pick up your training right where you left off.
             </Text>
+          </View>
+
+          <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 30, medium: 34, expanded: 38 }) }]}>
+            <AppleSignInButton screen={screen} buttonType={AppleAuthenticationButtonType.SIGN_IN} onPress={handleOAuth} />
+          </View>
+
+          <View style={[styles.dividerContainer, { marginTop: screen.rv<number>({ compact: 22, medium: 20, expanded: 24 }) }]}>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
+            <Text style={[styles.dividerText, { fontFamily: DISPLAY_FONT }]}>OR</Text>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
           </View>
 
           <View
@@ -200,25 +216,6 @@ export function SignInView({
               {loading ? 'Signing in…' : 'Sign In'}
             </Text>
           </Pressable>
-
-          <View style={[styles.dividerContainer, { marginTop: screen.rv<number>({ compact: 22, medium: 20, expanded: 24 }) }]}>
-            <View
-              style={[
-                styles.divider,
-                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
-              ]}
-            />
-            <Text style={[styles.dividerText, { fontFamily: DISPLAY_FONT }]}>OR</Text>
-            <View
-              style={[
-                styles.divider,
-                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
-              ]}
-            />
-          </View>
-          <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 18, medium: 16, expanded: 18 }) }]}>
-            <OAuthButtons screen={screen} onPress={handleOAuth} />
-          </View>
 
           <Pressable accessibilityRole="button" onPress={onCreateAccount} style={{ marginTop: 18 }}>
             <Text style={[styles.footerText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(14) }]}>

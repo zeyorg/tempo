@@ -4,9 +4,11 @@
 // (see 20260620051312_tempo_persistence_init.sql,
 // 20260708060042_live_activity_push_tokens.sql) -- no manual table cleanup
 // needed. Caller identity is taken ONLY from the verified JWT below, never
-// trusted from the client (there is no request body).
+// trusted from the client. The one optional body field, authorizationCode, is
+// used only to revoke Sign in with Apple tokens before the account is deleted.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { revokeAppleSignIn } from "../_shared/appleSignInRevocation.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -30,10 +32,27 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: "invalid session" }), { status: 401 });
   }
 
+  // Apple accounts revoke their Sign in with Apple grant first; nothing is deleted unless that passes.
+  const body = await req.json().catch(() => null);
+  const revocation = await revokeAppleSignIn(
+    {
+      identities: userData.user.identities,
+      authorizationCode: body?.authorizationCode,
+      getEnv: (name) => Deno.env.get(name),
+    },
+    { fetch, subtle: crypto.subtle },
+  );
+  if (!revocation.ok) {
+    console.error("delete-account: apple revocation stopped at", revocation.stage);
+    return new Response(JSON.stringify(revocation.body), { status: revocation.status });
+  }
+
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const { error: deleteError } = await admin.auth.admin.deleteUser(userData.user.id);
   if (deleteError) {
-    return new Response(JSON.stringify({ error: deleteError.message }), { status: 500 });
+    // The Apple grant is already revoked here; a retry needs a fresh authorizationCode.
+    console.error("delete-account: deleteUser failed");
+    return new Response(JSON.stringify({ code: "delete_failed" }), { status: 500 });
   }
   return new Response(JSON.stringify({ ok: true }), { status: 200 });
 });

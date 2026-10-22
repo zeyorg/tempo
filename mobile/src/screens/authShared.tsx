@@ -6,8 +6,8 @@ import { COLORS } from '../shared/lib/colors';
 import React, { useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScaledSize } from 'react-native';
 import { AntDesign } from '@expo/vector-icons';
+import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
-import type { OAuthProvider } from '../supabase/auth';
 import {
   Canvas,
   LinearGradient,
@@ -132,61 +132,40 @@ export const GridBackground: React.FC<IGridBackground> = ({
   );
 };
 
-// Per-provider OAuth gate. Apple is configured via a Services ID + signing key
-// registered in both Apple Developer and Supabase (Authentication > Providers > Apple).
-const PROVIDER_ENABLED: Record<OAuthProvider, boolean> = {
-  apple: true,
-  google: true,
-};
-
-/** Apple + Google buttons shared by Sign Up and Sign In. Disabled providers
- *  render as "Coming soon" and never call onPress. */
-export function OAuthButtons({
+// iOS uses Apple's system button for its approved styling. Elsewhere the custom
+// button carries Apple's approved "Sign in/up with Apple" wording.
+export function AppleSignInButton({
   screen,
+  buttonType,
   onPress,
 }: {
   screen: ResponsiveScreen;
-  onPress: (provider: OAuthProvider) => void;
+  buttonType: AppleAuthenticationButtonType;
+  onPress: () => void;
 }) {
-  const padH = screen.rv<number>({ compact: 45, medium: 20, expanded: screen.width * 0.15 });
-  const render = (provider: OAuthProvider, icon: string, label: string) => {
-    const enabled = PROVIDER_ENABLED[provider];
-    const content = (
-      <>
-        <AntDesign name={icon as any} size={22} color="#111111" />
-        <Text style={[authStyles.socialIconsText, { fontFamily: DISPLAY_FONT }]}>{label}</Text>
-        {!enabled && <Text style={[authStyles.comingSoonText, { fontFamily: DISPLAY_FONT }]}>Coming soon</Text>}
-      </>
-    );
-    if (!enabled) {
-      return (
-        <View
-          accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          accessibilityLabel={`${label} (coming soon)`}
-          style={[authStyles.socialLoginButton, authStyles.socialDisabled, { paddingHorizontal: padH }]}
-        >
-          {content}
-        </View>
-      );
-    }
+  if (Platform.OS === 'ios') {
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={() => onPress(provider)}
-        style={[authStyles.socialLoginButton, { paddingHorizontal: padH }]}
-      >
-        {content}
-      </Pressable>
+      <AppleAuthenticationButton
+        buttonType={buttonType}
+        buttonStyle={AppleAuthenticationButtonStyle.WHITE_OUTLINE}
+        cornerRadius={15}
+        onPress={onPress}
+        style={authStyles.appleNativeButton}
+      />
     );
-  };
-
+  }
+  const label = buttonType === AppleAuthenticationButtonType.SIGN_UP ? 'Sign up with Apple' : 'Sign in with Apple';
+  const padH = screen.rv<number>({ compact: 45, medium: 20, expanded: screen.width * 0.15 });
   return (
-    <>
-      {render('apple', 'apple', 'Continue using Apple')}
-      {render('google', 'google', 'Continue using Google')}
-    </>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={[authStyles.socialLoginButton, { paddingHorizontal: padH }]}
+    >
+      <AntDesign name="apple" size={22} color="#111111" />
+      <Text style={[authStyles.socialIconsText, { fontFamily: DISPLAY_FONT }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -310,16 +289,12 @@ export const authStyles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 15,
   },
-  socialDisabled: {
-    opacity: 0.45,
+  appleNativeButton: {
+    height: 44,
   },
   socialIconsText: {
     color: '#111111',
     fontSize: 16,
-  },
-  comingSoonText: {
-    color: COLORS.inkSoft,
-    fontSize: 12,
   },
   footerText: {
     textAlign: 'center',

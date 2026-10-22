@@ -156,7 +156,6 @@ export function EmergencyUrgeSheet({
             'min-h-12 items-center justify-center rounded-lg px-4 py-3 ' +
             (canSave ? 'bg-rust' : 'bg-rust/30')
           }
-          pressScale={0.985}
         >
           <Text className="text-center text-sm font-bold uppercase tracking-wide text-paper">
             {surfReady ? 'Save the win' : `Save urge${elapsed > 0 ? ` · ${elapsed}s` : ''}`}

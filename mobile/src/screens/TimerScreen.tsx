@@ -1450,7 +1450,6 @@ export function TimerView({
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
                   className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
-                  pressScale={0.985}
                 >
                   <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
                 </MotionPressable>
@@ -1485,7 +1484,6 @@ export function TimerView({
                       accessibilityRole="button"
                       accessibilityLabel="Finish rep"
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
-                      pressScale={0.985}
                     >
                       <Text className="text-sm font-semibold text-sage">Finish rep</Text>
                     </MotionPressable>
@@ -1495,7 +1493,6 @@ export function TimerView({
                       accessibilityRole="button"
                       accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
-                      pressScale={0.985}
                     >
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
@@ -1640,7 +1637,6 @@ export function TimerView({
                 accessibilityRole="button"
                 accessibilityLabel="Resume timer"
                 className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl bg-ember px-4 py-3"
-                pressScale={0.985}
               >
                 <Play size={18} color={COLORS.paper} />
                 <Text className="text-base font-bold text-paper">Resume</Text>
@@ -1677,7 +1673,6 @@ export function TimerView({
               onPress={() => { setFinishEarlyVisible(false); finish(); }}
               accessibilityRole="button"
               className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
-              pressScale={0.985}
             >
               <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
             </MotionPressable>
@@ -1685,7 +1680,6 @@ export function TimerView({
               onPress={() => setFinishEarlyVisible(false)}
               accessibilityRole="button"
               className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
-              pressScale={0.985}
             >
               <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
             </MotionPressable>

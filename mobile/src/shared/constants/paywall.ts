@@ -3,11 +3,8 @@ import { getPremiumGateCtaLabel } from './premiumGate';
 export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
 export type PaywallChoice = PaywallPlan | 'free';
 
-// Premium has no real IAP integration yet. Internal EAS profiles explicitly
-// opt into the beta unlock; every other build fails closed so a production
-// build can never grant a paid plan merely because someone forgot to flip a
-// source-code constant before release. EXPO_PUBLIC values are build metadata,
-// never secrets.
+// Internal EAS profiles explicitly opt into per-profile beta access; other builds
+// require the active RevenueCat entitlement. EXPO_PUBLIC values are build metadata.
 export const PAYWALL_LIVE = process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'true';
 
 export function resolvePaywallChoice(plan: PaywallChoice, betaUnlock = PAYWALL_LIVE): PaywallChoice {
@@ -20,14 +17,11 @@ export type PaywallPlanOption = {
   billing: string;
   primaryPrice: string;
   primaryCadence: string;
-  finePrint: string;
   badge?: string;
 };
 
 export const PAYWALL_TRIAL = {
   trialDays: 7,
-  reminderDay: 5,
-  reminderTiming: '2 days before billing',
   accessLabel: 'Start training with Premium today.',
 } as const;
 
@@ -53,15 +47,19 @@ export type PaywallPresentationCopy = {
 export function getPaywallCtaLabel(
   betaUnlock = PAYWALL_LIVE,
   trialDays: number = PAYWALL_TRIAL.trialDays,
+  trialEligible = false,
 ): string {
-  return betaUnlock ? 'Unlock free for beta' : getPremiumGateCtaLabel(trialDays);
+  if (betaUnlock) return 'Unlock free for beta';
+  return trialEligible ? getPremiumGateCtaLabel(trialDays) : 'Continue to purchase';
 }
 
 export function getPaywallPresentationCopy(
   betaUnlock = PAYWALL_LIVE,
   trialDays: number = PAYWALL_TRIAL.trialDays,
+  trialEligible = false,
+  weeklyTrialEligible = false,
 ): PaywallPresentationCopy {
-  const ctaLabel = getPaywallCtaLabel(betaUnlock, trialDays);
+  const ctaLabel = getPaywallCtaLabel(betaUnlock, trialDays, trialEligible);
 
   if (betaUnlock) {
     return {
@@ -80,20 +78,45 @@ export function getPaywallPresentationCopy(
     };
   }
 
-  return {
-    ctaLabel,
-    priceSubline: 'No commitment · cancel anytime',
-    trialBadge: `${trialDays}-day free trial`,
-    confirmationTitle: 'How your trial works.',
-    confirmationSubhead: 'Review the trial, reminder, and billing details before the final tap.',
-    confirmationCtaLabel: ctaLabel,
-    confirmationCloseLabel: 'Close trial confirmation',
-    exitDescription: 'You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.',
-    weeklyPlanTitle: 'Weekly trial',
-    weeklyPlanDetail: billing => `${trialDays} days free, then ${billing}. Cancel anytime.`,
-    exitCtaLabel: ctaLabel,
-    exitFootnote: `${trialDays}-day trial applies before billing starts. No charge today.`,
-  };
+  const weeklyPlanDetail = weeklyTrialEligible
+    ? (billing: string) => `${trialDays} days free, then ${billing}. Cancel anytime.`
+    : (billing: string) => `${billing} billed today. Cancel anytime.`;
+  const exitDescription = weeklyTrialEligible
+    ? 'You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.'
+    : 'You can keep training for free. Review the App Store price before choosing a weekly plan.';
+  const exitFootnote = weeklyTrialEligible
+    ? `${trialDays}-day trial applies before billing starts. No charge today.`
+    : 'Billing starts today at the App Store price shown. Cancel anytime.';
+
+  return trialEligible
+    ? {
+      ctaLabel,
+      priceSubline: 'No commitment · cancel anytime',
+      trialBadge: `${trialDays}-day free trial`,
+      confirmationTitle: 'How your trial works.',
+      confirmationSubhead: 'Review the trial and billing details before the final tap.',
+      confirmationCtaLabel: ctaLabel,
+      confirmationCloseLabel: 'Close trial confirmation',
+      exitDescription,
+      weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
+      weeklyPlanDetail,
+      exitCtaLabel: getPaywallCtaLabel(betaUnlock, trialDays, weeklyTrialEligible),
+      exitFootnote,
+    }
+    : {
+      ctaLabel,
+      priceSubline: 'No commitment · cancel anytime',
+      trialBadge: 'Subscription plan',
+      confirmationTitle: 'Review your subscription.',
+      confirmationSubhead: 'Billing starts today at the App Store price shown.',
+      confirmationCtaLabel: ctaLabel,
+      confirmationCloseLabel: 'Close subscription confirmation',
+      exitDescription,
+      weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
+      weeklyPlanDetail,
+      exitCtaLabel: getPaywallCtaLabel(betaUnlock, trialDays, weeklyTrialEligible),
+      exitFootnote,
+    };
 }
 
 // Keep the existing exports as the render-time defaults used by PaywallView.
@@ -105,50 +128,54 @@ export const PAYWALL_PLAN_OPTIONS: Record<PaywallPlan, PaywallPlanOption> = {
   annual: {
     id: 'annual',
     label: 'Annual plan',
-    billing: '$0.77 per week',
+    billing: 'Billed annually',
     primaryPrice: '$39.99',
     primaryCadence: '/year',
-    finePrint: '$39.99/year after trial',
     badge: 'Best value',
   },
   monthly: {
     id: 'monthly',
     label: 'Monthly plan',
-    billing: '$7.99 per month',
+    billing: 'Billed monthly',
     primaryPrice: '$7.99',
     primaryCadence: '/month',
-    finePrint: '$7.99/month after trial',
   },
   weekly: {
     id: 'weekly',
     label: 'Weekly plan',
-    billing: '$2.99 per week',
+    billing: 'Billed weekly',
     primaryPrice: '$2.99',
     primaryCadence: '/week',
-    finePrint: '$2.99/week after trial',
   },
 };
 
-// Badge above the headline. During beta there is no trial to count down --
-// access simply does not expire -- so promising a fixed trial length would
-// start a clock that never runs.
+export function getPlanPriceLabel(plan: PaywallPlan, localizedPrice = PAYWALL_PLAN_OPTIONS[plan].primaryPrice): string {
+  const option = PAYWALL_PLAN_OPTIONS[plan];
+  return `${localizedPrice}${option.primaryCadence}`;
+}
+
+// Safe default; trial-specific copy is derived only from RevenueCat eligibility.
 export const PAYWALL_TRIAL_BADGE = getPaywallPresentationCopy().trialBadge;
 
 // Per-plan fine print. Prices stay on the cards (useful beta signal), but the
 // "...after trial" tail has to go: nothing is charged after anything.
-export function getPlanFinePrint(plan: PaywallPlan): string {
-  return PAYWALL_LIVE ? 'Free while Tempo is in beta' : PAYWALL_PLAN_OPTIONS[plan].finePrint;
+export function getPlanFinePrint(
+  plan: PaywallPlan,
+  localizedPrice?: string,
+  trialEligible = false,
+  betaUnlock = PAYWALL_LIVE,
+): string {
+  if (betaUnlock) return 'Free while Tempo is in beta';
+  if (!localizedPrice) return 'App Store pricing is unavailable right now';
+  const priceLabel = getPlanPriceLabel(plan, localizedPrice);
+  return trialEligible
+    ? `${PAYWALL_TRIAL.trialDays}-day free trial, then ${priceLabel}`
+    : `Billed today at ${priceLabel}`;
 }
 
 export function getBillingDate(startDate: Date = new Date(), trialDays = PAYWALL_TRIAL.trialDays) {
   const date = new Date(startDate);
   date.setDate(date.getDate() + trialDays);
-  return date;
-}
-
-export function getReminderDate(startDate: Date = new Date(), reminderDay = PAYWALL_TRIAL.reminderDay) {
-  const date = new Date(startDate);
-  date.setDate(date.getDate() + reminderDay);
   return date;
 }
 

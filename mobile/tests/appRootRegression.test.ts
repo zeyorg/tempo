@@ -3,6 +3,9 @@ import path from 'path';
 
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
+const onboardingScreen = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+const paywallView = fs.readFileSync(path.join(__dirname, '../src/shared/components/PaywallView.tsx'), 'utf8');
+const upgradePaywallSheet = fs.readFileSync(path.join(__dirname, '../src/shared/components/UpgradePaywallSheet.tsx'), 'utf8');
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
@@ -12,6 +15,44 @@ test('AppRoot ends stale and account-boundary Live Activities through the row-de
   assert.ok(appRoot.includes('void endRepLiveActivity(persisted.liveActivityId);'), 'stale prompt');
   assert.ok(appRoot.includes('endActivity: endRepLiveActivity,'), 'stale recovery');
   assert.ok(!appRoot.includes('endLiveActivity('), 'no direct native end skips the server deactivation');
+});
+
+test('AppRoot retries a missing paywall price before refusing the purchase', () => {
+  const upgrade = appRoot.slice(appRoot.indexOf('const handleUpgrade'), appRoot.indexOf('const handleRestorePurchases'));
+  const priceFetch = upgrade.indexOf('const latestPlanDetails = await getRevenueCatPlanDetails(ownerId)');
+  const missingDisplayedPrice = upgrade.indexOf('if (!displayedDetails)');
+  const purchase = upgrade.indexOf('purchaseRevenueCatPlan(ownerId, plan)');
+
+  assert.ok(priceFetch >= 0 && priceFetch < missingDisplayedPrice);
+  assert.ok(missingDisplayedPrice < purchase);
+  assert.ok(upgrade.indexOf('setRevenueCatPlanDetails(latestPlanDetails)') < purchase);
+});
+
+test('paywall offers a price retry after the initial offering lookup fails', () => {
+  assert.ok(paywallView.includes('const canRetryPrice ='));
+  assert.ok(paywallView.includes("canRetryPrice ? 'Retry price'"));
+});
+
+test('Onboarding completes a pending purchase when a later entitlement update confirms it', () => {
+  assert.match(onboardingScreen, /billingStatus\?\.status !== 'pending'[\s\S]*?hasPremiumEntitlement[\s\S]*?pendingPurchasePlanRef\.current/);
+  assert.ok(onboardingScreen.includes("pendingPurchasePlanRef.current = result.status === 'pending' ? selectedPlan : null"));
+  assert.ok(onboardingScreen.includes('complete(approvedPlan)'));
+  const onboardingRender = appRoot.slice(appRoot.indexOf('<Onboarding'), appRoot.indexOf('onComplete={(trainingFrequency'));
+  assert.ok(onboardingRender.includes('hasPremiumEntitlement={hasPremiumEntitlement}'));
+});
+
+test('in-app paywalls dismiss after a pending purchase becomes entitled', () => {
+  assert.match(upgradePaywallSheet, /if \(visible && billingStatus\?\.status === 'pending' && hasPremiumEntitlement\) \{\s*onClose\(\);/);
+
+  const screenFiles = ['AnalyticsScreen.tsx', 'PlanSessionScreen.tsx', 'RitualScreen.tsx', 'LogScreen.tsx', 'SettingsScreen.tsx'];
+  for (const file of screenFiles) {
+    const source = fs.readFileSync(path.join(__dirname, '../src/screens', file), 'utf8');
+    const paywallUses = [...source.matchAll(/<UpgradePaywallSheet\b[\s\S]*?\/>/g)].map(([use]) => use);
+    assert.ok(paywallUses.length > 0, `${file} should use UpgradePaywallSheet`);
+    for (const use of paywallUses) {
+      assert.ok(use.includes('hasPremiumEntitlement={hasPremiumEntitlement}'), `${file} should pass active entitlement to each paywall`);
+    }
+  }
 });
 
 test('removed reward and push-permission paths stay removed', () => {
@@ -92,10 +133,49 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
-  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true })') < deletion.indexOf('deleteAccount()'));
+  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true })') < deletion.indexOf('deleteAccount(authorizationCode)'));
   // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
   assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
+});
+
+test('account deletion re-authenticates with Apple before any state change, Live Activity deactivation, or wipe', () => {
+  const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const deletion = appRoot.slice(start, appRoot.indexOf('// Deep-link handler', start));
+  const reauth = deletion.indexOf('await reauthenticateWithAppleForDeletion()');
+  const appleCheck = deletion.indexOf('await isAppleAccount()');
+  assert.ok(reauth >= 0, 'deletion must re-authenticate with Apple');
+  assert.ok(appleCheck >= 0 && appleCheck < reauth, 'check for an Apple account before re-authenticating');
+  assert.ok(deletion.indexOf('if (isAccountBoundaryInProgress()) return;') < appleCheck, 'keep the boundary guard first');
+  assert.ok(deletion.indexOf('const initiatingUserId = ownerIdRef.current;') < reauth, 'capture the owner before the Apple sheet');
+  for (const stateChange of [
+    'signInTokenRef.current += 1;',
+    'setActiveRepBoundaryInProgress(true);',
+    'await deactivateLiveActivityPushBeforeSignOut(',
+    'await prepareLocalAccountReset(',
+    'await writeActiveRep(null);',
+    'outcome = await deleteAccount(authorizationCode);',
+  ]) {
+    const index = deletion.indexOf(stateChange);
+    assert.ok(index >= 0, `deletion is missing: ${stateChange}`);
+    assert.ok(reauth < index, `re-auth must run before: ${stateChange}`);
+  }
+});
+
+test('account deletion sends the Apple authorization code only after a successful re-auth', () => {
+  const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const deletion = appRoot.slice(start, appRoot.indexOf('// Deep-link handler', start));
+  const reauth = deletion.indexOf('await reauthenticateWithAppleForDeletion()');
+  const stateChange = deletion.indexOf('signInTokenRef.current += 1;');
+  assert.ok(reauth >= 0 && stateChange > reauth, 'expected the re-auth block before the first state change');
+  const reauthBlock = deletion.slice(reauth, stateChange);
+  // A cancel returns silently; any other failure shows the message. Neither touches local state.
+  assert.match(reauthBlock, /if \(!reauth\.ok\) \{\s*if \(!reauth\.cancelled\) Alert\.alert\('Delete failed', reauth\.message\);\s*return;\s*\}/);
+  assert.match(reauthBlock, /authorizationCode = reauth\.authorizationCode;/);
+  assert.match(reauthBlock, /if \(isAccountBoundaryInProgress\(\)\) return;/, 'a boundary that starts during the Apple sheet must still block deletion');
+  // Non-Apple accounts never set the code, so they reach deleteAccount(undefined).
+  assert.match(deletion, /let authorizationCode: string \| undefined;/);
+  assert.ok(deletion.includes('outcome = await deleteAccount(authorizationCode);'));
 });
 
 test('failed sign-out and deletion cancel reset markers before awaiting rep rollback', () => {
@@ -124,7 +204,7 @@ test('sign-out and deletion revalidate the initiating account before remote clea
 
   for (const [block, remoteAction] of [
     [signOut, 'outcome = await authSignOut();'],
-    [deletion, 'outcome = await deleteAccount();'],
+    [deletion, 'outcome = await deleteAccount(authorizationCode);'],
   ]) {
     const capture = block.indexOf('const initiatingUserId = ownerIdRef.current;');
     const selectSnapshot = block.indexOf('selectActiveRepSnapshotForRollback(');
@@ -190,7 +270,11 @@ test('active-rep owner preflight blocks starts before storage awaits and reads t
     appRoot.indexOf('const observeAuthenticatedOwner'),
     appRoot.indexOf('const setActiveRepBoundaryInProgress'),
   );
-  assert.ok(authObserver.indexOf('authIdentityResolvedRef.current = true') < authObserver.indexOf('if (authenticatedOwnerIdRef.current === userId) return;'),
+  const identityResolved = authObserver.indexOf('authIdentityResolvedRef.current = true');
+  const sameOwnerCheck = authObserver.indexOf('if (authenticatedOwnerIdRef.current === userId) {');
+  assert.ok(identityResolved >= 0 && identityResolved < sameOwnerCheck);
+  assert.ok(authObserver.includes('if (!wasResolved) void refreshRevenueCatEntitlement(userId, revenueCatAccountGenerationRef.current);'));
+  assert.ok(sameOwnerCheck >= 0,
     'an observed signed-out/null session must also unblock local-only starts');
 
   for (const [start, end] of [
@@ -611,4 +695,14 @@ test('TEM-306: a device-local sign-out runs the same signed-out transition as a 
   ]) {
     assert.ok(success.includes(step), `signed-out transition is missing: ${step}`);
   }
+});
+
+test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arrive', () => {
+  const start = appRoot.indexOf('const content = useMemo(');
+  const depsStart = appRoot.indexOf('[activeRepGenerationVersion', start);
+  const depsEnd = appRoot.indexOf(']);', depsStart);
+  const deps = appRoot.slice(depsStart, depsEnd);
+  assert.ok(start > -1 && depsStart > start);
+  assert.ok(deps.includes('revenueCatPlanDetails'));
+  assert.ok(deps.includes('hasPremiumEntitlement'));
 });
