@@ -8,6 +8,7 @@ export interface IdentitySdk {
   logIn(appUserID: string): Promise<unknown>;
   logOut(): Promise<unknown>;
   isAnonymous(): Promise<boolean>;
+  getAppUserID?(): Promise<string>;
 }
 
 export interface RevenueCatSdk extends IdentitySdk {
@@ -89,8 +90,12 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
   async function applyIdentity(sdk: IdentitySdk, userId: string | null): Promise<boolean> {
     if (userId === lastSyncedUserId) return true;
     try {
-      if (userId) await sdk.logIn(userId);
-      else if (!(await sdk.isAnonymous())) await sdk.logOut();
+      // RevenueCat keeps the account on the phone, so a relaunch offline needs no login.
+      if (userId) {
+        if ((await sdk.getAppUserID?.()) !== userId) await sdk.logIn(userId);
+      } else if (!(await sdk.isAnonymous())) {
+        await sdk.logOut();
+      }
       lastSyncedUserId = userId;
       return true;
     } catch (error) {

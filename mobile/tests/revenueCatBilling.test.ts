@@ -40,6 +40,7 @@ function fakeSdk(options: {
   active?: boolean;
   purchaseError?: string;
   loginError?: boolean;
+  appUserId?: string;
   restoreActive?: boolean;
   packages?: string[];
   purchaseGate?: Promise<void>;
@@ -66,6 +67,9 @@ function fakeSdk(options: {
     },
     async isAnonymous() {
       return anonymous;
+    },
+    async getAppUserID() {
+      return options.appUserId ?? '$RCAnonymousID:test';
     },
     async getOfferings() {
       calls.push('getOfferings');
@@ -169,6 +173,17 @@ test('RevenueCat customer info reads the active Tempo entitlement', async () => 
   const billing = createRevenueCatBilling(async () => sdk);
   assert.strictEqual(await billing.getPremium('user-a'), true);
   assert.strictEqual(await billing.getPremium('user-a'), true);
+});
+
+test('offline, RevenueCat already holds this account: Premium is read from its cache without a login', async () => {
+  const { sdk, calls } = fakeSdk({ active: true, loginError: true, appUserId: 'user-a' });
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), true);
+  assert.ok(!calls.some(call => call.startsWith('logIn')));
+});
+
+test('offline, RevenueCat holds a different account: Premium stays off for this account', async () => {
+  const { sdk } = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), false);
 });
 
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
