@@ -215,7 +215,12 @@ const reactNative: any = {
     get OS() { return runtime.platform; },
     select: (values: any) => values?.[runtime.platform] ?? values?.default,
   },
-  AccessibilityInfo: { sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); } },
+  // Legacy focus APIs are stubbed so a revert to the old focus call fails by assertion, not by an uncaught throw.
+  AccessibilityInfo: {
+    sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); },
+    setAccessibilityFocus: () => {},
+  },
+  findNodeHandle: (node: unknown) => node,
   Pressable: dummy,
   Text: dummy,
   View: dummy,
@@ -945,7 +950,8 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   assert.ok(hidden.every(root => root.props.importantForAccessibility === 'no-hide-descendants'), 'Android hides the same containers');
   assert.ok(!hidden.some(root => findElement(root, node => node.props?.accessibilityViewIsModal === true)), 'the sheet itself is never hidden');
   const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
-  assert.strictEqual(scrim?.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
+  assert.ok(scrim, 'the tap-only scrim is in the sheet overlay');
+  assert.strictEqual(scrim.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
 
   pressByText(mount.tree, 'Keep going');
   mount.render();
