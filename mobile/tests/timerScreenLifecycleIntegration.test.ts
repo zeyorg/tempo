@@ -48,8 +48,7 @@ const runtime: any = {
   scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
   cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
   scheduler: null as Scheduler | null,
-  focusCalls: [] as unknown[],
-  nodeHandleCalls: [] as unknown[],
+  focusCalls: [] as { node: unknown; eventType: unknown }[],
 };
 
 function resetRuntime() {
@@ -59,7 +58,6 @@ function resetRuntime() {
   runtime.alerts = [];
   runtime.progress = [];
   runtime.focusCalls = [];
-  runtime.nodeHandleCalls = [];
   runtime.registrations = [];
   runtime.liveActivityStarts = [];
   runtime.liveActivityStartResults = [];
@@ -217,8 +215,7 @@ const reactNative: any = {
     get OS() { return runtime.platform; },
     select: (values: any) => values?.[runtime.platform] ?? values?.default,
   },
-  AccessibilityInfo: { setAccessibilityFocus: (tag: unknown) => { runtime.focusCalls.push(tag); } },
-  findNodeHandle: (node: unknown) => { runtime.nodeHandleCalls.push(node); return node; },
+  AccessibilityInfo: { sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); } },
   Pressable: dummy,
   Text: dummy,
   View: dummy,
@@ -947,6 +944,8 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   assert.ok(hidden.some(root => findElement(root, node => node.props?.label === 'Leave early')), 'Leave early is hidden while the sheet is open');
   assert.ok(hidden.every(root => root.props.importantForAccessibility === 'no-hide-descendants'), 'Android hides the same containers');
   assert.ok(!hidden.some(root => findElement(root, node => node.props?.accessibilityViewIsModal === true)), 'the sheet itself is never hidden');
+  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.strictEqual(scrim?.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
 
   pressByText(mount.tree, 'Keep going');
   mount.render();
@@ -961,13 +960,13 @@ test('TEM-292: VoiceOver focus moves to the finish-early title on open and back 
   openFinishEarlySheet(mount);
   await waitMs(FOCUS_SETTLE_MS);
   const title = findElement(mount.tree, node => node.props?.children === 'Finish this rep early?');
-  assert.strictEqual(runtime.focusCalls.at(-1), title, 'focus lands on the sheet title once it has slid in');
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: title, eventType: 'focus' }, 'focus lands on the sheet title once it has slid in');
 
   pressByText(mount.tree, 'Keep going');
   mount.render();
   await waitMs(FOCUS_SETTLE_MS);
   const trigger = findElement(mount.tree, node => node.props?.accessibilityLabel === "I'm done early. Finish the rep now");
-  assert.strictEqual(runtime.focusCalls.at(-1), trigger, 'focus returns to the trigger once the sheet has faded out');
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet has faded out');
   mount.unmount();
 }));
 
@@ -990,7 +989,7 @@ test('TEM-292: Finish rep and Keep going keep their labels and 44pt minimum targ
   mount.unmount();
 }));
 
-test('TEM-292: the finish-early focus move is skipped on web, where findNodeHandle is unsupported', async () => withRuntime(async () => {
+test('TEM-292: the finish-early focus move is skipped on web, where react-native-web has no sendAccessibilityEvent', async () => withRuntime(async () => {
   runtime.platform = 'web';
   const mount = mountTimer(makeProps());
   await settle();
@@ -999,6 +998,6 @@ test('TEM-292: the finish-early focus move is skipped on web, where findNodeHand
   pressByText(mount.tree, 'Keep going');
   mount.render();
   await waitMs(FOCUS_SETTLE_MS);
-  assert.deepStrictEqual(runtime.nodeHandleCalls, [], 'react-native-web throws from findNodeHandle, so web must not call it');
+  assert.deepStrictEqual(runtime.focusCalls, [], 'react-native-web has no sendAccessibilityEvent, so web must not call it');
   mount.unmount();
 }));
