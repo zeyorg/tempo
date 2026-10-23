@@ -67,7 +67,6 @@ test('a short return shows its length on Rate, and the timer comeback line stays
   const returnButton = page.getByRole('button', { name: 'Return to task', exact: true });
   await expect(returnButton).toBeVisible({ timeout: 60_000 });
   await returnButton.click();
-  await page.waitForTimeout(3_000);
 
   // The comeback is still short of the minimum, so the timer shows the time left before it banks.
   const timerLine = page.getByText(/^Stay focused (\d+ min|under a min) more · return in progress$/);
@@ -77,6 +76,9 @@ test('a short return shows its length on Rate, and the timer comeback line stays
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(375);
   expect(box!.height).toBeLessThan(30);
+  // RN-web renders this Text as a block (nowrap, ellipsis), so a truncated line has scrollWidth above clientWidth.
+  // The clientWidth guard keeps the check from passing on an inline box, where both are 0.
+  expect(await timerLine.evaluate(el => el.clientWidth)).toBeGreaterThan(0);
   expect(await timerLine.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
   await leaveToRate(page);

@@ -937,14 +937,15 @@ test('TEM-320: TimerView comeback line shows the time left until the return bank
   banked.unmount();
 }));
 
-test('TEM-320: TimerView comeback line stays one line in tabular numerals and is larger than the old 12px text', async () => withRuntime(async () => {
+test('TEM-320: TimerView comeback line stays one line in tabular numerals at text-sm, with a 12px shrink floor', async () => withRuntime(async () => {
   const mount = mountComebackAt(200);
   await settle();
   const line = comebackLineIn(mount.tree);
   assert.ok(line, 'the comeback line is rendered on the timer');
   assert.strictEqual(line.props.numberOfLines, 1, 'the comeback line is limited to one line');
   assert.deepStrictEqual(line.props.style?.fontVariant, ['tabular-nums'], 'the countdown digits use tabular numerals');
-  assert.match(line.props.className, /\btext-sm\b/, 'the comeback line uses the 14px text-sm step, not text-xs 12px');
+  assert.match(line.props.className, /^text-sm\b/, 'the comeback line uses the 14px text-sm step, not text-xs 12px');
+  assert.strictEqual(line.props.adjustsFontSizeToFit, true, 'the line shrinks on device rather than truncating');
   assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
   mount.unmount();
 }));
