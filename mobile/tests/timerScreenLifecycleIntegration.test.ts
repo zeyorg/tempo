@@ -50,6 +50,8 @@ const runtime: any = {
   scheduler: null as Scheduler | null,
   focusCalls: [] as { node: unknown; eventType: unknown }[],
   legacyFocusCalls: [] as unknown[],
+  sounds: [] as string[],
+  serverCancellations: [] as string[],
 };
 
 function resetRuntime() {
@@ -68,6 +70,8 @@ function resetRuntime() {
   runtime.serverDeactivations = [];
   runtime.liveActivityUpdates = [];
   runtime.consumedActions = [];
+  runtime.sounds = [];
+  runtime.serverCancellations = [];
   runtime.scheduler = {
     active: new Set(), scheduled: [], cancellations: [], deferSchedules: false,
     deferCancellations: false, failCancellation: false, nextId: 0,
@@ -239,11 +243,11 @@ const timerScreenImports: Record<string, () => any> = {
   'lucide-react-native': () => new Proxy({}, { get: (_target, key) => String(key) }),
   '../components': () => ({ AppText: dummy, Button: dummy, IconButton: dummy, StatLabel: dummy }),
   '../shared/lib/haptics': () => ({ fireHaptic: () => {} }),
-  '../shared/lib/sounds': () => ({ playSound: () => {}, preloadSound: () => {} }),
+  '../shared/lib/sounds': () => ({ playSound: (key: string) => { runtime.sounds.push(key); }, preloadSound: () => {} }),
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
   '../supabase/pushTokens': () => ({
-    cancelLiveActivityPush: () => {},
+    cancelLiveActivityPush: (activityId: string) => { runtime.serverCancellations.push(activityId); return Promise.resolve(); },
     registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload),
     endRepLiveActivity: (id: string) => { runtime.serverDeactivations.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
   }),
@@ -609,12 +613,12 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   mount.render();
   await settle();
   const corrected = runtime.progress.at(-1);
-  assert.strictEqual(corrected.accumulatedMs, 1_800_000);
+  assert.strictEqual(corrected.accumulatedMs, 1_740_000);
   assert.strictEqual(corrected.pauses.length, 1);
   assert.strictEqual(corrected.pauses[0].startTime, start + 1440_000);
   assert.strictEqual(corrected.pauses[0].pausedAtElapsedSeconds, 1440);
-  assert.strictEqual(persisted.accumulatedMs, 1_800_000, 'corrected state reaches the real progress callback boundary');
-  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 600]);
+  assert.strictEqual(persisted.accumulatedMs, 1_740_000, 'corrected state reaches the real progress callback boundary');
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 660]);
   assert.strictEqual(runtime.scheduler.active.size, 1, 'the corrected timer leaves exactly one nudge');
   mount.unmount();
 }));
@@ -635,9 +639,82 @@ test('TimerView cold-resume delayed Log it uses the saved departure and keeps th
   quickLog?.onPress?.();
   mount.render();
   await settle();
-  assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_502_000, 'the amount fixed at return still applies to a quick reply (2s of work after return counts)');
+  assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_442_000, 'the amount fixed at return still applies to a quick reply (2s of work after return counts)');
   assert.strictEqual(runtime.progress.at(-1).pauses.length, 1, 'a duplicate response records the leave once');
   assert.strictEqual(runtime.progress.at(-1).pauses[0].startTime, leaveStart);
+  mount.unmount();
+}));
+
+test('TimerView Log it still over target puts the corrected focus on the widget and cancels the server push', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-over'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-over', token: 'token-over' });
+  await settle();
+
+  // Left at 1600s (already past target), back at 1720s: Log it removes the 120s away and keeps focus at 1600s.
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1600, 'the widget shows the corrected focus, not the 1720s seen at return');
+  assert.deepStrictEqual(runtime.serverCancellations, ['activity-over'], 'still over target: the pending server push is cancelled');
+  assert.strictEqual(runtime.registrations.length, 1, 'still over target: the push is not re-armed');
+  mount.unmount();
+}));
+
+test('TimerView Log it that drops focus under target re-arms the server push and lets the target chime replay', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-rearm'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-rearm', token: 'token-rearm' });
+  await settle();
+  assert.strictEqual(runtime.registrations.length, 1);
+
+  // Left at 1000s, back at 1300s: 5m away, still under target on return.
+  runtime.now = start + 1000_000;
+  emitAppState('background');
+  runtime.now = start + 1300_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+
+  // Focus reaches target at 1510s; Log it then removes the 300s, leaving 1210s: under target again.
+  runtime.now = start + 1510_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached']);
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.strictEqual(runtime.registrations.length, 2, 'the push is re-armed for the corrected focus');
+  assert.strictEqual(runtime.registrations[1].activityId, 'activity-rearm');
+  assert.strictEqual(runtime.registrations[1].targetMinutes, 25);
+  assert.strictEqual(runtime.registrations[1].virtualStartDate.getTime(), start + 300_000, 'virtual start = correction time minus 1210s of focus');
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1210);
+
+  // Focus runs on to target again: the chime plays for this new crossing.
+  runtime.now = start + 1800_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached', 'targetReached']);
   mount.unmount();
 }));
 

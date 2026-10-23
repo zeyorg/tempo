@@ -36,7 +36,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { describeAwayDeduction, LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { describeAwayDeduction, LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -1093,6 +1093,17 @@ export function TimerView({
     setElapsed(correction.elapsedSeconds);
     setAwayTimeCorrectionRevision(revision => revision + 1);
     setPauses(prev => [...prev, correction.pause]);
+    // The server push carries its own virtual start, so it is re-based or cancelled together with the widget (TEM-289).
+    const liveActivityId = liveActivityIdRef.current;
+    const correctedTargetMinutes = targetMinutesRef.current;
+    virtualStartDateRef.current = new Date(now - correction.elapsedSeconds * 1000);
+    if (liveActivityId) updateLiveActivity(liveActivityId, correction.elapsedSeconds, false, correctedTargetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
+    if (liveActivityAfterCorrection(correction.elapsedSeconds, correctedTargetMinutes * 60) === 'rearm') {
+      setTargetReached(false);
+      rescheduleLiveActivityPush(correctedTargetMinutes);
+    } else if (liveActivityId) {
+      void cancelLiveActivityPush(liveActivityId);
+    }
     fireHaptic('return');
     if (reduceMotion) {
       pulse.value = 1;

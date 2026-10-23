@@ -47,11 +47,11 @@ test('long overtime away: all of the away time comes off, and focus stays past t
   assert.strictEqual(focusAfterLogAt(promptAtReturn(592, 2100, TARGET), 2100), 1508);
 });
 
-test('target crossed while away: only the part past target comes off, so focus lands on target at return', () => {
+test('target crossed while away: all of the away time comes off, so the rep drops back under target', () => {
   // Left at 1440, away 180s, back at 1620 (120s past target).
-  assert.strictEqual(describeAwayDeduction(180, 1620, TARGET).seconds, 120);
-  assert.strictEqual(focusAfterLogAt(promptAtReturn(180, 1620, TARGET), 1620), 1500);
-  assert.strictEqual(focusAfterLogAt(promptAtReturn(180, 1620, TARGET), 1650), 1530, 'work after return still counts');
+  assert.strictEqual(describeAwayDeduction(180, 1620, TARGET).seconds, 180);
+  assert.strictEqual(focusAfterLogAt(promptAtReturn(180, 1620, TARGET), 1620), 1440);
+  assert.strictEqual(focusAfterLogAt(promptAtReturn(180, 1620, TARGET), 1650), 1470, 'work after return still counts');
 });
 
 test('untargeted rep: all of the away time comes off, and focus never goes below 0', () => {
@@ -61,12 +61,12 @@ test('untargeted rep: all of the away time comes off, and focus never goes below
 });
 
 test('delayed Log it uses the foreground snapshot, records the real leave time, and consumes once', () => {
-  // Crossed at return: 60s past target comes off. Then 300s of work after return.
+  // Crossed at return: all 120s of away time comes off. Then 300s of work after return.
   const prompt = promptAtReturn(120, 1560, TARGET);
   const correction = resolveLeaveMirrorCorrection(prompt, 1860);
 
   assert.ok(correction);
-  assert.strictEqual(correction.elapsedSeconds, 1800, '1500 at return + 300s of work after return');
+  assert.strictEqual(correction.elapsedSeconds, 1740, '1440 when they left + 300s of work after return');
   assert.strictEqual(correction.pause.startTime, LEAVE_START_MS, 'the pause starts when the user left, not when they tapped');
   assert.strictEqual(correction.pause.durationSeconds, 120);
   assert.strictEqual(correction.pause.pausedAtElapsedSeconds, 1440);
@@ -74,9 +74,9 @@ test('delayed Log it uses the foreground snapshot, records the real leave time, 
   assert.strictEqual(resolveLeaveMirrorCorrection(prompt, 1860), null, 'a repeated response must not deduct twice');
 });
 
-test('Log it at return lands on target, and seconds after return count on top', () => {
-  assert.strictEqual(focusAfterLogAt(promptAtReturn(120, 1560, TARGET), 1560), 1500);
-  assert.strictEqual(focusAfterLogAt(promptAtReturn(120, 1560, TARGET), 1562), 1502);
+test('Log it at return drops focus back to when the rep was left, and seconds after return count on top', () => {
+  assert.strictEqual(focusAfterLogAt(promptAtReturn(120, 1560, TARGET), 1560), 1440);
+  assert.strictEqual(focusAfterLogAt(promptAtReturn(120, 1560, TARGET), 1562), 1442);
 });
 
 test('leave prompt deduction is full when the rep was still under target at return', () => {
@@ -88,9 +88,9 @@ test('leave prompt deduction is all of the away time when the target was reached
   assert.deepStrictEqual(describeAwayDeduction(300, 1800, TARGET), { kind: 'secured', seconds: 300 }, 'exactly at target counts as reached');
 });
 
-test('leave prompt deduction is only the part past target when the target was crossed while away', () => {
-  assert.deepStrictEqual(describeAwayDeduction(300, 1600, TARGET), { kind: 'capped', seconds: 100 });
-  assert.deepStrictEqual(describeAwayDeduction(300, 1500, TARGET), { kind: 'capped', seconds: 0 });
+test('leave prompt deduction is all of the away time when the target was crossed while away', () => {
+  assert.deepStrictEqual(describeAwayDeduction(300, 1600, TARGET), { kind: 'crossed', seconds: 300 });
+  assert.deepStrictEqual(describeAwayDeduction(300, 1500, TARGET), { kind: 'crossed', seconds: 300 }, 'exactly at target at return still crosses it');
 });
 
 test('leave prompt deduction with no target is full', () => {
@@ -129,10 +129,10 @@ test('leave prompt copy: normal variant names the amount that comes off', () => 
   );
 });
 
-test('leave prompt copy: crossing variant says you stay at your target', () => {
+test('leave prompt copy: crossing variant says the rep is taken back under target', () => {
   assert.strictEqual(
     leaveMirrorPromptMessage(180, describeAwayDeduction(180, 1620, TARGET)),
-    'You were away for 3m. If an urge pulled you away, tap Log it: 2m comes off your focus time, so you stay at your target. Not now keeps it as focus.',
+    "You were away for 3m. If an urge pulled you away, tap Log it: 3m comes off your focus time, so you're back under your target. Not now keeps it as focus.",
   );
 });
 

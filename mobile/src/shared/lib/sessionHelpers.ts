@@ -57,18 +57,12 @@ export function liveActivityAfterCorrection(correctedElapsedSeconds: number, tar
   return correctedElapsedSeconds < targetSeconds ? 'rearm' : 'cancel';
 }
 
-// Target crossed while away (left under target, back over it): today's rule. Takes off only the part past target,
-// so focus lands on target at return. The owner decides this rule separately; change it here only.
-function targetCrossingSeconds(elapsedAtReturn: number, target: number): number {
-  return elapsedAtReturn - target;
-}
+export type AwayDeduction = { kind: 'secured' | 'crossed' | 'full'; seconds: number };
 
-export type AwayDeduction = { kind: 'secured' | 'capped' | 'full'; seconds: number };
-
-// Computed once, at return: the prompt copy and the stored deductionSeconds both come from this.
+// Computed once, at return: the prompt copy and the stored deductionSeconds both come from this. All away time comes off, so a crossed rep drops back under target.
 export function describeAwayDeduction(awaySeconds: number, elapsedAtReturn: number, target: number): AwayDeduction {
   if (target > 0 && elapsedAtReturn - awaySeconds >= target) return { kind: 'secured', seconds: awaySeconds };
-  if (target > 0 && elapsedAtReturn >= target) return { kind: 'capped', seconds: targetCrossingSeconds(elapsedAtReturn, target) };
+  if (target > 0 && elapsedAtReturn >= target) return { kind: 'crossed', seconds: awaySeconds };
   return { kind: 'full', seconds: awaySeconds };
 }
 
@@ -78,8 +72,8 @@ export function leaveMirrorPromptMessage(awaySeconds: number, deduction: AwayDed
   if (deduction.kind === 'secured') {
     return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. You had already reached your target, so it still counts. Not now keeps it as focus.`;
   }
-  if (deduction.kind === 'capped') {
-    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time, so you stay at your target. Not now keeps it as focus.`;
+  if (deduction.kind === 'crossed') {
+    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time, so you're back under your target. Not now keeps it as focus.`;
   }
   return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. Not now keeps it as focus.`;
 }
