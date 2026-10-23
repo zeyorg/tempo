@@ -70,7 +70,7 @@ function openingTagsBefore(source: string, marker: string): string[] {
 
 test('openingTagsBefore reads the nearest opening tag before every marker occurrence', () => {
   const marker = '{Math.round(rangeReturnRate * 100)}%';
-  assert.deepStrictEqual(openingTagsBefore(`<Text a>${marker}${marker}</Text>`, marker), ['<Text a>', '<Text a>']);
+  assert.deepStrictEqual(openingTagsBefore(`<Text a>x</Text><Text b>${marker}${marker}</Text>`, marker), ['<Text b>', '<Text b>']);
 });
 
 test('Return rate percentage does not disable font scaling or lock to one line', () => {
