@@ -1378,7 +1378,7 @@ export function TimerView({
                     }
                   >
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
-                    {/* One line: shrinks on device to fit the longest copy, never below 12px (14 x 0.86); react-native-web ignores the shrink. */}
+                    {/* shortcut: the 12px floor (0.86 x 14px) holds on iOS at default text size only, and larger text can truncate there; Android's floor is unverified (RN falls back to 4dp when unset). Upgrade after the device check. react-native-web ignores the shrink. */}
                     <Text
                       className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
                       numberOfLines={1}
