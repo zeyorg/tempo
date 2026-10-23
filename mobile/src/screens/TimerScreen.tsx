@@ -231,7 +231,7 @@ export function TimerView({
     if (Platform.OS === 'web') return; // react-native-web has no sendAccessibilityEvent, and web has no VoiceOver focus to move
     if (finishEarlyWasOpenRef.current === finishEarlyVisible) return;
     finishEarlyWasOpenRef.current = finishEarlyVisible;
-    // shortcut: fixed delay matches the sheet's animation instead of its completion, and reduced motion waits it too; upgrade to a Reanimated animation callback if the device check misses focus.
+    // shortcut: fixed delay matches the sheet's animation instead of its completion, and reduced motion waits it too, upgrade to a Reanimated animation callback if the device check misses focus.
     const id = setTimeout(() => {
       const node = finishEarlyVisible ? finishEarlyTitleRef.current : finishEarlyTriggerRef.current;
       if (node) AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
