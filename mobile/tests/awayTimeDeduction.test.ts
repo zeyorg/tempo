@@ -3,6 +3,7 @@ import {
   describeAwayDeduction,
   leaveMirrorPromptMessage,
   LeaveMirrorPromptSnapshot,
+  liveActivityAfterCorrection,
   resolveLeaveMirrorCorrection,
 } from '../src/shared/lib/sessionHelpers';
 
@@ -155,4 +156,10 @@ test('leave prompt copy formats amounts with formatDuration', () => {
     leaveMirrorPromptMessage(3900, describeAwayDeduction(3900, 5000, 0)),
     'You were away for 1h 5m. If an urge pulled you away, tap Log it: 1h 5m comes off your focus time. Not now keeps it as focus.',
   );
+});
+
+test('live activity after a leave correction: re-arms only while the target is still ahead', () => {
+  assert.strictEqual(liveActivityAfterCorrection(1499, TARGET), 'rearm');
+  assert.strictEqual(liveActivityAfterCorrection(TARGET, TARGET), 'cancel', 'at target is not under it');
+  assert.strictEqual(liveActivityAfterCorrection(1530, TARGET), 'cancel', 'already over target');
 });

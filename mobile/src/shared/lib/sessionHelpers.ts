@@ -52,6 +52,11 @@ export function resolveLeaveMirrorCorrection(
   };
 }
 
+// Re-arm only while the target is still ahead; at or past it there is no crossing left to schedule.
+export function liveActivityAfterCorrection(correctedElapsedSeconds: number, targetSeconds: number): 'rearm' | 'cancel' {
+  return correctedElapsedSeconds < targetSeconds ? 'rearm' : 'cancel';
+}
+
 // Target crossed while away (left under target, back over it): today's rule. Takes off only the part past target,
 // so focus lands on target at return. The owner decides this rule separately; change it here only.
 function targetCrossingSeconds(elapsedAtReturn: number, target: number): number {
