@@ -62,6 +62,32 @@ export function getMinimumReturnSeconds(targetSeconds: number): number {
   return Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
 }
 
+// Seconds back on task after one urge, counted to the end of the rep (or the timer's live elapsed time). An urge with no recorded return falls back to the wall-clock span from the urge, as legacy sessions always scored.
+export function getUrgeComebackSeconds(urge: PauseBlock, rep: { durationSeconds?: number; endTime?: number }): number {
+  if (typeof urge.returnedToFocusAtElapsedSeconds === 'number' && typeof rep.durationSeconds === 'number') {
+    return Math.max(0, rep.durationSeconds - urge.returnedToFocusAtElapsedSeconds);
+  }
+  return Math.max(0, (rep.endTime || 0) - urge.startTime) / 1000;
+}
+
+// The rep's longest recorded return in seconds, or null when no urge has a recorded return.
+export function getLongestComebackSeconds(session: SessionData): number | null {
+  const returned = (session.pauses || []).filter(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number');
+  if (returned.length === 0) return null;
+  return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
+}
+
+// The Rate screen's comeback line. X and Y come from the same helpers scoring uses, so the numbers cannot disagree with the saved outcome.
+export function getRateComebackLine(session: SessionData): string {
+  const longest = getLongestComebackSeconds(session);
+  if (longest === null) return 'No return recorded';
+  // X floors to a tenth of a minute, so it never reads as meeting the minimum before the rep does.
+  const back = (Math.floor(longest / 6) / 10).toFixed(1);
+  const neededMinutes = getMinimumReturnSeconds((session.targetDurationMinutes || 0) * 60) / 60;
+  const needed = Number.isInteger(neededMinutes) ? String(neededMinutes) : neededMinutes.toFixed(1);
+  return `Back on task ${back} min · needs ${needed} min`;
+}
+
 export function hasMeaningfulReturn(session: SessionData): boolean {
   const urges = session.pauses?.filter(p => p.type === 'urge') || [];
   if (urges.length === 0) return false;
@@ -78,17 +104,7 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   // Any one urge's return is sufficient — a rep with an earlier banked return
   // and a later still-banking one already counts (F-147: this must agree with
   // TimerScreen's live returnBank indicator, which also checks every return).
-  return urges.some(urge => {
-    if (
-      typeof urge.returnedToFocusAtElapsedSeconds === 'number' &&
-      typeof session.durationSeconds === 'number'
-    ) {
-      return Math.max(0, session.durationSeconds - urge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
-    }
-
-    const postUrgeSeconds = Math.max(0, (session.endTime || 0) - urge.startTime) / 1000;
-    return postUrgeSeconds >= minimumReturnSeconds;
-  });
+  return urges.some(urge => getUrgeComebackSeconds(urge, session) >= minimumReturnSeconds);
 }
 
 // Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.

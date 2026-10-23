@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import ts from 'typescript';
 import { deriveLiveRepOutcome } from '../src/shared/lib/activeRepLifecycle';
+import * as trainingMetrics from '../src/shared/lib/trainingMetrics';
 import type { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -249,7 +250,8 @@ const timerScreenImports: Record<string, () => any> = {
     };
   },
   '../shared/lib/activeRepPersistence': () => ({ mergeLiveActivityId: (snapshot: any, id: string | null) => ({ ...snapshot, liveActivityId: id }) }),
-  '../shared/lib/trainingMetrics': () => ({ getMinimumReturnSeconds: () => 60 }),
+  // The real module: the comeback line banks on the same minimum and helper scoring uses.
+  '../shared/lib/trainingMetrics': () => trainingMetrics,
   '../modules/deviceLockState': () => ({ isDeviceLocked: () => false }),
   '../shared/components/MotionPressable': () => ({ MotionPressable: dummy }),
   '../shared/components/ConfirmSheet': () => ({ ConfirmSheet: dummy }),
@@ -898,3 +900,64 @@ test('TimerView relaunch into running replaces the persisted idle nudge with one
   assert.deepStrictEqual([...runtime.scheduler.active], ['nudge-1']);
   mount.unmount();
 }));
+
+// TEM-320: the comeback line is the timer's only return status, so its wording, banking point, and size are pinned here.
+const RETURN_AT_2_30 = { type: 'urge' as const, startTime: 1_700_000_000_000, durationSeconds: 30, pausedAtElapsedSeconds: 120, returnedToFocusAtElapsedSeconds: 150 };
+
+function comebackLineIn(tree: any) {
+  return findElement(tree, node => typeof node.props?.children === 'string' && /return in progress$|^Return banked/.test(node.props.children));
+}
+
+// Mounts a running 25-minute rep that has been going for `elapsedSeconds`, with the 2:30 return already pressed.
+function mountComebackAt(elapsedSeconds: number) {
+  return mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: elapsedSeconds, pauses: [RETURN_AT_2_30] },
+    resumeState: runningResumeState({ accumulatedMs: elapsedSeconds * 1000, runStartMs: runtime.now }),
+  }));
+}
+
+test('TEM-320: TimerView comeback line shows the time left until the return banks, then the banked text', async () => withRuntime(async () => {
+  // A 25-minute plan needs 5 minutes back on task: the 2:30 return banks at 7:30 elapsed.
+  const beforeBank = mountComebackAt(200);
+  await settle();
+  assert.strictEqual(comebackLineIn(beforeBank.tree)?.props.children, 'Stay focused 5 min more · return in progress');
+  beforeBank.unmount();
+
+  const oneSecondShort = mountComebackAt(449);
+  await settle();
+  assert.strictEqual(comebackLineIn(oneSecondShort.tree)?.props.children, 'Stay focused under a min more · return in progress');
+  // The banked text and scoring flip at the same second.
+  assert.strictEqual(trainingMetrics.hasMeaningfulReturn({ ...RETURN_SESSION_BASE, durationSeconds: 449, pauses: [RETURN_AT_2_30] }), false);
+  oneSecondShort.unmount();
+
+  const banked = mountComebackAt(450);
+  await settle();
+  assert.strictEqual(comebackLineIn(banked.tree)?.props.children, 'Return banked · the comeback counts');
+  assert.strictEqual(trainingMetrics.hasMeaningfulReturn({ ...RETURN_SESSION_BASE, durationSeconds: 450, pauses: [RETURN_AT_2_30] }), true);
+  banked.unmount();
+}));
+
+test('TEM-320: TimerView comeback line stays one line in tabular numerals and is larger than the old 12px text', async () => withRuntime(async () => {
+  const mount = mountComebackAt(200);
+  await settle();
+  const line = comebackLineIn(mount.tree);
+  assert.ok(line, 'the comeback line is rendered on the timer');
+  assert.strictEqual(line.props.numberOfLines, 1, 'the comeback line is limited to one line');
+  assert.deepStrictEqual(line.props.style?.fontVariant, ['tabular-nums'], 'the countdown digits use tabular numerals');
+  assert.match(line.props.className, /\btext-sm\b/, 'the comeback line uses the 14px text-sm step, not text-xs 12px');
+  assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
+  mount.unmount();
+}));
+
+const RETURN_SESSION_BASE = {
+  id: 'timer-comeback',
+  type: 'Focus' as const,
+  mode: 'Light' as const,
+  depth: 'Deep' as const,
+  startTime: 1_700_000_000_000,
+  endTime: 1_700_000_000_000,
+  durationSeconds: 0,
+  targetDurationMinutes: 25,
+  goal: 'Comeback',
+  rating: { focus: 'Strong' as const, energyAfter: 'Stable' as const, distraction: 'Low' as const },
+};

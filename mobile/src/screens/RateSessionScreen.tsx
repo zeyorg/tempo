@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { canSaveAsClean, canSelectClean, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, getRateComebackLine, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -166,6 +166,11 @@ export function RateSession({
     !isRecovery && pickedOutcome === 'completed' && !canSelectClean(urgePauses.length, routes.length, cleanRetired)
       ? cleanFallbackOutcome
       : pickedOutcome;
+
+  // What Save stores for the selected outcome, so the Rate line describes saved data. A recovered rep keeps its synthesized return only when Returned is picked.
+  const comebackRep = isRecoveredRep
+    ? { ...recoveredSessionForOutcome, pauses: selectedOutcome === 'returned' ? recoveredPausesWithReturn : recoveredUrgePauses }
+    : sessionForOutcome;
 
   // Re-derive the outcome whenever the edited duration changes, unless the
   // user has already made an explicit choice via handleOutcomeSelect.
@@ -386,6 +391,9 @@ export function RateSession({
           {!cleanAllowed && (
             <Text className="mt-2 text-xs text-ink-faint">Clean needs no urges or escape routes.</Text>
           )}
+          <Text className="mt-2 text-sm text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+            {getRateComebackLine(comebackRep)}
+          </Text>
         </View>
       )}
 
