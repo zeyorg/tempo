@@ -3,6 +3,14 @@ import path from 'path';
 
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
+const onboarding = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+const analyticsScreen = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
+const dashboard = fs.readFileSync(path.join(__dirname, '../src/screens/DashboardScreen.tsx'), 'utf8');
+const logScreen = fs.readFileSync(path.join(__dirname, '../src/screens/LogScreen.tsx'), 'utf8');
+const planSession = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
+const settingsScreen = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+const ritualScreen = fs.readFileSync(path.join(__dirname, '../src/screens/RitualScreen.tsx'), 'utf8');
+const paywallSheet = fs.readFileSync(path.join(__dirname, '../src/shared/components/UpgradePaywallSheet.tsx'), 'utf8');
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
@@ -55,7 +63,134 @@ test('analytics consent and identity follow launch, sign-out, rollback and accou
   assert.strictEqual(appRoot.split('restoreAnalyticsConsent()').length - 1, 1, 'restored once at launch');
   assert.ok(signedOut.indexOf('if (!outcome.ok)') < signedOut.indexOf('resetAnalyticsIdentity();'), 'sign-out resets after success');
   assert.ok(deletion.indexOf('if (!outcome.ok)') < deletion.indexOf('resetAnalyticsIdentity();'), 'deletion resets after success');
-  assert.ok(rollback.includes('if (rollback.ok) resetAnalyticsIdentity();'), 'rolled-back sign-in resets when its sign-out succeeded');
+  assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'rolled-back sign-out is reset by the auth listener');
+});
+
+test('analytics maps only verified permanent account owners', () => {
+  const ownershipVerified = appRoot.slice(
+    appRoot.indexOf('const handleOwnershipVerified'),
+    appRoot.indexOf('const cloudSyncAuthorizationRef'),
+  );
+  const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
+  assert.ok(ownershipVerified.includes('data.user.is_anonymous'));
+  assert.ok(ownershipVerified.indexOf('isAuthOwnerLookupCurrent(') < ownershipVerified.indexOf('setAnalyticsIdentityOwner(userId)'));
+  assert.ok(signIn.includes('data.user.is_anonymous'));
+  assert.ok(signIn.includes('setAnalyticsIdentityOwner(userId)'));
+});
+
+test('auth identity changes reset analytics for account switches and server-side sign-out', () => {
+  const authListener = appRoot.slice(
+    appRoot.indexOf('const { data: sub } = supabase.auth.onAuthStateChange'),
+    appRoot.indexOf('return () => sub.subscription.unsubscribe()'),
+  );
+  const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
+  assert.ok(authListener.includes('shouldResetAnalyticsIdentity(event, previousAuthOwnerId, authenticatedOwnerId)'));
+  assert.match(authListener, /!isAccountBoundaryInProgress\(\)[\s\S]*?resetAnalyticsIdentity\(\)/);
+  assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'the auth listener owns the rolled-back sign-out reset');
+});
+
+test('onboarding emits static start, step-view, step-complete and completion events from its real flow', () => {
+  assert.ok(onboarding.includes("track('onboarding_started')"));
+  assert.ok(onboarding.includes('ONBOARDING_STEP_IDS[step - 1]'));
+  assert.ok(onboarding.includes("track('onboarding_step_viewed'"));
+  assert.ok(onboarding.includes("track('onboarding_step_completed'"));
+  const completion = onboarding.slice(onboarding.indexOf('const complete ='), onboarding.indexOf('const handleSelectPlan'));
+  assert.ok(completion.includes("track('onboarding_completed')"));
+  assert.ok(completion.includes("track('onboarding_step_completed'"));
+  assert.ok(!completion.includes("track('onboarding_exited'"));
+  assert.ok(completion.includes('onComplete('));
+});
+
+test('emergency urge-surf completion emits its dedicated event without route data', () => {
+  const emergencySurf = appRoot.slice(appRoot.indexOf('const handleCompleteEmergencyUrge'), appRoot.indexOf('const shellScreens'));
+  assert.ok(emergencySurf.includes("track('urge_surf_completed')"));
+  assert.ok(emergencySurf.includes("track('urge_logged', { context: 'outside_rep' })"));
+  assert.ok(!/track\('urge_surf_completed',/.test(emergencySurf));
+  const dashboard = appRoot.slice(appRoot.indexOf('const dashboardTab'), appRoot.indexOf('const logTab'));
+  assert.match(dashboard, /onEmergencyClick=\{\(\) => \{\s*track\('urge_surf_started'\);\s*setEmergencyOpen\(true\);\s*\}\}/);
+});
+
+test('recovery and analytics events occur only when their actual screens or saves complete', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const resetEvent = saveRating.indexOf("track('reset_completed')");
+  assert.ok(resetEvent > saveRating.indexOf('if (!persisted) throw new Error'));
+  assert.match(saveRating.slice(resetEvent - 80, resetEvent), /status === 'recovery'/);
+  assert.match(analyticsScreen, /if \(isActive\) track\('analytics_viewed'\)/);
+});
+
+test('rep_started is emitted at actual start with the correct static source for dashboard entries', () => {
+  const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
+  const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
+  assert.ok(startSession.includes("track('rep_started', { source, mode, planned_duration_bucket })"));
+  assert.ok(ritualStart.includes("track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket })"));
+  assert.ok(dashboard.includes("onStartRep(recommended, 'recommended')"));
+  assert.ok(dashboard.includes("onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')"));
+  assert.ok(dashboard.includes("scheduledRepId: dueRep.id"));
+  assert.ok(dashboard.includes("}, 'scheduled')"));
+});
+
+test('the guided onboarding sample emits rep_started only when the user starts it', () => {
+  const startIndex = onboarding.indexOf('const startRep =');
+  assert.ok(startIndex >= 0);
+  const startRep = onboarding.slice(startIndex, onboarding.indexOf('// Entrance fade', startIndex));
+  assert.ok(startRep.includes('durationBucket(GUIDED_REP_TARGET)'));
+  assert.ok(startRep.includes("track('rep_started', { source: 'onboarding_sample', planned_duration_bucket })"));
+  assert.ok(startRep.includes("setPhase('running')"));
+});
+
+test('rep_saved is emitted only after durable save and excludes emergency surfs', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const eventIndex = saveRating.indexOf("track('rep_saved'");
+  assert.ok(eventIndex > saveRating.indexOf('if (!persisted) throw new Error'));
+  assert.ok(eventIndex > saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(saveRating.includes('if (!savedSession.isEmergencyUrge)'));
+  assert.ok(saveRating.includes('durationBucket(savedSession.durationSeconds)'));
+  assert.ok(saveRating.includes("status === 'completed' ? 'clean' : status === 'failed' ? 'escaped' : status"));
+  assert.ok(saveRating.includes("urge_count_bucket: urgeCount >= 2 ? '2+' : String(urgeCount)"));
+});
+
+test('log_entry_edited is emitted only after a valid edit reaches the update callback', () => {
+  const saveEdit = logScreen.slice(logScreen.indexOf('const saveEdit ='), logScreen.indexOf('const activeCategoryNames'));
+  const updateIndex = saveEdit.indexOf('onUpdateSession(updated)');
+  const eventIndex = saveEdit.indexOf("track('log_entry_edited')");
+  assert.ok(updateIndex >= 0);
+  assert.ok(eventIndex > updateIndex);
+});
+
+test('log_entry_edited also covers real category changes without sending category values', () => {
+  const start = logScreen.indexOf('const handleCategoryChange =');
+  const categoryChange = logScreen.slice(start, logScreen.indexOf('return (', start));
+  const updateIndex = categoryChange.indexOf('onUpdateSession(updated)');
+  const eventIndex = categoryChange.indexOf("track('log_entry_edited')");
+  assert.ok(categoryChange.includes('if ((selected.category ?? null) === name) return;'));
+  assert.ok(updateIndex > 0);
+  assert.ok(eventIndex > updateIndex);
+  assert.ok(!/track\('log_entry_edited',/.test(categoryChange));
+});
+
+test('paywall interactions emit static telemetry at every paywall surface', () => {
+  for (const [source, surface, count] of [
+    [analyticsScreen, 'analytics', 3],
+    [logScreen, 'log', 2],
+    [planSession, 'plan_session', 1],
+    [settingsScreen, 'settings', 1],
+    [ritualScreen, 'ritual', 1],
+  ] as const) {
+    assert.strictEqual((source.match(/<UpgradePaywallSheet\b/g) ?? []).length, count);
+    assert.strictEqual((source.match(new RegExp(`surface="${surface}"`, 'g')) ?? []).length, count);
+  }
+
+  assert.ok(paywallSheet.includes("track('paywall_viewed', { surface })"));
+  assert.ok(paywallSheet.includes("track('paywall_plan_selected', { surface, plan })"));
+  assert.ok(paywallSheet.includes("track('paywall_continue', { surface, plan: selectedPlan })"));
+  assert.ok(paywallSheet.includes("track('paywall_dismissed', { surface, plan: selectedPlan })"));
+  assert.ok(paywallSheet.includes('onRequestClose={handleClose}'));
+  assert.ok(paywallSheet.includes('onClose={handleClose}'));
+
+  assert.ok(onboarding.includes("track('paywall_viewed', { surface: 'onboarding' })"));
+  assert.ok(onboarding.includes("track('paywall_plan_selected', { surface: 'onboarding', plan })"));
+  assert.ok(onboarding.includes("track('paywall_continue', { surface: 'onboarding', plan: selectedPlan })"));
+  assert.ok(onboarding.includes("track('paywall_dismissed', { surface: 'onboarding', plan: selectedPlan })"));
 });
 
 test('deleting a logged rep records a durable session tombstone', () => {
@@ -128,6 +263,19 @@ test('failed sign-out and deletion cancel reset markers before awaiting rep roll
     assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
       < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
   }
+});
+
+test('a failed remote account deletion cancels the prepared wipe and restores the rep', () => {
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+  const failureStart = deletion.indexOf('if (!outcome.ok)');
+  const failureEnd = deletion.indexOf('return;', failureStart) + 'return;'.length;
+  const failure = deletion.slice(failureStart, failureEnd);
+
+  assert.ok(failure.includes('await cancelLocalAccountReset()'));
+  assert.ok(failure.includes('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(failure.indexOf('await cancelLocalAccountReset()') < failure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(failure.includes("Alert.alert('Delete failed'"));
+  assert.ok(!failure.includes('completeLocalAccountDeletion'));
 });
 
 test('sign-out and deletion revalidate the initiating account before remote cleanup and action', () => {

@@ -17,6 +17,7 @@ import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/chal
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
+import type { RepStartSource } from '../shared/constants/posthog';
 import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
@@ -137,7 +138,7 @@ export function Dashboard({
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
   dayKey?: string;
-  onStartRep: (defaults: SessionRecommendation) => void;
+  onStartRep: (defaults: SessionRecommendation, source: RepStartSource) => void;
   onCustomizeRep: () => void;
   onRecoveryClick: () => void;
   onShutdownClick: () => void;
@@ -250,7 +251,7 @@ export function Dashboard({
         // Lets the due-occurrence check see this occurrence has been started/completed,
         // so it stops being offered again inside the same 60-minute due window.
         scheduledRepId: dueRep.id,
-      })
+      }, 'scheduled')
     // F-140: this branch only renders/fires when recoveryActionLine is falsy
     // (see the `recoveryActionLine ? ... : (Next rep card)` split below), so
     // `recommended` is guaranteed non-Recovery-flavored here already -- no
@@ -258,7 +259,7 @@ export function Dashboard({
     // getRecommendedSession's real risk signals (overestimated-last-rep,
     // ACWR overreach, etc.), offering a HARDER session right after one broke
     // down. handleStartRecommended already normalizes an empty `goal`.
-    : () => onStartRep(recommended);
+    : () => onStartRep(recommended, 'recommended');
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
@@ -452,7 +453,7 @@ export function Dashboard({
               quickRep={quickRep}
               onChangeDuration={setFirstRunDuration}
               onOpenCustomDuration={() => setFirstRunCustomDurationOpen(true)}
-              onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration })}
+              onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')}
               onDismiss={() => setDismissedFirstRun(true)}
             />
           ) : recoveryActionLine ? (

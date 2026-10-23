@@ -1,6 +1,7 @@
 import { getPremiumGateCtaLabel } from './premiumGate';
 
-export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
+export const PAYWALL_PLANS = ['annual', 'monthly', 'weekly'] as const;
+export type PaywallPlan = (typeof PAYWALL_PLANS)[number];
 export type PaywallChoice = PaywallPlan | 'free';
 
 // Premium has no real IAP integration yet. Internal EAS profiles explicitly

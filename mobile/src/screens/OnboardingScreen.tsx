@@ -15,6 +15,8 @@ import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
+import { ONBOARDING_STEP_IDS } from '../shared/constants/posthog';
+import { durationBucket, track } from '../shared/lib/posthog';
 import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_CTA_LABEL, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import RNSlider from '@react-native-community/slider';
@@ -324,11 +326,23 @@ export function Onboarding({
     [trainingFrequency, focusGoal, escapeRoutes]
   );
 
-  const next = () => setStep(prev => {
-    // Skip the guided rep when the flag is off: escape routes (4) → reveal (6).
-    if (prev === 4 && !GUIDED_REP_ENABLED) return 6;
-    return Math.min(prev + 1, 7) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
-  });
+  useEffect(() => {
+    track('onboarding_started');
+  }, []);
+  useEffect(() => {
+    const stepId = ONBOARDING_STEP_IDS[step - 1];
+    if (stepId) track('onboarding_step_viewed', { step_id: stepId });
+  }, [step]);
+
+  const next = () => {
+    const stepId = ONBOARDING_STEP_IDS[step - 1];
+    if (stepId) track('onboarding_step_completed', { step_id: stepId });
+    setStep(prev => {
+      // Skip the guided rep when the flag is off: escape routes (4) → reveal (6).
+      if (prev === 4 && !GUIDED_REP_ENABLED) return 6;
+      return Math.min(prev + 1, 7) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    });
+  };
   const back = () => setStep(prev => {
     if (prev === 6 && !GUIDED_REP_ENABLED) return 4;
     return Math.max(prev - 1, 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -344,6 +358,7 @@ export function Onboarding({
     if (step !== 7 || hasTrackedPaywallView.current) return;
     hasTrackedPaywallView.current = true;
     trackPaywallEvent('paywall_viewed', { experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+    track('paywall_viewed', { surface: 'onboarding' });
   }, [step]);
 
   const calculatingOverlayStyle = useAnimatedStyle(() => ({
@@ -370,6 +385,12 @@ export function Onboarding({
   };
 
   const complete = (choice: PaywallChoice) => {
+    const stepId = ONBOARDING_STEP_IDS[step - 1];
+    if (stepId) track('onboarding_step_completed', { step_id: stepId });
+    if (step === 7 && choice === 'free') {
+      track('paywall_dismissed', { surface: 'onboarding', plan: selectedPlan });
+    }
+    track('onboarding_completed');
     onComplete(
       trainingFrequency ?? 3,
       escapeRoutes.length > 0 ? escapeRoutes : undefined,
@@ -384,6 +405,7 @@ export function Onboarding({
 
   const handleSelectPlan = (plan: PaywallPlan) => {
     trackPaywallEvent('paywall_plan_selected', { plan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+    track('paywall_plan_selected', { surface: 'onboarding', plan });
     setSelectedPlan(plan);
   };
 
@@ -393,6 +415,7 @@ export function Onboarding({
 
   const handlePaywallContinue = () => {
     trackPaywallEvent('paywall_continue_tapped', { plan: selectedPlan, experimentVariant: PAYWALL_DISMISSAL_RECOVERY_EXPERIMENT });
+    track('paywall_continue', { surface: 'onboarding', plan: selectedPlan });
     setShowTrialConfirmation(true);
   };
 
@@ -420,6 +443,8 @@ export function Onboarding({
   const handleExitDrawerWeekly = () => {
     trackPaywallEvent('paywall_exit_drawer_plan_selected', { plan: 'weekly' });
     trackPaywallEvent('paywall_exit_drawer_continue_tapped', { plan: 'weekly' });
+    track('paywall_plan_selected', { surface: 'onboarding', plan: 'weekly' });
+    track('paywall_continue', { surface: 'onboarding', plan: 'weekly' });
     setSelectedPlan('weekly');
     setShowExitDrawer(false);
     setShowTrialConfirmation(true);
@@ -1550,7 +1575,13 @@ function GuidedRep({
   }, [urgeBreath]);
 
   // User starts the rep (fixes the old "it just jumps in"); user taps escape to enter the surf.
-  const startRep = React.useCallback(() => setPhase('running'), []);
+  const startRep = React.useCallback(() => {
+    setPhase('running');
+    const planned_duration_bucket = durationBucket(GUIDED_REP_TARGET);
+    if (planned_duration_bucket) {
+      track('rep_started', { source: 'onboarding_sample', planned_duration_bucket });
+    }
+  }, []);
   const startSurf = React.useCallback(() => setPhase('surf'), []);
 
   // Entrance fade for the two static beats (intro + ack).

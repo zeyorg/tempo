@@ -3,6 +3,7 @@ import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components';
 import { clearLocalUserStateForRecovery } from '../../storage';
 import { saveActiveRep } from '../../storage/activeRep';
+import { captureAnalyticsException } from '../lib/posthog';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -33,6 +34,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: unknown, info: { componentStack: string }) {
+    captureAnalyticsException(error);
     console.error('[ErrorBoundary] Uncaught render error:', error, info.componentStack);
   }
 

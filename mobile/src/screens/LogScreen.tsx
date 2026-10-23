@@ -7,6 +7,7 @@ import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
+import { track } from '../shared/lib/posthog';
 import { getRepStatus, getUrgeCount } from '../shared/lib/trainingMetrics';
 import { getSessionProgressSignals } from '../shared/lib/achievements';
 import { RepTimeline } from '../shared/components/RepTimeline';
@@ -314,6 +315,7 @@ export function LogView({
         return;
       }
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
       cancelEdit();
     };
@@ -333,10 +335,12 @@ export function LogView({
     );
 
     const handleCategoryChange = (name: string | null) => {
+      if ((selected.category ?? null) === name) return;
       const updated = { ...selected };
       if (name) updated.category = name;
       else delete updated.category;
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
     };
 
@@ -551,6 +555,7 @@ export function LogView({
         )}
       </Screen>
       <UpgradePaywallSheet
+        surface="log"
         visible={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         onSelectPlan={plan => {
@@ -660,6 +665,7 @@ export function LogView({
       />
     </Screen>
     <UpgradePaywallSheet
+      surface="log"
       visible={paywallOpen}
       onClose={() => setPaywallOpen(false)}
       onSelectPlan={plan => {

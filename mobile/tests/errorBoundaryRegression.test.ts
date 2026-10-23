@@ -23,3 +23,10 @@ test('a repeated render failure offers an explicitly confirmed local-data reset'
   assert.ok(source.includes('<Button'));
   assert.ok(source.includes('accessibilityRole="alert"'));
 });
+
+test('render errors are captured without replacing the existing recovery boundary', () => {
+  const componentDidCatch = source.slice(source.indexOf('componentDidCatch'), source.indexOf('private retry'));
+  assert.ok(componentDidCatch.includes('captureAnalyticsException(error)'));
+  assert.ok(componentDidCatch.includes('console.error('));
+  assert.ok(source.includes("if (!this.state.hasError) return this.props.children;"));
+});

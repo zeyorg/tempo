@@ -2,11 +2,21 @@
 // capture path mirrors the SDK's processBeforeEnqueue, so before_send is exercised too.
 export {};
 
+declare const test: (name: string, fn: () => void | Promise<void>) => void;
+
+
 type Stored = Map<string, string>;
 type Sent = { event: string; properties: Record<string, unknown>; $set?: unknown; $set_once?: unknown };
 type Analytics = typeof import('../src/shared/lib/posthog');
 
-function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
+function loadAnalytics(options: {
+  key?: string;
+  host?: string;
+  storage?: Stored;
+  mappingError?: { code: string; message?: string } | null;
+  ownerId?: string | null;
+  sdkDistinctId?: string;
+} = {}) {
   const libPath = require.resolve('../src/shared/lib/posthog');
   const constantsPath = require.resolve('../src/shared/constants/posthog');
   delete require.cache[libPath];
@@ -15,6 +25,28 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
   const storage: Stored = options.storage ?? new Map<string, string>();
   const clients: FakePostHog[] = [];
   const appStateListeners: Array<(state: string) => void> = [];
+  const mappingWrites: Array<{
+    table: string;
+    payload: Record<string, unknown>;
+    options: { onConflict?: string; ignoreDuplicates?: boolean } | undefined;
+  }> = [];
+  const steps: string[] = [];
+  let analyticsIdCounter = 0;
+  const newAnalyticsId = () => `00000000-0000-4000-8000-${String(++analyticsIdCounter).padStart(12, '0')}`;
+  const supabase = {
+    from(table: string) {
+      return {
+        upsert: async (
+          payload: Record<string, unknown>,
+          upsertOptions?: { onConflict?: string; ignoreDuplicates?: boolean },
+        ) => {
+          steps.push('mapping');
+          mappingWrites.push({ table, payload, options: upsertOptions });
+          return { error: options.mappingError ?? null };
+        },
+      };
+    },
+  };
 
   class FakePostHog {
     readonly key: string;
@@ -23,15 +55,23 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
     resetCount = 0;
     identifyCalls = 0;
     sent: Sent[] = [];
+    readonly persisted = new Map<string, unknown>();
+    queuesAtReset: Record<string, unknown> = {};
     // Session-level properties the SDK merges into every event (screen() registers $screen_name here).
     sessionProps: Record<string, unknown> = {};
 
     constructor(key: string, sdkOptions: Record<string, any>) {
       this.key = key;
       this.sdkOptions = sdkOptions;
+      this.persisted.set('distinct_id', options.sdkDistinctId ?? sdkOptions.bootstrap?.distinctId ?? newAnalyticsId());
       // defaultOptIn: false starts the SDK opted out; the module must opt in after consent.
       this.optedOut = sdkOptions.defaultOptIn === false;
+      steps.push('construct');
       clients.push(this);
+    }
+
+    ready() {
+      return Promise.resolve();
     }
 
     optIn() {
@@ -42,10 +82,30 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
       this.optedOut = true;
     }
 
+    getPersistedProperty(key: string) {
+      return this.persisted.get(key);
+    }
+
+    setPersistedProperty(key: string, value: unknown | null) {
+      if (value === null) this.persisted.delete(key);
+      else this.persisted.set(key, value);
+    }
+
     // The SDK's reset() clears the persisted opt-in, so the state falls back to defaultOptIn.
     reset() {
       this.resetCount += 1;
+      steps.push('reset');
+      const queueKeys = ['queue', 'ai_queue', 'ai_capture_queue', 'logs_queue'];
+      this.queuesAtReset = Object.fromEntries(queueKeys.map(key => [key, this.persisted.get(key)]));
+      const queues = new Map([...this.persisted].filter(([key]) => queueKeys.includes(key)));
+      this.persisted.clear();
+      for (const [key, value] of queues) this.persisted.set(key, value);
+      this.persisted.set('distinct_id', newAnalyticsId());
       this.optedOut = !(this.sdkOptions.defaultOptIn ?? true);
+    }
+
+    getDistinctId() {
+      return this.persisted.get('distinct_id') as string;
     }
 
     identify() {
@@ -83,6 +143,13 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
         $set_once: result.$set_once,
       });
     }
+
+    captureException(error: unknown) {
+      const exception = error instanceof Error ? error : new Error(String(error));
+      this.capture('$exception', {
+        $exception_list: [{ type: exception.name, value: exception.message }],
+      });
+    }
   }
 
   const fakes: Record<string, unknown> = {
@@ -106,7 +173,12 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
         },
       },
     },
-    'posthog-react-native': { PostHog: FakePostHog },
+    'expo-crypto': { randomUUID: newAnalyticsId },
+    '../../supabase/client': { isSupabaseConfigured: true, supabase },
+    'posthog-react-native': {
+      PostHog: FakePostHog,
+      PostHogPersistedProperty: { Queue: 'queue', AiQueue: 'ai_queue', AiCaptureQueue: 'ai_capture_queue', LogsQueue: 'logs_queue' },
+    },
   };
 
   // Scoped to requests made by the module under test. The wrapper stays installed so a
@@ -120,20 +192,27 @@ function loadAnalytics(options: { key?: string; storage?: Stored } = {}) {
   };
 
   const previousKey = process.env.EXPO_PUBLIC_POSTHOG_KEY;
+  const previousHost = process.env.EXPO_PUBLIC_POSTHOG_HOST;
   if (options.key === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_KEY;
   else process.env.EXPO_PUBLIC_POSTHOG_KEY = options.key;
+  process.env.EXPO_PUBLIC_POSTHOG_HOST = options.host ?? 'https://eu.i.posthog.com';
   let mod: Analytics;
   try {
     mod = require(libPath) as Analytics;
+    void mod.setAnalyticsIdentityOwner(options.ownerId === undefined ? 'user-a' : options.ownerId);
   } finally {
     if (previousKey === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_KEY;
     else process.env.EXPO_PUBLIC_POSTHOG_KEY = previousKey;
+    if (previousHost === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_HOST;
+    else process.env.EXPO_PUBLIC_POSTHOG_HOST = previousHost;
   }
 
   return {
     mod,
     clients,
     storage,
+    mappingWrites,
+    steps,
     emitAppState(state: string) {
       appStateListeners.forEach(listener => listener(state));
     },
@@ -187,12 +266,59 @@ test('no client is created and nothing is captured without consent', async () =>
   assert.strictEqual(clients.length, 0);
 });
 
-test('granting consent creates one client and the next track is captured', async () => {
-  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+test('identity mapping failure keeps the PostHog client and capture disabled', async () => {
+  const { mod, clients, mappingWrites } = loadAnalytics({
+    key: 'phc_test_key',
+    mappingError: { code: '42501', message: 'row-level security denied the insert' },
+  });
+  await mod.setAnalyticsIdentityOwner('user-a');
+  await mod.setAnalyticsConsent(true);
+
+  assert.strictEqual(mappingWrites.length, 1);
+  assert.strictEqual(mappingWrites[0].table, 'posthog_identity_mappings');
+  assert.strictEqual(mappingWrites[0].payload.user_id, 'user-a');
+  assert.match(String(mappingWrites[0].payload.analytics_id), /^[0-9a-f-]{36}$/i);
+  assert.notStrictEqual(mappingWrites[0].payload.analytics_id, 'user-a');
+  assert.strictEqual(clients.length, 0);
+  assert.strictEqual(mod.track('onboarding_started'), false);
+});
+
+test('granting consent writes an insert-only private mapping before creating the PostHog client', async () => {
+  const { mod, clients, mappingWrites, steps } = loadAnalytics({ key: 'phc_test_key' });
   await mod.setAnalyticsConsent(true);
   assert.strictEqual(clients.length, 1);
+  assert.deepStrictEqual(steps, ['mapping', 'construct']);
+  assert.strictEqual(mappingWrites.length, 1);
+  assert.strictEqual(mappingWrites[0].table, 'posthog_identity_mappings');
+  assert.deepStrictEqual(mappingWrites[0].options, {
+    onConflict: 'user_id,analytics_id',
+    ignoreDuplicates: true,
+  });
+  assert.strictEqual(mappingWrites[0].payload.user_id, 'user-a');
+  assert.strictEqual(mappingWrites[0].payload.analytics_id, clients[0].sdkOptions.bootstrap.distinctId);
+  assert.notStrictEqual(mappingWrites[0].payload.analytics_id, 'user-a');
   assert.strictEqual(mod.track('onboarding_started'), true);
   assert.deepStrictEqual(clients[0].sent.map(sent => sent.event), ['onboarding_started']);
+});
+
+test('consent without a verified owner creates no mapping or client', async () => {
+  const { mod, clients, mappingWrites } = loadAnalytics({ key: 'phc_test_key', ownerId: null });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mappingWrites.length, 0);
+  assert.strictEqual(clients.length, 0);
+  assert.strictEqual(mod.track('onboarding_started'), false);
+});
+
+test('a stale SDK identity is reset and remapped before capture is enabled', async () => {
+  const staleId = '00000000-0000-4000-8000-000000000099';
+  const { mod, clients, mappingWrites, steps } = loadAnalytics({ key: 'phc_test_key', sdkDistinctId: staleId });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(clients.length, 1);
+  assert.deepStrictEqual(steps, ['mapping', 'construct', 'reset', 'mapping']);
+  assert.strictEqual(mappingWrites.length, 2);
+  assert.notStrictEqual(clients[0].getDistinctId(), staleId);
+  assert.strictEqual(clients[0].optedOut, false);
+  assert.strictEqual(mod.track('onboarding_started'), true);
 });
 
 test('an empty EXPO_PUBLIC_POSTHOG_KEY keeps analytics fully off even with consent', async () => {
@@ -209,6 +335,16 @@ test('a missing EXPO_PUBLIC_POSTHOG_KEY keeps analytics fully off even with cons
   assert.strictEqual(mod.track('onboarding_started'), false);
 });
 
+test('a missing or unapproved EXPO_PUBLIC_POSTHOG_HOST keeps analytics fully off', async () => {
+  for (const host of ['', 'https://us.i.posthog.com']) {
+    const { mod, clients, mappingWrites } = loadAnalytics({ key: 'phc_test_key', host });
+    await mod.setAnalyticsConsent(true);
+    assert.strictEqual(mappingWrites.length, 0);
+    assert.strictEqual(clients.length, 0);
+    assert.strictEqual(mod.track('onboarding_started'), false);
+  }
+});
+
 test('dev builds never create a client, even with consent', async () => {
   const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
   await withDevFlag(true, () => mod.setAnalyticsConsent(true));
@@ -221,6 +357,57 @@ test('track rejects an unknown event name', async () => {
   await mod.setAnalyticsConsent(true);
   assert.strictEqual(mod.track('account_deleted'), false);
   assert.deepStrictEqual(clients[0].sent, []);
+});
+
+test('paywall events accept only static surfaces and plan values', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+
+  for (const surface of ['onboarding', 'analytics', 'log', 'plan_session', 'settings', 'ritual']) {
+    assert.strictEqual(mod.track('paywall_viewed', { surface }), true);
+  }
+  assert.strictEqual(mod.track('paywall_viewed', { surface: 'account_email@example.com' }), false);
+  assert.strictEqual(mod.track('paywall_viewed', { surface: 'analytics', route: 'CANARY_ROUTE' }), false);
+  assert.strictEqual(mod.track('paywall_plan_selected', { surface: 'onboarding', plan: 'annual' }), true);
+  assert.strictEqual(mod.track('paywall_continue', { surface: 'settings', plan: 'weekly' }), true);
+  assert.strictEqual(mod.track('paywall_dismissed', { surface: 'ritual', plan: 'monthly' }), true);
+  assert.strictEqual(mod.track('paywall_plan_selected', { surface: 'analytics', plan: 'lifetime' }), false);
+  assert.strictEqual(mod.track('paywall_continue', { surface: 'CANARY_SURFACE', plan: 'annual' }), false);
+  assert.strictEqual(mod.track('paywall_dismissed', { surface: 'log', plan: 'annual', goal: 'CANARY_GOAL' }), false);
+  assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY'));
+});
+
+test('rep return-loop events accept only their static properties', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('urge_logged', { context: 'during_rep' }), true);
+  assert.strictEqual(mod.track('urge_logged', { context: 'outside_rep' }), true);
+  assert.strictEqual(mod.track('urge_logged', { context: 'CANARY_ROUTE' }), false);
+  assert.strictEqual(mod.track('urge_surf_started'), true);
+  assert.strictEqual(mod.track('urge_surf_started', { route_name: 'CANARY_ROUTE' }), false);
+  assert.strictEqual(mod.track('rep_returned'), true);
+  assert.strictEqual(mod.track('reset_completed'), true);
+  assert.strictEqual(mod.track('analytics_viewed'), true);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['urge_logged', { context: 'during_rep' }],
+    ['urge_logged', { context: 'outside_rep' }],
+    ['urge_surf_started', {}],
+    ['rep_returned', {}],
+    ['reset_completed', {}],
+    ['analytics_viewed', {}],
+  ]);
+  assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY'));
+});
+
+test('urge_surf_completed accepts no properties and rejects route data', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('urge_surf_completed', { route_name: 'CANARY_ROUTE' }), false);
+  assert.strictEqual(mod.track('urge_surf_completed'), true);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['urge_surf_completed', {}],
+  ]);
+  assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY_ROUTE'));
 });
 
 test('track rejects a property that is not on that event allowlist', async () => {
@@ -240,6 +427,7 @@ test('track rejects enum values outside the static lists', async () => {
   assert.strictEqual(mod.track('rep_saved', { outcome: 'great', countable: true, duration_bucket: '900s+' }), false);
   assert.strictEqual(mod.track('rep_saved', { outcome: 'clean', countable: 'yes', duration_bucket: '900s+' }), false);
   assert.strictEqual(mod.track('rep_saved', { outcome: 'clean', countable: true, duration_bucket: '15m' }), false);
+  assert.strictEqual(mod.track('rep_saved', { outcome: 'returned', countable: true, duration_bucket: '60-299s', urge_count_bucket: '3' }), false);
   assert.deepStrictEqual(clients[0].sent, []);
 });
 
@@ -247,7 +435,7 @@ test('track accepts a valid rep_saved event and captures only its allowlisted pr
   const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
   await mod.setAnalyticsConsent(true);
   assert.strictEqual(
-    mod.track('rep_saved', { outcome: 'returned', countable: true, duration_bucket: '300-899s' }),
+    mod.track('rep_saved', { outcome: 'returned', countable: true, duration_bucket: '300-899s', urge_count_bucket: '1' }),
     true,
   );
   assert.deepStrictEqual(clients[0].sent[0].event, 'rep_saved');
@@ -255,7 +443,71 @@ test('track accepts a valid rep_saved event and captures only its allowlisted pr
     outcome: 'returned',
     countable: true,
     duration_bucket: '300-899s',
+    urge_count_bucket: '1',
   });
+});
+
+test('log_entry_edited accepts no properties and drops user content', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('log_entry_edited'), true);
+  assert.strictEqual(mod.track('log_entry_edited', { goal: 'private note' }), false);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['log_entry_edited', {}],
+  ]);
+});
+
+test('feedback_sent is a content-free event for the private feedback flow', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('feedback_sent'), true);
+  assert.strictEqual(mod.track('feedback_sent', { body: 'private feedback' }), false);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['feedback_sent', {}],
+  ]);
+});
+
+test('analytics_consent_changed records opt-in only and stops after revocation', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('analytics_consent_changed', { choice: 'granted' }), true);
+  assert.strictEqual(mod.track('analytics_consent_changed', { choice: 'denied' }), false);
+  await mod.setAnalyticsConsent(false);
+  assert.strictEqual(mod.track('analytics_consent_changed', { choice: 'granted' }), false);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['analytics_consent_changed', { choice: 'granted' }],
+  ]);
+});
+
+test('rep_started captures a static planned-duration bucket with source and mode', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('rep_started', {
+    source: 'quick_rep',
+    mode: 'Light',
+    planned_duration_bucket: '300-899s',
+  }), true);
+  assert.strictEqual(mod.track('rep_started', {
+    source: 'quick_rep',
+    mode: 'Light',
+    planned_duration_bucket: '15m',
+  }), false);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['rep_started', { source: 'quick_rep', mode: 'Light', planned_duration_bucket: '300-899s' }],
+  ]);
+});
+
+test('rep_started allows the onboarding sample without inventing a session mode', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.track('rep_started', {
+    source: 'onboarding_sample',
+    planned_duration_bucket: '<60s',
+  }), true);
+  assert.deepStrictEqual(clients[0].sent.map(sent => sent.properties), [{
+    source: 'onboarding_sample',
+    planned_duration_bucket: '<60s',
+  }]);
 });
 
 test('trackScreen sends a static route name through posthog.screen', async () => {
@@ -366,6 +618,8 @@ test('before_send reduces $exception to the exception type and drops message, va
         mechanism: { type: 'onerror', handled: false, synthetic: false },
         stacktrace: { type: 'raw', frames: [{ filename: 'index.bundle', function: 'CANARY_FN' }] },
       },
+      { type: 'AggregateError', value: 'CANARY_AGGREGATE_MESSAGE' },
+      { type: 'CANARY_EMAIL@example.com', value: 'CANARY_TYPE_MESSAGE' },
     ],
     $exception_level: 'fatal',
     $exception_steps: [{ message: 'CANARY_STEP', timestamp: '2026-10-23T00:00:00.000Z' }],
@@ -373,10 +627,25 @@ test('before_send reduces $exception to the exception type and drops message, va
     $lib: 'posthog-react-native',
   });
   assert.deepStrictEqual(clients[0].sent[0].properties, {
-    $exception_list: [{ type: 'TypeError' }],
+    $exception_list: [{ type: 'TypeError' }, { type: 'AggregateError' }, { type: 'Error' }],
     $lib: 'posthog-react-native',
   });
   assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY'));
+});
+
+test('captureAnalyticsException is consent-gated and redacts caught error messages', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  const error = new TypeError('CANARY_EXCEPTION_MESSAGE');
+  assert.strictEqual(mod.captureAnalyticsException(error), false);
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(mod.captureAnalyticsException(error), true);
+  assert.deepStrictEqual(clients[0].sent.map(sent => [sent.event, sent.properties]), [
+    ['$exception', { $exception_list: [{ type: 'TypeError' }] }],
+  ]);
+  assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY_EXCEPTION_MESSAGE'));
+  await mod.setAnalyticsConsent(false);
+  assert.strictEqual(mod.captureAnalyticsException(error), false);
+  assert.strictEqual(clients[0].sent.length, 1);
 });
 
 test('before_send drops the deep-link url from Application Opened and keeps lifecycle versions', async () => {
@@ -557,20 +826,86 @@ test('a relaunch restores a stored grant, and a stored revoke keeps analytics of
   await before.mod.setAnalyticsConsent(true);
 
   const restored = loadAnalytics({ key: 'phc_test_key', storage });
-  await restored.mod.restoreAnalyticsConsent();
+  assert.strictEqual(await restored.mod.restoreAnalyticsConsent(), true);
   assert.strictEqual(restored.clients.length, 1);
   assert.strictEqual(restored.mod.track('onboarding_started'), true);
   await restored.mod.setAnalyticsConsent(false);
 
   const relaunched = loadAnalytics({ key: 'phc_test_key', storage });
-  await relaunched.mod.restoreAnalyticsConsent();
+  assert.strictEqual(await relaunched.mod.restoreAnalyticsConsent(), false);
   assert.strictEqual(relaunched.clients.length, 0);
   assert.strictEqual(relaunched.mod.track('onboarding_started'), false);
+});
+
+test('a failed revoke write retries persisting denied consent', async () => {
+  class FailFirstDeniedWrite extends Map<string, string> {
+    deniedWriteAttempts = 0;
+
+    override set(key: string, value: string): this {
+      if (key === 'tempo_analytics_consent' && value === 'denied' && ++this.deniedWriteAttempts === 1) {
+        throw new Error('temporary storage failure');
+      }
+      return super.set(key, value);
+    }
+  }
+
+  const storage = new FailFirstDeniedWrite();
+  const { mod } = loadAnalytics({ key: 'phc_test_key', storage });
+  await mod.setAnalyticsConsent(true);
+
+  await mod.setAnalyticsConsent(false);
+
+  assert.strictEqual(storage.deniedWriteAttempts, 2);
+  assert.strictEqual(storage.get('tempo_analytics_consent'), 'denied');
+  assert.strictEqual(mod.track('onboarding_started'), false);
+});
+
+test('a failed revoke cannot be undone by restoring stale stored consent in the same session', async () => {
+  class FailDeniedWrites extends Map<string, string> {
+    failDeniedWrites = false;
+    deniedWriteAttempts = 0;
+
+    override set(key: string, value: string): this {
+      if (this.failDeniedWrites && key === 'tempo_analytics_consent' && value === 'denied') {
+        this.deniedWriteAttempts += 1;
+        throw new Error('storage unavailable');
+      }
+      return super.set(key, value);
+    }
+  }
+
+  const storage = new FailDeniedWrites();
+  const { mod } = loadAnalytics({ key: 'phc_test_key', storage });
+  await mod.setAnalyticsConsent(true);
+  storage.failDeniedWrites = true;
+
+  await assert.rejects(mod.setAnalyticsConsent(false), /storage unavailable/);
+
+  assert.strictEqual(storage.deniedWriteAttempts, 2);
+  assert.strictEqual(await mod.restoreAnalyticsConsent(), false);
+  assert.strictEqual(mod.track('onboarding_started'), false);
 });
 
 test('resetAnalyticsIdentity is safe before any client exists', () => {
   const { mod } = loadAnalytics({ key: 'phc_test_key' });
   assert.doesNotThrow(() => mod.resetAnalyticsIdentity());
+});
+
+test('resetAnalyticsIdentity clears all queued PostHog data before the SDK reset', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  const queueKeys = ['queue', 'ai_queue', 'ai_capture_queue', 'logs_queue'];
+  for (const key of queueKeys) clients[0].setPersistedProperty(key, [{ event: 'rep_saved' }]);
+
+  mod.resetAnalyticsIdentity();
+
+  assert.deepStrictEqual(clients[0].queuesAtReset, {
+    queue: undefined,
+    ai_queue: undefined,
+    ai_capture_queue: undefined,
+    logs_queue: undefined,
+  });
+  assert.deepStrictEqual(queueKeys.map(key => clients[0].getPersistedProperty(key)), [undefined, undefined, undefined, undefined]);
 });
 
 test('resetAnalyticsIdentity resets the SDK identity and ends onboarding exit tracking', async () => {
@@ -583,22 +918,56 @@ test('resetAnalyticsIdentity resets the SDK identity and ends onboarding exit tr
   assert.deepStrictEqual(clients[0].sent.map(sent => sent.event), ['onboarding_started']);
 });
 
-test('a reset keeps consented capture on, because the SDK reset clears its opt-in', async () => {
-  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+test('analytics identity reset policy covers account switches and sign-out without resetting initial sessions', () => {
+  const { mod } = loadAnalytics();
+  const shouldReset = Reflect.get(mod, 'shouldResetAnalyticsIdentity') as
+    ((event: string, previousUserId: string | null | undefined, nextUserId: string | null) => boolean) | undefined;
+  assert.strictEqual(typeof shouldReset, 'function', 'auth boundary reset policy exists');
+  if (!shouldReset) return;
+
+  assert.strictEqual(shouldReset('INITIAL_SESSION', undefined, 'user-a'), false);
+  assert.strictEqual(shouldReset('TOKEN_REFRESHED', 'user-a', 'user-a'), false);
+  assert.strictEqual(shouldReset('SIGNED_IN', null, 'user-a'), true);
+  assert.strictEqual(shouldReset('SIGNED_IN', 'user-a', 'user-b'), true);
+  assert.strictEqual(shouldReset('SIGNED_OUT', 'user-a', null), true);
+});
+
+test('a reset keeps capture disabled until the next owner has a private mapping', async () => {
+  const { mod, clients, mappingWrites } = loadAnalytics({ key: 'phc_test_key' });
   await mod.setAnalyticsConsent(true);
+  const previousId = clients[0].getDistinctId();
   mod.resetAnalyticsIdentity();
+  assert.strictEqual(clients[0].optedOut, true);
+  assert.strictEqual(mod.track('onboarding_started'), false);
+  await mod.setAnalyticsIdentityOwner('user-b');
+  assert.strictEqual(mappingWrites.length, 2);
+  assert.notStrictEqual(clients[0].getDistinctId(), previousId);
   assert.strictEqual(clients[0].optedOut, false);
   assert.strictEqual(mod.track('onboarding_started'), true);
   assert.deepStrictEqual(clients[0].sent.map(sent => sent.event), ['onboarding_started']);
 });
 
-test('a reset after a relaunch with a stored grant keeps capture on', async () => {
+test('revoking consent clears queued events before a later grant', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  await mod.setAnalyticsConsent(true);
+  for (const key of ['queue', 'ai_queue', 'ai_capture_queue', 'logs_queue']) {
+    clients[0].setPersistedProperty(key, [{ event: 'rep_saved' }]);
+  }
+  await mod.setAnalyticsConsent(false);
+  assert.deepStrictEqual(['queue', 'ai_queue', 'ai_capture_queue', 'logs_queue'].map(key => clients[0].getPersistedProperty(key)), [undefined, undefined, undefined, undefined]);
+  await mod.setAnalyticsConsent(true);
+  assert.deepStrictEqual(clients[0].sent, []);
+});
+
+test('a reset after a relaunch with a stored grant stays off until the owner is remapped', async () => {
   const storage = new Map<string, string>();
   const before = loadAnalytics({ key: 'phc_test_key', storage });
   await before.mod.setAnalyticsConsent(true);
   const relaunched = loadAnalytics({ key: 'phc_test_key', storage });
   await relaunched.mod.restoreAnalyticsConsent();
   relaunched.mod.resetAnalyticsIdentity();
+  assert.strictEqual(relaunched.mod.track('onboarding_started'), false);
+  await relaunched.mod.setAnalyticsIdentityOwner('user-a');
   assert.strictEqual(relaunched.mod.track('onboarding_started'), true);
   assert.deepStrictEqual(relaunched.clients[0].sent.map(sent => sent.event), ['onboarding_started']);
 });

@@ -75,7 +75,7 @@ test('#3 SessionRecommendation carries an optional category through to handleSta
   // positional mistake would silently pass one as skipRitual, so pin the
   // declared signature too (F-027: scheduledRepId lets a saved session mark
   // its due occurrence consumed).
-  assert.ok(/\r?\n\s*category\?: string,\r?\n\s*scheduledRepId\?: string,\r?\n\s*\) => \{/.test(appRoot));
+  assert.ok(/\r?\n\s*category\?: string,\r?\n\s*scheduledRepId\?: string,\r?\n\s*source: RepStartSource = 'planned',\r?\n\s*\) => \{/.test(appRoot));
 });
 
 // ── Finding #12: a challenge celebration is queued, not swapped on a timer ───

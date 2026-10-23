@@ -337,6 +337,7 @@ export function RitualView({
         onSave={handleSaveRitualItems}
       />
       <UpgradePaywallSheet
+        surface="ritual"
         visible={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         onSelectPlan={plan => {

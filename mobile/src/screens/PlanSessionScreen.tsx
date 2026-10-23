@@ -843,6 +843,7 @@ export function PlanSession({
       onCancel={() => setCustomDurationOpen(false)}
     />
     <UpgradePaywallSheet
+      surface="plan_session"
       visible={paywallOpen}
       onClose={() => setPaywallOpen(false)}
       onSelectPlan={plan => {

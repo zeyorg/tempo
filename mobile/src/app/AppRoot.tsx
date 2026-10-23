@@ -13,7 +13,7 @@ import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../s
 import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
-import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getRepStatus, getUrgeCount, isCountableFocusRep } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
@@ -34,7 +34,8 @@ import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
-import { resetAnalyticsIdentity, restoreAnalyticsConsent, trackScreen } from '../shared/lib/posthog';
+import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsIdentityOwner, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
+import type { RepStartSource } from '../shared/constants/posthog';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -294,6 +295,7 @@ function TempoApp() {
   const activeRepGenerationRef = useRef(0);
   const [activeRepGenerationVersion, setActiveRepGenerationVersion] = useState(0);
   const authenticatedOwnerIdRef = useRef<string | null>(null);
+  const previousAuthOwnerIdRef = useRef<string | null | undefined>(undefined);
   const authIdentityResolvedRef = useRef(!isSupabaseConfigured);
   const authSessionVersionRef = useRef(0);
   const activeRepBoundaryInProgressRef = useRef(false);
@@ -555,6 +557,7 @@ function TempoApp() {
   // Tomorrow task (F-053) -- consumed (task actually cleared) only in
   // Ritual's onStart, once the rep truly begins, not at the initial tap.
   const pendingSessionFromTomorrowsTaskRef = useRef(false);
+  const pendingRepStartSourceRef = useRef<RepStartSource>('planned');
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
@@ -1164,9 +1167,9 @@ function TempoApp() {
     if (isAccountBoundaryInProgress()) return;
     const authSessionVersion = authSessionVersionRef.current;
     const { data, error } = await supabase.auth.getUser();
-    if (error || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
+    if (error || !data.user || data.user.is_anonymous || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
       userId,
-      data.user?.id ?? null,
+      data.user.id,
       authSessionVersion,
       authSessionVersionRef.current,
       isAccountBoundaryInProgress(),
@@ -1174,6 +1177,7 @@ function TempoApp() {
     const email = emailIfPermanent(data.user);
     setAccountEmail(email);
     setAccountVerified(Boolean(email));
+    void setAnalyticsIdentityOwner(userId);
     if (resumeDeferredForOwnershipRef.current) {
       resumeDeferredForOwnershipRef.current = false;
       resumeAttemptedRef.current = false;
@@ -1237,9 +1241,17 @@ function TempoApp() {
       setAccountEmail(null);
       setAccountVerified(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       authSessionVersionRef.current += 1;
+      const sessionUserId = session?.user.id ?? null;
       const authenticatedOwnerId = session?.user && !session.user.is_anonymous ? session.user.id : null;
+      const previousAuthOwnerId = previousAuthOwnerIdRef.current;
+      previousAuthOwnerIdRef.current = authenticatedOwnerId;
+      if (shouldResetAnalyticsIdentity(event, previousAuthOwnerId, authenticatedOwnerId)
+        && (sessionUserId !== null || !isAccountBoundaryInProgress())) {
+        // Manual exits reset after success; a switch to any new session resets immediately.
+        resetAnalyticsIdentity();
+      }
       observeAuthenticatedOwner(authenticatedOwnerId);
       if (!authenticatedOwnerId) {
         invalidateCloudAuthorization();
@@ -1257,7 +1269,7 @@ function TempoApp() {
       }
     });
     return () => sub.subscription.unsubscribe();
-  }, [invalidateCloudAuthorization, observeAuthenticatedOwner]);
+  }, [invalidateCloudAuthorization, isAccountBoundaryInProgress, observeAuthenticatedOwner]);
 
   // Guards against a double sign-in race: if a newer handleSignedIn call
   // starts before an older one's pull resolves, the older call's result is
@@ -1285,7 +1297,6 @@ function TempoApp() {
     if (isAccountBoundaryInProgress() || signInTokenRef.current !== token) return false;
     invalidateCloudAuthorization();
     const rollback = await authSignOut();
-    if (rollback.ok) resetAnalyticsIdentity();
     if (signInTokenRef.current !== token) return false;
     setCloudSyncStatus({ kind: 'error' });
     Alert.alert(
@@ -1369,7 +1380,7 @@ function TempoApp() {
     const { data } = await supabase.auth.getUser();
     if (isAccountBoundaryInProgress()) return false;
     if (signInTokenRef.current !== token) return false; // superseded while awaiting getUser()
-    if (!data.user || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
+    if (!data.user || data.user.is_anonymous || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
       if (isAccountBoundaryInProgress()) return false;
       invalidateCloudAuthorization();
       await rollbackIncompleteSignIn(token, signedInUserId);
@@ -1377,6 +1388,7 @@ function TempoApp() {
     }
     const commitSignInAdoption = () => {
       cloudSyncAuthorizationRef.current.verify(userId);
+      void setAnalyticsIdentityOwner(userId);
       setAccountEmail(emailIfPermanent(data.user));
       setAccountVerified(true);
       const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
@@ -2051,6 +2063,7 @@ function TempoApp() {
     skipRitual?: boolean,
     category?: string,
     scheduledRepId?: string,
+    source: RepStartSource = 'planned',
   ) => {
     if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(
       ownerIdRef.current,
@@ -2058,6 +2071,7 @@ function TempoApp() {
       authIdentityResolvedRef.current,
     )) return false;
     const now = Date.now();
+    if (!isManual) pendingRepStartSourceRef.current = source;
     if (!isManual) fireHaptic('start');
     // Snapshot the Focus Tank at the moment the rep is actually started (not
     // when the CTA was last rendered) so the post-rep acknowledgment (TEM-109)
@@ -2087,6 +2101,10 @@ function TempoApp() {
         authenticatedOwnerIdRef.current,
       );
       setActiveSession(sessionBase);
+      if (!isManual) {
+        const planned_duration_bucket = durationBucket(targetDurationMinutes * 60);
+        if (planned_duration_bucket) track('rep_started', { source, mode, planned_duration_bucket });
+      }
       setScreen(isManual ? 'rate' : 'timer');
     } else {
       setPendingSession(sessionBase);
@@ -2095,7 +2113,7 @@ function TempoApp() {
     return true;
   };
 
-  const handleStartRecommended = (rec: SessionRecommendation) => {
+  const handleStartRecommended = (rec: SessionRecommendation, source: RepStartSource = 'recommended') => {
     if (rec.kind === 'recovery') {
       setScreen('recovery');
       return;
@@ -2113,6 +2131,7 @@ function TempoApp() {
       false,
       rec.category,
       rec.scheduledRepId,
+      source,
     );
   };
 
@@ -2219,6 +2238,19 @@ function TempoApp() {
       }
       setUserStateRaw(durableState);
       userStateRef.current = durableState;
+      if (!savedSession.isEmergencyUrge) {
+        const duration_bucket = durationBucket(savedSession.durationSeconds);
+        if (duration_bucket) {
+          const urgeCount = getUrgeCount(savedSession);
+          track('rep_saved', {
+            outcome: status === 'completed' ? 'clean' : status === 'failed' ? 'escaped' : status,
+            countable: isCountableFocusRep(savedSession),
+            duration_bucket,
+            urge_count_bucket: urgeCount >= 2 ? '2+' : String(urgeCount),
+          });
+        }
+      }
+      if (status === 'recovery') track('reset_completed');
 
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
@@ -2404,6 +2436,7 @@ function TempoApp() {
 
   const handleCompleteEmergencyUrge = (route: EscapeRoute) => {
     const now = Date.now();
+    track('urge_surf_completed');
     const session: SessionData = {
       id: createId(),
       startTime: now - 30 * 1000,
@@ -2430,6 +2463,7 @@ function TempoApp() {
       const { state: synced } = syncChallengeProgress(withSession);
       return synced;
     });
+    track('urge_logged', { context: 'outside_rep' });
     setCelebration({
       outcome: 'returned',
       stats: {
@@ -2815,6 +2849,12 @@ function TempoApp() {
               authIdentityResolvedRef.current,
             )) return;
             if (!pendingSession) { setScreen('dashboard'); return; }
+            const planned_duration_bucket = pendingSession.targetDurationMinutes === undefined
+              ? undefined
+              : durationBucket(pendingSession.targetDurationMinutes * 60);
+            if (pendingSession.mode && planned_duration_bucket) {
+              track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket });
+            }
             const now = Date.now();
             activeRepOwnerRef.current = getActiveRepOwnerForNewSession(
               ownerIdRef.current,
@@ -3151,7 +3191,10 @@ function TempoApp() {
       onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
       onUndoShutdownClick={() => setUserState(prev => ({ ...prev, ...applyShutdownUndo(prev) }))}
-      onEmergencyClick={() => setEmergencyOpen(true)}
+      onEmergencyClick={() => {
+        track('urge_surf_started');
+        setEmergencyOpen(true);
+      }}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
       onOpenChallenge={() => setScreen('profile')}

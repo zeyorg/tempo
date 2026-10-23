@@ -1,7 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
 import { AppState, type AppStateStatus } from 'react-native';
 import type { PostHog, PostHogOptions } from 'posthog-react-native';
+import { isSupabaseConfigured, supabase } from '../../supabase/client';
 import {
+  APPROVED_POSTHOG_HOST,
   CONSENT_STORAGE_KEY,
   CUSTOM_EVENT_PROPERTIES,
   DURATION_BUCKETS,
@@ -20,13 +23,35 @@ type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number];
 type CaptureEvent = Parameters<Extract<NonNullable<PostHogOptions['before_send']>, (...args: never[]) => unknown>>[0];
 type EventProperties = NonNullable<CaptureEvent['properties']>;
 type TrackedProperties = Record<string, string | boolean>;
+type PersistedProperties = typeof import('posthog-react-native')['PostHogPersistedProperty'];
 
 let client: PostHog | null = null;
+let persistedProperties: PersistedProperties | null = null;
 let consentGranted = false;
 // Bumped on every consent change so a slow async read cannot undo a newer decision.
 let consentVersion = 0;
+let consentLoaded = false;
+const ANALYTICS_ID_STORAGE_KEY = 'tempo_posthog_identity';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let analyticsOwnerId: string | null = null;
+let mappedOwnerId: string | null = null;
+let mappedAnalyticsId: string | null = null;
+let activeAnalyticsId: string | null = null;
+let identityVersion = 0;
+let identityResetFailed = false;
+let clientStartPromise: Promise<void> | null = null;
+let clientStartIdentityVersion = -1;
+let clientStartConsentVersion = -1;
 let onboardingActive = false;
 let onboardingStep: OnboardingStepId = 'hook';
+
+export function shouldResetAnalyticsIdentity(
+  event: string,
+  previousUserId: string | null | undefined,
+  nextUserId: string | null,
+): boolean {
+  return event === 'SIGNED_OUT' || (previousUserId !== undefined && previousUserId !== nextUserId);
+}
 
 // Approved options (TEM-276). The client has no captureScreens or captureTouches option, so
 // screen views come only from trackScreen and neither is set here.
@@ -58,6 +83,9 @@ const CLIENT_OPTIONS: PostHogOptions = {
 };
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+const STANDARD_ERROR_TYPES = new Set([
+  'AggregateError', 'Error', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
+]);
 
 function isDev(): boolean {
   return typeof __DEV__ !== 'undefined' && __DEV__;
@@ -68,31 +96,211 @@ function allowedValue(spec: PropertySpec, value: unknown): boolean {
   return typeof value === 'string' && spec.includes(value);
 }
 
-// The SDK is loaded lazily so nothing from it runs before consent.
-async function ensureClient(): Promise<PostHog | null> {
-  if (client) return client;
-  const { PostHog: PostHogClient } = await import('posthog-react-native');
-  if (client) return client;
-  // Consent can be revoked while the SDK loads; never construct a client after that.
-  if (!consentGranted) return null;
-  client = new PostHogClient(POSTHOG_KEY, CLIENT_OPTIONS);
+function identityIsMapped(): boolean {
+  return Boolean(
+    analyticsOwnerId &&
+    activeAnalyticsId &&
+    mappedOwnerId === analyticsOwnerId &&
+    mappedAnalyticsId === activeAnalyticsId,
+  );
+}
+
+function isCurrentAnalyticsRequest(ownerId: string, ownerVersion: number, grantVersion: number): boolean {
+  return consentGranted &&
+    consentVersion === grantVersion &&
+    identityVersion === ownerVersion &&
+    analyticsOwnerId === ownerId &&
+    isSupabaseConfigured;
+}
+
+async function getAnalyticsId(ownerId: string, ownerVersion: number, grantVersion: number): Promise<string | null> {
+  if (identityResetFailed) return null;
+  let analyticsId = activeAnalyticsId;
+  if (!analyticsId) {
+    let storedIdentity: string | null;
+    try {
+      storedIdentity = await AsyncStorage.getItem(ANALYTICS_ID_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+    if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return null;
+    if (storedIdentity) {
+      try {
+        const stored = JSON.parse(storedIdentity) as { user_id?: unknown; analytics_id?: unknown };
+        if (stored.user_id === ownerId && typeof stored.analytics_id === 'string' && UUID_PATTERN.test(stored.analytics_id)) {
+          analyticsId = stored.analytics_id;
+        }
+      } catch {
+        // Invalid local data is replaced with a fresh random ID.
+      }
+    }
+    analyticsId ??= Crypto.randomUUID();
+  }
+  if (!UUID_PATTERN.test(analyticsId) || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return null;
+  try {
+    await AsyncStorage.setItem(ANALYTICS_ID_STORAGE_KEY, JSON.stringify({ user_id: ownerId, analytics_id: analyticsId }));
+  } catch {
+    return null;
+  }
+  if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return null;
+  activeAnalyticsId = analyticsId;
+  return analyticsId;
+}
+
+async function persistAnalyticsIdMapping(userId: string, analyticsId: string): Promise<boolean> {
+  const { error } = await supabase.from('posthog_identity_mappings').upsert(
+    { user_id: userId, analytics_id: analyticsId },
+    { onConflict: 'user_id,analytics_id', ignoreDuplicates: true },
+  );
+  return !error;
+}
+
+function clearPersistedQueues(target: PostHog): void {
+  if (!persistedProperties) return;
+  for (const queue of [persistedProperties.Queue, persistedProperties.AiQueue, persistedProperties.AiCaptureQueue, persistedProperties.LogsQueue]) {
+    target.setPersistedProperty(queue, null);
+  }
+}
+
+async function ensureClient(
+  analyticsId: string,
+  ownerId: string,
+  ownerVersion: number,
+  grantVersion: number,
+): Promise<PostHog | null> {
+  if (client) {
+    await client.ready();
+    return isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion) ? client : null;
+  }
+  const { PostHog: PostHogClient, PostHogPersistedProperty } = await import('posthog-react-native');
+  if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return null;
+  const candidate = new PostHogClient(POSTHOG_KEY, { ...CLIENT_OPTIONS, bootstrap: { distinctId: analyticsId } });
+  await candidate.ready();
+  if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) {
+    candidate.optOut();
+    return null;
+  }
+  persistedProperties = PostHogPersistedProperty;
+  client = candidate;
   AppState.addEventListener('change', onAppStateChange);
-  return client;
+  return candidate;
 }
 
 async function startClient(): Promise<void> {
-  if (isDev() || !POSTHOG_KEY) return;
-  const started = await ensureClient();
-  if (started && consentGranted) started.optIn();
+  if (
+    isDev() ||
+    !POSTHOG_KEY ||
+    POSTHOG_HOST !== APPROVED_POSTHOG_HOST ||
+    !isSupabaseConfigured ||
+    !consentGranted ||
+    !analyticsOwnerId
+  ) return;
+  if (clientStartPromise) {
+    const pendingOwnerVersion = clientStartIdentityVersion;
+    const pendingGrantVersion = clientStartConsentVersion;
+    await clientStartPromise;
+    if (analyticsOwnerId && consentGranted && (pendingOwnerVersion !== identityVersion || pendingGrantVersion !== consentVersion)) {
+      await startClient();
+    }
+    return;
+  }
+  const ownerId = analyticsOwnerId;
+  const ownerVersion = identityVersion;
+  const grantVersion = consentVersion;
+  if (identityIsMapped() && client) {
+    await client.ready();
+    if (isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) client.optIn();
+    return;
+  }
+  clientStartIdentityVersion = ownerVersion;
+  clientStartConsentVersion = grantVersion;
+  const start = (async () => {
+    try {
+      const analyticsId = await getAnalyticsId(ownerId, ownerVersion, grantVersion);
+      if (!analyticsId || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return;
+      if (!await persistAnalyticsIdMapping(ownerId, analyticsId) || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) {
+        console.warn('[tempo] analytics identity mapping failed; capture remains disabled');
+        return;
+      }
+      activeAnalyticsId = analyticsId;
+      const started = await ensureClient(analyticsId, ownerId, ownerVersion, grantVersion);
+      if (!started || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return;
+      let actualAnalyticsId = started.getDistinctId();
+      if (actualAnalyticsId !== analyticsId) {
+        started.optOut();
+        mappedOwnerId = null;
+        mappedAnalyticsId = null;
+        clearPersistedQueues(started);
+        started.reset();
+        actualAnalyticsId = started.getDistinctId();
+        if (!UUID_PATTERN.test(actualAnalyticsId) || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return;
+        try {
+          await AsyncStorage.setItem(ANALYTICS_ID_STORAGE_KEY, JSON.stringify({ user_id: ownerId, analytics_id: actualAnalyticsId }));
+        } catch {
+          return;
+        }
+        if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) return;
+        activeAnalyticsId = actualAnalyticsId;
+        if (!await persistAnalyticsIdMapping(ownerId, actualAnalyticsId) || !isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion)) {
+          console.warn('[tempo] analytics identity mapping failed; capture remains disabled');
+          return;
+        }
+      }
+      if (!isCurrentAnalyticsRequest(ownerId, ownerVersion, grantVersion) || actualAnalyticsId !== activeAnalyticsId) {
+        started.optOut();
+        return;
+      }
+      mappedOwnerId = ownerId;
+      mappedAnalyticsId = actualAnalyticsId;
+      started.optIn();
+    } catch {
+      if (!identityIsMapped()) {
+        mappedOwnerId = null;
+        mappedAnalyticsId = null;
+        client?.optOut();
+      }
+      console.warn('[tempo] analytics identity mapping failed; capture remains disabled');
+    }
+  })();
+  clientStartPromise = start;
+  try {
+    await start;
+  } finally {
+    if (clientStartPromise === start) {
+      clientStartPromise = null;
+      clientStartIdentityVersion = -1;
+      clientStartConsentVersion = -1;
+    }
+  }
+  if (analyticsOwnerId && consentGranted && (ownerVersion !== identityVersion || grantVersion !== consentVersion)) await startClient();
+}
+
+export function setAnalyticsIdentityOwner(userId: string | null): Promise<void> {
+  const nextOwnerId = userId?.trim() ? userId : null;
+  if (analyticsOwnerId !== nextOwnerId) {
+    if (analyticsOwnerId) resetAnalyticsIdentity();
+    analyticsOwnerId = nextOwnerId;
+    identityVersion += 1;
+    mappedOwnerId = null;
+    mappedAnalyticsId = null;
+  }
+  return nextOwnerId && consentGranted ? startClient() : Promise.resolve();
 }
 
 export async function setAnalyticsConsent(granted: boolean): Promise<void> {
   const version = ++consentVersion;
+  consentLoaded = true;
   if (!granted) {
     consentGranted = false;
     onboardingActive = false;
     client?.optOut();
-    await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
+    if (client) clearPersistedQueues(client);
+    try {
+      await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
+    } catch {
+      // Retry once so a transient storage failure cannot restore an old grant on relaunch.
+      await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
+    }
     return;
   }
   await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'granted');
@@ -101,26 +309,43 @@ export async function setAnalyticsConsent(granted: boolean): Promise<void> {
   await startClient();
 }
 
-// Call once at app launch. Consent stays off unless a previous grant was stored.
-export async function restoreAnalyticsConsent(): Promise<void> {
+// The first call reads storage; later calls preserve the current process's choice.
+export async function restoreAnalyticsConsent(): Promise<boolean> {
+  if (consentLoaded) return consentGranted;
   const version = consentVersion;
   const stored = await AsyncStorage.getItem(CONSENT_STORAGE_KEY);
-  if (stored !== 'granted' || version !== consentVersion) return;
+  if (version !== consentVersion) return consentGranted;
+  consentLoaded = true;
+  if (stored !== 'granted') return false;
   consentGranted = true;
   await startClient();
+  return consentGranted;
 }
 
-// Call on sign-out and account deletion so the next session starts from a new analytics ID.
+// Call at account boundaries so the next session starts from a new analytics ID.
 export function resetAnalyticsIdentity(): void {
   onboardingActive = false;
-  if (!client) return;
+  analyticsOwnerId = null;
+  identityVersion += 1;
+  mappedOwnerId = null;
+  mappedAnalyticsId = null;
+  identityResetFailed = false;
+  if (!client) {
+    activeAnalyticsId = null;
+    return;
+  }
+  client.optOut();
+  clearPersistedQueues(client);
   client.reset();
-  // reset() clears the stored opt-in, which falls back to defaultOptIn (off); re-apply consent.
-  if (consentGranted) client.optIn();
+  activeAnalyticsId = client.getDistinctId();
+  if (!UUID_PATTERN.test(activeAnalyticsId)) {
+    activeAnalyticsId = null;
+    identityResetFailed = true;
+  }
 }
 
 export function track(event: string, properties: TrackedProperties = {}): boolean {
-  if (!consentGranted || !client || !hasOwn(CUSTOM_EVENT_PROPERTIES, event)) return false;
+  if (!consentGranted || !identityIsMapped() || !client || !hasOwn(CUSTOM_EVENT_PROPERTIES, event)) return false;
   const allowed = CUSTOM_EVENT_PROPERTIES[event];
   for (const [key, value] of Object.entries(properties)) {
     if (!hasOwn(allowed, key) || !allowedValue(allowed[key], value)) return false;
@@ -128,6 +353,16 @@ export function track(event: string, properties: TrackedProperties = {}): boolea
   client.capture(event, properties);
   applyOnboardingState(event, properties);
   return true;
+}
+
+export function captureAnalyticsException(error: unknown): boolean {
+  if (!consentGranted || !identityIsMapped() || !client) return false;
+  try {
+    client.captureException(error);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // onboarding_exited names the last step, so steps only count while onboarding is active.
@@ -156,18 +391,19 @@ function normalizeScreenName(raw: string): (typeof SCREEN_NAMES)[number] | undef
 
 export function trackScreen(name: string): boolean {
   const screen = normalizeScreenName(name);
-  if (!consentGranted || !client || !screen) return false;
+  if (!consentGranted || !identityIsMapped() || !client || !screen) return false;
   void client.screen(screen);
   return true;
 }
 
 function exceptionTypes(list: unknown): Array<{ type: string }> | undefined {
   if (!Array.isArray(list)) return undefined;
-  return list.map(item => ({ type: typeof item?.type === 'string' ? item.type : 'Error' }));
+  return list.map(item => ({ type: typeof item?.type === 'string' && STANDARD_ERROR_TYPES.has(item.type) ? item.type : 'Error' }));
 }
 
 // The SDK's before_send. Runs on every event before it is queued; anything not allowlisted is dropped.
 function redactEvent(event: CaptureEvent): CaptureEvent | null {
+  if (!consentGranted || !identityIsMapped()) return null;
   const input: EventProperties = event.properties ?? {};
   const kept: EventProperties = {};
   for (const key of ENVELOPE_PROPERTIES) if (input[key] !== undefined) kept[key] = input[key];

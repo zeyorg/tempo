@@ -52,3 +52,25 @@ test('F-067: cold-resuming into an already-exhausted urge surf does not replay t
   const triggerUrgeSurf = functionBody('triggerUrgeSurf', 'triggerLeave');
   assert.match(triggerUrgeSurf, /setSurfCompleteFired\(false\)/);
 });
+
+test('live timer urge-surf completion emits a content-free event on the one-shot path', () => {
+  const start = timerSource.indexOf("if (state === 'urge' && urgeLeft === 0");
+  const end = timerSource.indexOf('}, [state, urgeLeft, surfCompleteFired]);', start) + 1;
+  const completionEffect = timerSource.slice(start, end);
+  assert.ok(completionEffect.includes("track('urge_surf_completed')"));
+  assert.ok(!/track\('urge_surf_completed',/.test(completionEffect));
+  assert.ok(completionEffect.indexOf('!surfCompleteFired') < completionEffect.indexOf("track('urge_surf_completed')"));
+});
+
+test('urge start, logging and return telemetry is tied to the real timer transitions', () => {
+  const triggerUrgeSurf = functionBody('triggerUrgeSurf', 'resyncOnForeground');
+  const returnFocus = functionBody('returnFocus', 'startPause');
+  const logPastUrge = functionBody('logPastUrge', 'triggerLeave');
+  assert.ok(triggerUrgeSurf.includes("track('urge_surf_started')"));
+  assert.ok(triggerUrgeSurf.includes("track('urge_logged', { context: 'during_rep' })"));
+  assert.ok(returnFocus.includes("track('rep_returned')"));
+  const correctionGuard = logPastUrge.indexOf("if (!correction || stateRef.current !== 'running') return;");
+  const returnedEvent = logPastUrge.indexOf("track('rep_returned')");
+  assert.ok(correctionGuard >= 0 && returnedEvent > correctionGuard, 'past return is recorded only after a valid correction');
+  assert.ok(logPastUrge.includes("track('urge_logged', { context: 'during_rep' })"));
+});

@@ -41,6 +41,21 @@ export type Database = {
   }
   public: {
     Tables: {
+      posthog_identity_mappings: {
+        Row: {
+          analytics_id: string
+          user_id: string
+        }
+        Insert: {
+          analytics_id: string
+          user_id: string
+        }
+        Update: {
+          analytics_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       live_activity_push_tokens: {
         Row: {
           activity_id: string

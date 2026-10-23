@@ -84,6 +84,7 @@ import {
   getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
 import { COLORS } from '../shared/lib/colors';
+import { track } from '../shared/lib/posthog';
 import type { CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 
 const EMBER = '#a33028';
@@ -240,6 +241,9 @@ export function AnalyticsView({
   isActive?: boolean;
 }) {
   const premium = isPremiumUser(userState.preferences);
+  useEffect(() => {
+    if (isActive) track('analytics_viewed');
+  }, [isActive]);
   const sessionAnalytics = useMemo(() => {
     const sessions = userState.sessions;
     return {
@@ -373,6 +377,7 @@ export function AnalyticsView({
           />
         </Screen>
         <UpgradePaywallSheet
+          surface="analytics"
           visible={premiumAnalyticsPaywallOpen}
           onClose={() => setPremiumAnalyticsPaywallOpen(false)}
           onSelectPlan={plan => {
@@ -601,6 +606,7 @@ export function AnalyticsView({
       onClose={() => setAchievementSheetOpen(false)}
     />
     <UpgradePaywallSheet
+      surface="analytics"
       visible={categoryPaywallOpen}
       onClose={() => setCategoryPaywallOpen(false)}
       onSelectPlan={plan => {
@@ -609,6 +615,7 @@ export function AnalyticsView({
       }}
     />
     <UpgradePaywallSheet
+      surface="analytics"
       visible={premiumAnalyticsPaywallOpen}
       onClose={() => setPremiumAnalyticsPaywallOpen(false)}
       onSelectPlan={plan => {
