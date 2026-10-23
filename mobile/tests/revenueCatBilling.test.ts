@@ -211,6 +211,53 @@ test('offline, RevenueCat holds a different account: Premium stays off for this 
   assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), false);
 });
 
+test('a purchase that fails on the network reports a retryable error and grants no Premium', async () => {
+  const NETWORK_ERROR_CODE = '10';
+  const { sdk, calls } = fakeSdk({ purchaseError: NETWORK_ERROR_CODE });
+
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'monthly');
+
+  assert.deepStrictEqual(result, { status: 'error', message: 'We could not complete that purchase. Please try again.' });
+  assert.ok(!calls.includes('purchase:$rc_monthly:end'));
+});
+
+test('signing out or switching accounts never carries Premium over to the next account', async () => {
+  const entitlements: Record<string, CustomerInfo> = {
+    'user-a': customerInfo(true),
+    'user-b': customerInfo(false),
+  };
+  let appUserId = '$RCAnonymousID:test';
+  let info = customerInfo(false);
+  const sdk = {
+    PURCHASES_ERROR_CODE: { PURCHASE_CANCELLED_ERROR: '1', PAYMENT_PENDING_ERROR: '20' },
+    async logIn(userId: string) {
+      appUserId = userId;
+      info = entitlements[userId];
+      return undefined;
+    },
+    async logOut() {
+      appUserId = '$RCAnonymousID:test';
+      info = customerInfo(false);
+      return info;
+    },
+    async isAnonymous() {
+      return appUserId.startsWith('$RCAnonymousID');
+    },
+    async getAppUserID() {
+      return appUserId;
+    },
+    async getCustomerInfo() {
+      return info;
+    },
+  } as unknown as RevenueCatSdk;
+  const billing = createRevenueCatBilling(async () => sdk);
+
+  assert.strictEqual(await billing.getPremium('user-a'), true);
+  assert.strictEqual(await billing.getPremium(null), false);
+  assert.strictEqual(await billing.getPremium('user-b'), false);
+  assert.strictEqual(await billing.getPremium('user-a'), true);
+});
+
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
   const { sdk, calls } = fakeSdk();
   const sdkWithEligibility = {
