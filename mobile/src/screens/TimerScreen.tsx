@@ -1378,7 +1378,7 @@ export function TimerView({
                     }
                   >
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
-                    {/* shortcut: the 12px floor (0.86 x 14px) holds on iOS at default text size only, and larger text can truncate there; Android's floor is unverified (RN falls back to 4dp when unset). Upgrade after the device check. react-native-web ignores the shrink. */}
+                    {/* shortcut: the 12px floor (0.86 x 14px) holds on iOS at default text size only, since the floor scales with Dynamic Type and long copy then truncates; Android's minimumFontSize attribute is unverified (4dp when NaN); react-native-web ignores the shrink, upgrade after the device check. */}
                     <Text
                       className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
                       numberOfLines={1}
