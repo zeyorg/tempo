@@ -77,7 +77,7 @@ export function getLongestComebackSeconds(session: SessionData): number | null {
   return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
 }
 
-// The Rate screen's comeback line. X and Y use the same helpers scoring uses. The line describes recorded returns only; reached-target and wall-clock comebacks are not described (goal-questions Q18).
+// The Rate screen's comeback line. X and Y use the same helpers scoring uses. The line shows recorded returns only; scoring also counts a reached target or an unrecorded urge's wall-clock span.
 export function getRateComebackLine(session: SessionData): string {
   const longest = getLongestComebackSeconds(session);
   if (longest === null) return 'No return recorded';

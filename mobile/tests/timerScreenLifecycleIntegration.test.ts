@@ -945,7 +945,7 @@ test('TEM-320: TimerView comeback line stays one line in tabular numerals at tex
   assert.strictEqual(line.props.numberOfLines, 1, 'the comeback line is limited to one line');
   assert.deepStrictEqual(line.props.style?.fontVariant, ['tabular-nums'], 'the countdown digits use tabular numerals');
   assert.match(line.props.className, /^text-sm\b/, 'the comeback line uses the 14px text-sm step, not text-xs 12px');
-  assert.strictEqual(line.props.adjustsFontSizeToFit, true, 'the line shrinks on device rather than truncating');
+  assert.strictEqual(line.props.adjustsFontSizeToFit, true, 'the line shrinks to fit on device before it truncates');
   assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
   mount.unmount();
 }));
