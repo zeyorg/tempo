@@ -36,7 +36,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { describeAwayDeduction, LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -771,17 +771,20 @@ export function TimerView({
       // Persisted immediately (F-042): the "once per rep" guard must survive
       // a resume, not just this mount.
       persistLatestSnapshot({ leaveMirrorShown: true });
+      const elapsedAtReturn = Math.floor(
+        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+      );
+      const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60);
       const prompt: LeaveMirrorPromptSnapshot = {
         leaveStartMs,
         awaySeconds,
-        elapsedAtReturn: Math.floor(
-          (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-        ),
+        elapsedAtReturn,
+        deductionSeconds: deduction.seconds,
         consumed: false,
       };
       Alert.alert(
         'You returned to the rep',
-        leaveMirrorPromptMessage(awaySeconds, prompt.elapsedAtReturn, targetMinutesRef.current * 60),
+        leaveMirrorPromptMessage(awaySeconds, deduction),
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -812,17 +815,20 @@ export function TimerView({
     if (resumeState?.repState !== 'running') return;
     leaveMirrorShownRef.current = true;
     persistLatestSnapshot({ leaveMirrorShown: true });
+    const elapsedAtReturn = Math.floor(
+      (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+    );
+    const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60);
     const prompt: LeaveMirrorPromptSnapshot = {
       leaveStartMs: leaveStart,
       awaySeconds,
-      elapsedAtReturn: Math.floor(
-        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-      ),
+      elapsedAtReturn,
+      deductionSeconds: deduction.seconds,
       consumed: false,
     };
     Alert.alert(
       'You returned to the rep',
-      leaveMirrorPromptMessage(awaySeconds, prompt.elapsedAtReturn, targetMinutesRef.current * 60),
+      leaveMirrorPromptMessage(awaySeconds, deduction),
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -1079,7 +1085,7 @@ export function TimerView({
     const currentElapsed = Math.floor(
       (accumulatedMsRef.current + (runStart === null ? 0 : elapsedSinceClamped(runStart, now))) / 1000,
     );
-    const correction = resolveLeaveMirrorCorrection(prompt, currentElapsed, target);
+    const correction = resolveLeaveMirrorCorrection(prompt, currentElapsed);
     if (!correction || stateRef.current !== 'running') return;
     accumulatedMsRef.current = correction.elapsedSeconds * 1000;
     runStartRef.current = now;

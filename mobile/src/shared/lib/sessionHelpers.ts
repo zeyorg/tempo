@@ -1,5 +1,5 @@
 import { EscapeRoute, PauseBlock, SessionData, UnloggedEscape } from '../types';
-import { formatDurationLabel } from './dateTime';
+import { formatDuration } from './format';
 
 export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape {
   switch (route) {
@@ -28,19 +28,20 @@ export type LeaveMirrorPromptSnapshot = {
   leaveStartMs: number;
   awaySeconds: number;
   elapsedAtReturn: number;
+  // Fixed at return (describeAwayDeduction), so Log it removes what the prompt named, whenever it is tapped.
+  deductionSeconds: number;
   consumed: boolean;
 };
 
 export function resolveLeaveMirrorCorrection(
   prompt: LeaveMirrorPromptSnapshot,
   currentElapsed: number,
-  target: number,
 ): { elapsedSeconds: number; pause: PauseBlock } | null {
   if (prompt.consumed) return null;
   prompt.consumed = true;
   const elapsedWhenAwayStarted = Math.max(0, prompt.elapsedAtReturn - prompt.awaySeconds);
   return {
-    elapsedSeconds: subtractAwayTimeFromElapsed(currentElapsed, prompt.awaySeconds, target, prompt.elapsedAtReturn),
+    elapsedSeconds: Math.max(0, currentElapsed - prompt.deductionSeconds),
     pause: {
       type: 'urge',
       startTime: prompt.leaveStartMs,
@@ -51,47 +52,29 @@ export function resolveLeaveMirrorCorrection(
   };
 }
 
-// Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
-// wall-clock -- but only the portion of it that was genuine pre-target
-// distraction. The optional return snapshot keeps a delayed "Log it" anchored
-// to when the prompt appeared instead of moving the away interval forward to
-// the time the user eventually answered.
-export function subtractAwayTimeFromElapsed(
-  currentElapsed: number,
-  awaySeconds: number,
-  target: number,
-  elapsedAtReturn = currentElapsed,
-): number {
-  const elapsedWhenAwayStarted = elapsedAtReturn - awaySeconds;
-  // Preserve a target secured before leaving and keep the existing target floor for quick replies.
-  if (target > 0 && elapsedWhenAwayStarted >= target) return currentElapsed;
-  const floor = target > 0 && currentElapsed >= target ? target : 0;
-  return Math.max(floor, currentElapsed - awaySeconds);
+// Target crossed while away (left under target, back over it): today's rule. Takes off only the part past target,
+// so focus lands on target at return. The owner decides this rule separately; change it here only.
+function targetCrossingSeconds(elapsedAtReturn: number, target: number): number {
+  return elapsedAtReturn - target;
 }
 
-// Mirrors subtractAwayTimeFromElapsed at prompt time (current elapsed =
-// elapsedAtReturn), so the copy states what Log it will take off.
-export type AwayDeduction = { kind: 'secured' } | { kind: 'capped' } | { kind: 'full'; seconds: number };
+export type AwayDeduction = { kind: 'secured' | 'capped' | 'full'; seconds: number };
 
+// Computed once, at return: the prompt copy and the stored deductionSeconds both come from this.
 export function describeAwayDeduction(awaySeconds: number, elapsedAtReturn: number, target: number): AwayDeduction {
-  if (target > 0 && elapsedAtReturn - awaySeconds >= target) return { kind: 'secured' };
-  if (target > 0 && elapsedAtReturn >= target) return { kind: 'capped' };
+  if (target > 0 && elapsedAtReturn - awaySeconds >= target) return { kind: 'secured', seconds: awaySeconds };
+  if (target > 0 && elapsedAtReturn >= target) return { kind: 'capped', seconds: targetCrossingSeconds(elapsedAtReturn, target) };
   return { kind: 'full', seconds: awaySeconds };
 }
 
-// shortcut: whole minutes round down (2m 30s shows as 2m), upgrade if the owner wants exact seconds shown.
-function formatAwayAmount(seconds: number): string {
-  return seconds < 60 ? `${seconds} s` : formatDurationLabel(Math.floor(seconds / 60));
-}
-
-export function leaveMirrorPromptMessage(awaySeconds: number, elapsedAtReturn: number, target: number): string {
-  const away = formatAwayAmount(awaySeconds);
-  const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, target);
+export function leaveMirrorPromptMessage(awaySeconds: number, deduction: AwayDeduction): string {
+  const away = formatDuration(awaySeconds);
+  const off = formatDuration(deduction.seconds);
   if (deduction.kind === 'secured') {
-    return `You were away for ${away}. Nothing comes off your focus time, because you had already reached your target. If an urge pulled you away, tap Log it to record it.`;
+    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. You had already reached your target, so it still counts. Not now keeps it as focus.`;
   }
   if (deduction.kind === 'capped') {
-    return `You were away for ${away}. If an urge pulled you away, tap Log it. Your focus time stays at your target.`;
+    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time, so you stay at your target. Not now keeps it as focus.`;
   }
-  return `You were away for ${away}. If an urge pulled you away, tap Log it. ${formatAwayAmount(deduction.seconds)} comes off your focus time.`;
+  return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. Not now keeps it as focus.`;
 }

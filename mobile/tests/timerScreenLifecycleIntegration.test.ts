@@ -609,17 +609,17 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   mount.render();
   await settle();
   const corrected = runtime.progress.at(-1);
-  assert.strictEqual(corrected.accumulatedMs, 1_740_000);
+  assert.strictEqual(corrected.accumulatedMs, 1_800_000);
   assert.strictEqual(corrected.pauses.length, 1);
   assert.strictEqual(corrected.pauses[0].startTime, start + 1440_000);
   assert.strictEqual(corrected.pauses[0].pausedAtElapsedSeconds, 1440);
-  assert.strictEqual(persisted.accumulatedMs, 1_740_000, 'corrected state reaches the real progress callback boundary');
-  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 660]);
+  assert.strictEqual(persisted.accumulatedMs, 1_800_000, 'corrected state reaches the real progress callback boundary');
+  assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: { delay: number }) => call.delay), [2400, 600]);
   assert.strictEqual(runtime.scheduler.active.size, 1, 'the corrected timer leaves exactly one nudge');
   mount.unmount();
 }));
 
-test('TimerView cold-resume delayed Log it uses the saved departure and preserves quick-response target floor', async () => withRuntime(async () => {
+test('TimerView cold-resume delayed Log it uses the saved departure and keeps the amount fixed at return for a quick reply', async () => withRuntime(async () => {
   const start = runtime.now;
   const leaveStart = start + 1440_000;
   runtime.now = start + 1560_000;
@@ -635,7 +635,7 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
   quickLog?.onPress?.();
   mount.render();
   await settle();
-  assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_500_000, 'the established target floor remains for a quick reply');
+  assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_502_000, 'the amount fixed at return still applies to a quick reply (2s of work after return counts)');
   assert.strictEqual(runtime.progress.at(-1).pauses.length, 1, 'a duplicate response records the leave once');
   assert.strictEqual(runtime.progress.at(-1).pauses[0].startTime, leaveStart);
   mount.unmount();
