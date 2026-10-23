@@ -36,7 +36,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { LeaveMirrorPromptSnapshot, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -781,7 +781,7 @@ export function TimerView({
       };
       Alert.alert(
         'You returned to the rep',
-        'If an urge pulled you away, log the return. No effect on this rep either way.',
+        leaveMirrorPromptMessage(awaySeconds, prompt.elapsedAtReturn, targetMinutesRef.current * 60),
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -822,7 +822,7 @@ export function TimerView({
     };
     Alert.alert(
       'You returned to the rep',
-      'If an urge pulled you away, log the return. No effect on this rep either way.',
+      leaveMirrorPromptMessage(awaySeconds, prompt.elapsedAtReturn, targetMinutesRef.current * 60),
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -1351,6 +1351,7 @@ export function TimerView({
                       ? 'Almost gone. Let it break.'
                       : 'The comeback is the rep. Return to the task and count the win.'}
               </Animated.Text>
+              <Text className="mt-3 text-center text-xs text-ink-faint">Surf time doesn't count toward your focus.</Text>
             </Animated.View>
           ) : (
             <Animated.View key="running" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>

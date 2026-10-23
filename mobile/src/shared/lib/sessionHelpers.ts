@@ -1,4 +1,5 @@
 import { EscapeRoute, PauseBlock, SessionData, UnloggedEscape } from '../types';
+import { formatDurationLabel } from './dateTime';
 
 export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape {
   switch (route) {
@@ -66,4 +67,31 @@ export function subtractAwayTimeFromElapsed(
   if (target > 0 && elapsedWhenAwayStarted >= target) return currentElapsed;
   const floor = target > 0 && currentElapsed >= target ? target : 0;
   return Math.max(floor, currentElapsed - awaySeconds);
+}
+
+// Mirrors subtractAwayTimeFromElapsed at prompt time (current elapsed =
+// elapsedAtReturn), so the copy states what Log it will take off.
+export type AwayDeduction = { kind: 'secured' } | { kind: 'capped' } | { kind: 'full'; seconds: number };
+
+export function describeAwayDeduction(awaySeconds: number, elapsedAtReturn: number, target: number): AwayDeduction {
+  if (target > 0 && elapsedAtReturn - awaySeconds >= target) return { kind: 'secured' };
+  if (target > 0 && elapsedAtReturn >= target) return { kind: 'capped' };
+  return { kind: 'full', seconds: awaySeconds };
+}
+
+// shortcut: whole minutes round down (2m 30s shows as 2m), upgrade if the owner wants exact seconds shown.
+function formatAwayAmount(seconds: number): string {
+  return seconds < 60 ? `${seconds} s` : formatDurationLabel(Math.floor(seconds / 60));
+}
+
+export function leaveMirrorPromptMessage(awaySeconds: number, elapsedAtReturn: number, target: number): string {
+  const away = formatAwayAmount(awaySeconds);
+  const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, target);
+  if (deduction.kind === 'secured') {
+    return `You were away for ${away}. Nothing comes off your focus time, because you had already reached your target. If an urge pulled you away, tap Log it to record it.`;
+  }
+  if (deduction.kind === 'capped') {
+    return `You were away for ${away}. If an urge pulled you away, tap Log it. Your focus time stays at your target.`;
+  }
+  return `You were away for ${away}. If an urge pulled you away, tap Log it. ${formatAwayAmount(deduction.seconds)} comes off your focus time.`;
 }

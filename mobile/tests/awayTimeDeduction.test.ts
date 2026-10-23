@@ -1,4 +1,9 @@
-import { resolveLeaveMirrorCorrection, subtractAwayTimeFromElapsed } from '../src/shared/lib/sessionHelpers';
+import {
+  describeAwayDeduction,
+  leaveMirrorPromptMessage,
+  resolveLeaveMirrorCorrection,
+  subtractAwayTimeFromElapsed,
+} from '../src/shared/lib/sessionHelpers';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -61,4 +66,70 @@ test('a quick response keeps the existing target-floor behavior', () => {
 
   assert.ok(correction);
   assert.strictEqual(correction.elapsedSeconds, 1500);
+});
+
+// The leave prompt names the amount before the user taps Log it, so these pin
+// the variant it shows to what subtractAwayTimeFromElapsed really removes.
+test('leave prompt deduction is full when the rep was still under target at return', () => {
+  assert.deepStrictEqual(describeAwayDeduction(300, 1300, 1500), { kind: 'full', seconds: 300 });
+});
+
+test('leave prompt deduction is secured when the target was reached before leaving', () => {
+  assert.deepStrictEqual(describeAwayDeduction(300, 1900, 1500), { kind: 'secured' });
+  assert.deepStrictEqual(describeAwayDeduction(300, 1800, 1500), { kind: 'secured' }, 'exactly at target counts as reached');
+});
+
+test('leave prompt deduction is capped when the away time would pull focus below target', () => {
+  assert.deepStrictEqual(describeAwayDeduction(300, 1600, 1500), { kind: 'capped' });
+  assert.deepStrictEqual(describeAwayDeduction(300, 1500, 1500), { kind: 'capped' });
+});
+
+test('leave prompt deduction with no target is full', () => {
+  assert.deepStrictEqual(describeAwayDeduction(300, 1900, 0), { kind: 'full', seconds: 300 });
+});
+
+test('leave prompt deduction variant matches what subtractAwayTimeFromElapsed removes', () => {
+  for (const awaySeconds of [60, 300, 600]) {
+    for (const elapsedAtReturn of [600, 1000, 1400, 1500, 1600, 1800, 1900, 2100]) {
+      for (const target of [0, 1500]) {
+        if (elapsedAtReturn < awaySeconds) continue;
+        const kept = subtractAwayTimeFromElapsed(elapsedAtReturn, awaySeconds, target, elapsedAtReturn);
+        const variant = describeAwayDeduction(awaySeconds, elapsedAtReturn, target);
+        const context = `away ${awaySeconds}, return ${elapsedAtReturn}, target ${target}`;
+        if (variant.kind === 'secured') {
+          assert.strictEqual(kept, elapsedAtReturn, context);
+        } else if (variant.kind === 'capped') {
+          assert.strictEqual(kept, target, context);
+        } else {
+          assert.strictEqual(elapsedAtReturn - kept, variant.seconds, context);
+        }
+      }
+    }
+  }
+});
+
+test('leave prompt message says how much focus time comes off for each variant', () => {
+  assert.strictEqual(
+    leaveMirrorPromptMessage(300, 1300, 1500),
+    'You were away for 5m. If an urge pulled you away, tap Log it. 5m comes off your focus time.',
+  );
+  assert.strictEqual(
+    leaveMirrorPromptMessage(300, 1600, 1500),
+    'You were away for 5m. If an urge pulled you away, tap Log it. Your focus time stays at your target.',
+  );
+  assert.strictEqual(
+    leaveMirrorPromptMessage(300, 1900, 1500),
+    'You were away for 5m. Nothing comes off your focus time, because you had already reached your target. If an urge pulled you away, tap Log it to record it.',
+  );
+});
+
+test('leave prompt message shows seconds under a minute and whole minutes (rounded down) above it', () => {
+  assert.strictEqual(
+    leaveMirrorPromptMessage(45, 1000, 1500),
+    'You were away for 45 s. If an urge pulled you away, tap Log it. 45 s comes off your focus time.',
+  );
+  assert.strictEqual(
+    leaveMirrorPromptMessage(150, 1000, 1500),
+    'You were away for 2m. If an urge pulled you away, tap Log it. 2m comes off your focus time.',
+  );
 });
