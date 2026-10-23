@@ -81,7 +81,7 @@ test('rep editor clamps urge timing to a shortened actual duration', () => {
     actualMinutes: '5',
     targetHours: '0',
     targetMinutes: '30',
-    outcome: 'completed',
+    outcome: 'failed',
   });
 
   assert.strictEqual(updated.durationSeconds, 300);
@@ -106,10 +106,59 @@ test('rep editor leaves in-bounds urge timing untouched when duration is extende
     actualMinutes: '30',
     targetHours: '0',
     targetMinutes: '30',
-    outcome: 'completed',
+    outcome: 'failed',
   });
 
   const urge = updated.pauses?.[0];
   assert.strictEqual(urge?.pausedAtElapsedSeconds, 60);
   assert.strictEqual(urge?.returnedToFocusAtElapsedSeconds, 90);
+});
+
+// TEM-318: Log's edit goes through applyRepEdits, which refuses Clean on a rep with an
+// urge or a named escape route and keeps the stored outcome. A rep already saved as Clean stays Clean.
+test('rep editor refuses Clean on a rep with an urge and keeps the stored outcome', () => {
+  const repWithUrge: SessionData = {
+    ...rep,
+    outcome: 'returned',
+    pauses: [{ type: 'urge', startTime: rep.startTime + 60 * 1_000, durationSeconds: 30, pausedAtElapsedSeconds: 60, returnedToFocusAtElapsedSeconds: 90 }],
+  };
+  const updated = applyRepEdits(repWithUrge, {
+    goal: repWithUrge.goal,
+    actualHours: '0',
+    actualMinutes: '10',
+    targetHours: '0',
+    targetMinutes: '10',
+    outcome: 'completed',
+  });
+  assert.strictEqual(updated.outcome, 'returned');
+});
+
+test('rep editor refuses Clean on a rep with a named escape route and keeps the stored outcome', () => {
+  const repWithRoute: SessionData = { ...rep, outcome: 'failed', actualEscapeRoutes: ['Phone'] };
+  const updated = applyRepEdits(repWithRoute, {
+    goal: repWithRoute.goal,
+    actualHours: '0',
+    actualMinutes: '10',
+    targetHours: '0',
+    targetMinutes: '10',
+    outcome: 'completed',
+  });
+  assert.strictEqual(updated.outcome, 'failed');
+});
+
+test('rep editor keeps a rep already saved as Clean Clean when it still has an urge', () => {
+  const cleanWithUrge: SessionData = {
+    ...rep,
+    outcome: 'completed',
+    pauses: [{ type: 'urge', startTime: rep.startTime + 60 * 1_000, durationSeconds: 30, pausedAtElapsedSeconds: 60, returnedToFocusAtElapsedSeconds: 90 }],
+  };
+  const updated = applyRepEdits(cleanWithUrge, {
+    goal: cleanWithUrge.goal,
+    actualHours: '0',
+    actualMinutes: '10',
+    targetHours: '0',
+    targetMinutes: '10',
+    outcome: 'completed',
+  });
+  assert.strictEqual(updated.outcome, 'completed');
 });

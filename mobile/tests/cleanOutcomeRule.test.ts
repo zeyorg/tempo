@@ -1,4 +1,5 @@
-import { canSaveAsClean } from '../src/shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, guardCleanOutcome } from '../src/shared/lib/trainingMetrics';
+import type { PauseBlock, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -24,4 +25,60 @@ test('removing the last urge or escape route re-allows Clean', () => {
   assert.strictEqual(canSaveAsClean(0, 0), true);
   assert.strictEqual(canSaveAsClean(0, 1), false);
   assert.strictEqual(canSaveAsClean(0, 0), true);
+});
+
+// TEM-318 save-time guard: a save that asks for Clean on a rep with an urge or an
+// escape route keeps the stored outcome, unless the stored outcome is already Clean.
+const urge: PauseBlock = { type: 'urge', startTime: 2_000, durationSeconds: 30, pausedAtElapsedSeconds: 60, returnedToFocusAtElapsedSeconds: 90 };
+
+function savedRep(overrides: Partial<SessionData> = {}): SessionData {
+  return {
+    id: 'rep',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime: 1_000,
+    endTime: 601_000,
+    durationSeconds: 600,
+    targetDurationMinutes: 10,
+    goal: 'Read',
+    ...overrides,
+  };
+}
+
+test('save guard refuses Clean on a rep with an urge and keeps the stored outcome', () => {
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ pauses: [urge] }), 'failed'), 'failed');
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ pauses: [urge] }), 'returned'), 'returned');
+});
+
+test('save guard refuses Clean on a rep with a named escape route', () => {
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoutes: ['Phone'] }), 'failed'), 'failed');
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoute: 'Email' }), undefined), undefined);
+});
+
+test('save guard lets an already-Clean rep be re-saved as Clean, even with an urge', () => {
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ pauses: [urge] }), 'completed'), 'completed');
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoutes: ['Phone'] }), 'completed'), 'completed');
+});
+
+test('save guard allows Clean on a rep with no urge and no escape route', () => {
+  assert.strictEqual(guardCleanOutcome('completed', savedRep(), 'failed'), 'completed');
+});
+
+test('save guard passes Returned and Escaped through unchanged', () => {
+  assert.strictEqual(guardCleanOutcome('returned', savedRep({ pauses: [urge] }), 'completed'), 'returned');
+  assert.strictEqual(guardCleanOutcome('failed', savedRep({ actualEscapeRoutes: ['Phone'] }), 'completed'), 'failed');
+});
+
+// Rate: after a recovered rep's urge is removed, Clean is allowed again but is not
+// selected until the user taps it, so a saved outcome never changes silently.
+test('removing the last urge from a recovered rep allows Clean without selecting it', () => {
+  assert.strictEqual(canSaveAsClean(0, 0), true);
+  assert.strictEqual(canSelectClean(0, 0, true), false);
+});
+
+test('Clean is selectable only when no urge or route blocks it and no recovered urge was edited', () => {
+  assert.strictEqual(canSelectClean(0, 0, false), true);
+  assert.strictEqual(canSelectClean(1, 0, false), false);
+  assert.strictEqual(canSelectClean(0, 1, false), false);
 });

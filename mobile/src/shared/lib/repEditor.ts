@@ -1,5 +1,6 @@
 import type { PauseBlock, RepOutcome, SessionData } from '../types';
 import { nextSemanticEditTime } from './semanticEditClock';
+import { guardCleanOutcome } from './trainingMetrics';
 
 type RepEditInput = {
   goal: string;
@@ -52,7 +53,7 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
     durationSeconds,
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
-    outcome: input.outcome,
+    outcome: guardCleanOutcome(input.outcome, session, session.outcome),
     pauses: clampPausesToDuration(session.pauses, durationSeconds),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };

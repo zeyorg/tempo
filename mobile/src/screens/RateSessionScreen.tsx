@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { canSaveAsClean, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -147,8 +147,10 @@ export function RateSession({
   } as SessionData;
 
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
+  // Set when a recovered rep's urge is added or removed; the user's own outcome tap clears it (TEM-318).
+  const [cleanRetired, setCleanRetired] = useState(false);
   // Clean needs no urge and no named escape route (TEM-318). Live, so removing
-  // the route or a recovered-rep urge makes Clean available again.
+  // the route or a recovered-rep urge makes Clean allowed again.
   const cleanAllowed = canSaveAsClean(urgePauses.length, routes.length);
   // The chosen outcome before the Clean rule: a manual pick, or the derived default.
   const [pickedOutcome, setPickedOutcome] = useState<RepOutcome>(
@@ -160,7 +162,9 @@ export function RateSession({
   const cleanFallbackOutcome: RepOutcome =
     hadUrge && hasMeaningfulReturn(isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome) ? 'returned' : 'failed';
   const selectedOutcome: RepOutcome =
-    !isRecovery && pickedOutcome === 'completed' && !cleanAllowed ? cleanFallbackOutcome : pickedOutcome;
+    !isRecovery && pickedOutcome === 'completed' && !canSelectClean(urgePauses.length, routes.length, cleanRetired)
+      ? cleanFallbackOutcome
+      : pickedOutcome;
 
   // Re-derive the outcome whenever the edited duration changes, unless the
   // user has already made an explicit choice via handleOutcomeSelect.
@@ -189,6 +193,7 @@ export function RateSession({
 
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
+    setCleanRetired(false);
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
     if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
@@ -256,6 +261,7 @@ export function RateSession({
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
 
   const changeRecoveredUrgeCount = (delta: number) => {
+    setCleanRetired(true);
     setRecoveredUrgePauses(prev => {
       if (delta < 0) return prev.slice(0, Math.max(0, prev.length - 1));
       const elapsed = Math.max(0, Math.min(editedDurationSeconds, Math.round(editedDurationSeconds / (prev.length + 2))));

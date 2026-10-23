@@ -1,4 +1,4 @@
-import { EscapeRoute, PauseBlock, SessionData } from '../types';
+import { EscapeRoute, PauseBlock, RepOutcome, SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
@@ -94,6 +94,23 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
 // Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
 export function canSaveAsClean(urgeCount: number, escapeRouteCount: number): boolean {
   return urgeCount === 0 && escapeRouteCount === 0;
+}
+
+// Rate selects Clean only while the rule allows it and no recovered-rep urge edit has
+// retired the Clean default; the user's own tap on Clean clears the retirement.
+export function canSelectClean(urgeCount: number, escapeRouteCount: number, cleanRetired: boolean): boolean {
+  return canSaveAsClean(urgeCount, escapeRouteCount) && !cleanRetired;
+}
+
+// Save-time backstop for Clean (TEM-318). A refused Clean keeps the stored outcome, so a rep
+// already saved as Clean stays Clean and nothing else is invented.
+export function guardCleanOutcome(
+  requested: RepOutcome | undefined,
+  rep: SessionData,
+  storedOutcome: RepOutcome | undefined,
+): RepOutcome | undefined {
+  if (requested !== 'completed' || canSaveAsClean(getUrgeCount(rep), getActualEscapeRoutes(rep).length)) return requested;
+  return storedOutcome;
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {

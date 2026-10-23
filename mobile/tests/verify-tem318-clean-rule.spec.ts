@@ -189,7 +189,7 @@ test('Rate: a rep with an urge cannot be saved as Clean, and Returned still need
   await expectNotChosen(page, 'Clean');
 });
 
-test('Rate: removing the last urge from a recovered rep re-enables Clean', async ({ page }) => {
+test('Rate: removing the last urge from a recovered rep allows Clean without selecting it', async ({ page }) => {
   const startTime = Date.now() - 11 * 60 * 60 * 1000;
   const savedAt = startTime + 5 * 60 * 1000;
   await page.addInitScript(({ startTime, savedAt }) => {
@@ -229,8 +229,11 @@ test('Rate: removing the last urge from a recovered rep re-enables Clean', async
   await expectHint(page, true);
   await page.getByRole('button', { name: 'Remove an urge' }).click();
   await expectEnabled(page, 'Clean');
-  await expectChosen(page, 'Clean');
+  await expectNotChosen(page, 'Clean');
+  await expectChosen(page, 'Escaped');
   await expectHint(page, false);
+  await outcomeButton(page, 'Clean').click();
+  await expectChosen(page, 'Clean');
 });
 
 test('Edit: a rep with an urge cannot be changed to Clean, and Returned and Escaped stay available', async ({ page }) => {
