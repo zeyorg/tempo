@@ -111,3 +111,12 @@ test('AppRoot schedules the reminder for a trial purchase and cancels it when th
   assert.ok(source.includes("if (result.status === 'purchased' && result.trialStarted) void scheduleTrialReminder(new Date());"));
   assert.ok(source.includes('if (isPremiumTrialCancelled(info)) void cancelTrialReminder();'));
 });
+
+test('an in-app trial asks for notification permission before the Apple sheet, so its reminder can be scheduled', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const start = source.indexOf('const handleUpgrade = useCallback');
+  const purchase = source.indexOf('await purchaseRevenueCatPlan(ownerId, plan);', start);
+
+  assert.ok(start !== -1 && purchase !== -1);
+  assert.ok(source.slice(start, purchase).includes('if (latestDetails.trialEligible) await requestNotificationPermission();'));
+});

@@ -170,9 +170,10 @@ export function getPlanFinePrint(
   if (betaUnlock) return 'Free while Tempo is in beta';
   if (!localizedPrice) return 'App Store pricing is unavailable right now';
   const priceLabel = getPlanPriceLabel(plan, localizedPrice);
+  // No final period: every caller adds one. Renewal is stated on each purchase surface (Apple 3.1.2).
   return trialEligible
-    ? `${PAYWALL_TRIAL.trialDays}-day free trial, then ${priceLabel}`
-    : `Billed today at ${priceLabel}`;
+    ? `${PAYWALL_TRIAL.trialDays}-day free trial, then ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`
+    : `Billed today at ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`;
 }
 
 export function getBillingDate(startDate: Date = new Date(), trialDays = PAYWALL_TRIAL.trialDays) {

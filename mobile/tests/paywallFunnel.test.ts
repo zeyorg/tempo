@@ -38,8 +38,8 @@ test('eligible trial and renewal disclosures use the localized store price', () 
   assert.strictEqual(copy.ctaLabel, 'Start 7-day free trial');
   assert.strictEqual(copy.trialBadge, '7-day free trial');
   assert.strictEqual(copy.confirmationSubhead, 'Review the trial and billing details before the final tap.');
-  assert.strictEqual(getPlanFinePrint('annual', '€39,99', true), '7-day free trial, then €39,99/year');
-  assert.strictEqual(getPlanFinePrint('annual', '€39,99', false), 'Billed today at €39,99/year');
+  assert.strictEqual(getPlanFinePrint('annual', '€39,99', true), '7-day free trial, then €39,99/year. Renews automatically. Cancel anytime in Apple settings');
+  assert.strictEqual(getPlanFinePrint('annual', '€39,99', false), 'Billed today at €39,99/year. Renews automatically. Cancel anytime in Apple settings');
 });
 
 test('paywall trial metadata drives its billing date', () => {

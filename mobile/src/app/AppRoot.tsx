@@ -397,6 +397,8 @@ function TempoApp() {
       if (typeof signedInOrResult !== 'string') return signedInOrResult;
       ownerId = signedInOrResult;
     }
+    // A trial asks for notifications here, so its day-5 reminder can be scheduled after purchase.
+    if (latestDetails.trialEligible) await requestNotificationPermission();
     const purchaseGeneration = revenueCatAccountGenerationRef.current;
     const result = await purchaseRevenueCatPlan(ownerId, plan);
     if (purchaseGeneration !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) {
