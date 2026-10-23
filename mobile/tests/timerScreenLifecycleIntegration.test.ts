@@ -49,6 +49,7 @@ const runtime: any = {
   cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
   scheduler: null as Scheduler | null,
   focusCalls: [] as { node: unknown; eventType: unknown }[],
+  legacyFocusCalls: [] as unknown[],
 };
 
 function resetRuntime() {
@@ -58,6 +59,7 @@ function resetRuntime() {
   runtime.alerts = [];
   runtime.progress = [];
   runtime.focusCalls = [];
+  runtime.legacyFocusCalls = [];
   runtime.registrations = [];
   runtime.liveActivityStarts = [];
   runtime.liveActivityStartResults = [];
@@ -218,7 +220,7 @@ const reactNative: any = {
   // Legacy focus APIs are stubbed so a revert to the old focus call fails by assertion, not by an uncaught throw.
   AccessibilityInfo: {
     sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); },
-    setAccessibilityFocus: () => {},
+    setAccessibilityFocus: (tag: unknown) => { runtime.legacyFocusCalls.push(tag); },
   },
   findNodeHandle: (node: unknown) => node,
   Pressable: dummy,
@@ -949,7 +951,7 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   assert.ok(hidden.some(root => findElement(root, node => node.props?.label === 'Leave early')), 'Leave early is hidden while the sheet is open');
   assert.ok(hidden.every(root => root.props.importantForAccessibility === 'no-hide-descendants'), 'Android hides the same containers');
   assert.ok(!hidden.some(root => findElement(root, node => node.props?.accessibilityViewIsModal === true)), 'the sheet itself is never hidden');
-  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  const scrim = findElement(sheet, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
   assert.ok(scrim, 'the tap-only scrim is in the sheet overlay');
   assert.strictEqual(scrim.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
 
@@ -973,6 +975,7 @@ test('TEM-292: VoiceOver focus moves to the finish-early title on open and back 
   await waitMs(FOCUS_SETTLE_MS);
   const trigger = findElement(mount.tree, node => node.props?.accessibilityLabel === "I'm done early. Finish the rep now");
   assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet has faded out');
+  assert.deepStrictEqual(runtime.legacyFocusCalls, [], 'the deprecated setAccessibilityFocus is never called');
   mount.unmount();
 }));
 
