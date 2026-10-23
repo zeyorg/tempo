@@ -147,7 +147,7 @@ export function RateSession({
   } as SessionData;
 
   const [routes, setRoutes] = useState<EscapeRoute[]>([]);
-  // Set when a recovered rep's urge is added or removed; the user's own outcome tap clears it (TEM-318).
+  // A blocker edit retires the implicit Clean default; the user's Clean tap restores it (TEM-318).
   const [cleanRetired, setCleanRetired] = useState(false);
   // Clean needs no urge and no named escape route (TEM-318). Live, so removing
   // the route or a recovered-rep urge makes Clean allowed again.
@@ -193,7 +193,7 @@ export function RateSession({
 
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
-    setCleanRetired(false);
+    if (o === 'completed') setCleanRetired(false);
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
     if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
@@ -257,8 +257,10 @@ export function RateSession({
     setAddingTag(false);
   };
 
-  const toggleRoute = (r: EscapeRoute) =>
+  const toggleRoute = (r: EscapeRoute) => {
+    setCleanRetired(true);
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
+  };
 
   const changeRecoveredUrgeCount = (delta: number) => {
     setCleanRetired(true);
@@ -616,7 +618,7 @@ export function RateSession({
                   <Text className="text-xs text-ink-faint">Pick all that applied</Text>
                 </View>
                 {routes.length > 0 && (
-                  <MotionPressable onPress={() => { setRoutes([]); setShowEscape(false); }} accessibilityRole="button">
+                  <MotionPressable onPress={() => { setCleanRetired(true); setRoutes([]); setShowEscape(false); }} accessibilityRole="button">
                     <Text className="text-xs text-ink-faint">Clear</Text>
                   </MotionPressable>
                 )}

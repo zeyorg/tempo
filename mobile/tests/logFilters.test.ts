@@ -209,7 +209,11 @@ test('matchesOutcomeFilter: escaped matches failed reps only', () => {
 });
 
 test('matchesOutcomeFilter: non-rep sessions never match a specific outcome', () => {
-  const urge = session({ isEmergencyUrge: true });
+  const urge = session({
+    isEmergencyUrge: true,
+    outcome: 'completed',
+    pauses: [{ type: 'urge', startTime: Date.now() - 30_000, durationSeconds: 30 }],
+  });
   const reset = session({ mode: 'Recovery' });
   for (const f of ['clean', 'returned', 'escaped'] as const) {
     assert.strictEqual(matchesOutcomeFilter(urge, f), false, `urge should not match '${f}'`);

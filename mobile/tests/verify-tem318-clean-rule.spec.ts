@@ -146,7 +146,7 @@ test('Rate: a rep with no urge and no escape route can still be saved as Clean',
   await expect.poll(async () => (await storedSession(page, 'tem318-rate-rep'))?.outcome).toBe('completed');
 });
 
-test('Rate: naming an escape route disables Clean with the hint, defaults to Escaped, and Clean returns when the route is cleared', async ({ page }) => {
+test('Rate: clearing an escape route makes Clean available but does not select it', async ({ page }) => {
   await openRate(page, false);
   await page.getByRole('button', { name: 'Add an escape route', exact: true }).click();
   await page.getByRole('button', { name: 'Phone', exact: true }).click();
@@ -157,11 +157,14 @@ test('Rate: naming an escape route disables Clean with the hint, defaults to Esc
   await expectEnabled(page, 'Escaped');
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expectEnabled(page, 'Clean');
-  await expectChosen(page, 'Clean');
+  await expectNotChosen(page, 'Clean');
+  await expectChosen(page, 'Escaped');
   await expectHint(page, false);
+  await outcomeButton(page, 'Clean').click();
+  await expectChosen(page, 'Clean');
 });
 
-test('Rate: a manual Clean pick moves to Escaped when a route is named, and Clean returns when the route is cleared', async ({ page }) => {
+test('Rate: a manual Clean pick stays retired after a route is cleared until the user taps Clean again', async ({ page }) => {
   await openRate(page, false);
   await outcomeButton(page, 'Escaped').click();
   await outcomeButton(page, 'Clean').click();
@@ -172,8 +175,11 @@ test('Rate: a manual Clean pick moves to Escaped when a route is named, and Clea
   await expectChosen(page, 'Escaped');
   await expectHint(page, true);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
-  await expectChosen(page, 'Clean');
+  await expectNotChosen(page, 'Clean');
+  await expectChosen(page, 'Escaped');
   await expectHint(page, false);
+  await outcomeButton(page, 'Clean').click();
+  await expectChosen(page, 'Clean');
 });
 
 test('Rate: a rep with an urge cannot be saved as Clean, and Returned still needs a real return', async ({ page }) => {
