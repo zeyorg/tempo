@@ -68,6 +68,11 @@ function openingTagsBefore(source: string, marker: string): string[] {
   return tags;
 }
 
+test('openingTagsBefore reads the opening tag of every marker occurrence', () => {
+  const marker = '{Math.round(rangeReturnRate * 100)}%';
+  assert.deepStrictEqual(openingTagsBefore(`<Text a>${marker}${marker}</Text>`, marker), ['<Text a>', '<Text a>']);
+});
+
 test('Return rate percentage does not disable font scaling or lock to one line', () => {
   const tags = openingTagsBefore(analyticsSource, '{Math.round(rangeReturnRate * 100)}%');
   assert.equal(tags.length, 1);
