@@ -56,3 +56,26 @@ test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlappin
     /accessibilityRole="button"\s+accessibilityLabel="Show next week"\s+className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"\s+hitSlop=\{\{ top: 4, bottom: 4, left: 0, right: 8 \}\}/,
   );
 });
+
+// The opening <Text ...> tag around each occurrence of `marker` in a screen's source.
+function openingTagsBefore(source: string, marker: string): string[] {
+  return source.split(marker).slice(0, -1).map((before) => {
+    const tagStart = before.lastIndexOf('<Text');
+    return before.slice(tagStart, before.indexOf('>', tagStart) + 1);
+  });
+}
+
+test('Return rate percentage follows Dynamic Type and is not locked to one line', () => {
+  const tags = openingTagsBefore(analyticsSource, '{Math.round(rangeReturnRate * 100)}%');
+  assert.equal(tags.length, 1);
+  for (const tag of tags) {
+    assert.doesNotMatch(tag, /allowFontScaling/);
+    assert.doesNotMatch(tag, /numberOfLines/);
+    assert.match(tag, /lineHeight: TYPE_STYLES\.body24\.lineHeight/);
+  }
+});
+
+test('the other Return rate percentages keep their size props', () => {
+  const tag = `<Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>`;
+  assert.equal(analyticsSource.split(tag).length - 1, 2);
+});

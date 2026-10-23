@@ -1297,8 +1297,6 @@ function PremiumTrendsCard({
           {rangeReturnRate !== null && (
             <Text
               className="min-w-[68px] text-right text-2xl font-bold text-ink"
-              numberOfLines={1}
-              allowFontScaling={false}
               style={{ fontVariant: ['tabular-nums'], lineHeight: TYPE_STYLES.body24.lineHeight }}
             >
               {Math.round(rangeReturnRate * 100)}%
