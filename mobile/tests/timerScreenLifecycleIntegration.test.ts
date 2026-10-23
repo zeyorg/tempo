@@ -974,7 +974,7 @@ test('TEM-292: VoiceOver focus moves to the finish-early title on open and back 
   mount.render();
   await waitMs(FOCUS_SETTLE_MS);
   const trigger = findElement(mount.tree, node => node.props?.accessibilityLabel === "I'm done early. Finish the rep now");
-  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet has faded out');
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet closes');
   assert.deepStrictEqual(runtime.legacyFocusCalls, [], 'the deprecated setAccessibilityFocus is never called');
   mount.unmount();
 }));
