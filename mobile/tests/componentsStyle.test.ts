@@ -58,12 +58,14 @@ test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlappin
 });
 
 // The opening <Text ...> tag around each occurrence of `marker` in a screen's source.
-// shortcut: the scan stops at the first '>', and takes the nearest '<Text' before the marker (which also matches <TextInput or a closed nested <Text>), so an earlier '>' or a nested tag can hide the real prop, upgrade to a JSX parser if a guard needs exact tags.
+// shortcut: the scan stops at the first '>', and takes the nearest '<Text' before each marker (which also matches <TextInput or a closed nested <Text>), so an earlier '>' or a nested tag can hide the real prop, upgrade to a JSX parser if a guard needs exact tags.
 function openingTagsBefore(source: string, marker: string): string[] {
-  return source.split(marker).slice(0, -1).map((before) => {
-    const tagStart = before.lastIndexOf('<Text');
-    return before.slice(tagStart, before.indexOf('>', tagStart) + 1);
-  });
+  const tags: string[] = [];
+  for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + marker.length)) {
+    const tagStart = source.lastIndexOf('<Text', at);
+    tags.push(source.slice(tagStart, source.indexOf('>', tagStart) + 1));
+  }
+  return tags;
 }
 
 test('Return rate percentage does not disable font scaling or lock to one line', () => {
