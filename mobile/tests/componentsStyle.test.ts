@@ -58,7 +58,7 @@ test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlappin
 });
 
 // The opening <Text ...> tag around each occurrence of `marker` in a screen's source.
-// shortcut: the scan stops at the first '>' in the tag, so a '>' inside an earlier prop can hide a later one; upgrade to a JSX attribute parser if a guard needs that.
+// shortcut: the scan stops at the first '>' and matches any '<Text' prefix (also <TextInput), so a '>' in an earlier prop can hide a later one; upgrade to a JSX parser if a guard needs exact tags.
 function openingTagsBefore(source: string, marker: string): string[] {
   return source.split(marker).slice(0, -1).map((before) => {
     const tagStart = before.lastIndexOf('<Text');
