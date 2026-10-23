@@ -1291,7 +1291,7 @@ function TrialConfirmationStep({
       icon: Clock3,
       label: `Day ${PAYWALL_TRIAL.trialDays}`,
       title: 'Billing',
-      detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews at ${priceLabel}. Cancel anytime in App Store settings.`,
+      detail: `On ${billingDate}, ${plan.label.toLowerCase()} renews automatically at ${priceLabel}. Cancel anytime in Apple settings.`,
       color: EMBER,
     },
   ];
@@ -1308,7 +1308,7 @@ function TrialConfirmationStep({
       icon: Clock3,
       label: 'Today',
       title: 'Billing',
-      detail: `Your ${plan.label.toLowerCase()} is billed today at ${priceLabel}. Cancel anytime.`,
+      detail: `Your ${plan.label.toLowerCase()} is billed today at ${priceLabel}. It renews automatically. Cancel anytime in Apple settings.`,
       color: EMBER,
     },
   ];

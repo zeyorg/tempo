@@ -52,8 +52,15 @@ test('paywall lets users retry a missing App Store price lookup', () => {
 test('trial confirmation shows its renewal price without promising an unavailable reminder', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
 
-  assert.ok(source.includes('renews at ${priceLabel}. Cancel anytime in App Store settings.'));
+  assert.ok(source.includes('renews automatically at ${priceLabel}. Cancel anytime in Apple settings.'));
   assert.ok(!source.includes('Tempo reminds you'));
+});
+
+test('purchase review sheet says the plan renews automatically', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
+
+  assert.ok(source.includes('is billed today at ${priceLabel}. It renews automatically. Cancel anytime in Apple settings.'));
+  assert.ok(!source.includes('is billed today at ${priceLabel}. Cancel anytime.'));
 });
 
 test('beta confirmation avoids promising future pricing notices', () => {
