@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { ScheduledRep, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
+import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
 
 let cached: any = null;
 const DAILY_REMINDER_PREFIX = 'tempo-daily-';
@@ -456,4 +457,16 @@ export function shouldPromptForNotifications(userState: UserState): boolean {
   if (userState.preferences?.notificationsAsked) return false;
   const focusReps = userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60).length;
   return focusReps >= 1;
+}
+
+export async function scheduleTrialReminder(trialStart: Date): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  const N = await getNotifs();
+  return N ? scheduleTrialReminderWith(N, trialStart) : false;
+}
+
+export async function cancelTrialReminder(): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
+  const N = await getNotifs();
+  return N ? cancelTrialReminderWith(N) : true;
 }

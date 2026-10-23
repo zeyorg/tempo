@@ -30,7 +30,7 @@ export interface RevenueCatSdk extends IdentitySdk {
 }
 
 export type RevenueCatResult =
-  | { status: 'purchased'; hasPremium: true }
+  | { status: 'purchased'; hasPremium: true; trialStarted?: boolean }
   | { status: 'restored'; hasPremium: true }
   | { status: 'nothing_to_restore'; hasPremium: false }
   | { status: 'pending'; hasPremium?: boolean }
@@ -69,6 +69,16 @@ const PACKAGE_ID: Record<PaywallPlan, string> = {
 
 export function hasPremiumEntitlement(customerInfo: CustomerInfo): boolean {
   return Boolean(customerInfo.entitlements.active.tempo_premium?.isActive);
+}
+
+export function isPremiumTrial(customerInfo: CustomerInfo): boolean {
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  return Boolean(entitlement?.isActive) && String(entitlement?.periodType).toUpperCase() === 'TRIAL';
+}
+
+// A trial the user switched off (for example in Apple settings): its reminder would be wrong.
+export function isPremiumTrialCancelled(customerInfo: CustomerInfo): boolean {
+  return isPremiumTrial(customerInfo) && customerInfo.entitlements.active.tempo_premium?.willRenew === false;
 }
 
 export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
@@ -131,7 +141,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       const result = await sdk.purchasePackage(selectedPackage);
       const hasPremium = hasPremiumEntitlement(result.customerInfo);
       return hasPremium
-        ? { status: 'purchased', hasPremium: true }
+        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trialStarted: true } : {}) }
         : { status: 'error', message: 'Purchase completed, but Premium could not be confirmed. Restore purchases or contact support.' };
     } catch (error) {
       const sdk = await getSdk().catch(() => null);

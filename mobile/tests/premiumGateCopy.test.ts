@@ -49,11 +49,12 @@ test('paywall lets users retry a missing App Store price lookup', () => {
   assert.ok(source.includes('!canPurchase && !canRetryPrice'));
 });
 
-test('trial confirmation shows its renewal price without promising an unavailable reminder', () => {
+test('trial confirmation shows the reminder row only when notifications are allowed', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
 
   assert.ok(source.includes('renews automatically at ${priceLabel}. Cancel anytime in Apple settings.'));
-  assert.ok(!source.includes('Tempo reminds you'));
+  assert.ok(source.includes('...(reminderAllowed ? [reminderBeat] : []),'));
+  assert.ok(source.includes('Tempo reminds you on ${reminderDate}, ${PAYWALL_TRIAL.reminderTiming}.'));
 });
 
 test('purchase review sheet says the plan renews automatically', () => {

@@ -22,6 +22,8 @@ export type PaywallPlanOption = {
 
 export const PAYWALL_TRIAL = {
   trialDays: 7,
+  reminderDay: 5,
+  reminderTiming: '2 days before billing',
   accessLabel: 'Start training with Premium today.',
 } as const;
 
@@ -176,6 +178,12 @@ export function getPlanFinePrint(
 export function getBillingDate(startDate: Date = new Date(), trialDays = PAYWALL_TRIAL.trialDays) {
   const date = new Date(startDate);
   date.setDate(date.getDate() + trialDays);
+  return date;
+}
+
+export function getReminderDate(startDate: Date = new Date(), reminderDay = PAYWALL_TRIAL.reminderDay) {
+  const date = new Date(startDate);
+  date.setDate(date.getDate() + reminderDay);
   return date;
 }
 

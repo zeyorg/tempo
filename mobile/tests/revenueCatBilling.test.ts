@@ -3,6 +3,8 @@ import {
   createRevenueCatBilling,
   getRevenueCatStatusCopy,
   hasPremiumEntitlement,
+  isPremiumTrial,
+  isPremiumTrialCancelled,
   type RevenueCatSdk,
 } from '../src/modules/revenueCat';
 import type {
@@ -44,6 +46,7 @@ function fakeSdk(options: {
   restoreActive?: boolean;
   packages?: string[];
   purchaseGate?: Promise<void>;
+  purchaseInfo?: CustomerInfo;
 } = {}) {
   const calls: string[] = [];
   let anonymous = true;
@@ -85,7 +88,7 @@ function fakeSdk(options: {
       calls.push(`purchase:${selectedPackage.identifier}:start`);
       if (options.purchaseGate) await options.purchaseGate;
       if (options.purchaseError) throw { code: options.purchaseError };
-      info = customerInfo(options.active ?? true);
+      info = options.purchaseInfo ?? customerInfo(options.active ?? true);
       calls.push(`purchase:${selectedPackage.identifier}:end`);
       return { productIdentifier: 'com.tempo.premium', customerInfo: info } as never;
     },
@@ -103,6 +106,28 @@ function fakeSdk(options: {
   };
   return { sdk, calls };
 }
+
+function trialCustomerInfo(willRenew: boolean): CustomerInfo {
+  return {
+    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'TRIAL', willRenew } } },
+  } as unknown as CustomerInfo;
+}
+
+test('a purchase that starts a free trial reports trialStarted', async () => {
+  const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true) });
+
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+  assert.deepStrictEqual(result, { status: 'purchased', hasPremium: true, trialStarted: true });
+});
+
+test('trial state reads the Tempo entitlement: on trial, cancelled trial, and no entitlement', () => {
+  assert.strictEqual(isPremiumTrial(trialCustomerInfo(true)), true);
+  assert.strictEqual(isPremiumTrialCancelled(trialCustomerInfo(false)), true);
+  assert.strictEqual(isPremiumTrialCancelled(trialCustomerInfo(true)), false);
+  assert.strictEqual(isPremiumTrial(customerInfo(true)), false);
+  assert.strictEqual(isPremiumTrialCancelled(customerInfo(false)), false);
+});
 
 test('RevenueCat purchase uses the selected package and reports active Premium', async () => {
   const { sdk, calls } = fakeSdk({ active: true });

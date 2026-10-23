@@ -11,11 +11,12 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { DraggableSheet } from '../shared/components/DraggableSheet';
 import { PaywallView, PaywallContinueButton, FooterLinks } from '../shared/components/PaywallView';
+import { requestNotificationPermission } from '../shared/lib/notifications';
 import { TempoLogo } from '../shared/components/TempoLogo';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
-import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { useReducedMotionPreference } from '../shared/lib/motion';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import RNSlider from '@react-native-community/slider';
@@ -1262,6 +1263,26 @@ function TrialConfirmationStep({
   // While PAYWALL_LIVE is true there is no trial clock and no billing date, so
   // the countdown timeline would name a charge that never arrives. Show what
   // actually happens instead.
+  const reminderDate = formatPaywallDate(getReminderDate());
+  const reminderBeat = {
+    icon: Bell,
+    label: `Day ${PAYWALL_TRIAL.reminderDay}`,
+    title: 'Reminder',
+    detail: `Tempo reminds you on ${reminderDate}, ${PAYWALL_TRIAL.reminderTiming}.`,
+    color: CLAY,
+  };
+  const [reminderAllowed, setReminderAllowed] = useState(false);
+  // Asked when the trial sheet opens. The reminder row shows only if iOS allows notifications.
+  useEffect(() => {
+    if (!trialEligible || PAYWALL_LIVE) return;
+    let active = true;
+    void requestNotificationPermission().then(granted => {
+      if (active) setReminderAllowed(granted);
+    });
+    return () => {
+      active = false;
+    };
+  }, [trialEligible]);
   const betaBeats = [
     {
       icon: Check,
@@ -1287,6 +1308,7 @@ function TrialConfirmationStep({
       detail: PAYWALL_TRIAL.accessLabel,
       color: SAGE,
     },
+    ...(reminderAllowed ? [reminderBeat] : []),
     {
       icon: Clock3,
       label: `Day ${PAYWALL_TRIAL.trialDays}`,

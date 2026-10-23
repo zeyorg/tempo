@@ -26,7 +26,7 @@ import {
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
-import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
+import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -104,6 +104,7 @@ import {
   getRevenueCatPlanDetails,
   getRevenueCatPremium,
   manageRevenueCatSubscriptions,
+  isPremiumTrialCancelled,
   purchaseRevenueCatPlan,
   restoreRevenueCatPurchases,
   type RevenueCatPlanDetails,
@@ -404,6 +405,7 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
+    if (result.status === 'purchased' && result.trialStarted) void scheduleTrialReminder(new Date());
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
   const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {
@@ -1381,7 +1383,8 @@ function TempoApp() {
   useEffect(() => {
     let disposed = false;
     let unsubscribe = () => {};
-    void addRevenueCatCustomerInfoUpdateListener(() => {
+    void addRevenueCatCustomerInfoUpdateListener(info => {
+      if (isPremiumTrialCancelled(info)) void cancelTrialReminder();
       if (disposed || !authIdentityResolvedRef.current) return;
       void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
     }).then(removeListener => {
