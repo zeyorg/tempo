@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Platform, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import { Platform, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -25,6 +25,7 @@ export function MotionPressable({
   className?: string;
   sinkDepth?: number;
   style?: StyleProp<ViewStyle>;
+  ref?: React.Ref<View>;
 }) {
   const translateY = useSharedValue(0);
   const opacity = useSharedValue(disabled ? 0.45 : 1);
