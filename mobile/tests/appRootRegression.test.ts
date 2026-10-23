@@ -46,6 +46,18 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
   assert.ok(signedOut.includes('invalidateCloudAuthorization()'));
 });
 
+// TEM-276: analytics consent is restored once at launch. Sign-out, a rolled-back sign-in and
+// account deletion reset the analytics identity only after the account change succeeded.
+test('analytics consent and identity follow launch, sign-out, rollback and account deletion', () => {
+  const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+  const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
+  assert.strictEqual(appRoot.split('restoreAnalyticsConsent()').length - 1, 1, 'restored once at launch');
+  assert.ok(signedOut.indexOf('if (!outcome.ok)') < signedOut.indexOf('resetAnalyticsIdentity();'), 'sign-out resets after success');
+  assert.ok(deletion.indexOf('if (!outcome.ok)') < deletion.indexOf('resetAnalyticsIdentity();'), 'deletion resets after success');
+  assert.ok(rollback.includes('if (rollback.ok) resetAnalyticsIdentity();'), 'rolled-back sign-in resets when its sign-out succeeded');
+});
+
 test('deleting a logged rep records a durable session tombstone', () => {
   assert.match(appRoot, /recordSessionDeletion\(prev, id, nextSemanticEditTime\(\)\)/);
 });

@@ -34,6 +34,7 @@ import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
+import { resetAnalyticsIdentity, restoreAnalyticsConsent, trackScreen } from '../shared/lib/posthog';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -255,6 +256,11 @@ function TempoApp() {
   const [unreadableUserStateError, setUnreadableUserStateError] = useState<UnreadableUserStateError | null>(null);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
+  useEffect(() => { trackScreen(screen); }, [screen]);
+  // Stored consent only; nothing is created or sent unless the user already granted it.
+  useEffect(() => {
+    restoreAnalyticsConsent().catch(err => console.warn('[tempo] analytics consent restore failed:', err?.message ?? err));
+  }, []);
   // Read inside the deep-link handler below, whose effect only registers once
   // (stable deps) -- its closure would otherwise see whatever `screen` was
   // current at that one render forever (F-030).
@@ -1279,6 +1285,7 @@ function TempoApp() {
     if (isAccountBoundaryInProgress() || signInTokenRef.current !== token) return false;
     invalidateCloudAuthorization();
     const rollback = await authSignOut();
+    if (rollback.ok) resetAnalyticsIdentity();
     if (signInTokenRef.current !== token) return false;
     setCloudSyncStatus({ kind: 'error' });
     Alert.alert(
@@ -1591,6 +1598,7 @@ function TempoApp() {
     // before that fresh state can be processed, or a later sign-in would
     // still inherit the just-signed-out account's stale tracking.
     resetAchievementUnlockTracking();
+    resetAnalyticsIdentity();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       // The preflight marker remains durable, so a restart still refuses to
       // reveal the old account cache even if the final replacement fails.
@@ -1742,6 +1750,7 @@ function TempoApp() {
     // processed, or a later sign-in would still inherit the deleted
     // account's stale tracking.
     resetAchievementUnlockTracking();
+    resetAnalyticsIdentity();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState)).catch(err => {
       console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
     });
