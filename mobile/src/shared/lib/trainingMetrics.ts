@@ -91,6 +91,11 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   });
 }
 
+// Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
+export function canSaveAsClean(urgeCount: number, escapeRouteCount: number): boolean {
+  return urgeCount === 0 && escapeRouteCount === 0;
+}
+
 function getEscapeRouteCounts(sessions: SessionData[]) {
   return sessions.reduce<Record<string, number>>((counts, session) => {
     for (const route of getActualEscapeRoutes(session)) {
