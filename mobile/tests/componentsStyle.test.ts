@@ -57,8 +57,8 @@ test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlappin
   );
 });
 
-// The opening <Text ...> tag around each occurrence of `marker` in a screen's source.
-// shortcut: the scan stops at the first '>', and takes the nearest '<Text' before each marker (which also matches <TextInput or a closed nested <Text>), returns '' when no '<Text' precedes a marker, and lets an earlier '>' or a nested tag hide the real prop, upgrade to a JSX parser if a guard needs exact tags.
+// The nearest opening <Text ...> tag before each occurrence of `marker` in a screen's source. It is not checked to enclose the marker.
+// shortcut: the scan stops at the first '>', and takes the nearest '<Text' before each marker without checking it encloses the marker (so a closed sibling <Text>, a closed nested <Text>, or <TextInput can match), returns '' when no '<Text' precedes a marker, and lets an earlier '>' or a nested tag hide the real prop, upgrade to a JSX parser if a guard needs exact tags.
 function openingTagsBefore(source: string, marker: string): string[] {
   const tags: string[] = [];
   for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + marker.length)) {
