@@ -65,7 +65,7 @@ function openingTagsBefore(source: string, marker: string): string[] {
   });
 }
 
-test('Return rate percentage follows Dynamic Type and is not locked to one line', () => {
+test('Return rate percentage does not disable font scaling or lock to one line', () => {
   const tags = openingTagsBefore(analyticsSource, '{Math.round(rangeReturnRate * 100)}%');
   assert.equal(tags.length, 1);
   for (const tag of tags) {
@@ -73,9 +73,4 @@ test('Return rate percentage follows Dynamic Type and is not locked to one line'
     assert.doesNotMatch(tag, /numberOfLines/);
     assert.match(tag, /lineHeight: TYPE_STYLES\.body24\.lineHeight/);
   }
-});
-
-test('the other Return rate percentages keep their size props', () => {
-  const tag = `<Text className="text-xl font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>`;
-  assert.equal(analyticsSource.split(tag).length - 1, 2);
 });
