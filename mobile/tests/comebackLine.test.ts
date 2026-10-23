@@ -80,6 +80,16 @@ test('Rate line: a short return shows its real length against the minimum', () =
   assert.strictEqual(hasMeaningfulReturn(session), false);
 });
 
+test('Rate line: a recovered rep marks the inferred comeback length as estimated', () => {
+  const session = { ...rep([urge(120, 150)], 360), recoveredFromStaleRep: true };
+  assert.strictEqual(getRateComebackLine(session), 'Back on task 3.5 min (estimated) · needs 5 min');
+  assert.strictEqual(
+    getRateComebackLine({ ...session, outcome: 'returned' }),
+    'Finished · back on task 3.5 min (estimated)',
+  );
+  assert.strictEqual(deriveLiveRepOutcome(session), deriveLiveRepOutcome({ ...session, recoveredFromStaleRep: false }));
+});
+
 test('Rate line: a banked return shows its length', () => {
   const session = rep([urge(120, 150)], 750);
   assert.strictEqual(getRateComebackLine(session), 'Back on task 10.0 min · needs 5 min');
