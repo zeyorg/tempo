@@ -72,8 +72,5 @@ export function leaveMirrorPromptMessage(awaySeconds: number, deduction: AwayDed
   if (deduction.kind === 'secured') {
     return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. You had already reached your target, so it still counts. Not now keeps it as focus.`;
   }
-  if (deduction.kind === 'crossed') {
-    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time, so you're back under your target. Not now keeps it as focus.`;
-  }
   return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. Not now keeps it as focus.`;
 }

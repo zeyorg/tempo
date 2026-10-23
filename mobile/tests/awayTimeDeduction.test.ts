@@ -129,10 +129,10 @@ test('leave prompt copy: normal variant names the amount that comes off', () => 
   );
 });
 
-test('leave prompt copy: crossing variant says the rep is taken back under target', () => {
+test('leave prompt copy: crossed variant keeps the deduction amount without claiming target state', () => {
   assert.strictEqual(
     leaveMirrorPromptMessage(180, describeAwayDeduction(180, 1620, TARGET)),
-    "You were away for 3m. If an urge pulled you away, tap Log it: 3m comes off your focus time, so you're back under your target. Not now keeps it as focus.",
+    'You were away for 3m. If an urge pulled you away, tap Log it: 3m comes off your focus time. Not now keeps it as focus.',
   );
 });
 
