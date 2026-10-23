@@ -903,6 +903,18 @@ test('TimerView relaunch into running replaces the persisted idle nudge with one
 
 // TEM-320: the comeback line is the timer's only return status, so its wording, banking point, and size are pinned here.
 const RETURN_AT_2_30 = { type: 'urge' as const, startTime: 1_700_000_000_000, durationSeconds: 30, pausedAtElapsedSeconds: 120, returnedToFocusAtElapsedSeconds: 150 };
+const RETURN_SESSION_BASE = {
+  id: 'timer-comeback',
+  type: 'Focus' as const,
+  mode: 'Light' as const,
+  depth: 'Deep' as const,
+  startTime: 1_700_000_000_000,
+  endTime: 1_700_000_000_000,
+  durationSeconds: 0,
+  targetDurationMinutes: 25,
+  goal: 'Comeback',
+  rating: { focus: 'Strong' as const, energyAfter: 'Stable' as const, distraction: 'Low' as const },
+};
 
 function comebackLineIn(tree: any) {
   return findElement(tree, node => typeof node.props?.children === 'string' && /return in progress$|^Return banked/.test(node.props.children));
@@ -949,16 +961,3 @@ test('TEM-320: TimerView comeback line stays one line in tabular numerals at tex
   assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
   mount.unmount();
 }));
-
-const RETURN_SESSION_BASE = {
-  id: 'timer-comeback',
-  type: 'Focus' as const,
-  mode: 'Light' as const,
-  depth: 'Deep' as const,
-  startTime: 1_700_000_000_000,
-  endTime: 1_700_000_000_000,
-  durationSeconds: 0,
-  targetDurationMinutes: 25,
-  goal: 'Comeback',
-  rating: { focus: 'Strong' as const, energyAfter: 'Stable' as const, distraction: 'Low' as const },
-};

@@ -122,5 +122,7 @@ test('saved outcome: a banked return still derives Returned', () => {
 test('hasMeaningfulReturn flips exactly when the Rate line reaches the minimum', () => {
   // The return at 2:30 needs 300 seconds back: 299 is short, 300 banks.
   assert.strictEqual(hasMeaningfulReturn(rep([urge(120, 150)], 449)), false);
+  assert.strictEqual(getRateComebackLine(rep([urge(120, 150)], 449)), 'Back on task 4.9 min · needs 5 min');
   assert.strictEqual(hasMeaningfulReturn(rep([urge(120, 150)], 450)), true);
+  assert.strictEqual(getRateComebackLine(rep([urge(120, 150)], 450)), 'Back on task 5.0 min · needs 5 min');
 });
