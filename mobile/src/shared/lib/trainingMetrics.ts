@@ -77,13 +77,16 @@ export function getLongestComebackSeconds(session: SessionData): number | null {
   return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
 }
 
-// The Rate screen's comeback line. X and Y use the same helpers scoring uses. The line takes the longest of the urges with a saved return, measured to the end of the rep (from the urge when the rep has no duration), so a Returned rep can read 'No return recorded' or a return shorter than Y: Returned also comes from a reached target, an unrecorded urge's wall-clock span, or a deliberate rep finish after an urge (the Rate screen keeps that preset Returned).
+// The Rate screen's comeback line. X and Y use the same helpers scoring uses. The line takes the longest of the urges with a saved return, measured to the end of the rep (from the urge when the rep has no duration). A Returned rep can have no recorded return, or one shorter than Y, because a reached target, an unrecorded urge's wall-clock span, or a deliberate finish after an urge saves Returned; its copy then says it finished rather than fell short.
 export function getRateComebackLine(session: SessionData): string {
+  const savedAsReturned = getRepStatus(session) === 'returned';
   const longest = getLongestComebackSeconds(session);
-  if (longest === null) return 'No return recorded';
+  if (longest === null) return savedAsReturned ? 'Finished without a recorded return' : 'No return recorded';
   // X floors to a tenth of a minute, so for whole-minute targets it never reads as meeting the minimum before the rep does.
   const back = (Math.floor(longest / 6) / 10).toFixed(1);
-  const neededMinutes = getMinimumReturnSeconds((session.targetDurationMinutes || 0) * 60) / 60;
+  const minimumSeconds = getMinimumReturnSeconds((session.targetDurationMinutes || 0) * 60);
+  if (savedAsReturned && longest < minimumSeconds) return `Finished · back on task ${back} min`;
+  const neededMinutes = minimumSeconds / 60;
   // shortcut: Y rounds to a tenth of a minute (exact for whole-minute plans), upgrade to whole seconds if a target can be fractional.
   const needed = Number.isInteger(neededMinutes) ? String(neededMinutes) : neededMinutes.toFixed(1);
   return `Back on task ${back} min · needs ${needed} min`;

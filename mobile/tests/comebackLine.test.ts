@@ -107,6 +107,28 @@ test('Rate line: a return at the very end reads 0.0', () => {
   assert.strictEqual(getRateComebackLine(rep([urge(120, 360)], 360)), 'Back on task 0.0 min · needs 5 min');
 });
 
+test('Rate line: a Returned rep with no recorded return says it finished without one', () => {
+  // A deliberate finish after an urge saves Returned even with no return recorded (here the target was reached).
+  assert.strictEqual(getRateComebackLine({ ...rep([urge(120)], PLAN_MINUTES * 60), outcome: 'returned' }), 'Finished without a recorded return');
+});
+
+test('Rate line: a Returned rep under the minimum says it finished, with no needs comparison', () => {
+  // A deliberate finish after a short return saves Returned, so "needs 5 min" would read as a contradiction.
+  assert.strictEqual(getRateComebackLine({ ...rep([urge(120, 150)], 360), outcome: 'returned' }), 'Finished · back on task 3.5 min');
+});
+
+test('Rate line: a Returned rep that meets the minimum keeps the needs comparison', () => {
+  assert.strictEqual(getRateComebackLine({ ...rep([urge(120, 150)], 750), outcome: 'returned' }), 'Back on task 10.0 min · needs 5 min');
+});
+
+test('Rate line: an Escaped rep with a short return still shows the minimum', () => {
+  assert.strictEqual(getRateComebackLine({ ...rep([urge(120, 150)], 360), outcome: 'failed' }), 'Back on task 3.5 min · needs 5 min');
+});
+
+test('Rate line: an Escaped rep with no recorded return still says so', () => {
+  assert.strictEqual(getRateComebackLine({ ...rep([urge(120)], 360), outcome: 'failed' }), 'No return recorded');
+});
+
 test('saved outcome: a short return still derives Escaped', () => {
   const session = rep([urge(120, 150)], 360);
   assert.strictEqual(deriveLiveRepOutcome(session), 'failed');

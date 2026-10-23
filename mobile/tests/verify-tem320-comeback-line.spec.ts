@@ -98,3 +98,27 @@ test('a rep with no return says No return recorded on Rate', async ({ page }) =>
   await page.getByRole('button', { name: 'Save Rep', exact: true }).click();
   await expect.poll(() => latestSavedOutcome(page), { timeout: 10_000 }).toBe('completed');
 });
+
+test('a deliberate finish after a short return says it finished on Rate, and saves Returned', async ({ page }) => {
+  await startRepFromDashboard(page);
+  await page.getByRole('button', { name: 'I want to escape. Start an urge surf' }).click();
+  const returnButton = page.getByRole('button', { name: 'Return to task', exact: true });
+  await expect(returnButton).toBeVisible({ timeout: 60_000 });
+  await returnButton.click();
+
+  // The return is still short of the minimum, but a deliberate finish after an urge saves Returned.
+  const finishEarly = page.getByRole('button', { name: "I'm done early. Finish the rep now", exact: true });
+  const sheetTitle = page.getByText('Finish this rep early?', { exact: true });
+  const subSixtyWarning = page.getByText(/^Under 60 s\./);
+  await finishEarly.click();
+  // Under 60 s the first tap only shows the warning; the second tap opens the sheet.
+  await expect(sheetTitle.or(subSixtyWarning)).toBeVisible();
+  if (await subSixtyWarning.isVisible()) await finishEarly.click();
+  await expect(sheetTitle).toBeVisible();
+  await page.getByRole('button', { name: 'Finish rep', exact: true }).click();
+
+  await expect(page.getByRole('button', { name: 'Save Rep', exact: true })).toBeVisible();
+  await expect(page.getByText(/^Finished · back on task \d+\.\d min$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Save Rep', exact: true }).click();
+  await expect.poll(() => latestSavedOutcome(page), { timeout: 10_000 }).toBe('returned');
+});

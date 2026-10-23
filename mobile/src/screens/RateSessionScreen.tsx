@@ -392,7 +392,7 @@ export function RateSession({
             <Text className="mt-2 text-xs text-ink-faint">Clean needs no urges or escape routes.</Text>
           )}
           <Text className="mt-2 text-sm text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-            {getRateComebackLine(comebackRep)}
+            {getRateComebackLine({ ...comebackRep, outcome: selectedOutcome })}
           </Text>
         </View>
       )}
