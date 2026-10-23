@@ -223,7 +223,7 @@ export function TimerView({
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [awayTimeCorrectionRevision, setAwayTimeCorrectionRevision] = useState(0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
-  // VoiceOver lands on the sheet title when it opens and back on the trigger when it closes, whichever button closed it.
+  // VoiceOver lands on the sheet title when it opens and back on the trigger when it closes. Finish rep leaves the timer instead, so there is no trigger to return to.
   const finishEarlyTitleRef = useRef<Text>(null);
   const finishEarlyTriggerRef = useRef<View>(null);
   const finishEarlyWasOpenRef = useRef(false);
