@@ -23,6 +23,7 @@ test('analytics consent disclosure stays gated off by default', () => {
 test('signed-in copy says what PostHog receives, and only while the toggle is on', () => {
   assert.ok(settingsSource.includes('When this is on, PostHog receives a random analytics ID, screen names, onboarding steps, basic app-use events, app error types but not their messages, and limited events about reps, urges, and returns.'));
   assert.ok(settingsSource.includes('Events use broad duration and outcome categories, plus app version and device platform.'));
+  assert.ok(settingsSource.includes('Our server keeps a private record linking your account to this random analytics ID so we can find it if you delete your account.'), 'signed-in copy discloses the account-to-ID record used for deletion');
   assert.ok(settingsSource.includes('Your goals, notes, escape routes, account IDs, emails, and free text are not sent. You can turn this off any time in Settings.'));
 });
 

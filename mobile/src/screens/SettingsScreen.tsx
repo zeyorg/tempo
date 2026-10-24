@@ -827,6 +827,7 @@ export function SettingsView({
                 <>
                   <Text className="text-sm leading-5 text-ink-mute">When this is on, PostHog receives a random analytics ID, screen names, onboarding steps, basic app-use events, app error types but not their messages, and limited events about reps, urges, and returns.</Text>
                   <Text className="text-sm leading-5 text-ink-mute">Events use broad duration and outcome categories, plus app version and device platform.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Our server keeps a private record linking your account to this random analytics ID so we can find it if you delete your account.</Text>
                   <Text className="text-sm leading-5 text-ink-mute">Your goals, notes, escape routes, account IDs, emails, and free text are not sent. You can turn this off any time in Settings.</Text>
                 </>
               ) : (
