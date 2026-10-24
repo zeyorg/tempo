@@ -1,6 +1,10 @@
 const POSTHOG_API_HOST = 'https://eu.posthog.com';
 const MAPPING_TABLE = 'posthog_identity_mappings';
 const DELETE_BATCH_SIZE = 1000;
+// Caps pages per listing (about 1,000,000 mapping rows at the batch size).
+const MAX_LISTING_PAGES = 1000;
+// Caps listing passes that find unsent IDs (the first listing included); past it, fail closed.
+const MAX_LISTING_PASSES = 5;
 
 type MappingRow = { analytics_id: string };
 type QueryResult<T> = PromiseLike<{ data: T | null; error: unknown }>;
@@ -59,6 +63,29 @@ function deletionResponseFailed(payload: unknown): boolean {
   return result.events_queued_for_deletion !== true || result.recordings_queued_for_deletion !== true;
 }
 
+// Re-listed each pass. Inserts shift offset pages, so this pages until empty and keeps each ID once.
+// Capped at MAX_LISTING_PAGES so a table that keeps filling cannot run forever; the caller fails closed.
+async function listMappingRows(admin: DeleteAccountClient, userId: string): Promise<MappingRow[] | null> {
+  const rows = new Map<string, MappingRow>();
+  let offset = 0;
+  for (let page = 1; page <= MAX_LISTING_PAGES; page += 1) {
+    const { data, error } = await admin.from(MAPPING_TABLE)
+      .select('analytics_id')
+      .eq('user_id', userId)
+      .order('analytics_id')
+      .range(offset, offset + DELETE_BATCH_SIZE - 1);
+    if (error || !data) {
+      console.error('[tempo] delete-account: could not list analytics mappings');
+      return null;
+    }
+    if (data.length === 0) return [...rows.values()];
+    for (const row of data) rows.set(row.analytics_id, row);
+    offset += data.length;
+  }
+  console.error('[tempo] delete-account: mapping listing did not finish');
+  return null;
+}
+
 export function createDeleteAccountHandler({ env, createClient, fetch: fetcher }: HandlerDependencies) {
   return async (request: Request): Promise<Response> => {
     const authHeader = request.headers.get('Authorization');
@@ -77,17 +104,25 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher }
       if (userError || !userData.user) return jsonResponse(401, { error: 'invalid session' });
 
       const admin = createClient(url, serviceRoleKey);
-      let offset = 0;
+      const submitted = new Set<string>();
+      let pending: MappingRow[] = [];
+      let listingPasses = 0;
       while (true) {
-        const { data, error } = await admin.from(MAPPING_TABLE)
-          .select('analytics_id')
-          .eq('user_id', userData.user.id)
-          .order('analytics_id')
-          .range(offset, offset + DELETE_BATCH_SIZE - 1);
-        if (error || !data) {
-          return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
+        if (pending.length === 0) {
+          const listed = await listMappingRows(admin, userData.user.id);
+          if (!listed) {
+            return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
+          }
+          pending = listed.filter(row => !submitted.has(row.analytics_id));
+          if (pending.length === 0) break;
+          listingPasses += 1;
+          if (listingPasses > MAX_LISTING_PASSES) {
+            console.error('[tempo] delete-account: mappings kept changing; keeping the Auth user');
+            return jsonResponse(503, { error: 'Could not delete analytics data. Please try again.' });
+          }
         }
-        if (data.length === 0) break;
+        const batch = pending.slice(0, DELETE_BATCH_SIZE);
+        pending = pending.slice(DELETE_BATCH_SIZE);
 
         const apiKey = env('POSTHOG_PERSONAL_API_KEY');
         const projectId = env('POSTHOG_PROJECT_ID');
@@ -101,7 +136,7 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher }
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              distinct_ids: data.map(row => row.analytics_id),
+              distinct_ids: batch.map(row => row.analytics_id),
               delete_events: true,
               delete_recordings: true,
             }),
@@ -113,8 +148,7 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher }
           return jsonResponse(502, { error: 'Could not delete analytics data. Please try again.' });
         }
 
-        if (data.length < DELETE_BATCH_SIZE) break;
-        offset += DELETE_BATCH_SIZE;
+        batch.forEach(row => submitted.add(row.analytics_id));
       }
 
       const { error: deleteError } = await admin.auth.admin.deleteUser(userData.user.id);

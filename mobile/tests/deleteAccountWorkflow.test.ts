@@ -21,10 +21,18 @@ type Options = {
   apiResponseMissingRecordingQueue?: boolean;
   apiResponseNoPersons?: boolean;
   mappingError?: boolean;
+  insertDuringFirstPosthogCall?: string[];
+  insertOnEveryPosthogCall?: boolean;
+  apiFailOnCall?: number;
+  rowCap?: number;
+  mappingErrorOnRangeCall?: number;
+  endlessMappings?: boolean;
 };
 
 function makeHarness(options: Options = {}) {
-  const ids = options.analyticsIds ?? [];
+  const ids = [...(options.analyticsIds ?? [])];
+  let rangeCalls = 0;
+  let listingGuardTripped = false;
   const events: string[] = [];
   const fetchCalls: Array<{ url: string; init: RequestInit; body: Record<string, unknown> }> = [];
   let authDeleteCount = 0;
@@ -40,8 +48,18 @@ function makeHarness(options: Options = {}) {
               assert.strictEqual(ownerId, OWNER_ID);
               assert.strictEqual(orderColumn, 'analytics_id');
               events.push(`mapping:${from}`);
-              if (options.mappingError) return { data: null, error: { message: 'db failure' } };
-              return { data: ids.slice(from, to + 1).map(analytics_id => ({ analytics_id })), error: null };
+              rangeCalls += 1;
+              if (options.endlessMappings) {
+                // Above the handler's page bound, so a missing bound shows up as a guard trip, not a hang.
+                if (rangeCalls > 2000) {
+                  listingGuardTripped = true;
+                  return { data: null, error: { message: 'listing guard' } };
+                }
+                return { data: Array.from({ length: to - from + 1 }, (_, index) => ({ analytics_id: `endless-${(from + index) % 1000}` })), error: null };
+              }
+              if (options.mappingError || rangeCalls === options.mappingErrorOnRangeCall) return { data: null, error: { message: 'db failure' } };
+              const end = options.rowCap ? Math.min(to + 1, from + options.rowCap) : to + 1;
+              return { data: ids.slice(from, end).map(analytics_id => ({ analytics_id })), error: null };
             },
           }),
         }),
@@ -81,6 +99,8 @@ function makeHarness(options: Options = {}) {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       fetchCalls.push({ url, init: init ?? {}, body });
       events.push('posthog-delete');
+      if (options.insertDuringFirstPosthogCall && fetchCalls.length === 1) ids.push(...options.insertDuringFirstPosthogCall);
+      if (options.insertOnEveryPosthogCall) ids.push(`00000000-0000-4000-9000-${String(fetchCalls.length).padStart(12, '0')}`);
       if (options.apiThrows) throw new Error('network failure');
       const distinctIds = body.distinct_ids as string[];
       const response = options.apiResponseMissingDeletionErrors
@@ -95,7 +115,8 @@ function makeHarness(options: Options = {}) {
               recordings_queued_for_deletion: !options.apiResponseMissingRecordingQueue,
               deletion_errors: options.apiDeletionErrors ?? [],
             };
-      return new Response(JSON.stringify(response), { status: options.apiStatus ?? 202 });
+      const status = options.apiFailOnCall === fetchCalls.length ? 500 : (options.apiStatus ?? 202);
+      return new Response(JSON.stringify(response), { status });
     },
   });
   return {
@@ -103,6 +124,7 @@ function makeHarness(options: Options = {}) {
     events,
     fetchCalls,
     get authDeleteCount() { return authDeleteCount; },
+    get listingGuardTripped() { return listingGuardTripped; },
     setEnv(name: string, value: string | undefined) { env[name] = value; },
   };
 }
@@ -112,6 +134,10 @@ function request() {
     method: 'POST',
     headers: { Authorization: 'Bearer test-session' },
   });
+}
+
+function sentIds(fetchCalls: Array<{ body: Record<string, unknown> }>): string[] {
+  return fetchCalls.flatMap(call => call.body.distinct_ids as string[]);
 }
 
 function makeIds(count: number): string[] {
@@ -125,12 +151,86 @@ test('deletes every mapped analytics ID in API-sized batches before deleting the
 
   assert.strictEqual(response.status, 200);
   assert.deepStrictEqual(harness.fetchCalls.map(call => (call.body.distinct_ids as string[]).length), [1000, 1]);
-  assert.deepStrictEqual(harness.fetchCalls.flatMap(call => call.body.distinct_ids as string[]), ids);
+  assert.deepStrictEqual(sentIds(harness.fetchCalls), ids);
   assert.ok(harness.fetchCalls.every(call => call.body.delete_events === true && call.body.delete_recordings === true));
   assert.ok(harness.fetchCalls.every(call => call.url === 'https://eu.posthog.com/api/projects/12345/persons/bulk_delete'));
   assert.ok(harness.fetchCalls.every(call => new Headers(call.init.headers).get('authorization') === `Bearer ${TEST_PERSONAL_KEY}`));
-  assert.deepStrictEqual(harness.events.slice(-3), ['mapping:1000', 'posthog-delete', 'auth-delete']);
+  assert.deepStrictEqual(harness.events.slice(-5), ['posthog-delete', 'mapping:0', 'mapping:1000', 'mapping:1001', 'auth-delete']);
   assert.strictEqual(harness.authDeleteCount, 1);
+});
+
+test('deletes mappings added during PostHog cleanup before deleting the Auth user', async () => {
+  const [first, second] = makeIds(2);
+  const harness = makeHarness({ analyticsIds: [first], insertDuringFirstPosthogCall: [second] });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(sentIds(harness.fetchCalls), [first, second]);
+  assert.strictEqual(harness.events[harness.events.length - 1], 'auth-delete');
+});
+
+test('keeps the Auth user when new mappings keep appearing past the pass limit', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), insertOnEveryPosthogCall: true });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 503);
+  assert.strictEqual(harness.fetchCalls.length, 5);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('a deletion that fails partway can be retried to completion without losing mappings', async () => {
+  const [first, second] = makeIds(2);
+  const options: Options = { analyticsIds: [first], insertDuringFirstPosthogCall: [second], apiFailOnCall: 2 };
+  const harness = makeHarness(options);
+
+  const failed = await harness.handler(request());
+  assert.strictEqual(failed.status, 502);
+  assert.strictEqual(harness.authDeleteCount, 0);
+
+  options.apiFailOnCall = undefined;
+  const retried = await harness.handler(request());
+  assert.strictEqual(retried.status, 200);
+  assert.strictEqual(harness.authDeleteCount, 1);
+  assert.deepStrictEqual(sentIds(harness.fetchCalls.slice(2)), [first, second]);
+});
+
+test('lists every mapping when the server returns fewer rows per page', async () => {
+  const ids = makeIds(250);
+  const harness = makeHarness({ analyticsIds: ids, rowCap: 100 });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(sentIds(harness.fetchCalls), ids);
+  assert.strictEqual(harness.authDeleteCount, 1);
+});
+
+test('keeps the Auth user when a re-check listing fails after PostHog deletion', async () => {
+  // Listing 1 makes two range calls (the row, then the empty page); call 3 starts listing 2.
+  const harness = makeHarness({ analyticsIds: makeIds(1), mappingErrorOnRangeCall: 3 });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 500);
+  assert.strictEqual(harness.fetchCalls.length, 1);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('sends each mapped analytics ID once when a shifted page repeats a row', async () => {
+  const ids = makeIds(1000);
+  const harness = makeHarness({ analyticsIds: [...ids, ids[999]] });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(sentIds(harness.fetchCalls), ids);
+});
+
+test('stops listing mappings after a bounded number of pages when the table keeps filling', async () => {
+  const harness = makeHarness({ endlessMappings: true });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(harness.listingGuardTripped, false, 'listing never stopped');
+  assert.strictEqual(response.status, 500);
+  assert.strictEqual(harness.fetchCalls.length, 0);
+  assert.strictEqual(harness.authDeleteCount, 0);
 });
 
 test('skips PostHog when there are no mappings', async () => {
