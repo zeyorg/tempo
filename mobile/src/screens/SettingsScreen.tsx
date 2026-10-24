@@ -25,7 +25,6 @@ import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
-import { track } from '../shared/lib/posthog';
 import { supabase } from '../supabase/client';
 import { getSyncUserId } from '../supabase/sync';
 import { APP_VERSION } from '../shared/constants/appVersion';
@@ -125,7 +124,7 @@ function SignedOutFeedback() {
 }
 
 // Mounted only while signed in, so signing out discards the draft with the account.
-function FeedbackForm() {
+function FeedbackForm({ track }: { track: (event: 'feedback_sent') => unknown }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<'sent' | 'retry' | 'signed_out' | null>(null);
@@ -215,6 +214,7 @@ export function SettingsView({
   analyticsConsentRetryChoice,
   onLoadAnalyticsConsent,
   onUpdateAnalyticsConsent,
+  trackFeedback,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -235,6 +235,8 @@ export function SettingsView({
   analyticsConsentRetryChoice: boolean | null;
   onLoadAnalyticsConsent: () => void | Promise<void>;
   onUpdateAnalyticsConsent: (next: boolean) => void | Promise<void>;
+  // Passed in by AppRoot: Settings stays off the analytics module.
+  trackFeedback: (event: 'feedback_sent') => unknown;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
@@ -1030,7 +1032,7 @@ export function SettingsView({
       </Card>
 
       <SettingsLabel>Send feedback</SettingsLabel>
-      {accountEmail ? <FeedbackForm /> : <SignedOutFeedback />}
+      {accountEmail ? <FeedbackForm track={trackFeedback} /> : <SignedOutFeedback />}
 
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">

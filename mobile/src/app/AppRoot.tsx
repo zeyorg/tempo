@@ -2957,6 +2957,7 @@ function TempoApp() {
           analyticsConsentRetryChoice={analyticsConsentRetryChoice}
           onLoadAnalyticsConsent={loadAnalyticsConsent}
           onUpdateAnalyticsConsent={updateAnalyticsConsent}
+          trackFeedback={track}
         />
       );
     }
