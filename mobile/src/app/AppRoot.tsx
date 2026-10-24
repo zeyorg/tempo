@@ -13,7 +13,7 @@ import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../s
 import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
-import { getFocusRepMetrics, getRepStatus, guardCleanOutcome } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getRepStatus, guardCleanOutcome, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
@@ -2157,7 +2157,7 @@ function TempoApp() {
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),
       } as SessionData;
       // TEM-318 save-time guard: a refused Clean never saves as an unset outcome, which re-derives to Clean.
-      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, activeSession.outcome === 'returned' ? 'returned' : 'failed');
+      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, activeSession.outcome === 'returned' || hasMeaningfulReturn(savedSession) ? 'returned' : 'failed');
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);

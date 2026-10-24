@@ -53,7 +53,7 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
     durationSeconds,
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
-    // A rep already read as Clean keeps the edit's outcome; a legacy Clean has no stored outcome to fall back to (F1).
+    // A rep already read as Clean keeps the edit's outcome; a legacy Clean has no stored outcome to fall back to.
     outcome: getRepStatus(session) === 'completed' ? input.outcome : guardCleanOutcome(input.outcome, session, session.outcome),
     pauses: clampPausesToDuration(session.pauses, durationSeconds),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),

@@ -176,23 +176,3 @@ test('getPersonalRecords surfaces range, fuse and clean records with real values
   assert.strictEqual(byKind.clean?.value, '15m');
   assert.ok(records.length >= 3, `expected range, fuse, and clean records; got ${records.length}`);
 });
-
-// F3: urge surfs (isEmergencyUrge) are not training reps, so two Deep 45-minute surfs must not
-// move the trained range the way two real Deep reps do.
-test('two Deep 45-minute urge surfs never unlock a new trained range (F3)', () => {
-  const surf = () => baseSession({ isEmergencyUrge: true, depth: 'Deep', outcome: 'completed', durationSeconds: 45 * 60, targetDurationMinutes: 45, pauses: [] });
-  assert.strictEqual(detectPersonalBest([surf()], surf()), null);
-});
-
-test('two Deep 45-minute reps unlock a new trained range (control for the surf case)', () => {
-  const rep = () => baseSession({ depth: 'Deep', outcome: 'completed', durationSeconds: 45 * 60, targetDurationMinutes: 45, pauses: [] });
-  const pb = detectPersonalBest([rep()], rep());
-  assert.ok(pb && pb.kind === 'range', `expected a range PR, got ${pb?.kind ?? 'null'}`);
-});
-
-test('urge surfs never set the trained-range record (F3)', () => {
-  const surf = () => baseSession({ isEmergencyUrge: true, depth: 'Deep', outcome: 'completed', durationSeconds: 45 * 60, targetDurationMinutes: 45, pauses: [] });
-  const realRep = baseSession({ outcome: 'completed' });
-  const range = getPersonalRecords([surf(), surf(), realRep]).find(record => record.kind === 'range');
-  assert.strictEqual(range?.value, '15m');
-});

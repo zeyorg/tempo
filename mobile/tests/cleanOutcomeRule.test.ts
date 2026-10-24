@@ -53,6 +53,7 @@ test('save guard refuses Clean on a rep with an urge and keeps the stored outcom
 
 test('save guard refuses Clean on a rep with a named escape route', () => {
   assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoutes: ['Phone'] }), 'failed'), 'failed');
+  assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoute: 'Email' }), undefined), undefined);
   assert.strictEqual(guardCleanOutcome('completed', savedRep({ actualEscapeRoute: 'Email' }), 'failed'), 'failed');
 });
 

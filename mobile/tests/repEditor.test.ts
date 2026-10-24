@@ -164,9 +164,9 @@ test('rep editor keeps a rep already saved as Clean Clean when it still has an u
   assert.strictEqual(updated.outcome, 'completed');
 });
 
-// F1: a legacy Clean rep has no stored outcome; its Clean is derived from the duration. A
+// A legacy Clean rep has no stored outcome; its Clean is derived from the duration. A
 // duration-only edit must keep it Clean, as on main, instead of re-deriving it to Escaped.
-test('a duration-only edit keeps a legacy derived-Clean rep Clean (F1)', () => {
+test('a duration-only edit keeps a legacy derived-Clean rep Clean', () => {
   const legacyClean: SessionData = {
     ...rep,
     durationSeconds: 23 * 60,

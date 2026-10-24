@@ -73,8 +73,7 @@ export function getStaminaTracking(sessions: SessionData[]) {
   // Cleared on level-up or demotion.
   let recentAttemptScores: number[] = [];
 
-  // Urge surfs (isEmergencyUrge) are not training reps, so they never move the trained range (F3).
-  const sorted = sessions.filter(s => !s.isEmergencyUrge).sort((a, b) => a.startTime - b.startTime);
+  const sorted = [...sessions].sort((a, b) => a.startTime - b.startTime);
 
   sorted.forEach((session, idx) => {
     const target = session.targetDurationMinutes || 15;

@@ -175,11 +175,18 @@ export function RateSession({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery, isRecoveredRep]);
 
-  // Re-validate a 'returned' against the edited rep after a duration trim or a recovered-rep urge
-  // edit. The one exemption is a trusted preset from the deliberate Finish/"I'm done early" flow
-  // (deriveLiveRepOutcome trusts it the same way), until the user edits its urges or picks an outcome.
+  // A manually-picked "Returned" can go stale if the user trims the duration
+  // afterward -- re-validate it against the edited duration even past the
+  // manual-set point, since only 'returned' has a duration-dependent guard.
+  // Scoped to manual picks only (outcomeManuallySetRef.current): a 'returned'
+  // that arrived here as a trusted preset from the deliberate Finish/"I'm done
+  // early" flow (deriveLiveRepOutcome already exempts that case, same as a
+  // pre-set 'failed') must never be silently downgraded just because this
+  // effect re-runs on a duration edit -- the effect above already re-derives
+  // (and correctly re-validates) any non-manual, non-preset 'returned' via
+  // deriveLiveRepOutcome itself.
   useEffect(() => {
-    if (isRecovery || selectedOutcome !== 'returned' || (activeSession.outcome === 'returned' && !outcomeManuallySetRef.current)) return;
+    if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
     if (!hasMeaningfulReturn(candidate)) setPickedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,8 +265,6 @@ export function RateSession({
 
   const changeRecoveredUrgeCount = (delta: number) => {
     setCleanRetired(true);
-    // An urge edit ends a preset Returned's trust, so the pick is re-checked against these urges (F2).
-    outcomeManuallySetRef.current = true;
     setRecoveredUrgePauses(prev => {
       if (delta < 0) return prev.slice(0, Math.max(0, prev.length - 1));
       const elapsed = Math.max(0, Math.min(editedDurationSeconds, Math.round(editedDurationSeconds / (prev.length + 2))));
