@@ -34,6 +34,7 @@ type Scheduler = {
 const runtime: any = {
   now: 1_700_000_000_000,
   platform: 'android',
+  reduceMotion: true,
   appState: new Set<(state: string) => void>(),
   alerts: [] as Array<{ title: string; message: string; buttons: Array<{ text: string; onPress?: () => void }> }>,
   progress: [] as any[],
@@ -55,6 +56,7 @@ const runtime: any = {
 function resetRuntime() {
   runtime.now = 1_700_000_000_000;
   runtime.platform = 'android';
+  runtime.reduceMotion = true;
   runtime.appState = new Set();
   runtime.alerts = [];
   runtime.progress = [];
@@ -173,14 +175,20 @@ const easing: any = {
   cubic: 'cubic',
   quad: 'quad',
 };
-const animation = { duration: (_value: number) => animation, easing: (_value: unknown) => animation };
+// Keeps the kind and duration each animation was configured with, so rendered timing can be read.
+const timedAnimation = (kind: string, durationMs?: number): any => ({
+  kind,
+  durationMs,
+  duration: (value: number) => timedAnimation(kind, value),
+  easing: () => timedAnimation(kind, durationMs),
+});
 const reanimated = {
   __esModule: true,
   default: fakeAnimated,
   Easing: easing,
-  FadeIn: animation,
-  FadeOut: animation,
-  SlideInDown: animation,
+  FadeIn: timedAnimation('FadeIn'),
+  FadeOut: timedAnimation('FadeOut'),
+  SlideInDown: timedAnimation('SlideInDown'),
   useAnimatedProps: (callback: () => unknown) => callback(),
   useAnimatedStyle: (callback: () => unknown) => callback(),
   useSharedValue: (value: unknown) => ReactShim.useRef({ value }).current,
@@ -269,7 +277,7 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/components/TextInputSheet': () => ({ TextInputSheet: dummy }),
   '../shared/components/textInputSheetInput': () => ({ PARK_THOUGHT_INPUT: {} }),
   '../shared/lib/fonts': () => ({ DISPLAY_FONT: 'test-font', TYPE_STYLES: new Proxy({}, { get: () => ({}) }) }),
-  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => true }),
+  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => runtime.reduceMotion }),
   '../shared/lib/colors': () => ({ COLORS: new Proxy({}, { get: () => '#000000' }) }),
 };
 
@@ -979,11 +987,31 @@ test('TEM-292: VoiceOver focus moves to the finish-early title on open and back 
   mount.unmount();
 }));
 
-test('TEM-292: the finish-early sheet keeps its reduced-motion timing', () => {
-  const source = fs.readFileSync(timerScreenPath, 'utf8');
-  assert.match(source, /entering=\{SlideInDown\.duration\(reduceMotion \? motion\.duration\.instant : FINISH_EARLY_SHEET_ENTER_MS\)/);
-  assert.match(source, /exiting=\{FadeOut\.duration\(reduceMotion \? motion\.duration\.instant : FINISH_EARLY_SHEET_EXIT_MS\)\}/);
-});
+// Reads the sheet panel's enter and exit timing from the rendered overlay.
+function finishEarlySheetTiming(mount: ReturnType<typeof mountTimer>) {
+  const overlay = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(overlay, 'the finish-early sheet overlay is rendered');
+  const panel = findElement(overlay, node => node.props?.entering?.kind === 'SlideInDown');
+  assert.ok(panel, 'the sheet panel slides in');
+  assert.strictEqual(panel.props.exiting.kind, 'FadeOut', 'the sheet panel fades out');
+  return { enter: panel.props.entering.durationMs, exit: panel.props.exiting.durationMs };
+}
+
+test('TEM-292: the finish-early sheet keeps its reduced-motion timing', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  try {
+    await settle();
+    openFinishEarlySheet(mount);
+    // withRuntime turns reduce motion on: the sheet enters and exits at motion.duration.instant.
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 0, exit: 0 });
+    // Flipping the flag off shows the reduced timing comes from the flag, not a constant.
+    runtime.reduceMotion = false;
+    mount.render();
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 280, exit: 130 });
+  } finally {
+    mount.unmount(); // a failed assertion must still clear the sheet's focus timer
+  }
+}));
 
 test('TEM-292: Finish rep and Keep going keep their labels and 44pt minimum targets', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps());
