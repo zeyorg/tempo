@@ -2,6 +2,9 @@
 // capture path mirrors the SDK's processBeforeEnqueue, so before_send is exercised too.
 export {};
 
+import fs from 'fs';
+import path from 'path';
+
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
 
@@ -25,27 +28,15 @@ function loadAnalytics(options: {
   const storage: Stored = options.storage ?? new Map<string, string>();
   const clients: FakePostHog[] = [];
   const appStateListeners: Array<(state: string) => void> = [];
-  const mappingWrites: Array<{
-    table: string;
-    payload: Record<string, unknown>;
-    options: { onConflict?: string; ignoreDuplicates?: boolean } | undefined;
-  }> = [];
+  const mappingWrites: Array<{ userId: string; analyticsId: string }> = [];
   const steps: string[] = [];
   let analyticsIdCounter = 0;
   const newAnalyticsId = () => `00000000-0000-4000-8000-${String(++analyticsIdCounter).padStart(12, '0')}`;
-  const supabase = {
-    from(table: string) {
-      return {
-        upsert: async (
-          payload: Record<string, unknown>,
-          upsertOptions?: { onConflict?: string; ignoreDuplicates?: boolean },
-        ) => {
-          steps.push('mapping');
-          mappingWrites.push({ table, payload, options: upsertOptions });
-          return { error: options.mappingError ?? null };
-        },
-      };
-    },
+  // Stands in for the supabase-layer writer that AppRoot injects. A refused write reports false.
+  const writeMapping = async (userId: string, analyticsId: string): Promise<boolean> => {
+    steps.push('mapping');
+    mappingWrites.push({ userId, analyticsId });
+    return !options.mappingError;
   };
 
   class FakePostHog {
@@ -174,7 +165,6 @@ function loadAnalytics(options: {
       },
     },
     'expo-crypto': { randomUUID: newAnalyticsId },
-    '../../supabase/client': { isSupabaseConfigured: true, supabase },
     'posthog-react-native': {
       PostHog: FakePostHog,
       PostHogPersistedProperty: { Queue: 'queue', AiQueue: 'ai_queue', AiCaptureQueue: 'ai_capture_queue', LogsQueue: 'logs_queue' },
@@ -199,6 +189,7 @@ function loadAnalytics(options: {
   let mod: Analytics;
   try {
     mod = require(libPath) as Analytics;
+    mod.setPosthogIdentityMappingWriter(writeMapping);
     void mod.setAnalyticsIdentityOwner(options.ownerId === undefined ? 'user-a' : options.ownerId);
   } finally {
     if (previousKey === undefined) delete process.env.EXPO_PUBLIC_POSTHOG_KEY;
@@ -275,10 +266,9 @@ test('identity mapping failure keeps the PostHog client and capture disabled', a
   await mod.setAnalyticsConsent(true);
 
   assert.strictEqual(mappingWrites.length, 1);
-  assert.strictEqual(mappingWrites[0].table, 'posthog_identity_mappings');
-  assert.strictEqual(mappingWrites[0].payload.user_id, 'user-a');
-  assert.match(String(mappingWrites[0].payload.analytics_id), /^[0-9a-f-]{36}$/i);
-  assert.notStrictEqual(mappingWrites[0].payload.analytics_id, 'user-a');
+  assert.strictEqual(mappingWrites[0].userId, 'user-a');
+  assert.match(mappingWrites[0].analyticsId, /^[0-9a-f-]{36}$/i);
+  assert.notStrictEqual(mappingWrites[0].analyticsId, 'user-a');
   assert.strictEqual(clients.length, 0);
   assert.strictEqual(mod.track('onboarding_started'), false);
 });
@@ -289,16 +279,46 @@ test('granting consent writes an insert-only private mapping before creating the
   assert.strictEqual(clients.length, 1);
   assert.deepStrictEqual(steps, ['mapping', 'construct']);
   assert.strictEqual(mappingWrites.length, 1);
-  assert.strictEqual(mappingWrites[0].table, 'posthog_identity_mappings');
-  assert.deepStrictEqual(mappingWrites[0].options, {
-    onConflict: 'user_id,analytics_id',
-    ignoreDuplicates: true,
-  });
-  assert.strictEqual(mappingWrites[0].payload.user_id, 'user-a');
-  assert.strictEqual(mappingWrites[0].payload.analytics_id, clients[0].sdkOptions.bootstrap.distinctId);
-  assert.notStrictEqual(mappingWrites[0].payload.analytics_id, 'user-a');
+  assert.strictEqual(mappingWrites[0].userId, 'user-a');
+  assert.strictEqual(mappingWrites[0].analyticsId, clients[0].sdkOptions.bootstrap.distinctId);
+  assert.notStrictEqual(mappingWrites[0].analyticsId, 'user-a');
   assert.strictEqual(mod.track('onboarding_started'), true);
   assert.deepStrictEqual(clients[0].sent.map(sent => sent.event), ['onboarding_started']);
+});
+
+test('posthog.ts imports no Supabase code and names no identity table', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/lib/posthog.ts'), 'utf8');
+  assert.ok(!/from\s+['"][^'"]*supabase/.test(source), 'shared/lib does not import the supabase layer');
+  assert.ok(!source.includes('posthog_identity_mappings'), 'the mapping table is written from the supabase layer');
+});
+
+test('a mapping writer that rejects keeps the PostHog client and capture disabled', async () => {
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
+  mod.setPosthogIdentityMappingWriter(async () => {
+    throw new Error('network unavailable');
+  });
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(clients.length, 0);
+  assert.strictEqual(mod.track('onboarding_started'), false);
+});
+
+test('without an injected mapping writer (Supabase not configured) nothing starts and no local identity is read or written', async () => {
+  class ReadSpyStorage extends Map<string, string> {
+    readKeys: string[] = [];
+
+    override get(key: string): string | undefined {
+      this.readKeys.push(key);
+      return super.get(key);
+    }
+  }
+  const storage = new ReadSpyStorage();
+  const { mod, clients } = loadAnalytics({ key: 'phc_test_key', storage });
+  mod.setPosthogIdentityMappingWriter(null);
+  await mod.setAnalyticsConsent(true);
+  assert.strictEqual(clients.length, 0);
+  assert.ok(!storage.readKeys.includes('tempo_posthog_identity'), 'the local identity is not read');
+  assert.strictEqual(storage.has('tempo_posthog_identity'), false, 'the local identity is not written');
+  assert.strictEqual(mod.track('onboarding_started'), false);
 });
 
 test('consent without a verified owner creates no mapping or client', async () => {

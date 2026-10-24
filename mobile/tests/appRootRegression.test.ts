@@ -94,6 +94,15 @@ test('AppRoot loads and saves analytics consent and passes the state to Settings
   }
 });
 
+// TEM-276: AppRoot injects the supabase-layer identity writer at module load, before any consent or owner
+// call. Without Supabase config the writer is null, so PostHog starts nothing.
+test('AppRoot injects the supabase-layer identity writer into PostHog at module scope', () => {
+  const injection = 'setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);';
+  assert.ok(appRoot.includes("import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMapping';"), 'the writer comes from the supabase layer');
+  assert.strictEqual(appRoot.split(injection).length - 1, 1, 'injected exactly once');
+  assert.ok(appRoot.indexOf(injection) < appRoot.indexOf('export default function App()'), 'injected at module scope, above the App component');
+});
+
 test('analytics maps only verified permanent account owners', () => {
   const ownershipVerified = appRoot.slice(
     appRoot.indexOf('const handleOwnershipVerified'),

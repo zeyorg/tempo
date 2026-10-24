@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { AppState, type AppStateStatus } from 'react-native';
 import type { PostHog, PostHogOptions } from 'posthog-react-native';
-import { isSupabaseConfigured, supabase } from '../../supabase/client';
 import {
   APPROVED_POSTHOG_HOST,
   CONSENT_STORAGE_KEY,
@@ -110,7 +109,7 @@ function isCurrentAnalyticsRequest(ownerId: string, ownerVersion: number, grantV
     consentVersion === grantVersion &&
     identityVersion === ownerVersion &&
     analyticsOwnerId === ownerId &&
-    isSupabaseConfigured;
+    identityMappingWriter !== null;
 }
 
 async function getAnalyticsId(ownerId: string, ownerVersion: number, grantVersion: number): Promise<string | null> {
@@ -147,12 +146,16 @@ async function getAnalyticsId(ownerId: string, ownerVersion: number, grantVersio
   return analyticsId;
 }
 
+// AppRoot injects the supabase-layer writer so this module imports no Supabase code. Null keeps PostHog off.
+type IdentityMappingWriter = (userId: string, analyticsId: string) => Promise<boolean>;
+let identityMappingWriter: IdentityMappingWriter | null = null;
+
+export function setPosthogIdentityMappingWriter(writer: IdentityMappingWriter | null): void {
+  identityMappingWriter = writer;
+}
+
 async function persistAnalyticsIdMapping(userId: string, analyticsId: string): Promise<boolean> {
-  const { error } = await supabase.from('posthog_identity_mappings').upsert(
-    { user_id: userId, analytics_id: analyticsId },
-    { onConflict: 'user_id,analytics_id', ignoreDuplicates: true },
-  );
-  return !error;
+  return identityMappingWriter ? identityMappingWriter(userId, analyticsId) : false;
 }
 
 function clearPersistedQueues(target: PostHog): void {
@@ -191,7 +194,7 @@ async function startClient(): Promise<void> {
     isDev() ||
     !POSTHOG_KEY ||
     POSTHOG_HOST !== APPROVED_POSTHOG_HOST ||
-    !isSupabaseConfigured ||
+    !identityMappingWriter ||
     !consentGranted ||
     !analyticsOwnerId
   ) return;

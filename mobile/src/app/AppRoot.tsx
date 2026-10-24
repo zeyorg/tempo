@@ -34,7 +34,7 @@ import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
-import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
+import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, setPosthogIdentityMappingWriter, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
 import type { RepStartSource } from '../shared/constants/posthog';
 import {
   EarlyEndReason,
@@ -97,6 +97,7 @@ import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivi
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
+import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMapping';
 import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, isAuthOwnerLookupCurrent, isCurrentAuthorizedUser, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
@@ -145,6 +146,9 @@ import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 import { LaunchIntro } from '../shared/components/LaunchIntro';
+
+// Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
+setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
 
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
