@@ -1,6 +1,6 @@
 import type { PauseBlock, RepOutcome, SessionData } from '../types';
 import { nextSemanticEditTime } from './semanticEditClock';
-import { guardCleanOutcome } from './trainingMetrics';
+import { getRepStatus, guardCleanOutcome } from './trainingMetrics';
 
 type RepEditInput = {
   goal: string;
@@ -53,7 +53,8 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
     durationSeconds,
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
-    outcome: guardCleanOutcome(input.outcome, session, session.outcome),
+    // A rep already read as Clean keeps the edit's outcome; a legacy Clean has no stored outcome to fall back to (F1).
+    outcome: getRepStatus(session) === 'completed' ? input.outcome : guardCleanOutcome(input.outcome, session, session.outcome),
     pauses: clampPausesToDuration(session.pauses, durationSeconds),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };

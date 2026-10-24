@@ -2156,8 +2156,8 @@ function TempoApp() {
           : {}),
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),
       } as SessionData;
-      // TEM-318 save-time guard: a refused Clean keeps the rep's stored outcome (before status is read).
-      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, activeSession.outcome);
+      // TEM-318 save-time guard: a refused Clean never saves as an unset outcome, which re-derives to Clean.
+      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, activeSession.outcome === 'returned' ? 'returned' : 'failed');
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);

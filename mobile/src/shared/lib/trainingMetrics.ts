@@ -96,8 +96,8 @@ export function canSaveAsClean(urgeCount: number, escapeRouteCount: number): boo
   return urgeCount === 0 && escapeRouteCount === 0;
 }
 
-// Rate selects Clean only while the rule allows it and no recovered-rep urge edit has
-// retired the Clean default; the user's own tap on Clean clears the retirement.
+// Rate selects Clean only while the rule allows it and no blocker edit (a recovered-rep urge change
+// or an escape-route toggle) has retired the Clean default; only the user's own Clean tap clears it.
 export function canSelectClean(urgeCount: number, escapeRouteCount: number, cleanRetired: boolean): boolean {
   return canSaveAsClean(urgeCount, escapeRouteCount) && !cleanRetired;
 }

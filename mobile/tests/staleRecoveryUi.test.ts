@@ -23,6 +23,13 @@ test('recovery-aware rating exposes name, actual duration, target, category, out
   assert.match(rateSource, /const candidate = isRecoveredRep \? recoveredSessionForOutcome : sessionForOutcome/);
 });
 
+// F2: an auto-picked Returned on a recovered rep is re-checked on every edit, and a preset Returned
+// is re-checked once the user edits its urges (a removed urge leaves no return to count).
+test('recovered reps re-check Returned on every edit, and an urge edit re-checks a preset (F2)', () => {
+  assert.match(rateSource, /if \(isRecovery \|\| selectedOutcome !== 'returned' \|\| \(activeSession\.outcome === 'returned' && !outcomeManuallySetRef\.current\)\) return;/);
+  assert.match(rateSource, /const changeRecoveredUrgeCount = \(delta: number\) => \{\s*setCleanRetired\(true\);\s*(?:\/\/[^\r\n]*\s*)?outcomeManuallySetRef\.current = true;/);
+});
+
 // A bare indexOf comparison passes when a marker is missing (-1 < n), so both markers must exist.
 function assertInOrder(text: string, first: string, second: string): void {
   const a = text.indexOf(first);

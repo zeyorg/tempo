@@ -1,5 +1,6 @@
 import { applyRepEdits, splitRepMinutes } from '../src/shared/lib/repEditor';
 import type { SessionData } from '../src/shared/types';
+import { getRepStatus } from '../src/shared/lib/trainingMetrics';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -161,4 +162,28 @@ test('rep editor keeps a rep already saved as Clean Clean when it still has an u
     outcome: 'completed',
   });
   assert.strictEqual(updated.outcome, 'completed');
+});
+
+// F1: a legacy Clean rep has no stored outcome; its Clean is derived from the duration. A
+// duration-only edit must keep it Clean, as on main, instead of re-deriving it to Escaped.
+test('a duration-only edit keeps a legacy derived-Clean rep Clean (F1)', () => {
+  const legacyClean: SessionData = {
+    ...rep,
+    durationSeconds: 23 * 60,
+    endTime: rep.startTime + 23 * 60 * 1_000,
+    targetDurationMinutes: 25,
+    outcome: undefined,
+    pauses: [{ type: 'urge', startTime: rep.startTime + 22 * 60 * 1_000, durationSeconds: 30, pausedAtElapsedSeconds: 22 * 60 }],
+  };
+  assert.strictEqual(getRepStatus(legacyClean), 'completed');
+
+  const edited = applyRepEdits(legacyClean, {
+    goal: legacyClean.goal,
+    actualHours: '0',
+    actualMinutes: '20',
+    targetHours: '0',
+    targetMinutes: '25',
+    outcome: 'completed',
+  });
+  assert.strictEqual(getRepStatus(edited), 'completed');
 });
