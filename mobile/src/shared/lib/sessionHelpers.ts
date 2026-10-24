@@ -1,4 +1,5 @@
 import { EscapeRoute, PauseBlock, SessionData, UnloggedEscape } from '../types';
+import { formatDuration } from './format';
 
 export function escapeRouteToUnloggedEscape(route: EscapeRoute): UnloggedEscape {
   switch (route) {
@@ -61,9 +62,27 @@ export function subtractAwayTimeFromElapsed(
   target: number,
   elapsedAtReturn = currentElapsed,
 ): number {
-  const elapsedWhenAwayStarted = elapsedAtReturn - awaySeconds;
   // Preserve a target secured before leaving and keep the existing target floor for quick replies.
-  if (target > 0 && elapsedWhenAwayStarted >= target) return currentElapsed;
+  if (targetReachedBeforeLeaving(awaySeconds, elapsedAtReturn, target)) return currentElapsed;
   const floor = target > 0 && currentElapsed >= target ? target : 0;
   return Math.max(floor, currentElapsed - awaySeconds);
+}
+
+// Shared by the deduction and the leave prompt copy, so the two cannot disagree.
+export function targetReachedBeforeLeaving(awaySeconds: number, elapsedAtReturn: number, target: number): boolean {
+  return target > 0 && elapsedAtReturn - awaySeconds >= target;
+}
+
+// Re-arm only while the target is still ahead; at or past it there is no crossing left to schedule.
+export function liveActivityAfterCorrection(correctedElapsedSeconds: number, targetSeconds: number): 'rearm' | 'cancel' {
+  return correctedElapsedSeconds < targetSeconds ? 'rearm' : 'cancel';
+}
+
+// "up to": a later Log it can only take off less, never more.
+export function leaveMirrorPromptMessage(awaySeconds: number, elapsedAtReturn: number, target: number): string {
+  const away = formatDuration(awaySeconds);
+  if (targetReachedBeforeLeaving(awaySeconds, elapsedAtReturn, target)) {
+    return `You were away for ${away}. If an urge pulled you away, tap Log it: no focus time comes off, because you had already reached your target. Not now keeps it as focus.`;
+  }
+  return `You were away for ${away}. If an urge pulled you away, tap Log it: up to ${away} comes off your focus time. Not now keeps it as focus.`;
 }

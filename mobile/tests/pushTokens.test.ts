@@ -6,6 +6,7 @@ const state = {
   configured: true,
   rows: [] as Array<Record<string, any>>,
   upserts: [] as any[],
+  updates: [] as Array<Record<string, unknown>>,
   invocations: [] as any[],
   deactivatedAt: '2026-10-18T10:00:00.000Z',
   rollbackToken: `eyJ2IjoxfQ.${'b'.repeat(64)}`,
@@ -31,6 +32,7 @@ const supabaseMock = {
         const filters: Array<[string, string, unknown]> = [];
         const apply = () => {
           if (state.updateError) return { data: null, error: state.updateError };
+          state.updates.push(values);
           const rows = state.rows.filter(candidate => filters.every(([column, , value]) => candidate[column] === value));
           rows.forEach(row => Object.assign(row, values));
           return { data: rows.map(row => ({ activity_id: row.activity_id })), error: null };
@@ -88,6 +90,7 @@ function reset() {
   state.configured = true;
   state.rows = [{ activity_id: 'activity-abcdefgh', user_id: 'account-a', device_id: 'device-abcdefgh', sent_at: null }];
   state.upserts = [];
+  state.updates = [];
   state.invocations = [];
   state.updateError = null;
   state.invokeError = null;
@@ -142,10 +145,11 @@ test('a rep that ends while its registration is in flight stays deactivated', as
   reset();
   state.rows = [];
   let current = true;
+  let cancellation: Promise<void> | undefined;
   state.beforeUpsertCommit = async () => {
     // The rep ends mid-upsert: its deactivation runs before the row exists.
     current = false;
-    await pushTokens.cancelLiveActivityPush('activity-abcdefgh');
+    cancellation = pushTokens.cancelLiveActivityPush('activity-abcdefgh');
   };
   try {
     await pushTokens.registerLiveActivityPushToken({
@@ -156,11 +160,120 @@ test('a rep that ends while its registration is in flight stays deactivated', as
       expectedUserId: 'account-a',
       isStillCurrent: () => current,
     });
+    await cancellation;
   } finally {
     state.beforeUpsertCommit = null;
   }
   assert.strictEqual(state.rows.length, 1);
   assert.strictEqual(typeof state.rows[0].sent_at, 'string', 'the late row is deactivated again');
+});
+
+test('cancellation requested during an in-flight registration runs after its upsert', async () => {
+  reset();
+  state.rows = [];
+  let releaseUpsert!: () => void;
+  let notifyUpsertStarted!: () => void;
+  const upsertStarted = new Promise<void>(resolve => { notifyUpsertStarted = resolve; });
+  const heldUpsert = new Promise<void>(resolve => { releaseUpsert = resolve; });
+  state.beforeUpsertCommit = async () => {
+    notifyUpsertStarted();
+    await heldUpsert;
+  };
+  let updatesBeforeRelease = -1;
+  try {
+    const registration = pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: new Date(1_700_000_000_000),
+      targetMinutes: 25,
+      expectedUserId: 'account-a',
+      isStillCurrent: () => true,
+    });
+    await upsertStarted;
+    const cancellation = pushTokens.cancelLiveActivityPush('activity-abcdefgh');
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    updatesBeforeRelease = state.updates.length;
+    releaseUpsert();
+    await Promise.all([registration, cancellation]);
+  } finally {
+    releaseUpsert();
+    state.beforeUpsertCommit = null;
+  }
+  assert.strictEqual(updatesBeforeRelease, 0, 'cancellation must wait behind the pending registration');
+  assert.strictEqual(state.rows.length, 1);
+  assert.strictEqual(typeof state.rows[0].sent_at, 'string', 'the final row is deactivated');
+});
+
+test('registration reserves its queue slot before owner verification resolves', async () => {
+  reset();
+  state.rows = [];
+  let resolveOwner!: (userId: string | null) => void;
+  const expectedUserId = new Promise<string | null>(resolve => { resolveOwner = resolve; });
+  const registration = pushTokens.registerLiveActivityPushToken({
+    activityId: 'activity-abcdefgh',
+    token: 'a'.repeat(64),
+    virtualStartDate: new Date(1_700_000_000_000),
+    targetMinutes: 25,
+    expectedUserId,
+    isStillCurrent: () => true,
+  });
+  const cancellation = pushTokens.cancelLiveActivityPush('activity-abcdefgh');
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  const updatesBeforeOwner = state.updates.length;
+  resolveOwner('account-a');
+  await Promise.all([registration, cancellation]);
+  assert.strictEqual(updatesBeforeOwner, 0, 'cancellation must wait behind owner verification and registration');
+  assert.strictEqual(state.upserts.length, 1);
+  assert.strictEqual(typeof state.rows[0].sent_at, 'string', 'the final row is deactivated');
+});
+
+test('corrected registration requested during an older upsert is written last', async () => {
+  reset();
+  state.rows = [];
+  let releaseFirstUpsert!: () => void;
+  let notifyFirstUpsertStarted!: () => void;
+  let upsertCalls = 0;
+  const firstUpsertStarted = new Promise<void>(resolve => { notifyFirstUpsertStarted = resolve; });
+  const heldFirstUpsert = new Promise<void>(resolve => { releaseFirstUpsert = resolve; });
+  state.beforeUpsertCommit = async () => {
+    upsertCalls += 1;
+    if (upsertCalls === 1) {
+      notifyFirstUpsertStarted();
+      await heldFirstUpsert;
+    }
+  };
+  const correctedStart = new Date(1_700_000_060_000);
+  let upsertsBeforeRelease = -1;
+  try {
+    const original = pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: new Date(1_700_000_000_000),
+      targetMinutes: 25,
+      expectedUserId: 'account-a',
+      isStillCurrent: () => true,
+    });
+    await firstUpsertStarted;
+    const corrected = pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: correctedStart,
+      targetMinutes: 23,
+      expectedUserId: 'account-a',
+      isStillCurrent: () => true,
+    });
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    upsertsBeforeRelease = state.upserts.length;
+    releaseFirstUpsert();
+    await Promise.all([original, corrected]);
+  } finally {
+    releaseFirstUpsert();
+    state.beforeUpsertCommit = null;
+  }
+  assert.strictEqual(upsertsBeforeRelease, 0, 'the corrected upsert must wait behind the original');
+  assert.strictEqual(state.rows[0].virtual_start_date, correctedStart.toISOString());
+  assert.strictEqual(state.rows[0].target_minutes, 23);
+  assert.strictEqual(state.rows[0].target_at, new Date(correctedStart.getTime() + 23 * 60_000).toISOString());
 });
 
 test('Live Activity registration binds the row to a stable per-install id', async () => {
@@ -338,6 +451,27 @@ test('account-adoption rollback sends the exact row tuple and rollback token', a
       rollbackToken: state.rollbackToken,
     } },
   });
+});
+
+test('a rejected owner check does not block a later cancellation for the same activity', async () => {
+  reset();
+  const ownerCheck = Promise.reject(new Error('owner lookup failed'));
+  ownerCheck.catch(() => undefined);
+  let surfaced = false;
+  try {
+    await pushTokens.registerLiveActivityPushToken({
+      activityId: 'activity-abcdefgh',
+      token: 'a'.repeat(64),
+      virtualStartDate: new Date(1_700_000_000_000),
+      targetMinutes: 25,
+      expectedUserId: ownerCheck,
+    });
+  } catch (error) {
+    surfaced = error instanceof Error && error.message === 'owner lookup failed';
+  }
+  assert.ok(surfaced, 'the rejected owner check reaches the registration caller');
+  await pushTokens.cancelLiveActivityPush('activity-abcdefgh');
+  assert.strictEqual(typeof state.rows[0].sent_at, 'string', 'the queued cancellation still runs after the rejection');
 });
 
 test('local-only rep cleanup does not touch account-owned server rows', async () => {

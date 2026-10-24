@@ -38,19 +38,22 @@ const runtime: any = {
   appState: new Set<(state: string) => void>(),
   alerts: [] as Array<{ title: string; message: string; buttons: Array<{ text: string; onPress?: () => void }> }>,
   progress: [] as any[],
-  registrations: [] as any[],
+  pushRegistrationCalls: [] as any[],
   liveActivityStarts: [] as any[][],
   liveActivityStartResults: [] as Array<Promise<string | null>>,
   liveActivityListeners: new Set<(event: { activityId: string; token: string }) => void>(),
   liveActivityEnds: [] as string[],
-  serverDeactivations: [] as string[],
+  endRepLiveActivityCalls: [] as string[],
   liveActivityUpdates: [] as any[][],
   consumedActions: [] as Array<{ action: string; atMs: number } | null>,
   scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
   cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
   scheduler: null as Scheduler | null,
+  syncUserIdPromise: null as Promise<string | null> | null,
   focusCalls: [] as { node: unknown; eventType: unknown }[],
   legacyFocusCalls: [] as unknown[],
+  sounds: [] as string[],
+  cancelLiveActivityPushCalls: [] as string[],
 };
 
 function resetRuntime() {
@@ -62,14 +65,17 @@ function resetRuntime() {
   runtime.progress = [];
   runtime.focusCalls = [];
   runtime.legacyFocusCalls = [];
-  runtime.registrations = [];
+  runtime.pushRegistrationCalls = [];
   runtime.liveActivityStarts = [];
   runtime.liveActivityStartResults = [];
   runtime.liveActivityListeners = new Set();
   runtime.liveActivityEnds = [];
-  runtime.serverDeactivations = [];
+  runtime.endRepLiveActivityCalls = [];
   runtime.liveActivityUpdates = [];
   runtime.consumedActions = [];
+  runtime.sounds = [];
+  runtime.cancelLiveActivityPushCalls = [];
+  runtime.syncUserIdPromise = null;
   runtime.scheduler = {
     active: new Set(), scheduled: [], cancellations: [], deferSchedules: false,
     deferCancellations: false, failCancellation: false, nextId: 0,
@@ -247,15 +253,15 @@ const timerScreenImports: Record<string, () => any> = {
   'lucide-react-native': () => new Proxy({}, { get: (_target, key) => String(key) }),
   '../components': () => ({ AppText: dummy, Button: dummy, IconButton: dummy, StatLabel: dummy }),
   '../shared/lib/haptics': () => ({ fireHaptic: () => {} }),
-  '../shared/lib/sounds': () => ({ playSound: () => {}, preloadSound: () => {} }),
+  '../shared/lib/sounds': () => ({ playSound: (key: string) => { runtime.sounds.push(key); }, preloadSound: () => {} }),
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
   '../supabase/pushTokens': () => ({
-    cancelLiveActivityPush: () => {},
-    registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload),
-    endRepLiveActivity: (id: string) => { runtime.serverDeactivations.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
+    cancelLiveActivityPush: (activityId: string) => { runtime.cancelLiveActivityPushCalls.push(activityId); return Promise.resolve(); },
+    registerLiveActivityPushToken: (payload: any) => runtime.pushRegistrationCalls.push(payload),
+    endRepLiveActivity: (id: string) => { runtime.endRepLiveActivityCalls.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
   }),
-  '../supabase/sync': () => ({ getSyncUserId: async () => 'account-a' }),
+  '../supabase/sync': () => ({ getSyncUserId: () => runtime.syncUserIdPromise ?? Promise.resolve('account-a') }),
   '../shared/lib/notifications': () => {
     const actual = notificationModule;
     return {
@@ -444,6 +450,40 @@ function runningResumeState(overrides: Record<string, unknown> = {}) {
   };
 }
 
+test('TimerView passes a pending start-owner lookup to the push-registration helper', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const owner = deferred<string | null>();
+  runtime.syncUserIdPromise = owner.promise;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-1', token: 'a'.repeat(64) });
+  await settle();
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'TimerView calls the registration helper while owner lookup is pending');
+  assert.strictEqual(typeof runtime.pushRegistrationCalls[0].expectedUserId?.then, 'function');
+  owner.resolve('account-a');
+  await settle();
+  mount.unmount();
+}));
+
+test('TimerView manual urge action says the timer pauses without taking focus time off', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  const button = findElement(mount.tree, node => node.props?.accessibilityLabel === 'I want to escape. Start an urge surf');
+  assert.ok(button, 'the manual urge action is available while a focus rep is running');
+  assert.strictEqual(button.props.accessibilityHint, 'Timer pauses; no focus time comes off.');
+  assert.ok(
+    findElement(mount.tree, node => node.props?.children === 'Timer pauses; no focus time comes off.'),
+    'the disclosure is visible before the user starts an urge surf',
+  );
+  mount.unmount();
+}));
+
 test('TimerView finish then unmount cannot overwrite AppRoot rate persistence after nudge cancellation resolves', async () => withRuntime(async () => {
   runtime.scheduler.deferCancellations = true;
   let persisted: any = null;
@@ -610,6 +650,7 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   assert.strictEqual(runtime.alerts.length, 1);
   const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   assert.ok(logIt?.onPress, 'foreground return shows the production Log it action');
+  assert.strictEqual(runtime.alerts[0].message, 'You were away for 2m. If an urge pulled you away, tap Log it: up to 2m comes off your focus time. Not now keeps it as focus.', 'the foreground prompt names the amount that can come off');
 
   runtime.now = start + 1860_000;
   logIt.onPress();
@@ -637,6 +678,7 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
     idleReminderEnabled: false,
   }));
   assert.strictEqual(runtime.alerts.length, 1, 'cold resume reconciles the saved leave immediately');
+  assert.strictEqual(runtime.alerts[0].message, 'You were away for 2m. If an urge pulled you away, tap Log it: up to 2m comes off your focus time. Not now keeps it as focus.', 'the cold-resume prompt names the amount that can come off');
   const quickLog = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   runtime.now = start + 1562_000;
   quickLog?.onPress?.();
@@ -646,6 +688,168 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
   assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_500_000, 'the established target floor remains for a quick reply');
   assert.strictEqual(runtime.progress.at(-1).pauses.length, 1, 'a duplicate response records the leave once');
   assert.strictEqual(runtime.progress.at(-1).pauses[0].startTime, leaveStart);
+  mount.unmount();
+}));
+
+test('TimerView at-or-over Log it calls push cancellation and invalidates its captured registration predicate', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  const owner = deferred<string | null>();
+  runtime.syncUserIdPromise = owner.promise;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-over'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-over', token: 'token-over' });
+  await settle();
+  const pendingRegistration = runtime.pushRegistrationCalls[0];
+  assert.strictEqual(typeof pendingRegistration?.expectedUserId?.then, 'function', 'owner lookup remains pending');
+  assert.strictEqual(typeof pendingRegistration?.isStillCurrent, 'function', 'TimerView passes a currentness predicate');
+  assert.strictEqual(pendingRegistration.isStillCurrent(), true, 'registration is valid before the correction');
+
+  // Left at 1600s (target already reached), back at 1720s: nothing comes off, so focus stays at 1720s.
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  assert.strictEqual(
+    runtime.alerts[0].message,
+    'You were away for 2m. If an urge pulled you away, tap Log it: no focus time comes off, because you had already reached your target. Not now keeps it as focus.',
+    'the secured prompt says no focus time comes off',
+  );
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  const liveActivityUpdatesBeforeLogIt = runtime.liveActivityUpdates.length;
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.ok(runtime.liveActivityUpdates.length > liveActivityUpdatesBeforeLogIt, 'Log it triggers a new recorded Live Activity update call');
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1720, 'the latest recorded Live Activity update call receives the corrected 1720s focus');
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, ['activity-over'], 'at or over target: TimerView calls the cancellation helper');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'at or over target: no additional registration-helper call is made');
+  owner.resolve('account-a');
+  await settle();
+  assert.strictEqual(pendingRegistration.isStillCurrent(), false, 'captured predicate is false after owner lookup resolves');
+  mount.unmount();
+}));
+
+test('TimerView does not call push registration for a buffered token after at-or-over Log it', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  const startResult = deferred<string | null>();
+  runtime.liveActivityStartResults.push(startResult.promise);
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+
+  // The activity ID is not available yet, so this token is buffered by TimerView.
+  emitLiveActivityToken({ activityId: 'activity-late-token', token: 'token-late' });
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  assert.ok(logIt);
+  logIt.onPress?.();
+  mount.render();
+  await settle();
+
+  startResult.resolve('activity-late-token');
+  await settle();
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0, 'the buffered token causes no registration-helper call after the correction');
+  mount.unmount();
+}));
+
+test('TimerView Extend after at-or-over Log it calls push registration with the new target', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-extend'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-extend', token: 'token-extend' });
+  await settle();
+
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  logIt.onPress();
+  mount.render();
+  await settle();
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, ['activity-extend'], 'at or over target: Log it calls the cancellation helper');
+  const registrationsBefore = runtime.pushRegistrationCalls.length;
+
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  // The target effect can also call registration on this change, so the count may rise by more than one.
+  assert.ok(runtime.pushRegistrationCalls.length > registrationsBefore, 'an explicit extension calls the registration helper');
+  assert.strictEqual(runtime.pushRegistrationCalls.at(-1).targetMinutes, 26, 'the latest registration call uses the new target');
+  mount.unmount();
+}));
+
+test('TimerView Log it that drops focus under a raised target calls push registration and lets the target chime replay', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-rearm'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-rearm', token: 'token-rearm' });
+  await settle();
+
+  // Focus reaches the 25m target and the chime plays; the target is then extended to 27m.
+  runtime.now = start + 1500_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached']);
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  const registrationsBeforeLogIt = runtime.pushRegistrationCalls.length;
+
+  // Left at 1500s, back at 1560s: 1m away, and focus is still under the 27m target on return.
+  emitAppState('background');
+  runtime.now = start + 1560_000;
+  emitAppState('active');
+  mount.render();
+  assert.strictEqual(
+    runtime.alerts[0].message,
+    'You were away for 1m. If an urge pulled you away, tap Log it: up to 1m comes off your focus time. Not now keeps it as focus.',
+  );
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1500, 'the latest recorded Live Activity update call receives the corrected 1500s focus');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, registrationsBeforeLogIt + 1, 'under target: TimerView makes one additional registration-helper call');
+  const registrationCall = runtime.pushRegistrationCalls.at(-1);
+  assert.strictEqual(registrationCall.activityId, 'activity-rearm');
+  assert.strictEqual(registrationCall.targetMinutes, 27);
+  assert.strictEqual(registrationCall.virtualStartDate.getTime(), start + 60_000, 'virtual start = correction time minus 1500s of focus');
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, [], 'under target: no cancellation-helper call is recorded');
+
+  // Focus runs on to the 27m target: the chime plays again for this crossing.
+  runtime.now = start + 1680_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached', 'targetReached']);
   mount.unmount();
 }));
 
@@ -673,12 +877,12 @@ test('TimerView rebases a buffered token deadline from the latest paused-to-runn
   startResult.resolve('activity-resumed');
   await settle();
 
-  assert.strictEqual(runtime.registrations.length, 1);
-  assert.strictEqual(runtime.registrations[0].expectedUserId, 'account-a', 'the owner captured at rep start must travel with the registration');
-  assert.strictEqual(runtime.registrations[0].virtualStartDate.getTime(), start - 290_000,
-    'registration deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1);
+  assert.strictEqual(await runtime.pushRegistrationCalls[0].expectedUserId, 'account-a', 'the owner captured at rep start must travel with the registration call');
+  assert.strictEqual(runtime.pushRegistrationCalls[0].virtualStartDate.getTime(), start - 290_000,
+    'registration-call deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
   emitLiveActivityToken({ activityId: 'unknown-after-start', token: 'ignored-after-start' });
-  assert.strictEqual(runtime.registrations.length, 1, 'tokens for unknown activities are ignored after the start ID resolves');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'tokens for unknown activities do not cause another registration-helper call after the start ID resolves');
   assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 310);
   mount.unmount();
 }));
@@ -703,7 +907,7 @@ test('TimerView starts restored paused, urge, and running Live Activities with m
   }
 }));
 
-test('TimerView ignores token startup after cleanup and handles null or rejected starts without registration', async () => withRuntime(async () => {
+test('TimerView ignores token startup after cleanup and handles null or rejected starts without calling push registration', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   const pending = deferred<string | null>();
   runtime.liveActivityStartResults.push(pending.promise);
@@ -719,8 +923,8 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   pending.resolve('late-activity');
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('late-activity'));
-  assert.ok(runtime.serverDeactivations.includes('late-activity'), 'start-then-discard deactivates the late row');
-  assert.deepStrictEqual(runtime.registrations.map((item: { activityId: string }) => item.activityId), ['activity-2']);
+  assert.ok(runtime.endRepLiveActivityCalls.includes('late-activity'), 'start-then-discard calls endRepLiveActivity for the late activity');
+  assert.deepStrictEqual(runtime.pushRegistrationCalls.map((item: { activityId: string }) => item.activityId), ['activity-2']);
   assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.liveActivityId === 'late-activity'), false);
   replacement.unmount();
 
@@ -730,26 +934,26 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   const nullStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   nullStart.unmount();
-  assert.strictEqual(runtime.registrations.length, 0);
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0);
 
   runtime.liveActivityStartResults.push(Promise.reject(new Error('native start failed')));
   const rejectedStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   rejectedStart.unmount();
-  assert.strictEqual(runtime.registrations.length, 0);
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0);
 }));
 
-test('TimerView unmount deactivates the server push row of the activity it ends', async () => withRuntime(async () => {
+test('TimerView unmount calls endRepLiveActivity for the activity it ends', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-unmount'));
   const mount = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   mount.unmount();
   assert.ok(runtime.liveActivityEnds.includes('activity-unmount'));
-  assert.ok(runtime.serverDeactivations.includes('activity-unmount'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-unmount'));
 }));
 
-test('TimerView finish deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+test('TimerView finish calls endRepLiveActivity once the rep leaves the screen', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-finish'));
   const mount = mountTimer(makeProps({
@@ -761,10 +965,10 @@ test('TimerView finish deactivates the server push row once the rep leaves the s
   mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('activity-finish'));
-  assert.ok(runtime.serverDeactivations.includes('activity-finish'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-finish'));
 }));
 
-test('TimerView leave deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+test('TimerView leave calls endRepLiveActivity once the rep leaves the screen', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-leave'));
   let left = false;
@@ -783,7 +987,7 @@ test('TimerView leave deactivates the server push row once the rep leaves the sc
   mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('activity-leave'));
-  assert.ok(runtime.serverDeactivations.includes('activity-leave'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-leave'));
 }));
 
 type LeaveArgs = [number, SessionData['pauses'], RepOutcome | undefined, unknown, number];

@@ -36,7 +36,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { LeaveMirrorPromptSnapshot, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -370,6 +370,8 @@ export function TimerView({
   // target_at and can flip the widget to "+overtime" before the user's new,
   // larger target is actually reached.
   const pushTokenRef = useRef<string | null>(null);
+  // Log it can cancel before ActivityKit delivers a buffered push token.
+  const pushRegistrationSuppressedRef = useRef(false);
   const virtualStartDateRef = useRef<Date | null>(null);
   // The rep's owner when its Live Activity started. A push token that arrives after an account switch must not register under the new account.
   const liveActivityOwnerRef = useRef<Promise<string | null> | null>(null);
@@ -516,19 +518,21 @@ export function TimerView({
     const registerPushToken = (event: { activityId: string; token: string }) => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
-      // A token refresh while genuinely paused/urge-surfing must not re-arm
-      // the server push F-144's cancelLiveActivityPush just deactivated --
-      // resuming will register it correctly via rescheduleLiveActivityPush.
-      if (stateRef.current !== 'running') return;
+      // Pausing or reaching the target via Log it can cancel the server push;
+      // do not let a late token refresh re-arm it. Resume/target corrections
+      // explicitly re-arm through rescheduleLiveActivityPush.
+      if (stateRef.current !== 'running' || pushRegistrationSuppressedRef.current) return;
       // Read the ref because pause/resume may rebase it before token delivery.
-      void ownerAtStart.then(expectedUserId => registerLiveActivityPushToken({
+      void registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
         virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
-        expectedUserId,
-        isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === event.activityId,
-      }));
+        expectedUserId: ownerAtStart,
+        isStillCurrent: () => stateRef.current === 'running'
+          && liveActivityIdRef.current === event.activityId
+          && !pushRegistrationSuppressedRef.current,
+      });
     };
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (liveActivityIdRef.current === null) {
@@ -771,17 +775,18 @@ export function TimerView({
       // Persisted immediately (F-042): the "once per rep" guard must survive
       // a resume, not just this mount.
       persistLatestSnapshot({ leaveMirrorShown: true });
+      const elapsedAtReturn = Math.floor(
+        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+      );
       const prompt: LeaveMirrorPromptSnapshot = {
         leaveStartMs,
         awaySeconds,
-        elapsedAtReturn: Math.floor(
-          (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-        ),
+        elapsedAtReturn,
         consumed: false,
       };
       Alert.alert(
         'You returned to the rep',
-        'If an urge pulled you away, log the return. No effect on this rep either way.',
+        leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -812,17 +817,18 @@ export function TimerView({
     if (resumeState?.repState !== 'running') return;
     leaveMirrorShownRef.current = true;
     persistLatestSnapshot({ leaveMirrorShown: true });
+    const elapsedAtReturn = Math.floor(
+      (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+    );
     const prompt: LeaveMirrorPromptSnapshot = {
       leaveStartMs: leaveStart,
       awaySeconds,
-      elapsedAtReturn: Math.floor(
-        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-      ),
+      elapsedAtReturn,
       consumed: false,
     };
     Alert.alert(
       'You returned to the rep',
-      'If an urge pulled you away, log the return. No effect on this rep either way.',
+      leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -1087,6 +1093,17 @@ export function TimerView({
     setElapsed(correction.elapsedSeconds);
     setAwayTimeCorrectionRevision(revision => revision + 1);
     setPauses(prev => [...prev, correction.pause]);
+    // The server push carries its own virtual start, so it is re-based or cancelled together with the widget (TEM-289).
+    const liveActivityId = liveActivityIdRef.current;
+    virtualStartDateRef.current = new Date(now - correction.elapsedSeconds * 1000);
+    if (liveActivityId) updateLiveActivity(liveActivityId, correction.elapsedSeconds, false, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+    if (liveActivityAfterCorrection(correction.elapsedSeconds, target) === 'rearm') {
+      setTargetReached(false);
+      rescheduleLiveActivityPush(targetMinutesRef.current);
+    } else {
+      pushRegistrationSuppressedRef.current = true;
+      if (liveActivityId) void cancelLiveActivityPush(liveActivityId);
+    }
     fireHaptic('return');
     if (reduceMotion) {
       pulse.value = 1;
@@ -1152,11 +1169,23 @@ export function TimerView({
   // an upsert, so this simply overwrites the stale target_at/target_minutes
   // rather than creating a duplicate row.
   const rescheduleLiveActivityPush = (newTargetMinutes: number) => {
+    pushRegistrationSuppressedRef.current = false;
     const activityId = liveActivityIdRef.current;
     const token = pushTokenRef.current;
     const virtualStartDate = virtualStartDateRef.current;
     if (!activityId || !token || !virtualStartDate) return;
-    void liveActivityOwnerRef.current?.then(expectedUserId => registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes, expectedUserId, isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === activityId }));
+    const expectedUserId = liveActivityOwnerRef.current;
+    if (!expectedUserId) return;
+    void registerLiveActivityPushToken({
+      activityId,
+      token,
+      virtualStartDate,
+      targetMinutes: newTargetMinutes,
+      expectedUserId,
+      isStillCurrent: () => stateRef.current === 'running'
+        && liveActivityIdRef.current === activityId
+        && !pushRegistrationSuppressedRef.current,
+    });
   };
 
   const addMinute = () => {
@@ -1472,9 +1501,11 @@ export function TimerView({
                   onPress={triggerUrgeSurf}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
+                  accessibilityHint="Timer pauses; no focus time comes off."
                   className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                 >
                   <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
+                  <Text className="mt-1 text-center text-sm font-semibold text-paper">Timer pauses; no focus time comes off.</Text>
                 </MotionPressable>
               )}
 

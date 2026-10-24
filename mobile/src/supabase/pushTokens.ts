@@ -18,6 +18,30 @@ function apnsEnvironment(): 'sandbox' | 'production' {
   return 'production';
 }
 
+// Per-activity order: an upsert and a cancel for one activity must land in call order, or a stale target_at can outlive a pause.
+const liveActivityPushQueues = new Map<string, Promise<void>>();
+
+function serializeLiveActivityPushMutation(activityId: string, mutation: () => Promise<void>): Promise<void> {
+  const operation = (liveActivityPushQueues.get(activityId) ?? Promise.resolve()).then(mutation);
+  const tail = operation.then(() => undefined, () => undefined);
+  liveActivityPushQueues.set(activityId, tail);
+  void tail.then(() => {
+    if (liveActivityPushQueues.get(activityId) === tail) liveActivityPushQueues.delete(activityId);
+  });
+  return operation;
+}
+
+type LiveActivityPushRegistration = {
+  activityId: string;
+  token: string;
+  virtualStartDate: Date;
+  targetMinutes: number;
+  // Owner when the rep started. A token that arrives after an account switch must not register under the new account.
+  expectedUserId: string | null | Promise<string | null>;
+  // Re-checked after the last await, so a rep that paused or ended during registration cannot re-arm its push.
+  isStillCurrent?: () => boolean;
+};
+
 /** Registers a Live Activity's push token + target-crossing time with the
  *  server so send-live-activity-push (a scheduled Edge Function) can push the
  *  countdown -> overtime flip even while the phone is locked (TEM-252) --
@@ -28,17 +52,13 @@ function apnsEnvironment(): 'sandbox' | 'production' {
  *  also lets a verified account change deactivate only this device's old row.
  *  Anonymous users have no row by design. Registration failure never blocks
  *  starting a rep. */
-export async function registerLiveActivityPushToken(params: {
-  activityId: string;
-  token: string;
-  virtualStartDate: Date;
-  targetMinutes: number;
-  // Owner when the rep started. A token that arrives after an account switch must not register under the new account.
-  expectedUserId: string | null;
-  // Re-checked after the last await, so a rep that paused or ended during registration cannot re-arm its push.
-  isStillCurrent?: () => boolean;
-}): Promise<void> {
+export function registerLiveActivityPushToken(params: LiveActivityPushRegistration): Promise<void> {
+  return serializeLiveActivityPushMutation(params.activityId, () => registerLiveActivityPushTokenNow(params));
+}
+
+async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistration): Promise<void> {
   if (!isSupabaseConfigured) return;
+  const expectedUserId = await params.expectedUserId;
   let userId: string | null;
   try {
     userId = await getSyncUserId();
@@ -46,7 +66,7 @@ export async function registerLiveActivityPushToken(params: {
     console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
     return;
   }
-  if (userId !== params.expectedUserId) return;
+  if (userId !== expectedUserId) return;
 
   if (userId) {
     let deviceId: string;
@@ -74,7 +94,7 @@ export async function registerLiveActivityPushToken(params: {
       console.warn('[tempo] failed to register live activity push token:', error.message);
     } else if (params.isStillCurrent && !params.isStillCurrent()) {
       // A rep that ended mid-upsert was deactivated before this row existed.
-      await cancelLiveActivityPush(params.activityId);
+      await cancelLiveActivityPushNow(params.activityId);
     }
     return;
   }
@@ -102,7 +122,7 @@ export async function registerLiveActivityPushToken(params: {
  *  registerLiveActivityPushToken's upsert (which resets sent_at to null with
  *  a freshly rebased target_at). No-ops for anon users, matching
  *  registerLiveActivityPushToken -- there is no row to deactivate. */
-export async function cancelLiveActivityPush(activityId: string): Promise<void> {
+async function cancelLiveActivityPushNow(activityId: string): Promise<void> {
   if (!isSupabaseConfigured) return;
   let userId: string | null;
   try {
@@ -119,6 +139,11 @@ export async function cancelLiveActivityPush(activityId: string): Promise<void> 
     .eq('activity_id', activityId)
     .is('sent_at', null);
   if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
+}
+
+/** Queued deactivation: waits for any pending mutation on this activity, then cancels its push row. */
+export function cancelLiveActivityPush(activityId: string): Promise<void> {
+  return serializeLiveActivityPushMutation(activityId, () => cancelLiveActivityPushNow(activityId));
 }
 
 /** Ends the native Live Activity and deactivates its server push row. Never
