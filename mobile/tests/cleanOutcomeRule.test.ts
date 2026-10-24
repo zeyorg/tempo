@@ -1,4 +1,4 @@
-import { canSaveAsClean, canSelectClean, guardCleanOutcome, refusedCleanOutcome } from '../src/shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, guardCleanOutcome, refusedCleanFallback, refusedCleanOutcome } from '../src/shared/lib/trainingMetrics';
 import type { PauseBlock, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -88,4 +88,20 @@ test('a refused Clean falls back to Returned only with a real return, else Escap
   assert.strictEqual(refusedCleanOutcome(savedRep({ pauses: [urge] })), 'returned');
   assert.strictEqual(refusedCleanOutcome(savedRep({ pauses: [urge], durationSeconds: 120 })), 'failed');
   assert.strictEqual(refusedCleanOutcome(savedRep({ actualEscapeRoute: 'Email' })), 'failed');
+});
+
+// TEM-318: a refused Clean keeps a stored outcome that is not Clean (the Finish grant's Returned,
+// or Escaped). Otherwise it takes the real-return rule. Clean itself is never kept.
+test('a refused Clean keeps a stored Returned, the Finish grant, even without a real return', () => {
+  assert.strictEqual(refusedCleanFallback('returned', savedRep({ pauses: [urge], durationSeconds: 120 })), 'returned');
+});
+
+test('a refused Clean keeps a stored Escaped and never keeps a stored Clean', () => {
+  assert.strictEqual(refusedCleanFallback('failed', savedRep({ pauses: [urge] })), 'failed');
+  assert.strictEqual(refusedCleanFallback('completed', savedRep({ pauses: [urge] })), 'returned');
+});
+
+test('a refused Clean with no stored outcome takes the real-return rule', () => {
+  assert.strictEqual(refusedCleanFallback(undefined, savedRep({ pauses: [urge] })), 'returned');
+  assert.strictEqual(refusedCleanFallback(undefined, savedRep({ pauses: [urge], durationSeconds: 120 })), 'failed');
 });

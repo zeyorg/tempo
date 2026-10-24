@@ -1,6 +1,6 @@
 import type { PauseBlock, RepOutcome, SessionData } from '../types';
 import { nextSemanticEditTime } from './semanticEditClock';
-import { getRepStatus, guardCleanOutcome, refusedCleanOutcome } from './trainingMetrics';
+import { getRepStatus, guardCleanOutcome, refusedCleanFallback } from './trainingMetrics';
 
 type RepEditInput = {
   goal: string;
@@ -47,18 +47,22 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
   const durationSeconds = totalMinutes(input.actualHours, input.actualMinutes) * 60;
   const targetMinutes = totalMinutes(input.targetHours, input.targetMinutes);
 
-  return {
+  const edited: SessionData = {
     ...session,
     goal: input.goal.trim(),
     durationSeconds,
     endTime: session.startTime + durationSeconds * 1_000,
     targetDurationMinutes: targetMinutes || undefined,
-    // A rep already read as Clean keeps the edit's outcome. A refused Clean keeps the stored outcome,
-    // or lands on Returned/Escaped when none is stored (an unset outcome would re-derive to Clean).
+    pauses: clampPausesToDuration(session.pauses, durationSeconds),
+  };
+
+  return {
+    ...edited,
+    // A rep already read as Clean keeps the edit's outcome. A refused Clean is judged on the edited rep,
+    // whose return can shorten with the duration, and never stays unset (an unset outcome can re-derive to Clean).
     outcome: getRepStatus(session) === 'completed'
       ? input.outcome
-      : guardCleanOutcome(input.outcome, session, session.outcome ?? refusedCleanOutcome(session)),
-    pauses: clampPausesToDuration(session.pauses, durationSeconds),
+      : guardCleanOutcome(input.outcome, edited, refusedCleanFallback(session.outcome, edited)),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };
 }

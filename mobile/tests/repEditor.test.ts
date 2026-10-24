@@ -212,3 +212,28 @@ test('a refused Clean on a legacy rep with a route lands on Escaped, not a re-de
   assert.strictEqual(edited.outcome, 'failed');
   assert.strictEqual(getRepStatus(edited), 'failed');
 });
+
+// TEM-318: a refused Clean takes the return the edited rep has. Shortening a rep can end a return
+// that was real before the edit, so the fallback must read the edited rep, not the pre-edit one.
+test('a refused Clean takes the return the edited rep has, not the pre-edit return', () => {
+  const urgeRep: SessionData = {
+    ...rep,
+    durationSeconds: 25 * 60,
+    endTime: rep.startTime + 25 * 60 * 1_000,
+    targetDurationMinutes: 25,
+    outcome: undefined,
+    pauses: [{ type: 'urge', startTime: rep.startTime + 600_000, durationSeconds: 30, pausedAtElapsedSeconds: 600, returnedToFocusAtElapsedSeconds: 1000 }],
+  };
+  assert.strictEqual(getRepStatus(urgeRep), 'returned');
+
+  // Edited to 20 minutes: the return now runs 1000 s to 1200 s, 200 s, under the 300 s minimum.
+  const edited = applyRepEdits(urgeRep, {
+    goal: urgeRep.goal,
+    actualHours: '0',
+    actualMinutes: '20',
+    targetHours: '0',
+    targetMinutes: '25',
+    outcome: 'completed',
+  });
+  assert.strictEqual(edited.outcome, 'failed');
+});

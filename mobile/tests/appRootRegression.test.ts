@@ -358,7 +358,7 @@ test('a failed startup active-rep read resets the guard so a later effect can re
 // since AppRoot cannot render in this suite.
 test('Rate save guards Clean with a non-Clean fallback before it reads the saved status', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
-  const guard = saveRating.indexOf('savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanOutcome(savedSession));');
+  const guard = saveRating.indexOf('savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));');
   assert.ok(guard >= 0, 'handleSaveRating must guard the Clean outcome');
   assert.ok(guard < saveRating.indexOf('const status = getRepStatus(savedSession);'));
 });
