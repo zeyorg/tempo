@@ -102,15 +102,20 @@ export function canSelectClean(urgeCount: number, escapeRouteCount: number, clea
   return canSaveAsClean(urgeCount, escapeRouteCount) && !cleanRetired;
 }
 
-// Save-time backstop for Clean (TEM-318). A refused Clean keeps the stored outcome, so a rep
-// already saved as Clean stays Clean and nothing else is invented.
+// Save-time backstop for Clean (TEM-318). A refused Clean takes the caller's fallback: the stored
+// outcome on Log edits, refusedCleanOutcome() on saves.
 export function guardCleanOutcome(
   requested: RepOutcome | undefined,
   rep: SessionData,
-  storedOutcome: RepOutcome | undefined,
+  fallbackOutcome: RepOutcome | undefined,
 ): RepOutcome | undefined {
   if (requested !== 'completed' || canSaveAsClean(getUrgeCount(rep), getActualEscapeRoutes(rep).length)) return requested;
-  return storedOutcome;
+  return fallbackOutcome;
+}
+
+// A refused Clean with no stored outcome to keep: Returned only with a real return, else Escaped.
+export function refusedCleanOutcome(rep: SessionData): RepOutcome {
+  return hasMeaningfulReturn(rep) ? 'returned' : 'failed';
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {

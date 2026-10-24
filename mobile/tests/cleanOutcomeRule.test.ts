@@ -1,4 +1,4 @@
-import { canSaveAsClean, canSelectClean, guardCleanOutcome } from '../src/shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, guardCleanOutcome, refusedCleanOutcome } from '../src/shared/lib/trainingMetrics';
 import type { PauseBlock, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
@@ -82,4 +82,10 @@ test('Clean is selectable only when no urge or route blocks it and no urge or ro
   assert.strictEqual(canSelectClean(0, 0, false), true);
   assert.strictEqual(canSelectClean(1, 0, false), false);
   assert.strictEqual(canSelectClean(0, 1, false), false);
+});
+
+test('a refused Clean falls back to Returned only with a real return, else Escaped', () => {
+  assert.strictEqual(refusedCleanOutcome(savedRep({ pauses: [urge] })), 'returned');
+  assert.strictEqual(refusedCleanOutcome(savedRep({ pauses: [urge], durationSeconds: 120 })), 'failed');
+  assert.strictEqual(refusedCleanOutcome(savedRep({ actualEscapeRoute: 'Email' })), 'failed');
 });

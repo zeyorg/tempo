@@ -165,7 +165,7 @@ test('rep editor keeps a rep already saved as Clean Clean when it still has an u
 });
 
 // A legacy Clean rep has no stored outcome; its Clean is derived from the duration. A
-// duration-only edit must keep it Clean, as on main, instead of re-deriving it to Escaped.
+// duration-only edit must keep it Clean instead of re-deriving it to Escaped.
 test('a duration-only edit keeps a legacy derived-Clean rep Clean', () => {
   const legacyClean: SessionData = {
     ...rep,
@@ -186,4 +186,29 @@ test('a duration-only edit keeps a legacy derived-Clean rep Clean', () => {
     outcome: 'completed',
   });
   assert.strictEqual(getRepStatus(edited), 'completed');
+});
+
+// A refused Clean on a legacy rep with no stored outcome must not fall back to unset, which re-derives to Clean.
+test('a refused Clean on a legacy rep with a route lands on Escaped, not a re-derived Clean', () => {
+  const legacyRoute: SessionData = {
+    ...rep,
+    durationSeconds: 15 * 60,
+    endTime: rep.startTime + 15 * 60 * 1_000,
+    targetDurationMinutes: 25,
+    outcome: undefined,
+    actualEscapeRoute: 'Email',
+    pauses: [],
+  };
+  assert.strictEqual(getRepStatus(legacyRoute), 'failed');
+
+  const edited = applyRepEdits(legacyRoute, {
+    goal: legacyRoute.goal,
+    actualHours: '0',
+    actualMinutes: '24',
+    targetHours: '0',
+    targetMinutes: '25',
+    outcome: 'completed',
+  });
+  assert.strictEqual(edited.outcome, 'failed');
+  assert.strictEqual(getRepStatus(edited), 'failed');
 });
