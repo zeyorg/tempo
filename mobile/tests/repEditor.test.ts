@@ -1,6 +1,6 @@
 import { applyRepEdits, splitRepMinutes } from '../src/shared/lib/repEditor';
 import type { SessionData } from '../src/shared/types';
-import { getRepStatus } from '../src/shared/lib/trainingMetrics';
+import { getRepStatus, hasMeaningfulReturn } from '../src/shared/lib/trainingMetrics';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -236,4 +236,30 @@ test('a refused Clean takes the return the edited rep has, not the pre-edit retu
     outcome: 'completed',
   });
   assert.strictEqual(edited.outcome, 'failed');
+});
+
+test('a refused Clean preserves a stored Returned outcome after its edited return falls below the minimum', () => {
+  const returnedRep: SessionData = {
+    ...rep,
+    durationSeconds: 25 * 60 - 1,
+    endTime: rep.startTime + (25 * 60 - 1) * 1_000,
+    targetDurationMinutes: 25,
+    outcome: 'returned',
+    pauses: [{ type: 'urge', startTime: rep.startTime + 1_000_000, durationSeconds: 30, pausedAtElapsedSeconds: 1000, returnedToFocusAtElapsedSeconds: 1030 }],
+  };
+  assert.strictEqual(hasMeaningfulReturn(returnedRep), true, 'the original rep has a meaningful post-urge return');
+
+  const edited = applyRepEdits(returnedRep, {
+    goal: returnedRep.goal,
+    actualHours: '0',
+    actualMinutes: '20',
+    targetHours: '0',
+    targetMinutes: '25',
+    outcome: 'completed',
+  });
+
+  assert.strictEqual(edited.durationSeconds, 20 * 60);
+  assert.strictEqual(hasMeaningfulReturn(edited), false, 'only 170 seconds remain after the edited return');
+  assert.strictEqual(edited.outcome, 'returned');
+  assert.strictEqual(getRepStatus(edited), 'returned');
 });
