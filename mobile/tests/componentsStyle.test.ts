@@ -56,3 +56,32 @@ test('Analytics week arrows keep 36pt visual frames and have 44pt non-overlappin
     /accessibilityRole="button"\s+accessibilityLabel="Show next week"\s+className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"\s+hitSlop=\{\{ top: 4, bottom: 4, left: 0, right: 8 \}\}/,
   );
 });
+
+// The nearest opening <Text ...> tag before each occurrence of `marker` in a screen's source. It is not checked to enclose the marker.
+// shortcut: the scan stops at the first '>', and takes the nearest '<Text' before each marker without checking it encloses the marker (so a closed sibling <Text>, a closed nested <Text>, or <TextInput can match), returns '' when no '<Text' precedes a marker, and lets an earlier '>' or a nested tag hide the real prop, upgrade to a JSX parser if a guard needs exact tags.
+function openingTagsBefore(source: string, marker: string): string[] {
+  const tags: string[] = [];
+  for (let at = source.indexOf(marker); at !== -1; at = source.indexOf(marker, at + marker.length)) {
+    const tagStart = source.lastIndexOf('<Text', at);
+    tags.push(source.slice(tagStart, source.indexOf('>', tagStart) + 1));
+  }
+  return tags;
+}
+
+test('openingTagsBefore reads the nearest opening tag before every marker occurrence', () => {
+  const marker = '{Math.round(rangeReturnRate * 100)}%';
+  // Each wrong scan fails here: first <Text (<Text a>), last <Text (<Text c>), nearest < (<View />),
+  // one tag repeated for every marker, or duplicate tags collapsed.
+  const input = `<Text a>x</Text><Text b>x<View />${marker}${marker}</Text><Text d>${marker}</Text><Text c>x</Text>`;
+  assert.deepStrictEqual(openingTagsBefore(input, marker), ['<Text b>', '<Text b>', '<Text d>']);
+});
+
+test('Return rate percentage does not disable font scaling or lock to one line', () => {
+  const tags = openingTagsBefore(analyticsSource, '{Math.round(rangeReturnRate * 100)}%');
+  assert.equal(tags.length, 1);
+  for (const tag of tags) {
+    assert.doesNotMatch(tag, /allowFontScaling/);
+    assert.doesNotMatch(tag, /numberOfLines/);
+    assert.match(tag, /lineHeight: TYPE_STYLES\.body24\.lineHeight/);
+  }
+});
