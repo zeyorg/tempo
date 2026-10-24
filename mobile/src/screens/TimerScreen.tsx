@@ -1179,7 +1179,7 @@ export function TimerView({
     if (returnedUrges.length === 0) return null;
     const minimumReturnSeconds = getMinimumReturnSeconds(target);
     const reachedTarget = target > 0 && elapsed >= target;
-    // The per-urge comeback scoring uses, measured against the live elapsed time.
+    // getUrgeComebackSeconds (trainingMetrics.ts) treats elapsed as the rep's duration, so the live bar matches final scoring.
     const liveRep = { durationSeconds: elapsed };
     const sinceLastReturn = getUrgeComebackSeconds(returnedUrges[returnedUrges.length - 1], liveRep);
     const anyBanked = returnedUrges.some(urge => getUrgeComebackSeconds(urge, liveRep) >= minimumReturnSeconds);
@@ -1378,7 +1378,7 @@ export function TimerView({
                     }
                   >
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
-                    {/* shortcut: the 12px floor (0.86 x 14px) holds on iOS at default text size only, since the floor scales with Dynamic Type and long copy then truncates; Android's minimumFontSize attribute is unverified (4dp when NaN); react-native-web ignores the shrink, upgrade after the device check. */}
+                    {/* shortcut: adjustsFontSizeToFit is typed iOS-only in RN 0.86.2 and Android ignores minimumFontScale, so the 12px floor holds on iOS at default text size only; upgrade after the device check. */}
                     <Text
                       className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
                       numberOfLines={1}

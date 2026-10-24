@@ -153,6 +153,7 @@ test('a recovered rep marks the inferred comeback length as estimated on Rate', 
 
   const rateLine = page.getByText('Back on task 3.5 min (estimated) · needs 5 min', { exact: true });
   await expect(rateLine).toBeVisible();
+  // Waits for the Rate screen's slide-in from the right to finish before the screenshot and bounds checks.
   await expect.poll(async () => (await rateLine.boundingBox())?.x ?? Infinity).toBeLessThan(50);
   await page.screenshot({ path: 'test-results/tem320-recovered-rate.png' });
   const box = await rateLine.boundingBox();

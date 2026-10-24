@@ -62,7 +62,7 @@ export function getMinimumReturnSeconds(targetSeconds: number): number {
   return Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
 }
 
-// Seconds back on task after one urge, counted to the end of the rep (or the timer's live elapsed time). An urge with no recorded return, or a rep with no duration, falls back to the wall-clock span from the urge, as legacy sessions always scored.
+// Legacy sessions always scored the wall-clock span from the urge, so keep it as the fallback.
 export function getUrgeComebackSeconds(urge: PauseBlock, rep: { durationSeconds?: number; endTime?: number }): number {
   if (typeof urge.returnedToFocusAtElapsedSeconds === 'number' && typeof rep.durationSeconds === 'number') {
     return Math.max(0, rep.durationSeconds - urge.returnedToFocusAtElapsedSeconds);
@@ -77,7 +77,7 @@ export function getLongestComebackSeconds(session: SessionData): number | null {
   return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
 }
 
-// The Rate screen's comeback line. X and Y use the same helpers scoring uses. The line takes the longest of the urges with a saved return, measured to the end of the rep (from the urge when the rep has no duration). A Returned rep can have no recorded return, or one shorter than Y, because a reached target, an unrecorded urge's wall-clock span, or a deliberate finish after an urge saves Returned; its copy then says it finished rather than fell short.
+// A Returned rep can have no recorded return or one under the minimum, so its copy says "finished", not a "needs" that contradicts Returned.
 export function getRateComebackLine(session: SessionData): string {
   const savedAsReturned = getRepStatus(session) === 'returned';
   const longest = getLongestComebackSeconds(session);
