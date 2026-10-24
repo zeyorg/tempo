@@ -46,6 +46,7 @@ export type Database = {
           analytics_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           analytics_id: string
           user_id: string
@@ -70,6 +71,7 @@ export type Database = {
           user_id: string | null
           virtual_start_date: string
         }
+        ComputedFields: never
         Insert: {
           activity_id: string
           apns_environment: string
@@ -100,53 +102,54 @@ export type Database = {
       }
       profiles: {
         Row: {
-          active_challenges: Json
-          client_edit_clocks: Json
-          completed_challenges: Json
+          active_challenges: NonNullable<Json>
+          client_edit_clocks: NonNullable<Json>
+          completed_challenges: NonNullable<Json>
           created_at: string
           id: string
           is_pro: boolean
           last_shutdown_date: string | null
           onboarding_complete: boolean
           paywall_choice: string | null
-          preferences: Json
-          rep_categories: Json
+          preferences: NonNullable<Json>
+          rep_categories: NonNullable<Json>
           session_history_reset_at: number | null
-          shutdown_notes: Json
+          shutdown_notes: NonNullable<Json>
           tomorrows_task: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          active_challenges?: Json
-          client_edit_clocks?: Json
-          completed_challenges?: Json
+          active_challenges?: NonNullable<Json>
+          client_edit_clocks?: NonNullable<Json>
+          completed_challenges?: NonNullable<Json>
           created_at?: string
           id: string
           is_pro?: boolean
           last_shutdown_date?: string | null
           onboarding_complete?: boolean
           paywall_choice?: string | null
-          preferences?: Json
-          rep_categories?: Json
+          preferences?: NonNullable<Json>
+          rep_categories?: NonNullable<Json>
           session_history_reset_at?: number | null
-          shutdown_notes?: Json
+          shutdown_notes?: NonNullable<Json>
           tomorrows_task?: Json | null
           updated_at?: string
         }
         Update: {
-          active_challenges?: Json
-          client_edit_clocks?: Json
-          completed_challenges?: Json
+          active_challenges?: NonNullable<Json>
+          client_edit_clocks?: NonNullable<Json>
+          completed_challenges?: NonNullable<Json>
           created_at?: string
           id?: string
           is_pro?: boolean
           last_shutdown_date?: string | null
           onboarding_complete?: boolean
           paywall_choice?: string | null
-          preferences?: Json
-          rep_categories?: Json
+          preferences?: NonNullable<Json>
+          rep_categories?: NonNullable<Json>
           session_history_reset_at?: number | null
-          shutdown_notes?: Json
+          shutdown_notes?: NonNullable<Json>
           tomorrows_task?: Json | null
           updated_at?: string
         }
@@ -162,6 +165,7 @@ export type Database = {
           sort_order: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           client_updated_at?: number
           color: string
@@ -190,6 +194,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at: number
@@ -223,8 +228,8 @@ export type Database = {
           is_manual: boolean | null
           mode: string | null
           outcome: string | null
-          parked_thoughts: Json
-          pauses: Json
+          parked_thoughts: NonNullable<Json>
+          pauses: NonNullable<Json>
           predicted_escape_route: string | null
           rating: Json | null
           reflection_note: string | null
@@ -239,6 +244,7 @@ export type Database = {
           user_id: string
           was_auto_ended: boolean | null
         }
+        ComputedFields: never
         Insert: {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
@@ -255,8 +261,8 @@ export type Database = {
           is_manual?: boolean | null
           mode?: string | null
           outcome?: string | null
-          parked_thoughts?: Json
-          pauses?: Json
+          parked_thoughts?: NonNullable<Json>
+          pauses?: NonNullable<Json>
           predicted_escape_route?: string | null
           rating?: Json | null
           reflection_note?: string | null
@@ -287,8 +293,8 @@ export type Database = {
           is_manual?: boolean | null
           mode?: string | null
           outcome?: string | null
-          parked_thoughts?: Json
-          pauses?: Json
+          parked_thoughts?: NonNullable<Json>
+          pauses?: NonNullable<Json>
           predicted_escape_route?: string | null
           rating?: Json | null
           reflection_note?: string | null
@@ -310,7 +316,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      prune_live_activity_push_tokens: { Args: never; Returns: undefined }
+      prune_live_activity_push_tokens: { Args: Record<PropertyKey, never>; Returns: undefined }
       upsert_rep_categories_lww: {
         Args: { p_categories: Json }
         Returns: number
