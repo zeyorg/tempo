@@ -29,7 +29,7 @@ import { getSyncUserId } from '../supabase/sync';
 import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
 import { deriveLiveRepOutcome, elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
-import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
+import { getMinimumReturnSeconds, getUrgeComebackSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
@@ -1223,11 +1223,10 @@ export function TimerView({
     if (returnedUrges.length === 0) return null;
     const minimumReturnSeconds = getMinimumReturnSeconds(target);
     const reachedTarget = target > 0 && elapsed >= target;
-    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
-    const sinceLastReturn = Math.max(0, elapsed - lastReturnElapsed);
-    const anyBanked = returnedUrges.some(
-      urge => elapsed - (urge.returnedToFocusAtElapsedSeconds as number) >= minimumReturnSeconds,
-    );
+    // getUrgeComebackSeconds (trainingMetrics.ts) treats elapsed as the rep's duration, so the live bar matches final scoring.
+    const liveRep = { durationSeconds: elapsed };
+    const sinceLastReturn = getUrgeComebackSeconds(returnedUrges[returnedUrges.length - 1], liveRep);
+    const anyBanked = returnedUrges.some(urge => getUrgeComebackSeconds(urge, liveRep) >= minimumReturnSeconds);
     const banked = reachedTarget || anyBanked;
     return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceLastReturn) };
   }, [pauses, elapsed, target]);
@@ -1406,7 +1405,7 @@ export function TimerView({
                   </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
+              <View style={{ minHeight: 96, maxWidth: 340, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
                 <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
@@ -1431,7 +1430,14 @@ export function TimerView({
                     }
                   >
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
-                    <Text className={'text-xs font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}>
+                    {/* shortcut: adjustsFontSizeToFit is typed iOS-only in RN 0.86.2 and Android ignores minimumFontScale, so the 12px floor holds on iOS at default text size only; upgrade after the device check. */}
+                    <Text
+                      className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.86}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
                       {returnBank.banked
                         ? 'Return banked · the comeback counts'
                         : `Stay focused ${formatBankRemaining(returnBank.remainingSeconds)} more · return in progress`}

@@ -62,6 +62,37 @@ export function getMinimumReturnSeconds(targetSeconds: number): number {
   return Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
 }
 
+// Legacy sessions always scored the wall-clock span from the urge, so keep it as the fallback.
+export function getUrgeComebackSeconds(urge: PauseBlock, rep: { durationSeconds?: number; endTime?: number }): number {
+  if (typeof urge.returnedToFocusAtElapsedSeconds === 'number' && typeof rep.durationSeconds === 'number') {
+    return Math.max(0, rep.durationSeconds - urge.returnedToFocusAtElapsedSeconds);
+  }
+  return Math.max(0, (rep.endTime || 0) - urge.startTime) / 1000;
+}
+
+// The rep's longest recorded return in seconds, or null when no urge has a recorded return.
+export function getLongestComebackSeconds(session: SessionData): number | null {
+  const returned = (session.pauses || []).filter(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number');
+  if (returned.length === 0) return null;
+  return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
+}
+
+// A Returned rep can have no recorded return or one under the minimum, so its copy says "finished", not a "needs" that contradicts Returned.
+export function getRateComebackLine(session: SessionData): string {
+  const savedAsReturned = getRepStatus(session) === 'returned';
+  const longest = getLongestComebackSeconds(session);
+  if (longest === null) return savedAsReturned ? 'Finished without a recorded return' : 'No return recorded';
+  // X floors to a tenth of a minute, so for whole-minute targets it never reads as meeting the minimum before the rep does.
+  const back = (Math.floor(longest / 6) / 10).toFixed(1);
+  const estimate = session.recoveredFromStaleRep ? ' (estimated)' : '';
+  const minimumSeconds = getMinimumReturnSeconds((session.targetDurationMinutes || 0) * 60);
+  if (savedAsReturned && longest < minimumSeconds) return `Finished · back on task ${back} min${estimate}`;
+  const neededMinutes = minimumSeconds / 60;
+  // shortcut: Y rounds to a tenth of a minute (exact for whole-minute plans), upgrade to whole seconds if a target can be fractional.
+  const needed = Number.isInteger(neededMinutes) ? String(neededMinutes) : neededMinutes.toFixed(1);
+  return `Back on task ${back} min${estimate} · needs ${needed} min`;
+}
+
 export function hasMeaningfulReturn(session: SessionData): boolean {
   const urges = session.pauses?.filter(p => p.type === 'urge') || [];
   if (urges.length === 0) return false;
@@ -78,17 +109,7 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   // Any one urge's return is sufficient — a rep with an earlier banked return
   // and a later still-banking one already counts (F-147: this must agree with
   // TimerScreen's live returnBank indicator, which also checks every return).
-  return urges.some(urge => {
-    if (
-      typeof urge.returnedToFocusAtElapsedSeconds === 'number' &&
-      typeof session.durationSeconds === 'number'
-    ) {
-      return Math.max(0, session.durationSeconds - urge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
-    }
-
-    const postUrgeSeconds = Math.max(0, (session.endTime || 0) - urge.startTime) / 1000;
-    return postUrgeSeconds >= minimumReturnSeconds;
-  });
+  return urges.some(urge => getUrgeComebackSeconds(urge, session) >= minimumReturnSeconds);
 }
 
 // Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
