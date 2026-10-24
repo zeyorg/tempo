@@ -65,7 +65,8 @@ test('valid pause: Had to go saves a completed (Clean) rep, not an urge', async 
 test('urge with no return: Had to go saves a failed (Escaped) rep', async ({ page }) => {
   await startRepFromDashboard(page);
   const manualUrge = page.getByRole('button', { name: 'I want to escape. Start an urge surf' });
-  await expect(manualUrge).toContainText('Timer pauses; no focus time comes off.');
+  await expect(manualUrge).toBeVisible();
+  await expect(manualUrge.getByText('Timer pauses; no focus time comes off.', { exact: true })).toBeVisible();
   await manualUrge.click();
   await leaveWithHadToGoAndSave(page);
   await expect.poll(() => latestSavedOutcome(page), { timeout: 10_000 }).toBe('failed');
