@@ -66,6 +66,34 @@ test('analytics consent and identity follow launch, sign-out, rollback and accou
   assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'rolled-back sign-out is reset by the auth listener');
 });
 
+// TEM-276: AppRoot loads and saves analytics consent once. Settings renders the state it is given.
+test('AppRoot loads and saves analytics consent and passes the state to Settings', () => {
+  const loadStart = appRoot.indexOf('const loadAnalyticsConsent');
+  const updateStart = appRoot.indexOf('const updateAnalyticsConsent');
+  assert.ok(loadStart >= 0 && updateStart >= 0, 'load and save handlers exist in AppRoot');
+  const load = appRoot.slice(loadStart, appRoot.indexOf('\n  };', loadStart));
+  const update = appRoot.slice(updateStart, appRoot.indexOf('\n  };', updateStart));
+  const persisted = update.indexOf('await setAnalyticsConsent(next)');
+  assert.ok(load.includes('await restoreAnalyticsConsent()'), 'AppRoot loads consent');
+  assert.ok(appRoot.includes('useEffect(() => { void loadAnalyticsConsent(); }, []);'), 'consent loads once at launch');
+  assert.ok(persisted >= 0, 'AppRoot saves consent');
+  assert.ok(update.indexOf("track('analytics_consent_changed'") > persisted, 'telemetry only after persistence');
+  const settingsStart = appRoot.indexOf('<SettingsView');
+  assert.ok(settingsStart >= 0, 'SettingsView is rendered by AppRoot');
+  const settingsProps = appRoot.slice(settingsStart, appRoot.indexOf('/>', settingsStart));
+  for (const prop of [
+    'analyticsConsent={analyticsConsent}',
+    'analyticsConsentReady={analyticsConsentReady}',
+    'analyticsConsentSaving={analyticsConsentSaving}',
+    'analyticsConsentError={analyticsConsentError}',
+    'analyticsConsentRetryChoice={analyticsConsentRetryChoice}',
+    'onLoadAnalyticsConsent={loadAnalyticsConsent}',
+    'onUpdateAnalyticsConsent={updateAnalyticsConsent}',
+  ]) {
+    assert.ok(settingsProps.includes(prop), `Settings receives ${prop}`);
+  }
+});
+
 test('analytics maps only verified permanent account owners', () => {
   const ownershipVerified = appRoot.slice(
     appRoot.indexOf('const handleOwnershipVerified'),

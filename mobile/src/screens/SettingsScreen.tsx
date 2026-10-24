@@ -25,7 +25,6 @@ import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
-import { restoreAnalyticsConsent, setAnalyticsConsent, track } from '../shared/lib/posthog';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
@@ -113,6 +112,13 @@ export function SettingsView({
   accountEmail,
   onDeleteAccount,
   notificationsPermissionBlocked,
+  analyticsConsent,
+  analyticsConsentReady,
+  analyticsConsentSaving,
+  analyticsConsentError,
+  analyticsConsentRetryChoice,
+  onLoadAnalyticsConsent,
+  onUpdateAnalyticsConsent,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -125,6 +131,14 @@ export function SettingsView({
   onDeleteAccount?: () => void | Promise<void>;
   /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
   notificationsPermissionBlocked?: boolean;
+  // AppRoot loads and saves analytics consent; these props only render that state.
+  analyticsConsent: boolean;
+  analyticsConsentReady: boolean;
+  analyticsConsentSaving: boolean;
+  analyticsConsentError: string | null;
+  analyticsConsentRetryChoice: boolean | null;
+  onLoadAnalyticsConsent: () => void | Promise<void>;
+  onUpdateAnalyticsConsent: (next: boolean) => void | Promise<void>;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
@@ -133,12 +147,6 @@ export function SettingsView({
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [analyticsConsent, setAnalyticsConsentState] = useState(false);
-  const [analyticsConsentReady, setAnalyticsConsentReady] = useState(false);
-  const [analyticsConsentSaving, setAnalyticsConsentSaving] = useState(false);
-  const [analyticsConsentError, setAnalyticsConsentError] = useState<string | null>(null);
-  const [analyticsConsentRetryChoice, setAnalyticsConsentRetryChoice] = useState<boolean | null>(null);
-  const analyticsConsentMountedRef = useRef(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -167,34 +175,11 @@ export function SettingsView({
 
   const showSaved = () => setSavedVisible(true);
 
-  const loadAnalyticsConsent = async () => {
-    setAnalyticsConsentReady(false);
-    setAnalyticsConsentError(null);
-    try {
-      const granted = await restoreAnalyticsConsent();
-      if (analyticsConsentMountedRef.current) {
-        setAnalyticsConsentState(granted);
-        setAnalyticsConsentReady(true);
-      }
-    } catch {
-      if (analyticsConsentMountedRef.current) {
-        setAnalyticsConsentError('Could not load your saved analytics choice. Analytics stays off until we can check it.');
-      }
-    }
-  };
-
   useEffect(() => {
     if (!savedVisible) return;
     const timer = setTimeout(() => setSavedVisible(false), 2000);
     return () => clearTimeout(timer);
   }, [savedVisible]);
-
-  useEffect(() => {
-    if (!ANALYTICS_CONSENT_UI_ENABLED) return;
-    analyticsConsentMountedRef.current = true;
-    void loadAnalyticsConsent();
-    return () => { analyticsConsentMountedRef.current = false; };
-  }, []);
 
   useEffect(() => {
     if (!customRouteDirtyRef.current) {
@@ -205,24 +190,6 @@ export function SettingsView({
   const updatePref = (patch: Partial<UserPreferences>) => {
     onUpdatePreferences({ ...prefs, ...patch });
     showSaved();
-  };
-
-  const updateAnalyticsConsent = async (next: boolean) => {
-    if (analyticsConsentSaving) return;
-    setAnalyticsConsentSaving(true);
-    setAnalyticsConsentError(null);
-    setAnalyticsConsentRetryChoice(null);
-    try {
-      await setAnalyticsConsent(next);
-      if (next) track('analytics_consent_changed', { choice: 'granted' });
-      setAnalyticsConsentState(next);
-    } catch {
-      setAnalyticsConsentState(false);
-      setAnalyticsConsentError('Could not save this choice. Analytics is off right now; retry to save your preference.');
-      setAnalyticsConsentRetryChoice(next);
-    } finally {
-      setAnalyticsConsentSaving(false);
-    }
   };
 
   const saveCustomRoute = () => {
@@ -839,14 +806,14 @@ export function SettingsView({
             {analyticsConsentReady ? (
               <Toggle
                 value={analyticsConsent}
-                onChange={next => { void updateAnalyticsConsent(next); }}
+                onChange={next => { void onUpdateAnalyticsConsent(next); }}
                 label="Share app analytics"
                 disabled={analyticsConsentSaving}
               />
             ) : analyticsConsentError ? (
               <View className="py-3">
                 <Text accessibilityRole="alert" className="text-sm leading-5 text-rust">{analyticsConsentError}</Text>
-                <Button variant="secondary" onPress={() => { void loadAnalyticsConsent(); }} className="mt-2">Retry</Button>
+                <Button variant="secondary" onPress={() => { void onLoadAnalyticsConsent(); }} className="mt-2">Retry</Button>
               </View>
             ) : (
               <View className="flex-row items-center gap-2 py-3">
@@ -855,9 +822,16 @@ export function SettingsView({
               </View>
             )}
             <View className="mb-4 gap-2">
-              <Text className="text-sm leading-5 text-ink-mute">PostHog receives screen names, onboarding steps, basic app-use events, and limited events about reps, urges, and returns.</Text>
-              <Text className="text-sm leading-5 text-ink-mute">Events use broad duration and outcome categories, plus app version and device platform.</Text>
-              <Text className="text-sm leading-5 text-ink-mute">Your goals, notes, route names, account IDs, emails, and free text are not sent. You can turn this off any time in Settings.</Text>
+              {/* Only a signed-in account reaches PostHog: AppRoot sets it as the analytics owner. */}
+              {accountEmail ? (
+                <>
+                  <Text className="text-sm leading-5 text-ink-mute">When this is on, PostHog receives a random analytics ID, screen names, onboarding steps, basic app-use events, app error types but not their messages, and limited events about reps, urges, and returns.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Events use broad duration and outcome categories, plus app version and device platform.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Your goals, notes, escape routes, account IDs, emails, and free text are not sent. You can turn this off any time in Settings.</Text>
+                </>
+              ) : (
+                <Text className="text-sm leading-5 text-ink-mute">Sign in to share analytics. Until you do, PostHog receives nothing, even when this is on. You can turn this off any time in Settings.</Text>
+              )}
             </View>
             {analyticsConsentReady && analyticsConsentError && (
               <View className="mb-3">
@@ -866,7 +840,7 @@ export function SettingsView({
                   <Button
                     variant="secondary"
                     disabled={analyticsConsentSaving}
-                    onPress={() => { void updateAnalyticsConsent(analyticsConsentRetryChoice); }}
+                    onPress={() => { void onUpdateAnalyticsConsent(analyticsConsentRetryChoice); }}
                     className="mt-2"
                   >
                     Retry

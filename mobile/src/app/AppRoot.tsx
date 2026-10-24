@@ -34,7 +34,7 @@ import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
-import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsIdentityOwner, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
+import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
 import type { RepStartSource } from '../shared/constants/posthog';
 import {
   EarlyEndReason,
@@ -258,10 +258,42 @@ function TempoApp() {
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
   useEffect(() => { trackScreen(screen); }, [screen]);
+  // Consent is loaded once here and saved here; Settings only renders this state.
+  const [analyticsConsent, setAnalyticsConsentState] = useState(false);
+  const [analyticsConsentReady, setAnalyticsConsentReady] = useState(false);
+  const [analyticsConsentSaving, setAnalyticsConsentSaving] = useState(false);
+  const [analyticsConsentError, setAnalyticsConsentError] = useState<string | null>(null);
+  const [analyticsConsentRetryChoice, setAnalyticsConsentRetryChoice] = useState<boolean | null>(null);
   // Stored consent only; nothing is created or sent unless the user already granted it.
-  useEffect(() => {
-    restoreAnalyticsConsent().catch(err => console.warn('[tempo] analytics consent restore failed:', err?.message ?? err));
-  }, []);
+  const loadAnalyticsConsent = async () => {
+    setAnalyticsConsentReady(false);
+    setAnalyticsConsentError(null);
+    try {
+      setAnalyticsConsentState(await restoreAnalyticsConsent());
+      setAnalyticsConsentReady(true);
+    } catch (err) {
+      console.warn('[tempo] analytics consent restore failed:', err instanceof Error ? err.message : err);
+      setAnalyticsConsentError('Could not load your saved analytics choice. Analytics stays off until we can check it.');
+    }
+  };
+  useEffect(() => { void loadAnalyticsConsent(); }, []);
+  const updateAnalyticsConsent = async (next: boolean) => {
+    if (analyticsConsentSaving) return;
+    setAnalyticsConsentSaving(true);
+    setAnalyticsConsentError(null);
+    setAnalyticsConsentRetryChoice(null);
+    try {
+      await setAnalyticsConsent(next);
+      if (next) track('analytics_consent_changed', { choice: 'granted' });
+      setAnalyticsConsentState(next);
+    } catch {
+      setAnalyticsConsentState(false);
+      setAnalyticsConsentError('Could not save this choice. Analytics is off right now; retry to save your preference.');
+      setAnalyticsConsentRetryChoice(next);
+    } finally {
+      setAnalyticsConsentSaving(false);
+    }
+  };
   // Read inside the deep-link handler below, whose effect only registers once
   // (stable deps) -- its closure would otherwise see whatever `screen` was
   // current at that one render forever (F-030).
@@ -2911,6 +2943,13 @@ function TempoApp() {
           accountEmail={accountEmail}
           onDeleteAccount={accountVerified ? handleDeleteAccount : undefined}
           onBack={() => setScreen('profile')}
+          analyticsConsent={analyticsConsent}
+          analyticsConsentReady={analyticsConsentReady}
+          analyticsConsentSaving={analyticsConsentSaving}
+          analyticsConsentError={analyticsConsentError}
+          analyticsConsentRetryChoice={analyticsConsentRetryChoice}
+          onLoadAnalyticsConsent={loadAnalyticsConsent}
+          onUpdateAnalyticsConsent={updateAnalyticsConsent}
         />
       );
     }
