@@ -438,6 +438,15 @@ test('a failed startup active-rep read resets the guard so a later effect can re
   assert.ok(recovery.includes('}, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRepWithNotice]'));
 });
 
+// TEM-318: Rate's save applies the Clean guard before the saved status is read. A wiring check,
+// since AppRoot cannot render in this suite.
+test('Rate save guards Clean with a non-Clean fallback before it reads the saved status', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const guard = saveRating.indexOf('savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));');
+  assert.ok(guard >= 0, 'handleSaveRating must guard the Clean outcome');
+  assert.ok(guard < saveRating.indexOf('const status = getRepStatus(savedSession);'));
+});
+
 test('completed reps become durable before their rate recovery snapshot is cleared', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const resume = appRoot.slice(appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'), appRoot.indexOf('const handleTimerProgressChange'));

@@ -13,7 +13,7 @@ import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../s
 import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
-import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getRepStatus, guardCleanOutcome, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
@@ -2314,6 +2314,8 @@ function TempoApp() {
           : {}),
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),
       } as SessionData;
+      // TEM-318 save-time guard: a refused Clean keeps the stored Finish-grant outcome, or takes the real-return rule.
+      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);

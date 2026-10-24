@@ -7,7 +7,7 @@ import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
-import { getRepStatus, getUrgeCount } from '../shared/lib/trainingMetrics';
+import { getRepStatus, getUrgeCount, canSaveAsClean } from '../shared/lib/trainingMetrics';
 import { getSessionProgressSignals } from '../shared/lib/achievements';
 import { RepTimeline } from '../shared/components/RepTimeline';
 import {
@@ -53,6 +53,7 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
+import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
@@ -338,6 +339,10 @@ export function LogView({
       selected.reflectionTags?.length ||
       selected.reflectionNote,
     );
+    // Edit cannot add an urge or route, so Clean eligibility is fixed here. A rep already
+    // saved as Clean (legacy) stays Clean.
+    const cleanEditable = getRepStatus(selected) === 'completed'
+      || canSaveAsClean(getUrgeCount(selected), getActualEscapeRoutes(selected).length);
 
     const handleCategoryChange = (name: string | null) => {
       const updated = { ...selected };
@@ -408,6 +413,7 @@ export function LogView({
                 <View className="flex-row gap-2">
                   {(['completed', 'returned', 'failed'] as RepOutcome[]).map(outcome => {
                     const active = editOutcome === outcome;
+                    const blocked = outcome === 'completed' && !cleanEditable;
                     const labels: Record<RepOutcome, string> = { completed: 'Clean', returned: 'Returned', failed: 'Escaped' };
                     const activeClass: Record<RepOutcome, string> = {
                       completed: 'border-sage bg-sage/10 text-sage',
@@ -418,8 +424,9 @@ export function LogView({
                       <MotionPressable
                         key={outcome}
                         onPress={() => setEditOutcome(outcome)}
+                        disabled={blocked}
                         accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
+                        accessibilityState={{ selected: active, disabled: blocked }}
                         className={`flex-1 items-center rounded-xl border py-3 ${active ? activeClass[outcome] : 'border-rule bg-paper-lift'}`}
                       >
                         <Text className={`text-sm font-semibold ${active ? '' : 'text-ink-faint'}`}>{labels[outcome]}</Text>
@@ -427,6 +434,9 @@ export function LogView({
                     );
                   })}
                 </View>
+                {!cleanEditable && (
+                  <Text className="mt-2 text-xs text-ink-faint">Clean needs no urges or escape routes.</Text>
+                )}
               </View>
             )}
 

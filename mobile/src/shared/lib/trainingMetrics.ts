@@ -1,4 +1,4 @@
-import { EscapeRoute, PauseBlock, SessionData } from '../types';
+import { EscapeRoute, PauseBlock, RepOutcome, SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
@@ -89,6 +89,38 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
     const postUrgeSeconds = Math.max(0, (session.endTime || 0) - urge.startTime) / 1000;
     return postUrgeSeconds >= minimumReturnSeconds;
   });
+}
+
+// Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
+export function canSaveAsClean(urgeCount: number, escapeRouteCount: number): boolean {
+  return urgeCount === 0 && escapeRouteCount === 0;
+}
+
+// Rate selects Clean only while the rule allows it and no blocker edit (a recovered-rep urge change
+// or an escape-route toggle) has retired the Clean default; only the user's own Clean tap clears it.
+export function canSelectClean(urgeCount: number, escapeRouteCount: number, cleanRetired: boolean): boolean {
+  return canSaveAsClean(urgeCount, escapeRouteCount) && !cleanRetired;
+}
+
+// Save-time backstop for Clean (TEM-318). A refused Clean takes the caller's fallback (refusedCleanFallback).
+export function guardCleanOutcome(
+  requested: RepOutcome | undefined,
+  rep: SessionData,
+  fallbackOutcome: RepOutcome | undefined,
+): RepOutcome | undefined {
+  if (requested !== 'completed' || canSaveAsClean(getUrgeCount(rep), getActualEscapeRoutes(rep).length)) return requested;
+  return fallbackOutcome;
+}
+
+// A refused Clean with no stored outcome to keep: Returned only with a real return, else Escaped.
+export function refusedCleanOutcome(rep: SessionData): RepOutcome {
+  return hasMeaningfulReturn(rep) ? 'returned' : 'failed';
+}
+
+// The fallback for a refused Clean: a stored outcome that is not Clean (the Finish grant's Returned,
+// or Escaped) is kept; otherwise the real-return rule. Clean itself is never kept.
+export function refusedCleanFallback(storedOutcome: RepOutcome | undefined, rep: SessionData): RepOutcome {
+  return storedOutcome && storedOutcome !== 'completed' ? storedOutcome : refusedCleanOutcome(rep);
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {

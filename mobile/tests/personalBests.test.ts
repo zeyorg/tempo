@@ -102,6 +102,38 @@ test('getPersonalRecords returns nothing for an account with no countable reps',
   assert.deepStrictEqual(getPersonalRecords([]), []);
 });
 
+test('an emergency urge surf cannot create a personal best or record', () => {
+  const surf = baseSession({
+    isEmergencyUrge: true,
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    pauses: [urgeAtMinute(30)],
+  });
+
+  assert.strictEqual(detectPersonalBest([], surf), null);
+  assert.deepStrictEqual(getPersonalRecords([surf]), []);
+});
+
+test('a legacy Clean rep with an urge does not inflate the longest clean record', () => {
+  const legacyClean = baseSession({
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    pauses: [urgeAtMinute(30)],
+  });
+  const actualClean = baseSession({
+    outcome: 'completed',
+    durationSeconds: 25 * 60,
+    targetDurationMinutes: 25,
+    pauses: [],
+  });
+
+  const cleanRecord = getPersonalRecords([legacyClean, actualClean]).find(record => record.kind === 'clean');
+  assert.ok(cleanRecord, 'a real Clean rep should still produce a record');
+  assert.strictEqual(cleanRecord?.value, '25m');
+});
+
 // F-130: manual/backfilled entries never happened live, so they must not set a
 // fuse, clean, or returns record -- mirrors the existing !isManual guard in
 // stamina.ts / urgeInsights.ts / logFilters.ts. The range record is unaffected

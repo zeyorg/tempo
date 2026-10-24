@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -146,16 +146,32 @@ export function RateSession({
     pauses: recoveredPausesWithReturn,
   } as SessionData;
 
-  const [selectedOutcome, setSelectedOutcome] = useState<RepOutcome>(
+  const [routes, setRoutes] = useState<EscapeRoute[]>([]);
+  // A blocker edit retires the implicit Clean default; the user's Clean tap restores it (TEM-318).
+  const [cleanRetired, setCleanRetired] = useState(false);
+  // Clean needs no urge and no named escape route (TEM-318). Live, so removing
+  // the route or a recovered-rep urge makes Clean allowed again.
+  const cleanAllowed = canSaveAsClean(urgePauses.length, routes.length);
+  // The chosen outcome before the Clean rule: a manual pick, or the derived default.
+  const [pickedOutcome, setPickedOutcome] = useState<RepOutcome>(
     isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome),
   );
   const outcomeManuallySetRef = useRef(false);
+  // A blocked Clean falls back to Returned only with a real return, else Escaped.
+  // Derived rather than stored, so it follows the live urges. Removing a blocker does not
+  // restore the Clean pick: cleanRetired stays set until the user taps Clean.
+  const cleanFallbackOutcome: RepOutcome =
+    hadUrge && hasMeaningfulReturn(isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome) ? 'returned' : 'failed';
+  const selectedOutcome: RepOutcome =
+    !isRecovery && pickedOutcome === 'completed' && !canSelectClean(urgePauses.length, routes.length, cleanRetired)
+      ? cleanFallbackOutcome
+      : pickedOutcome;
 
   // Re-derive the outcome whenever the edited duration changes, unless the
   // user has already made an explicit choice via handleOutcomeSelect.
   useEffect(() => {
     if (isRecovery || isRecoveredRep || outcomeManuallySetRef.current) return;
-    setSelectedOutcome(deriveLiveRepOutcome(sessionForOutcome));
+    setPickedOutcome(deriveLiveRepOutcome(sessionForOutcome));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery, isRecoveredRep]);
 
@@ -172,23 +188,23 @@ export function RateSession({
   useEffect(() => {
     if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
-    if (!hasMeaningfulReturn(candidate)) setSelectedOutcome('failed');
+    if (!hasMeaningfulReturn(candidate)) setPickedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, editedTargetMinutes, isRecovery, isRecoveredRep, recoveredUrgePauses, selectedOutcome]);
 
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
+    if (o === 'completed') setCleanRetired(false);
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
     if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
-      setSelectedOutcome('failed');
+      setPickedOutcome('failed');
     } else {
-      setSelectedOutcome(o);
+      setPickedOutcome(o);
     }
   };
 
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');
-  const [routes, setRoutes] = useState<EscapeRoute[]>([]);
   const [showMoreRoutes, setShowMoreRoutes] = useState(false);
   const [repTitle, setRepTitle] = useState(activeSession.goal || '');
   const [note, setNote] = useState(activeSession.reflectionNote || '');
@@ -242,10 +258,13 @@ export function RateSession({
     setAddingTag(false);
   };
 
-  const toggleRoute = (r: EscapeRoute) =>
+  const toggleRoute = (r: EscapeRoute) => {
+    setCleanRetired(true);
     setRoutes(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
+  };
 
   const changeRecoveredUrgeCount = (delta: number) => {
+    setCleanRetired(true);
     setRecoveredUrgePauses(prev => {
       if (delta < 0) return prev.slice(0, Math.max(0, prev.length - 1));
       const elapsed = Math.max(0, Math.min(editedDurationSeconds, Math.round(editedDurationSeconds / (prev.length + 2))));
@@ -337,6 +356,7 @@ export function RateSession({
           <View className="flex-row gap-2">
             {(['completed', 'returned', 'failed'] as RepOutcome[]).map(o => {
               const active = selectedOutcome === o;
+              const blocked = o === 'completed' && !cleanAllowed;
               const styles: Record<RepOutcome, { box: string; text: string }> = {
                 completed: { box: 'border-sage bg-sage/10', text: 'text-sage' },
                 returned: { box: 'border-clay bg-clay/10', text: 'text-clay' },
@@ -351,8 +371,9 @@ export function RateSession({
                 <MotionPressable
                   key={o}
                   onPress={() => handleOutcomeSelect(o)}
+                  disabled={blocked}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
+                  accessibilityState={{ selected: active, disabled: blocked }}
                   className={`flex-1 items-center rounded-xl border py-3 ${active ? styles[o].box : 'border-rule bg-paper-lift'}`}
                 >
                   <Text className={`text-sm font-semibold ${active ? styles[o].text : 'text-ink-faint'}`}>
@@ -362,6 +383,9 @@ export function RateSession({
               );
             })}
           </View>
+          {!cleanAllowed && (
+            <Text className="mt-2 text-xs text-ink-faint">Clean needs no urges or escape routes.</Text>
+          )}
         </View>
       )}
 
@@ -595,7 +619,7 @@ export function RateSession({
                   <Text className="text-xs text-ink-faint">Pick all that applied</Text>
                 </View>
                 {routes.length > 0 && (
-                  <MotionPressable onPress={() => { setRoutes([]); setShowEscape(false); }} accessibilityRole="button">
+                  <MotionPressable onPress={() => { setCleanRetired(true); setRoutes([]); setShowEscape(false); }} accessibilityRole="button">
                     <Text className="text-xs text-ink-faint">Clear</Text>
                   </MotionPressable>
                 )}
