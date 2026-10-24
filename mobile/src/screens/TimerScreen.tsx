@@ -36,7 +36,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { describeAwayDeduction, LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 
@@ -774,17 +774,15 @@ export function TimerView({
       const elapsedAtReturn = Math.floor(
         (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
       );
-      const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60);
       const prompt: LeaveMirrorPromptSnapshot = {
         leaveStartMs,
         awaySeconds,
         elapsedAtReturn,
-        deductionSeconds: deduction.seconds,
         consumed: false,
       };
       Alert.alert(
         'You returned to the rep',
-        leaveMirrorPromptMessage(awaySeconds, deduction),
+        leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -818,17 +816,15 @@ export function TimerView({
     const elapsedAtReturn = Math.floor(
       (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
     );
-    const deduction = describeAwayDeduction(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60);
     const prompt: LeaveMirrorPromptSnapshot = {
       leaveStartMs: leaveStart,
       awaySeconds,
       elapsedAtReturn,
-      deductionSeconds: deduction.seconds,
       consumed: false,
     };
     Alert.alert(
       'You returned to the rep',
-      leaveMirrorPromptMessage(awaySeconds, deduction),
+      leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -1085,7 +1081,7 @@ export function TimerView({
     const currentElapsed = Math.floor(
       (accumulatedMsRef.current + (runStart === null ? 0 : elapsedSinceClamped(runStart, now))) / 1000,
     );
-    const correction = resolveLeaveMirrorCorrection(prompt, currentElapsed);
+    const correction = resolveLeaveMirrorCorrection(prompt, currentElapsed, target);
     if (!correction || stateRef.current !== 'running') return;
     accumulatedMsRef.current = correction.elapsedSeconds * 1000;
     runStartRef.current = now;
@@ -1095,12 +1091,11 @@ export function TimerView({
     setPauses(prev => [...prev, correction.pause]);
     // The server push carries its own virtual start, so it is re-based or cancelled together with the widget (TEM-289).
     const liveActivityId = liveActivityIdRef.current;
-    const correctedTargetMinutes = targetMinutesRef.current;
     virtualStartDateRef.current = new Date(now - correction.elapsedSeconds * 1000);
-    if (liveActivityId) updateLiveActivity(liveActivityId, correction.elapsedSeconds, false, correctedTargetMinutes, IDLE_WRAP_UP_BUFFER_SECONDS);
-    if (liveActivityAfterCorrection(correction.elapsedSeconds, correctedTargetMinutes * 60) === 'rearm') {
+    if (liveActivityId) updateLiveActivity(liveActivityId, correction.elapsedSeconds, false, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+    if (liveActivityAfterCorrection(correction.elapsedSeconds, target) === 'rearm') {
       setTargetReached(false);
-      rescheduleLiveActivityPush(correctedTargetMinutes);
+      rescheduleLiveActivityPush(targetMinutesRef.current);
     } else if (liveActivityId) {
       void cancelLiveActivityPush(liveActivityId);
     }
@@ -1368,7 +1363,6 @@ export function TimerView({
                       ? 'Almost gone. Let it break.'
                       : 'The comeback is the rep. Return to the task and count the win.'}
               </Animated.Text>
-              <Text className="mt-3 text-center text-xs text-ink-faint">Surf time doesn't count toward your focus.</Text>
             </Animated.View>
           ) : (
             <Animated.View key="running" entering={FadeIn.duration(reduceMotion ? motion.duration.instant : motion.duration.fast)} style={{ width: '100%', alignItems: 'center' }}>

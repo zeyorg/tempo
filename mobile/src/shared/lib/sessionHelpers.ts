@@ -28,20 +28,19 @@ export type LeaveMirrorPromptSnapshot = {
   leaveStartMs: number;
   awaySeconds: number;
   elapsedAtReturn: number;
-  // Fixed at return (describeAwayDeduction), so Log it removes what the prompt named, whenever it is tapped.
-  deductionSeconds: number;
   consumed: boolean;
 };
 
 export function resolveLeaveMirrorCorrection(
   prompt: LeaveMirrorPromptSnapshot,
   currentElapsed: number,
+  target: number,
 ): { elapsedSeconds: number; pause: PauseBlock } | null {
   if (prompt.consumed) return null;
   prompt.consumed = true;
   const elapsedWhenAwayStarted = Math.max(0, prompt.elapsedAtReturn - prompt.awaySeconds);
   return {
-    elapsedSeconds: Math.max(0, currentElapsed - prompt.deductionSeconds),
+    elapsedSeconds: subtractAwayTimeFromElapsed(currentElapsed, prompt.awaySeconds, target, prompt.elapsedAtReturn),
     pause: {
       type: 'urge',
       startTime: prompt.leaveStartMs,
@@ -52,25 +51,38 @@ export function resolveLeaveMirrorCorrection(
   };
 }
 
+// Backs "away" time (leave-mirror logged urge, etc.) out of banked elapsed
+// wall-clock -- but only the portion of it that was genuine pre-target
+// distraction. The optional return snapshot keeps a delayed "Log it" anchored
+// to when the prompt appeared instead of moving the away interval forward to
+// the time the user eventually answered.
+export function subtractAwayTimeFromElapsed(
+  currentElapsed: number,
+  awaySeconds: number,
+  target: number,
+  elapsedAtReturn = currentElapsed,
+): number {
+  // Preserve a target secured before leaving and keep the existing target floor for quick replies.
+  if (targetReachedBeforeLeaving(awaySeconds, elapsedAtReturn, target)) return currentElapsed;
+  const floor = target > 0 && currentElapsed >= target ? target : 0;
+  return Math.max(floor, currentElapsed - awaySeconds);
+}
+
+// Shared by the deduction and the leave prompt copy, so the two cannot disagree.
+export function targetReachedBeforeLeaving(awaySeconds: number, elapsedAtReturn: number, target: number): boolean {
+  return target > 0 && elapsedAtReturn - awaySeconds >= target;
+}
+
 // Re-arm only while the target is still ahead; at or past it there is no crossing left to schedule.
 export function liveActivityAfterCorrection(correctedElapsedSeconds: number, targetSeconds: number): 'rearm' | 'cancel' {
   return correctedElapsedSeconds < targetSeconds ? 'rearm' : 'cancel';
 }
 
-export type AwayDeduction = { kind: 'secured' | 'crossed' | 'full'; seconds: number };
-
-// Computed once, at return: the prompt copy and the stored deductionSeconds both come from this. All away time comes off, so a crossed rep drops back under target.
-export function describeAwayDeduction(awaySeconds: number, elapsedAtReturn: number, target: number): AwayDeduction {
-  if (target > 0 && elapsedAtReturn - awaySeconds >= target) return { kind: 'secured', seconds: awaySeconds };
-  if (target > 0 && elapsedAtReturn >= target) return { kind: 'crossed', seconds: awaySeconds };
-  return { kind: 'full', seconds: awaySeconds };
-}
-
-export function leaveMirrorPromptMessage(awaySeconds: number, deduction: AwayDeduction): string {
+// "up to": a later Log it can only take off less, never more.
+export function leaveMirrorPromptMessage(awaySeconds: number, elapsedAtReturn: number, target: number): string {
   const away = formatDuration(awaySeconds);
-  const off = formatDuration(deduction.seconds);
-  if (deduction.kind === 'secured') {
-    return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. You had already reached your target, so it still counts. Not now keeps it as focus.`;
+  if (targetReachedBeforeLeaving(awaySeconds, elapsedAtReturn, target)) {
+    return `You were away for ${away}. If an urge pulled you away, tap Log it: no focus time comes off, because you had already reached your target. Not now keeps it as focus.`;
   }
-  return `You were away for ${away}. If an urge pulled you away, tap Log it: ${off} comes off your focus time. Not now keeps it as focus.`;
+  return `You were away for ${away}. If an urge pulled you away, tap Log it: up to ${away} comes off your focus time. Not now keeps it as focus.`;
 }

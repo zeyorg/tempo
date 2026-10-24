@@ -162,9 +162,8 @@ test('timer Log it replaces the old idle nudge once, and clears it instead of sc
     leaveStartMs: 1_700_000_000_000,
     awaySeconds: 120,
     elapsedAtReturn: 1560,
-    deductionSeconds: 120,
     consumed: false,
-  }, 1860);
+  }, 1860, 1500);
   assert.ok(correction);
   id = await replaceIdleWrapUpNudge(id, 1800 - correction.elapsedSeconds);
   assert.strictEqual(scheduled.size, 1, 'the previous request is cancelled before one corrected request is scheduled');
