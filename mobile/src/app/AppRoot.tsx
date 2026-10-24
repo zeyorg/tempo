@@ -1,5 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import appConfig from '../../app.json';
 import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -31,7 +32,7 @@ import { getPendingReminderCancellation, setPendingReminderCancellation } from '
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
-import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
+import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
 import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, setPosthogIdentityMappingWriter, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
@@ -150,6 +151,7 @@ import { LaunchIntro } from '../shared/components/LaunchIntro';
 // Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
 setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
 
+const APP_VERSION = appConfig.expo.version;
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
 
@@ -2443,12 +2445,14 @@ function TempoApp() {
           }
         });
 
-        // App Store rating prompt (TEM-132): same first-qualifying-rep trigger as the
-        // notification primer above; queued so it never fires in the same moment as that primer.
-        if (shouldRequestAppStoreRating(userState.preferences)) {
-          setRatingPromptPending(true);
-        }
       }
+      if (shouldQueueAppStoreRating(
+        savedSession,
+        userState.sessions,
+        userState.preferences,
+        userState.onboardingComplete,
+        APP_VERSION,
+      )) setRatingPromptPending(true);
     }
     // The rating is now saved into userState.sessions -- the persisted 'rate'
     // snapshot (TEM-251) that protected this rep against a force-quit before
@@ -3219,7 +3223,7 @@ function TempoApp() {
       requestAppStoreRating();
       setUserState(prev => ({
         ...prev,
-        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now() },
+        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now(), ratingPromptedVersion: APP_VERSION },
       }));
     }, 2000);
   }, [ratingPromptPending]);

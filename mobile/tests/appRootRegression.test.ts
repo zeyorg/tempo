@@ -809,3 +809,17 @@ test('TEM-306: a device-local sign-out runs the same signed-out transition as a 
     assert.ok(success.includes(step), `signed-out transition is missing: ${step}`);
   }
 });
+
+test('rating prompt wiring waits for the durable rep save and records its app version', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const durableAt = saveRating.indexOf('await saveUserState(durableState, durableOwnerId)');
+  const saveAt = saveRating.indexOf('setUserStateRaw(durableState)');
+  const queueAt = saveRating.indexOf('shouldQueueAppStoreRating(');
+  const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const dashboardTab'));
+
+  assert.ok(saveAt >= 0);
+  assert.ok(durableAt >= 0 && durableAt < saveAt, 'local state updates follow durable persistence');
+  assert.ok(queueAt > saveAt, 'rating decision follows the durable save');
+  assert.match(fire, /ratingPromptedVersion: APP_VERSION/);
+  assert.match(fire, /}, 2000\);/, 'preserve the post-celebration delay');
+});
