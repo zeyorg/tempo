@@ -34,6 +34,7 @@ type Scheduler = {
 const runtime: any = {
   now: 1_700_000_000_000,
   platform: 'android',
+  reduceMotion: true,
   appState: new Set<(state: string) => void>(),
   alerts: [] as Array<{ title: string; message: string; buttons: Array<{ text: string; onPress?: () => void }> }>,
   progress: [] as any[],
@@ -48,14 +49,19 @@ const runtime: any = {
   scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
   cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
   scheduler: null as Scheduler | null,
+  focusCalls: [] as { node: unknown; eventType: unknown }[],
+  legacyFocusCalls: [] as unknown[],
 };
 
 function resetRuntime() {
   runtime.now = 1_700_000_000_000;
   runtime.platform = 'android';
+  runtime.reduceMotion = true;
   runtime.appState = new Set();
   runtime.alerts = [];
   runtime.progress = [];
+  runtime.focusCalls = [];
+  runtime.legacyFocusCalls = [];
   runtime.registrations = [];
   runtime.liveActivityStarts = [];
   runtime.liveActivityStartResults = [];
@@ -108,7 +114,10 @@ let currentTimerView: (props: any) => any;
 const ReactShim: any = {
   Fragment: 'Fragment',
   createElement(type: unknown, props: any, ...children: unknown[]) {
-    return { type, props: { ...(props ?? {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+    const node = { type, props: { ...(props ?? {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+    // Refs resolve to the element from the latest render, so focus targets are the nodes the test inspects.
+    if (props?.ref) props.ref.current = node;
+    return node;
   },
   useState(initial: unknown) {
     const index = hookCursor++;
@@ -166,14 +175,20 @@ const easing: any = {
   cubic: 'cubic',
   quad: 'quad',
 };
-const animation = { duration: (_value: number) => animation, easing: (_value: unknown) => animation };
+// Keeps the kind and duration each animation was configured with, so rendered timing can be read.
+const timedAnimation = (kind: string, durationMs?: number): any => ({
+  kind,
+  durationMs,
+  duration: (value: number) => timedAnimation(kind, value),
+  easing: () => timedAnimation(kind, durationMs),
+});
 const reanimated = {
   __esModule: true,
   default: fakeAnimated,
   Easing: easing,
-  FadeIn: animation,
-  FadeOut: animation,
-  SlideInDown: animation,
+  FadeIn: timedAnimation('FadeIn'),
+  FadeOut: timedAnimation('FadeOut'),
+  SlideInDown: timedAnimation('SlideInDown'),
   useAnimatedProps: (callback: () => unknown) => callback(),
   useAnimatedStyle: (callback: () => unknown) => callback(),
   useSharedValue: (value: unknown) => ReactShim.useRef({ value }).current,
@@ -210,6 +225,12 @@ const reactNative: any = {
     get OS() { return runtime.platform; },
     select: (values: any) => values?.[runtime.platform] ?? values?.default,
   },
+  // Legacy focus APIs are stubbed so a revert to the old focus call fails by assertion, not by an uncaught throw.
+  AccessibilityInfo: {
+    sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); },
+    setAccessibilityFocus: (tag: unknown) => { runtime.legacyFocusCalls.push(tag); },
+  },
+  findNodeHandle: (node: unknown) => node,
   Pressable: dummy,
   Text: dummy,
   View: dummy,
@@ -256,7 +277,7 @@ const timerScreenImports: Record<string, () => any> = {
   '../shared/components/TextInputSheet': () => ({ TextInputSheet: dummy }),
   '../shared/components/textInputSheetInput': () => ({ PARK_THOUGHT_INPUT: {} }),
   '../shared/lib/fonts': () => ({ DISPLAY_FONT: 'test-font', TYPE_STYLES: new Proxy({}, { get: () => ({}) }) }),
-  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => true }),
+  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => runtime.reduceMotion }),
   '../shared/lib/colors': () => ({ COLORS: new Proxy({}, { get: () => '#000000' }) }),
 };
 
@@ -363,6 +384,32 @@ function pressByLabel(tree: any, label: string) {
   assert.ok(button, `button "${label}" exists in rendered TimerView`);
   button.props.onPress();
 }
+
+function pressByText(tree: any, text: string) {
+  const button = findElement(tree, node => typeof node.props?.onPress === 'function' && findElement(node, child => child.props?.children === text) !== null);
+  assert.ok(button, `button with text "${text}" exists in rendered TimerView`);
+  button.props.onPress();
+}
+
+function collectNodes(root: any, predicate: (node: any) => boolean, found: any[] = []): any[] {
+  if (!root || typeof root !== 'object') return found;
+  if (predicate(root)) found.push(root);
+  const children = root.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) collectNodes(child, predicate, found);
+  return found;
+}
+
+// The first tap under 60s only shows the inline warning; the second opens the sheet.
+function openFinishEarlySheet(mount: ReturnType<typeof mountTimer>) {
+  pressByLabel(mount.tree, "I'm done early. Finish the rep now");
+  mount.render();
+  pressByLabel(mount.tree, "I'm done early. Finish the rep now");
+  mount.render();
+}
+
+const waitMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+// Longer than the sheet's enter (280ms) and exit (130ms) animations.
+const FOCUS_SETTLE_MS = 400;
 
 function emitAppState(next: string) {
   for (const listener of [...runtime.appState]) listener(next);
@@ -896,5 +943,98 @@ test('TimerView relaunch into running replaces the persisted idle nudge with one
   // 25 min target + 15 min buffer - 10 min elapsed
   assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: any) => call.delay), [1800]);
   assert.deepStrictEqual([...runtime.scheduler.active], ['nudge-1']);
+  mount.unmount();
+}));
+
+test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer behind it until Keep going', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+
+  const sheet = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(sheet, 'the sheet overlay is accessibilityViewIsModal');
+  assert.ok(findElement(sheet, node => node.props?.children === 'Finish this rep early?'), 'the modal holds the sheet title');
+  const hidden = collectNodes(mount.tree, node => node.props?.accessibilityElementsHidden === true);
+  assert.ok(hidden.some(root => findElement(root, node => node.props?.accessibilityLabel === 'Pause')), 'Pause is hidden while the sheet is open');
+  assert.ok(hidden.some(root => findElement(root, node => node.props?.label === 'Leave early')), 'Leave early is hidden while the sheet is open');
+  assert.ok(hidden.every(root => root.props.importantForAccessibility === 'no-hide-descendants'), 'Android hides the same containers');
+  assert.ok(!hidden.some(root => findElement(root, node => node.props?.accessibilityViewIsModal === true)), 'the sheet itself is never hidden');
+  const scrim = findElement(sheet, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the tap-only scrim is in the sheet overlay');
+  assert.strictEqual(scrim.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
+
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'the sheet is gone after Keep going');
+  assert.strictEqual(collectNodes(mount.tree, node => node.props?.accessibilityElementsHidden === true).length, 0, 'the timer is visible to assistive tech again');
+  mount.unmount();
+}));
+
+test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  await waitMs(FOCUS_SETTLE_MS);
+  const title = findElement(mount.tree, node => node.props?.children === 'Finish this rep early?');
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: title, eventType: 'focus' }, 'focus lands on the sheet title once it has slid in');
+
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  await waitMs(FOCUS_SETTLE_MS);
+  const trigger = findElement(mount.tree, node => node.props?.accessibilityLabel === "I'm done early. Finish the rep now");
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet closes');
+  assert.deepStrictEqual(runtime.legacyFocusCalls, [], 'the deprecated setAccessibilityFocus is never called');
+  mount.unmount();
+}));
+
+// Reads the sheet panel's enter and exit timing from the rendered overlay.
+function finishEarlySheetTiming(mount: ReturnType<typeof mountTimer>) {
+  const overlay = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(overlay, 'the finish-early sheet overlay is rendered');
+  const panel = findElement(overlay, node => node.props?.entering?.kind === 'SlideInDown');
+  assert.ok(panel, 'the sheet panel slides in');
+  assert.strictEqual(panel.props.exiting.kind, 'FadeOut', 'the sheet panel fades out');
+  return { enter: panel.props.entering.durationMs, exit: panel.props.exiting.durationMs };
+}
+
+test('TEM-292: the finish-early sheet keeps its reduced-motion timing', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  try {
+    await settle();
+    openFinishEarlySheet(mount);
+    // withRuntime turns reduce motion on: the sheet enters and exits at motion.duration.instant.
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 0, exit: 0 });
+    // Flipping the flag off shows the reduced timing comes from the flag, not a constant.
+    runtime.reduceMotion = false;
+    mount.render();
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 280, exit: 130 });
+  } finally {
+    mount.unmount(); // a failed assertion must still clear the sheet's focus timer
+  }
+}));
+
+test('TEM-292: Finish rep and Keep going keep their labels and 44pt minimum targets', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  for (const label of ['Finish rep', 'Keep going']) {
+    const button = findElement(mount.tree, node => typeof node.props?.onPress === 'function' && findElement(node, child => child.props?.children === label) !== null);
+    assert.ok(button, `"${label}" button is in the sheet`);
+    const minHeight = Number(/min-h-\[(\d+)px\]/.exec(button.props.className)?.[1]);
+    assert.ok(minHeight >= 44, `"${label}" keeps a 44pt minimum height`);
+  }
+  mount.unmount();
+}));
+
+test('TEM-292: the finish-early focus move is skipped on web, where react-native-web has no sendAccessibilityEvent', async () => withRuntime(async () => {
+  runtime.platform = 'web';
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  await waitMs(FOCUS_SETTLE_MS);
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  await waitMs(FOCUS_SETTLE_MS);
+  assert.deepStrictEqual(runtime.focusCalls, [], 'react-native-web has no sendAccessibilityEvent, so web must not call it');
   mount.unmount();
 }));

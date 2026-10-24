@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -223,6 +223,21 @@ export function TimerView({
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [awayTimeCorrectionRevision, setAwayTimeCorrectionRevision] = useState(0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
+  // VoiceOver lands on the sheet title when it opens and back on the trigger when it closes. Finish rep normally leaves the timer, so there is usually no trigger to return to.
+  const finishEarlyTitleRef = useRef<Text>(null);
+  const finishEarlyTriggerRef = useRef<View>(null);
+  const finishEarlyWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return; // react-native-web has no sendAccessibilityEvent, and web has no VoiceOver focus to move
+    if (finishEarlyWasOpenRef.current === finishEarlyVisible) return;
+    finishEarlyWasOpenRef.current = finishEarlyVisible;
+    // shortcut: fixed delay matches the sheet's animation instead of its completion, and reduced motion waits it too, upgrade to a Reanimated animation callback if the device check misses focus.
+    const id = setTimeout(() => {
+      const node = finishEarlyVisible ? finishEarlyTitleRef.current : finishEarlyTriggerRef.current;
+      if (node) AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+    }, finishEarlyVisible ? FINISH_EARLY_SHEET_ENTER_MS : FINISH_EARLY_SHEET_EXIT_MS);
+    return () => clearTimeout(id);
+  }, [finishEarlyVisible]);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
   const [showNearTargetReassurance, setShowNearTargetReassurance] = useState(false);
@@ -1231,7 +1246,11 @@ export function TimerView({
       )}
 
       {!isRecovery && (
-        <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
+        <View
+          accessibilityElementsHidden={finishEarlyVisible}
+          importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
+          style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}
+        >
           <IconButton
             icon={Square}
             label="Leave early"
@@ -1240,7 +1259,11 @@ export function TimerView({
         </View>
       )}
 
-      <View style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}>
+      <View
+        accessibilityElementsHidden={finishEarlyVisible}
+        importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
+        style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}
+      >
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
@@ -1480,6 +1503,7 @@ export function TimerView({
                       seconds in would skip both the warning and the confirmation sheet. */}
                   {!isRecovery && (targetReached || (target === 0 && elapsed >= 60)) ? (
                     <MotionPressable
+                      ref={finishEarlyTriggerRef}
                       onPress={finish}
                       accessibilityRole="button"
                       accessibilityLabel="Finish rep"
@@ -1489,6 +1513,7 @@ export function TimerView({
                     </MotionPressable>
                   ) : (
                     <MotionPressable
+                      ref={finishEarlyTriggerRef}
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
                       accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
@@ -1650,10 +1675,14 @@ export function TimerView({
       {finishEarlyVisible && (
         <View
           pointerEvents="box-none"
+          // Full-screen takeover: VoiceOver ignores the timer behind the sheet while it is up.
+          accessibilityViewIsModal
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
         >
           <Pressable
             onPress={() => setFinishEarlyVisible(false)}
+            // Tap-only scrim: VoiceOver skips it, since Keep going is the labeled dismiss.
+            accessible={false}
             style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
           />
           <Animated.View
@@ -1661,7 +1690,7 @@ export function TimerView({
             exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
             className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
           >
-            <Text className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
+            <Text ref={finishEarlyTitleRef} accessibilityRole="header" className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
             <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
               Elapsed {formatClock(elapsed)} · {isRecovery
                 ? 'Ends the reset now.'
