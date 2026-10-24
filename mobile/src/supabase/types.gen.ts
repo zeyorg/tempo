@@ -100,6 +100,33 @@ export type Database = {
         }
         Relationships: []
       }
+      not_really_feedback: {
+        Row: {
+          app_version: string
+          body: string
+          created_at: string
+          id: string
+          platform: string
+          user_id: string
+        }
+        Insert: {
+          app_version: string
+          body: string
+          created_at?: string
+          id?: string
+          platform: string
+          user_id: string
+        }
+        Update: {
+          app_version?: string
+          body?: string
+          created_at?: string
+          id?: string
+          platform?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           active_challenges: NonNullable<Json>

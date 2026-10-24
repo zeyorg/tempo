@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -25,6 +25,11 @@ import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
+import { track } from '../shared/lib/posthog';
+import { supabase } from '../supabase/client';
+import { getSyncUserId } from '../supabase/sync';
+import { APP_VERSION } from '../shared/constants/appVersion';
+import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, submitFeedback } from '../shared/lib/feedback';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
@@ -98,6 +103,97 @@ function Toggle({ value, onChange, label, description, disabled = false }: { val
         />
       </Host>
     </View>
+  );
+}
+
+const SUPPORT_MAILTO = 'mailto:support@focustempo.app';
+// Web renders a real mailto anchor; native hands the address to the mail app.
+const supportLinkProps = Platform.OS === 'web'
+  ? { href: SUPPORT_MAILTO }
+  : { onPress: () => { void Linking.openURL(SUPPORT_MAILTO); } };
+
+function SignedOutFeedback() {
+  return (
+    <Card className="mb-5">
+      <Text className="text-sm font-semibold text-ink">Sign in to send feedback</Text>
+      <Text className="mt-1 text-xs leading-5 text-ink-mute">
+        Or email{' '}
+        <Text accessibilityRole="link" className="font-semibold text-ember" {...supportLinkProps}>support@focustempo.app</Text>
+      </Text>
+    </Card>
+  );
+}
+
+// Mounted only while signed in, so signing out discards the draft with the account.
+function FeedbackForm() {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState<'sent' | 'retry' | 'signed_out' | null>(null);
+  // A ref, not state: two taps in one frame must not both send.
+  const sendingRef = useRef(false);
+  const count = feedbackLength(text.trim());
+  const body = feedbackBody(text);
+  const tooLong = count > FEEDBACK_MAX_LENGTH;
+
+  const send = async () => {
+    if (sendingRef.current || body === null) return;
+    sendingRef.current = true;
+    const sent = text;
+    setSending(true);
+    setStatus(null);
+    try {
+      const result = await submitFeedback(
+        { client: supabase, track },
+        { userId: await getSyncUserId(), text: sent, appVersion: APP_VERSION, platform: Platform.OS },
+      );
+      if (result.ok) {
+        // Clear only what was sent, so text typed while the request was in flight survives.
+        setText(current => (current === sent ? '' : current));
+        setStatus('sent');
+      } else {
+        setStatus(result.reason === 'signed_out' ? 'signed_out' : 'retry');
+      }
+    } catch {
+      setStatus('retry');
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card className="mb-5">
+      <Text className="text-xs leading-5 text-ink-mute">Private. Only the Tempo team can read this.</Text>
+      <View className="mt-3">
+        <TextField
+          value={text}
+          onChangeText={setText}
+          multiline
+          placeholder="What would make Tempo work better for you?"
+          accessibilityLabel="Private feedback"
+        />
+      </View>
+      <View className="mt-2 flex-row items-center gap-3">
+        {tooLong && (
+          <Text className="flex-1 text-xs leading-5 text-rust">Keep it to {FEEDBACK_MAX_LENGTH} characters or fewer.</Text>
+        )}
+        <Text className={`ml-auto text-xs ${tooLong ? 'text-rust' : 'text-ink-mute'}`} style={{ fontVariant: ['tabular-nums'] }}>
+          {count}/{FEEDBACK_MAX_LENGTH}
+        </Text>
+      </View>
+      {status === 'sent' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-sage-deep">Thanks. We got your feedback.</Text>
+      )}
+      {status === 'retry' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-rust">Couldn't send that. Your text is still here, so you can try again.</Text>
+      )}
+      {status === 'signed_out' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-ink-mute">Sign in to send feedback</Text>
+      )}
+      <Button variant="secondary" onPress={() => { void send(); }} disabled={body === null || sending} className="mt-3">
+        {sending ? 'Sending…' : 'Send feedback'}
+      </Button>
+    </Card>
   );
 }
 
@@ -932,6 +1028,9 @@ export function SettingsView({
           </View>
         </MotionPressable>
       </Card>
+
+      <SettingsLabel>Send feedback</SettingsLabel>
+      {accountEmail ? <FeedbackForm /> : <SignedOutFeedback />}
 
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">

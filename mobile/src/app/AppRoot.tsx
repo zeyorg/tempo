@@ -1,6 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import appConfig from '../../app.json';
+import { APP_VERSION } from '../shared/constants/appVersion';
 import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -151,7 +151,6 @@ import { LaunchIntro } from '../shared/components/LaunchIntro';
 // Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
 setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
 
-const APP_VERSION = appConfig.expo.version;
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
 
