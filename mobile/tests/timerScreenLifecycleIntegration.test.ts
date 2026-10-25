@@ -970,7 +970,7 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   mount.unmount();
 }));
 
-test('TEM-292: the startup intro is hidden from Android accessibility while the finish-early sheet is open', async () => withRuntime(async () => {
+test('TEM-292: the startup intro is accessible before and after dismissing the finish-early sheet', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps({ startBadge: { repNumber: 7, consistencyLabel: '2-day streak' } }));
   const findIntro = () => findElement(mount.tree, node =>
     node.props?.pointerEvents === 'none' &&
@@ -978,7 +978,8 @@ test('TEM-292: the startup intro is hidden from Android accessibility while the 
   );
   const introBefore = findIntro();
   assert.ok(introBefore, 'the startup intro is rendered before opening the sheet');
-  assert.notStrictEqual(introBefore.props.accessibilityElementsHidden, true, 'the intro remains available outside the modal');
+  assert.strictEqual(introBefore.props.accessibilityElementsHidden, false, 'the intro is available before opening the sheet');
+  assert.strictEqual(introBefore.props.importantForAccessibility, 'auto', 'Android can reach the intro before opening the sheet');
 
   openFinishEarlySheet(mount);
 
@@ -989,6 +990,15 @@ test('TEM-292: the startup intro is hidden from Android accessibility while the 
   const sheet = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
   assert.ok(sheet, 'the finish-early modal remains rendered');
   assert.notStrictEqual(sheet.props.accessibilityElementsHidden, true, 'the sheet itself remains accessible');
+  assert.notStrictEqual(sheet.props.importantForAccessibility, 'no-hide-descendants', 'Android does not hide the sheet from accessibility');
+
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'the sheet is gone after Keep going');
+  const introAfter = findIntro();
+  assert.ok(introAfter, 'the startup intro remains rendered after dismissing the sheet');
+  assert.strictEqual(introAfter.props.accessibilityElementsHidden, false, 'the intro is accessible again after Keep going');
+  assert.strictEqual(introAfter.props.importantForAccessibility, 'auto', 'Android can reach the intro again after Keep going');
   mount.unmount();
 }));
 
