@@ -1208,7 +1208,7 @@ test('TEM-292: web backdrop uses pointer-release semantics without joining keybo
   mount.unmount();
 }));
 
-test('TEM-292: the start intro is removed while the finish-early sheet is open', async () => withRuntime(async () => {
+test('TEM-292: the start intro is removed while the finish-early sheet is open and restored after dismissal', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps({ startBadge: { repNumber: 1, consistencyLabel: 'Week 1' } }));
   try {
     await settle();
@@ -1218,11 +1218,14 @@ test('TEM-292: the start intro is removed while the finish-early sheet is open',
 
     assert.ok(findElement(mount.tree, node => node.props?.children === 'Finish this rep early?'), 'the finish-early sheet is open');
     assert.strictEqual(findElement(mount.tree, node => node.props?.children === 'Now training'), null, 'the start intro is removed while the sheet is open');
+    pressByText(mount.tree, 'Keep going');
+    mount.render();
+    assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'the sheet is gone after Keep going');
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Now training'), 'the start intro is visible again after dismissing the sheet');
   } finally {
     mount.unmount();
   }
 }));
-
 test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   const mount = mountTimer(makeProps());
