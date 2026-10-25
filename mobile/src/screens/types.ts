@@ -11,6 +11,7 @@ export type AppScreen =
   | 'unfinishedRep'
   | 'shutdown'
   | 'settings'
+  | 'featurebaseBoard'
   | 'signUp'
   | 'signIn'
   | 'resetPassword'

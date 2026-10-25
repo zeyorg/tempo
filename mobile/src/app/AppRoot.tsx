@@ -127,6 +127,7 @@ import {
   AnalyticsView,
   AppScreen,
   Dashboard,
+  FeaturebaseBoardScreen,
   escapeRouteToUnloggedEscape,
   fireHaptic,
   LogView,
@@ -144,6 +145,7 @@ import {
   todayKey,
   UnfinishedRepScreen,
 } from '../screens/AppScreens';
+import { isFeaturebaseFeedbackAvailable, openFeaturebaseBoardIfAvailable } from '../shared/lib/featurebase';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
 import { NotificationPrimer } from '../shared/components/NotificationPrimer';
 import { LevelUpCelebration } from '../shared/components/LevelUpCelebration';
@@ -3126,6 +3128,9 @@ function TempoApp() {
           onExportData={handleExportData}
           onClearData={handleClearData}
           notificationsPermissionBlocked={notificationsPermissionBlocked}
+          onOpenProductFeedback={() => {
+            openFeaturebaseBoardIfAvailable(isFeaturebaseFeedbackAvailable(), () => setScreen('featurebaseBoard'));
+          }}
           onManageCategories={() => {
             setCategoryReturnScreen('settings');
             setScreen('categoryManagement');
@@ -3149,6 +3154,14 @@ function TempoApp() {
           isSignedIn={Boolean(authenticatedOwnerIdRef.current)}
           feedbackOwnerId={authenticatedOwnerIdRef.current}
           onSubmitFeedback={handleSubmitFeedback}
+        />
+      );
+    }
+    if (screen === 'featurebaseBoard') {
+      return (
+        <FeaturebaseBoardScreen
+          enabled={isFeaturebaseFeedbackAvailable()}
+          onBack={() => setScreen('settings')}
         />
       );
     }

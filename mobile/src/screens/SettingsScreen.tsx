@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Lightbulb, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -27,6 +27,7 @@ import { Host, Switch } from '@expo/ui';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
 import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, type FeedbackResult } from '../shared/lib/feedback';
+import { isFeaturebaseFeedbackAvailable } from '../shared/lib/featurebase';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
@@ -224,6 +225,7 @@ export function SettingsView({
   isSignedIn,
   feedbackOwnerId,
   onSubmitFeedback,
+  onOpenProductFeedback,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -252,6 +254,7 @@ export function SettingsView({
   isSignedIn: boolean;
   feedbackOwnerId: string | null;
   onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
+  onOpenProductFeedback?: () => void;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs, hasPremiumEntitlement);
@@ -647,6 +650,29 @@ export function SettingsView({
           onChange={v => updatePref({ leaveMirrorEnabled: v })}
         />
       </Card>
+
+      {isFeaturebaseFeedbackAvailable() && onOpenProductFeedback && (
+        <>
+          <SettingsLabel>Product feedback</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={onOpenProductFeedback}
+              accessibilityRole="button"
+              accessibilityLabel="Share product feedback"
+              className="flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <Lightbulb size={16} color={COLORS.ember} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">Share product feedback</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Suggest an idea for Tempo. Ideas may be visible to other portal visitors.</Text>
+              </View>
+              <ChevronRight size={18} color={COLORS.inkSoft} />
+            </MotionPressable>
+          </Card>
+        </>
+      )}
 
       <SettingsLabel>Scheduled reps</SettingsLabel>
       <Card className="mb-3">
