@@ -46,7 +46,6 @@ export function PremiumLockedRow({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       className={`flex-row items-center justify-between rounded-xl border border-ember/30 bg-ember/8 px-4 py-3 ${className}`}
-      pressScale={0.985}
     >
       <View className="flex-1 flex-row items-center gap-3 pr-3">
         <PremiumSignalIcon size={16} />

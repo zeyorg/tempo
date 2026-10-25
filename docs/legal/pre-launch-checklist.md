@@ -7,10 +7,11 @@ Not blockers for TestFlight. These need to be resolved before Tempo goes to gene
 Referenced throughout Privacy Policy §1/§3 and Terms of Service §3/§7 as "planned, not yet active." Nothing to fix in the documents until this actually happens — they already describe it correctly as future-tense.
 
 Before it goes live:
-- [ ] Create a RevenueCat account and project
-- [ ] Integrate the RevenueCat SDK in `mobile/src` and wire it to real Apple In-App Purchase products
+- [x] Create a RevenueCat account and project (project `Tempo` exists)
+- [ ] Integrate the RevenueCat SDK in `mobile/src`: code is on branch `claude/TEM-297-revenuecat-sdk` (not merged to main), unit tests pass, on-device Test Store test still pending
+- [ ] Create the App Store subscriptions, connect them to RevenueCat (`rc setup apple`), and attach them to `tempo_premium`
 - [ ] Accept/execute RevenueCat's DPA in their dashboard
-- [ ] Flip `PAYWALL_LIVE = true` in `mobile/src/shared/constants/paywall.ts` (currently hardcoded `false` — this is the single choke point that keeps every "Continue" tap on the paywall from silently granting a free plan)
+- [x] Production EAS profile sets `EXPO_PUBLIC_BETA_PREMIUM_UNLOCK` to `false` (checked 2026-10-22). `PAYWALL_LIVE` is derived from that flag (`mobile/src/shared/constants/paywall.ts:8`), so it is true only in builds with the beta flag on. Do not hardcode it to `true`; that would turn beta free access on in production.
 - [ ] Once live, update Privacy Policy §1 ("Subscription data"), §3 (vendor table), Terms of Service §3 and §7 from "not yet available" back to present tense
 - [ ] Revisit the account-system finding from this same audit: premium status (`preferences.onboardingPaywallChoice`) is currently a client-writable field with no server-side purchase verification — before real money is involved, this needs either server-side receipt verification or entitlement data moved out of the freely-writable `preferences` column
 

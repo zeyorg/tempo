@@ -105,7 +105,6 @@ export function TextInputSheet<T>({
         onPress={handleSubmit}
         accessibilityRole="button"
         className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-ember"
-        pressScale={0.985}
       >
         <Text className="text-base font-bold text-paper">{config.confirmLabel}</Text>
       </MotionPressable>
@@ -113,7 +112,6 @@ export function TextInputSheet<T>({
         onPress={handleCancel}
         accessibilityRole="button"
         className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
-        pressScale={0.985}
       >
         <Text className="text-base font-semibold text-ink-mute">{config.cancelLabel}</Text>
       </MotionPressable>

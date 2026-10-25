@@ -7,7 +7,8 @@ import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
-import { getRepStatus, getUrgeCount } from '../shared/lib/trainingMetrics';
+import { track } from '../shared/lib/posthog';
+import { getRepStatus, getUrgeCount, canSaveAsClean } from '../shared/lib/trainingMetrics';
 import { getSessionProgressSignals } from '../shared/lib/achievements';
 import { RepTimeline } from '../shared/components/RepTimeline';
 import {
@@ -44,6 +45,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { ReflectionTag, RepCategory, RepOutcome, SessionData, UserState } from '../shared/types';
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
@@ -52,6 +54,7 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
+import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
@@ -111,6 +114,9 @@ export function LogView({
   dayKey,
   initialDayKey = null,
   onUpgrade,
+  onRestorePurchases,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
   onManageCategories,
 }: {
   userState: UserState;
@@ -120,7 +126,10 @@ export function LogView({
   dayKey?: string;
   /** Exact local date (YYYY-MM-DD) to open on, e.g. from an Analytics bar tap. */
   initialDayKey?: string | null;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onManageCategories?: () => void;
 }) {
   const [selected, setSelected] = useState<SessionData | null>(null);
@@ -148,7 +157,7 @@ export function LogView({
     FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * LOG_REP_CARD_STAGGER_MS)
       .duration(reduceMotion ? motion.duration.instant : motion.duration.fast);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
-  const premium = isPremiumUser(userState.preferences);
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const categoryMatcher = useMemo(
     () => (session: SessionData, filter: string | null) => matchesCategoryFilter(session, categories, filter),
     [categories],
@@ -314,6 +323,7 @@ export function LogView({
         return;
       }
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
       cancelEdit();
     };
@@ -331,12 +341,18 @@ export function LogView({
       selected.reflectionTags?.length ||
       selected.reflectionNote,
     );
+    // Edit cannot add an urge or route, so Clean eligibility is fixed here. A rep already
+    // saved as Clean (legacy) stays Clean.
+    const cleanEditable = getRepStatus(selected) === 'completed'
+      || canSaveAsClean(getUrgeCount(selected), getActualEscapeRoutes(selected).length);
 
     const handleCategoryChange = (name: string | null) => {
+      if ((selected.category ?? null) === name) return;
       const updated = { ...selected };
       if (name) updated.category = name;
       else delete updated.category;
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
     };
 
@@ -401,6 +417,7 @@ export function LogView({
                 <View className="flex-row gap-2">
                   {(['completed', 'returned', 'failed'] as RepOutcome[]).map(outcome => {
                     const active = editOutcome === outcome;
+                    const blocked = outcome === 'completed' && !cleanEditable;
                     const labels: Record<RepOutcome, string> = { completed: 'Clean', returned: 'Returned', failed: 'Escaped' };
                     const activeClass: Record<RepOutcome, string> = {
                       completed: 'border-sage bg-sage/10 text-sage',
@@ -411,8 +428,9 @@ export function LogView({
                       <MotionPressable
                         key={outcome}
                         onPress={() => setEditOutcome(outcome)}
+                        disabled={blocked}
                         accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
+                        accessibilityState={{ selected: active, disabled: blocked }}
                         className={`flex-1 items-center rounded-xl border py-3 ${active ? activeClass[outcome] : 'border-rule bg-paper-lift'}`}
                       >
                         <Text className={`text-sm font-semibold ${active ? '' : 'text-ink-faint'}`}>{labels[outcome]}</Text>
@@ -420,6 +438,9 @@ export function LogView({
                     );
                   })}
                 </View>
+                {!cleanEditable && (
+                  <Text className="mt-2 text-xs text-ink-faint">Clean needs no urges or escape routes.</Text>
+                )}
               </View>
             )}
 
@@ -469,6 +490,7 @@ export function LogView({
               selectedName={selectedCategoryName}
               onSelect={handleCategoryChange}
               preferences={userState.preferences}
+              hasPremiumEntitlement={hasPremiumEntitlement}
               onManage={() => onManageCategories?.()}
               onLockedPress={() => setPaywallOpen(true)}
             />
@@ -551,12 +573,13 @@ export function LogView({
         )}
       </Screen>
       <UpgradePaywallSheet
+        surface="log"
         visible={paywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
+        onPurchase={onUpgrade}
+        onRestorePurchases={onRestorePurchases}
+        revenueCatPlanDetails={revenueCatPlanDetails}
       />
     </>
     );
@@ -660,12 +683,13 @@ export function LogView({
       />
     </Screen>
     <UpgradePaywallSheet
+      surface="log"
       visible={paywallOpen}
+      hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPaywallOpen(false)}
-      onSelectPlan={plan => {
-        setPaywallOpen(false);
-        onUpgrade?.(plan);
-      }}
+      onPurchase={onUpgrade}
+      onRestorePurchases={onRestorePurchases}
+      revenueCatPlanDetails={revenueCatPlanDetails}
     />
   </>
   );

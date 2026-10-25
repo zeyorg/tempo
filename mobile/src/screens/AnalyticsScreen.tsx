@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Animated, {
   FadeIn,
@@ -70,6 +70,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
 import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { PaywallPlan, PAYWALL_CTA_LABEL } from '../shared/constants/paywall';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import {
   PREMIUM_GATE_LOCKED_ANALYTICS_BODY,
   PREMIUM_GATE_LOCKED_ANALYTICS_TITLE,
@@ -84,6 +85,7 @@ import {
   getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
 import { COLORS } from '../shared/lib/colors';
+import { track } from '../shared/lib/posthog';
 import type { CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 
 const EMBER = '#a33028';
@@ -216,8 +218,10 @@ export function AnalyticsView({
   onOpenSignIn,
   accountEmail,
   syncStatus,
-  onSignOut,
   onUpgrade,
+  onRestorePurchases,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
   isActive = true,
 }: {
   userState: UserState;
@@ -231,15 +235,20 @@ export function AnalyticsView({
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
   syncStatus?: CloudSyncStatus;
-  onSignOut?: () => void;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   /** Whether the Profile tab is the pager's current tab. AppRoot keeps every
    * tab mounted (just panned off to the side), so a Modal-based sheet opened
    * here stays presented above whichever tab becomes active next unless it's
    * explicitly closed on a tab switch (F-068). */
   isActive?: boolean;
 }) {
-  const premium = isPremiumUser(userState.preferences);
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
+  useEffect(() => {
+    if (isActive) track('analytics_viewed');
+  }, [isActive]);
   const sessionAnalytics = useMemo(() => {
     const sessions = userState.sessions;
     return {
@@ -366,19 +375,20 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
           />
         </Screen>
         <UpgradePaywallSheet
+          surface="analytics"
           visible={premiumAnalyticsPaywallOpen}
+          hasPremiumEntitlement={hasPremiumEntitlement}
           onClose={() => setPremiumAnalyticsPaywallOpen(false)}
-          onSelectPlan={plan => {
-            setPremiumAnalyticsPaywallOpen(false);
-            onUpgrade?.(plan);
-          }}
+          onPurchase={onUpgrade}
+          revenueCatPlanDetails={revenueCatPlanDetails}
+          onRestorePurchases={onRestorePurchases}
         />
       </>
     );
@@ -387,7 +397,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} onSignOut={onSignOut} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -423,7 +433,6 @@ export function AnalyticsView({
         accessibilityState={{ expanded: showBreakdown }}
         accessibilityLabel={showBreakdown ? 'Hide deeper stats' : 'Show deeper stats'}
         className="mb-5 flex-row items-center justify-center gap-1.5 rounded-lg border border-rule bg-paper-lift px-4 py-3"
-        pressScale={0.99}
       >
         <Text className="text-sm font-semibold text-ink-mute">{showBreakdown ? 'Hide deeper stats' : 'Show deeper stats'}</Text>
         <Animated.View style={breakdownChevronStyle}>
@@ -531,7 +540,6 @@ export function AnalyticsView({
                 onPress={() => setActiveStage(currentStage)}
                 accessibilityRole="button"
                 accessibilityLabel={`Current focus: ${currentStage.title}. ${currentStage.nextAction}`}
-                pressScale={0.98}
                 style={{
                   borderRadius: 16,
                   borderWidth: 1.5,
@@ -601,20 +609,22 @@ export function AnalyticsView({
       onClose={() => setAchievementSheetOpen(false)}
     />
     <UpgradePaywallSheet
+      surface="analytics"
       visible={categoryPaywallOpen}
+      hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setCategoryPaywallOpen(false)}
-      onSelectPlan={plan => {
-        setCategoryPaywallOpen(false);
-        onUpgrade?.(plan);
-      }}
+      onPurchase={onUpgrade}
+      revenueCatPlanDetails={revenueCatPlanDetails}
+      onRestorePurchases={onRestorePurchases}
     />
     <UpgradePaywallSheet
+      surface="analytics"
       visible={premiumAnalyticsPaywallOpen}
+      hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPremiumAnalyticsPaywallOpen(false)}
-      onSelectPlan={plan => {
-        setPremiumAnalyticsPaywallOpen(false);
-        onUpgrade?.(plan);
-      }}
+      onPurchase={onUpgrade}
+      revenueCatPlanDetails={revenueCatPlanDetails}
+      onRestorePurchases={onRestorePurchases}
     />
     </>
   );
@@ -701,7 +711,7 @@ function PlanBadge({ premium, onPress }: { premium: boolean; onPress?: () => voi
   );
   if (!onPress) return inner;
   return (
-    <MotionPressable onPress={onPress} pressScale={0.95} accessibilityRole="button" accessibilityLabel={premium ? 'Premium plan active' : 'Upgrade to Premium'}>
+    <MotionPressable onPress={onPress} accessibilityRole="button" accessibilityLabel={premium ? 'Premium plan active' : 'Upgrade to Premium'}>
       {inner}
     </MotionPressable>
   );
@@ -724,7 +734,6 @@ function ProfileHeader({
   onOpenSignIn,
   accountEmail,
   syncStatus,
-  onSignOut,
   premium,
   onUpgrade,
 }: {
@@ -738,7 +747,6 @@ function ProfileHeader({
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
   syncStatus?: CloudSyncStatus;
-  onSignOut?: () => void;
   premium?: boolean;
   onUpgrade?: () => void;
 }) {
@@ -776,7 +784,6 @@ function ProfileHeader({
             accessibilityLabel="Open settings"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             className="h-11 w-11 items-center justify-center rounded-full"
-            pressScale={0.92}
           >
             <Settings size={22} color={INK_MUTE} strokeWidth={1.9} />
           </MotionPressable>
@@ -808,22 +815,6 @@ function ProfileHeader({
               </View>
             </View>
           ) : null}
-          {onSignOut && (
-            <MotionPressable
-              onPress={() => {
-                Alert.alert('Sign out?', "You'll need to sign in again to sync your data.", [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Sign out', style: 'destructive', onPress: onSignOut },
-                ]);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Sign out"
-              className="mt-3 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
-              pressScale={0.98}
-            >
-              <Text className="text-base font-bold text-ink">Sign out</Text>
-            </MotionPressable>
-          )}
         </View>
       ) : (
         <>
@@ -835,7 +826,6 @@ function ProfileHeader({
                   accessibilityRole="button"
                   accessibilityLabel="Create account"
                   className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
-                  pressScale={0.98}
                 >
                   <Text className="text-base font-bold text-ink">Create account</Text>
                 </MotionPressable>
@@ -846,7 +836,6 @@ function ProfileHeader({
                   accessibilityRole="button"
                   accessibilityLabel="Sign in"
                   className="flex-1 min-h-[54px] items-center justify-center rounded-full border border-rule bg-paper-lift px-4 py-3"
-                  pressScale={0.98}
                 >
                   <Text className="text-base font-bold text-ink">Sign in</Text>
                 </MotionPressable>
@@ -886,7 +875,6 @@ function StaminaCard({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${formatDurationLabel(stamina.currentDurationTarget)} range. Open level progression.`}
-        pressScale={0.99}
         className="p-4 pb-3"
       >
         <View className="flex-row items-center gap-4">
@@ -923,7 +911,6 @@ function StaminaCard({
         onPress={onFocusTankPress}
         accessibilityRole="button"
         accessibilityLabel="Open Focus Tank breakdown."
-        pressScale={0.99}
         className="border-t border-rule px-4 pb-4 pt-3"
       >
         <View className="mb-2 flex-row items-baseline justify-between gap-2">
@@ -1183,7 +1170,6 @@ function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
         accessibilityRole="button"
         accessibilityLabel="Locked Premium analytics preview. Start training with data."
         className="h-[680px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
-        pressScale={0.995}
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
         <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
@@ -1318,8 +1304,6 @@ function PremiumTrendsCard({
           {rangeReturnRate !== null && (
             <Text
               className="min-w-[68px] text-right text-2xl font-bold text-ink"
-              numberOfLines={1}
-              allowFontScaling={false}
               style={{ fontVariant: ['tabular-nums'], lineHeight: TYPE_STYLES.body24.lineHeight }}
             >
               {Math.round(rangeReturnRate * 100)}%
@@ -1338,7 +1322,6 @@ function PremiumTrendsCard({
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={range === 'recent' ? 'Show recent 30 day return rate trend' : 'Show longer return rate trend'}
                   className={`flex-1 rounded-lg py-2 ${active ? 'bg-paper-lift' : ''}`}
-                  pressScale={0.99}
                 >
                   <Text className={`text-center text-xs font-bold ${active ? 'text-ink' : 'text-ink-mute'}`}>{range === 'recent' ? '30D' : 'Trend'}</Text>
                 </MotionPressable>
@@ -1878,7 +1861,6 @@ function WeeklyGraph({
                 accessibilityLabel="Show previous week"
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                 hitSlop={{ top: 4, bottom: 4, left: 8, right: 0 }}
-                pressScale={0.94}
               >
                 <ChevronLeft size={17} color={canGoBack ? INK_MUTE : COLORS.ruleSoft} />
               </MotionPressable>
@@ -1889,7 +1871,6 @@ function WeeklyGraph({
                 accessibilityLabel="Show next week"
                 className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper"
                 hitSlop={{ top: 4, bottom: 4, left: 0, right: 8 }}
-                pressScale={0.94}
               >
                 <ChevronRight size={17} color={canGoForward ? INK_MUTE : COLORS.ruleSoft} />
               </MotionPressable>
@@ -2115,7 +2096,6 @@ function AchievementBadge({ achievement, onPress }: { achievement: Achievement; 
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${achievement.title}. ${category?.label ?? ''}. ${achievement.unlocked ? 'Logged' : `${achievement.progress}/${achievement.target} progress`}. View details.`}
-      pressScale={0.97}
       style={{
         width: '48%',
         marginBottom: 16,
@@ -2169,7 +2149,6 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
             accessibilityRole="button"
             accessibilityLabel="Start a rep"
             className="rounded-xl bg-ember px-6 py-3"
-            pressScale={0.97}
           >
             <Text className="text-sm font-bold text-paper">Start a rep</Text>
           </MotionPressable>
@@ -2187,7 +2166,6 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
         accessibilityRole="button"
         accessibilityLabel="Locked Premium analytics preview. Start training with data."
         className="overflow-hidden rounded-[24px] border border-ember/25 bg-ember/8"
-        pressScale={0.995}
       >
         <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
         <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/12" />
@@ -2319,7 +2297,6 @@ function UrgeInsightsCard({ insights }: { insights: UrgeInsights }) {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${peakLabel(b.hour)}: ${b.count} urge${b.count === 1 ? '' : 's'}`}
-                  pressScale={0.95}
                 >
                   <View
                     style={{

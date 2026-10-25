@@ -99,16 +99,16 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
               </View>
               <Text className="text-xs font-semibold text-ember">Peak 9pm</Text>
             </View>
-            <View className="h-[34px] flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3">
+            <View className="flex-1 flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3">
               {URGE_BARS.map((count, index) => {
-                const height = count === 0 ? 3 : 6 + (count / MAX_URGE_BAR) * 21;
                 const isPeak = count === MAX_URGE_BAR;
                 return (
                   <View key={index} className="h-full flex-1 items-center justify-end">
                     <View
                       style={{
                         width: '68%',
-                        height,
+                        height: `${(count / MAX_URGE_BAR) * 100}%`,
+                        minHeight: 3,
                         borderRadius: 3,
                         backgroundColor: isPeak ? 'rgba(163,48,40,0.86)' : 'rgba(163,48,40,0.38)',
                       }}
@@ -122,7 +122,7 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
           <View className="w-[34%] rounded-xl border border-rule bg-paper px-1.5 py-1.5">
             <Text className="text-center text-xs font-bold text-ink" numberOfLines={1}>Top route</Text>
             <View className="mt-0.5 items-center">
-              <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 42 : 60} innerRadius={compact ? 13 : 19} outerRadius={compact ? 19 : 28}>
+              <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 50 : 60} innerRadius={compact ? 17 : 19} outerRadius={compact ? 23 : 28}>
                 <Text className="text-xs font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>38%</Text>
               </DonutChart>
             </View>

@@ -1,7 +1,7 @@
 // Supabase auth helpers for Tempo account wiring. Uses the shared client; only
 // the publishable key is ever referenced (never a service key). Every call is a
 // no-op-with-error when Supabase isn't configured, so the app never crashes.
-import type { Session, User } from '@supabase/supabase-js';
+import { FunctionsHttpError, type Session, type User } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
@@ -11,12 +11,13 @@ import { supabase, isSupabaseConfigured, authStorage, authStorageKey } from './c
 // Lets the in-app browser hand the OAuth redirect back to the app (web/native).
 WebBrowser.maybeCompleteAuthSession();
 
-export type OAuthProvider = 'apple' | 'google';
+export type OAuthProvider = 'apple';
 
 export const PASSWORD_REDIRECT_URL = 'tempo://reset-password';
 export const AUTH_CALLBACK_URL = 'tempo://auth/callback';
 
-type AuthFailure = { ok: false; message: string; emailTaken?: boolean };
+// cancelled: the user dismissed the sign-in sheet or browser, so the UI shows no error.
+type AuthFailure = { ok: false; message: string; emailTaken?: boolean; cancelled?: true };
 
 export type AuthOutcome =
   // needsEmailConfirmation is set when Supabase's "Confirm email" setting is on:
@@ -24,6 +25,9 @@ export type AuthOutcome =
   | { ok: true; needsEmailConfirmation?: boolean }
   // emailTaken lets the UI offer a "Sign in instead" path without parsing strings.
   | AuthFailure;
+
+// Apple and OAuth sign-ins report the signed-in user id, which AuthOutcome does not carry.
+type SignInOutcome = { ok: true; userId: string } | AuthFailure;
 
 export type AuthCallbackKind = 'recovery' | 'confirmation';
 export type AuthSessionOutcome =
@@ -38,7 +42,7 @@ const NOT_CONFIGURED: AuthFailure = {
   message: 'Cloud accounts are unavailable right now. Please try again later.',
 };
 
-// Provider error messages (Supabase/Google SDKs) aren't meant for end users and
+// Provider error messages (Supabase/Apple SDKs) aren't meant for end users and
 // shouldn't be rendered verbatim. Log the raw message for debugging, return a
 // generic one for the UI.
 function authError(error: { message: string }, fallback: string): AuthFailure {
@@ -175,18 +179,44 @@ export async function signOut(): Promise<SignOutOutcome> {
   return { ok: true, serverRevoked: false };
 }
 
+// Server codes from delete-account, sent in the JSON body of a non-2xx reply.
+const DELETE_ERROR_MESSAGES = new Map([
+  ['apple_reauth_required', 'Confirm with Apple to delete your account. Nothing was deleted.'],
+  ['apple_account_mismatch', 'That Apple ID does not match this account. Nothing was deleted.'],
+  ['apple_revocation_failed', 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.'],
+  ['not_configured', 'Account deletion is unavailable right now. Nothing was deleted.'],
+]);
+
+// supabase-js keeps the failed fetch Response in FunctionsHttpError.context.
+async function functionErrorCode(error: unknown): Promise<string | undefined> {
+  if (!(error instanceof FunctionsHttpError)) return undefined;
+  try {
+    const body = await error.context.json();
+    return typeof body?.code === 'string' ? body.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Permanently deletes the caller's account server-side (auth.users row +
  *  cascading profiles/sessions/live_activity_push_tokens). Irreversible.
  *  Caller identity comes from the session JWT supabase-js attaches
- *  automatically to functions.invoke -- never send a user id in the body. */
-export async function deleteAccount(): Promise<AuthOutcome> {
+ *  automatically to functions.invoke -- never send a user id in the body.
+ *  Apple accounts pass a fresh authorizationCode from reauthenticateWithAppleForDeletion. */
+export async function deleteAccount(authorizationCode?: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  const { error } = await supabase.functions.invoke('delete-account');
-  if (error) return authError(error, 'Could not delete your account. Please try again.');
-  return { ok: true };
+  const { error } = await supabase.functions.invoke('delete-account', {
+    body: authorizationCode ? { authorizationCode } : {},
+  });
+  if (!error) return { ok: true };
+  const code = await functionErrorCode(error);
+  return authError(
+    { message: code ?? error.message },
+    (code && DELETE_ERROR_MESSAGES.get(code)) || 'Could not delete your account. Please try again.',
+  );
 }
 
-export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutcome> {
+export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const redirectTo = Linking.createURL('auth-callback');
 
@@ -199,7 +229,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
 
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   if (result.type !== 'success' || !result.url) {
-    return { ok: false, message: 'Sign-in was cancelled.' };
+    return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
   }
 
   const returnedParams = Linking.parse(result.url).queryParams ?? {};
@@ -214,60 +244,9 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<AuthOutc
     console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
     return { ok: false, message: 'No authorization code returned.' };
   }
-  const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+  const { data: exchanged, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
   if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
-  return { ok: true };
-}
-
-let _googleSignInMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
-let _googleConfigured = false;
-
-function getGoogleSignInModule(): any {
-  if (_googleSignInMod !== undefined) return _googleSignInMod;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    _googleSignInMod = require('@react-native-google-signin/google-signin');
-  } catch {
-    _googleSignInMod = null;
-  }
-  return _googleSignInMod;
-}
-
-export async function signInWithGoogleNative(): Promise<AuthOutcome> {
-  if (!isSupabaseConfigured) return NOT_CONFIGURED;
-
-  const mod = Platform.OS === 'web' ? null : getGoogleSignInModule();
-  if (!mod) return signInWithOAuth('google');
-
-  const { GoogleSignin, isSuccessResponse, isErrorWithCode, statusCodes } = mod;
-  if (!_googleConfigured) {
-    _googleConfigured = true;
-    GoogleSignin.configure({
-      webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-      iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-    });
-  }
-
-  try {
-    if (Platform.OS === 'android') {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-    }
-    const response = await GoogleSignin.signIn();
-    if (!isSuccessResponse(response)) return { ok: false, message: 'Sign-in was cancelled.' };
-
-    const { idToken } = response.data;
-    if (!idToken) return { ok: false, message: 'Google did not return an ID token.' };
-    const { accessToken } = await GoogleSignin.getTokens();
-
-    const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken, access_token: accessToken });
-    if (error) return authError(error, 'Sign-in failed. Please try again.');
-    return { ok: true };
-  } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (isErrorWithCode(err) && err.code === statusCodes.SIGN_IN_CANCELLED) {
-      return { ok: false, message: 'Sign-in was cancelled.' };
-    }
-    return { ok: false, message: 'Google sign-in failed.' };
-  }
+  return { ok: true, userId: exchanged.session.user.id };
 }
 
 let _appleAuthMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -285,7 +264,7 @@ function getAppleAuthModule(): any {
 
 /** Native Sign in with Apple on iOS: no browser tab, no visible auth URL.
  *  Falls back to the OAuth web flow on Android/web where Apple has no native SDK. */
-export async function signInWithAppleNative(): Promise<AuthOutcome> {
+export async function signInWithAppleNative(): Promise<SignInOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
 
   const mod = Platform.OS === 'ios' ? getAppleAuthModule() : null;
@@ -307,7 +286,7 @@ export async function signInWithAppleNative(): Promise<AuthOutcome> {
     });
     if (!credential.identityToken) return { ok: false, message: 'Apple did not return an identity token.' };
 
-    const { error } = await supabase.auth.signInWithIdToken({
+    const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'apple',
       token: credential.identityToken,
       nonce: rawNonce,
@@ -321,13 +300,43 @@ export async function signInWithAppleNative(): Promise<AuthOutcome> {
         data: { full_name: fullName, given_name: credential.fullName.givenName, family_name: credential.fullName.familyName },
       });
     }
-    return { ok: true };
+    return { ok: true, userId: data.session.user.id };
   } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (err?.code === 'ERR_REQUEST_CANCELED') return { ok: false, message: 'Sign-in was cancelled.' };
+    if (err?.code === 'ERR_REQUEST_CANCELED') return { ok: false, cancelled: true, message: 'Sign in was cancelled.' };
     return authError(
       { message: `${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() },
       'Apple sign-in failed. Please try again.'
     );
+  }
+}
+
+/** iOS only. A fresh Apple authorization code for deleteAccount; never signs in or touches the session. */
+export async function reauthenticateWithAppleForDeletion(): Promise<{ ok: true; authorizationCode: string } | AuthFailure> {
+  const mod = Platform.OS === 'ios' ? getAppleAuthModule() : null;
+  if (!mod) return { ok: false, message: 'Confirm with Apple is unavailable on this device. Nothing was deleted.' };
+
+  const notConfirmed = 'Apple did not confirm your account. Nothing was deleted.';
+  try {
+    // No scopes: Apple only has to issue the authorization code.
+    const credential = await mod.signInAsync({ requestedScopes: [] });
+    if (!credential.authorizationCode) return { ok: false, message: notConfirmed };
+    return { ok: true, authorizationCode: credential.authorizationCode };
+  } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (err?.code === 'ERR_REQUEST_CANCELED') {
+      return { ok: false, cancelled: true, message: 'Confirmation was cancelled. Nothing was deleted.' };
+    }
+    return authError({ message: `${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() }, notConfirmed);
+  }
+}
+
+/** True when the signed-in account has an Apple identity. Reads the local session, so it works offline. */
+export async function isAppleAccount(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.user.identities?.some(identity => identity.provider === 'apple') ?? false;
+  } catch {
+    return false;
   }
 }
 

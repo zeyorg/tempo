@@ -158,10 +158,10 @@ export function profileToState(p: ProfileRow): Omit<UserState, 'sessions'> {
   return compact({
     onboardingComplete: p.onboarding_complete,
     preferences: (p.preferences ?? undefined) as UserPreferences | undefined,
-    shutdownNotes: (p.shutdown_notes ?? undefined) as ShutdownNote[] | undefined,
+    shutdownNotes: (p.shutdown_notes ?? undefined) as unknown as ShutdownNote[] | undefined,
     tomorrowsTask: (p.tomorrows_task ?? undefined) as TomorrowsTask | undefined,
-    activeChallenges: (p.active_challenges ?? undefined) as ChallengeProgress[] | undefined,
-    completedChallenges: (p.completed_challenges ?? undefined) as ChallengeProgress[] | undefined,
+    activeChallenges: (p.active_challenges ?? undefined) as unknown as ChallengeProgress[] | undefined,
+    completedChallenges: (p.completed_challenges ?? undefined) as unknown as ChallengeProgress[] | undefined,
     syncMetadata: (p.client_edit_clocks ?? undefined) as SyncMetadata | undefined,
     lastShutdownDate: p.last_shutdown_date ?? undefined,
     sessionHistoryResetAt: p.session_history_reset_at ?? undefined,

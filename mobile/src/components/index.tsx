@@ -235,7 +235,7 @@ function BottomNavItem({
   }, [active, progress, reduceMotion]);
 
   const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -progress.value * 1.5 }, { scale: 1 + progress.value * 0.04 }],
+    transform: [{ translateY: -progress.value * 2 }],
   }));
 
   const labelStyle = useAnimatedStyle(() => ({
@@ -251,7 +251,6 @@ function BottomNavItem({
       accessibilityLabel={item.label}
       hitSlop={6}
       className="min-h-[52px] flex-1 items-center px-2 pt-1 pb-2"
-      pressScale={motion.press.subtleScale}
     >
       <Animated.View
         className="h-7 min-w-10 items-center justify-center rounded-full bg-transparent"

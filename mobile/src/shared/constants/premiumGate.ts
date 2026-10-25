@@ -23,8 +23,4 @@ export const PREMIUM_GATE_FEATURE_GROUPS = [
     title: 'Urge patterns',
     detail: 'Learn when and where escapes usually begin.',
   },
-  {
-    title: 'Full history',
-    detail: 'Review every rep, urge, return, and record.',
-  },
 ] as const;

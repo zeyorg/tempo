@@ -152,7 +152,6 @@ export function LevelUpSheet({
 
           {/* Primary CTA */}
           <MotionPressable
-            pressScale={0.93}
             onPress={() => {
               onClose();
               onSeePath();

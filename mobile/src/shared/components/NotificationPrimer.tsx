@@ -136,7 +136,6 @@ export function NotificationPrimer({
 
         <Animated.View style={[{ width: '100%', gap: 10 }, b]}>
           <MotionPressable
-            pressScale={0.93}
             onPress={onEnable}
             accessibilityRole="button"
             accessibilityLabel="Enable reminders"
@@ -150,7 +149,6 @@ export function NotificationPrimer({
             </Text>
           </MotionPressable>
           <MotionPressable
-            pressScale={0.97}
             onPress={onDismiss}
             accessibilityRole="button"
             accessibilityLabel="Not now"

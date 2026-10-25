@@ -17,6 +17,7 @@ import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/chal
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
+import type { RepStartSource } from '../shared/constants/posthog';
 import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
@@ -137,7 +138,7 @@ export function Dashboard({
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
   dayKey?: string;
-  onStartRep: (defaults: SessionRecommendation) => void;
+  onStartRep: (defaults: SessionRecommendation, source: RepStartSource) => void;
   onCustomizeRep: () => void;
   onRecoveryClick: () => void;
   onShutdownClick: () => void;
@@ -250,7 +251,7 @@ export function Dashboard({
         // Lets the due-occurrence check see this occurrence has been started/completed,
         // so it stops being offered again inside the same 60-minute due window.
         scheduledRepId: dueRep.id,
-      })
+      }, 'scheduled')
     // F-140: this branch only renders/fires when recoveryActionLine is falsy
     // (see the `recoveryActionLine ? ... : (Next rep card)` split below), so
     // `recommended` is guaranteed non-Recovery-flavored here already -- no
@@ -258,7 +259,7 @@ export function Dashboard({
     // getRecommendedSession's real risk signals (overestimated-last-rep,
     // ACWR overreach, etc.), offering a HARDER session right after one broke
     // down. handleStartRecommended already normalizes an empty `goal`.
-    : () => onStartRep(recommended);
+    : () => onStartRep(recommended, 'quick_rep');
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
@@ -341,7 +342,6 @@ export function Dashboard({
               onPress={() => setShowLevelSheet(true)}
               accessibilityRole="button"
               accessibilityLabel={`Level ${stamina.level} stamina ring. Tap to view level progression.`}
-              pressScale={0.98}
               className="items-center justify-center"
             >
               <View
@@ -384,7 +384,6 @@ export function Dashboard({
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss stamina ring tip"
                 hitSlop={8}
-                pressScale={0.9}
                 style={{ marginTop: -2 }}
               >
                 <X size={15} color={COLORS.inkFaint} />
@@ -398,7 +397,6 @@ export function Dashboard({
               onPress={() => setShowFocusTankSheet(true)}
               accessibilityRole="button"
               accessibilityLabel="View today's focus load breakdown."
-              pressScale={0.99}
             >
               <View className="pb-1 pt-0.5">
                 <View className="flex-row items-center justify-between">
@@ -452,7 +450,7 @@ export function Dashboard({
               quickRep={quickRep}
               onChangeDuration={setFirstRunDuration}
               onOpenCustomDuration={() => setFirstRunCustomDurationOpen(true)}
-              onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration })}
+              onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')}
               onDismiss={() => setDismissedFirstRun(true)}
             />
           ) : recoveryActionLine ? (
@@ -489,7 +487,6 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
@@ -561,7 +558,6 @@ export function Dashboard({
                 onPress={onCustomizeRep}
                 accessibilityRole="button"
                 accessibilityLabel="Plan session"
-                pressScale={0.985}
                 style={{ marginTop: 10, height: 54, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0' }}
               >
                 <SlidersHorizontal size={15} color={COLORS.ink} />
@@ -624,7 +620,6 @@ export function Dashboard({
             onPress={onShutdownClick}
             accessibilityRole="button"
             accessibilityLabel="Close Day"
-            pressScale={0.97}
             style={{ minHeight: 48, flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 16, paddingVertical: 12 }}
           >
             <Moon size={16} color={COLORS.inkSoft} />
@@ -926,7 +921,6 @@ function DashboardChallengeCard({
       onPress={() => onOpenChallenge?.()}
       accessibilityRole="button"
       accessibilityLabel={`Open Stats for challenge ${challenge.definition.name}.`}
-      pressScale={0.99}
       style={[dashboardStyles.challengeCard, { marginTop: 12, width: '100%', borderRadius: 12, borderWidth: 1, borderColor: '#ddd4c4', backgroundColor: '#fdf8f0', paddingHorizontal: 12, paddingVertical: 8 }]}
     >
       <View className="gap-1.5">
@@ -1010,7 +1004,6 @@ function FirstRunBanner({
               onPress={() => onChangeDuration(d)}
               accessibilityRole="button"
               accessibilityState={{ selected: d === duration }}
-              pressScale={0.96}
               className={`flex-1 items-center justify-center rounded-lg border py-2 ${
                 d === duration ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift'
               }`}
@@ -1028,7 +1021,6 @@ function FirstRunBanner({
         </Text>
         {/* In-app sheet works on every platform (was Android-dead via Alert.prompt). */}
         <MotionPressable
-          pressScale={0.96}
           onPress={onOpenCustomDuration}
           accessibilityRole="button"
           accessibilityLabel="Custom duration"
@@ -1069,7 +1061,6 @@ function FirstRunBanner({
       </View>
 
       <MotionPressable
-        pressScale={0.96}
         onPress={onDismiss}
         accessibilityRole="button"
         accessibilityLabel="Skip for now"

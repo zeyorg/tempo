@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, CalendarDays, Download, FolderKanban, Pencil, Plus, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Lightbulb, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { ESCAPE_ROUTES } from '../shared/constants/session';
@@ -24,13 +24,17 @@ import { openAppStoreReviewPage } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
+import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
+import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
+import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, type FeedbackResult } from '../shared/lib/feedback';
+import { isFeaturebaseFeedbackAvailable } from '../shared/lib/featurebase';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
 // module at import time unconditionally, which throws and blackscreens the
 // entire web bundle if statically imported (even though tint() is only ever
-// called on iOS). Lazy-require it, same pattern as getGoogleSignInModule /
-// getAppleAuthModule in supabase/auth.ts, so the web bundle never evaluates it.
+// called on iOS). Lazy-require it, same pattern as getAppleAuthModule in
+// supabase/auth.ts, so the web bundle never evaluates it.
 let _swiftUiModifiersMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
 function getTintModifier(color: string): any[] | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (Platform.OS !== 'ios') return undefined;
@@ -81,7 +85,7 @@ function Pill<T extends string>({
   );
 }
 
-function Toggle({ value, onChange, label, description }: { value: boolean; onChange: (v: boolean) => void; label: string; description?: string }) {
+function Toggle({ value, onChange, label, description, disabled = false }: { value: boolean; onChange: (v: boolean) => void; label: string; description?: string; disabled?: boolean }) {
   return (
     <View className="flex-row items-center justify-between py-3">
       <View className="flex-1 pr-4">
@@ -92,10 +96,106 @@ function Toggle({ value, onChange, label, description }: { value: boolean; onCha
         <Switch
           value={value}
           onValueChange={onChange}
+          disabled={disabled}
           modifiers={getTintModifier(COLORS.sage)}
         />
       </Host>
     </View>
+  );
+}
+
+const SUPPORT_MAILTO = 'mailto:support@focustempo.app';
+// Web renders a real mailto anchor; native hands the address to the mail app.
+const supportLinkProps = Platform.OS === 'web'
+  ? { href: SUPPORT_MAILTO }
+  : { onPress: () => {
+    void Linking.openURL(SUPPORT_MAILTO).catch(() => {
+      Alert.alert('Could not open email', 'Email support@focustempo.app directly.');
+    });
+  } };
+
+function SignedOutFeedback() {
+  return (
+    <Card className="mb-5">
+      <Text className="text-sm font-semibold text-ink">Sign in to send feedback</Text>
+      <Text className="mt-1 text-xs leading-5 text-ink-mute">
+        Or email{' '}
+        <Text accessibilityRole="link" className="font-semibold text-ember" {...supportLinkProps}>support@focustempo.app</Text>
+      </Text>
+    </Card>
+  );
+}
+
+// Keyed to the permanent owner so an account switch discards the previous account's draft.
+function FeedbackForm({ feedbackOwnerId, onSubmitFeedback }: {
+  feedbackOwnerId: string;
+  onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
+}) {
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState<'sent' | 'retry' | 'signed_out' | null>(null);
+  // A ref, not state: two taps in one frame must not both send.
+  const sendingRef = useRef(false);
+  const count = feedbackLength(text.trim());
+  const body = feedbackBody(text);
+  const tooLong = count > FEEDBACK_MAX_LENGTH;
+
+  const send = async () => {
+    if (sendingRef.current || body === null) return;
+    sendingRef.current = true;
+    const sent = text;
+    setSending(true);
+    setStatus(null);
+    try {
+      const result = await onSubmitFeedback(sent, feedbackOwnerId);
+      if (result.ok) {
+        // Clear only what was sent, so text typed while the request was in flight survives.
+        setText(current => (current === sent ? '' : current));
+        setStatus('sent');
+      } else {
+        setStatus(result.reason === 'signed_out' ? 'signed_out' : 'retry');
+      }
+    } catch {
+      setStatus('retry');
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card className="mb-5">
+      <Text className="text-xs leading-5 text-ink-mute">Private. Only the Tempo team can read this.</Text>
+      <View className="mt-3">
+        <TextField
+          value={text}
+          onChangeText={setText}
+          multiline
+          placeholder="What would make Tempo work better for you?"
+          accessibilityLabel="Private feedback"
+        />
+      </View>
+      <View className="mt-2 flex-row items-center gap-3">
+        {tooLong && (
+          <Text className="flex-1 text-xs leading-5 text-rust">Keep it to {FEEDBACK_MAX_LENGTH} characters or fewer.</Text>
+        )}
+        <Text className={`ml-auto text-xs ${tooLong ? 'text-rust' : 'text-ink-mute'}`} style={{ fontVariant: ['tabular-nums'] }}>
+          {count}/{FEEDBACK_MAX_LENGTH}
+        </Text>
+      </View>
+      {status === 'sent' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-sage-deep">Thanks. We got your feedback.</Text>
+      )}
+      {status === 'retry' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-rust">Couldn't send that. Your text is still here, so you can try again.</Text>
+      )}
+      {status === 'signed_out' && (
+        <Text accessibilityRole="alert" className="mt-3 text-sm leading-5 text-ink-mute">Sign in to send feedback</Text>
+      )}
+      <Button variant="secondary" onPress={() => { void send(); }} disabled={body === null || sending} className="mt-3">
+        {sending ? 'Sending…' : 'Send feedback'}
+      </Button>
+    </Card>
   );
 }
 
@@ -107,9 +207,25 @@ export function SettingsView({
   onBack,
   onManageCategories,
   onUpgrade,
+  onRestorePurchases,
+  onManageSubscriptions,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
   accountEmail,
   onDeleteAccount,
+  onSignOut,
   notificationsPermissionBlocked,
+  analyticsConsent,
+  analyticsConsentReady,
+  analyticsConsentSaving,
+  analyticsConsentError,
+  analyticsConsentRetryChoice,
+  onLoadAnalyticsConsent,
+  onUpdateAnalyticsConsent,
+  isSignedIn,
+  feedbackOwnerId,
+  onSubmitFeedback,
+  onOpenProductFeedback,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -117,19 +233,39 @@ export function SettingsView({
   onClearData: () => void;
   onBack?: () => void;
   onManageCategories?: () => void;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  onManageSubscriptions?: () => Promise<{ status: 'error'; message: string } | undefined>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   accountEmail?: string | null;
   onDeleteAccount?: () => void | Promise<void>;
+  onSignOut?: () => void;
   /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
   notificationsPermissionBlocked?: boolean;
+  // AppRoot loads and saves analytics consent; these props only render that state.
+  analyticsConsent: boolean;
+  analyticsConsentReady: boolean;
+  analyticsConsentSaving: boolean;
+  analyticsConsentError: string | null;
+  analyticsConsentRetryChoice: boolean | null;
+  onLoadAnalyticsConsent: () => void | Promise<void>;
+  onUpdateAnalyticsConsent: (next: boolean) => void | Promise<void>;
+  isSignedIn: boolean;
+  feedbackOwnerId: string | null;
+  onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
+  onOpenProductFeedback?: () => void;
 }) {
   const prefs = userState.preferences || {};
-  const premium = isPremiumUser(prefs);
+  const premium = isPremiumUser(prefs, hasPremiumEntitlement);
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
   const [exportLoading, setExportLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [billingStatus, setBillingStatus] = useState<RevenueCatOperationState>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const billingActionInProgressRef = useRef(false);
   const [draft, setDraft] = useState<ScheduledRep>({
     id: '',
     hour: 9,
@@ -334,6 +470,26 @@ export function SettingsView({
       .finally(() => setExportLoading(false));
   };
 
+  const handleManageSubscriptions = async () => {
+    if (!onManageSubscriptions) return;
+    setManageError(null);
+    const failure = await onManageSubscriptions();
+    if (failure) setManageError(failure.message);
+  };
+
+  const handleRestorePurchases = async () => {
+    if (!onRestorePurchases || billingActionInProgressRef.current) return;
+    billingActionInProgressRef.current = true;
+    setBillingStatus({ status: 'restoring' });
+    try {
+      setBillingStatus(await onRestorePurchases());
+    } catch {
+      setBillingStatus({ status: 'error', message: 'We could not restore purchases. Please try again.' });
+    } finally {
+      billingActionInProgressRef.current = false;
+    }
+  };
+
   return (
     <View className="flex-1">
       <Screen>
@@ -494,6 +650,29 @@ export function SettingsView({
           onChange={v => updatePref({ leaveMirrorEnabled: v })}
         />
       </Card>
+
+      {isFeaturebaseFeedbackAvailable() && onOpenProductFeedback && (
+        <>
+          <SettingsLabel>Product feedback</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={onOpenProductFeedback}
+              accessibilityRole="button"
+              accessibilityLabel="Share product feedback"
+              className="flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <Lightbulb size={16} color={COLORS.ember} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">Share product feedback</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Suggest an idea for Tempo. Ideas may be visible to other portal visitors.</Text>
+              </View>
+              <ChevronRight size={18} color={COLORS.inkSoft} />
+            </MotionPressable>
+          </Card>
+        </>
+      )}
 
       <SettingsLabel>Scheduled reps</SettingsLabel>
       <Card className="mb-3">
@@ -697,6 +876,7 @@ export function SettingsView({
                 selectedName={activeSelectedCategory}
                 onSelect={setSelectedCategory}
                 preferences={userState.preferences}
+                hasPremiumEntitlement={hasPremiumEntitlement}
                 onLockedPress={() => {
                   setPaywallContext('categories');
                   setPaywallOpen(true);
@@ -721,62 +901,113 @@ export function SettingsView({
         More settings below. Scroll for data export and reset.
       </AppText>
 
-      {accountEmail && onDeleteAccount && (
+      {accountEmail && (onSignOut || onDeleteAccount) && (
         <>
           <SettingsLabel>Account</SettingsLabel>
           <Card className="mb-5">
-            <MotionPressable
-              onPress={() => {
-                if (deleteLoading) return;
-                Alert.alert(
-                  'Delete your account?',
-                  `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Continue',
-                      style: 'destructive',
-                      onPress: () => {
-                        Alert.alert(
-                          'Are you sure?',
-                          'Your account and all its data will be permanently deleted. There is no way to recover it.',
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            {
-                              text: 'Delete account',
-                              style: 'destructive',
-                              onPress: async () => {
-                                setDeleteLoading(true);
-                                try {
-                                  await onDeleteAccount();
-                                } finally {
-                                  setDeleteLoading(false);
-                                }
+            {onSignOut && (
+              <MotionPressable
+                onPress={() => {
+                  Alert.alert(
+                    'Sign out?',
+                    premium
+                      ? 'Premium turns off on this phone. Your plan stays on your account.'
+                      : "You'll need to sign in again to sync your data.",
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Sign out', style: 'destructive', onPress: onSignOut },
+                    ],
+                  );
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out"
+                className="py-3"
+              >
+                <Text className="text-sm font-semibold text-ink">Sign out</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Signed in as {accountEmail}</Text>
+              </MotionPressable>
+            )}
+            {onDeleteAccount && (
+              <MotionPressable
+                onPress={() => {
+                  if (deleteLoading) return;
+                  Alert.alert(
+                    'Delete your account?',
+                    `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Continue',
+                        style: 'destructive',
+                        onPress: () => {
+                          Alert.alert(
+                            'Are you sure?',
+                            'Your account and all its data will be permanently deleted. There is no way to recover it.',
+                            [
+                              { text: 'Cancel', style: 'cancel' },
+                              {
+                                text: 'Delete account',
+                                style: 'destructive',
+                                onPress: async () => {
+                                  setDeleteLoading(true);
+                                  try {
+                                    await onDeleteAccount();
+                                  } finally {
+                                    setDeleteLoading(false);
+                                  }
+                                },
                               },
-                            },
-                          ],
-                        );
+                            ],
+                          );
+                        },
                       },
-                    },
-                  ],
-                );
-              }}
-              disabled={deleteLoading}
+                    ],
+                  );
+                }}
+                disabled={deleteLoading}
+                accessibilityRole="button"
+                accessibilityLabel="Delete account"
+                className="flex-row items-center gap-3 py-3"
+              >
+                <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
+                  {deleteLoading ? (
+                    <ActivityIndicator size="small" color={COLORS.rust} />
+                  ) : (
+                    <Trash2 size={16} color={COLORS.rust} />
+                  )}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold text-rust">Delete account</Text>
+                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                </View>
+              </MotionPressable>
+            )}
+          </Card>
+        </>
+      )}
+
+      {hasPremiumEntitlement && onManageSubscriptions && (
+        <>
+          <SettingsLabel>Subscription</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={handleManageSubscriptions}
               accessibilityRole="button"
-              accessibilityLabel="Delete account"
-              className="flex-row items-center gap-3 py-3"
+              accessibilityLabel="Manage subscription"
+              accessibilityHint="Opens Apple's subscription settings, where you can cancel or change your plan"
+              className="min-h-12 flex-row items-center gap-3 py-3"
             >
-              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
-                {deleteLoading ? (
-                  <ActivityIndicator size="small" color={COLORS.rust} />
-                ) : (
-                  <Trash2 size={16} color={COLORS.rust} />
-                )}
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <CreditCard size={16} color="#a33028" />
               </View>
               <View className="flex-1">
-                <Text className="text-sm font-semibold text-rust">Delete account</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                <Text className="text-sm font-semibold text-ink">Manage subscription</Text>
+                <Text className="mt-0.5 text-xs leading-4 text-ink-mute">Cancel or change your plan</Text>
+                {manageError && (
+                  <Text accessibilityLiveRegion="polite" className="mt-1 text-xs leading-4 text-rust">{manageError}</Text>
+                )}
               </View>
+              <ChevronRight size={16} color={COLORS.inkSoft} />
             </MotionPressable>
           </Card>
         </>
@@ -784,6 +1015,57 @@ export function SettingsView({
 
       <SettingsLabel>Your data</SettingsLabel>
       <Card className="mb-5">
+        {ANALYTICS_CONSENT_UI_ENABLED && (
+          <>
+            {analyticsConsentReady ? (
+              <Toggle
+                value={analyticsConsent}
+                onChange={next => { void onUpdateAnalyticsConsent(next); }}
+                label="Share app analytics"
+                disabled={analyticsConsentSaving}
+              />
+            ) : analyticsConsentError ? (
+              <View className="py-3">
+                <Text accessibilityRole="alert" className="text-sm leading-5 text-rust">{analyticsConsentError}</Text>
+                <Button variant="secondary" onPress={() => { void onLoadAnalyticsConsent(); }} className="mt-2">Retry</Button>
+              </View>
+            ) : (
+              <View className="flex-row items-center gap-2 py-3">
+                <ActivityIndicator size="small" color={COLORS.inkSoft} />
+                <Text className="text-sm text-ink-mute">Loading saved analytics choice…</Text>
+              </View>
+            )}
+            <View className="mb-4 gap-2">
+              {/* Only a signed-in account reaches PostHog: AppRoot sets it as the analytics owner. */}
+              {isSignedIn ? (
+                <>
+                  <Text className="text-sm leading-5 text-ink-mute">When this is on, PostHog receives a random analytics ID, screen names, onboarding steps, basic app-use events, app error types but not their messages, and limited events about reps, urges, and returns.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Events use broad duration and outcome categories, plus app version and device platform.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Our server keeps a private record linking your account to this random analytics ID so we can find it if you delete your account.</Text>
+                  <Text className="text-sm leading-5 text-ink-mute">Your goals, notes, escape routes, account IDs, emails, and free text are not sent. You can turn this off any time in Settings.</Text>
+                </>
+              ) : (
+                <Text className="text-sm leading-5 text-ink-mute">Sign in to share analytics. Until you do, PostHog receives nothing, even when this is on. You can turn this off any time in Settings.</Text>
+              )}
+            </View>
+            {analyticsConsentReady && analyticsConsentError && (
+              <View className="mb-3">
+                <Text accessibilityRole="alert" className="text-sm leading-5 text-rust">{analyticsConsentError}</Text>
+                {analyticsConsentRetryChoice !== null && (
+                  <Button
+                    variant="secondary"
+                    disabled={analyticsConsentSaving}
+                    onPress={() => { void onUpdateAnalyticsConsent(analyticsConsentRetryChoice); }}
+                    className="mt-2"
+                  >
+                    Retry
+                  </Button>
+                )}
+              </View>
+            )}
+            <View className="h-px bg-rule" />
+          </>
+        )}
         <MotionPressable
           onPress={() => {
             if (exportLoading) return;
@@ -865,6 +1147,11 @@ export function SettingsView({
         </MotionPressable>
       </Card>
 
+      <SettingsLabel>Send feedback</SettingsLabel>
+      {isSignedIn && feedbackOwnerId
+        ? <FeedbackForm key={feedbackOwnerId} feedbackOwnerId={feedbackOwnerId} onSubmitFeedback={onSubmitFeedback} />
+        : <SignedOutFeedback />}
+
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">
         <MotionPressable
@@ -887,6 +1174,31 @@ export function SettingsView({
             <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
           </View>
         </MotionPressable>
+        {onRestorePurchases && (
+          <>
+            <View className="my-1 h-px bg-rule" />
+            <MotionPressable
+              onPress={handleRestorePurchases}
+              disabled={billingStatus?.status === 'restoring'}
+              accessibilityRole="button"
+              accessibilityState={{ busy: billingStatus?.status === 'restoring' }}
+              className="min-h-12 flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+                <RotateCcw size={16} color="#a33028" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-ink">{billingStatus?.status === 'restoring' ? 'Restoring purchases…' : 'Restore purchases'}</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Check purchases made with your Apple ID.</Text>
+                {billingStatus && (
+                  <Text accessibilityLiveRegion="polite" className="mt-1 text-xs leading-4 text-ink-mute">
+                    {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
+                  </Text>
+                )}
+              </View>
+            </MotionPressable>
+          </>
+        )}
       </Card>
       </Screen>
       <DurationPickerSheet
@@ -904,12 +1216,13 @@ export function SettingsView({
         </View>
       )}
       <UpgradePaywallSheet
+        surface="settings"
         visible={paywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
+        onPurchase={onUpgrade}
+        onRestorePurchases={onRestorePurchases}
+        revenueCatPlanDetails={revenueCatPlanDetails}
       />
 
       <ConfirmSheet

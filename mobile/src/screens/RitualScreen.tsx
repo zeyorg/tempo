@@ -7,6 +7,7 @@ import { RitualItem, RitualState, UserPreferences } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { isPremiumUser } from '../shared/lib/premium';
 import { buildRitualState, getFocusRitualItems, RESET_RITUAL_ITEMS } from '../shared/lib/ritual';
 import { fireHaptic } from '../shared/lib/haptics';
@@ -206,6 +207,9 @@ export function RitualView({
   preferences,
   onUpdateRitualItems,
   onUpgrade,
+  onRestorePurchases,
+  hasPremiumEntitlement = false,
+  revenueCatPlanDetails,
 }: {
   onStart: (ritual: RitualState) => void;
   onBack: () => void;
@@ -213,9 +217,12 @@ export function RitualView({
   countableRepCount?: number;
   preferences?: UserPreferences;
   onUpdateRitualItems?: (items: RitualItem[]) => void;
-  onUpgrade?: (plan: PaywallPlan) => void;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  hasPremiumEntitlement?: boolean;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
 }) {
-  const isPro = isPremiumUser(preferences);
+  const isPro = isPremiumUser(preferences, hasPremiumEntitlement);
   const focusItems = getFocusRitualItems(preferences);
   const visibleRituals = isRecovery ? RESET_RITUAL_ITEMS : focusItems;
 
@@ -337,12 +344,13 @@ export function RitualView({
         onSave={handleSaveRitualItems}
       />
       <UpgradePaywallSheet
+        surface="ritual"
         visible={paywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
-        onSelectPlan={plan => {
-          setPaywallOpen(false);
-          onUpgrade?.(plan);
-        }}
+        onPurchase={onUpgrade}
+        onRestorePurchases={onRestorePurchases}
+        revenueCatPlanDetails={revenueCatPlanDetails}
       />
     </>
   );

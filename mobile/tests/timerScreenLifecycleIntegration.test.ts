@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import ts from 'typescript';
 import { deriveLiveRepOutcome } from '../src/shared/lib/activeRepLifecycle';
+import * as trainingMetrics from '../src/shared/lib/trainingMetrics';
 import type { RepOutcome, SessionData } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -34,36 +35,48 @@ type Scheduler = {
 const runtime: any = {
   now: 1_700_000_000_000,
   platform: 'android',
+  reduceMotion: true,
   appState: new Set<(state: string) => void>(),
   alerts: [] as Array<{ title: string; message: string; buttons: Array<{ text: string; onPress?: () => void }> }>,
   progress: [] as any[],
-  registrations: [] as any[],
+  pushRegistrationCalls: [] as any[],
   liveActivityStarts: [] as any[][],
   liveActivityStartResults: [] as Array<Promise<string | null>>,
   liveActivityListeners: new Set<(event: { activityId: string; token: string }) => void>(),
   liveActivityEnds: [] as string[],
-  serverDeactivations: [] as string[],
+  endRepLiveActivityCalls: [] as string[],
   liveActivityUpdates: [] as any[][],
   consumedActions: [] as Array<{ action: string; atMs: number } | null>,
   scheduleNudge: null as null | ((delay: number) => Promise<string | null>),
   cancelNudge: null as null | ((id: string | null) => Promise<boolean>),
   scheduler: null as Scheduler | null,
+  syncUserIdPromise: null as Promise<string | null> | null,
+  focusCalls: [] as { node: unknown; eventType: unknown }[],
+  legacyFocusCalls: [] as unknown[],
+  sounds: [] as string[],
+  cancelLiveActivityPushCalls: [] as string[],
 };
 
 function resetRuntime() {
   runtime.now = 1_700_000_000_000;
   runtime.platform = 'android';
+  runtime.reduceMotion = true;
   runtime.appState = new Set();
   runtime.alerts = [];
   runtime.progress = [];
-  runtime.registrations = [];
+  runtime.focusCalls = [];
+  runtime.legacyFocusCalls = [];
+  runtime.pushRegistrationCalls = [];
   runtime.liveActivityStarts = [];
   runtime.liveActivityStartResults = [];
   runtime.liveActivityListeners = new Set();
   runtime.liveActivityEnds = [];
-  runtime.serverDeactivations = [];
+  runtime.endRepLiveActivityCalls = [];
   runtime.liveActivityUpdates = [];
   runtime.consumedActions = [];
+  runtime.sounds = [];
+  runtime.cancelLiveActivityPushCalls = [];
+  runtime.syncUserIdPromise = null;
   runtime.scheduler = {
     active: new Set(), scheduled: [], cancellations: [], deferSchedules: false,
     deferCancellations: false, failCancellation: false, nextId: 0,
@@ -108,7 +121,10 @@ let currentTimerView: (props: any) => any;
 const ReactShim: any = {
   Fragment: 'Fragment',
   createElement(type: unknown, props: any, ...children: unknown[]) {
-    return { type, props: { ...(props ?? {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+    const node = { type, props: { ...(props ?? {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) } };
+    // Refs resolve to the element from the latest render, so focus targets are the nodes the test inspects.
+    if (props?.ref) props.ref.current = node;
+    return node;
   },
   useState(initial: unknown) {
     const index = hookCursor++;
@@ -166,14 +182,20 @@ const easing: any = {
   cubic: 'cubic',
   quad: 'quad',
 };
-const animation = { duration: (_value: number) => animation, easing: (_value: unknown) => animation };
+// Keeps the kind and duration each animation was configured with, so rendered timing can be read.
+const timedAnimation = (kind: string, durationMs?: number): any => ({
+  kind,
+  durationMs,
+  duration: (value: number) => timedAnimation(kind, value),
+  easing: () => timedAnimation(kind, durationMs),
+});
 const reanimated = {
   __esModule: true,
   default: fakeAnimated,
   Easing: easing,
-  FadeIn: animation,
-  FadeOut: animation,
-  SlideInDown: animation,
+  FadeIn: timedAnimation('FadeIn'),
+  FadeOut: timedAnimation('FadeOut'),
+  SlideInDown: timedAnimation('SlideInDown'),
   useAnimatedProps: (callback: () => unknown) => callback(),
   useAnimatedStyle: (callback: () => unknown) => callback(),
   useSharedValue: (value: unknown) => ReactShim.useRef({ value }).current,
@@ -210,7 +232,13 @@ const reactNative: any = {
     get OS() { return runtime.platform; },
     select: (values: any) => values?.[runtime.platform] ?? values?.default,
   },
-  Pressable: dummy,
+  // Legacy focus APIs are stubbed so a revert to the old focus call fails by assertion, not by an uncaught throw.
+  AccessibilityInfo: {
+    sendAccessibilityEvent: (node: unknown, eventType: unknown) => { runtime.focusCalls.push({ node, eventType }); },
+    setAccessibilityFocus: (tag: unknown) => { runtime.legacyFocusCalls.push(tag); },
+  },
+  findNodeHandle: (node: unknown) => node,
+  Pressable: 'Pressable',
   Text: dummy,
   View: dummy,
 };
@@ -226,15 +254,15 @@ const timerScreenImports: Record<string, () => any> = {
   'lucide-react-native': () => new Proxy({}, { get: (_target, key) => String(key) }),
   '../components': () => ({ AppText: dummy, Button: dummy, IconButton: dummy, StatLabel: dummy }),
   '../shared/lib/haptics': () => ({ fireHaptic: () => {} }),
-  '../shared/lib/sounds': () => ({ playSound: () => {}, preloadSound: () => {} }),
+  '../shared/lib/sounds': () => ({ playSound: (key: string) => { runtime.sounds.push(key); }, preloadSound: () => {} }),
   '../shared/lib/dateTime': () => ({ formatClock: (seconds: number) => String(seconds) }),
   '../modules/liveActivity': () => fakeLiveActivity,
   '../supabase/pushTokens': () => ({
-    cancelLiveActivityPush: () => {},
-    registerLiveActivityPushToken: (payload: any) => runtime.registrations.push(payload),
-    endRepLiveActivity: (id: string) => { runtime.serverDeactivations.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
+    cancelLiveActivityPush: (activityId: string) => { runtime.cancelLiveActivityPushCalls.push(activityId); return Promise.resolve(); },
+    registerLiveActivityPushToken: (payload: any) => runtime.pushRegistrationCalls.push(payload),
+    endRepLiveActivity: (id: string) => { runtime.endRepLiveActivityCalls.push(id); runtime.liveActivityEnds.push(id); return Promise.resolve(); },
   }),
-  '../supabase/sync': () => ({ getSyncUserId: async () => 'account-a' }),
+  '../supabase/sync': () => ({ getSyncUserId: () => runtime.syncUserIdPromise ?? Promise.resolve('account-a') }),
   '../shared/lib/notifications': () => {
     const actual = notificationModule;
     return {
@@ -249,14 +277,15 @@ const timerScreenImports: Record<string, () => any> = {
     };
   },
   '../shared/lib/activeRepPersistence': () => ({ mergeLiveActivityId: (snapshot: any, id: string | null) => ({ ...snapshot, liveActivityId: id }) }),
-  '../shared/lib/trainingMetrics': () => ({ getMinimumReturnSeconds: () => 60 }),
+  // The real module: the comeback line banks on the same minimum and helper scoring uses.
+  '../shared/lib/trainingMetrics': () => trainingMetrics,
   '../modules/deviceLockState': () => ({ isDeviceLocked: () => false }),
   '../shared/components/MotionPressable': () => ({ MotionPressable: dummy }),
   '../shared/components/ConfirmSheet': () => ({ ConfirmSheet: dummy }),
   '../shared/components/TextInputSheet': () => ({ TextInputSheet: dummy }),
   '../shared/components/textInputSheetInput': () => ({ PARK_THOUGHT_INPUT: {} }),
   '../shared/lib/fonts': () => ({ DISPLAY_FONT: 'test-font', TYPE_STYLES: new Proxy({}, { get: () => ({}) }) }),
-  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => true }),
+  '../shared/lib/motion': () => ({ motion: { duration: { instant: 0 }, easing: {} }, useReducedMotionPreference: () => runtime.reduceMotion }),
   '../shared/lib/colors': () => ({ COLORS: new Proxy({}, { get: () => '#000000' }) }),
 };
 
@@ -364,6 +393,32 @@ function pressByLabel(tree: any, label: string) {
   button.props.onPress();
 }
 
+function pressByText(tree: any, text: string) {
+  const button = findElement(tree, node => typeof node.props?.onPress === 'function' && findElement(node, child => child.props?.children === text) !== null);
+  assert.ok(button, `button with text "${text}" exists in rendered TimerView`);
+  button.props.onPress();
+}
+
+function collectNodes(root: any, predicate: (node: any) => boolean, found: any[] = []): any[] {
+  if (!root || typeof root !== 'object') return found;
+  if (predicate(root)) found.push(root);
+  const children = root.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) collectNodes(child, predicate, found);
+  return found;
+}
+
+// The first tap under 60s only shows the inline warning; the second opens the sheet.
+function openFinishEarlySheet(mount: ReturnType<typeof mountTimer>) {
+  pressByLabel(mount.tree, "I'm done early. Finish the rep now");
+  mount.render();
+  pressByLabel(mount.tree, "I'm done early. Finish the rep now");
+  mount.render();
+}
+
+const waitMs = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+// Longer than the sheet's enter (280ms) and exit (130ms) animations.
+const FOCUS_SETTLE_MS = 400;
+
 function emitAppState(next: string) {
   for (const listener of [...runtime.appState]) listener(next);
 }
@@ -396,6 +451,40 @@ function runningResumeState(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+test('TimerView passes a pending start-owner lookup to the push-registration helper', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const owner = deferred<string | null>();
+  runtime.syncUserIdPromise = owner.promise;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-1', token: 'a'.repeat(64) });
+  await settle();
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'TimerView calls the registration helper while owner lookup is pending');
+  assert.strictEqual(typeof runtime.pushRegistrationCalls[0].expectedUserId?.then, 'function');
+  owner.resolve('account-a');
+  await settle();
+  mount.unmount();
+}));
+
+test('TimerView manual urge action says the timer pauses without taking focus time off', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  const button = findElement(mount.tree, node => node.props?.accessibilityLabel === 'I want to escape. Start an urge surf');
+  assert.ok(button, 'the manual urge action is available while a focus rep is running');
+  assert.strictEqual(button.props.accessibilityHint, 'Timer pauses; no focus time comes off.');
+  assert.ok(
+    findElement(mount.tree, node => node.props?.children === 'Timer pauses; no focus time comes off.'),
+    'the disclosure is visible before the user starts an urge surf',
+  );
+  mount.unmount();
+}));
 
 test('TimerView finish then unmount cannot overwrite AppRoot rate persistence after nudge cancellation resolves', async () => withRuntime(async () => {
   runtime.scheduler.deferCancellations = true;
@@ -563,6 +652,7 @@ test('TimerView executes foreground delayed Log it with real AppState timing and
   assert.strictEqual(runtime.alerts.length, 1);
   const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   assert.ok(logIt?.onPress, 'foreground return shows the production Log it action');
+  assert.strictEqual(runtime.alerts[0].message, 'You were away for 2m. If an urge pulled you away, tap Log it: up to 2m comes off your focus time. Not now keeps it as focus.', 'the foreground prompt names the amount that can come off');
 
   runtime.now = start + 1860_000;
   logIt.onPress();
@@ -590,6 +680,7 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
     idleReminderEnabled: false,
   }));
   assert.strictEqual(runtime.alerts.length, 1, 'cold resume reconciles the saved leave immediately');
+  assert.strictEqual(runtime.alerts[0].message, 'You were away for 2m. If an urge pulled you away, tap Log it: up to 2m comes off your focus time. Not now keeps it as focus.', 'the cold-resume prompt names the amount that can come off');
   const quickLog = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
   runtime.now = start + 1562_000;
   quickLog?.onPress?.();
@@ -599,6 +690,168 @@ test('TimerView cold-resume delayed Log it uses the saved departure and preserve
   assert.strictEqual(runtime.progress.at(-1).accumulatedMs, 1_500_000, 'the established target floor remains for a quick reply');
   assert.strictEqual(runtime.progress.at(-1).pauses.length, 1, 'a duplicate response records the leave once');
   assert.strictEqual(runtime.progress.at(-1).pauses[0].startTime, leaveStart);
+  mount.unmount();
+}));
+
+test('TimerView at-or-over Log it calls push cancellation and invalidates its captured registration predicate', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  const owner = deferred<string | null>();
+  runtime.syncUserIdPromise = owner.promise;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-over'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-over', token: 'token-over' });
+  await settle();
+  const pendingRegistration = runtime.pushRegistrationCalls[0];
+  assert.strictEqual(typeof pendingRegistration?.expectedUserId?.then, 'function', 'owner lookup remains pending');
+  assert.strictEqual(typeof pendingRegistration?.isStillCurrent, 'function', 'TimerView passes a currentness predicate');
+  assert.strictEqual(pendingRegistration.isStillCurrent(), true, 'registration is valid before the correction');
+
+  // Left at 1600s (target already reached), back at 1720s: nothing comes off, so focus stays at 1720s.
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  assert.strictEqual(
+    runtime.alerts[0].message,
+    'You were away for 2m. If an urge pulled you away, tap Log it: no focus time comes off, because you had already reached your target. Not now keeps it as focus.',
+    'the secured prompt says no focus time comes off',
+  );
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  const liveActivityUpdatesBeforeLogIt = runtime.liveActivityUpdates.length;
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.ok(runtime.liveActivityUpdates.length > liveActivityUpdatesBeforeLogIt, 'Log it triggers a new recorded Live Activity update call');
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1720, 'the latest recorded Live Activity update call receives the corrected 1720s focus');
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, ['activity-over'], 'at or over target: TimerView calls the cancellation helper');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'at or over target: no additional registration-helper call is made');
+  owner.resolve('account-a');
+  await settle();
+  assert.strictEqual(pendingRegistration.isStillCurrent(), false, 'captured predicate is false after owner lookup resolves');
+  mount.unmount();
+}));
+
+test('TimerView does not call push registration for a buffered token after at-or-over Log it', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  const startResult = deferred<string | null>();
+  runtime.liveActivityStartResults.push(startResult.promise);
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+
+  // The activity ID is not available yet, so this token is buffered by TimerView.
+  emitLiveActivityToken({ activityId: 'activity-late-token', token: 'token-late' });
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  assert.ok(logIt);
+  logIt.onPress?.();
+  mount.render();
+  await settle();
+
+  startResult.resolve('activity-late-token');
+  await settle();
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0, 'the buffered token causes no registration-helper call after the correction');
+  mount.unmount();
+}));
+
+test('TimerView Extend after at-or-over Log it calls push registration with the new target', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-extend'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-extend', token: 'token-extend' });
+  await settle();
+
+  runtime.now = start + 1600_000;
+  emitAppState('background');
+  runtime.now = start + 1720_000;
+  emitAppState('active');
+  mount.render();
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  logIt.onPress();
+  mount.render();
+  await settle();
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, ['activity-extend'], 'at or over target: Log it calls the cancellation helper');
+  const registrationsBefore = runtime.pushRegistrationCalls.length;
+
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  // The target effect can also call registration on this change, so the count may rise by more than one.
+  assert.ok(runtime.pushRegistrationCalls.length > registrationsBefore, 'an explicit extension calls the registration helper');
+  assert.strictEqual(runtime.pushRegistrationCalls.at(-1).targetMinutes, 26, 'the latest registration call uses the new target');
+  mount.unmount();
+}));
+
+test('TimerView Log it that drops focus under a raised target calls push registration and lets the target chime replay', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  runtime.liveActivityStartResults.push(Promise.resolve('activity-rearm'));
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+  }));
+  await settle();
+  emitLiveActivityToken({ activityId: 'activity-rearm', token: 'token-rearm' });
+  await settle();
+
+  // Focus reaches the 25m target and the chime plays; the target is then extended to 27m.
+  runtime.now = start + 1500_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached']);
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  pressByLabel(mount.tree, 'Extend target by 1 minute');
+  mount.render();
+  await settle();
+  const registrationsBeforeLogIt = runtime.pushRegistrationCalls.length;
+
+  // Left at 1500s, back at 1560s: 1m away, and focus is still under the 27m target on return.
+  emitAppState('background');
+  runtime.now = start + 1560_000;
+  emitAppState('active');
+  mount.render();
+  assert.strictEqual(
+    runtime.alerts[0].message,
+    'You were away for 1m. If an urge pulled you away, tap Log it: up to 1m comes off your focus time. Not now keeps it as focus.',
+  );
+  const logIt = runtime.alerts[0].buttons.find((button: { text: string }) => button.text === 'Log it');
+  logIt.onPress();
+  mount.render();
+  await settle();
+
+  assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 1500, 'the latest recorded Live Activity update call receives the corrected 1500s focus');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, registrationsBeforeLogIt + 1, 'under target: TimerView makes one additional registration-helper call');
+  const registrationCall = runtime.pushRegistrationCalls.at(-1);
+  assert.strictEqual(registrationCall.activityId, 'activity-rearm');
+  assert.strictEqual(registrationCall.targetMinutes, 27);
+  assert.strictEqual(registrationCall.virtualStartDate.getTime(), start + 60_000, 'virtual start = correction time minus 1500s of focus');
+  assert.deepStrictEqual(runtime.cancelLiveActivityPushCalls, [], 'under target: no cancellation-helper call is recorded');
+
+  // Focus runs on to the 27m target: the chime plays again for this crossing.
+  runtime.now = start + 1680_000;
+  emitAppState('active');
+  mount.render();
+  assert.deepStrictEqual(runtime.sounds, ['targetReached', 'targetReached']);
   mount.unmount();
 }));
 
@@ -626,12 +879,12 @@ test('TimerView rebases a buffered token deadline from the latest paused-to-runn
   startResult.resolve('activity-resumed');
   await settle();
 
-  assert.strictEqual(runtime.registrations.length, 1);
-  assert.strictEqual(runtime.registrations[0].expectedUserId, 'account-a', 'the owner captured at rep start must travel with the registration');
-  assert.strictEqual(runtime.registrations[0].virtualStartDate.getTime(), start - 290_000,
-    'registration deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1);
+  assert.strictEqual(await runtime.pushRegistrationCalls[0].expectedUserId, 'account-a', 'the owner captured at rep start must travel with the registration call');
+  assert.strictEqual(runtime.pushRegistrationCalls[0].virtualStartDate.getTime(), start - 290_000,
+    'registration-call deadline is based on 310 focused seconds at resolution, not the 300-second mount snapshot');
   emitLiveActivityToken({ activityId: 'unknown-after-start', token: 'ignored-after-start' });
-  assert.strictEqual(runtime.registrations.length, 1, 'tokens for unknown activities are ignored after the start ID resolves');
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 1, 'tokens for unknown activities do not cause another registration-helper call after the start ID resolves');
   assert.strictEqual(runtime.liveActivityUpdates.at(-1)[1], 310);
   mount.unmount();
 }));
@@ -656,7 +909,7 @@ test('TimerView starts restored paused, urge, and running Live Activities with m
   }
 }));
 
-test('TimerView ignores token startup after cleanup and handles null or rejected starts without registration', async () => withRuntime(async () => {
+test('TimerView ignores token startup after cleanup and handles null or rejected starts without calling push registration', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   const pending = deferred<string | null>();
   runtime.liveActivityStartResults.push(pending.promise);
@@ -672,8 +925,8 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   pending.resolve('late-activity');
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('late-activity'));
-  assert.ok(runtime.serverDeactivations.includes('late-activity'), 'start-then-discard deactivates the late row');
-  assert.deepStrictEqual(runtime.registrations.map((item: { activityId: string }) => item.activityId), ['activity-2']);
+  assert.ok(runtime.endRepLiveActivityCalls.includes('late-activity'), 'start-then-discard calls endRepLiveActivity for the late activity');
+  assert.deepStrictEqual(runtime.pushRegistrationCalls.map((item: { activityId: string }) => item.activityId), ['activity-2']);
   assert.strictEqual(runtime.progress.some((snapshot: any) => snapshot.liveActivityId === 'late-activity'), false);
   replacement.unmount();
 
@@ -683,26 +936,26 @@ test('TimerView ignores token startup after cleanup and handles null or rejected
   const nullStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   nullStart.unmount();
-  assert.strictEqual(runtime.registrations.length, 0);
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0);
 
   runtime.liveActivityStartResults.push(Promise.reject(new Error('native start failed')));
   const rejectedStart = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   rejectedStart.unmount();
-  assert.strictEqual(runtime.registrations.length, 0);
+  assert.strictEqual(runtime.pushRegistrationCalls.length, 0);
 }));
 
-test('TimerView unmount deactivates the server push row of the activity it ends', async () => withRuntime(async () => {
+test('TimerView unmount calls endRepLiveActivity for the activity it ends', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-unmount'));
   const mount = mountTimer(makeProps({ resumeState: runningResumeState() }));
   await settle();
   mount.unmount();
   assert.ok(runtime.liveActivityEnds.includes('activity-unmount'));
-  assert.ok(runtime.serverDeactivations.includes('activity-unmount'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-unmount'));
 }));
 
-test('TimerView finish deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+test('TimerView finish calls endRepLiveActivity once the rep leaves the screen', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-finish'));
   const mount = mountTimer(makeProps({
@@ -714,10 +967,10 @@ test('TimerView finish deactivates the server push row once the rep leaves the s
   mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('activity-finish'));
-  assert.ok(runtime.serverDeactivations.includes('activity-finish'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-finish'));
 }));
 
-test('TimerView leave deactivates the server push row once the rep leaves the screen', async () => withRuntime(async () => {
+test('TimerView leave calls endRepLiveActivity once the rep leaves the screen', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   runtime.liveActivityStartResults.push(Promise.resolve('activity-leave'));
   let left = false;
@@ -736,7 +989,7 @@ test('TimerView leave deactivates the server push row once the rep leaves the sc
   mount.unmount(); // AppRoot navigates to Rate, which unmounts the timer
   await settle();
   assert.ok(runtime.liveActivityEnds.includes('activity-leave'));
-  assert.ok(runtime.serverDeactivations.includes('activity-leave'));
+  assert.ok(runtime.endRepLiveActivityCalls.includes('activity-leave'));
 }));
 
 type LeaveArgs = [number, SessionData['pauses'], RepOutcome | undefined, unknown, number];
@@ -896,5 +1149,225 @@ test('TimerView relaunch into running replaces the persisted idle nudge with one
   // 25 min target + 15 min buffer - 10 min elapsed
   assert.deepStrictEqual(runtime.scheduler.scheduled.map((call: any) => call.delay), [1800]);
   assert.deepStrictEqual([...runtime.scheduler.active], ['nudge-1']);
+  mount.unmount();
+}));
+
+test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer behind it until Keep going', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+
+  const sheet = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(sheet, 'the sheet overlay is accessibilityViewIsModal');
+  assert.ok(findElement(sheet, node => node.props?.children === 'Finish this rep early?'), 'the modal holds the sheet title');
+  const hidden = collectNodes(mount.tree, node => node.props?.accessibilityElementsHidden === true);
+  assert.ok(hidden.some(root => findElement(root, node => node.props?.accessibilityLabel === 'Pause')), 'Pause is hidden while the sheet is open');
+  assert.ok(hidden.some(root => findElement(root, node => node.props?.label === 'Leave early')), 'Leave early is hidden while the sheet is open');
+  assert.ok(hidden.every(root => root.props.importantForAccessibility === 'no-hide-descendants'), 'Android hides the same containers');
+  assert.ok(!hidden.some(root => findElement(root, node => node.props?.accessibilityViewIsModal === true)), 'the sheet itself is never hidden');
+  const scrim = findElement(sheet, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the tap-only scrim is in the sheet overlay');
+  assert.strictEqual(scrim.props.accessible, false, 'the tap-only scrim is skipped by VoiceOver');
+
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'the sheet is gone after Keep going');
+  assert.strictEqual(collectNodes(mount.tree, node => node.props?.accessibilityElementsHidden === true).length, 0, 'the timer is visible to assistive tech again');
+  mount.unmount();
+}));
+
+test('TEM-292: a backdrop tap dismisses with press-region semantics', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the finish-early sheet has a backdrop');
+  assert.strictEqual(scrim.type, 'Pressable', 'the backdrop uses tap-region semantics');
+  assert.strictEqual(typeof scrim.props.onPress, 'function', 'a tap dismisses the sheet');
+  assert.strictEqual(scrim.props.onStartShouldSetResponder, undefined, 'the backdrop does not own drags that end over the sheet');
+  scrim.props.onPress();
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'a backdrop tap closes the sheet');
+  mount.unmount();
+}));
+
+test('TEM-292: web backdrop uses pointer-release semantics without joining keyboard focus', async () => withRuntime(async () => {
+  runtime.platform = 'web';
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the web finish-early sheet has a backdrop');
+  assert.strictEqual(scrim.props.onPress, undefined, 'the web backdrop is not a focusable Pressable');
+  assert.strictEqual(typeof scrim.props.onPointerUp, 'function', 'a pointer release over the scrim dismisses the sheet');
+  assert.strictEqual(scrim.props.onClick, undefined, 'the backdrop has no keyboard-activated click behavior');
+  assert.strictEqual(scrim.props.tabIndex, undefined, 'the backdrop is omitted from the web keyboard focus order');
+  scrim.props.onPointerUp();
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'a web backdrop click closes the sheet');
+  mount.unmount();
+}));
+
+test('TEM-292: the start intro is removed while the finish-early sheet is open', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({ startBadge: { repNumber: 1, consistencyLabel: 'Week 1' } }));
+  try {
+    await settle();
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Now training'), 'the start intro is visible before opening the sheet');
+
+    openFinishEarlySheet(mount);
+
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Finish this rep early?'), 'the finish-early sheet is open');
+    assert.strictEqual(findElement(mount.tree, node => node.props?.children === 'Now training'), null, 'the start intro is removed while the sheet is open');
+    pressByText(mount.tree, 'Keep going');
+    mount.render();
+    assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'the sheet is gone after Keep going');
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Now training'), 'the start intro is visible again after dismissing the sheet');
+  } finally {
+    mount.unmount();
+  }
+}));
+test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  await waitMs(FOCUS_SETTLE_MS);
+  const title = findElement(mount.tree, node => node.props?.children === 'Finish this rep early?');
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: title, eventType: 'focus' }, 'focus lands on the sheet title once it has slid in');
+
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  await waitMs(FOCUS_SETTLE_MS);
+  const trigger = findElement(mount.tree, node => node.props?.accessibilityLabel === "I'm done early. Finish the rep now");
+  assert.deepStrictEqual(runtime.focusCalls.at(-1), { node: trigger, eventType: 'focus' }, 'focus returns to the trigger once the sheet closes');
+  assert.deepStrictEqual(runtime.legacyFocusCalls, [], 'the deprecated setAccessibilityFocus is never called');
+  mount.unmount();
+}));
+
+// Reads the sheet panel's enter and exit timing from the rendered overlay.
+function finishEarlySheetTiming(mount: ReturnType<typeof mountTimer>) {
+  const overlay = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(overlay, 'the finish-early sheet overlay is rendered');
+  const panel = findElement(overlay, node => node.props?.entering?.kind === 'SlideInDown');
+  assert.ok(panel, 'the sheet panel slides in');
+  assert.strictEqual(panel.props.exiting.kind, 'FadeOut', 'the sheet panel fades out');
+  return { enter: panel.props.entering.durationMs, exit: panel.props.exiting.durationMs };
+}
+
+test('TEM-292: the finish-early sheet keeps its reduced-motion timing', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  try {
+    await settle();
+    openFinishEarlySheet(mount);
+    // withRuntime turns reduce motion on: the sheet enters and exits at motion.duration.instant.
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 0, exit: 0 });
+    // Flipping the flag off shows the reduced timing comes from the flag, not a constant.
+    runtime.reduceMotion = false;
+    mount.render();
+    assert.deepStrictEqual(finishEarlySheetTiming(mount), { enter: 280, exit: 130 });
+  } finally {
+    mount.unmount(); // a failed assertion must still clear the sheet's focus timer
+  }
+}));
+
+test('TEM-292: Finish rep and Keep going keep their labels and 44pt minimum targets', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  for (const label of ['Finish rep', 'Keep going']) {
+    const button = findElement(mount.tree, node => typeof node.props?.onPress === 'function' && findElement(node, child => child.props?.children === label) !== null);
+    assert.ok(button, `"${label}" button is in the sheet`);
+    const minHeight = Number(/min-h-\[(\d+)px\]/.exec(button.props.className)?.[1]);
+    assert.ok(minHeight >= 44, `"${label}" keeps a 44pt minimum height`);
+  }
+  mount.unmount();
+}));
+
+test('TEM-292: the finish-early focus move is skipped on web, where react-native-web has no sendAccessibilityEvent', async () => withRuntime(async () => {
+  runtime.platform = 'web';
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  await waitMs(FOCUS_SETTLE_MS);
+  pressByText(mount.tree, 'Keep going');
+  mount.render();
+  await waitMs(FOCUS_SETTLE_MS);
+  assert.deepStrictEqual(runtime.focusCalls, [], 'react-native-web has no sendAccessibilityEvent, so web must not call it');
+  mount.unmount();
+}));
+
+// TEM-320: the comeback line is the timer's only return status, so its wording, banking point, and size are pinned here.
+const RETURN_AT_2_30 = { type: 'urge' as const, startTime: 1_700_000_000_000, durationSeconds: 30, pausedAtElapsedSeconds: 120, returnedToFocusAtElapsedSeconds: 150 };
+const RETURN_SESSION_BASE = {
+  id: 'timer-comeback',
+  type: 'Focus' as const,
+  mode: 'Light' as const,
+  depth: 'Deep' as const,
+  startTime: 1_700_000_000_000,
+  endTime: 1_700_000_000_000,
+  durationSeconds: 0,
+  targetDurationMinutes: 25,
+  goal: 'Comeback',
+  rating: { focus: 'Strong' as const, energyAfter: 'Stable' as const, distraction: 'Low' as const },
+};
+
+function comebackLineIn(tree: any) {
+  return findElement(tree, node => typeof node.props?.children === 'string' && /return in progress$|^Return banked/.test(node.props.children));
+}
+
+// Mounts a running 25-minute rep that has been going for `elapsedSeconds`, with the 2:30 return already pressed.
+function mountComebackAt(elapsedSeconds: number) {
+  return mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: elapsedSeconds, pauses: [RETURN_AT_2_30] },
+    resumeState: runningResumeState({ accumulatedMs: elapsedSeconds * 1000, runStartMs: runtime.now }),
+  }));
+}
+
+test('TEM-320: TimerView comeback line shows the time left until the return banks, then the banked text', async () => withRuntime(async () => {
+  // A 25-minute plan needs 5 minutes back on task: the 2:30 return banks at 7:30 elapsed.
+  const beforeBank = mountComebackAt(200);
+  await settle();
+  assert.strictEqual(comebackLineIn(beforeBank.tree)?.props.children, 'Stay focused 5 min more · return in progress');
+  beforeBank.unmount();
+
+  const oneSecondShort = mountComebackAt(449);
+  await settle();
+  assert.strictEqual(comebackLineIn(oneSecondShort.tree)?.props.children, 'Stay focused under a min more · return in progress');
+  // The banked text and scoring flip at the same second.
+  assert.strictEqual(trainingMetrics.hasMeaningfulReturn({ ...RETURN_SESSION_BASE, durationSeconds: 449, pauses: [RETURN_AT_2_30] }), false);
+  oneSecondShort.unmount();
+
+  const banked = mountComebackAt(450);
+  await settle();
+  assert.strictEqual(comebackLineIn(banked.tree)?.props.children, 'Return banked · the comeback counts');
+  assert.strictEqual(trainingMetrics.hasMeaningfulReturn({ ...RETURN_SESSION_BASE, durationSeconds: 450, pauses: [RETURN_AT_2_30] }), true);
+  banked.unmount();
+}));
+
+test('TEM-320: TimerView countdown uses the longest of multiple recorded returns', async () => withRuntime(async () => {
+  const pauses = [
+    { ...RETURN_AT_2_30, startTime: RETURN_AT_2_30.startTime - 120_000, pausedAtElapsedSeconds: 30, returnedToFocusAtElapsedSeconds: 60 },
+    { ...RETURN_AT_2_30, startTime: RETURN_AT_2_30.startTime + 120_000, pausedAtElapsedSeconds: 170, returnedToFocusAtElapsedSeconds: 200 },
+  ];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 250, pauses },
+    resumeState: runningResumeState({ accumulatedMs: 250_000, runStartMs: runtime.now }),
+  }));
+  await settle();
+
+  assert.strictEqual(comebackLineIn(mount.tree)?.props.children, 'Stay focused 2 min more · return in progress');
+  mount.unmount();
+}));
+
+test('TEM-320: TimerView comeback line stays one line in tabular numerals at text-sm, with a 12px shrink floor', async () => withRuntime(async () => {
+  const mount = mountComebackAt(200);
+  await settle();
+  const line = comebackLineIn(mount.tree);
+  assert.ok(line, 'the comeback line is rendered on the timer');
+  assert.strictEqual(line.props.numberOfLines, 1, 'the comeback line is limited to one line');
+  assert.deepStrictEqual(line.props.style?.fontVariant, ['tabular-nums'], 'the countdown digits use tabular numerals');
+  assert.match(line.props.className, /^text-sm\b/, 'the comeback line uses the 14px text-sm step, not text-xs 12px');
+  assert.strictEqual(line.props.adjustsFontSizeToFit, true, 'the line shrinks to fit on device before it truncates');
+  assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
   mount.unmount();
 }));

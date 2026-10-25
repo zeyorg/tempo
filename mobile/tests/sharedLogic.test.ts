@@ -46,6 +46,23 @@ test('completed reps count as successful focus reps', () => {
   assert.strictEqual(metrics.failedReps, 0);
 });
 
+test('an emergency urge surf stays outside rep and Clean totals', () => {
+  const surf = session({
+    isEmergencyUrge: true,
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    pauses: [{ type: 'urge', startTime: Date.now() - 30_000, durationSeconds: 30 }],
+  });
+  const metrics = getFocusRepMetrics([surf]);
+
+  assert.strictEqual(isCountableFocusRep(surf), false);
+  assert.strictEqual(metrics.totalReps, 0);
+  assert.strictEqual(metrics.completedReps, 0);
+  assert.strictEqual(metrics.longestCleanRep, 0);
+  assert.strictEqual(metrics.urgesHandled, 0);
+  assert.strictEqual(metrics.emergencyUrges, 1);
+});
+
 test('returned reps require meaningful focus after the urge', () => {
   const returned = session({
     durationSeconds: 15 * 60,
@@ -121,6 +138,37 @@ test('clean outcome counts as completed with no urge guard required', () => {
   assert.strictEqual(metrics.completedReps, 1);
   assert.strictEqual(metrics.returnedReps, 0);
   assert.strictEqual(metrics.failedReps, 0);
+});
+
+test('a legacy Clean rep with an urge stays in the Clean total but not longest clean rep', () => {
+  const legacyClean = session({
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    pauses: [{ type: 'urge', startTime: Date.now() - 30_000, durationSeconds: 30 }],
+  });
+  const metrics = getFocusRepMetrics([legacyClean]);
+
+  assert.strictEqual(metrics.completedReps, 1);
+  assert.strictEqual(metrics.longestCleanRep, 0);
+});
+
+test('a legacy Clean rep with a named escape route stays completed but not longest clean rep', () => {
+  const legacyCleanWithRoute = session({
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    actualEscapeRoutes: ['Phone'],
+  });
+  const actualClean = session({
+    outcome: 'completed',
+    durationSeconds: 25 * 60,
+    targetDurationMinutes: 25,
+  });
+  const metrics = getFocusRepMetrics([legacyCleanWithRoute, actualClean]);
+
+  assert.strictEqual(metrics.completedReps, 2, 'the historical completed count stays unchanged');
+  assert.strictEqual(metrics.longestCleanRep, 25);
 });
 
 test('escaped outcome saves as failed', () => {

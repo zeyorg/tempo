@@ -1,5 +1,6 @@
 import '../../global.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { APP_VERSION } from '../shared/constants/appVersion';
 import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -13,7 +14,7 @@ import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../s
 import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdownCompletion';
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
-import { getFocusRepMetrics, getRepStatus } from '../shared/lib/trainingMetrics';
+import { getFocusRepMetrics, getRepStatus, getUrgeCount, isCountableFocusRep, guardCleanOutcome, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
@@ -26,14 +27,17 @@ import {
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
-import { cancelIdleWrapUpNudge, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, spreadTrainingDays } from '../shared/lib/notifications';
+import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
-import { requestAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
+import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
+import { submitFeedbackForCurrentOwner, type FeedbackResult } from '../shared/lib/feedback';
+import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, setPosthogIdentityMappingWriter, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
+import type { RepStartSource } from '../shared/constants/posthog';
 import {
   EarlyEndReason,
   EscapeRoute,
@@ -95,10 +99,22 @@ import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivi
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
 import { useCloudSync } from '../supabase/useCloudSync';
 import { supabase, isSupabaseConfigured } from '../supabase/client';
+import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMapping';
 import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, isAuthOwnerLookupCurrent, isCurrentAuthorizedUser, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
-import { establishSessionFromUrl, getAuthCallbackKind, signOut as authSignOut, deleteAccount } from '../supabase/auth';
+import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount } from '../supabase/auth';
+import {
+  addRevenueCatCustomerInfoUpdateListener,
+  getRevenueCatPlanDetails,
+  getRevenueCatPremium,
+  manageRevenueCatSubscriptions,
+  isPremiumTrialCancelled,
+  purchaseRevenueCatPlan,
+  restoreRevenueCatPurchases,
+  type RevenueCatPlanDetails,
+  type RevenueCatResult,
+} from '../modules/revenueCat';
 import {
   deactivateLiveActivityPushBeforeSignOut,
   deactivateLiveActivityPushForAccountChange,
@@ -111,6 +127,7 @@ import {
   AnalyticsView,
   AppScreen,
   Dashboard,
+  FeaturebaseBoardScreen,
   escapeRouteToUnloggedEscape,
   fireHaptic,
   LogView,
@@ -128,6 +145,7 @@ import {
   todayKey,
   UnfinishedRepScreen,
 } from '../screens/AppScreens';
+import { isFeaturebaseFeedbackAvailable, openFeaturebaseBoardIfAvailable } from '../shared/lib/featurebase';
 import { RepCompleteCelebration, CelebrationOutcome } from '../shared/components/RepCompleteCelebration';
 import { NotificationPrimer } from '../shared/components/NotificationPrimer';
 import { LevelUpCelebration } from '../shared/components/LevelUpCelebration';
@@ -135,7 +153,7 @@ import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
-import { resolvePaywallChoice } from '../shared/constants/paywall';
+import { PAYWALL_LIVE, resolvePaywallChoice, type PaywallPlan } from '../shared/constants/paywall';
 import { applyCategoryListEdit, computeCategoryRenameMap, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
 import { migrateScheduledRepCategoryNames } from '../shared/lib/scheduledRep';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
@@ -144,8 +162,12 @@ import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 import { LaunchIntro } from '../shared/components/LaunchIntro';
 
+// Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
+setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
+
 const IPHONE_12_CSS_WIDTH = 390;
 const IPHONE_12_CSS_HEIGHT = 844;
+const PAYWALL_SIGN_IN_FAILED_MESSAGE = "Sign in with Apple didn't finish. You can also sign in with email in Profile, then subscribe.";
 
 const EMPTY_STATE: UserState = {
   sessions: [],
@@ -255,6 +277,55 @@ function TempoApp() {
   const [unreadableUserStateError, setUnreadableUserStateError] = useState<UnreadableUserStateError | null>(null);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
+  // Consent is loaded once here and saved here; Settings only renders this state.
+  const [analyticsConsent, setAnalyticsConsentState] = useState(false);
+  const [analyticsConsentReady, setAnalyticsConsentReady] = useState(false);
+  const [analyticsConsentSaving, setAnalyticsConsentSaving] = useState(false);
+  const [analyticsConsentError, setAnalyticsConsentError] = useState<string | null>(null);
+  const [analyticsConsentRetryChoice, setAnalyticsConsentRetryChoice] = useState<boolean | null>(null);
+  const [analyticsIdentityVersion, setAnalyticsIdentityVersion] = useState(0);
+  const refreshAnalyticsIdentity = useCallback(async (userId: string) => {
+    try {
+      await setAnalyticsIdentityOwner(userId);
+    } catch {
+      console.warn('[tempo] analytics identity setup failed; screen tracking remains disabled');
+    } finally {
+      setAnalyticsIdentityVersion(version => version + 1);
+    }
+  }, []);
+  useEffect(() => {
+    if (analyticsConsentReady) trackScreen(screen);
+  }, [screen, analyticsConsentReady, analyticsConsent, analyticsIdentityVersion]);
+  // Stored consent only; nothing is created or sent unless the user already granted it.
+  const loadAnalyticsConsent = useCallback(async () => {
+    setAnalyticsConsentReady(false);
+    setAnalyticsConsentError(null);
+    try {
+      setAnalyticsConsentState(await restoreAnalyticsConsent());
+      setAnalyticsConsentReady(true);
+    } catch (err) {
+      console.warn('[tempo] analytics consent restore failed:', err instanceof Error ? err.message : err);
+      setAnalyticsConsentError('Could not load your saved analytics choice. Analytics stays off until we can check it.');
+    }
+  }, []);
+  useEffect(() => { void loadAnalyticsConsent(); }, []);
+  const updateAnalyticsConsent = useCallback(async (next: boolean) => {
+    if (analyticsConsentSaving) return;
+    setAnalyticsConsentSaving(true);
+    setAnalyticsConsentError(null);
+    setAnalyticsConsentRetryChoice(null);
+    try {
+      await setAnalyticsConsent(next);
+      if (next) track('analytics_consent_changed', { choice: 'granted' });
+      setAnalyticsConsentState(next);
+    } catch {
+      setAnalyticsConsentState(false);
+      setAnalyticsConsentError('Could not save this choice. Analytics is off right now; retry to save your preference.');
+      setAnalyticsConsentRetryChoice(next);
+    } finally {
+      setAnalyticsConsentSaving(false);
+    }
+  }, [analyticsConsentSaving]);
   // Read inside the deep-link handler below, whose effect only registers once
   // (stable deps) -- its closure would otherwise see whatever `screen` was
   // current at that one render forever (F-030).
@@ -288,7 +359,14 @@ function TempoApp() {
   const activeRepGenerationRef = useRef(0);
   const [activeRepGenerationVersion, setActiveRepGenerationVersion] = useState(0);
   const authenticatedOwnerIdRef = useRef<string | null>(null);
+  const previousAuthOwnerIdRef = useRef<string | null | undefined>(undefined);
   const authIdentityResolvedRef = useRef(!isSupabaseConfigured);
+  const revenueCatAccountGenerationRef = useRef(0);
+  const [revenueCatEntitlement, setRevenueCatEntitlement] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
+  const [revenueCatPlanDetails, setRevenueCatPlanDetails] = useState<RevenueCatPlanDetails | null>();
+  const hasPremiumEntitlement = authIdentityResolvedRef.current
+    && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
+    && revenueCatEntitlement.active;
   const authSessionVersionRef = useRef(0);
   const activeRepBoundaryInProgressRef = useRef(false);
   const activeRepBoundaryPreflightRef = useRef(false);
@@ -296,16 +374,122 @@ function TempoApp() {
   const processingAuthCallbacksRef = useRef(false);
   const processPendingAuthCallbacksRef = useRef<() => void>(() => {});
   const authFlowGenerationRef = useRef(0);
+  // Assigned once handleSignedIn is declared; lets a paywall sign-in reuse the sign-in reconciliation.
+  const reconcilePaywallSignInRef = useRef<(userId: string) => Promise<boolean>>(async () => false);
   const isAccountBoundaryInProgress = useCallback(() => (
     activeRepBoundaryInProgressRef.current || activeRepBoundaryPreflightRef.current
   ), []);
+  const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
+    const [active, planDetails] = await Promise.all([
+      getRevenueCatPremium(ownerId),
+      PAYWALL_LIVE ? Promise.resolve(null) : getRevenueCatPlanDetails(ownerId),
+    ]);
+    if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) return;
+    setRevenueCatPlanDetails(planDetails);
+    if (active !== null) setRevenueCatEntitlement({ ownerId, active });
+  }, []);
   const observeAuthenticatedOwner = useCallback((userId: string | null) => {
+    const wasResolved = authIdentityResolvedRef.current;
     authIdentityResolvedRef.current = true;
-    if (authenticatedOwnerIdRef.current === userId) return;
+    if (authenticatedOwnerIdRef.current === userId) {
+      if (!wasResolved) void refreshRevenueCatEntitlement(userId, revenueCatAccountGenerationRef.current);
+      return;
+    }
     authenticatedOwnerIdRef.current = userId;
+    revenueCatAccountGenerationRef.current += 1;
+    setRevenueCatEntitlement({ ownerId: userId, active: false });
+    setRevenueCatPlanDetails(PAYWALL_LIVE ? null : undefined);
+    void refreshRevenueCatEntitlement(userId, revenueCatAccountGenerationRef.current);
     activeRepGenerationRef.current += 1;
     setActiveRepGenerationVersion(version => version + 1);
-  }, []);
+  }, [refreshRevenueCatEntitlement]);
+  // A guest can't buy or restore. Sign in with Apple over the paywall (no navigation), then act only under that account.
+  const signInGuestForPurchase = useCallback(async (): Promise<string | RevenueCatResult> => {
+    const signIn = await signInWithAppleNative();
+    if (!signIn.ok) {
+      return signIn.cancelled ? { status: 'cancelled' } : { status: 'error', message: PAYWALL_SIGN_IN_FAILED_MESSAGE };
+    }
+    const userId = signIn.userId;
+    if (!await reconcilePaywallSignInRef.current(userId)) {
+      return { status: 'error', message: PAYWALL_SIGN_IN_FAILED_MESSAGE };
+    }
+    const isSettled = () => authIdentityResolvedRef.current && authenticatedOwnerIdRef.current === userId && !isAccountBoundaryInProgress();
+    for (let waitedMs = 0; !isSettled(); waitedMs += 250) {
+      if (waitedMs >= 10_000) return { status: 'error', message: "You're signed in. Tap your plan again to subscribe." };
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    return userId;
+  }, [isAccountBoundaryInProgress]);
+  const handleUpgrade = useCallback(async (plan: PaywallPlan): Promise<RevenueCatResult | void> => {
+    if (PAYWALL_LIVE) {
+      setUserState(previous => ({
+        ...previous,
+        preferences: { ...(previous.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
+      }));
+      return;
+    }
+    if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) {
+      return { status: 'error', message: 'Your account is still being prepared. Please try again shortly.' };
+    }
+    let ownerId = authenticatedOwnerIdRef.current;
+    const generation = revenueCatAccountGenerationRef.current;
+    const displayedDetails = revenueCatPlanDetails?.[plan];
+    const latestPlanDetails = await getRevenueCatPlanDetails(ownerId);
+    if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) {
+      return { status: 'error', message: 'Your account changed during that purchase. Please try again.' };
+    }
+    setRevenueCatPlanDetails(latestPlanDetails);
+    const latestDetails = latestPlanDetails?.[plan];
+    if (!displayedDetails) {
+      return latestDetails
+        ? { status: 'error', message: 'App Store price loaded. Review the updated billing details before continuing.' }
+        : { status: 'error', message: 'App Store pricing is still unavailable. Please try again.' };
+    }
+    if (!latestDetails) {
+      return { status: 'error', message: 'App Store pricing is unavailable right now. Please try again later.' };
+    }
+    if (latestDetails.localizedPrice !== displayedDetails.localizedPrice || latestDetails.trialEligible !== displayedDetails.trialEligible) {
+      return { status: 'error', message: 'App Store billing details changed. Review the updated price and trial eligibility before continuing.' };
+    }
+    // Prices are checked first, so "Retry price" refreshes them without opening Apple's sheet.
+    if (ownerId === null) {
+      const signedInOrResult = await signInGuestForPurchase();
+      if (typeof signedInOrResult !== 'string') return signedInOrResult;
+      ownerId = signedInOrResult;
+    }
+    // A trial asks for notifications here, so its day-5 reminder can be scheduled after purchase.
+    if (latestDetails.trialEligible) await requestNotificationPermission();
+    const purchaseGeneration = revenueCatAccountGenerationRef.current;
+    const result = await purchaseRevenueCatPlan(ownerId, plan);
+    if (purchaseGeneration !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) {
+      return { status: 'error', message: 'Your account changed during that purchase. Please try again.' };
+    }
+    if ('hasPremium' in result && result.hasPremium !== undefined) {
+      setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
+    }
+    if (result.status === 'purchased' && result.trialStarted) void scheduleTrialReminder(new Date());
+    return result;
+  }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
+  const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {
+    if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) {
+      return { status: 'error', message: 'Your account is still being prepared. Please try again shortly.' };
+    }
+    let ownerId = authenticatedOwnerIdRef.current;
+    if (!PAYWALL_LIVE && ownerId === null) {
+      const signedInOrResult = await signInGuestForPurchase();
+      if (typeof signedInOrResult !== 'string') return signedInOrResult;
+      ownerId = signedInOrResult;
+    }
+    const generation = revenueCatAccountGenerationRef.current;
+    const result = await restoreRevenueCatPurchases(ownerId);
+    if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) {
+      return { status: 'error', message: 'Your account changed during restore. Please try again.' };
+    }
+    if ('hasPremium' in result && result.hasPremium !== undefined) {
+      setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
+    }
+    return result;
+  }, [isAccountBoundaryInProgress, signInGuestForPurchase]);
   const setActiveRepBoundaryInProgress = useCallback((inProgress: boolean) => {
     activeRepBoundaryInProgressRef.current = inProgress;
     activeRepGenerationRef.current += 1;
@@ -549,6 +733,7 @@ function TempoApp() {
   // Tomorrow task (F-053) -- consumed (task actually cleared) only in
   // Ritual's onStart, once the rep truly begins, not at the initial tap.
   const pendingSessionFromTomorrowsTaskRef = useRef(false);
+  const pendingRepStartSourceRef = useRef<RepStartSource>('planned');
   const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
   const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
@@ -1158,9 +1343,9 @@ function TempoApp() {
     if (isAccountBoundaryInProgress()) return;
     const authSessionVersion = authSessionVersionRef.current;
     const { data, error } = await supabase.auth.getUser();
-    if (error || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
+    if (error || !data.user || data.user.is_anonymous || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
       userId,
-      data.user?.id ?? null,
+      data.user.id,
       authSessionVersion,
       authSessionVersionRef.current,
       isAccountBoundaryInProgress(),
@@ -1168,12 +1353,13 @@ function TempoApp() {
     const email = emailIfPermanent(data.user);
     setAccountEmail(email);
     setAccountVerified(Boolean(email));
+    void refreshAnalyticsIdentity(userId);
     if (resumeDeferredForOwnershipRef.current) {
       resumeDeferredForOwnershipRef.current = false;
       resumeAttemptedRef.current = false;
       resumeFailureRetryCountRef.current = 0;
     }
-  }, [isAccountBoundaryInProgress]);
+  }, [isAccountBoundaryInProgress, refreshAnalyticsIdentity]);
 
   const cloudSyncAuthorizationRef = useRef(createCloudSyncAuthorization());
   const invalidateCloudAuthorization = useCallback(() => {
@@ -1231,9 +1417,17 @@ function TempoApp() {
       setAccountEmail(null);
       setAccountVerified(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       authSessionVersionRef.current += 1;
+      const sessionUserId = session?.user.id ?? null;
       const authenticatedOwnerId = session?.user && !session.user.is_anonymous ? session.user.id : null;
+      const previousAuthOwnerId = previousAuthOwnerIdRef.current;
+      previousAuthOwnerIdRef.current = authenticatedOwnerId;
+      if (shouldResetAnalyticsIdentity(event, previousAuthOwnerId, authenticatedOwnerId)
+        && (sessionUserId !== null || !isAccountBoundaryInProgress())) {
+        // Manual exits reset after success; a switch to any new session resets immediately.
+        resetAnalyticsIdentity();
+      }
       observeAuthenticatedOwner(authenticatedOwnerId);
       if (!authenticatedOwnerId) {
         invalidateCloudAuthorization();
@@ -1251,7 +1445,29 @@ function TempoApp() {
       }
     });
     return () => sub.subscription.unsubscribe();
-  }, [invalidateCloudAuthorization, observeAuthenticatedOwner]);
+  }, [invalidateCloudAuthorization, isAccountBoundaryInProgress, observeAuthenticatedOwner]);
+
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    void refreshRevenueCatEntitlement(null, revenueCatAccountGenerationRef.current);
+  }, [refreshRevenueCatEntitlement]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe = () => {};
+    void addRevenueCatCustomerInfoUpdateListener(info => {
+      if (isPremiumTrialCancelled(info)) void cancelTrialReminder();
+      if (disposed || !authIdentityResolvedRef.current) return;
+      void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
+    }).then(removeListener => {
+      if (disposed) removeListener();
+      else unsubscribe = removeListener;
+    });
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [refreshRevenueCatEntitlement]);
 
   // Guards against a double sign-in race: if a newer handleSignedIn call
   // starts before an older one's pull resolves, the older call's result is
@@ -1362,7 +1578,7 @@ function TempoApp() {
     const { data } = await supabase.auth.getUser();
     if (isAccountBoundaryInProgress()) return false;
     if (signInTokenRef.current !== token) return false; // superseded while awaiting getUser()
-    if (!data.user || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
+    if (!data.user || data.user.is_anonymous || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
       if (isAccountBoundaryInProgress()) return false;
       invalidateCloudAuthorization();
       await rollbackIncompleteSignIn(token, signedInUserId);
@@ -1370,6 +1586,7 @@ function TempoApp() {
     }
     const commitSignInAdoption = () => {
       cloudSyncAuthorizationRef.current.verify(userId);
+      void refreshAnalyticsIdentity(userId);
       setAccountEmail(emailIfPermanent(data.user));
       setAccountVerified(true);
       const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
@@ -1408,11 +1625,12 @@ function TempoApp() {
       return false;
     }
     return true;
-  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
   }, [handleSignedIn]);
+  reconcilePaywallSignInRef.current = userId => handleSignedIn({ expectedUserId: userId, navigateOnSuccess: false });
 
   const isCurrentAccountExitOwner = useCallback(async (expectedUserId: string | null): Promise<boolean> => {
     if (!expectedUserId || ownerIdRef.current !== expectedUserId) return false;
@@ -1591,6 +1809,7 @@ function TempoApp() {
     // before that fresh state can be processed, or a later sign-in would
     // still inherit the just-signed-out account's stale tracking.
     resetAchievementUnlockTracking();
+    resetAnalyticsIdentity();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
       // The preflight marker remains durable, so a restart still refuses to
       // reveal the old account cache even if the final replacement fails.
@@ -1611,6 +1830,17 @@ function TempoApp() {
   const handleDeleteAccount = useCallback(async () => {
     if (isAccountBoundaryInProgress()) return;
     const initiatingUserId = ownerIdRef.current;
+    // Re-auth runs before any state change, Live Activity deactivation, or wipe, so a cancel or failure leaves local data untouched.
+    let authorizationCode: string | undefined;
+    if (await isAppleAccount()) {
+      const reauth = await reauthenticateWithAppleForDeletion();
+      if (!reauth.ok) {
+        if (!reauth.cancelled) Alert.alert('Delete failed', reauth.message);
+        return;
+      }
+      authorizationCode = reauth.authorizationCode;
+    }
+    if (isAccountBoundaryInProgress()) return;
     signInTokenRef.current += 1;
     setActiveRepBoundaryInProgress(true);
     const isInitiatingAccountCurrent = () => isCurrentAccountExitOwner(initiatingUserId);
@@ -1704,7 +1934,7 @@ function TempoApp() {
       outcome = { ok: false, message: 'The signed-in account changed during cleanup. No account was deleted.' };
     } else {
       try {
-        outcome = await deleteAccount();
+        outcome = await deleteAccount(authorizationCode);
       } catch (error) {
         console.warn('[tempo] account deletion request failed:', error instanceof Error ? error.message : error);
         outcome = { ok: false, message: 'Could not delete your account. Please try again.' };
@@ -1742,6 +1972,7 @@ function TempoApp() {
     // processed, or a later sign-in would still inherit the deleted
     // account's stale tracking.
     resetAchievementUnlockTracking();
+    resetAnalyticsIdentity();
     await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState)).catch(err => {
       console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
     });
@@ -2042,6 +2273,7 @@ function TempoApp() {
     skipRitual?: boolean,
     category?: string,
     scheduledRepId?: string,
+    source: RepStartSource = 'planned',
   ) => {
     if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(
       ownerIdRef.current,
@@ -2049,6 +2281,7 @@ function TempoApp() {
       authIdentityResolvedRef.current,
     )) return false;
     const now = Date.now();
+    if (!isManual) pendingRepStartSourceRef.current = source;
     if (!isManual) fireHaptic('start');
     // Snapshot the Focus Tank at the moment the rep is actually started (not
     // when the CTA was last rendered) so the post-rep acknowledgment (TEM-109)
@@ -2078,6 +2311,10 @@ function TempoApp() {
         authenticatedOwnerIdRef.current,
       );
       setActiveSession(sessionBase);
+      if (!isManual) {
+        const planned_duration_bucket = durationBucket(targetDurationMinutes * 60);
+        if (planned_duration_bucket) track('rep_started', { source, mode, planned_duration_bucket });
+      }
       setScreen(isManual ? 'rate' : 'timer');
     } else {
       setPendingSession(sessionBase);
@@ -2086,7 +2323,7 @@ function TempoApp() {
     return true;
   };
 
-  const handleStartRecommended = (rec: SessionRecommendation) => {
+  const handleStartRecommended = (rec: SessionRecommendation, source: RepStartSource = 'quick_rep') => {
     if (rec.kind === 'recovery') {
       setScreen('recovery');
       return;
@@ -2104,6 +2341,7 @@ function TempoApp() {
       false,
       rec.category,
       rec.scheduledRepId,
+      source,
     );
   };
 
@@ -2156,6 +2394,8 @@ function TempoApp() {
           : {}),
         updatedAt: nextSemanticEditTime(activeSession.updatedAt),
       } as SessionData;
+      // TEM-318 save-time guard: a refused Clean keeps the stored Finish-grant outcome, or takes the real-return rule.
+      savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));
       const status = getRepStatus(savedSession);
       const shouldMarkOvertimeReassuranceSeen =
         !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
@@ -2210,6 +2450,19 @@ function TempoApp() {
       }
       setUserStateRaw(durableState);
       userStateRef.current = durableState;
+      if (!savedSession.isEmergencyUrge) {
+        const duration_bucket = durationBucket(savedSession.durationSeconds);
+        if (duration_bucket) {
+          const urgeCount = getUrgeCount(savedSession);
+          track('rep_saved', {
+            outcome: status === 'completed' ? 'clean' : status === 'failed' ? 'escaped' : status,
+            countable: isCountableFocusRep(savedSession),
+            duration_bucket,
+            urge_count_bucket: urgeCount >= 2 ? '2+' : String(urgeCount),
+          });
+        }
+      }
+      if (status === 'recovery') track('reset_completed');
 
       if (status === 'returned') fireHaptic('return');
       if (status === 'completed' || status === 'recovery') fireHaptic('complete');
@@ -2366,12 +2619,14 @@ function TempoApp() {
           }
         });
 
-        // App Store rating prompt (TEM-132): same first-qualifying-rep trigger as the
-        // notification primer above; queued so it never fires in the same moment as that primer.
-        if (shouldRequestAppStoreRating(userState.preferences)) {
-          setRatingPromptPending(true);
-        }
       }
+      if (shouldQueueAppStoreRating(
+        savedSession,
+        userState.sessions,
+        userState.preferences,
+        userState.onboardingComplete,
+        APP_VERSION,
+      )) setRatingPromptPending(true);
     }
     // The rating is now saved into userState.sessions -- the persisted 'rate'
     // snapshot (TEM-251) that protected this rep against a force-quit before
@@ -2395,6 +2650,7 @@ function TempoApp() {
 
   const handleCompleteEmergencyUrge = (route: EscapeRoute) => {
     const now = Date.now();
+    track('urge_surf_completed');
     const session: SessionData = {
       id: createId(),
       startTime: now - 30 * 1000,
@@ -2421,6 +2677,7 @@ function TempoApp() {
       const { state: synced } = syncChallengeProgress(withSession);
       return synced;
     });
+    track('urge_logged', { context: 'outside_rep' });
     setCelebration({
       outcome: 'returned',
       stats: {
@@ -2612,6 +2869,16 @@ function TempoApp() {
     }
   };
 
+  const handleSubmitFeedback = useCallback((text: string, expectedOwnerId: string): Promise<FeedbackResult> => (
+    submitFeedbackForCurrentOwner({
+      client: supabase,
+      track,
+      getSyncUserId,
+      getCurrentOwnerId: () => authenticatedOwnerIdRef.current,
+      isAccountBoundaryInProgress,
+    }, { expectedOwnerId, text, appVersion: APP_VERSION, platform: Platform.OS })
+  ), [isAccountBoundaryInProgress]);
+
   const content = useMemo(() => {
     const isCurrentOperation = captureActiveRepOperationGuard();
     if (!introFinished) {
@@ -2694,6 +2961,10 @@ function TempoApp() {
     if (screen === 'onboarding') {
       return (
         <Onboarding
+          onUpgrade={handleUpgrade}
+          onRestorePurchases={handleRestorePurchases}
+          revenueCatPlanDetails={revenueCatPlanDetails}
+          hasPremiumEntitlement={hasPremiumEntitlement}
           onComplete={(trainingFrequency, defaultRoutes, paywallChoice, trainingTime, focusGoal, focusArchetypeLabel, hasCompletedWarmup, customOtherRouteLabel) => setUserState(prev => ({
             ...prev,
             onboardingComplete: true,
@@ -2743,10 +3014,10 @@ function TempoApp() {
             setCategoryReturnScreen('customize');
             setScreen('categoryManagement');
           }}
-          onUpgrade={plan => setUserState(prev => ({
-            ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
-          }))}
+          onUpgrade={handleUpgrade}
+          onRestorePurchases={handleRestorePurchases}
+          hasPremiumEntitlement={hasPremiumEntitlement}
+          revenueCatPlanDetails={revenueCatPlanDetails}
           onLadderSeen={lvl =>
             setUserState(prev => {
               const preferences = prev.preferences || {};
@@ -2795,10 +3066,10 @@ function TempoApp() {
             ...prev,
             preferences: { ...(prev.preferences || {}), customRitualItems: items },
           }))}
-          onUpgrade={plan => setUserState(prev => ({
-            ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
-          }))}
+          onUpgrade={handleUpgrade}
+          onRestorePurchases={handleRestorePurchases}
+          hasPremiumEntitlement={hasPremiumEntitlement}
+          revenueCatPlanDetails={revenueCatPlanDetails}
           onStart={ritual => {
             if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(
               ownerIdRef.current,
@@ -2806,6 +3077,12 @@ function TempoApp() {
               authIdentityResolvedRef.current,
             )) return;
             if (!pendingSession) { setScreen('dashboard'); return; }
+            const planned_duration_bucket = pendingSession.targetDurationMinutes === undefined
+              ? undefined
+              : durationBucket(pendingSession.targetDurationMinutes * 60);
+            if (pendingSession.mode && planned_duration_bucket) {
+              track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket });
+            }
             const now = Date.now();
             activeRepOwnerRef.current = getActiveRepOwnerForNewSession(
               ownerIdRef.current,
@@ -2851,17 +3128,40 @@ function TempoApp() {
           onExportData={handleExportData}
           onClearData={handleClearData}
           notificationsPermissionBlocked={notificationsPermissionBlocked}
+          onOpenProductFeedback={() => {
+            openFeaturebaseBoardIfAvailable(isFeaturebaseFeedbackAvailable(), () => setScreen('featurebaseBoard'));
+          }}
           onManageCategories={() => {
             setCategoryReturnScreen('settings');
             setScreen('categoryManagement');
           }}
-          onUpgrade={plan => setUserState(prev => ({
-            ...prev,
-            preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
-          }))}
+          onUpgrade={handleUpgrade}
+          onRestorePurchases={handleRestorePurchases}
+          hasPremiumEntitlement={hasPremiumEntitlement}
+          revenueCatPlanDetails={revenueCatPlanDetails}
           accountEmail={accountEmail}
+          onManageSubscriptions={manageRevenueCatSubscriptions}
           onDeleteAccount={accountVerified ? handleDeleteAccount : undefined}
+          onSignOut={handleSignOut}
           onBack={() => setScreen('profile')}
+          analyticsConsent={analyticsConsent}
+          analyticsConsentReady={analyticsConsentReady}
+          analyticsConsentSaving={analyticsConsentSaving}
+          analyticsConsentError={analyticsConsentError}
+          analyticsConsentRetryChoice={analyticsConsentRetryChoice}
+          onLoadAnalyticsConsent={loadAnalyticsConsent}
+          onUpdateAnalyticsConsent={updateAnalyticsConsent}
+          isSignedIn={Boolean(authenticatedOwnerIdRef.current)}
+          feedbackOwnerId={authenticatedOwnerIdRef.current}
+          onSubmitFeedback={handleSubmitFeedback}
+        />
+      );
+    }
+    if (screen === 'featurebaseBoard') {
+      return (
+        <FeaturebaseBoardScreen
+          enabled={isFeaturebaseFeedbackAvailable()}
+          onBack={() => setScreen('settings')}
         />
       );
     }
@@ -3111,7 +3411,15 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeRepGenerationVersion, activeSession, loading, fontsLoaded, fontsTimedOut, handleStandardSignIn, introFinished, passwordRecoveryUserId, screen, staleRecovery, userState, navigate, showActiveRepWriteFailure, writeActiveRep, writeActiveRepWithNotice, captureActiveRepOperationGuard]);
+  }, [
+    activeRepGenerationVersion, activeSession, loading, fontsLoaded, fontsTimedOut,
+    handleStandardSignIn, handleSubmitFeedback, introFinished, passwordRecoveryUserId,
+    analyticsConsent, analyticsConsentReady, analyticsConsentSaving, analyticsConsentError,
+    analyticsConsentRetryChoice, loadAnalyticsConsent, updateAnalyticsConsent,
+    screen, staleRecovery, userState, navigate, showActiveRepWriteFailure, writeActiveRep,
+    writeActiveRepWithNotice, captureActiveRepOperationGuard, revenueCatPlanDetails,
+    hasPremiumEntitlement, handleUpgrade, handleRestorePurchases,
+  ]);
 
   const isDashboardReady = !loading && (fontsLoaded || fontsTimedOut) && userState.onboardingComplete;
 
@@ -3127,7 +3435,7 @@ function TempoApp() {
       requestAppStoreRating();
       setUserState(prev => ({
         ...prev,
-        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now() },
+        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now(), ratingPromptedVersion: APP_VERSION },
       }));
     }, 2000);
   }, [ratingPromptPending]);
@@ -3142,7 +3450,10 @@ function TempoApp() {
       onRecoveryClick={() => setScreen('recovery')}
       onShutdownClick={() => navigate('shutdown')}
       onUndoShutdownClick={() => setUserState(prev => ({ ...prev, ...applyShutdownUndo(prev) }))}
-      onEmergencyClick={() => setEmergencyOpen(true)}
+      onEmergencyClick={() => {
+        track('urge_surf_started');
+        setEmergencyOpen(true);
+      }}
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
       onOpenChallenge={() => setScreen('profile')}
@@ -3186,7 +3497,10 @@ function TempoApp() {
       })}
       dayKey={dayKey}
       initialDayKey={logInitialDayKey}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
+      onUpgrade={handleUpgrade}
+      onRestorePurchases={handleRestorePurchases}
+      hasPremiumEntitlement={hasPremiumEntitlement}
+      revenueCatPlanDetails={revenueCatPlanDetails}
       onManageCategories={() => { setCategoryReturnScreen('log'); setScreen('categoryManagement'); }}
     />
   );
@@ -3205,8 +3519,10 @@ function TempoApp() {
       onOpenSignIn={() => setScreen('signIn')}
       accountEmail={accountEmail}
       syncStatus={cloudSyncStatus}
-      onSignOut={handleSignOut}
-      onUpgrade={plan => setUserState(prev => ({ ...prev, preferences: { ...(prev.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) } }))}
+      onRestorePurchases={handleRestorePurchases}
+      hasPremiumEntitlement={hasPremiumEntitlement}
+      onUpgrade={handleUpgrade}
+      revenueCatPlanDetails={revenueCatPlanDetails}
     />
   );
 

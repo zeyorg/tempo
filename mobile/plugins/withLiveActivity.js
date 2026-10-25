@@ -19,19 +19,6 @@ const WIDGET_TARGET = 'TempoWidget';
 // Matches the actual minimum used throughout LiveActivity.swift / TempoWidgetExtension.swift
 // (base Live Activity APIs gate at 16.2; interactive buttons gate separately at 17.0 via @available).
 const DEPLOYMENT_TARGET = '16.2';
-const GOOGLE_MODULAR_PODS = [
-  "  pod 'GoogleUtilities', :modular_headers => true",
-  "  pod 'RecaptchaInterop', :modular_headers => true",
-];
-const RESOURCE_BUNDLE_SIGNING_PATCH = [
-  "    installer.target_installation_results.pod_target_installation_results.each do |_pod_name, target_installation_result|",
-  '      target_installation_result.resource_bundle_targets.each do |resource_bundle_target|',
-  '        resource_bundle_target.build_configurations.each do |config|',
-  "          config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'",
-  '        end',
-  '      end',
-  '    end',
-].join('\n');
 
 // ─── Step 1: Info.plist ───────────────────────────────────────────────────────
 
@@ -41,39 +28,6 @@ function withLiveActivityInfoPlist(config) {
     config.modResults.NSSupportsLiveActivitiesFrequentUpdates = true;
     return config;
   });
-}
-
-function withGoogleSignInPodfile(config) {
-  return withDangerousMod(config, [
-    'ios',
-    async (config) => {
-      const podfilePath = path.join(config.modRequest.platformProjectRoot, 'Podfile');
-      if (!fs.existsSync(podfilePath)) return config;
-
-      let podfile = fs.readFileSync(podfilePath, 'utf8');
-      if (
-        GOOGLE_MODULAR_PODS.every((line) => podfile.includes(line)) &&
-        podfile.includes("CODE_SIGNING_ALLOWED'] = 'NO'")
-      ) {
-        return config;
-      }
-
-      const insertAfter = '  use_expo_modules!';
-      const linesToInsert = GOOGLE_MODULAR_PODS.filter((line) => !podfile.includes(line)).join('\n');
-      podfile = podfile.includes(insertAfter)
-        ? podfile.replace(insertAfter, `${insertAfter}\n\n${linesToInsert}`)
-        : `${podfile.trimEnd()}\n\n${linesToInsert}\n`;
-
-      if (!podfile.includes("CODE_SIGNING_ALLOWED'] = 'NO'")) {
-        podfile = podfile.includes('post_install do |installer|')
-          ? podfile.replace(/post_install do \|installer\|\n/, `post_install do |installer|\n${RESOURCE_BUNDLE_SIGNING_PATCH}\n`)
-          : `${podfile.trimEnd()}\n\npost_install do |installer|\n${RESOURCE_BUNDLE_SIGNING_PATCH}\nend\n`;
-      }
-
-      fs.writeFileSync(podfilePath, podfile);
-      return config;
-    },
-  ]);
 }
 
 // ─── Step 2 & 3: Xcode project ────────────────────────────────────────────────
@@ -194,7 +148,6 @@ function withLiveActivityXcode(config) {
 
 module.exports = function withLiveActivity(config) {
   config = withLiveActivityInfoPlist(config);
-  config = withGoogleSignInPodfile(config);
   config = withLiveActivityXcode(config);
   return config;
 };

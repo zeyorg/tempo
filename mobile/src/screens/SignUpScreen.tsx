@@ -3,9 +3,10 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
+import { AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { signInWithAppleNative, signInWithGoogleNative, signInWithOAuth, signUpOrLinkEmail, type OAuthProvider } from '../supabase/auth';
-import { GridBackground, OAuthButtons, authStyles as styles, useResponsive } from './authShared';
+import { signInWithAppleNative, signUpOrLinkEmail } from '../supabase/auth';
+import { AppleSignInButton, GridBackground, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
 import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
 import { isValidEmail, runEmailSubmit } from '../shared/lib/email';
@@ -61,18 +62,16 @@ export function SignUpView({
     });
   };
 
-  const handleOAuth = async (provider: OAuthProvider) => {
+  const handleOAuth = async () => {
     if (loading || oauthLoadingRef.current || emailLoadingRef.current) return;
     oauthLoadingRef.current = true;
     setLoading(true);
     setError(null);
     try {
-      const result =
-        provider === 'google' ? await signInWithGoogleNative()
-        : provider === 'apple' ? await signInWithAppleNative()
-        : await signInWithOAuth(provider);
+      // Dismissing Apple's sheet is not an error.
+      const result = await signInWithAppleNative();
       if (result.ok) await onSuccess();
-      else setError(result.message);
+      else if (!result.cancelled) setError(result.message);
     } finally {
       oauthLoadingRef.current = false;
       setLoading(false);
@@ -148,6 +147,26 @@ export function SignUpView({
             >
               Happy to see you here! Let's start by creating your account.
             </Text>
+          </View>
+
+          <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 30, medium: 34, expanded: 38 }) }]}>
+            <AppleSignInButton screen={screen} buttonType={AppleAuthenticationButtonType.SIGN_UP} onPress={handleOAuth} />
+          </View>
+
+          <View style={[styles.dividerContainer, { marginTop: screen.rv<number>({ compact: 22, medium: 20, expanded: 24 }) }]}>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
+            <Text style={[styles.dividerText, { fontFamily: DISPLAY_FONT }]}>OR</Text>
+            <View
+              style={[
+                styles.divider,
+                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
+              ]}
+            />
           </View>
 
           <View
@@ -239,30 +258,11 @@ export function SignUpView({
             </Text>
           </Pressable>
 
-          <View style={[styles.dividerContainer, { marginTop: screen.rv<number>({ compact: 22, medium: 20, expanded: 24 }) }]}>
-            <View
-              style={[
-                styles.divider,
-                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
-              ]}
-            />
-            <Text style={[styles.dividerText, { fontFamily: DISPLAY_FONT }]}>OR</Text>
-            <View
-              style={[
-                styles.divider,
-                { width: screen.rv<number>({ compact: 120, medium: screen.width * 0.35, expanded: screen.width * 0.4 }) },
-              ]}
-            />
-          </View>
-          <View style={[styles.socialButtonContainer, { paddingTop: screen.rv<number>({ compact: 18, medium: 16, expanded: 18 }) }]}>
-            <OAuthButtons screen={screen} onPress={handleOAuth} />
-
-            <Pressable accessibilityRole="button" onPress={onSignIn}>
-              <Text style={[styles.footerText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(14) }]}>
-                Already have an account? <Text style={styles.loginText}>Sign In</Text>
-              </Text>
-            </Pressable>
-          </View>
+          <Pressable accessibilityRole="button" onPress={onSignIn} style={{ marginTop: 18 }}>
+            <Text style={[styles.footerText, { fontFamily: DISPLAY_FONT, fontSize: screen.rf(14) }]}>
+              Already have an account? <Text style={styles.loginText}>Sign In</Text>
+            </Text>
+          </Pressable>
         </ScrollView>
       </SafeAreaView>
     </GridBackground>

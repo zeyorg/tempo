@@ -64,7 +64,6 @@ export function FocusTankSheet({
           <View className="mb-1.5 flex-row items-center gap-1.5">
             <Text className="text-xs font-bold uppercase tracking-widest text-sage">Focus Tank</Text>
             <MotionPressable
-              pressScale={0.88}
               onPress={() => setShowInfo(true)}
               accessibilityRole="button"
               accessibilityLabel="Learn how the Focus Tank is calculated"
@@ -104,7 +103,6 @@ export function FocusTankSheet({
           </Text>
           {onSeeReps && (
             <MotionPressable
-              pressScale={0.93}
               onPress={onSeeReps}
               accessibilityRole="button"
               accessibilityLabel="See that day's reps"
@@ -114,7 +112,6 @@ export function FocusTankSheet({
             </MotionPressable>
           )}
           <MotionPressable
-            pressScale={0.93}
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel="Done"

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Modal, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -29,16 +29,17 @@ import { getSyncUserId } from '../supabase/sync';
 import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
 import { deriveLiveRepOutcome, elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
-import { getMinimumReturnSeconds } from '../shared/lib/trainingMetrics';
+import { getMinimumReturnSeconds, getUrgeComebackSeconds } from '../shared/lib/trainingMetrics';
 import { isDeviceLocked } from '../modules/deviceLockState';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
-import { LeaveMirrorPromptSnapshot, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
+import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
+import { track } from '../shared/lib/posthog';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -223,6 +224,21 @@ export function TimerView({
   const [targetMinutes, setTargetMinutes] = useState(sessionConfig.targetDurationMinutes || 0);
   const [awayTimeCorrectionRevision, setAwayTimeCorrectionRevision] = useState(0);
   const [finishEarlyVisible, setFinishEarlyVisible] = useState(false);
+  // VoiceOver lands on the sheet title when it opens and back on the trigger when it closes. Finish rep normally leaves the timer, so there is usually no trigger to return to.
+  const finishEarlyTitleRef = useRef<Text>(null);
+  const finishEarlyTriggerRef = useRef<View>(null);
+  const finishEarlyWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return; // The web Modal owns keyboard focus; native assistive technology uses AccessibilityInfo.
+    if (finishEarlyWasOpenRef.current === finishEarlyVisible) return;
+    finishEarlyWasOpenRef.current = finishEarlyVisible;
+    // shortcut: fixed delay matches the sheet's animation instead of its completion, and reduced motion waits it too, upgrade to a Reanimated animation callback if the device check misses focus.
+    const id = setTimeout(() => {
+      const node = finishEarlyVisible ? finishEarlyTitleRef.current : finishEarlyTriggerRef.current;
+      if (node) AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+    }, finishEarlyVisible ? FINISH_EARLY_SHEET_ENTER_MS : FINISH_EARLY_SHEET_EXIT_MS);
+    return () => clearTimeout(id);
+  }, [finishEarlyVisible]);
   const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
   const [showSubSixtyWarning, setShowSubSixtyWarning] = useState(false);
   const [showNearTargetReassurance, setShowNearTargetReassurance] = useState(false);
@@ -355,6 +371,8 @@ export function TimerView({
   // target_at and can flip the widget to "+overtime" before the user's new,
   // larger target is actually reached.
   const pushTokenRef = useRef<string | null>(null);
+  // Log it can cancel before ActivityKit delivers a buffered push token.
+  const pushRegistrationSuppressedRef = useRef(false);
   const virtualStartDateRef = useRef<Date | null>(null);
   // The rep's owner when its Live Activity started. A push token that arrives after an account switch must not register under the new account.
   const liveActivityOwnerRef = useRef<Promise<string | null> | null>(null);
@@ -501,19 +519,21 @@ export function TimerView({
     const registerPushToken = (event: { activityId: string; token: string }) => {
       if (event.activityId !== liveActivityIdRef.current) return;
       pushTokenRef.current = event.token;
-      // A token refresh while genuinely paused/urge-surfing must not re-arm
-      // the server push F-144's cancelLiveActivityPush just deactivated --
-      // resuming will register it correctly via rescheduleLiveActivityPush.
-      if (stateRef.current !== 'running') return;
+      // Pausing or reaching the target via Log it can cancel the server push;
+      // do not let a late token refresh re-arm it. Resume/target corrections
+      // explicitly re-arm through rescheduleLiveActivityPush.
+      if (stateRef.current !== 'running' || pushRegistrationSuppressedRef.current) return;
       // Read the ref because pause/resume may rebase it before token delivery.
-      void ownerAtStart.then(expectedUserId => registerLiveActivityPushToken({
+      void registerLiveActivityPushToken({
         activityId: event.activityId,
         token: event.token,
         virtualStartDate: virtualStartDateRef.current ?? virtualStartDate,
         targetMinutes: targetMinutesRef.current,
-        expectedUserId,
-        isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === event.activityId,
-      }));
+        expectedUserId: ownerAtStart,
+        isStillCurrent: () => stateRef.current === 'running'
+          && liveActivityIdRef.current === event.activityId
+          && !pushRegistrationSuppressedRef.current,
+      });
     };
     const unsubscribePushToken = onLiveActivityPushToken(event => {
       if (liveActivityIdRef.current === null) {
@@ -756,17 +776,18 @@ export function TimerView({
       // Persisted immediately (F-042): the "once per rep" guard must survive
       // a resume, not just this mount.
       persistLatestSnapshot({ leaveMirrorShown: true });
+      const elapsedAtReturn = Math.floor(
+        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+      );
       const prompt: LeaveMirrorPromptSnapshot = {
         leaveStartMs,
         awaySeconds,
-        elapsedAtReturn: Math.floor(
-          (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-        ),
+        elapsedAtReturn,
         consumed: false,
       };
       Alert.alert(
         'You returned to the rep',
-        'If an urge pulled you away, log the return. No effect on this rep either way.',
+        leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
         [
           { text: 'Not now', style: 'cancel' },
           { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -797,17 +818,18 @@ export function TimerView({
     if (resumeState?.repState !== 'running') return;
     leaveMirrorShownRef.current = true;
     persistLatestSnapshot({ leaveMirrorShown: true });
+    const elapsedAtReturn = Math.floor(
+      (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+    );
     const prompt: LeaveMirrorPromptSnapshot = {
       leaveStartMs: leaveStart,
       awaySeconds,
-      elapsedAtReturn: Math.floor(
-        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-      ),
+      elapsedAtReturn,
       consumed: false,
     };
     Alert.alert(
       'You returned to the rep',
-      'If an urge pulled you away, log the return. No effect on this rep either way.',
+      leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
       [
         { text: 'Not now', style: 'cancel' },
         { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
@@ -826,6 +848,7 @@ export function TimerView({
     if (state === 'urge' && urgeLeft === 0 && !surfCompleteFired) {
       setSurfCompleteFired(true);
       fireHaptic('surfComplete');
+      track('urge_surf_completed');
     }
   }, [state, urgeLeft, surfCompleteFired]);
 
@@ -986,6 +1009,7 @@ export function TimerView({
           returned: true,
         }),
       ]);
+      track('rep_returned');
     }
     setState('running');
     setPauseStart(null);
@@ -1037,6 +1061,8 @@ export function TimerView({
     setUrgeLeft(30);
     setSurfCompleteFired(false);
     setState('urge');
+    track('urge_surf_started');
+    track('urge_logged', { context: 'during_rep' });
   };
 
   // Moved out of the wall-clock effect (TEM-253) so it can be invoked from
@@ -1072,6 +1098,19 @@ export function TimerView({
     setElapsed(correction.elapsedSeconds);
     setAwayTimeCorrectionRevision(revision => revision + 1);
     setPauses(prev => [...prev, correction.pause]);
+    // The server push carries its own virtual start, so it is re-based or cancelled together with the widget (TEM-289).
+    const liveActivityId = liveActivityIdRef.current;
+    virtualStartDateRef.current = new Date(now - correction.elapsedSeconds * 1000);
+    if (liveActivityId) updateLiveActivity(liveActivityId, correction.elapsedSeconds, false, targetMinutesRef.current, IDLE_WRAP_UP_BUFFER_SECONDS);
+    if (liveActivityAfterCorrection(correction.elapsedSeconds, target) === 'rearm') {
+      setTargetReached(false);
+      rescheduleLiveActivityPush(targetMinutesRef.current);
+    } else {
+      pushRegistrationSuppressedRef.current = true;
+      if (liveActivityId) void cancelLiveActivityPush(liveActivityId);
+    }
+    track('urge_logged', { context: 'during_rep' });
+    track('rep_returned');
     fireHaptic('return');
     if (reduceMotion) {
       pulse.value = 1;
@@ -1137,11 +1176,23 @@ export function TimerView({
   // an upsert, so this simply overwrites the stale target_at/target_minutes
   // rather than creating a duplicate row.
   const rescheduleLiveActivityPush = (newTargetMinutes: number) => {
+    pushRegistrationSuppressedRef.current = false;
     const activityId = liveActivityIdRef.current;
     const token = pushTokenRef.current;
     const virtualStartDate = virtualStartDateRef.current;
     if (!activityId || !token || !virtualStartDate) return;
-    void liveActivityOwnerRef.current?.then(expectedUserId => registerLiveActivityPushToken({ activityId, token, virtualStartDate, targetMinutes: newTargetMinutes, expectedUserId, isStillCurrent: () => stateRef.current === 'running' && liveActivityIdRef.current === activityId }));
+    const expectedUserId = liveActivityOwnerRef.current;
+    if (!expectedUserId) return;
+    void registerLiveActivityPushToken({
+      activityId,
+      token,
+      virtualStartDate,
+      targetMinutes: newTargetMinutes,
+      expectedUserId,
+      isStillCurrent: () => stateRef.current === 'running'
+        && liveActivityIdRef.current === activityId
+        && !pushRegistrationSuppressedRef.current,
+    });
   };
 
   const addMinute = () => {
@@ -1179,13 +1230,11 @@ export function TimerView({
     if (returnedUrges.length === 0) return null;
     const minimumReturnSeconds = getMinimumReturnSeconds(target);
     const reachedTarget = target > 0 && elapsed >= target;
-    const lastReturnElapsed = returnedUrges[returnedUrges.length - 1].returnedToFocusAtElapsedSeconds as number;
-    const sinceLastReturn = Math.max(0, elapsed - lastReturnElapsed);
-    const anyBanked = returnedUrges.some(
-      urge => elapsed - (urge.returnedToFocusAtElapsedSeconds as number) >= minimumReturnSeconds,
-    );
-    const banked = reachedTarget || anyBanked;
-    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceLastReturn) };
+    // getUrgeComebackSeconds (trainingMetrics.ts) treats elapsed as the rep's duration, so the live bar matches final scoring.
+    const liveRep = { durationSeconds: elapsed };
+    const longestComebackSeconds = Math.max(...returnedUrges.map(urge => getUrgeComebackSeconds(urge, liveRep)));
+    const banked = reachedTarget || longestComebackSeconds >= minimumReturnSeconds;
+    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - longestComebackSeconds) };
   }, [pauses, elapsed, target]);
 
   const subline = isRecovery
@@ -1200,10 +1249,68 @@ export function TimerView({
   const timerMeta = target > 0
     ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
+  const finishEarlySheetContent = (
+    <View
+      pointerEvents="box-none"
+      // Native VoiceOver/TalkBack ignores the timer behind the sheet; web uses Modal's dialog semantics.
+      accessibilityViewIsModal={Platform.OS !== 'web'}
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
+    >
+      {Platform.OS === 'web' ? (
+        <View
+          onPointerUp={() => setFinishEarlyVisible(false)}
+          // Keep the web scrim out of keyboard focus while preserving pointer-release region semantics.
+          accessible={false}
+          style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
+        />
+      ) : (
+        <Pressable
+          onPress={() => setFinishEarlyVisible(false)}
+          // Keep going is the labeled dismiss; the native backdrop only handles taps, not drag releases.
+          accessible={false}
+          style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
+        />
+      )}
+      <Animated.View
+        entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
+        exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
+        className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
+      >
+        <Text
+          ref={finishEarlyTitleRef}
+          accessibilityRole="header"
+          className="mb-1 text-lg font-bold text-ink"
+        >
+          {isRecovery ? 'End this reset early?' : 'Finish this rep early?'}
+        </Text>
+        <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          Elapsed {formatClock(elapsed)} · {isRecovery
+            ? 'Ends the reset now.'
+            : pauses.some(p => p.type === 'urge')
+              ? 'You handled an urge and came back. Logs as Returned.'
+              : 'Task complete, no urges. Logs as a clean rep.'}
+        </Text>
+        <MotionPressable
+          onPress={() => { setFinishEarlyVisible(false); finish(); }}
+          accessibilityRole="button"
+          className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
+        >
+          <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
+        </MotionPressable>
+        <MotionPressable
+          onPress={() => setFinishEarlyVisible(false)}
+          accessibilityRole="button"
+          className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
+        >
+          <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
+        </MotionPressable>
+      </Animated.View>
+    </View>
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
-      {introVisible && startBadge && (
+      {introVisible && startBadge && !finishEarlyVisible && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -1231,7 +1338,11 @@ export function TimerView({
       )}
 
       {!isRecovery && (
-        <View style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}>
+        <View
+          accessibilityElementsHidden={finishEarlyVisible}
+          importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
+          style={{ position: 'absolute', left: 24, top: insets.top + 8, zIndex: 10 }}
+        >
           <IconButton
             icon={Square}
             label="Leave early"
@@ -1240,7 +1351,11 @@ export function TimerView({
         </View>
       )}
 
-      <View style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}>
+      <View
+        accessibilityElementsHidden={finishEarlyVisible}
+        importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
+        style={{ flex: 1, paddingHorizontal: 28, paddingTop: 80, paddingBottom: 28 }}
+      >
         {/* Clock zone — fully swaps between timer, urge surf, and leave question */}
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
 
@@ -1354,7 +1469,7 @@ export function TimerView({
                   </Animated.View>
                 )}
               </View>
-              <View style={{ minHeight: 96, maxWidth: 320, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
+              <View style={{ minHeight: 96, maxWidth: 340, alignItems: 'center', justifyContent: 'flex-start', marginTop: 12 }}>
                 <Text className="mt-3 text-center text-sm font-semibold text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
                   {timerMeta}
                 </Text>
@@ -1379,7 +1494,14 @@ export function TimerView({
                     }
                   >
                     {returnBank.banked && <Check size={13} color="#5c8567" strokeWidth={2.6} />}
-                    <Text className={'text-xs font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}>
+                    {/* shortcut: adjustsFontSizeToFit is typed iOS-only in RN 0.86.2 and Android ignores minimumFontScale, so the 12px floor holds on iOS at default text size only; upgrade after the device check. */}
+                    <Text
+                      className={'text-sm font-semibold ' + (returnBank.banked ? 'text-sage' : 'text-clay')}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.86}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
                       {returnBank.banked
                         ? 'Return banked · the comeback counts'
                         : `Stay focused ${formatBankRemaining(returnBank.remainingSeconds)} more · return in progress`}
@@ -1449,10 +1571,11 @@ export function TimerView({
                   onPress={triggerUrgeSurf}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
+                  accessibilityHint="Timer pauses; no focus time comes off."
                   className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
-                  pressScale={0.985}
                 >
                   <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
+                  <Text className="mt-1 text-center text-sm font-semibold text-paper">Timer pauses; no focus time comes off.</Text>
                 </MotionPressable>
               )}
 
@@ -1481,21 +1604,21 @@ export function TimerView({
                       seconds in would skip both the warning and the confirmation sheet. */}
                   {!isRecovery && (targetReached || (target === 0 && elapsed >= 60)) ? (
                     <MotionPressable
+                      ref={finishEarlyTriggerRef}
                       onPress={finish}
                       accessibilityRole="button"
                       accessibilityLabel="Finish rep"
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
-                      pressScale={0.985}
                     >
                       <Text className="text-sm font-semibold text-sage">Finish rep</Text>
                     </MotionPressable>
                   ) : (
                     <MotionPressable
+                      ref={finishEarlyTriggerRef}
                       onPress={confirmEarlyFinish}
                       accessibilityRole="button"
                       accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
-                      pressScale={0.985}
                     >
                       <Text className="text-sm font-semibold text-ink-mute">I'm done early</Text>
                     </MotionPressable>
@@ -1640,7 +1763,6 @@ export function TimerView({
                 accessibilityRole="button"
                 accessibilityLabel="Resume timer"
                 className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl bg-ember px-4 py-3"
-                pressScale={0.985}
               >
                 <Play size={18} color={COLORS.paper} />
                 <Text className="text-base font-bold text-paper">Resume</Text>
@@ -1652,45 +1774,17 @@ export function TimerView({
 
       {/* TEM-54: In-app sheet replaces window.confirm for "I'm done early" */}
       {finishEarlyVisible && (
-        <View
-          pointerEvents="box-none"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
-        >
-          <Pressable
-            onPress={() => setFinishEarlyVisible(false)}
-            style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
-          />
-          <Animated.View
-            entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
-            exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
-            className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
+        Platform.OS === 'web' ? (
+          <Modal
+            visible={true}
+            transparent={true}
+            animationType="none"
+            accessibilityLabel={isRecovery ? 'End this reset early?' : 'Finish this rep early?'}
+            onRequestClose={() => setFinishEarlyVisible(false)}
           >
-            <Text className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
-            <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              Elapsed {formatClock(elapsed)} · {isRecovery
-                ? 'Ends the reset now.'
-                : pauses.some(p => p.type === 'urge')
-                  ? 'You handled an urge and came back. Logs as Returned.'
-                  : 'Task complete, no urges. Logs as a clean rep.'}
-            </Text>
-            <MotionPressable
-              onPress={() => { setFinishEarlyVisible(false); finish(); }}
-              accessibilityRole="button"
-              className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
-              pressScale={0.985}
-            >
-              <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
-            </MotionPressable>
-            <MotionPressable
-              onPress={() => setFinishEarlyVisible(false)}
-              accessibilityRole="button"
-              className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
-              pressScale={0.985}
-            >
-              <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
-            </MotionPressable>
-          </Animated.View>
-        </View>
+            {finishEarlySheetContent}
+          </Modal>
+        ) : finishEarlySheetContent
       )}
 
       <ConfirmSheet

@@ -169,6 +169,7 @@ export interface UserPreferences {
   hasSeenRingCoachmark?: boolean; // set once the stamina-ring first-view coachmark is dismissed/acknowledged
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown
   ratingPromptedAt?: number; // epoch ms of the last ratingPrompted call; gates the cooldown before it can fire again
+  ratingPromptedVersion?: string; // app version in which the native rating request was last made
   // Pro-only: user-edited pre-rep ritual checklist (add/remove/reorder items).
   // Undefined or empty falls back to the default focus ritual checklist.
   customRitualItems?: RitualItem[];

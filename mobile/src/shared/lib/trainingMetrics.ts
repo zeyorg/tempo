@@ -1,4 +1,4 @@
-import { EscapeRoute, PauseBlock, SessionData } from '../types';
+import { EscapeRoute, PauseBlock, RepOutcome, SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type FocusRepStatus = 'completed' | 'returned' | 'failed' | 'recovery';
@@ -62,6 +62,37 @@ export function getMinimumReturnSeconds(targetSeconds: number): number {
   return Math.min(5 * 60, Math.max(90, targetSeconds * 0.2));
 }
 
+// Legacy sessions always scored the wall-clock span from the urge, so keep it as the fallback.
+export function getUrgeComebackSeconds(urge: PauseBlock, rep: { durationSeconds?: number; endTime?: number }): number {
+  if (typeof urge.returnedToFocusAtElapsedSeconds === 'number' && typeof rep.durationSeconds === 'number') {
+    return Math.max(0, rep.durationSeconds - urge.returnedToFocusAtElapsedSeconds);
+  }
+  return Math.max(0, (rep.endTime || 0) - urge.startTime) / 1000;
+}
+
+// The rep's longest recorded return in seconds, or null when no urge has a recorded return.
+export function getLongestComebackSeconds(session: SessionData): number | null {
+  const returned = (session.pauses || []).filter(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number');
+  if (returned.length === 0) return null;
+  return Math.max(...returned.map(urge => getUrgeComebackSeconds(urge, session)));
+}
+
+// A Returned rep can have no recorded return or one under the minimum, so its copy says "finished", not a "needs" that contradicts Returned.
+export function getRateComebackLine(session: SessionData): string {
+  const savedAsReturned = getRepStatus(session) === 'returned';
+  const longest = getLongestComebackSeconds(session);
+  if (longest === null) return savedAsReturned ? 'Finished without a recorded return' : 'No return recorded';
+  // X floors to a tenth of a minute, so for whole-minute targets it never reads as meeting the minimum before the rep does.
+  const back = (Math.floor(longest / 6) / 10).toFixed(1);
+  const estimate = session.recoveredFromStaleRep ? ' (estimated)' : '';
+  const minimumSeconds = getMinimumReturnSeconds((session.targetDurationMinutes || 0) * 60);
+  if (savedAsReturned && longest < minimumSeconds) return `Finished · back on task ${back} min${estimate}`;
+  const neededMinutes = minimumSeconds / 60;
+  // shortcut: Y rounds to a tenth of a minute (exact for whole-minute plans), upgrade to whole seconds if a target can be fractional.
+  const needed = Number.isInteger(neededMinutes) ? String(neededMinutes) : neededMinutes.toFixed(1);
+  return `Back on task ${back} min${estimate} · needs ${needed} min`;
+}
+
 export function hasMeaningfulReturn(session: SessionData): boolean {
   const urges = session.pauses?.filter(p => p.type === 'urge') || [];
   if (urges.length === 0) return false;
@@ -78,17 +109,39 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   // Any one urge's return is sufficient — a rep with an earlier banked return
   // and a later still-banking one already counts (F-147: this must agree with
   // TimerScreen's live returnBank indicator, which also checks every return).
-  return urges.some(urge => {
-    if (
-      typeof urge.returnedToFocusAtElapsedSeconds === 'number' &&
-      typeof session.durationSeconds === 'number'
-    ) {
-      return Math.max(0, session.durationSeconds - urge.returnedToFocusAtElapsedSeconds) >= minimumReturnSeconds;
-    }
+  return urges.some(urge => getUrgeComebackSeconds(urge, session) >= minimumReturnSeconds);
+}
 
-    const postUrgeSeconds = Math.max(0, (session.endTime || 0) - urge.startTime) / 1000;
-    return postUrgeSeconds >= minimumReturnSeconds;
-  });
+// Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
+export function canSaveAsClean(urgeCount: number, escapeRouteCount: number): boolean {
+  return urgeCount === 0 && escapeRouteCount === 0;
+}
+
+// Rate selects Clean only while the rule allows it and no blocker edit (a recovered-rep urge change
+// or an escape-route toggle) has retired the Clean default; only the user's own Clean tap clears it.
+export function canSelectClean(urgeCount: number, escapeRouteCount: number, cleanRetired: boolean): boolean {
+  return canSaveAsClean(urgeCount, escapeRouteCount) && !cleanRetired;
+}
+
+// Save-time backstop for Clean (TEM-318). A refused Clean takes the caller's fallback (refusedCleanFallback).
+export function guardCleanOutcome(
+  requested: RepOutcome | undefined,
+  rep: SessionData,
+  fallbackOutcome: RepOutcome | undefined,
+): RepOutcome | undefined {
+  if (requested !== 'completed' || canSaveAsClean(getUrgeCount(rep), getActualEscapeRoutes(rep).length)) return requested;
+  return fallbackOutcome;
+}
+
+// A refused Clean with no stored outcome to keep: Returned only with a real return, else Escaped.
+export function refusedCleanOutcome(rep: SessionData): RepOutcome {
+  return hasMeaningfulReturn(rep) ? 'returned' : 'failed';
+}
+
+// The fallback for a refused Clean: a stored outcome that is not Clean (the Finish grant's Returned,
+// or Escaped) is kept; otherwise the real-return rule. Clean itself is never kept.
+export function refusedCleanFallback(storedOutcome: RepOutcome | undefined, rep: SessionData): RepOutcome {
+  return storedOutcome && storedOutcome !== 'completed' ? storedOutcome : refusedCleanOutcome(rep);
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {
@@ -162,7 +215,7 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
   // getRepStatus === 'completed') say it was not Clean.
   const cleanReps = focusSessions.filter(session =>
     getRepStatus(session) === 'completed' &&
-    getUrgeCount(session) === 0 &&
+    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
     getValidPauseCount(session) === 0
   );
   const longestCleanRep = cleanReps.reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);

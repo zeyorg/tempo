@@ -17,8 +17,7 @@ export const motion = {
   press: {
     opacity: 0.82,
     subtleOpacity: 0.72,
-    scale: 0.93,
-    subtleScale: 0.97,
+    sinkDepth: 2,
   },
   spring: {
     press:         { damping: 12, stiffness: 200 },

@@ -6,9 +6,7 @@ import {
   PaywallPlan,
   PAYWALL_CTA_LABEL,
   PAYWALL_LIVE,
-  PAYWALL_PLAN_OPTIONS,
   PAYWALL_PRICE_SUBLINE,
-  PAYWALL_TRIAL,
   PAYWALL_TRIAL_BADGE,
 } from '../src/shared/constants/paywall';
 
@@ -56,17 +54,17 @@ test('no beta paywall surface promises a charge while PAYWALL_LIVE is true', () 
 // the real purchase copy.
 test('the production-default path restores the real purchase copy', () => {
   if (PAYWALL_LIVE) return;
-  assert.strictEqual(PAYWALL_CTA_LABEL, getPaywallCtaLabel(false));
+  assert.strictEqual(PAYWALL_CTA_LABEL, 'Continue to purchase');
   assert.strictEqual(PAYWALL_PRICE_SUBLINE, 'No commitment · cancel anytime');
-  assert.strictEqual(PAYWALL_TRIAL_BADGE, `${PAYWALL_TRIAL.trialDays}-day free trial`);
+  assert.strictEqual(PAYWALL_TRIAL_BADGE, 'Subscription plan');
   for (const plan of PLANS) {
-    assert.strictEqual(getPlanFinePrint(plan), PAYWALL_PLAN_OPTIONS[plan].finePrint);
+    assert.strictEqual(getPlanFinePrint(plan), 'App Store pricing is unavailable right now');
   }
 });
 
 test('live purchase CTA and confirmation copy follow a changed configured trial length', () => {
-  assert.strictEqual(getPaywallCtaLabel(false, 14), 'Start 14-day free trial');
-  const copy = getPaywallPresentationCopy(false, 14);
+  assert.strictEqual(getPaywallCtaLabel(false, 14, true), 'Start 14-day free trial');
+  const copy = getPaywallPresentationCopy(false, 14, true, true);
   assert.strictEqual(copy.ctaLabel, 'Start 14-day free trial');
   assert.strictEqual(copy.confirmationCtaLabel, 'Start 14-day free trial');
   assert.strictEqual(copy.trialBadge, '14-day free trial');

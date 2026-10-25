@@ -1,12 +1,12 @@
-// Pure merge of cloud state into local state. No imports beyond types so it
-// stays unit-testable. Local is the device's source of truth (local-first); the
-// cloud fills in anything local is missing.
+// Pure merge of cloud state into local state. Local is the device's source of
+// truth (local-first); the cloud fills in anything local is missing.
 //
 // Last-write-wins per row using client-authored semantic edit clocks. This is
 // intentionally simpler than per-field vector clocks but prevents an older
 // offline edit from replacing a newer edit made on another device.
 import { UserState, UserPreferences, SessionData, SessionTombstone, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
 import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
+import { PAYWALL_LIVE } from '../shared/constants/paywall';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
 
 /** Union two lists of {id} records, preferring `primary` on id collision. */
@@ -110,14 +110,11 @@ function categoryTieKey(category: RepCategory): string {
   ]);
 }
 
-// Field-level merge for preferences, local-preferred, EXCEPT onboardingPaywallChoice:
-// a fresh reinstall's onboarding always writes a defined local preferences object
-// (even a plain "Continue Free" choice), which under whole-object "local wins" would
-// silently discard a real paid entitlement already synced to the cloud. Guard against
-// that specific downgrade -- local otherwise still wins on every other field.
+// Production subscriptions use RevenueCat; profile plan choice only unlocks beta builds.
 function mergePreferences(
   local: UserState,
   remote: UserState,
+  betaUnlock: boolean,
 ): {
   preferences: UserState['preferences'];
   preferenceUpdatedAt: NonNullable<UserState['syncMetadata']>['preferenceUpdatedAt'];
@@ -147,18 +144,20 @@ function mergePreferences(
     const localClock = localClocks[key] ?? 0;
     const remoteClock = remoteClocks[key] ?? 0;
     const localOwnsTie = Object.prototype.hasOwnProperty.call(localPreferences ?? {}, key);
-    const value = remoteClock > localClock || (remoteClock === localClock && !localOwnsTie)
+    const preserveBetaUnlock = betaUnlock
+      && key === 'onboardingPaywallChoice'
+      && localPreferences?.onboardingPaywallChoice === 'free'
+      && remotePreferences?.onboardingPaywallChoice !== undefined
+      && remotePreferences.onboardingPaywallChoice !== 'free';
+    const value = preserveBetaUnlock
       ? remotePreferences?.[key]
-      : localPreferences?.[key];
+      : (remoteClock > localClock || (remoteClock === localClock && !localOwnsTie)
+        ? remotePreferences?.[key]
+        : localPreferences?.[key]);
     if (value !== undefined) {
       (merged as Record<keyof UserPreferences, UserPreferences[keyof UserPreferences]>)[key] = value;
     }
     if (localClock || remoteClock) preferenceUpdatedAt[key] = Math.max(localClock, remoteClock);
-  }
-  const isPremium = (p?: UserState['preferences']) =>
-    Boolean(p?.onboardingPaywallChoice && p.onboardingPaywallChoice !== 'free');
-  if (isPremium(remotePreferences) && !isPremium(localPreferences)) {
-    merged.onboardingPaywallChoice = remotePreferences!.onboardingPaywallChoice;
   }
   return { preferences: merged, preferenceUpdatedAt };
 }
@@ -175,7 +174,7 @@ function mergeTomorrowsTask(local: UserState, remote: UserState) {
 }
 
 /** Merge cloud-pulled state into local. Local wins on conflict. */
-export function mergeState(local: UserState, remote: UserState): UserState {
+export function mergeState(local: UserState, remote: UserState, betaUnlock = PAYWALL_LIVE): UserState {
   const sessionTombstones = mergeSessionTombstones(
     local.sessionTombstones,
     remote.sessionTombstones,
@@ -186,7 +185,7 @@ export function mergeState(local: UserState, remote: UserState): UserState {
   const sessionHistoryResetAt = hasSessionHistoryReset
     ? Math.max(local.sessionHistoryResetAt ?? 0, remote.sessionHistoryResetAt ?? 0)
     : undefined;
-  const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote);
+  const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote, betaUnlock);
   const tomorrowsTask = mergeTomorrowsTask(local, remote);
   const completedChallenges = unionById<ChallengeProgress>(
     local.completedChallenges,

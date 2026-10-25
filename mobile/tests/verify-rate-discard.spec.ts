@@ -68,6 +68,7 @@ test('Rate offers Discard rep only for a rep with no urge, and it leaves no save
 
   // Confirm discards: the saved rep is cleared and nothing is recorded.
   await discard.click();
+  await expect(page.getByText('Discard this rep?')).toBeVisible();
   await page.getByRole('button', { name: 'Discard rep', exact: true }).last().click();
   await expect.poll(async () => page.evaluate(() => localStorage.getItem('tempo_active_rep'))).toBeNull();
   const sessions = await page.evaluate(() => JSON.parse(localStorage.getItem('tempo_user_state') ?? '{}').state?.sessions ?? []);

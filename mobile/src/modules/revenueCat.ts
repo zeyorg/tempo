@@ -1,0 +1,281 @@
+import { Platform } from 'react-native';
+import { isBlockedTestKey } from '../shared/lib/revenueCatKey';
+import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
+import type { PaywallPlan } from '../shared/constants/paywall';
+import { PAYWALL_TRIAL } from '../shared/constants/paywall';
+
+export interface IdentitySdk {
+  logIn(appUserID: string): Promise<unknown>;
+  logOut(): Promise<unknown>;
+  isAnonymous(): Promise<boolean>;
+  getAppUserID?(): Promise<string>;
+}
+
+export interface RevenueCatSdk extends IdentitySdk {
+  PURCHASES_ERROR_CODE?: {
+    PURCHASE_CANCELLED_ERROR: string;
+    PAYMENT_PENDING_ERROR: string;
+  };
+  INTRO_ELIGIBILITY_STATUS?: {
+    INTRO_ELIGIBILITY_STATUS_ELIGIBLE: number;
+  };
+  getOfferings?: () => Promise<PurchasesOfferings>;
+  checkTrialOrIntroductoryPriceEligibility?: (productIdentifiers: string[]) => Promise<Record<string, { status: number }>>;
+  purchasePackage?: (packageToPurchase: PurchasesPackage) => Promise<{ customerInfo: CustomerInfo }>;
+  restorePurchases?: () => Promise<CustomerInfo>;
+  getCustomerInfo?: () => Promise<CustomerInfo>;
+  addCustomerInfoUpdateListener?: (listener: (info: CustomerInfo) => void) => void;
+  removeCustomerInfoUpdateListener?: (listener: (info: CustomerInfo) => void) => void;
+  showManageSubscriptions?: () => Promise<void>;
+}
+
+export type RevenueCatResult =
+  | { status: 'purchased'; hasPremium: true; trialStarted?: boolean }
+  | { status: 'restored'; hasPremium: true }
+  | { status: 'nothing_to_restore'; hasPremium: false }
+  | { status: 'pending'; hasPremium?: boolean }
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string };
+
+export type RevenueCatStatus = RevenueCatResult['status'] | 'purchasing' | 'restoring' | 'refreshing_prices';
+export type RevenueCatOperationState = { status: RevenueCatStatus; message?: string } | null;
+export type RevenueCatPlanDetails = Partial<Record<PaywallPlan, {
+  localizedPrice: string;
+  trialEligible: boolean;
+}>>;
+
+export function getRevenueCatStatusCopy(status: RevenueCatStatus, message?: string): string {
+  switch (status) {
+    case 'purchasing': return 'Connecting to the App Store…';
+    case 'restoring': return 'Checking previous purchases…';
+    case 'refreshing_prices': return 'Checking App Store prices…';
+    case 'purchased': return 'Premium is active.';
+    case 'restored': return 'Purchases restored. Premium is active.';
+    case 'nothing_to_restore': return 'No active Premium purchase was found.';
+    case 'pending': return 'Purchase approval is pending. Premium will appear after the store confirms it.';
+    case 'cancelled': return 'Purchase cancelled. No charge was made.';
+    case 'error': return message ?? 'We could not complete that action. Please try again.';
+  }
+}
+
+type ManageSubscriptionsResult = { status: 'error'; message: string } | undefined;
+const MANAGE_SUBSCRIPTIONS_ERROR = 'We could not open subscription settings. Open Settings, tap your name, then Subscriptions.';
+
+const PACKAGE_ID: Record<PaywallPlan, string> = {
+  annual: '$rc_annual',
+  monthly: '$rc_monthly',
+  weekly: '$rc_weekly',
+};
+
+export function hasPremiumEntitlement(customerInfo: CustomerInfo): boolean {
+  return Boolean(customerInfo.entitlements.active.tempo_premium?.isActive);
+}
+
+export function isPremiumTrial(customerInfo: CustomerInfo): boolean {
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  return Boolean(entitlement?.isActive) && String(entitlement?.periodType).toUpperCase() === 'TRIAL';
+}
+
+// A trial the user switched off (for example in Apple settings): its reminder would be wrong.
+export function isPremiumTrialCancelled(customerInfo: CustomerInfo): boolean {
+  return isPremiumTrial(customerInfo) && customerInfo.entitlements.active.tempo_premium?.willRenew === false;
+}
+
+export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
+  let sdkPromise: Promise<RevenueCatSdk | null> | null = null;
+  let lastSyncedUserId: string | null | undefined;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const getSdk = () => {
+    if (!sdkPromise) sdkPromise = loadSdk();
+    return sdkPromise;
+  };
+
+  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = queue.then(operation, operation);
+    queue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  async function applyIdentity(sdk: IdentitySdk, userId: string | null): Promise<boolean> {
+    if (userId === lastSyncedUserId) return true;
+    try {
+      // RevenueCat keeps the account on the phone, so a relaunch offline needs no login.
+      if (userId) {
+        if ((await sdk.getAppUserID?.()) !== userId) await sdk.logIn(userId);
+      } else if (!(await sdk.isAnonymous())) {
+        await sdk.logOut();
+      }
+      lastSyncedUserId = userId;
+      return true;
+    } catch (error) {
+      console.warn('RevenueCat identity sync failed', error);
+      return false;
+    }
+  }
+
+  const syncUser = (userId: string | null) => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      return sdk ? applyIdentity(sdk, userId) : false;
+    } catch (error) {
+      console.warn('RevenueCat identity sync failed', error);
+      return false;
+    }
+  });
+
+  const purchase = (userId: string | null, plan: PaywallPlan): Promise<RevenueCatResult> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.getOfferings || !sdk.purchasePackage || !sdk.PURCHASES_ERROR_CODE) {
+        return { status: 'error', message: 'Purchases are unavailable in this build.' };
+      }
+      if (!(await applyIdentity(sdk, userId))) {
+        return { status: 'error', message: 'We could not confirm your Tempo account. Please try again.' };
+      }
+      const offerings = await sdk.getOfferings();
+      const selectedPackage = offerings.current?.availablePackages.find(item => item.identifier === PACKAGE_ID[plan]);
+      if (!selectedPackage) {
+        return { status: 'error', message: 'That plan is not available right now. Please try again later.' };
+      }
+      const result = await sdk.purchasePackage(selectedPackage);
+      const hasPremium = hasPremiumEntitlement(result.customerInfo);
+      return hasPremium
+        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trialStarted: true } : {}) }
+        : { status: 'error', message: 'Purchase completed, but Premium could not be confirmed. Restore purchases or contact support.' };
+    } catch (error) {
+      const sdk = await getSdk().catch(() => null);
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      if (code === sdk?.PURCHASES_ERROR_CODE?.PURCHASE_CANCELLED_ERROR) return { status: 'cancelled' };
+      if (code === sdk?.PURCHASES_ERROR_CODE?.PAYMENT_PENDING_ERROR) return { status: 'pending' };
+      console.warn('RevenueCat purchase failed', error);
+      return { status: 'error', message: 'We could not complete that purchase. Please try again.' };
+    }
+  });
+
+  const restore = (userId: string | null): Promise<RevenueCatResult> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.restorePurchases) return { status: 'error', message: 'Restore purchases is unavailable in this build.' };
+      if (!(await applyIdentity(sdk, userId))) {
+        return { status: 'error', message: 'We could not confirm your Tempo account. Please try again.' };
+      }
+      const hasPremium = hasPremiumEntitlement(await sdk.restorePurchases());
+      return hasPremium ? { status: 'restored', hasPremium: true } : { status: 'nothing_to_restore', hasPremium: false };
+    } catch (error) {
+      console.warn('RevenueCat restore failed', error);
+      return { status: 'error', message: 'We could not restore purchases. Please try again.' };
+    }
+  });
+
+  const getPremium = (userId: string | null): Promise<boolean | null> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return false;
+      return hasPremiumEntitlement(await sdk.getCustomerInfo());
+    } catch (error) {
+      console.warn('RevenueCat entitlement refresh failed', error);
+      return null;
+    }
+  });
+
+  const getPlanDetails = (userId: string | null): Promise<RevenueCatPlanDetails | null> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.getOfferings || !(await applyIdentity(sdk, userId))) return null;
+      const offering = await sdk.getOfferings();
+      if (!offering.current) return null;
+
+      const packages = offering.current.availablePackages.flatMap(packageItem => {
+        const plan = (Object.keys(PACKAGE_ID) as PaywallPlan[]).find(key => PACKAGE_ID[key] === packageItem.identifier);
+        return plan && packageItem.product.priceString.trim() ? [{ plan, packageItem }] : [];
+      });
+      if (!packages.length) return null;
+
+      let eligibility: Record<string, { status: number }> = {};
+      if (sdk.checkTrialOrIntroductoryPriceEligibility) {
+        try {
+          eligibility = await sdk.checkTrialOrIntroductoryPriceEligibility(
+            packages.map(({ packageItem }) => packageItem.product.identifier),
+          );
+        } catch (error) {
+          console.warn('RevenueCat intro eligibility unavailable', error);
+        }
+      }
+
+      const eligibleStatus = sdk.INTRO_ELIGIBILITY_STATUS?.INTRO_ELIGIBILITY_STATUS_ELIGIBLE;
+      return Object.fromEntries(packages.map(({ plan, packageItem }) => {
+        const product = packageItem.product;
+        const introPrice = product.introPrice;
+        const trialEligible = eligibleStatus !== undefined
+          && eligibility[product.identifier]?.status === eligibleStatus
+          && introPrice?.price === 0
+          && introPrice.periodUnit === 'DAY'
+          && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays;
+        return [plan, { localizedPrice: product.priceString, trialEligible }];
+      })) as RevenueCatPlanDetails;
+    } catch (error) {
+      console.warn('RevenueCat offering details unavailable', error);
+      return null;
+    }
+  });
+
+  const manageSubscriptions = (): Promise<ManageSubscriptionsResult> => enqueue(async (): Promise<ManageSubscriptionsResult> => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.showManageSubscriptions) return { status: 'error', message: MANAGE_SUBSCRIPTIONS_ERROR };
+      await sdk.showManageSubscriptions();
+      return undefined;
+    } catch (error) {
+      console.warn('RevenueCat manage subscriptions failed', error);
+      return { status: 'error', message: MANAGE_SUBSCRIPTIONS_ERROR };
+    }
+  });
+
+  const addCustomerInfoUpdateListener = async (listener: (info: CustomerInfo) => void) => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.addCustomerInfoUpdateListener) return () => undefined;
+      sdk.addCustomerInfoUpdateListener(listener);
+      return () => sdk.removeCustomerInfoUpdateListener?.(listener);
+    } catch (error) {
+      console.warn('RevenueCat listener unavailable', error);
+      return () => undefined;
+    }
+  };
+
+  return { syncUser, purchase, restore, getPremium, getPlanDetails, addCustomerInfoUpdateListener, manageSubscriptions };
+}
+
+export function createRevenueCatIdentity(loadSdk: () => Promise<IdentitySdk | null>) {
+  return createRevenueCatBilling(async () => loadSdk() as Promise<RevenueCatSdk | null>).syncUser;
+}
+
+async function loadPurchasesSdk(): Promise<RevenueCatSdk | null> {
+  const apiKey = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY;
+  // shortcut: purchases are iOS-only; add Play Billing before Android subscriptions ship.
+  if (Platform.OS !== 'ios' || !apiKey) return null;
+  if (isBlockedTestKey(apiKey, __DEV__)) {
+    console.error('RevenueCat Test Store key refused: release builds need the App Store key.');
+    return null;
+  }
+  try {
+    const { default: Purchases } = await import('react-native-purchases');
+    Purchases.configure({ apiKey });
+    return Purchases;
+  } catch (error) {
+    console.warn('RevenueCat unavailable in this build', error);
+    return null;
+  }
+}
+
+const billing = createRevenueCatBilling(loadPurchasesSdk);
+
+// Identity and billing actions share one queue so account changes cannot race a purchase or restore.
+export const syncRevenueCatUser = billing.syncUser;
+export const purchaseRevenueCatPlan = billing.purchase;
+export const restoreRevenueCatPurchases = billing.restore;
+export const getRevenueCatPremium = billing.getPremium;
+export const getRevenueCatPlanDetails = billing.getPlanDetails;
+export const manageRevenueCatSubscriptions = billing.manageSubscriptions;
+export const addRevenueCatCustomerInfoUpdateListener = billing.addCustomerInfoUpdateListener;
