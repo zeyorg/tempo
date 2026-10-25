@@ -7,6 +7,7 @@ import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
+import { track } from '../shared/lib/posthog';
 import { getRepStatus, getUrgeCount, canSaveAsClean } from '../shared/lib/trainingMetrics';
 import { getSessionProgressSignals } from '../shared/lib/achievements';
 import { RepTimeline } from '../shared/components/RepTimeline';
@@ -322,6 +323,7 @@ export function LogView({
         return;
       }
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
       cancelEdit();
     };
@@ -345,10 +347,12 @@ export function LogView({
       || canSaveAsClean(getUrgeCount(selected), getActualEscapeRoutes(selected).length);
 
     const handleCategoryChange = (name: string | null) => {
+      if ((selected.category ?? null) === name) return;
       const updated = { ...selected };
       if (name) updated.category = name;
       else delete updated.category;
       onUpdateSession(updated);
+      track('log_entry_edited');
       setSelected(updated);
     };
 
@@ -569,7 +573,9 @@ export function LogView({
         )}
       </Screen>
       <UpgradePaywallSheet
-        visible={paywallOpen} hasPremiumEntitlement={hasPremiumEntitlement}
+        surface="log"
+        visible={paywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setPaywallOpen(false)}
         onPurchase={onUpgrade}
         onRestorePurchases={onRestorePurchases}
@@ -677,7 +683,9 @@ export function LogView({
       />
     </Screen>
     <UpgradePaywallSheet
-      visible={paywallOpen} hasPremiumEntitlement={hasPremiumEntitlement}
+      surface="log"
+      visible={paywallOpen}
+      hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPaywallOpen(false)}
       onPurchase={onUpgrade}
       onRestorePurchases={onRestorePurchases}

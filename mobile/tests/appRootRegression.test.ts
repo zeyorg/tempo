@@ -6,6 +6,14 @@ const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScree
 const onboardingScreen = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
 const paywallView = fs.readFileSync(path.join(__dirname, '../src/shared/components/PaywallView.tsx'), 'utf8');
 const upgradePaywallSheet = fs.readFileSync(path.join(__dirname, '../src/shared/components/UpgradePaywallSheet.tsx'), 'utf8');
+const onboarding = onboardingScreen;
+const analyticsScreen = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
+const dashboard = fs.readFileSync(path.join(__dirname, '../src/screens/DashboardScreen.tsx'), 'utf8');
+const logScreen = fs.readFileSync(path.join(__dirname, '../src/screens/LogScreen.tsx'), 'utf8');
+const planSession = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
+const settingsScreen = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+const ritualScreen = fs.readFileSync(path.join(__dirname, '../src/screens/RitualScreen.tsx'), 'utf8');
+const paywallSheet = upgradePaywallSheet;
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
@@ -85,6 +93,224 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
   assert.match(rollback, /Alert\.alert\(\s*'Sign-in incomplete'/);
   assert.ok(!signedIn.slice(signedIn.indexOf('if (!result.verified)'), signedIn.indexOf('const { remote')).includes("navigate('profile'"));
   assert.ok(signedOut.includes('invalidateCloudAuthorization()'));
+});
+
+// TEM-276: analytics consent is restored once at launch. Sign-out, a rolled-back sign-in and
+// account deletion reset the analytics identity only after the account change succeeded.
+test('analytics consent and identity follow launch, sign-out, rollback and account deletion', () => {
+  const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+  const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
+  assert.strictEqual(appRoot.split('restoreAnalyticsConsent()').length - 1, 1, 'restored once at launch');
+  assert.ok(signedOut.indexOf('if (!outcome.ok)') < signedOut.indexOf('resetAnalyticsIdentity();'), 'sign-out resets after success');
+  assert.ok(deletion.indexOf('if (!outcome.ok)') < deletion.indexOf('resetAnalyticsIdentity();'), 'deletion resets after success');
+  assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'rolled-back sign-out is reset by the auth listener');
+});
+
+// TEM-276: AppRoot loads and saves analytics consent once. Settings renders the state it is given.
+test('AppRoot loads and saves analytics consent and passes the state to Settings', () => {
+  const loadStart = appRoot.indexOf('const loadAnalyticsConsent');
+  const updateStart = appRoot.indexOf('const updateAnalyticsConsent');
+  assert.ok(loadStart >= 0 && updateStart >= 0, 'load and save handlers exist in AppRoot');
+  const load = appRoot.slice(loadStart, appRoot.indexOf('useEffect(() => { void loadAnalyticsConsent(); }, []);', loadStart));
+  const update = appRoot.slice(updateStart, appRoot.indexOf('}, [analyticsConsentSaving]);', updateStart));
+  const persisted = update.indexOf('await setAnalyticsConsent(next)');
+  assert.ok(load.includes('await restoreAnalyticsConsent()'), 'AppRoot loads consent');
+  assert.ok(appRoot.includes('useEffect(() => { void loadAnalyticsConsent(); }, []);'), 'consent loads once at launch');
+  assert.ok(persisted >= 0, 'AppRoot saves consent');
+  assert.ok(update.indexOf("track('analytics_consent_changed'") > persisted, 'telemetry only after persistence');
+  const settingsStart = appRoot.indexOf('<SettingsView');
+  assert.ok(settingsStart >= 0, 'SettingsView is rendered by AppRoot');
+  const settingsProps = appRoot.slice(settingsStart, appRoot.indexOf('/>', settingsStart));
+  for (const prop of [
+    'analyticsConsent={analyticsConsent}',
+    'analyticsConsentReady={analyticsConsentReady}',
+    'analyticsConsentSaving={analyticsConsentSaving}',
+    'analyticsConsentError={analyticsConsentError}',
+    'analyticsConsentRetryChoice={analyticsConsentRetryChoice}',
+    'onLoadAnalyticsConsent={loadAnalyticsConsent}',
+    'onUpdateAnalyticsConsent={updateAnalyticsConsent}',
+  ]) {
+    assert.ok(settingsProps.includes(prop), `Settings receives ${prop}`);
+  }
+  const memoStart = appRoot.indexOf('const content = useMemo');
+  const memoEnd = appRoot.indexOf('\n  const isDashboardReady', memoStart);
+  const memo = appRoot.slice(memoStart, memoEnd);
+  const dependencies = memo.slice(memo.lastIndexOf('}, ['));
+  for (const state of ['analyticsConsent', 'analyticsConsentReady', 'analyticsConsentSaving', 'analyticsConsentError', 'analyticsConsentRetryChoice', 'loadAnalyticsConsent', 'updateAnalyticsConsent']) {
+    assert.ok(dependencies.includes(state), `Settings memo refreshes when ${state} changes`);
+  }
+});
+
+test('AppRoot binds feedback submission to the owner of the Settings form', () => {
+  const handlerStart = appRoot.indexOf('const handleSubmitFeedback');
+  const settingsStart = appRoot.indexOf('<SettingsView');
+  assert.ok(handlerStart >= 0, 'AppRoot owns the feedback handler');
+  const handler = appRoot.slice(handlerStart, settingsStart);
+  assert.ok(handler.includes('submitFeedbackForCurrentOwner('), 'AppRoot delegates to the owner-guarded feedback helper');
+  assert.ok(handler.includes('expectedOwnerId'), 'the form owner is captured at submit time');
+  assert.ok(handler.includes('getSyncUserId'), 'the current auth user is resolved by AppRoot');
+  assert.ok(handler.includes('getCurrentOwnerId: () => authenticatedOwnerIdRef.current'), 'the current owner is rechecked after auth lookup');
+  assert.ok(handler.includes('isAccountBoundaryInProgress'), 'feedback is blocked during account transitions');
+  const settingsProps = appRoot.slice(settingsStart, appRoot.indexOf('/>', settingsStart));
+  assert.ok(settingsProps.includes('isSignedIn={Boolean(authenticatedOwnerIdRef.current)}'));
+  assert.ok(settingsProps.includes('feedbackOwnerId={authenticatedOwnerIdRef.current}'));
+  assert.ok(settingsProps.includes('onSubmitFeedback={handleSubmitFeedback}'));
+});
+
+// TEM-276: AppRoot injects the supabase-layer identity writer at module load, before any consent or owner
+// call. Without Supabase config the writer is null, so PostHog starts nothing.
+test('AppRoot injects the supabase-layer identity writer into PostHog at module scope', () => {
+  const injection = 'setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);';
+  assert.ok(appRoot.includes("import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMapping';"), 'the writer comes from the supabase layer');
+  assert.strictEqual(appRoot.split(injection).length - 1, 1, 'injected exactly once');
+  assert.ok(appRoot.indexOf(injection) < appRoot.indexOf('export default function App()'), 'injected at module scope, above the App component');
+});
+
+test('analytics maps only verified permanent account owners', () => {
+  const ownershipVerified = appRoot.slice(
+    appRoot.indexOf('const handleOwnershipVerified'),
+    appRoot.indexOf('const cloudSyncAuthorizationRef'),
+  );
+  const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
+  assert.ok(ownershipVerified.includes('data.user.is_anonymous'));
+  const ownerGuardIndex = ownershipVerified.indexOf('isAuthOwnerLookupCurrent(');
+  const refreshIndex = ownershipVerified.indexOf('refreshAnalyticsIdentity(userId)');
+  assert.ok(ownerGuardIndex >= 0);
+  assert.ok(refreshIndex > ownerGuardIndex);
+  assert.ok(signIn.includes('data.user.is_anonymous'));
+  assert.ok(signIn.includes('refreshAnalyticsIdentity(userId)'));
+});
+
+test('auth identity changes reset analytics for account switches and server-side sign-out', () => {
+  const authListener = appRoot.slice(
+    appRoot.indexOf('const { data: sub } = supabase.auth.onAuthStateChange'),
+    appRoot.indexOf('return () => sub.subscription.unsubscribe()'),
+  );
+  const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
+  assert.ok(authListener.includes('shouldResetAnalyticsIdentity(event, previousAuthOwnerId, authenticatedOwnerId)'));
+  assert.match(authListener, /!isAccountBoundaryInProgress\(\)[\s\S]*?resetAnalyticsIdentity\(\)/);
+  assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'the auth listener owns the rolled-back sign-out reset');
+});
+
+test('onboarding emits static start, step-view, step-complete and completion events from its real flow', () => {
+  assert.ok(onboarding.includes("track('onboarding_started')"));
+  assert.ok(onboarding.includes('ONBOARDING_STEP_IDS[step - 1]'));
+  assert.ok(onboarding.includes("track('onboarding_step_viewed'"));
+  assert.ok(onboarding.includes("track('onboarding_step_completed'"));
+  const completion = onboarding.slice(onboarding.indexOf('const complete ='), onboarding.indexOf('const handleSelectPlan'));
+  assert.ok(completion.includes("track('onboarding_completed')"));
+  assert.ok(completion.includes("track('onboarding_step_completed'"));
+  assert.ok(!completion.includes("track('onboarding_exited'"));
+  assert.ok(completion.includes('onComplete('));
+});
+
+test('emergency urge-surf completion emits its dedicated event without route data', () => {
+  const emergencySurf = appRoot.slice(appRoot.indexOf('const handleCompleteEmergencyUrge'), appRoot.indexOf('const shellScreens'));
+  assert.ok(emergencySurf.includes("track('urge_surf_completed')"));
+  assert.ok(emergencySurf.includes("track('urge_logged', { context: 'outside_rep' })"));
+  assert.ok(!/track\('urge_surf_completed',/.test(emergencySurf));
+  const dashboard = appRoot.slice(appRoot.indexOf('const dashboardTab'), appRoot.indexOf('const logTab'));
+  assert.match(dashboard, /onEmergencyClick=\{\(\) => \{\s*track\('urge_surf_started'\);\s*setEmergencyOpen\(true\);\s*\}\}/);
+});
+
+test('recovery and analytics events occur only when their actual screens or saves complete', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const resetEvent = saveRating.indexOf("track('reset_completed')");
+  assert.ok(resetEvent > saveRating.indexOf('if (!persisted) throw new Error'));
+  assert.match(saveRating.slice(resetEvent - 80, resetEvent), /status === 'recovery'/);
+  assert.match(analyticsScreen, /if \(isActive\) track\('analytics_viewed'\)/);
+});
+
+test('AppRoot retries screen telemetry after consent and verified identity changes', () => {
+  assert.ok(
+    /useEffect\(\(\) => \{\s*if \(analyticsConsentReady\) trackScreen\(screen\);\s*\}, \[screen, analyticsConsentReady, analyticsConsent, analyticsIdentityVersion\]\);/.test(appRoot),
+    'screen tracking must wait for consent readiness and retry when consent or identity changes',
+  );
+  const refreshStart = appRoot.indexOf('const refreshAnalyticsIdentity =');
+  const refreshEnd = appRoot.indexOf('// Read inside the deep-link handler', refreshStart);
+  assert.ok(refreshStart >= 0);
+  const refresh = appRoot.slice(refreshStart, refreshEnd);
+  assert.ok(refresh.includes('await setAnalyticsIdentityOwner(userId)'));
+  assert.ok(refresh.includes('setAnalyticsIdentityVersion(version => version + 1)'));
+  assert.ok(appRoot.includes('void refreshAnalyticsIdentity(userId);'));
+});
+
+test('rep_started is emitted at actual start with the correct static source for dashboard entries', () => {
+  const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
+  const recommendedStart = appRoot.slice(appRoot.indexOf('const handleStartRecommended'), appRoot.indexOf('const handleResumeTomorrowsTask'));
+  const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
+  assert.ok(startSession.includes("track('rep_started', { source, mode, planned_duration_bucket }"));
+  assert.ok(recommendedStart.includes("source: RepStartSource = 'quick_rep'"));
+  assert.ok(ritualStart.includes("track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket }"));
+  assert.ok(dashboard.includes("onStartRep(recommended, 'quick_rep')"));
+  assert.ok(dashboard.includes("onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')"));
+  assert.ok(dashboard.includes("scheduledRepId: dueRep.id"));
+  assert.ok(dashboard.includes("}, 'scheduled')"));
+});
+
+test('the guided onboarding sample emits rep_started only when the user starts it', () => {
+  const startIndex = onboarding.indexOf('const startRep =');
+  assert.ok(startIndex >= 0);
+  const startRep = onboarding.slice(startIndex, onboarding.indexOf('// Entrance fade', startIndex));
+  assert.ok(startRep.includes('durationBucket(GUIDED_REP_TARGET)'));
+  assert.ok(startRep.includes("track('rep_started', { source: 'onboarding_sample', planned_duration_bucket })"));
+  assert.ok(startRep.includes("setPhase('running')"));
+});
+
+test('rep_saved is emitted only after durable save and excludes emergency surfs', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const eventIndex = saveRating.indexOf("track('rep_saved'");
+  assert.ok(eventIndex > saveRating.indexOf('if (!persisted) throw new Error'));
+  assert.ok(eventIndex > saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(saveRating.includes('if (!savedSession.isEmergencyUrge)'));
+  assert.ok(saveRating.includes('durationBucket(savedSession.durationSeconds)'));
+  assert.ok(saveRating.includes("status === 'completed' ? 'clean' : status === 'failed' ? 'escaped' : status"));
+  assert.ok(saveRating.includes("urge_count_bucket: urgeCount >= 2 ? '2+' : String(urgeCount)"));
+});
+
+test('log_entry_edited is emitted only after a valid edit reaches the update callback', () => {
+  const saveEdit = logScreen.slice(logScreen.indexOf('const saveEdit ='), logScreen.indexOf('const activeCategoryNames'));
+  const updateIndex = saveEdit.indexOf('onUpdateSession(updated)');
+  const eventIndex = saveEdit.indexOf("track('log_entry_edited')");
+  assert.ok(updateIndex >= 0);
+  assert.ok(eventIndex > updateIndex);
+});
+
+test('log_entry_edited also covers real category changes without sending category values', () => {
+  const start = logScreen.indexOf('const handleCategoryChange =');
+  const categoryChange = logScreen.slice(start, logScreen.indexOf('return (', start));
+  const updateIndex = categoryChange.indexOf('onUpdateSession(updated)');
+  const eventIndex = categoryChange.indexOf("track('log_entry_edited')");
+  assert.ok(categoryChange.includes('if ((selected.category ?? null) === name) return;'));
+  assert.ok(updateIndex > 0);
+  assert.ok(eventIndex > updateIndex);
+  assert.ok(!/track\('log_entry_edited',/.test(categoryChange));
+});
+
+test('paywall interactions emit static telemetry at every paywall surface', () => {
+  for (const [source, surface, count] of [
+    [analyticsScreen, 'analytics', 3],
+    [logScreen, 'log', 2],
+    [planSession, 'plan_session', 1],
+    [settingsScreen, 'settings', 1],
+    [ritualScreen, 'ritual', 1],
+  ] as const) {
+    assert.strictEqual((source.match(/<UpgradePaywallSheet\b/g) ?? []).length, count);
+    assert.strictEqual((source.match(new RegExp(`surface="${surface}"`, 'g')) ?? []).length, count);
+  }
+
+  assert.ok(paywallSheet.includes("track('paywall_viewed', { surface })"));
+  assert.ok(paywallSheet.includes("track('paywall_plan_selected', { surface, plan })"));
+  assert.ok(paywallSheet.includes("track('paywall_continue', { surface, plan: selectedPlan })"));
+  assert.ok(paywallSheet.includes("track('paywall_dismissed', { surface, plan: selectedPlan })"));
+  assert.ok(paywallSheet.includes('onRequestClose={handleClose}'));
+  assert.ok(paywallSheet.includes('onClose={handleClose}'));
+
+  assert.ok(onboarding.includes("track('paywall_viewed', { surface: 'onboarding' })"));
+  assert.ok(onboarding.includes("track('paywall_plan_selected', { surface: 'onboarding', plan })"));
+  assert.ok(onboarding.includes("track('paywall_continue', { surface: 'onboarding', plan: selectedPlan })"));
+  assert.ok(onboarding.includes("track('paywall_dismissed', { surface: 'onboarding', plan: selectedPlan })"));
 });
 
 test('deleting a logged rep records a durable session tombstone', () => {
@@ -196,6 +422,19 @@ test('failed sign-out and deletion cancel reset markers before awaiting rep roll
     assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
       < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
   }
+});
+
+test('a failed remote account deletion cancels the prepared wipe and restores the rep', () => {
+  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
+  const failureStart = deletion.indexOf('if (!outcome.ok)');
+  const failureEnd = deletion.indexOf('return;', failureStart) + 'return;'.length;
+  const failure = deletion.slice(failureStart, failureEnd);
+
+  assert.ok(failure.includes('await cancelLocalAccountReset()'));
+  assert.ok(failure.includes('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(failure.indexOf('await cancelLocalAccountReset()') < failure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(failure.includes("Alert.alert('Delete failed'"));
+  assert.ok(!failure.includes('completeLocalAccountDeletion'));
 });
 
 test('sign-out and deletion revalidate the initiating account before remote cleanup and action', () => {
@@ -466,7 +705,14 @@ test('ordinary local persistence reports failures and retries pending state on f
 });
 
 test('font timeout unlocks both the intro memo and the dashboard pager', () => {
-  assert.match(appRoot, /\}, \[activeRepGenerationVersion, activeSession, loading, fontsLoaded,/);
+  const contentStart = appRoot.indexOf('const content = useMemo(');
+  const dependenciesStart = appRoot.indexOf('activeRepGenerationVersion', contentStart);
+  const dependenciesEnd = appRoot.indexOf(']);', dependenciesStart);
+  const dependencies = appRoot.slice(dependenciesStart, dependenciesEnd);
+  assert.ok(contentStart >= 0 && dependenciesStart > contentStart && dependenciesEnd > dependenciesStart);
+  for (const dependency of ['activeSession', 'loading', 'fontsLoaded', 'fontsTimedOut']) {
+    assert.ok(dependencies.includes(dependency), `content memo should depend on ${dependency}`);
+  }
   assert.match(appRoot, /const isDashboardReady = !loading && \(fontsLoaded \|\| fontsTimedOut\)/);
 });
 
@@ -708,10 +954,24 @@ test('TEM-306: a device-local sign-out runs the same signed-out transition as a 
 
 test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arrive', () => {
   const start = appRoot.indexOf('const content = useMemo(');
-  const depsStart = appRoot.indexOf('[activeRepGenerationVersion', start);
+  const depsStart = appRoot.indexOf('activeRepGenerationVersion', start);
   const depsEnd = appRoot.indexOf(']);', depsStart);
   const deps = appRoot.slice(depsStart, depsEnd);
-  assert.ok(start > -1 && depsStart > start);
+  assert.ok(start >= 0 && depsStart > start && depsEnd > depsStart);
   assert.ok(deps.includes('revenueCatPlanDetails'));
   assert.ok(deps.includes('hasPremiumEntitlement'));
+});
+
+test('rating prompt wiring waits for the durable rep save and records its app version', () => {
+  const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  const durableAt = saveRating.indexOf('await saveUserState(durableState, durableOwnerId)');
+  const saveAt = saveRating.indexOf('setUserStateRaw(durableState)');
+  const queueAt = saveRating.indexOf('shouldQueueAppStoreRating(');
+  const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const dashboardTab'));
+
+  assert.ok(saveAt >= 0);
+  assert.ok(durableAt >= 0 && durableAt < saveAt, 'local state updates follow durable persistence');
+  assert.ok(queueAt > saveAt, 'rating decision follows the durable save');
+  assert.match(fire, /ratingPromptedVersion: APP_VERSION/);
+  assert.match(fire, /}, 2000\);/, 'preserve the post-celebration delay');
 });

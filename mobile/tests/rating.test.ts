@@ -1,20 +1,92 @@
-import { shouldRequestAppStoreRating } from '../src/shared/lib/rating';
-import { UserPreferences } from '../src/shared/types';
+import { shouldQueueAppStoreRating, shouldRequestAppStoreRating } from '../src/shared/lib/rating';
+import { SessionData, UserPreferences } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
 
+function session(overrides: Partial<SessionData> = {}): SessionData {
+  const startTime = Date.now() - 60_000;
+  return {
+    id: 'rating-rep',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime,
+    endTime: startTime + 60_000,
+    durationSeconds: 60,
+    targetDurationMinutes: 1,
+    goal: 'Focus',
+    outcome: 'completed',
+    pauses: [],
+    ...overrides,
+  };
+}
+
 test('rating prompt is allowed when never prompted before', () => {
-  assert.strictEqual(shouldRequestAppStoreRating(undefined), true);
-  assert.strictEqual(shouldRequestAppStoreRating({}), true);
+  assert.strictEqual(shouldRequestAppStoreRating(undefined, '1.0.0'), true);
+  assert.strictEqual(shouldRequestAppStoreRating({}, '1.0.0'), true);
 });
 
 test('rating prompt is blocked within the cooldown window', () => {
   const prefs: UserPreferences = { ratingPrompted: true, ratingPromptedAt: Date.now() - 10 * 24 * 60 * 60 * 1000 };
-  assert.strictEqual(shouldRequestAppStoreRating(prefs), false);
+  assert.strictEqual(shouldRequestAppStoreRating(prefs, '1.0.0'), false);
 });
 
 test('rating prompt is allowed again once the cooldown has elapsed', () => {
   const prefs: UserPreferences = { ratingPrompted: true, ratingPromptedAt: Date.now() - 121 * 24 * 60 * 60 * 1000 };
-  assert.strictEqual(shouldRequestAppStoreRating(prefs), true);
+  assert.strictEqual(shouldRequestAppStoreRating(prefs, '1.0.0'), true);
+});
+
+test('rating prompt is asked at most once per app version, with the cooldown still applying across versions', () => {
+  const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
+  assert.strictEqual(shouldRequestAppStoreRating({ ratingPromptedAt: yearAgo, ratingPromptedVersion: '1.0.0' }, '1.0.0'), false);
+  assert.strictEqual(shouldRequestAppStoreRating({ ratingPromptedAt: Date.now() - 10 * 24 * 60 * 60 * 1000, ratingPromptedVersion: '1.0.0' }, '1.1.0'), false);
+  assert.strictEqual(shouldRequestAppStoreRating({ ratingPromptedAt: yearAgo, ratingPromptedVersion: '1.0.0' }, '1.1.0'), true);
+});
+
+test('rating prompt eligibility requires a completed countable Clean focus rep', () => {
+  const clean = session();
+  const zeroTargetClean = session({ targetDurationMinutes: 0 });
+  const veryLongClean = session({ durationSeconds: 60 * 60 * 24 });
+  const legacyClean = session({ pauses: undefined });
+  const exactlyOneMinute = session({ durationSeconds: 60, targetDurationMinutes: 1 });
+  const returned = session({ outcome: 'returned', pauses: [{ type: 'urge', startTime: Date.now(), durationSeconds: 1 }] });
+  const returnedWithoutUrge = session({ outcome: 'returned' });
+  const completedWithUrge = session({ outcome: 'completed', pauses: [{ type: 'urge', startTime: Date.now(), durationSeconds: 1 }] });
+  const failed = session({ outcome: 'failed' });
+  const validPause = session({ pauses: [{ type: 'valid', startTime: Date.now(), durationSeconds: 1 }] });
+  const namedEscape = session({ actualEscapeRoutes: ['Phone'] });
+  const legacyNamedEscape = session({ actualEscapeRoute: 'Phone' });
+  const predictedEscape = session({ predictedEscapeRoute: 'Phone' });
+
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(zeroTargetClean, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(veryLongClean, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(legacyClean, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(exactlyOneMinute, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(validPause, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(predictedEscape, [], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(namedEscape, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(legacyNamedEscape, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(completedWithUrge, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(returnedWithoutUrge, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(failed, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(session({ durationSeconds: 59 }), [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(session({ isEmergencyUrge: true }), [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(session({ mode: 'Recovery' }), [], {}, true, '1.0.0'), false);
+});
+
+test('rating prompt waits for the first non-manual qualifying Clean rep after onboarding', () => {
+  const clean = session();
+  const returned = session({ outcome: 'returned', pauses: [{ type: 'urge', startTime: Date.now(), durationSeconds: 1 }] });
+  const priorValidPause = session({ id: 'prior-valid-pause', pauses: [{ type: 'valid', startTime: Date.now(), durationSeconds: 1 }] });
+  const priorNamedEscape = session({ id: 'prior-named-escape', actualEscapeRoutes: ['Phone'] });
+  const manualClean = session({ id: 'manual-clean', isManual: true });
+
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [returned, manualClean], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [priorValidPause], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [priorNamedEscape], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [session({ id: 'prior-clean' })], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(manualClean, [], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);
 });

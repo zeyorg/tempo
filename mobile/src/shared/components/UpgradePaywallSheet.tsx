@@ -5,9 +5,12 @@ import { PAYWALL_LIVE, PaywallPlan } from '../constants/paywall';
 import { PaywallView } from './PaywallView';
 import { COLORS } from '../lib/colors';
 import { type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../../modules/revenueCat';
+import type { PaywallSurface } from '../constants/posthog';
+import { track } from '../lib/posthog';
 
 export function UpgradePaywallSheet({
   visible,
+  surface,
   onClose,
   onPurchase,
   onRestorePurchases,
@@ -15,6 +18,7 @@ export function UpgradePaywallSheet({
   hasPremiumEntitlement = false,
 }: {
   visible: boolean;
+  surface: PaywallSurface;
   onClose: () => void;
   onPurchase?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
   onRestorePurchases?: () => Promise<RevenueCatResult>;
@@ -36,12 +40,18 @@ export function UpgradePaywallSheet({
     }
   }, [billingStatus?.status, hasPremiumEntitlement, onClose, visible]);
 
+  useEffect(() => {
+    if (visible) track('paywall_viewed', { surface });
+  }, [surface, visible]);
+
   const handleSelectPlan = (plan: PaywallPlan) => {
+    track('paywall_plan_selected', { surface, plan });
     setSelectedPlan(plan);
   };
 
   const handlePurchase = async () => {
     if (busy) return;
+    track('paywall_continue', { surface, plan: selectedPlan });
     if (!onPurchase) {
       setBillingStatus({ status: 'error', message: 'Purchases are unavailable right now.' });
       return;
@@ -78,14 +88,19 @@ export function UpgradePaywallSheet({
     }
   };
 
+  const handleClose = () => {
+    track('paywall_dismissed', { surface, plan: selectedPlan });
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={handleClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.paper }} edges={['top', 'bottom']}>
         <PaywallView
           selectedPlan={selectedPlan}
           onSelectPlan={handleSelectPlan}
           onContinue={handlePurchase}
-          onClose={onClose}
+          onClose={handleClose}
           onRestorePurchases={onRestorePurchases ? handleRestore : undefined}
           billingStatus={billingStatus}
           revenueCatPlanDetails={revenueCatPlanDetails}

@@ -132,7 +132,7 @@ function isUserPreferences(value: unknown): boolean {
   ];
   const stringKeys = [
     'defaultEscapeRoute', 'customDefaultEscapeRoute', 'onboardingPaywallChoice', 'trainingTime', 'focusGoal',
-    'focusArchetype',
+    'focusArchetype', 'ratingPromptedVersion',
   ];
   const numberKeys = ['seenLadderLevel', 'trainingFrequency', 'ratingPromptedAt'];
   if (!isOptionalFieldsValid(value, booleanKeys, item => typeof item === 'boolean') ||

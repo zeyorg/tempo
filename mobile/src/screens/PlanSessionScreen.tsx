@@ -849,6 +849,7 @@ export function PlanSession({
       onCancel={() => setCustomDurationOpen(false)}
     />
     <UpgradePaywallSheet
+      surface="plan_session"
       visible={paywallOpen}
       hasPremiumEntitlement={hasPremiumEntitlement}
       onClose={() => setPaywallOpen(false)}

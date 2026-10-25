@@ -1,11 +1,20 @@
 import { Linking, Platform } from 'react-native';
-import { UserPreferences } from '../types';
+import { SessionData, UserPreferences } from '../types';
+import { getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
 // ponytail: Tempo has no App Store Connect listing yet. Fill in the numeric app ID
 // once one exists; until then Part B's Settings row no-ops.
 const IOS_APP_STORE_ID = '';
 
 const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
+
+function isReviewEligibleCleanRep(session: SessionData): boolean {
+  return !session.isManual &&
+    isCountableFocusRep(session) &&
+    getRepStatus(session) === 'completed' &&
+    getUrgeCount(session) === 0 &&
+    getSessionEscapeRoute(session) === null;
+}
 
 // expo-store-review loaded dynamically so the web bundle stays healthy, matching the
 // plain `await import(...)` pattern used for optional native modules
@@ -26,13 +35,27 @@ async function getStoreReview() {
   return cachedModule || null;
 }
 
-/** Pure gate: has enough time passed since the last ambient rating request? */
-export function shouldRequestAppStoreRating(preferences: UserPreferences | undefined): boolean {
+/** Pure gate: has this app version been asked, and has the cooldown elapsed? */
+export function shouldRequestAppStoreRating(preferences: UserPreferences | undefined, appVersion: string): boolean {
   if (Platform.OS === 'web') return false;
+  if (preferences?.ratingPromptedVersion === appVersion) return false;
   const promptedAt = preferences?.ratingPromptedAt;
   if (!promptedAt) return true;
   const cooldownMs = RATING_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
   return Date.now() - promptedAt >= cooldownMs;
+}
+
+export function shouldQueueAppStoreRating(
+  session: SessionData,
+  previousSessions: SessionData[],
+  preferences: UserPreferences | undefined,
+  onboardingComplete: boolean,
+  appVersion: string,
+): boolean {
+  return onboardingComplete &&
+    isReviewEligibleCleanRep(session) &&
+    !previousSessions.some(isReviewEligibleCleanRep) &&
+    shouldRequestAppStoreRating(preferences, appVersion);
 }
 
 /** Part A: the ambient/passive call. Never wire this to a button tap — Apple explicitly

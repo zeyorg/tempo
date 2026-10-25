@@ -1,6 +1,7 @@
 import { getPremiumGateCtaLabel } from './premiumGate';
 
-export type PaywallPlan = 'annual' | 'monthly' | 'weekly';
+export const PAYWALL_PLANS = ['annual', 'monthly', 'weekly'] as const;
+export type PaywallPlan = (typeof PAYWALL_PLANS)[number];
 export type PaywallChoice = PaywallPlan | 'free';
 
 // Internal EAS profiles explicitly opt into per-profile beta access; other builds

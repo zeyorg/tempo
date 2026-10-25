@@ -39,6 +39,7 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
+import { track } from '../shared/lib/posthog';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -847,6 +848,7 @@ export function TimerView({
     if (state === 'urge' && urgeLeft === 0 && !surfCompleteFired) {
       setSurfCompleteFired(true);
       fireHaptic('surfComplete');
+      track('urge_surf_completed');
     }
   }, [state, urgeLeft, surfCompleteFired]);
 
@@ -1007,6 +1009,7 @@ export function TimerView({
           returned: true,
         }),
       ]);
+      track('rep_returned');
     }
     setState('running');
     setPauseStart(null);
@@ -1058,6 +1061,8 @@ export function TimerView({
     setUrgeLeft(30);
     setSurfCompleteFired(false);
     setState('urge');
+    track('urge_surf_started');
+    track('urge_logged', { context: 'during_rep' });
   };
 
   // Moved out of the wall-clock effect (TEM-253) so it can be invoked from
@@ -1104,6 +1109,8 @@ export function TimerView({
       pushRegistrationSuppressedRef.current = true;
       if (liveActivityId) void cancelLiveActivityPush(liveActivityId);
     }
+    track('urge_logged', { context: 'during_rep' });
+    track('rep_returned');
     fireHaptic('return');
     if (reduceMotion) {
       pulse.value = 1;
