@@ -165,6 +165,17 @@ test('a recovered rep marks the inferred comeback length as estimated on Rate', 
 });
 
 test('a deliberate finish after a short return says it finished on Rate, and saves Returned', async ({ page }) => {
+  const externalRequests: string[] = [];
+  await page.route('**/*', async route => {
+    const requestUrl = new URL(route.request().url());
+    if (requestUrl.hostname === '127.0.0.1' || requestUrl.hostname === 'localhost') {
+      await route.continue();
+      return;
+    }
+    externalRequests.push(requestUrl.origin);
+    await route.abort();
+  });
+
   await startRepFromDashboard(page);
   await page.getByRole('button', { name: 'I want to escape. Start an urge surf' }).click();
   const returnButton = page.getByRole('button', { name: 'Return to task', exact: true });
@@ -180,10 +191,50 @@ test('a deliberate finish after a short return says it finished on Rate, and sav
   await expect(sheetTitle.or(subSixtyWarning)).toBeVisible();
   if (await subSixtyWarning.isVisible()) await finishEarly.click();
   await expect(sheetTitle).toBeVisible();
-  await page.getByRole('button', { name: 'Finish rep', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Finish this rep early?' });
+  const finishButton = dialog.getByRole('button', { name: 'Finish rep', exact: true });
+  const keepGoingButton = dialog.getByRole('button', { name: 'Keep going', exact: true });
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(finishButton).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(keepGoingButton).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(finishButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(keepGoingButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(finishButton).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(finishEarly).toBeFocused();
+
+  await finishEarly.click();
+  await expect(subSixtyWarning).toBeVisible();
+  await finishEarly.click();
+  await expect(dialog).toBeVisible();
+  await expect(finishButton).toBeFocused();
+  const finishButtonBox = await finishButton.boundingBox();
+  expect(finishButtonBox).not.toBeNull();
+  await page.mouse.move(20, 200);
+  await page.mouse.down();
+  await page.mouse.move(finishButtonBox!.x + finishButtonBox!.width / 2, finishButtonBox!.y + finishButtonBox!.height / 2);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(20, 200);
+  await expect(dialog).toHaveCount(0);
+  await expect(finishEarly).toBeFocused();
+
+  await finishEarly.click();
+  await expect(subSixtyWarning).toBeVisible();
+  await finishEarly.click();
+  await expect(dialog).toBeVisible();
+  await expect(finishButton).toBeFocused();
+  await finishButton.click();
 
   await expect(page.getByRole('button', { name: 'Save Rep', exact: true })).toBeVisible();
   await expect(page.getByText(/^Finished · back on task \d+\.\d min$/)).toBeVisible();
   await page.getByRole('button', { name: 'Save Rep', exact: true }).click();
   await expect.poll(() => latestSavedOutcome(page), { timeout: 10_000 }).toBe('returned');
+  expect(externalRequests).toEqual([]);
 });

@@ -153,6 +153,24 @@ test('a legacy Clean rep with an urge stays in the Clean total but not longest c
   assert.strictEqual(metrics.longestCleanRep, 0);
 });
 
+test('a legacy Clean rep with a named escape route stays completed but not longest clean rep', () => {
+  const legacyCleanWithRoute = session({
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    actualEscapeRoutes: ['Phone'],
+  });
+  const actualClean = session({
+    outcome: 'completed',
+    durationSeconds: 25 * 60,
+    targetDurationMinutes: 25,
+  });
+  const metrics = getFocusRepMetrics([legacyCleanWithRoute, actualClean]);
+
+  assert.strictEqual(metrics.completedReps, 2, 'the historical completed count stays unchanged');
+  assert.strictEqual(metrics.longestCleanRep, 25);
+});
+
 test('escaped outcome saves as failed', () => {
   const escaped = session({ outcome: 'failed', pauses: [] });
   assert.strictEqual(getRepStatus(escaped), 'failed');

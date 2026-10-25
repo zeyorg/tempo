@@ -238,7 +238,7 @@ const reactNative: any = {
     setAccessibilityFocus: (tag: unknown) => { runtime.legacyFocusCalls.push(tag); },
   },
   findNodeHandle: (node: unknown) => node,
-  Pressable: dummy,
+  Pressable: 'Pressable',
   Text: dummy,
   View: dummy,
 };
@@ -1176,7 +1176,55 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   mount.unmount();
 }));
 
+test('TEM-292: a backdrop tap dismisses with press-region semantics', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the finish-early sheet has a backdrop');
+  assert.strictEqual(scrim.type, 'Pressable', 'the backdrop uses tap-region semantics');
+  assert.strictEqual(typeof scrim.props.onPress, 'function', 'a tap dismisses the sheet');
+  assert.strictEqual(scrim.props.onStartShouldSetResponder, undefined, 'the backdrop does not own drags that end over the sheet');
+  scrim.props.onPress();
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'a backdrop tap closes the sheet');
+  mount.unmount();
+}));
+
+test('TEM-292: web backdrop uses pointer-release semantics without joining keyboard focus', async () => withRuntime(async () => {
+  runtime.platform = 'web';
+  const mount = mountTimer(makeProps());
+  await settle();
+  openFinishEarlySheet(mount);
+  const scrim = findElement(mount.tree, node => node.props?.style?.backgroundColor === 'rgba(247,244,240,0.85)');
+  assert.ok(scrim, 'the web finish-early sheet has a backdrop');
+  assert.strictEqual(scrim.props.onPress, undefined, 'the web backdrop is not a focusable Pressable');
+  assert.strictEqual(typeof scrim.props.onPointerUp, 'function', 'a pointer release over the scrim dismisses the sheet');
+  assert.strictEqual(scrim.props.onClick, undefined, 'the backdrop has no keyboard-activated click behavior');
+  assert.strictEqual(scrim.props.tabIndex, undefined, 'the backdrop is omitted from the web keyboard focus order');
+  scrim.props.onPointerUp();
+  mount.render();
+  assert.strictEqual(findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true), null, 'a web backdrop click closes the sheet');
+  mount.unmount();
+}));
+
+test('TEM-292: the start intro is removed while the finish-early sheet is open', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({ startBadge: { repNumber: 1, consistencyLabel: 'Week 1' } }));
+  try {
+    await settle();
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Now training'), 'the start intro is visible before opening the sheet');
+
+    openFinishEarlySheet(mount);
+
+    assert.ok(findElement(mount.tree, node => node.props?.children === 'Finish this rep early?'), 'the finish-early sheet is open');
+    assert.strictEqual(findElement(mount.tree, node => node.props?.children === 'Now training'), null, 'the start intro is removed while the sheet is open');
+  } finally {
+    mount.unmount();
+  }
+}));
+
 test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
   const mount = mountTimer(makeProps());
   await settle();
   openFinishEarlySheet(mount);
@@ -1291,6 +1339,21 @@ test('TEM-320: TimerView comeback line shows the time left until the return bank
   assert.strictEqual(comebackLineIn(banked.tree)?.props.children, 'Return banked · the comeback counts');
   assert.strictEqual(trainingMetrics.hasMeaningfulReturn({ ...RETURN_SESSION_BASE, durationSeconds: 450, pauses: [RETURN_AT_2_30] }), true);
   banked.unmount();
+}));
+
+test('TEM-320: TimerView countdown uses the longest of multiple recorded returns', async () => withRuntime(async () => {
+  const pauses = [
+    { ...RETURN_AT_2_30, startTime: RETURN_AT_2_30.startTime - 120_000, pausedAtElapsedSeconds: 30, returnedToFocusAtElapsedSeconds: 60 },
+    { ...RETURN_AT_2_30, startTime: RETURN_AT_2_30.startTime + 120_000, pausedAtElapsedSeconds: 170, returnedToFocusAtElapsedSeconds: 200 },
+  ];
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 250, pauses },
+    resumeState: runningResumeState({ accumulatedMs: 250_000, runStartMs: runtime.now }),
+  }));
+  await settle();
+
+  assert.strictEqual(comebackLineIn(mount.tree)?.props.children, 'Stay focused 2 min more · return in progress');
+  mount.unmount();
 }));
 
 test('TEM-320: TimerView comeback line stays one line in tabular numerals at text-sm, with a 12px shrink floor', async () => withRuntime(async () => {

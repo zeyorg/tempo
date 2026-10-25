@@ -5,6 +5,12 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error('PLAYWRIGHT_PORT must be an integer between 1024 and 65535.');
 }
 const webUrl = `http://127.0.0.1:${port}`;
+const webServerEnv = { ...process.env };
+for (const name of Object.keys(webServerEnv)) {
+  if (name.startsWith('EXPO_PUBLIC_')) webServerEnv[name] = '';
+}
+webServerEnv.EXPO_NO_DOTENV = '1';
+webServerEnv.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK = 'true';
 
 export default defineConfig({
   testDir: '.',
@@ -17,7 +23,7 @@ export default defineConfig({
   webServer: {
     cwd: '..',
     command: `npx expo start --web --port ${port} --localhost`,
-    env: { EXPO_PUBLIC_BETA_PREMIUM_UNLOCK: 'true' },
+    env: webServerEnv,
     url: webUrl,
     timeout: 120_000,
     reuseExistingServer: false,

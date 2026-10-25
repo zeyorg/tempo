@@ -134,6 +134,25 @@ test('a legacy Clean rep with an urge does not inflate the longest clean record'
   assert.strictEqual(cleanRecord?.value, '25m');
 });
 
+test('a legacy Clean rep with a named escape route does not inflate the longest clean record', () => {
+  const legacyCleanWithRoute = baseSession({
+    outcome: 'completed',
+    durationSeconds: 45 * 60,
+    targetDurationMinutes: 45,
+    actualEscapeRoute: 'Phone',
+  });
+  const actualClean = baseSession({
+    outcome: 'completed',
+    durationSeconds: 25 * 60,
+    targetDurationMinutes: 25,
+    pauses: [],
+  });
+
+  const cleanRecord = getPersonalRecords([legacyCleanWithRoute, actualClean]).find(record => record.kind === 'clean');
+  assert.ok(cleanRecord, 'a real Clean rep should still produce a record');
+  assert.strictEqual(cleanRecord?.value, '25m');
+});
+
 // F-130: manual/backfilled entries never happened live, so they must not set a
 // fuse, clean, or returns record -- mirrors the existing !isManual guard in
 // stamina.ts / urgeInsights.ts / logFilters.ts. The range record is unaffected

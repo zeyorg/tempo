@@ -20,15 +20,47 @@ function apnsEnvironment(): 'sandbox' | 'production' {
 
 // Per-activity order: an upsert and a cancel for one activity must land in call order, or a stale target_at can outlive a pause.
 const liveActivityPushQueues = new Map<string, Promise<void>>();
+const LIVE_ACTIVITY_PUSH_MUTATION_TIMEOUT_MS = 10_000;
 
-function serializeLiveActivityPushMutation(activityId: string, mutation: () => Promise<void>): Promise<void> {
-  const operation = (liveActivityPushQueues.get(activityId) ?? Promise.resolve()).then(mutation);
+async function runLiveActivityPushMutationWithDeadline(mutation: (signal: AbortSignal, markRequestStarted: () => void) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  let requestStarted = false;
+  const timeout = setTimeout(() => {
+    console.warn('[tempo] live activity push mutation timed out.');
+    if (!requestStarted) controller.abort();
+  }, LIVE_ACTIVITY_PUSH_MUTATION_TIMEOUT_MS);
+  try {
+    await mutation(controller.signal, () => { requestStarted = true; });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function serializeLiveActivityPushMutation(activityId: string, mutation: (signal: AbortSignal, markRequestStarted: () => void) => Promise<void>): Promise<void> {
+  const operation = (liveActivityPushQueues.get(activityId) ?? Promise.resolve())
+    .then(() => runLiveActivityPushMutationWithDeadline(mutation));
   const tail = operation.then(() => undefined, () => undefined);
   liveActivityPushQueues.set(activityId, tail);
   void tail.then(() => {
     if (liveActivityPushQueues.get(activityId) === tail) liveActivityPushQueues.delete(activityId);
   });
   return operation;
+}
+
+const PUSH_PREFLIGHT_ABORTED = Symbol('push-preflight-aborted');
+
+async function awaitPushPreflight<T>(operation: Promise<T>, signal: AbortSignal): Promise<T | typeof PUSH_PREFLIGHT_ABORTED> {
+  if (signal.aborted) return PUSH_PREFLIGHT_ABORTED;
+  let onAbort!: () => void;
+  const aborted = new Promise<typeof PUSH_PREFLIGHT_ABORTED>(resolve => {
+    onAbort = () => resolve(PUSH_PREFLIGHT_ABORTED);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([operation, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
 }
 
 type LiveActivityPushRegistration = {
@@ -53,31 +85,39 @@ type LiveActivityPushRegistration = {
  *  Anonymous users have no row by design. Registration failure never blocks
  *  starting a rep. */
 export function registerLiveActivityPushToken(params: LiveActivityPushRegistration): Promise<void> {
-  return serializeLiveActivityPushMutation(params.activityId, () => registerLiveActivityPushTokenNow(params));
+  return serializeLiveActivityPushMutation(params.activityId, (signal, markRequestStarted) => registerLiveActivityPushTokenNow(params, signal, markRequestStarted));
 }
 
-async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistration): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const expectedUserId = await params.expectedUserId;
+async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistration, signal: AbortSignal, markRequestStarted: () => void): Promise<void> {
+  if (!isSupabaseConfigured || signal.aborted) return;
+  const expectedUserId = await awaitPushPreflight(Promise.resolve(params.expectedUserId), signal);
+  if (signal.aborted || expectedUserId === PUSH_PREFLIGHT_ABORTED) return;
   let userId: string | null;
   try {
-    userId = await getSyncUserId();
+    const verifiedUserId = await awaitPushPreflight(getSyncUserId(), signal);
+    if (signal.aborted || verifiedUserId === PUSH_PREFLIGHT_ABORTED) return;
+    userId = verifiedUserId;
   } catch (error) {
-    console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
     return;
   }
+  if (signal.aborted) return;
   if (userId !== expectedUserId) return;
 
   if (userId) {
     let deviceId: string;
     try {
-      deviceId = await getDeviceId();
+      const resolvedDeviceId = await awaitPushPreflight(getDeviceId(), signal);
+      if (signal.aborted || resolvedDeviceId === PUSH_PREFLIGHT_ABORTED) return;
+      deviceId = resolvedDeviceId;
     } catch (error) {
-      console.warn('[tempo] failed to load live activity device id:', error instanceof Error ? error.message : error);
+      if (!signal.aborted) console.warn('[tempo] failed to load live activity device id:', error instanceof Error ? error.message : error);
       return;
     }
+    if (signal.aborted) return;
     if (params.isStillCurrent && !params.isStillCurrent()) return;
     const targetAt = new Date(params.virtualStartDate.getTime() + params.targetMinutes * 60_000);
+    markRequestStarted();
     const { error } = await supabase.from('live_activity_push_tokens').upsert({
       activity_id: params.activityId,
       user_id: userId,
@@ -89,12 +129,15 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
       target_at: targetAt.toISOString(),
       sent_at: null,
       apns_status: null,
-    });
+    }).abortSignal(signal);
+    if (signal.aborted) return;
     if (error) {
       console.warn('[tempo] failed to register live activity push token:', error.message);
     } else if (params.isStillCurrent && !params.isStillCurrent()) {
       // A rep that ended mid-upsert was deactivated before this row existed.
-      await cancelLiveActivityPushNow(params.activityId);
+      // The upsert may have consumed its deadline, so give the sequential cleanup its own preflight window.
+      await runLiveActivityPushMutationWithDeadline((cleanupSignal, markCleanupRequestStarted) =>
+        cancelLiveActivityPushNow(params.activityId, cleanupSignal, markCleanupRequestStarted));
     }
     return;
   }
@@ -122,28 +165,34 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
  *  registerLiveActivityPushToken's upsert (which resets sent_at to null with
  *  a freshly rebased target_at). No-ops for anon users, matching
  *  registerLiveActivityPushToken -- there is no row to deactivate. */
-async function cancelLiveActivityPushNow(activityId: string): Promise<void> {
-  if (!isSupabaseConfigured) return;
+async function cancelLiveActivityPushNow(activityId: string, signal: AbortSignal, markRequestStarted: () => void): Promise<void> {
+  if (!isSupabaseConfigured || signal.aborted) return;
   let userId: string | null;
   try {
-    userId = await getSyncUserId();
+    const verifiedUserId = await awaitPushPreflight(getSyncUserId(), signal);
+    if (signal.aborted || verifiedUserId === PUSH_PREFLIGHT_ABORTED) return;
+    userId = verifiedUserId;
   } catch (error) {
-    console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
     return;
   }
+  if (signal.aborted) return;
   if (!userId) return;
 
+  markRequestStarted();
   const { error } = await supabase
     .from('live_activity_push_tokens')
     .update({ sent_at: new Date().toISOString() })
     .eq('activity_id', activityId)
-    .is('sent_at', null);
+    .is('sent_at', null)
+    .abortSignal(signal);
+  if (signal.aborted) return;
   if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
 }
 
 /** Queued deactivation: waits for any pending mutation on this activity, then cancels its push row. */
 export function cancelLiveActivityPush(activityId: string): Promise<void> {
-  return serializeLiveActivityPushMutation(activityId, () => cancelLiveActivityPushNow(activityId));
+  return serializeLiveActivityPushMutation(activityId, (signal, markRequestStarted) => cancelLiveActivityPushNow(activityId, signal, markRequestStarted));
 }
 
 /** Ends the native Live Activity and deactivates its server push row. Never

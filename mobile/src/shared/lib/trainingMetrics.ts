@@ -215,7 +215,7 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
   // getRepStatus === 'completed') say it was not Clean.
   const cleanReps = focusSessions.filter(session =>
     getRepStatus(session) === 'completed' &&
-    getUrgeCount(session) === 0 &&
+    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
     getValidPauseCount(session) === 0
   );
   const longestCleanRep = cleanReps.reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);

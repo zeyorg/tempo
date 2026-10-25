@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, AppState, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Modal, Platform, Pressable, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BookmarkPlus, CalendarDays, Check, Minus, Pause, Play, Plus, Square } from 'lucide-react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -228,7 +228,7 @@ export function TimerView({
   const finishEarlyTriggerRef = useRef<View>(null);
   const finishEarlyWasOpenRef = useRef(false);
   useEffect(() => {
-    if (Platform.OS === 'web') return; // react-native-web has no sendAccessibilityEvent, and web has no VoiceOver focus to move
+    if (Platform.OS === 'web') return; // The web Modal owns keyboard focus; native assistive technology uses AccessibilityInfo.
     if (finishEarlyWasOpenRef.current === finishEarlyVisible) return;
     finishEarlyWasOpenRef.current = finishEarlyVisible;
     // shortcut: fixed delay matches the sheet's animation instead of its completion, and reduced motion waits it too, upgrade to a Reanimated animation callback if the device check misses focus.
@@ -1225,10 +1225,9 @@ export function TimerView({
     const reachedTarget = target > 0 && elapsed >= target;
     // getUrgeComebackSeconds (trainingMetrics.ts) treats elapsed as the rep's duration, so the live bar matches final scoring.
     const liveRep = { durationSeconds: elapsed };
-    const sinceLastReturn = getUrgeComebackSeconds(returnedUrges[returnedUrges.length - 1], liveRep);
-    const anyBanked = returnedUrges.some(urge => getUrgeComebackSeconds(urge, liveRep) >= minimumReturnSeconds);
-    const banked = reachedTarget || anyBanked;
-    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - sinceLastReturn) };
+    const longestComebackSeconds = Math.max(...returnedUrges.map(urge => getUrgeComebackSeconds(urge, liveRep)));
+    const banked = reachedTarget || longestComebackSeconds >= minimumReturnSeconds;
+    return { banked, remainingSeconds: Math.max(0, minimumReturnSeconds - longestComebackSeconds) };
   }, [pauses, elapsed, target]);
 
   const subline = isRecovery
@@ -1243,10 +1242,68 @@ export function TimerView({
   const timerMeta = target > 0
     ? `${timerPastTarget ? (isRecovery ? 'Reset complete' : 'Target hit') : isRecovery ? 'Reset in' : ''} ${formatClock(elapsed)}`.trim()
     : isRecovery ? 'Reset time' : 'Rep time';
+  const finishEarlySheetContent = (
+    <View
+      pointerEvents="box-none"
+      // Native VoiceOver/TalkBack ignores the timer behind the sheet; web uses Modal's dialog semantics.
+      accessibilityViewIsModal={Platform.OS !== 'web'}
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
+    >
+      {Platform.OS === 'web' ? (
+        <View
+          onPointerUp={() => setFinishEarlyVisible(false)}
+          // Keep the web scrim out of keyboard focus while preserving pointer-release region semantics.
+          accessible={false}
+          style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
+        />
+      ) : (
+        <Pressable
+          onPress={() => setFinishEarlyVisible(false)}
+          // Keep going is the labeled dismiss; the native backdrop only handles taps, not drag releases.
+          accessible={false}
+          style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
+        />
+      )}
+      <Animated.View
+        entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
+        exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
+        className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
+      >
+        <Text
+          ref={finishEarlyTitleRef}
+          accessibilityRole="header"
+          className="mb-1 text-lg font-bold text-ink"
+        >
+          {isRecovery ? 'End this reset early?' : 'Finish this rep early?'}
+        </Text>
+        <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
+          Elapsed {formatClock(elapsed)} · {isRecovery
+            ? 'Ends the reset now.'
+            : pauses.some(p => p.type === 'urge')
+              ? 'You handled an urge and came back. Logs as Returned.'
+              : 'Task complete, no urges. Logs as a clean rep.'}
+        </Text>
+        <MotionPressable
+          onPress={() => { setFinishEarlyVisible(false); finish(); }}
+          accessibilityRole="button"
+          className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
+        >
+          <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
+        </MotionPressable>
+        <MotionPressable
+          onPress={() => setFinishEarlyVisible(false)}
+          accessibilityRole="button"
+          className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
+        >
+          <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
+        </MotionPressable>
+      </Animated.View>
+    </View>
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-paper">
-      {introVisible && startBadge && (
+      {introVisible && startBadge && !finishEarlyVisible && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -1710,47 +1767,17 @@ export function TimerView({
 
       {/* TEM-54: In-app sheet replaces window.confirm for "I'm done early" */}
       {finishEarlyVisible && (
-        <View
-          pointerEvents="box-none"
-          // Full-screen takeover: VoiceOver ignores the timer behind the sheet while it is up.
-          accessibilityViewIsModal
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80 }}
-        >
-          <Pressable
-            onPress={() => setFinishEarlyVisible(false)}
-            // Tap-only scrim: VoiceOver skips it, since Keep going is the labeled dismiss.
-            accessible={false}
-            style={{ flex: 1, backgroundColor: 'rgba(247,244,240,0.85)' }}
-          />
-          <Animated.View
-            entering={SlideInDown.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_ENTER_MS).easing(FINISH_EARLY_SHEET_EASING)}
-            exiting={FadeOut.duration(reduceMotion ? motion.duration.instant : FINISH_EARLY_SHEET_EXIT_MS)}
-            className="rounded-t-2xl border border-rule bg-paper-lift px-5 pb-9 pt-5"
+        Platform.OS === 'web' ? (
+          <Modal
+            visible={true}
+            transparent={true}
+            animationType="none"
+            accessibilityLabel={isRecovery ? 'End this reset early?' : 'Finish this rep early?'}
+            onRequestClose={() => setFinishEarlyVisible(false)}
           >
-            <Text ref={finishEarlyTitleRef} accessibilityRole="header" className="mb-1 text-lg font-bold text-ink">{isRecovery ? 'End this reset early?' : 'Finish this rep early?'}</Text>
-            <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
-              Elapsed {formatClock(elapsed)} · {isRecovery
-                ? 'Ends the reset now.'
-                : pauses.some(p => p.type === 'urge')
-                  ? 'You handled an urge and came back. Logs as Returned.'
-                  : 'Task complete, no urges. Logs as a clean rep.'}
-            </Text>
-            <MotionPressable
-              onPress={() => { setFinishEarlyVisible(false); finish(); }}
-              accessibilityRole="button"
-              className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"
-            >
-              <Text className="text-base font-bold text-paper">{isRecovery ? 'End reset' : 'Finish rep'}</Text>
-            </MotionPressable>
-            <MotionPressable
-              onPress={() => setFinishEarlyVisible(false)}
-              accessibilityRole="button"
-              className="min-h-[52px] items-center justify-center rounded-[14px] border border-rule bg-paper"
-            >
-              <Text className="text-base font-semibold text-ink-mute">Keep going</Text>
-            </MotionPressable>
-          </Animated.View>
-        </View>
+            {finishEarlySheetContent}
+          </Modal>
+        ) : finishEarlySheetContent
       )}
 
       <ConfirmSheet

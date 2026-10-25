@@ -52,6 +52,14 @@ test('getUrgeComebackSeconds falls back to the span from the urge when no return
   assert.strictEqual(getUrgeComebackSeconds(session.pauses![0], session), 240);
 });
 
+test('recovered reps preserve the legacy wall-clock scoring fallback when no return was recorded', () => {
+  const session = { ...rep([urge(120)], 600), recoveredFromStaleRep: true };
+  assert.strictEqual(getUrgeComebackSeconds(session.pauses![0], session), 480);
+  assert.strictEqual(hasMeaningfulReturn(session), true);
+  assert.strictEqual(deriveLiveRepOutcome(session), 'returned');
+  assert.strictEqual(deriveLiveRepOutcome(session), deriveLiveRepOutcome({ ...session, recoveredFromStaleRep: false }));
+});
+
 test('getUrgeComebackSeconds never goes negative when the return is after the end', () => {
   assert.strictEqual(getUrgeComebackSeconds(urge(400, 400), { durationSeconds: 360 }), 0);
 });

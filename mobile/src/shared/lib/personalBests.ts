@@ -1,12 +1,14 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
 import {
+  canSaveAsClean,
   getFirstUrgeMinute,
   getRepStatus,
   getUrgeCount,
   getValidPauseCount,
   isCountableFocusRep,
 } from './trainingMetrics';
+import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type PersonalBestKind = 'range' | 'fuse' | 'clean' | 'returns';
 
@@ -22,7 +24,7 @@ function isCleanRep(session: SessionData): boolean {
   return (
     isCountableFocusRep(session) &&
     getRepStatus(session) === 'completed' &&
-    getUrgeCount(session) === 0 &&
+    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
     getValidPauseCount(session) === 0
   );
 }

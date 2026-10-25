@@ -197,7 +197,7 @@ test('Rate: a rep with an urge cannot be saved as Clean, and Returned still need
 
 test('Rate: removing the last urge from a recovered rep allows Clean without selecting it', async ({ page }) => {
   const startTime = Date.now() - 11 * 60 * 60 * 1000;
-  const savedAt = startTime + 5 * 60 * 1000;
+  const savedAt = startTime + 11 * 60 * 1000;
   await page.addInitScript(({ startTime, savedAt }) => {
     localStorage.setItem('tempo_user_state', JSON.stringify({
       version: 1,
@@ -215,7 +215,7 @@ test('Rate: removing the last urge from a recovered rep allows Clean without sel
       screen: 'timer',
       sessionConfig: { id: 'tem318-stale-rep', type: 'Focus', mode: 'Moderate', depth: 'Deep', startTime, goal: 'TEM318 stale rep', category: 'Work' },
       repState: 'running',
-      accumulatedMs: 4 * 60 * 1000,
+      accumulatedMs: 10 * 60 * 1000,
       runStartMs: savedAt - 60 * 1000,
       pauses: [],
       pauseStart: null,
@@ -233,6 +233,7 @@ test('Rate: removing the last urge from a recovered rep allows Clean without sel
   await page.getByRole('button', { name: 'Add an urge' }).click();
   await expectDisabled(page, 'Clean');
   await expectHint(page, true);
+  await expectChosen(page, 'Escaped');
   await page.getByRole('button', { name: 'Remove an urge' }).click();
   await expectEnabled(page, 'Clean');
   await expectNotChosen(page, 'Clean');

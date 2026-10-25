@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { canSaveAsClean, canSelectClean, getRateComebackLine, hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, getRateComebackLine, hasMeaningfulReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -139,7 +139,11 @@ export function RateSession({
   // "meaningful return" guard must both read the edited duration, not the
   // original measured one, or trimming the tail after the outcome was first
   // derived leaves a stale outcome saved against the new duration.
-  const sessionForOutcome = { ...activeSession, durationSeconds: editedDurationSeconds } as SessionData;
+  const sessionForOutcome = {
+    ...activeSession,
+    durationSeconds: editedDurationSeconds,
+    endTime: (activeSession.startTime || Date.now()) + editedDurationSeconds * 1000,
+  } as SessionData;
   const recoveredSessionForOutcome = {
     ...sessionForOutcome,
     targetDurationMinutes: editedTargetMinutes || undefined,
@@ -157,19 +161,21 @@ export function RateSession({
     isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome),
   );
   const outcomeManuallySetRef = useRef(false);
-  // A blocked Clean falls back to Returned only with a real return, else Escaped.
-  // Derived rather than stored, so it follows the live urges. Removing a blocker does not
-  // restore the Clean pick: cleanRetired stays set until the user taps Clean.
-  const cleanFallbackOutcome: RepOutcome =
-    hadUrge && hasMeaningfulReturn(isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome) ? 'returned' : 'failed';
+  // A refused Clean keeps a stored non-Clean outcome; scoring keeps the existing wall-clock fallback.
+  // Recovered timing is display/selection context only and is never saved as a recorded return.
+  // Removing a blocker does not restore the Clean pick: cleanRetired stays set until the user taps Clean.
+  const cleanFallbackRep = isRecoveredRep
+    ? { ...recoveredSessionForOutcome, pauses: recoveredUrgePauses }
+    : sessionForOutcome;
+  const cleanFallbackOutcome = refusedCleanFallback(activeSession.outcome, cleanFallbackRep);
   const selectedOutcome: RepOutcome =
     !isRecovery && pickedOutcome === 'completed' && !canSelectClean(urgePauses.length, routes.length, cleanRetired)
       ? cleanFallbackOutcome
       : pickedOutcome;
 
-  // What Save stores for the selected outcome, so the Rate line describes saved data. A recovered rep keeps its synthesized return only when Returned is picked.
+  // Only use synthesized timing for an estimated display; a Returned rep without a saved return uses the no-recorded-return copy.
   const comebackRep = isRecoveredRep
-    ? { ...recoveredSessionForOutcome, pauses: selectedOutcome === 'returned' ? recoveredPausesWithReturn : recoveredUrgePauses }
+    ? { ...recoveredSessionForOutcome, pauses: selectedOutcome === 'returned' ? recoveredUrgePauses : recoveredPausesWithReturn }
     : sessionForOutcome;
 
   // Re-derive the outcome whenever the edited duration changes, unless the
@@ -310,7 +316,7 @@ export function RateSession({
     const pauseSource = isRecoveredRep
       ? [
           ...(activeSession.pauses || []).filter(p => p.type !== 'urge'),
-          ...(selectedOutcome === 'returned' ? recoveredPausesWithReturn : recoveredUrgePauses),
+          ...recoveredUrgePauses,
         ]
       : activeSession.pauses;
     const updatedPauses = pauseSource?.map(p => {
