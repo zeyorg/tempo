@@ -1,7 +1,6 @@
 import { Linking, Platform } from 'react-native';
 import { SessionData, UserPreferences } from '../types';
-import { getRepStatus, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
-import { getActualEscapeRoutes } from './escapeRoutes';
+import { getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
 // ponytail: Tempo has no App Store Connect listing yet. Fill in the numeric app ID
 // once one exists; until then Part B's Settings row no-ops.
@@ -14,7 +13,7 @@ function isReviewEligibleCleanRep(session: SessionData): boolean {
     isCountableFocusRep(session) &&
     getRepStatus(session) === 'completed' &&
     getUrgeCount(session) === 0 &&
-    getActualEscapeRoutes(session).length === 0;
+    getSessionEscapeRoute(session) === null;
 }
 
 // expo-store-review loaded dynamically so the web bundle stays healthy, matching the

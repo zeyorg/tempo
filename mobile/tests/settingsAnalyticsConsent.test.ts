@@ -28,7 +28,7 @@ test('signed-in copy says what PostHog receives, and only while the toggle is on
 });
 
 test('signed-out copy says nothing is sent until the user signs in', () => {
-  assert.ok(settingsSource.includes('{accountEmail ? ('), 'copy is chosen by the signed-in state');
+  assert.ok(settingsSource.includes('{isSignedIn ? ('), 'copy is chosen by the authenticated state, not display email');
   assert.ok(settingsSource.includes('Sign in to share analytics. Until you do, PostHog receives nothing, even when this is on. You can turn this off any time in Settings.'));
   assert.ok(!settingsSource.includes('PostHog receives screen names, onboarding steps, basic app-use events, and limited events about reps, urges, and returns.'), 'the unconditional copy is gone');
   assert.ok(!settingsSource.includes('route names'), '"route names" is replaced by "escape routes"');
@@ -51,4 +51,23 @@ test('Settings renders the consent state and handlers AppRoot passes down', () =
   assert.ok(settingsSource.includes('void onUpdateAnalyticsConsent(next)'), 'the toggle saves through AppRoot');
   assert.ok(settingsSource.includes('void onUpdateAnalyticsConsent(analyticsConsentRetryChoice)'), 'the save retry goes through AppRoot');
   assert.ok(settingsSource.includes('void onLoadAnalyticsConsent()'), 'the load retry goes through AppRoot');
+});
+
+test('feedback form delegates persistence to AppRoot', () => {
+  const start = settingsSource.indexOf('export function SettingsView');
+  const end = settingsSource.indexOf('}) {', start);
+  const props = settingsSource.slice(start, end);
+  assert.ok(props.includes('isSignedIn'), 'Settings receives auth state separately from the display email');
+  assert.ok(props.includes('feedbackOwnerId'), 'Settings receives the owner identity that scopes the draft');
+  assert.ok(props.includes('onSubmitFeedback'), 'Settings receives a feedback submission handler');
+  assert.ok(settingsSource.includes('<FeedbackForm key={feedbackOwnerId} feedbackOwnerId={feedbackOwnerId} onSubmitFeedback={onSubmitFeedback} />'), 'switching accounts remounts the form and discards the old draft');
+  assert.ok(settingsSource.includes('onSubmitFeedback(sent, feedbackOwnerId)'), 'the form submits against the owner who entered the draft');
+  assert.ok(!settingsSource.includes("from '../supabase/client'"), 'Settings does not create a Supabase client write');
+  assert.ok(!settingsSource.includes("from '../supabase/sync'"), 'Settings does not resolve auth identity itself');
+  assert.ok(!settingsSource.includes('submitFeedback('), 'the persistence helper is not called from the screen');
+});
+
+test('native support email link handles an unavailable mail app', () => {
+  assert.ok(settingsSource.includes('Linking.openURL(SUPPORT_MAILTO).catch('), 'the native link rejection is handled');
+  assert.ok(settingsSource.includes("Alert.alert('Could not open email'"), 'the user gets a fallback address');
 });

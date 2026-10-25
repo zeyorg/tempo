@@ -1,11 +1,27 @@
+declare const require: (moduleName: string) => unknown;
+declare const __dirname: string;
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 // Loaded inside each test so a missing module fails that test by name, not the whole run.
 type Feedback = typeof import('../src/shared/lib/feedback');
-const load = (): Feedback => require('../src/shared/lib/feedback');
+const load = (): Feedback => require('../src/shared/lib/feedback') as Feedback;
+const fs = require('fs') as { readdirSync(dir: string): string[]; readFileSync(file: string, encoding: string): string };
+const path = require('path') as { join(...parts: string[]): string };
 
 const USER = '11111111-1111-4111-8111-111111111111';
+const OTHER_USER = '22222222-2222-4222-8222-222222222222';
+
+type OwnerSafeFeedback = (
+  deps: {
+    client: ReturnType<typeof fakeClient>['client'];
+    track: (event: 'feedback_sent') => unknown;
+    getSyncUserId: () => Promise<string | null>;
+    getCurrentOwnerId: () => string | null;
+    isAccountBoundaryInProgress: () => boolean;
+  },
+  input: { expectedOwnerId: string | null; text: string; appVersion: string; platform: string },
+) => Promise<{ ok: true } | { ok: false; reason: 'signed_out' | 'invalid' | 'retry' }>;
 
 function fakeClient(outcome: { error: unknown } | 'throw' = { error: null }) {
   const inserts: Array<Record<string, unknown>> = [];
@@ -53,6 +69,16 @@ test('empty and whitespace-only feedback is rejected', () => {
   assert.strictEqual(feedbackBody('   \t\n '), null);
 });
 
+test('feedback table rejects whitespace-only bodies at the database boundary', () => {
+  const migrations = path.join(__dirname, '../supabase/migrations');
+  const sql = fs.readdirSync(migrations)
+    .filter(file => file.endsWith('_feedback_body_nonblank.sql'))
+    .map(file => fs.readFileSync(path.join(migrations, file), 'utf8'))
+    .join('\n');
+  assert.ok(sql.includes('not_really_feedback_body_nonblank_check'));
+  assert.ok(sql.includes("body ~ '[^[:space:]]'"));
+});
+
 test('feedback of exactly 1000 characters is accepted and 1001 is rejected', () => {
   const { feedbackBody } = load();
   assert.strictEqual(feedbackBody('x'.repeat(1000)), 'x'.repeat(1000));
@@ -82,6 +108,45 @@ test('submit inserts exactly the four documented columns with the trimmed body',
   assert.strictEqual(inserts.length, 1);
   assert.deepStrictEqual(Object.keys(inserts[0]).sort(), ['app_version', 'body', 'platform', 'user_id']);
   assert.deepStrictEqual(inserts[0], { user_id: USER, body: 'trim me', app_version: '0.1.0', platform: 'ios' });
+});
+
+test('does not submit account A feedback when the owner changes to B during auth lookup', async () => {
+  const submitForOwner = (load() as unknown as { submitFeedbackForCurrentOwner?: OwnerSafeFeedback }).submitFeedbackForCurrentOwner;
+  assert.strictEqual(typeof submitForOwner, 'function');
+  const { client, inserts } = fakeClient();
+  const { track } = fakeTrack();
+  let currentOwner: string | null = USER;
+  let resolveAuthUser!: (userId: string | null) => void;
+  const authUser = new Promise<string | null>(resolve => { resolveAuthUser = resolve; });
+  const submission = submitForOwner!({
+    client,
+    track,
+    getSyncUserId: () => authUser,
+    getCurrentOwnerId: () => currentOwner,
+    isAccountBoundaryInProgress: () => false,
+  }, { expectedOwnerId: USER, text: 'Account A private note', appVersion: '0.1.0', platform: 'ios' });
+
+  currentOwner = OTHER_USER;
+  resolveAuthUser(OTHER_USER);
+  assert.deepStrictEqual(await submission, { ok: false, reason: 'signed_out' });
+  assert.deepStrictEqual(inserts, []);
+});
+
+test('submits feedback when auth lookup still matches the form owner', async () => {
+  const submitForOwner = (load() as unknown as { submitFeedbackForCurrentOwner?: OwnerSafeFeedback }).submitFeedbackForCurrentOwner;
+  assert.strictEqual(typeof submitForOwner, 'function');
+  const { client, inserts } = fakeClient();
+  const { track } = fakeTrack();
+  const result = await submitForOwner!({
+    client,
+    track,
+    getSyncUserId: async () => USER,
+    getCurrentOwnerId: () => USER,
+    isAccountBoundaryInProgress: () => false,
+  }, { expectedOwnerId: USER, text: 'Current account note', appVersion: '0.1.0', platform: 'ios' });
+
+  assert.deepStrictEqual(result, { ok: true });
+  assert.strictEqual(inserts[0]?.user_id, USER);
 });
 
 test('submit never chains select after the insert', async () => {

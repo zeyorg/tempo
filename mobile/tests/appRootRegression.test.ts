@@ -94,6 +94,22 @@ test('AppRoot loads and saves analytics consent and passes the state to Settings
   }
 });
 
+test('AppRoot binds feedback submission to the owner of the Settings form', () => {
+  const handlerStart = appRoot.indexOf('const handleSubmitFeedback');
+  const settingsStart = appRoot.indexOf('<SettingsView');
+  assert.ok(handlerStart >= 0, 'AppRoot owns the feedback handler');
+  const handler = appRoot.slice(handlerStart, settingsStart);
+  assert.ok(handler.includes('submitFeedbackForCurrentOwner('), 'AppRoot delegates to the owner-guarded feedback helper');
+  assert.ok(handler.includes('expectedOwnerId'), 'the form owner is captured at submit time');
+  assert.ok(handler.includes('getSyncUserId'), 'the current auth user is resolved by AppRoot');
+  assert.ok(handler.includes('getCurrentOwnerId: () => authenticatedOwnerIdRef.current'), 'the current owner is rechecked after auth lookup');
+  assert.ok(handler.includes('isAccountBoundaryInProgress'), 'feedback is blocked during account transitions');
+  const settingsProps = appRoot.slice(settingsStart, appRoot.indexOf('/>', settingsStart));
+  assert.ok(settingsProps.includes('isSignedIn={Boolean(authenticatedOwnerIdRef.current)}'));
+  assert.ok(settingsProps.includes('feedbackOwnerId={authenticatedOwnerIdRef.current}'));
+  assert.ok(settingsProps.includes('onSubmitFeedback={handleSubmitFeedback}'));
+});
+
 // TEM-276: AppRoot injects the supabase-layer identity writer at module load, before any consent or owner
 // call. Without Supabase config the writer is null, so PostHog starts nothing.
 test('AppRoot injects the supabase-layer identity writer into PostHog at module scope', () => {
@@ -110,9 +126,12 @@ test('analytics maps only verified permanent account owners', () => {
   );
   const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
   assert.ok(ownershipVerified.includes('data.user.is_anonymous'));
-  assert.ok(ownershipVerified.indexOf('isAuthOwnerLookupCurrent(') < ownershipVerified.indexOf('setAnalyticsIdentityOwner(userId)'));
+  const ownerGuardIndex = ownershipVerified.indexOf('isAuthOwnerLookupCurrent(');
+  const refreshIndex = ownershipVerified.indexOf('refreshAnalyticsIdentity(userId)');
+  assert.ok(ownerGuardIndex >= 0);
+  assert.ok(refreshIndex > ownerGuardIndex);
   assert.ok(signIn.includes('data.user.is_anonymous'));
-  assert.ok(signIn.includes('setAnalyticsIdentityOwner(userId)'));
+  assert.ok(signIn.includes('refreshAnalyticsIdentity(userId)'));
 });
 
 test('auth identity changes reset analytics for account switches and server-side sign-out', () => {
@@ -155,12 +174,28 @@ test('recovery and analytics events occur only when their actual screens or save
   assert.match(analyticsScreen, /if \(isActive\) track\('analytics_viewed'\)/);
 });
 
+test('AppRoot retries screen telemetry after consent and verified identity changes', () => {
+  assert.ok(
+    /useEffect\(\(\) => \{\s*if \(analyticsConsentReady\) trackScreen\(screen\);\s*\}, \[screen, analyticsConsentReady, analyticsConsent, analyticsIdentityVersion\]\);/.test(appRoot),
+    'screen tracking must wait for consent readiness and retry when consent or identity changes',
+  );
+  const refreshStart = appRoot.indexOf('const refreshAnalyticsIdentity =');
+  const refreshEnd = appRoot.indexOf('// Read inside the deep-link handler', refreshStart);
+  assert.ok(refreshStart >= 0);
+  const refresh = appRoot.slice(refreshStart, refreshEnd);
+  assert.ok(refresh.includes('await setAnalyticsIdentityOwner(userId)'));
+  assert.ok(refresh.includes('setAnalyticsIdentityVersion(version => version + 1)'));
+  assert.ok(appRoot.includes('void refreshAnalyticsIdentity(userId);'));
+});
+
 test('rep_started is emitted at actual start with the correct static source for dashboard entries', () => {
   const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
+  const recommendedStart = appRoot.slice(appRoot.indexOf('const handleStartRecommended'), appRoot.indexOf('const handleResumeTomorrowsTask'));
   const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
-  assert.ok(startSession.includes("track('rep_started', { source, mode, planned_duration_bucket })"));
-  assert.ok(ritualStart.includes("track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket })"));
-  assert.ok(dashboard.includes("onStartRep(recommended, 'recommended')"));
+  assert.ok(startSession.includes("track('rep_started', { source, mode, planned_duration_bucket }"));
+  assert.ok(recommendedStart.includes("source: RepStartSource = 'quick_rep'"));
+  assert.ok(ritualStart.includes("track('rep_started', { source: pendingRepStartSourceRef.current, mode: pendingSession.mode, planned_duration_bucket }"));
+  assert.ok(dashboard.includes("onStartRep(recommended, 'quick_rep')"));
   assert.ok(dashboard.includes("onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')"));
   assert.ok(dashboard.includes("scheduledRepId: dueRep.id"));
   assert.ok(dashboard.includes("}, 'scheduled')"));

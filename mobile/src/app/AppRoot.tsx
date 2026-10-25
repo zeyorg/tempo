@@ -35,6 +35,7 @@ import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
+import { submitFeedbackForCurrentOwner, type FeedbackResult } from '../shared/lib/feedback';
 import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, setPosthogIdentityMappingWriter, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
 import type { RepStartSource } from '../shared/constants/posthog';
 import {
@@ -262,13 +263,25 @@ function TempoApp() {
   const [unreadableUserStateError, setUnreadableUserStateError] = useState<UnreadableUserStateError | null>(null);
   const [introFinished, setIntroFinished] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('dashboard');
-  useEffect(() => { trackScreen(screen); }, [screen]);
   // Consent is loaded once here and saved here; Settings only renders this state.
   const [analyticsConsent, setAnalyticsConsentState] = useState(false);
   const [analyticsConsentReady, setAnalyticsConsentReady] = useState(false);
   const [analyticsConsentSaving, setAnalyticsConsentSaving] = useState(false);
   const [analyticsConsentError, setAnalyticsConsentError] = useState<string | null>(null);
   const [analyticsConsentRetryChoice, setAnalyticsConsentRetryChoice] = useState<boolean | null>(null);
+  const [analyticsIdentityVersion, setAnalyticsIdentityVersion] = useState(0);
+  const refreshAnalyticsIdentity = useCallback(async (userId: string) => {
+    try {
+      await setAnalyticsIdentityOwner(userId);
+    } catch {
+      console.warn('[tempo] analytics identity setup failed; screen tracking remains disabled');
+    } finally {
+      setAnalyticsIdentityVersion(version => version + 1);
+    }
+  }, []);
+  useEffect(() => {
+    if (analyticsConsentReady) trackScreen(screen);
+  }, [screen, analyticsConsentReady, analyticsConsent, analyticsIdentityVersion]);
   // Stored consent only; nothing is created or sent unless the user already granted it.
   const loadAnalyticsConsent = async () => {
     setAnalyticsConsentReady(false);
@@ -1214,13 +1227,13 @@ function TempoApp() {
     const email = emailIfPermanent(data.user);
     setAccountEmail(email);
     setAccountVerified(Boolean(email));
-    void setAnalyticsIdentityOwner(userId);
+    void refreshAnalyticsIdentity(userId);
     if (resumeDeferredForOwnershipRef.current) {
       resumeDeferredForOwnershipRef.current = false;
       resumeAttemptedRef.current = false;
       resumeFailureRetryCountRef.current = 0;
     }
-  }, [isAccountBoundaryInProgress]);
+  }, [isAccountBoundaryInProgress, refreshAnalyticsIdentity]);
 
   const cloudSyncAuthorizationRef = useRef(createCloudSyncAuthorization());
   const invalidateCloudAuthorization = useCallback(() => {
@@ -1425,7 +1438,7 @@ function TempoApp() {
     }
     const commitSignInAdoption = () => {
       cloudSyncAuthorizationRef.current.verify(userId);
-      void setAnalyticsIdentityOwner(userId);
+      void refreshAnalyticsIdentity(userId);
       setAccountEmail(emailIfPermanent(data.user));
       setAccountVerified(true);
       const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
@@ -1464,7 +1477,7 @@ function TempoApp() {
       return false;
     }
     return true;
-  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -2150,7 +2163,7 @@ function TempoApp() {
     return true;
   };
 
-  const handleStartRecommended = (rec: SessionRecommendation, source: RepStartSource = 'recommended') => {
+  const handleStartRecommended = (rec: SessionRecommendation, source: RepStartSource = 'quick_rep') => {
     if (rec.kind === 'recovery') {
       setScreen('recovery');
       return;
@@ -2694,6 +2707,16 @@ function TempoApp() {
     }
   };
 
+  const handleSubmitFeedback = useCallback((text: string, expectedOwnerId: string): Promise<FeedbackResult> => (
+    submitFeedbackForCurrentOwner({
+      client: supabase,
+      track,
+      getSyncUserId,
+      getCurrentOwnerId: () => authenticatedOwnerIdRef.current,
+      isAccountBoundaryInProgress,
+    }, { expectedOwnerId, text, appVersion: APP_VERSION, platform: Platform.OS })
+  ), [isAccountBoundaryInProgress]);
+
   const content = useMemo(() => {
     const isCurrentOperation = captureActiveRepOperationGuard();
     if (!introFinished) {
@@ -2957,7 +2980,9 @@ function TempoApp() {
           analyticsConsentRetryChoice={analyticsConsentRetryChoice}
           onLoadAnalyticsConsent={loadAnalyticsConsent}
           onUpdateAnalyticsConsent={updateAnalyticsConsent}
-          trackFeedback={track}
+          isSignedIn={Boolean(authenticatedOwnerIdRef.current)}
+          feedbackOwnerId={authenticatedOwnerIdRef.current}
+          onSubmitFeedback={handleSubmitFeedback}
         />
       );
     }
@@ -3207,7 +3232,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [activeRepGenerationVersion, activeSession, loading, fontsLoaded, fontsTimedOut, handleStandardSignIn, introFinished, passwordRecoveryUserId, screen, staleRecovery, userState, navigate, showActiveRepWriteFailure, writeActiveRep, writeActiveRepWithNotice, captureActiveRepOperationGuard]);
+  }, [activeRepGenerationVersion, activeSession, loading, fontsLoaded, fontsTimedOut, handleStandardSignIn, handleSubmitFeedback, introFinished, passwordRecoveryUserId, screen, staleRecovery, userState, navigate, showActiveRepWriteFailure, writeActiveRep, writeActiveRepWithNotice, captureActiveRepOperationGuard]);
 
   const isDashboardReady = !loading && (fontsLoaded || fontsTimedOut) && userState.onboardingComplete;
 

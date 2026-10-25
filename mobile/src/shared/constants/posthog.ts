@@ -20,7 +20,7 @@ export const ONBOARDING_STEP_IDS = [
   'baseline_reveal',
   'paywall',
 ] as const;
-export const REP_START_SOURCES = ['recommended', 'quick_rep', 'scheduled', 'planned', 'onboarding_sample'] as const;
+export const REP_START_SOURCES = ['quick_rep', 'scheduled', 'planned', 'onboarding_sample'] as const;
 export type RepStartSource = (typeof REP_START_SOURCES)[number];
 export const SESSION_MODES = ['Intense', 'Moderate', 'Light', 'Recovery'] as const satisfies readonly SessionMode[];
 export const REP_SAVE_OUTCOMES = ['clean', 'returned', 'escaped', 'recovery'] as const;

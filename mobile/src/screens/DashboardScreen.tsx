@@ -259,7 +259,7 @@ export function Dashboard({
     // getRecommendedSession's real risk signals (overestimated-last-rep,
     // ACWR overreach, etc.), offering a HARDER session right after one broke
     // down. handleStartRecommended already normalizes an empty `goal`.
-    : () => onStartRep(recommended, 'recommended');
+    : () => onStartRep(recommended, 'quick_rep');
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);

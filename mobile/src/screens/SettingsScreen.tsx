@@ -25,10 +25,7 @@ import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
-import { supabase } from '../supabase/client';
-import { getSyncUserId } from '../supabase/sync';
-import { APP_VERSION } from '../shared/constants/appVersion';
-import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, submitFeedback } from '../shared/lib/feedback';
+import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, type FeedbackResult } from '../shared/lib/feedback';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
@@ -109,7 +106,11 @@ const SUPPORT_MAILTO = 'mailto:support@focustempo.app';
 // Web renders a real mailto anchor; native hands the address to the mail app.
 const supportLinkProps = Platform.OS === 'web'
   ? { href: SUPPORT_MAILTO }
-  : { onPress: () => { void Linking.openURL(SUPPORT_MAILTO); } };
+  : { onPress: () => {
+    void Linking.openURL(SUPPORT_MAILTO).catch(() => {
+      Alert.alert('Could not open email', 'Email support@focustempo.app directly.');
+    });
+  } };
 
 function SignedOutFeedback() {
   return (
@@ -123,8 +124,11 @@ function SignedOutFeedback() {
   );
 }
 
-// Mounted only while signed in, so signing out discards the draft with the account.
-function FeedbackForm({ track }: { track: (event: 'feedback_sent') => unknown }) {
+// Keyed to the permanent owner so an account switch discards the previous account's draft.
+function FeedbackForm({ feedbackOwnerId, onSubmitFeedback }: {
+  feedbackOwnerId: string;
+  onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
+}) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<'sent' | 'retry' | 'signed_out' | null>(null);
@@ -141,10 +145,7 @@ function FeedbackForm({ track }: { track: (event: 'feedback_sent') => unknown })
     setSending(true);
     setStatus(null);
     try {
-      const result = await submitFeedback(
-        { client: supabase, track },
-        { userId: await getSyncUserId(), text: sent, appVersion: APP_VERSION, platform: Platform.OS },
-      );
+      const result = await onSubmitFeedback(sent, feedbackOwnerId);
       if (result.ok) {
         // Clear only what was sent, so text typed while the request was in flight survives.
         setText(current => (current === sent ? '' : current));
@@ -214,7 +215,9 @@ export function SettingsView({
   analyticsConsentRetryChoice,
   onLoadAnalyticsConsent,
   onUpdateAnalyticsConsent,
-  trackFeedback,
+  isSignedIn,
+  feedbackOwnerId,
+  onSubmitFeedback,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -235,8 +238,9 @@ export function SettingsView({
   analyticsConsentRetryChoice: boolean | null;
   onLoadAnalyticsConsent: () => void | Promise<void>;
   onUpdateAnalyticsConsent: (next: boolean) => void | Promise<void>;
-  // Passed in by AppRoot: Settings stays off the analytics module.
-  trackFeedback: (event: 'feedback_sent') => unknown;
+  isSignedIn: boolean;
+  feedbackOwnerId: string | null;
+  onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs);
@@ -921,7 +925,7 @@ export function SettingsView({
             )}
             <View className="mb-4 gap-2">
               {/* Only a signed-in account reaches PostHog: AppRoot sets it as the analytics owner. */}
-              {accountEmail ? (
+              {isSignedIn ? (
                 <>
                   <Text className="text-sm leading-5 text-ink-mute">When this is on, PostHog receives a random analytics ID, screen names, onboarding steps, basic app-use events, app error types but not their messages, and limited events about reps, urges, and returns.</Text>
                   <Text className="text-sm leading-5 text-ink-mute">Events use broad duration and outcome categories, plus app version and device platform.</Text>
@@ -1032,7 +1036,9 @@ export function SettingsView({
       </Card>
 
       <SettingsLabel>Send feedback</SettingsLabel>
-      {accountEmail ? <FeedbackForm track={trackFeedback} /> : <SignedOutFeedback />}
+      {isSignedIn && feedbackOwnerId
+        ? <FeedbackForm key={feedbackOwnerId} feedbackOwnerId={feedbackOwnerId} onSubmitFeedback={onSubmitFeedback} />
+        : <SignedOutFeedback />}
 
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">

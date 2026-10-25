@@ -79,9 +79,13 @@ test('rating prompt eligibility requires a completed countable Clean focus rep',
 test('rating prompt waits for the first non-manual qualifying Clean rep after onboarding', () => {
   const clean = session();
   const returned = session({ outcome: 'returned', pauses: [{ type: 'urge', startTime: Date.now(), durationSeconds: 1 }] });
+  const priorValidPause = session({ id: 'prior-valid-pause', pauses: [{ type: 'valid', startTime: Date.now(), durationSeconds: 1 }] });
+  const priorNamedEscape = session({ id: 'prior-named-escape', actualEscapeRoutes: ['Phone'] });
   const manualClean = session({ id: 'manual-clean', isManual: true });
 
   assert.strictEqual(shouldQueueAppStoreRating(clean, [returned, manualClean], {}, true, '1.0.0'), true);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [priorValidPause], {}, true, '1.0.0'), false);
+  assert.strictEqual(shouldQueueAppStoreRating(clean, [priorNamedEscape], {}, true, '1.0.0'), true);
   assert.strictEqual(shouldQueueAppStoreRating(clean, [session({ id: 'prior-clean' })], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(manualClean, [], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);

@@ -443,6 +443,7 @@ test('track rejects enum values outside the static lists', async () => {
   assert.strictEqual(mod.track('onboarding_step_completed', { step_id: 'name_entry' }), false);
   assert.strictEqual(mod.track('feature_used', { feature_id: 'delete_account' }), false);
   assert.strictEqual(mod.track('rep_started', { source: 'widget', mode: 'Intense' }), false);
+  assert.strictEqual(mod.track('rep_started', { source: 'recommended', mode: 'Moderate' }), false);
   assert.strictEqual(mod.track('rep_started', { source: 'planned', mode: 'Turbo' }), false);
   assert.strictEqual(mod.track('rep_saved', { outcome: 'great', countable: true, duration_bucket: '900s+' }), false);
   assert.strictEqual(mod.track('rep_saved', { outcome: 'clean', countable: 'yes', duration_bucket: '900s+' }), false);

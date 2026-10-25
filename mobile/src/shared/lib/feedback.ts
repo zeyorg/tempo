@@ -52,3 +52,33 @@ export async function submitFeedback(
   }
   return { ok: true };
 }
+
+export async function submitFeedbackForCurrentOwner(
+  deps: {
+    client: FeedbackClient;
+    track: (event: 'feedback_sent') => unknown;
+    getSyncUserId: () => Promise<string | null>;
+    getCurrentOwnerId: () => string | null;
+    isAccountBoundaryInProgress: () => boolean;
+  },
+  input: { expectedOwnerId: string | null; text: string; appVersion: string; platform: string },
+): Promise<FeedbackResult> {
+  const { expectedOwnerId } = input;
+  if (!expectedOwnerId || deps.isAccountBoundaryInProgress() || deps.getCurrentOwnerId() !== expectedOwnerId) {
+    return { ok: false, reason: 'signed_out' };
+  }
+
+  const userId = await deps.getSyncUserId();
+  if (
+    userId !== expectedOwnerId ||
+    deps.getCurrentOwnerId() !== expectedOwnerId ||
+    deps.isAccountBoundaryInProgress()
+  ) {
+    return { ok: false, reason: 'signed_out' };
+  }
+
+  return submitFeedback(
+    { client: deps.client, track: deps.track },
+    { userId: expectedOwnerId, text: input.text, appVersion: input.appVersion, platform: input.platform },
+  );
+}
