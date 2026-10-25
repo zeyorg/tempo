@@ -970,6 +970,28 @@ test('TEM-292: the finish-early sheet is a VoiceOver modal and hides the timer b
   mount.unmount();
 }));
 
+test('TEM-292: the startup intro is hidden from Android accessibility while the finish-early sheet is open', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({ startBadge: { repNumber: 7, consistencyLabel: '2-day streak' } }));
+  const findIntro = () => findElement(mount.tree, node =>
+    node.props?.pointerEvents === 'none' &&
+    findElement(node, child => child.props?.children === 'Now training') !== null,
+  );
+  const introBefore = findIntro();
+  assert.ok(introBefore, 'the startup intro is rendered before opening the sheet');
+  assert.notStrictEqual(introBefore.props.accessibilityElementsHidden, true, 'the intro remains available outside the modal');
+
+  openFinishEarlySheet(mount);
+
+  const introDuring = findIntro();
+  assert.ok(introDuring, 'the startup intro remains rendered while the sheet is open');
+  assert.strictEqual(introDuring.props.accessibilityElementsHidden, true, 'the startup intro is hidden while the sheet is open');
+  assert.strictEqual(introDuring.props.importantForAccessibility, 'no-hide-descendants', 'Android hides every intro descendant while the sheet is open');
+  const sheet = findElement(mount.tree, node => node.props?.accessibilityViewIsModal === true);
+  assert.ok(sheet, 'the finish-early modal remains rendered');
+  assert.notStrictEqual(sheet.props.accessibilityElementsHidden, true, 'the sheet itself remains accessible');
+  mount.unmount();
+}));
+
 test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps());
   await settle();

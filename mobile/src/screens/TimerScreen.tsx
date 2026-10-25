@@ -1221,6 +1221,8 @@ export function TimerView({
       {introVisible && startBadge && (
         <Animated.View
           pointerEvents="none"
+          accessibilityElementsHidden={finishEarlyVisible}
+          importantForAccessibility={finishEarlyVisible ? 'no-hide-descendants' : 'auto'}
           style={[
             { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 90, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper },
             introBackdropStyle,
