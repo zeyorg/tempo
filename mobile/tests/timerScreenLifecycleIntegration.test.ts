@@ -1208,7 +1208,7 @@ test('TEM-292: web backdrop uses pointer-release semantics without joining keybo
   mount.unmount();
 }));
 
-test('TEM-292: the start intro is removed while the finish-early sheet is open and restored after dismissal', async () => withRuntime(async () => {
+test('TEM-292: the start intro is removed while the finish-early sheet is open', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps({ startBadge: { repNumber: 1, consistencyLabel: 'Week 1' } }));
   try {
     await settle();

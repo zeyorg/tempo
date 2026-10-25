@@ -635,7 +635,7 @@ test('before_send strips $set and $set_once so an event cannot change person pro
   assert.ok(!JSON.stringify(clients[0].sent).includes('CANARY'));
 });
 
-test('before_send reduces $exception to the exception type and drops messages, steps and custom properties', async () => {
+test('before_send reduces $exception to the exception type and drops message, values, steps and level', async () => {
   const { mod, clients } = loadAnalytics({ key: 'phc_test_key' });
   await mod.setAnalyticsConsent(true);
   clients[0].capture('$exception', {
