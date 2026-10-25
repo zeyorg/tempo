@@ -11,6 +11,9 @@ declare const assert: typeof import('assert');
 const hookSlots: any[] = [];
 let hookCursor = 0;
 let dirty = false;
+// Live Rate reps re-derive their outcome in an effect; only the tests that opt in run effects.
+let effectsEnabled = false;
+const pendingEffects: Array<() => void> = [];
 
 const ReactShim: any = {
   Fragment: 'Fragment',
@@ -41,8 +44,13 @@ const ReactShim: any = {
     hookCursor++;
     return factory();
   },
-  useEffect() {
-    hookCursor++;
+  useEffect(effect: () => void, deps?: unknown[]) {
+    const index = hookCursor++;
+    const slot = (hookSlots[index] ??= { deps: undefined });
+    const changed = !slot.deps || !deps || deps.some((dep, i) => !Object.is(dep, slot.deps[i]));
+    if (!changed) return;
+    slot.deps = deps;
+    if (effectsEnabled) pendingEffects.push(effect);
   },
 };
 
@@ -128,14 +136,17 @@ function containsText(node: any, text: string): boolean {
   return !!node && typeof node === 'object' && containsText(node.props?.children, text);
 }
 
-function mountRateSession(props: any) {
+function mountRateSession(props: any, options: { runEffects?: boolean } = {}) {
   hookSlots.length = 0;
+  effectsEnabled = options.runEffects === true;
+  pendingEffects.length = 0;
   let tree: any;
   const render = () => {
     for (let attempt = 0; attempt < 20; attempt++) {
       dirty = false;
       hookCursor = 0;
       tree = RateSession(props);
+      while (pendingEffects.length > 0) pendingEffects.shift()!();
       if (!dirty) return tree;
     }
     throw new Error('test hook renderer exceeded render limit');
@@ -257,4 +268,66 @@ test('a recovered Escaped rep still shows the inferred comeback as estimated', (
   const mount = mountRecoveredRate('failed', () => {});
   addRecoveredUrge(mount);
   assert.ok(containsText(mount.tree, 'Back on task 5.0 min (estimated) · needs 5 min'));
+});
+
+// A live rep (not recovered) whose urge has no recorded return. Its wall-clock
+// fallback runs to the rep's end, so trimming the rep must move that end too.
+function mountLiveRateWithUnrecordedUrge(onSave: (_rating: unknown, extras: any) => void) {
+  const startTime = 1_700_000_000_000;
+  return mountRateSession({
+    activeSession: {
+      type: 'Focus',
+      mode: 'Focus',
+      depth: 'Deep',
+      startTime,
+      endTime: startTime + 600_000,
+      durationSeconds: 600,
+      targetDurationMinutes: 25,
+      pauses: [{ type: 'urge', startTime: startTime + 120_000, durationSeconds: 0, pausedAtElapsedSeconds: 120 }],
+    },
+    onSave,
+    onBack: () => {},
+    onDiscardRep: () => {},
+  }, { runEffects: true });
+}
+
+function trimRepDuration(mount: any, minutes: string, seconds: string) {
+  const editDuration = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Edit duration');
+  assert.ok(editDuration, 'Rate exposes duration editing');
+  editDuration.props.onPress();
+  mount.render();
+  const minutesField = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Actual duration minutes');
+  const secondsField = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Actual duration seconds');
+  assert.ok(minutesField && secondsField, 'duration fields are rendered');
+  minutesField.props.onChangeText(minutes);
+  secondsField.props.onChangeText(seconds);
+  mount.render();
+}
+
+// Live reps label their save action 'Save Rep'; recovered reps use 'Save to history'.
+function saveLiveRep(mount: any) {
+  const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
+  assert.ok(save, 'live Rate exposes its save action');
+  save.props.onPress();
+}
+
+test('trimming a live rep moves the unrecorded-return fallback to the trimmed end before saving', () => {
+  let savedExtras: any;
+  const mount = mountLiveRateWithUnrecordedUrge((_rating, extras) => { savedExtras = extras; });
+  trimRepDuration(mount, '3', '20');
+  saveLiveRep(mount);
+
+  assert.strictEqual(savedExtras.durationSeconds, 200);
+  assert.strictEqual(savedExtras.outcome, 'failed');
+});
+
+test('a live Returned pick is re-validated against the trimmed end of the rep', () => {
+  let savedExtras: any;
+  const mount = mountLiveRateWithUnrecordedUrge((_rating, extras) => { savedExtras = extras; });
+  selectRecoveredOutcome(mount, 'Returned');
+  trimRepDuration(mount, '3', '20');
+  saveLiveRep(mount);
+
+  assert.strictEqual(savedExtras.durationSeconds, 200);
+  assert.strictEqual(savedExtras.outcome, 'failed');
 });
