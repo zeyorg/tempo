@@ -10,6 +10,8 @@ export const POSTHOG_HOST = process.env.EXPO_PUBLIC_POSTHOG_HOST ?? '';
 export const POSTHOG_KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '';
 export const CONSENT_STORAGE_KEY = 'tempo_analytics_consent';
 export const ANALYTICS_CONSENT_UI_ENABLED = false;
+// Hard off until the server-side deletion gate and owner/counsel privacy checks are approved.
+export const ANALYTICS_COLLECTION_ENABLED = false;
 
 export const ONBOARDING_STEP_IDS = [
   'hook',

@@ -4,6 +4,10 @@ export {};
 
 import fs from 'fs';
 import path from 'path';
+import {
+  ANALYTICS_COLLECTION_ENABLED,
+  ANALYTICS_CONSENT_UI_ENABLED,
+} from '../src/shared/constants/posthog';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
@@ -19,6 +23,7 @@ function loadAnalytics(options: {
   mappingError?: { code: string; message?: string } | null;
   ownerId?: string | null;
   sdkDistinctId?: string;
+  collectionEnabled?: boolean;
 } = {}) {
   const libPath = require.resolve('../src/shared/lib/posthog');
   const constantsPath = require.resolve('../src/shared/constants/posthog');
@@ -188,6 +193,8 @@ function loadAnalytics(options: {
   process.env.EXPO_PUBLIC_POSTHOG_HOST = options.host ?? 'https://eu.i.posthog.com';
   let mod: Analytics;
   try {
+    const constants = require(constantsPath) as { ANALYTICS_COLLECTION_ENABLED?: boolean };
+    constants.ANALYTICS_COLLECTION_ENABLED = options.collectionEnabled ?? true;
     mod = require(libPath) as Analytics;
     mod.setPosthogIdentityMappingWriter(writeMapping);
     void mod.setAnalyticsIdentityOwner(options.ownerId === undefined ? 'user-a' : options.ownerId);
@@ -858,6 +865,27 @@ test('a relaunch restores a stored grant, and a stored revoke keeps analytics of
   assert.strictEqual(relaunched.mod.track('onboarding_started'), false);
 });
 
+test('a saved consent grant stays off when analytics collection is disabled', async () => {
+  assert.strictEqual(ANALYTICS_COLLECTION_ENABLED, false);
+  assert.strictEqual(ANALYTICS_CONSENT_UI_ENABLED, false);
+
+  const storage = new Map<string, string>([['tempo_analytics_consent', 'granted']]);
+  const { mod, clients, mappingWrites, steps } = loadAnalytics({
+    key: 'phc_test_key',
+    storage,
+    collectionEnabled: ANALYTICS_COLLECTION_ENABLED,
+  });
+
+  assert.strictEqual(await mod.restoreAnalyticsConsent(), true);
+  assert.strictEqual(storage.get('tempo_analytics_consent'), 'granted');
+  assert.strictEqual(clients.length, 0);
+  assert.deepStrictEqual(mappingWrites, []);
+  assert.deepStrictEqual(steps, []);
+  assert.strictEqual(mod.track('onboarding_started'), false);
+  assert.strictEqual(mod.trackScreen('dashboard'), false);
+  assert.strictEqual(mod.captureAnalyticsException(new Error('private error')), false);
+});
+
 test('a failed revoke write retries persisting denied consent', async () => {
   class FailFirstDeniedWrite extends Map<string, string> {
     deniedWriteAttempts = 0;
@@ -881,7 +909,7 @@ test('a failed revoke write retries persisting denied consent', async () => {
   assert.strictEqual(mod.track('onboarding_started'), false);
 });
 
-test('a failed revoke cannot be undone by restoring stale stored consent in the same session', async () => {
+test('a failed revoke write removes a stale grant before a later launch', async () => {
   class FailDeniedWrites extends Map<string, string> {
     failDeniedWrites = false;
     deniedWriteAttempts = 0;
@@ -896,13 +924,53 @@ test('a failed revoke cannot be undone by restoring stale stored consent in the 
   }
 
   const storage = new FailDeniedWrites();
+  const before = loadAnalytics({ key: 'phc_test_key', storage, collectionEnabled: true });
+  await before.mod.setAnalyticsConsent(true);
+  storage.failDeniedWrites = true;
+
+  await before.mod.setAnalyticsConsent(false);
+
+  assert.strictEqual(storage.deniedWriteAttempts, 2);
+  assert.strictEqual(storage.has('tempo_analytics_consent'), false);
+
+  const relaunched = loadAnalytics({ key: 'phc_test_key', storage, collectionEnabled: true });
+  assert.strictEqual(await relaunched.mod.restoreAnalyticsConsent(), false);
+  assert.strictEqual(relaunched.clients.length, 0);
+  assert.strictEqual(relaunched.mod.track('onboarding_started'), false);
+});
+
+test('a failed revoke cannot be undone by restoring stale stored consent in the same session', async () => {
+  class FailDeniedWrites extends Map<string, string> {
+    failDeniedWrites = false;
+    failConsentRemove = false;
+    deniedWriteAttempts = 0;
+
+    override set(key: string, value: string): this {
+      if (this.failDeniedWrites && key === 'tempo_analytics_consent' && value === 'denied') {
+        this.deniedWriteAttempts += 1;
+        throw new Error('storage unavailable');
+      }
+      return super.set(key, value);
+    }
+
+    override delete(key: string): boolean {
+      if (this.failConsentRemove && key === 'tempo_analytics_consent') {
+        throw new Error('storage unavailable');
+      }
+      return super.delete(key);
+    }
+  }
+
+  const storage = new FailDeniedWrites();
   const { mod } = loadAnalytics({ key: 'phc_test_key', storage });
   await mod.setAnalyticsConsent(true);
   storage.failDeniedWrites = true;
+  storage.failConsentRemove = true;
 
   await assert.rejects(mod.setAnalyticsConsent(false), /storage unavailable/);
 
   assert.strictEqual(storage.deniedWriteAttempts, 2);
+  assert.strictEqual(storage.get('tempo_analytics_consent'), 'granted');
   assert.strictEqual(await mod.restoreAnalyticsConsent(), false);
   assert.strictEqual(mod.track('onboarding_started'), false);
 });

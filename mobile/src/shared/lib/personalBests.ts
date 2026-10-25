@@ -18,7 +18,7 @@ export interface PersonalBest {
   detail: string;
 }
 
-export function isCleanRep(session: SessionData): boolean {
+function isCleanRep(session: SessionData): boolean {
   return (
     isCountableFocusRep(session) &&
     getRepStatus(session) === 'completed' &&

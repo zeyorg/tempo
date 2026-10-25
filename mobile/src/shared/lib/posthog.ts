@@ -4,6 +4,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import type { PostHog, PostHogOptions } from 'posthog-react-native';
 import {
   APPROVED_POSTHOG_HOST,
+  ANALYTICS_COLLECTION_ENABLED,
   CONSENT_STORAGE_KEY,
   CUSTOM_EVENT_PROPERTIES,
   DURATION_BUCKETS,
@@ -191,6 +192,7 @@ async function ensureClient(
 
 async function startClient(): Promise<void> {
   if (
+    !ANALYTICS_COLLECTION_ENABLED ||
     isDev() ||
     !POSTHOG_KEY ||
     POSTHOG_HOST !== APPROVED_POSTHOG_HOST ||
@@ -301,8 +303,12 @@ export async function setAnalyticsConsent(granted: boolean): Promise<void> {
     try {
       await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
     } catch {
-      // Retry once so a transient storage failure cannot restore an old grant on relaunch.
-      await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
+      try {
+        await AsyncStorage.setItem(CONSENT_STORAGE_KEY, 'denied');
+      } catch {
+        // A missing preference restores as denied, so remove a stale grant if both writes fail.
+        await AsyncStorage.removeItem(CONSENT_STORAGE_KEY);
+      }
     }
     return;
   }
@@ -406,7 +412,7 @@ function exceptionTypes(list: unknown): Array<{ type: string }> | undefined {
 
 // The SDK's before_send. Runs on every event before it is queued; anything not allowlisted is dropped.
 function redactEvent(event: CaptureEvent): CaptureEvent | null {
-  if (!consentGranted || !identityIsMapped()) return null;
+  if (!ANALYTICS_COLLECTION_ENABLED || !consentGranted || !identityIsMapped()) return null;
   const input: EventProperties = event.properties ?? {};
   const kept: EventProperties = {};
   for (const key of ENVELOPE_PROPERTIES) if (input[key] !== undefined) kept[key] = input[key];
