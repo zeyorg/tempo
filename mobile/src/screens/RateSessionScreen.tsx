@@ -141,7 +141,8 @@ export function RateSession({
   // derived leaves a stale outcome saved against the new duration.
   // Only a recovered rep lacks a saved end time; its synthesized urge timing needs one for the wall-clock fallback.
   // Live reps keep the end time they saved on finish or leave until the duration is edited; then the end follows the edit.
-  const durationEdited = editMin !== String(Math.floor(durationSeconds / 60)) || editSec !== String(durationSeconds % 60);
+  // Compare values, not text: retyping an unchanged "06" for "6" is not an edit.
+  const durationEdited = editedDurationSeconds !== durationSeconds;
   const sessionForOutcome = {
     ...activeSession,
     durationSeconds: editedDurationSeconds,

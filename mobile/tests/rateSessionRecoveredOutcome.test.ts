@@ -321,6 +321,48 @@ test('trimming a live rep moves the unrecorded-return fallback to the trimmed en
   assert.strictEqual(savedExtras.outcome, 'failed');
 });
 
+// A live rep whose saved wall-clock span (600 s) is longer than its active duration (400 s),
+// as when a pause ran inside the rep. Its unrecorded urge at 120 s scores on the saved span.
+function mountLiveRateWithPausedSpan(onSave: (_rating: unknown, extras: any) => void) {
+  const startTime = 1_700_000_000_000;
+  return mountRateSession({
+    activeSession: {
+      type: 'Focus',
+      mode: 'Focus',
+      depth: 'Deep',
+      startTime,
+      endTime: startTime + 600_000,
+      durationSeconds: 400,
+      targetDurationMinutes: 25,
+      pauses: [{ type: 'urge', startTime: startTime + 120_000, durationSeconds: 0, pausedAtElapsedSeconds: 120 }],
+    },
+    onSave,
+    onBack: () => {},
+    onDiscardRep: () => {},
+  }, { runEffects: true });
+}
+
+function typeRepDuration(mount: any, minutes: string, seconds: string) {
+  const minutesField = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Actual duration minutes');
+  const secondsField = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Actual duration seconds');
+  assert.ok(minutesField && secondsField, 'duration fields stay rendered while editing');
+  minutesField.props.onChangeText(minutes);
+  secondsField.props.onChangeText(seconds);
+  mount.render();
+}
+
+test('retyping an unchanged live duration keeps the saved end time for the return fallback', () => {
+  let savedExtras: any;
+  const mount = mountLiveRateWithPausedSpan((_rating, extras) => { savedExtras = extras; });
+  trimRepDuration(mount, '06', '40');
+  typeRepDuration(mount, '06', '41');
+  typeRepDuration(mount, '06', '40');
+  saveLiveRep(mount);
+
+  assert.strictEqual(savedExtras.durationSeconds, 400);
+  assert.strictEqual(savedExtras.outcome, 'returned');
+});
+
 test('a live Returned pick is re-validated against the trimmed end of the rep', () => {
   let savedExtras: any;
   const mount = mountLiveRateWithUnrecordedUrge((_rating, extras) => { savedExtras = extras; });
