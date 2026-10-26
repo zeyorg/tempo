@@ -1503,7 +1503,10 @@ function TempoApp() {
     let disposed = false;
     let unsubscribe = () => {};
     void addRevenueCatCustomerInfoUpdateListener(info => {
-      if (isPremiumTrialCancelled(info)) void cancelTrialReminder();
+      if (isPremiumTrialCancelled(info)) {
+        void cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })
+          .catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+      }
       if (disposed || !authIdentityResolvedRef.current) return;
       void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
     }).then(removeListener => {

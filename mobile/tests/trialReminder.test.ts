@@ -119,7 +119,8 @@ test('AppRoot schedules the reminder for a trial purchase and cancels it when th
   assert.ok(source.includes("if (result.status === 'purchased' && result.trial) {"));
   assert.ok(source.includes('void setTrialReminderOwner(ownerId)'));
   assert.ok(source.includes('scheduleTrialReminder(new Date(), result.trial'));
-  assert.ok(source.includes('if (isPremiumTrialCancelled(info)) void cancelTrialReminder();'));
+  assert.ok(source.includes('if (isPremiumTrialCancelled(info)) {'));
+  assert.ok(source.includes('cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })'));
 });
 
 test('an in-app trial asks for notification permission before the Apple sheet, so its reminder can be scheduled', () => {
@@ -139,6 +140,28 @@ test('a trial reminder cancellation that fails is recorded, and a successful one
   await cancelTrialReminderRecorded({ cancel: async () => false, record });
 
   assert.deepStrictEqual(recorded, [false, true]);
+});
+
+test('a thrown trial-cancel failure is recorded and removed by the next foreground retry', async () => {
+  let pending = false;
+  let cancels = 0;
+  const cancel = async () => {
+    cancels += 1;
+    if (cancels === 1) throw new Error('notification service unavailable');
+    return true;
+  };
+  const record = async (next: boolean) => { pending = next; };
+
+  await cancelTrialReminderRecorded({ cancel, record }).catch(() => {});
+  assert.strictEqual(pending, true, 'a thrown cancel must leave the retry marker set');
+
+  await retryPendingTrialReminderCancellation({
+    readPending: async () => pending,
+    cancel,
+    record,
+  });
+  assert.strictEqual(cancels, 2);
+  assert.strictEqual(pending, false);
 });
 
 test('the foreground retry cancels only when a failed cancellation is recorded, and clears the record once it succeeds', async () => {

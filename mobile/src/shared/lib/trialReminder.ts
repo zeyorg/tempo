@@ -46,7 +46,13 @@ export async function cancelTrialReminderRecorded({ cancel, record }: {
   cancel: () => Promise<boolean>;
   record: (pending: boolean) => Promise<void>;
 }): Promise<void> {
-  await record(!(await cancel()));
+  let cancelled = false;
+  try {
+    cancelled = await cancel();
+  } catch {
+    // A thrown native failure is the same as a reported cancellation failure and must be retried later.
+  }
+  await record(!cancelled);
 }
 
 export async function cancelTrialReminderForAccount({ userId, sameOwner, readOwner, cancel, record }: {
