@@ -365,7 +365,18 @@ test('retyping an unchanged live duration leaves the Rate default unchanged', ()
   assert.strictEqual(savedExtras.outcome, 'failed');
 });
 
-test('a live Returned pick is re-validated against the trimmed end of the rep', () => {
+test('a manual Returned on a live rep with no recorded return saves as Returned and says so', () => {
+  let savedExtras: any;
+  const mount = mountLiveRateWithUnrecordedUrge((_rating, extras) => { savedExtras = extras; });
+  selectRecoveredOutcome(mount, 'Returned');
+  assert.ok(containsText(mount.tree, 'Finished without a recorded return'));
+  saveLiveRep(mount);
+
+  assert.strictEqual(savedExtras.outcome, 'returned');
+  assert.strictEqual(savedExtras.updatedPauses[0].returnedToFocusAtElapsedSeconds, undefined);
+});
+
+test('a manual Returned override on a live rep is kept when the duration is trimmed', () => {
   let savedExtras: any;
   const mount = mountLiveRateWithUnrecordedUrge((_rating, extras) => { savedExtras = extras; });
   selectRecoveredOutcome(mount, 'Returned');
@@ -373,5 +384,31 @@ test('a live Returned pick is re-validated against the trimmed end of the rep', 
   saveLiveRep(mount);
 
   assert.strictEqual(savedExtras.durationSeconds, 200);
+  assert.strictEqual(savedExtras.outcome, 'returned');
+});
+
+test('a Returned pick backed by a recorded return is re-validated when trimming removes that return', () => {
+  let savedExtras: any;
+  const startTime = 1_700_000_000_000;
+  const mount = mountRateSession({
+    activeSession: {
+      type: 'Focus',
+      mode: 'Focus',
+      depth: 'Deep',
+      startTime,
+      endTime: startTime + 1_500_000,
+      durationSeconds: 1500,
+      targetDurationMinutes: 25,
+      pauses: [{ type: 'urge', startTime: startTime + 600_000, durationSeconds: 300, pausedAtElapsedSeconds: 600, returnedToFocusAtElapsedSeconds: 900 }],
+    },
+    onSave: (_rating: unknown, extras: any) => { savedExtras = extras; },
+    onBack: () => {},
+    onDiscardRep: () => {},
+  }, { runEffects: true });
+  selectRecoveredOutcome(mount, 'Returned');
+  trimRepDuration(mount, '16', '40');
+  saveLiveRep(mount);
+
+  assert.strictEqual(savedExtras.durationSeconds, 1000);
   assert.strictEqual(savedExtras.outcome, 'failed');
 });

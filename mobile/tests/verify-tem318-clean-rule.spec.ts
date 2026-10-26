@@ -182,7 +182,7 @@ test('Rate: a manual Clean pick stays retired after a route is cleared until the
   await expectChosen(page, 'Clean');
 });
 
-test('Rate: a rep with an urge cannot be saved as Clean, and Returned still needs a real return', async ({ page }) => {
+test('Rate: a rep with an urge cannot be saved as Clean, and Returned can be picked without a recorded return', async ({ page }) => {
   await openRate(page, true);
   await expectDisabled(page, 'Clean');
   await expectHint(page, true);
@@ -190,9 +190,10 @@ test('Rate: a rep with an urge cannot be saved as Clean, and Returned still need
   await expectEnabled(page, 'Returned');
   await expectEnabled(page, 'Escaped');
   await outcomeButton(page, 'Returned').click();
-  await expectChosen(page, 'Escaped');
-  await expectNotChosen(page, 'Returned');
+  await expectChosen(page, 'Returned');
+  await expectNotChosen(page, 'Escaped');
   await expectNotChosen(page, 'Clean');
+  await expect(page.getByText('Finished without a recorded return', { exact: true })).toBeVisible();
 });
 
 test('Rate: removing the last urge from a recovered rep allows Clean without selecting it', async ({ page }) => {
