@@ -83,3 +83,11 @@ test('Premium user trained to Level 7 keeps Level 7 with no locked rows', async 
   await expect(page.getByRole('button', { name: /Unlock with Premium/ })).toHaveCount(0);
   await expect(page.getByText('Levels 5–9 are part of Premium.', { exact: true })).toHaveCount(0);
 });
+
+test('free user at the cap reads the tier limit on Plan', async ({ page }) => {
+  await seed(page, 'free');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Plan session' }).first().click();
+  await expect(page.getByText('Free tier tops out at Level 4.', { exact: true })).toBeVisible();
+  await page.screenshot({ path: 'test-results/level-gate-free-plan-cap.png' });
+});
