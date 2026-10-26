@@ -5,6 +5,7 @@ import { formatPaywallDate, getReminderDate, PAYWALL_TRIAL } from '../src/shared
 import {
   cancelTrialReminderRecorded,
   cancelTrialReminderWith,
+  cancelTrialReminderForAccount,
   retryPendingTrialReminderCancellation,
   scheduleTrialReminderWith,
   trialReminderRequest,
@@ -116,7 +117,8 @@ test('AppRoot schedules the reminder for a trial purchase and cancels it when th
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 
   assert.ok(source.includes("if (result.status === 'purchased' && result.trial) {"));
-  assert.ok(source.includes('void scheduleTrialReminder(new Date(), result.trial)'));
+  assert.ok(source.includes('void setTrialReminderOwner(ownerId)'));
+  assert.ok(source.includes('scheduleTrialReminder(new Date(), result.trial'));
   assert.ok(source.includes('if (isPremiumTrialCancelled(info)) void cancelTrialReminder();'));
 });
 
@@ -168,17 +170,76 @@ test('a retry that still fails keeps the record for the next foreground', async 
   assert.strictEqual(pending, true);
 });
 
-test('only an account switch cancels the trial reminder; sign-out and deletion keep it because Apple still bills the Apple ID', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
-  // Sign-out replaces the reminder set through reconcileNotificationsAfterAccountReplace, so that body must not cancel it.
-  const replaceStart = source.indexOf('const reconcileNotificationsAfterAccountReplace = useCallback(');
-  const replaceBody = source.slice(replaceStart, source.indexOf('// After a successful sign-in', replaceStart));
-  const deleteStart = source.indexOf('const handleDeleteAccount = useCallback(');
-  const deleteBody = source.slice(deleteStart, source.indexOf('// Deep-link handler for password recovery', deleteStart));
+test('signing out from A and then signing in to B cancels A\'s trial reminder', async () => {
+  assert.strictEqual(typeof cancelTrialReminderForAccount, 'function');
+  let reminderOwner: string | null = 'account-a';
+  let pending = true;
+  let cancels = 0;
 
-  assert.ok(replaceStart !== -1 && !replaceBody.includes('cancelTrialReminderAfterAccountChange'));
-  assert.ok(deleteStart !== -1 && !deleteBody.includes('cancelTrialReminderAfterAccountChange'));
-  assert.match(source, /if \(!sameOwner\) \{\s*reconcileNotificationsAfterAccountReplace\(next\);\s*cancelTrialReminderAfterAccountChange\(\);\s*\}/);
+  await cancelTrialReminderForAccount({
+    userId: 'account-b',
+    sameOwner: true,
+    readOwner: async () => reminderOwner,
+    cancel: async () => { cancels += 1; pending = false; return true; },
+    record: async () => {},
+  });
+
+  assert.strictEqual(cancels, 1);
+  assert.strictEqual(pending, false);
+});
+
+test('signing out from A and then signing back in to A keeps A\'s trial reminder', async () => {
+  assert.strictEqual(typeof cancelTrialReminderForAccount, 'function');
+  let reminderOwner: string | null = 'account-a';
+  let pending = true;
+  let cancels = 0;
+
+  await cancelTrialReminderForAccount({
+    userId: 'account-a',
+    sameOwner: true,
+    readOwner: async () => reminderOwner,
+    cancel: async () => { cancels += 1; pending = false; return true; },
+    record: async () => {},
+  });
+
+  assert.strictEqual(cancels, 0);
+  assert.strictEqual(pending, true);
+  assert.strictEqual(reminderOwner, 'account-a', 'sign-out does not clear the reminder owner');
+});
+
+test('deleting A and then signing in to B cancels A\'s trial reminder', async () => {
+  assert.strictEqual(typeof cancelTrialReminderForAccount, 'function');
+  let reminderOwner: string | null = 'account-a';
+  let pending = true;
+  let cancels = 0;
+
+  // Account deletion clears the Day 7 welcome record, but leaves this reminder owner intact.
+  await cancelTrialReminderForAccount({
+    userId: 'account-b',
+    sameOwner: true,
+    readOwner: async () => reminderOwner,
+    cancel: async () => { cancels += 1; pending = false; return true; },
+    record: async () => {},
+  });
+
+  assert.strictEqual(cancels, 1);
+  assert.strictEqual(pending, false);
+});
+
+test('sign-in uses the reminder owner without clearing it on sign-out or account deletion', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const signInStart = source.indexOf('const commitSignInAdoption = () => {');
+  const signInEnd = source.indexOf('const handleStandardSignIn', signInStart);
+  const signOutStart = source.indexOf('const handleSignOut = useCallback(');
+  const signOutEnd = source.indexOf('const handleDeleteAccount = useCallback(', signOutStart);
+  const deleteStart = signOutEnd;
+  const deleteEnd = source.indexOf('// Deep-link handler for password recovery', deleteStart);
+
+  assert.ok(signInStart !== -1 && signInEnd !== -1);
+  assert.ok(signOutStart !== -1 && signOutEnd !== -1 && deleteEnd !== -1);
+  assert.ok(source.slice(signInStart, signInEnd).includes('cancelTrialReminderAfterAccountChange(userId, sameOwner)'));
+  assert.ok(!source.slice(signOutStart, signOutEnd).includes('setTrialReminderOwner(null)'));
+  assert.ok(!source.slice(deleteStart, deleteEnd).includes('setTrialReminderOwner(null)'));
 });
 
 test('a scheduled trial reminder clears a recorded cancellation failure, and the foreground retry runs against that record', () => {

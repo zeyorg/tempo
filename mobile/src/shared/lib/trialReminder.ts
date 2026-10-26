@@ -49,6 +49,19 @@ export async function cancelTrialReminderRecorded({ cancel, record }: {
   await record(!(await cancel()));
 }
 
+export async function cancelTrialReminderForAccount({ userId, sameOwner, readOwner, cancel, record }: {
+  userId: string;
+  sameOwner: boolean;
+  readOwner: () => Promise<string | null>;
+  cancel: () => Promise<boolean>;
+  record: (pending: boolean) => Promise<void>;
+}): Promise<boolean> {
+  const reminderOwner = await readOwner();
+  if (reminderOwner === userId || (reminderOwner === null && sameOwner)) return false;
+  await cancelTrialReminderRecorded({ cancel, record });
+  return true;
+}
+
 // Runs at each foreground. It cancels only after a recorded failure, so a live trial reminder is left alone otherwise.
 export async function retryPendingTrialReminderCancellation({ readPending, cancel, record }: {
   readPending: () => Promise<boolean>;

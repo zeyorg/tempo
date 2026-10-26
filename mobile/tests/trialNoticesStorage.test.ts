@@ -66,6 +66,18 @@ test('the Day 7 welcome record holds one account at a time and clears on null', 
   assert.strictEqual(await notices.getTrialWelcomeOwner(), null);
 });
 
+test('the trial reminder owner persists on this device across reloads until replaced by another trial', async () => {
+  const storage = fakeStorage();
+  const firstLoad = loadTrialNoticesStorage(storage);
+
+  assert.strictEqual(typeof firstLoad.getTrialReminderOwner, 'function');
+  await firstLoad.setTrialReminderOwner('user-a');
+  const nextLoad = loadTrialNoticesStorage(storage);
+  assert.strictEqual(await nextLoad.getTrialReminderOwner(), 'user-a');
+  await nextLoad.setTrialReminderOwner('user-b');
+  assert.strictEqual(await firstLoad.getTrialReminderOwner(), 'user-b');
+});
+
 test('the cancelled-trial notice record keeps the last trial it announced', async () => {
   const storage = fakeStorage();
   const notices = loadTrialNoticesStorage(storage);

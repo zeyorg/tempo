@@ -29,9 +29,9 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
-import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialWelcomeOwner } from '../storage/trialNotices';
+import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialReminderOwner, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialReminderOwner, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
-import { cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
+import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
@@ -494,7 +494,8 @@ function TempoApp() {
     }
     if (result.status === 'purchased' && result.trial) {
       // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.
-      void scheduleTrialReminder(new Date(), result.trial)
+      void setTrialReminderOwner(ownerId)
+        .then(() => scheduleTrialReminder(new Date(), result.trial!))
         .then(scheduled => { if (scheduled) return setPendingTrialReminderCancellation(false); })
         .catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
       setTrialNotice({ kind: 'started' });
@@ -1294,9 +1295,14 @@ function TempoApp() {
       console.warn('[tempo] failed to persist reminder-cancellation retry marker:', err?.message ?? err));
   }, []);
   // The trial reminder has its own id outside the daily/rep families, so an account boundary cancels it directly.
-  const cancelTrialReminderAfterAccountChange = useCallback(() => {
-    cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })
-      .catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+  const cancelTrialReminderAfterAccountChange = useCallback((userId: string, sameOwner: boolean) => {
+    cancelTrialReminderForAccount({
+      userId,
+      sameOwner,
+      readOwner: getTrialReminderOwner,
+      cancel: cancelTrialReminder,
+      record: setPendingTrialReminderCancellation,
+    }).catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
   }, []);
 
   // The choke point for "replace the ENTIRE reminder set" (both daily and
@@ -1642,8 +1648,8 @@ function TempoApp() {
       // Sign-out and deletion keep the trial reminder (Apple still bills the Apple ID); only a switch drops it.
       if (!sameOwner) {
         reconcileNotificationsAfterAccountReplace(next);
-        cancelTrialReminderAfterAccountChange();
       }
+      cancelTrialReminderAfterAccountChange(userId, sameOwner);
       persistUserState(next, userId).catch(err => {
         console.warn('[tempo] verified account cache save failed; retry pending:', err?.message ?? err);
         schedulePersistenceRetry();

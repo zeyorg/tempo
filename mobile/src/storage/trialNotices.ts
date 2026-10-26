@@ -38,6 +38,17 @@ export async function setTrialWelcomeOwner(ownerId: string | null): Promise<void
   await writeValue(WELCOME_OWNER_KEY, ownerId);
 }
 
+// Which account owns the reminder; unlike the Day 7 welcome, this survives sign-out and account deletion.
+const REMINDER_OWNER_KEY = 'tempo_trial_reminder_owner';
+
+export async function getTrialReminderOwner(): Promise<string | null> {
+  return readValue(REMINDER_OWNER_KEY);
+}
+
+export async function setTrialReminderOwner(ownerId: string): Promise<void> {
+  await writeValue(REMINDER_OWNER_KEY, ownerId);
+}
+
 // The end date of the last cancelled trial announced on this device, so its notice shows once.
 const CANCEL_NOTICE_KEY = 'tempo_trial_cancel_notice';
 
