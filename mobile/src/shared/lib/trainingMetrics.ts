@@ -93,7 +93,22 @@ export function getRateComebackLine(session: SessionData): string {
   return `Back on task ${back} min${estimate} · needs ${needed} min`;
 }
 
+// Analytics, the live timer and legacy status keep this rule (see hasRateReturn).
 export function hasMeaningfulReturn(session: SessionData): boolean {
+  return hasReturnAtMinimum(session, true);
+}
+
+// R2-Q57: the rule for a rep being rated or edited now. An urge counts only by its recorded return,
+// except for recovered reps and legacy sessions (no stored outcome), which keep the wall-clock fallback.
+export function hasRateReturn(session: SessionData, legacy = false): boolean {
+  return hasReturnAtMinimum(session, legacy || session.recoveredFromStaleRep === true);
+}
+
+function hasRecordedReturn(urge: PauseBlock): boolean {
+  return typeof urge.returnedToFocusAtElapsedSeconds === 'number';
+}
+
+function hasReturnAtMinimum(session: SessionData, wallClockFallback: boolean): boolean {
   const urges = session.pauses?.filter(p => p.type === 'urge') || [];
   if (urges.length === 0) return false;
 
@@ -104,12 +119,14 @@ export function hasMeaningfulReturn(session: SessionData): boolean {
   // finished the block. Without this, a late urge (e.g. minute 27 of a 30-min
   // rep) leaves too little post-return time and scores a completed rep as failed.
   const reachedTarget = targetSeconds > 0 && (session.durationSeconds || 0) >= targetSeconds;
-  if (reachedTarget) return true;
+  // R2-Q57: without the wall-clock fallback, that proof needs a recorded return.
+  if (reachedTarget && (wallClockFallback || urges.some(hasRecordedReturn))) return true;
 
   // Any one urge's return is sufficient — a rep with an earlier banked return
   // and a later still-banking one already counts (F-147: this must agree with
   // TimerScreen's live returnBank indicator, which also checks every return).
-  return urges.some(urge => getUrgeComebackSeconds(urge, session) >= minimumReturnSeconds);
+  return urges.some(urge =>
+    (wallClockFallback || hasRecordedReturn(urge)) && getUrgeComebackSeconds(urge, session) >= minimumReturnSeconds);
 }
 
 // Clean means no urge and no named escape route (TEM-318). Rate and Log's edit share this rule.
@@ -134,14 +151,14 @@ export function guardCleanOutcome(
 }
 
 // A refused Clean with no stored outcome to keep: Returned only with a real return, else Escaped.
-export function refusedCleanOutcome(rep: SessionData): RepOutcome {
-  return hasMeaningfulReturn(rep) ? 'returned' : 'failed';
+export function refusedCleanOutcome(rep: SessionData, legacy = false): RepOutcome {
+  return hasRateReturn(rep, legacy) ? 'returned' : 'failed';
 }
 
 // The fallback for a refused Clean: a stored outcome that is not Clean (the Finish grant's Returned,
 // or Escaped) is kept; otherwise the real-return rule. Clean itself is never kept.
-export function refusedCleanFallback(storedOutcome: RepOutcome | undefined, rep: SessionData): RepOutcome {
-  return storedOutcome && storedOutcome !== 'completed' ? storedOutcome : refusedCleanOutcome(rep);
+export function refusedCleanFallback(storedOutcome: RepOutcome | undefined, rep: SessionData, legacy = false): RepOutcome {
+  return storedOutcome && storedOutcome !== 'completed' ? storedOutcome : refusedCleanOutcome(rep, legacy);
 }
 
 function getEscapeRouteCounts(sessions: SessionData[]) {

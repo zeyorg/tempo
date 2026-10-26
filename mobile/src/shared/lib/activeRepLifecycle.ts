@@ -42,7 +42,10 @@ export function idleWrapUpDueAtMs({
 // phone down to focus" from "switched to another app"), so it never downgrades
 // a rep. The leave-mirror captures un-self-reported urges separately, as a
 // non-scoring prompt.
-export function deriveLiveRepOutcome(activeSession: Partial<SessionData>): RepOutcome {
+export function deriveLiveRepOutcome(
+  activeSession: Partial<SessionData>,
+  returnRule: (session: SessionData) => boolean = hasMeaningfulReturn,
+): RepOutcome {
   if (activeSession.outcome === 'failed') return 'failed';
   // Trust a pre-set 'returned' the same way 'failed' is trusted above -- set by
   // the deliberate Finish rep / I'm done early path, which is itself proof of
@@ -54,7 +57,7 @@ export function deriveLiveRepOutcome(activeSession: Partial<SessionData>): RepOu
   const hasUrgePause = pauses.some(p => p.type === 'urge');
 
   if (hasUrgePause) {
-    return hasMeaningfulReturn(activeSession as SessionData) ? 'returned' : 'failed';
+    return returnRule(activeSession as SessionData) ? 'returned' : 'failed';
   }
 
   return 'completed';

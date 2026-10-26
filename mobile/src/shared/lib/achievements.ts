@@ -1,6 +1,6 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
-import { getFirstUrgeMinute, getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getSessionEscapeRoute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
+import { getFirstUrgeMinute, getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
 export type SkillStageId = 'awareness' | 'delay' | 'return' | 'friction' | 'endurance' | 'recovery';
 
@@ -469,7 +469,8 @@ export function getSessionProgressSignals(session: SessionData) {
   const urges = getUrgeCount(session);
   const firstUrge = getFirstUrgeMinute(session);
   const isClean = status === 'completed' && urges === 0 && (!session.unloggedEscape || session.unloggedEscape === 'No');
-  const returned = urges > 0 && hasMeaningfulReturn(session) && status === 'returned';
+  // Counted by saved outcome, the same rule as the Clean/Escaped/Returned totals (R2-Q57).
+  const returned = urges > 0 && status === 'returned';
   const signals: string[] = [];
 
   // Legacy sessions name the escape route via a dedicated post-rep question;

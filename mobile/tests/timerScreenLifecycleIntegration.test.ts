@@ -1226,6 +1226,26 @@ test('TEM-292: the start intro is removed while the finish-early sheet is open',
     mount.unmount();
   }
 }));
+test('TEM-318: the finish-early sheet says Escaped when an urge has no return recorded', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({
+    sessionConfig: {
+      mode: 'Focus',
+      targetDurationMinutes: 25,
+      durationSeconds: 600,
+      pauses: [{ type: 'urge', startTime: runtime.now - 60 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 30 }],
+    },
+    resumeState: runningResumeState(),
+  }));
+  try {
+    await settle();
+    openFinishEarlySheet(mount);
+    const copy = findElement(mount.tree, node => Array.isArray(node.props?.children) && node.props.children.includes('You had an urge with no return recorded. Logs as Escaped.'));
+    assert.ok(copy, 'an urge with no recorded return says it logs as Escaped');
+  } finally {
+    mount.unmount();
+  }
+}));
+
 test('TEM-292: VoiceOver focus moves to the finish-early title on open and back to the trigger on close', async () => withRuntime(async () => {
   runtime.platform = 'ios';
   const mount = mountTimer(makeProps());

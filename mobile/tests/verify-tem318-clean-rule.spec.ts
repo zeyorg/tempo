@@ -182,7 +182,7 @@ test('Rate: a manual Clean pick stays retired after a route is cleared until the
   await expectChosen(page, 'Clean');
 });
 
-test('Rate: a rep with an urge cannot be saved as Clean, and Returned still needs a real return', async ({ page }) => {
+test('Rate: a rep with an urge cannot be saved as Clean, and Returned can be picked without a recorded return', async ({ page }) => {
   await openRate(page, true);
   await expectDisabled(page, 'Clean');
   await expectHint(page, true);
@@ -190,9 +190,10 @@ test('Rate: a rep with an urge cannot be saved as Clean, and Returned still need
   await expectEnabled(page, 'Returned');
   await expectEnabled(page, 'Escaped');
   await outcomeButton(page, 'Returned').click();
-  await expectChosen(page, 'Escaped');
-  await expectNotChosen(page, 'Returned');
+  await expectChosen(page, 'Returned');
+  await expectNotChosen(page, 'Escaped');
   await expectNotChosen(page, 'Clean');
+  await expect(page.getByText('Finished without a recorded return', { exact: true })).toBeVisible();
 });
 
 test('Rate: removing the last urge from a recovered rep allows Clean without selecting it', async ({ page }) => {
@@ -298,4 +299,39 @@ test('Edit: a rep with no urge and no escape route can be saved as Clean', async
   await expectChosen(page, 'Clean');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect.poll(async () => (await storedSession(page, 'tem318-edit-plain'))?.outcome).toBe('completed');
+});
+
+// R2-Q57 fixture: a stored Returned with an unrecorded urge the legacy wall-clock rule would score Escaped,
+// so an unchanged outcome must not be re-judged on save.
+test('Edit: a stored Returned rep with an unrecorded urge saves without a new return check', async ({ page }) => {
+  await seedSavedRep(page, {
+    id: 'tem318-edit-stored-returned',
+    goal: 'TEM318 stored returned',
+    outcome: 'returned',
+    durationSeconds: 500,
+    endTime: undefined,
+    pauses: [{ type: 'urge', startTime: Date.now() - 2 * 60 * 60 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 400 }],
+  });
+  await openEditFor(page, 'TEM318 stored returned');
+  await expectChosen(page, 'Returned');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  // A refused save keeps the edit form open, so the form closing shows the save went through.
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
+});
+
+test('Edit: picking Returned on a stored Escaped rep with no recorded return saves Returned (override)', async ({ page }) => {
+  await seedSavedRep(page, {
+    id: 'tem318-edit-new-returned',
+    goal: 'TEM318 new returned pick',
+    outcome: 'failed',
+    durationSeconds: 500,
+    endTime: undefined,
+    pauses: [{ type: 'urge', startTime: Date.now() - 2 * 60 * 60 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 400 }],
+  });
+  await openEditFor(page, 'TEM318 new returned pick');
+  await outcomeButton(page, 'Returned').click();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  // A refused save keeps the edit form open, so the form closing shows the save went through.
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('tempo_user_state') || '{}').state?.sessions?.[0]?.outcome)).toBe('returned');
 });

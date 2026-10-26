@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { canSaveAsClean, canSelectClean, getRateComebackLine, hasMeaningfulReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, getRateComebackLine, hasRateReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -164,9 +164,11 @@ export function RateSession({
   const cleanAllowed = canSaveAsClean(urgePauses.length, routes.length);
   // The chosen outcome before the Clean rule: a manual pick, or the derived default.
   const [pickedOutcome, setPickedOutcome] = useState<RepOutcome>(
-    isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome),
+    isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome, hasRateReturn),
   );
   const outcomeManuallySetRef = useRef(false);
+  // True when the user picked Returned without a recorded return (R2-Q57 override).
+  const [returnOverridden, setReturnOverridden] = useState(false);
   // A refused Clean keeps a stored non-Clean outcome; scoring keeps the existing wall-clock fallback.
   // Recovered timing is display/selection context only and is never saved as a recorded return.
   // Removing a blocker does not restore the Clean pick: cleanRetired stays set until the user taps Clean.
@@ -188,7 +190,7 @@ export function RateSession({
   // user has already made an explicit choice via handleOutcomeSelect.
   useEffect(() => {
     if (isRecovery || isRecoveredRep || outcomeManuallySetRef.current) return;
-    setPickedOutcome(deriveLiveRepOutcome(sessionForOutcome));
+    setPickedOutcome(deriveLiveRepOutcome(sessionForOutcome, hasRateReturn));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery, isRecoveredRep]);
 
@@ -201,24 +203,22 @@ export function RateSession({
   // pre-set 'failed') must never be silently downgraded just because this
   // effect re-runs on a duration edit -- the effect above already re-derives
   // (and correctly re-validates) any non-manual, non-preset 'returned' via
-  // deriveLiveRepOutcome itself.
+  // deriveLiveRepOutcome itself. An override is the user's own Returned without a recorded
+  // return, so trimming never downgrades it.
   useEffect(() => {
-    if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
+    if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current || returnOverridden) return;
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
-    if (!hasMeaningfulReturn(candidate)) setPickedOutcome('failed');
+    if (!hasRateReturn(candidate)) setPickedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editedDurationSeconds, editedTargetMinutes, isRecovery, isRecoveredRep, recoveredUrgePauses, selectedOutcome]);
+  }, [editedDurationSeconds, editedTargetMinutes, isRecovery, isRecoveredRep, recoveredUrgePauses, selectedOutcome, returnOverridden]);
 
   const handleOutcomeSelect = (o: RepOutcome) => {
     outcomeManuallySetRef.current = true;
     if (o === 'completed') setCleanRetired(false);
-    // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
+    // Returned without a recorded return is kept as the user's override (R2-Q57), not reset to Escaped.
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
-    if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
-      setPickedOutcome('failed');
-    } else {
-      setPickedOutcome(o);
-    }
+    setReturnOverridden(o === 'returned' && !hasRateReturn(candidate));
+    setPickedOutcome(o);
   };
 
   const [energyAfter, setEnergyAfter] = useState<'Drained' | 'Stable' | 'Energized'>('Stable');

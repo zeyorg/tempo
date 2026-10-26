@@ -1451,3 +1451,42 @@ test('a sub-60s aborted rep with an urge pause is not a countable rep, even thou
   // must exclude it, producing 0 urges for this session, not 1.
   assert.strictEqual(isCountableFocusRep(subMinuteWithUrge), false);
 });
+
+test('urge insights: a rep saved Escaped with an unrecorded urge is not counted as a return (R2-Q57)', () => {
+  const startTime = 1_700_000_000_000;
+  const escaped = {
+    id: 'insight-escaped-urge',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime,
+    endTime: startTime + 500_000,
+    durationSeconds: 500,
+    targetDurationMinutes: 25,
+    goal: 'urge insights escaped urge',
+    outcome: 'failed',
+    pauses: [{ type: 'urge', startTime: startTime + 120_000, durationSeconds: 30, pausedAtElapsedSeconds: 120 }],
+  } as SessionData;
+  const insights = getUrgeInsights([escaped]);
+  assert.strictEqual(insights.attemptsCount, 1);
+  assert.strictEqual(insights.returnsCount, 0);
+});
+
+test('getSessionProgressSignals: a rep saved Returned by override names a Return rep without a recorded return (R2-Q57)', () => {
+  const startTime = 1_700_000_000_000;
+  const override = {
+    id: 'override-return-rep',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime,
+    endTime: startTime + 180_000,
+    durationSeconds: 180,
+    targetDurationMinutes: 25,
+    goal: 'manual returned override',
+    outcome: 'returned',
+    pauses: [{ type: 'urge', startTime: startTime + 120_000, durationSeconds: 30, pausedAtElapsedSeconds: 120 }],
+  } as SessionData;
+  const signals = getSessionProgressSignals(override);
+  assert.ok(signals.some(signal => signal.startsWith('Return rep')), `signals: ${signals.join(' | ')}`);
+});

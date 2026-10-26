@@ -138,3 +138,23 @@ test('focus time reports a confident smoothed direction when all recent and prio
   assert.strictEqual(minutes!.current, 20);
   assert.strictEqual(minutes!.previous, 10);
 });
+
+test('return-rate trend: a rep saved Escaped is not a return even when its urge has a wall-clock comeback (R2-Q57)', () => {
+  const startTime = NOW - 60 * 60 * 1000;
+  const escaped: SessionData = {
+    id: 'pt-escaped-urge',
+    type: 'Focus',
+    mode: 'Moderate',
+    depth: 'Deep',
+    startTime,
+    endTime: startTime + 25 * 60 * 1000,
+    durationSeconds: 25 * 60,
+    targetDurationMinutes: 25,
+    goal: 'progress trend escaped urge',
+    outcome: 'failed',
+    pauses: [{ type: 'urge', startTime: startTime + 10 * 60 * 1000, durationSeconds: 30, pausedAtElapsedSeconds: 600 }],
+  };
+  const returnRate = metric([escaped], 'returnRate');
+  assert.ok(returnRate, 'expected a returnRate metric');
+  assert.strictEqual(returnRate!.series[returnRate!.series.length - 1], 0);
+});
