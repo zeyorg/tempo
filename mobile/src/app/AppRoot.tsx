@@ -29,7 +29,9 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
+import { getPendingTrialReminderCancellation, setPendingTrialReminderCancellation } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
+import { cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
@@ -467,7 +469,12 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
-    if (result.status === 'purchased' && result.trial) void scheduleTrialReminder(new Date(), result.trial);
+    if (result.status === 'purchased' && result.trial) {
+      // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.
+      void scheduleTrialReminder(new Date(), result.trial)
+        .then(scheduled => { if (scheduled) return setPendingTrialReminderCancellation(false); })
+        .catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
+    }
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
   const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {
@@ -1262,6 +1269,11 @@ function TempoApp() {
     setPendingReminderCancellation(!cancelled).catch(err =>
       console.warn('[tempo] failed to persist reminder-cancellation retry marker:', err?.message ?? err));
   }, []);
+  // The trial reminder has its own id outside the daily/rep families, so an account boundary cancels it directly.
+  const cancelTrialReminderAfterAccountChange = useCallback(() => {
+    cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })
+      .catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+  }, []);
 
   // The choke point for "replace the ENTIRE reminder set" (both daily and
   // scheduled-rep families): cancels first, schedules a fresh set only if
@@ -1323,6 +1335,11 @@ function TempoApp() {
         readPending: getPendingReminderCancellation,
         reconcile: applyReminderReconciliation,
       }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
+      retryPendingTrialReminderCancellation({
+        readPending: getPendingTrialReminderCancellation,
+        cancel: cancelTrialReminder,
+        record: setPendingTrialReminderCancellation,
+      }).catch(err => console.warn('[tempo] trial reminder cancellation retry failed:', err?.message ?? err));
     };
     reconcileNotifications();
     const subscription = AppState.addEventListener('change', state => {
@@ -1518,7 +1535,8 @@ function TempoApp() {
   const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
     applyReminderReconciliation(next.preferences, next.sessions)
       .catch(err => console.warn('[tempo] notification reconciliation after account change failed:', err?.message ?? err));
-  }, [applyReminderReconciliation]);
+    cancelTrialReminderAfterAccountChange();
+  }, [applyReminderReconciliation, cancelTrialReminderAfterAccountChange]);
 
   // After a successful sign-in: reconcile local cache with the cloud via the
   // shared TEM-243 decision (see fetchAccountReconciliation). Same account
@@ -1985,6 +2003,7 @@ function TempoApp() {
     // silently claiming success (F-145).
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
       .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
+    cancelTrialReminderAfterAccountChange();
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The
@@ -1995,7 +2014,7 @@ function TempoApp() {
     setAccountVerified(false);
     navigate('profile', 'back');
     setActiveRepBoundaryInProgress(false);
-  }, [applyReminderReconciliation, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
+  }, [applyReminderReconciliation, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session

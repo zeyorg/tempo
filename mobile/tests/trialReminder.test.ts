@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { formatPaywallDate, getReminderDate, PAYWALL_TRIAL } from '../src/shared/constants/paywall';
 import {
+  cancelTrialReminderRecorded,
   cancelTrialReminderWith,
+  retryPendingTrialReminderCancellation,
   scheduleTrialReminderWith,
   trialReminderRequest,
   TRIAL_REMINDER_ID,
@@ -113,7 +115,8 @@ test('cancelling with no trial reminder pending does nothing', async () => {
 test('AppRoot schedules the reminder for a trial purchase and cancels it when the trial stops renewing', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 
-  assert.ok(source.includes("if (result.status === 'purchased' && result.trial) void scheduleTrialReminder(new Date(), result.trial);"));
+  assert.ok(source.includes("if (result.status === 'purchased' && result.trial) {"));
+  assert.ok(source.includes('void scheduleTrialReminder(new Date(), result.trial)'));
   assert.ok(source.includes('if (isPremiumTrialCancelled(info)) void cancelTrialReminder();'));
 });
 
@@ -124,4 +127,66 @@ test('an in-app trial asks for notification permission before the Apple sheet, s
 
   assert.ok(start !== -1 && purchase !== -1);
   assert.ok(source.slice(start, purchase).includes('if (latestDetails.trialEligible) await requestNotificationPermission();'));
+});
+
+test('a trial reminder cancellation that fails is recorded, and a successful one clears the record', async () => {
+  const recorded: boolean[] = [];
+  const record = async (pending: boolean) => { recorded.push(pending); };
+
+  await cancelTrialReminderRecorded({ cancel: async () => true, record });
+  await cancelTrialReminderRecorded({ cancel: async () => false, record });
+
+  assert.deepStrictEqual(recorded, [false, true]);
+});
+
+test('the foreground retry cancels only when a failed cancellation is recorded, and clears the record once it succeeds', async () => {
+  let pending = false;
+  let cancels = 0;
+  const retry = () => retryPendingTrialReminderCancellation({
+    readPending: async () => pending,
+    cancel: async () => { cancels += 1; return true; },
+    record: async (next: boolean) => { pending = next; },
+  });
+
+  await retry();
+  assert.strictEqual(cancels, 0, 'a live trial reminder is left alone when no cancellation failed');
+
+  pending = true;
+  await retry();
+  assert.strictEqual(cancels, 1);
+  assert.strictEqual(pending, false);
+});
+
+test('a retry that still fails keeps the record for the next foreground', async () => {
+  let pending = true;
+  await retryPendingTrialReminderCancellation({
+    readPending: async () => pending,
+    cancel: async () => false,
+    record: async (next: boolean) => { pending = next; },
+  });
+
+  assert.strictEqual(pending, true);
+});
+
+test('account boundaries cancel the trial reminder without awaiting it, so the reset never waits on it', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  // Sign-out and an account switch both replace the reminder set through reconcileNotificationsAfterAccountReplace.
+  const replaceStart = source.indexOf('const reconcileNotificationsAfterAccountReplace = useCallback(');
+  const replaceBody = source.slice(replaceStart, source.indexOf('// After a successful sign-in', replaceStart));
+  const deleteStart = source.indexOf('const handleDeleteAccount = useCallback(');
+  const deleteBody = source.slice(deleteStart, source.indexOf('// Deep-link handler for password recovery', deleteStart));
+
+  assert.ok(replaceStart !== -1 && replaceBody.includes('cancelTrialReminderAfterAccountChange();'));
+  assert.ok(deleteStart !== -1 && deleteBody.includes('cancelTrialReminderAfterAccountChange();'));
+  assert.doesNotMatch(replaceBody + deleteBody, /await cancelTrialReminderAfterAccountChange/);
+});
+
+test('a scheduled trial reminder clears a recorded cancellation failure, and the foreground retry runs against that record', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const start = source.indexOf('const handleUpgrade = useCallback');
+  const end = source.indexOf('const handleRestorePurchases = useCallback', start);
+
+  assert.ok(start !== -1 && end !== -1);
+  assert.ok(source.slice(start, end).includes('setPendingTrialReminderCancellation(false)'));
+  assert.ok(source.includes('retryPendingTrialReminderCancellation({'));
 });

@@ -1,0 +1,28 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+// Device-local, like the daily/rep marker in reminderReconciliation.ts: each device
+// schedules its own trial reminder, so each device records its own failed cancellation.
+const PENDING_CANCEL_KEY = 'tempo_pending_trial_reminder_cancellation';
+
+async function readValue(key: string): Promise<string | null> {
+  return Platform.OS === 'web' ? globalThis.localStorage?.getItem(key) ?? null : AsyncStorage.getItem(key);
+}
+
+async function writeValue(key: string, value: string | null): Promise<void> {
+  if (Platform.OS === 'web') {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+    return;
+  }
+  if (value === null) await AsyncStorage.removeItem(key);
+  else await AsyncStorage.setItem(key, value);
+}
+
+export async function getPendingTrialReminderCancellation(): Promise<boolean> {
+  return (await readValue(PENDING_CANCEL_KEY)) === 'true';
+}
+
+export async function setPendingTrialReminderCancellation(pending: boolean): Promise<void> {
+  await writeValue(PENDING_CANCEL_KEY, pending ? 'true' : null);
+}

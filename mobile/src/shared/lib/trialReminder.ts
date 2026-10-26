@@ -40,3 +40,21 @@ export async function cancelTrialReminderWith(N: any): Promise<boolean> {
     return false;
   }
 }
+
+// A failed cancellation stays recorded on this device; a later successful one clears the record.
+export async function cancelTrialReminderRecorded({ cancel, record }: {
+  cancel: () => Promise<boolean>;
+  record: (pending: boolean) => Promise<void>;
+}): Promise<void> {
+  await record(!(await cancel()));
+}
+
+// Runs at each foreground. It cancels only after a recorded failure, so a live trial reminder is left alone otherwise.
+export async function retryPendingTrialReminderCancellation({ readPending, cancel, record }: {
+  readPending: () => Promise<boolean>;
+  cancel: () => Promise<boolean>;
+  record: (pending: boolean) => Promise<void>;
+}): Promise<void> {
+  if (!(await readPending())) return;
+  await cancelTrialReminderRecorded({ cancel, record });
+}
