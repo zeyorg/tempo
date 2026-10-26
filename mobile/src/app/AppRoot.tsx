@@ -1559,8 +1559,7 @@ function TempoApp() {
   const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
     applyReminderReconciliation(next.preferences, next.sessions)
       .catch(err => console.warn('[tempo] notification reconciliation after account change failed:', err?.message ?? err));
-    cancelTrialReminderAfterAccountChange();
-  }, [applyReminderReconciliation, cancelTrialReminderAfterAccountChange]);
+  }, [applyReminderReconciliation]);
 
   // After a successful sign-in: reconcile local cache with the cloud via the
   // shared TEM-243 decision (see fetchAccountReconciliation). Same account
@@ -1640,7 +1639,11 @@ function TempoApp() {
       // A different account's state fully replaces local state here -- without
       // this, the prior account's OS reminders would keep firing while this new,
       // unrelated account is now signed in (F-011).
-      if (!sameOwner) reconcileNotificationsAfterAccountReplace(next);
+      // Sign-out and deletion keep the trial reminder (Apple still bills the Apple ID); only a switch drops it.
+      if (!sameOwner) {
+        reconcileNotificationsAfterAccountReplace(next);
+        cancelTrialReminderAfterAccountChange();
+      }
       persistUserState(next, userId).catch(err => {
         console.warn('[tempo] verified account cache save failed; retry pending:', err?.message ?? err);
         schedulePersistenceRetry();
@@ -1667,7 +1670,7 @@ function TempoApp() {
       return false;
     }
     return true;
-  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -2027,7 +2030,7 @@ function TempoApp() {
     // silently claiming success (F-145).
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
       .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
-    cancelTrialReminderAfterAccountChange();
+    // The trial reminder stays on deletion: Apple still bills the Apple ID.
     // The Day 7 record names the deleted account, so nothing on this device keeps its id.
     void setTrialWelcomeOwner(null)
       .catch(err => console.warn('[tempo] trial welcome record clear failed:', err?.message ?? err));
@@ -2041,7 +2044,7 @@ function TempoApp() {
     setAccountVerified(false);
     navigate('profile', 'back');
     setActiveRepBoundaryInProgress(false);
-  }, [applyReminderReconciliation, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
+  }, [applyReminderReconciliation, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session

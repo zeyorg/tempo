@@ -168,17 +168,17 @@ test('a retry that still fails keeps the record for the next foreground', async 
   assert.strictEqual(pending, true);
 });
 
-test('account boundaries cancel the trial reminder without awaiting it, so the reset never waits on it', () => {
+test('only an account switch cancels the trial reminder; sign-out and deletion keep it because Apple still bills the Apple ID', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
-  // Sign-out and an account switch both replace the reminder set through reconcileNotificationsAfterAccountReplace.
+  // Sign-out replaces the reminder set through reconcileNotificationsAfterAccountReplace, so that body must not cancel it.
   const replaceStart = source.indexOf('const reconcileNotificationsAfterAccountReplace = useCallback(');
   const replaceBody = source.slice(replaceStart, source.indexOf('// After a successful sign-in', replaceStart));
   const deleteStart = source.indexOf('const handleDeleteAccount = useCallback(');
   const deleteBody = source.slice(deleteStart, source.indexOf('// Deep-link handler for password recovery', deleteStart));
 
-  assert.ok(replaceStart !== -1 && replaceBody.includes('cancelTrialReminderAfterAccountChange();'));
-  assert.ok(deleteStart !== -1 && deleteBody.includes('cancelTrialReminderAfterAccountChange();'));
-  assert.doesNotMatch(replaceBody + deleteBody, /await cancelTrialReminderAfterAccountChange/);
+  assert.ok(replaceStart !== -1 && !replaceBody.includes('cancelTrialReminderAfterAccountChange'));
+  assert.ok(deleteStart !== -1 && !deleteBody.includes('cancelTrialReminderAfterAccountChange'));
+  assert.match(source, /if \(!sameOwner\) \{\s*reconcileNotificationsAfterAccountReplace\(next\);\s*cancelTrialReminderAfterAccountChange\(\);\s*\}/);
 });
 
 test('a scheduled trial reminder clears a recorded cancellation failure, and the foreground retry runs against that record', () => {

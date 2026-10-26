@@ -29,7 +29,7 @@ function slice(marker: string, length = 900): string {
 test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
   assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
   const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;');
-  assert.match(block, /if \(!sameOwner\) reconcileNotificationsAfterAccountReplace\(next\);/);
+  assert.match(block, /if \(!sameOwner\) \{\s*reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 
 // F-011: deleting the account must cancel its reminders through the same
