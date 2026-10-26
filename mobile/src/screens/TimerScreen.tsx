@@ -1286,9 +1286,11 @@ export function TimerView({
         <Text className="mb-5 text-sm leading-5 text-ink-mute" style={{ fontVariant: ['tabular-nums'] }}>
           Elapsed {formatClock(elapsed)} · {isRecovery
             ? 'Ends the reset now.'
-            : pauses.some(p => p.type === 'urge')
+            : pauses.some(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number')
               ? 'You handled an urge and came back. Logs as Returned.'
-              : 'Task complete, no urges. Logs as a clean rep.'}
+              : pauses.some(p => p.type === 'urge')
+                ? 'You had an urge with no return recorded. Logs as Escaped.'
+                : 'Task complete, no urges. Logs as a clean rep.'}
         </Text>
         <MotionPressable
           onPress={() => { setFinishEarlyVisible(false); finish(); }}
