@@ -167,11 +167,18 @@ test('a refresh passes the cancelled trial end date to the announcer', () => {
   assert.ok(source.slice(refreshStart, refreshEnd).includes('cancelledTrialEndsAt(customerInfo)'));
 });
 
-test('account deletion clears the Day 7 record, since it names the deleted account', () => {
+test('account deletion clears the Day 7 record only after deletion succeeds and before sign-out', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
   const start = source.indexOf('const handleDeleteAccount = useCallback(');
   const end = source.indexOf('// Deep-link handler for password recovery', start);
+  const deletion = source.slice(start, end);
+  const failureStart = deletion.indexOf('if (!outcome.ok)');
+  const failureReturn = deletion.indexOf('return;', failureStart);
+  const clearWelcomeOwner = deletion.indexOf('setTrialWelcomeOwner(null)');
+  const signOut = deletion.indexOf('await supabase.auth.signOut()');
 
   assert.ok(start !== -1 && end !== -1);
-  assert.ok(source.slice(start, end).includes('setTrialWelcomeOwner(null)'));
+  assert.ok(failureStart !== -1 && failureReturn > failureStart);
+  assert.ok(clearWelcomeOwner > failureReturn, 'failed deletion keeps the Day 7 owner record');
+  assert.ok(signOut > clearWelcomeOwner, 'clear the Day 7 owner before signing out');
 });
