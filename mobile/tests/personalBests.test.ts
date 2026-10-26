@@ -39,7 +39,7 @@ function urgeAtMinute(minute: number) {
 test('a later first urge than ever sets a fuse personal best', () => {
   const prior = [baseSession({ pauses: [urgeAtMinute(4)] })];
   const fresh = baseSession({ pauses: [urgeAtMinute(9)] });
-  const pb = detectPersonalBest(prior, fresh);
+  const pb = detectPersonalBest(prior, fresh, true);
   assert.ok(pb && pb.kind === 'fuse', `expected fuse PR, got ${pb?.kind ?? 'null'}`);
   assert.strictEqual(pb.label, 'Longest first urge yet');
   assert.strictEqual(pb.detail, 'You held off the first urge until minute 9.');
@@ -49,18 +49,18 @@ test('matching the previous best fuse is not a personal best', () => {
   // outcome 'completed' keeps these from also counting as comebacks, isolating the fuse tie.
   const prior = [baseSession({ outcome: 'completed', pauses: [urgeAtMinute(6)] })];
   const fresh = baseSession({ outcome: 'completed', pauses: [urgeAtMinute(6)] });
-  assert.strictEqual(detectPersonalBest(prior, fresh), null);
+  assert.strictEqual(detectPersonalBest(prior, fresh, true), null);
 });
 
 test('the very first rep with an urge is not retroactively a PR', () => {
   const fresh = baseSession({ outcome: 'completed', pauses: [urgeAtMinute(5)] });
-  assert.strictEqual(detectPersonalBest([], fresh), null);
+  assert.strictEqual(detectPersonalBest([], fresh, true), null);
 });
 
 test('a longer clean rep than before sets a clean personal best', () => {
   const prior = [baseSession({ outcome: 'completed', durationSeconds: 15 * 60, targetDurationMinutes: 15 })];
   const fresh = baseSession({ outcome: 'completed', durationSeconds: 22 * 60, targetDurationMinutes: 20 });
-  const pb = detectPersonalBest(prior, fresh);
+  const pb = detectPersonalBest(prior, fresh, true);
   assert.ok(pb && pb.kind === 'clean', `expected clean PR, got ${pb?.kind ?? 'null'}`);
 });
 
@@ -80,7 +80,7 @@ test('a second comeback in one day sets a returns personal best', () => {
     });
   const prior = [returned(sameDay(2))];
   const fresh = returned(sameDay(1));
-  const pb = detectPersonalBest(prior, fresh);
+  const pb = detectPersonalBest(prior, fresh, true);
   assert.ok(pb && pb.kind === 'returns', `expected returns PR, got ${pb?.kind ?? 'null'}`);
 });
 
@@ -94,7 +94,7 @@ test('a comeback just after midnight does not combine with one just before -- di
     });
   const beforeMidnight = returned(new Date('2026-01-15T23:59:00').getTime());
   const afterMidnight = returned(new Date('2026-01-16T00:01:00').getTime());
-  const pb = detectPersonalBest([beforeMidnight], afterMidnight);
+  const pb = detectPersonalBest([beforeMidnight], afterMidnight, true);
   assert.ok(!pb || pb.kind !== 'returns', `expected no returns PR across a day boundary, got ${pb?.kind ?? 'null'}`);
 });
 
@@ -111,7 +111,7 @@ test('an emergency urge surf cannot create a personal best or record', () => {
     pauses: [urgeAtMinute(30)],
   });
 
-  assert.strictEqual(detectPersonalBest([], surf), null);
+  assert.strictEqual(detectPersonalBest([], surf, true), null);
   assert.deepStrictEqual(getPersonalRecords([surf]), []);
 });
 
@@ -170,7 +170,7 @@ test('getPersonalRecords excludes manual entries from fuse and clean records', (
 
 test('a manual/backfilled rep never fires the personal-best celebration itself (F-130)', () => {
   const manualFresh = baseSession({ isManual: true, outcome: 'completed', pauses: [urgeAtMinute(20)] });
-  assert.strictEqual(detectPersonalBest([], manualFresh), null);
+  assert.strictEqual(detectPersonalBest([], manualFresh, true), null);
 });
 
 test('detectPersonalBest ignores a manual entry when computing the prior fuse record (F-130)', () => {
@@ -178,7 +178,7 @@ test('detectPersonalBest ignores a manual entry when computing the prior fuse re
   // An inflated manual prior must not raise the bar a live rep has to clear.
   const manualPrior = baseSession({ isManual: true, outcome: 'completed', pauses: [urgeAtMinute(30)] });
   const freshLive = baseSession({ outcome: 'completed', pauses: [urgeAtMinute(9)] });
-  const pb = detectPersonalBest([livePriorBest, manualPrior], freshLive);
+  const pb = detectPersonalBest([livePriorBest, manualPrior], freshLive, true);
   assert.ok(pb && pb.kind === 'fuse', `expected a fuse PR ignoring the inflated manual prior, got ${pb?.kind ?? 'null'}`);
 });
 

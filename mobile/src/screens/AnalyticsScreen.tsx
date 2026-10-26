@@ -50,7 +50,7 @@ import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
-import { getStaminaTracking } from '../shared/lib/stamina';
+import { capStaminaForPlan, getStaminaTracking, isLevelLocked } from '../shared/lib/stamina';
 import { getFocusRepMetrics, getLifetimeTotals } from '../shared/lib/trainingMetrics';
 import { getPersonalRecords, PersonalRecord } from '../shared/lib/personalBests';
 import { buildFocusTankBreakdown } from '../shared/lib/focusTankBreakdown';
@@ -253,18 +253,18 @@ export function AnalyticsView({
     const sessions = userState.sessions;
     return {
       metrics: getFocusRepMetrics(sessions),
-      stamina: getStaminaTracking(sessions),
+      stamina: capStaminaForPlan(getStaminaTracking(sessions), premium),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
         trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
       today: getTodaySummary(sessions),
       urgeInsights: getUrgeInsights(sessions),
-      focusTank: buildFocusTankBreakdown(sessions),
+      focusTank: buildFocusTankBreakdown(sessions, premium),
       stages: premium ? getSkillStages(sessions) : [],
       achievements: premium ? getAchievements(sessions) : [],
       weeklyTrend: getWeeklyLoadTrend(premium ? sessions : []),
-      dailyCapacity: getDailyCapacityPoints(premium ? sessions : []),
+      dailyCapacity: getDailyCapacityPoints(premium ? sessions : [], premium),
       progressTrend: getProgressTrend(premium ? sessions : []),
       lifetime: getLifetimeTotals(premium ? sessions : []),
       records: premium ? getPersonalRecords(sessions) : [],
@@ -400,7 +400,7 @@ export function AnalyticsView({
       <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
       {!premium && (
         <>
-          <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+          <StaminaCard stamina={stamina} focusTank={focusTank} premium={premium} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
           <FreeReturnLoopCard
             returns={urgeInsights.returnsCount}
             returnRate={urgeInsights.returnRate}
@@ -425,7 +425,7 @@ export function AnalyticsView({
         repsToday={today.focusCount}
         urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
       />
-      <StaminaCard stamina={stamina} focusTank={focusTank} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
+      <StaminaCard stamina={stamina} focusTank={focusTank} premium={premium} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
 
       <MotionPressable
         onPress={() => setShowBreakdown(prev => !prev)}
@@ -587,16 +587,20 @@ export function AnalyticsView({
       currentLevel={stamina.level}
       completionsHit={stamina.completionsHit}
       completionsRequired={stamina.completionsRequired}
+      premium={premium}
+      onUpgrade={() => { setLevelSheetOpen(false); setPremiumAnalyticsPaywallOpen(true); }}
     />
     <FocusTankSheet
       visible={focusTankSheetOpen}
       sessions={userState.sessions}
+      premium={premium}
       onClose={() => setFocusTankSheetOpen(false)}
     />
     {tankDay !== null && tankDayKey !== null && (
       <FocusTankSheet
         visible
         sessions={userState.sessions}
+        premium={premium}
         dayStart={tankDay.getTime()}
         title={`${format(tankDay, 'EEE, MMM d')} · Focus Load`}
         onSeeReps={() => { const key = tankDayKey; setTankDayKey(null); onNavigateToLog?.(key); }}
@@ -854,11 +858,13 @@ function ProfileHeader({
 function StaminaCard({
   stamina,
   focusTank,
+  premium,
   onPress,
   onFocusTankPress,
 }: {
   stamina: ReturnType<typeof getStaminaTracking>;
   focusTank: ReturnType<typeof buildFocusTankBreakdown>;
+  premium: boolean;
   onPress: () => void;
   onFocusTankPress: () => void;
 }) {
@@ -869,12 +875,13 @@ function StaminaCard({
   const nextResetCapacity = capacityForLevel(stamina.level);
   const tankGrowsTomorrow = nextResetCapacity > focusTank.capacityPoints;
   const isMaxLevel = stamina.isMaxLvl;
+  const nextLocked = isLevelLocked(stamina.level + 1, premium);
   return (
     <View className="mb-5 rounded-lg border border-rule bg-paper-lift overflow-hidden">
       <MotionPressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, max level reached. Open level progression.` : `Level ${stamina.level}, ${formatDurationLabel(stamina.currentDurationTarget)} range. Open level progression.`}
+        accessibilityLabel={isMaxLevel ? `Level ${stamina.level}, ${nextLocked ? 'free tier max' : 'max level reached'}. Open level progression.` : `Level ${stamina.level}, ${formatDurationLabel(stamina.currentDurationTarget)} range. Open level progression.`}
         className="p-4 pb-3"
       >
         <View className="flex-row items-center gap-4">
@@ -896,10 +903,10 @@ function StaminaCard({
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1">
                 <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>
-                  {isMaxLevel ? 'Max level' : `${formatDurationLabel(stamina.currentDurationTarget)} range`}
+                  {isMaxLevel ? (nextLocked ? 'Free tier max' : 'Max level') : `${formatDurationLabel(stamina.currentDurationTarget)} range`}
                 </Text>
                 <Text className="mt-1 text-xs leading-4 text-ink-mute">
-                  {isMaxLevel ? 'Full level path reached. Tap to review your progress.' : 'Target stays visible. Tap for the full level path.'}
+                  {isMaxLevel ? (nextLocked ? 'Levels 5–9 are part of Premium. Tap for the full level path.' : 'Full level path reached. Tap to review your progress.') : 'Target stays visible. Tap for the full level path.'}
                 </Text>
               </View>
               <ChevronRight size={17} color={COLORS.inkSoft} />

@@ -5,7 +5,7 @@ import { AppText, Button, IconButton, Screen, StatLabel, TextField } from '../co
 import { adjustClockTime, ClockTime, formatDurationLabel } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityPoints, getDailyCapacityRemaining, getLoadFactor, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
-import { getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
+import { capStaminaForPlan, getDurationLadder, getStaminaTracking, snapToLadder, STAMINA_LEVELS } from '../shared/lib/stamina';
 import { ScheduledRep, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
@@ -66,13 +66,13 @@ type TemplateRestoreState = {
 const stopFromModeDepth = (mode: SessionMode, depth: 'Deep' | 'Shallow'): IntensityStop =>
   INTENSITY_STOPS.find(s => s.mode === mode && s.depth === depth)?.stop ?? modeToStop(mode);
 
-function getFocusRecommendation(userState: UserState, initialRecommendation?: SessionRecommendation): SessionRecommendation {
+function getFocusRecommendation(userState: UserState, premium: boolean, initialRecommendation?: SessionRecommendation): SessionRecommendation {
   if (initialRecommendation && initialRecommendation.kind !== 'recovery' && initialRecommendation.mode !== 'Recovery') {
     return initialRecommendation;
   }
   // Recovery was recommended but user chose to plan a focus rep — use the same
   // pattern-based algorithm as Quick Rep so duration/mode stay consistent.
-  return { ...getQuickRepDefaults(userState), goal: '' };
+  return { ...getQuickRepDefaults(userState, premium), goal: '' };
 }
 
 export function PlanSession({
@@ -127,15 +127,16 @@ export function PlanSession({
   onScheduleRep?: (rep: ScheduledRep) => void;
   onAddCustomDuration?: (duration: number) => void;
 }) {
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const defaults = useMemo(
-    () => getFocusRecommendation(userState, initialRecommendation || getRecommendedSession(userState)),
-    [initialRecommendation, userState],
+    () => getFocusRecommendation(userState, premium, initialRecommendation || getRecommendedSession(userState, premium)),
+    [initialRecommendation, userState, premium],
   );
-  const stamina = useMemo(() => getStaminaTracking(userState.sessions), [userState.sessions]);
+  const stamina = useMemo(() => capStaminaForPlan(getStaminaTracking(userState.sessions), premium), [userState.sessions, premium]);
   // Visual weight at the decision point (TEM-109): this is the actually-reachable
   // "Start Rep" CTA when the tank is low, since the Dashboard's primary CTA
   // is preempted by the Recovery suggestion once capacity drops under 30%.
-  const capacityRemaining = getDailyCapacityRemaining(userState.sessions);
+  const capacityRemaining = getDailyCapacityRemaining(userState.sessions, premium);
   const isLowFocusTank = capacityRemaining < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
   const [goal, setGoal] = useState(initialGoal ?? '');
   const [editingGoal, setEditingGoal] = useState(true);
@@ -166,7 +167,6 @@ export function PlanSession({
     }),
     [userState.preferences?.scheduledReps],
   );
-  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const canUseScheduledRepTemplates = premium && templateReps.length > 0;
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [scheduledTemplatesExpanded, setScheduledTemplatesExpanded] = useState(false);
@@ -350,7 +350,7 @@ export function PlanSession({
   };
 
   // Focus Tank drain preview
-  const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions), [userState.sessions]);
+  const totalPts = useMemo(() => getDailyCapacityPoints(userState.sessions, premium), [userState.sessions, premium]);
   const currentPts = Math.round((capacityRemaining / 100) * totalPts);
   const usedPts = Math.max(0, totalPts - currentPts);
   const remainingAfterPts = Math.max(0, currentPts - estimatedCost);

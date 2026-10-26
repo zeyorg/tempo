@@ -2,10 +2,11 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Zap } from 'lucide-react-native';
-import { STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
+import { isLevelLocked, STAMINA_LEVELS, LEVEL_NAMES } from '../lib/stamina';
 import { capacityForLevel } from '../lib/load';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../lib/fonts';
 import { DraggableSheet } from './DraggableSheet';
+import { PremiumSignalBadge } from './PremiumSignal';
 import { formatDurationLabel } from '../lib/dateTime';
 
 interface LevelNodeProps {
@@ -79,12 +80,16 @@ export function LevelProgressionSheet({
   currentLevel,
   completionsHit,
   completionsRequired,
+  premium,
+  onUpgrade,
 }: {
   visible: boolean;
   onClose: () => void;
   currentLevel: number;
   completionsHit: number;
   completionsRequired: number;
+  premium: boolean;
+  onUpgrade?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -149,6 +154,8 @@ export function LevelProgressionSheet({
                 const isLast = idx === STAMINA_LEVELS.length - 1;
                 const levelName = LEVEL_NAMES[idx] ?? 'Starter';
                 const nextLvl = !isMax ? STAMINA_LEVELS[idx + 1] : null;
+                const locked = isLevelLocked(lvl.level, premium);
+                const nextLocked = isLevelLocked(lvl.level + 1, premium);
 
                 return (
                   <View key={lvl.level} style={{ flexDirection: 'row' }}>
@@ -246,8 +253,19 @@ export function LevelProgressionSheet({
                             </View>
                           </View>
 
-                          {/* Progress toward next level */}
-                          {!isMax && nextLvl ? (
+                          {/* Progress toward next level; a Premium-locked next level shows the upgrade line instead */}
+                          {nextLocked ? (
+                            <Pressable
+                              onPress={onUpgrade}
+                              accessibilityRole="button"
+                              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 10 }}
+                            >
+                              <Text style={{ fontSize: 13, color: '#2e2622', flex: 1, lineHeight: 18 }}>
+                                Levels 5–9 are part of Premium.
+                              </Text>
+                              <PremiumSignalBadge />
+                            </Pressable>
+                          ) : !isMax && nextLvl ? (
                             <>
                               <Text style={{ fontSize: 12, color: '#2e2622', marginBottom: 8, lineHeight: 17 }}>
                                 <Text style={{ fontWeight: '700' }}>
@@ -277,7 +295,7 @@ export function LevelProgressionSheet({
                           )}
 
                           {/* Focus tank hint — only true while the next level still raises capacity (load.ts caps it at Level 6). */}
-                          {capacityForLevel(lvl.level + 1) > capacityForLevel(lvl.level) && (
+                          {capacityForLevel(lvl.level + 1) > capacityForLevel(lvl.level) && !nextLocked && (
                             <View
                               style={{
                                 marginTop: 12,
@@ -298,8 +316,13 @@ export function LevelProgressionSheet({
                           )}
                         </View>
                       ) : (
-                        /* Past or future level row */
-                        <View style={{ opacity: isPast ? 0.5 : isFuture ? 0.85 : 1 }}>
+                        /* Past or future level row; a Premium-locked level opens the upgrade */
+                        <Pressable
+                          onPress={locked ? onUpgrade : undefined}
+                          accessibilityRole={locked ? 'button' : undefined}
+                          accessibilityLabel={locked ? `Level ${lvl.level}, ${levelName}. Unlock with Premium.` : undefined}
+                          style={{ opacity: isPast ? 0.5 : isFuture ? 0.85 : 1 }}
+                        >
                           <View
                             style={{
                               flexDirection: 'row',
@@ -341,14 +364,20 @@ export function LevelProgressionSheet({
                               </Text>
                             </View>
                           </View>
-                          <Text style={{ fontSize: 12, color: '#3d3530', marginTop: 2, lineHeight: 16 }}>
-                            {isPast
-                              ? 'Completed'
-                              : isMax
-                                ? 'Max level. No further advancement'
-                                : `${lvl.completionsRequired} reps to advance`}
-                          </Text>
-                        </View>
+                          {locked ? (
+                            <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+                              <PremiumSignalBadge />
+                            </View>
+                          ) : (
+                            <Text style={{ fontSize: 12, color: '#3d3530', marginTop: 2, lineHeight: 16 }}>
+                              {isPast
+                                ? 'Completed'
+                                : isMax
+                                  ? 'Max level. No further advancement'
+                                  : `${lvl.completionsRequired} reps to advance`}
+                            </Text>
+                          )}
+                        </Pressable>
                       )}
                     </View>
                   </View>

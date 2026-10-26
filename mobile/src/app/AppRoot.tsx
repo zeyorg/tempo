@@ -15,7 +15,8 @@ import { applyShutdownCompletion, applyShutdownUndo } from '../shared/lib/shutdo
 import { SessionRecommendation } from '../shared/lib/recommendation';
 import { getDailyCapacityRemaining, LOW_FOCUS_TANK_THRESHOLD_PERCENT } from '../shared/lib/load';
 import { getFocusRepMetrics, getRepStatus, getUrgeCount, isCountableFocusRep, guardCleanOutcome, refusedCleanFallback } from '../shared/lib/trainingMetrics';
-import { getStaminaTracking, buildLevelUpPayload, LevelUpPayload } from '../shared/lib/stamina';
+import { buildLevelUpPayload, capStaminaForPlan, getStaminaTracking, LevelUpPayload } from '../shared/lib/stamina';
+import { isPremiumUser } from '../shared/lib/premium';
 import { getTodaySummary } from '../shared/lib/todaySummary';
 import { getWeeklyConsistency, recordTrainingFrequencyChange } from '../shared/lib/weeklyConsistency';
 import { nextSemanticEditTime } from '../shared/lib/semanticEditClock';
@@ -367,6 +368,7 @@ function TempoApp() {
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active;
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const authSessionVersionRef = useRef(0);
   const activeRepBoundaryInProgressRef = useRef(false);
   const activeRepBoundaryPreflightRef = useRef(false);
@@ -1273,12 +1275,12 @@ function TempoApp() {
   // notification-primer enablement, and history reset -- one code path, so
   // none of them can accidentally interleave a stale schedule with a new one.
   const applyReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
-    const trainedRange = preferences?.notificationsEnabled === true ? getStaminaTracking(sessions).currentDurationTarget : undefined;
+    const trainedRange = preferences?.notificationsEnabled === true ? capStaminaForPlan(getStaminaTracking(sessions), isPremiumUser(preferences, hasPremiumEntitlement)).currentDurationTarget : undefined;
     return reconcileReminders(preferences, trainedRange).then(cancelled => {
       recordReminderCancellationOutcome(cancelled);
       return cancelled;
     });
-  }, [recordReminderCancellationOutcome]);
+  }, [recordReminderCancellationOutcome, hasPremiumEntitlement]);
 
   // Narrowly-scoped equivalent for callers that only need to refresh the
   // DAILY family (the trained-range refresh below) -- preserves any
@@ -2286,7 +2288,7 @@ function TempoApp() {
     // Snapshot the Focus Tank at the moment the rep is actually started (not
     // when the CTA was last rendered) so the post-rep acknowledgment (TEM-109)
     // reflects the true state at start time.
-    const wasLowFocusTankAtStart = getDailyCapacityRemaining(userState.sessions) < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
+    const wasLowFocusTankAtStart = getDailyCapacityRemaining(userState.sessions, premium) < LOW_FOCUS_TANK_THRESHOLD_PERCENT;
     const sessionBase = {
       id: createId(),
       startTime: isManual ? now - (manualDurationMins || 0) * 60 * 1000 : now,
@@ -2348,7 +2350,7 @@ function TempoApp() {
   const handleResumeTomorrowsTask = () => {
     const task = userState.tomorrowsTask;
     if (!task) return;
-    const stamina = getStaminaTracking(userState.sessions);
+    const stamina = capStaminaForPlan(getStaminaTracking(userState.sessions), premium);
     // Deleting tomorrowsTask here (F-053) consumed it before the rep actually
     // starts -- Ritual and Plan Session are still reversible setup steps, so
     // backing out of either lost the task even though no rep was ever saved.
@@ -2478,8 +2480,8 @@ function TempoApp() {
       // already-scheduled reminders quoting a stale, lower target indefinitely
       // (F-006). Only the daily family needs rebuilding -- scheduled reps are unaffected.
       if (userState.preferences?.notificationsEnabled === true) {
-        const prevTrainedRange = getStaminaTracking(userState.sessions).currentDurationTarget;
-        const nextTrainedRange = getStaminaTracking([...userState.sessions, savedSession]).currentDurationTarget;
+        const prevTrainedRange = capStaminaForPlan(getStaminaTracking(userState.sessions), premium).currentDurationTarget;
+        const nextTrainedRange = capStaminaForPlan(getStaminaTracking([...userState.sessions, savedSession]), premium).currentDurationTarget;
         if (nextTrainedRange !== prevTrainedRange) {
           // applyDailyReminderReconciliation (not a bare scheduleDailyReminders)
           // so this also goes through the confirmed-cancellation gate and
@@ -2496,7 +2498,7 @@ function TempoApp() {
       const summary = getTodaySummary([...userState.sessions, savedSession], savedSession.startTime);
       const stats = getCompletionStats(savedSession, summary.focusCount);
       const outcome = getCelebrationOutcome(savedSession, status);
-      const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession);
+      const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession, premium);
       if (detectedPersonalBest) setTimeout(() => fireHaptic('return'), 360);
 
       // Compute stamina progress once, up front, from the exact prev/next
@@ -2509,8 +2511,8 @@ function TempoApp() {
       let levelSegments: { completed: number; required: number } | undefined;
       let levelUpPayload: LevelUpPayload | null = null;
       if (!stats.subMinute && savedSession.depth === 'Deep' && savedSession.mode !== 'Recovery') {
-        const prevStamina = getStaminaTracking(userState.sessions);
-        const nextStamina = getStaminaTracking([...userState.sessions, savedSession]);
+        const prevStamina = capStaminaForPlan(getStaminaTracking(userState.sessions), premium);
+        const nextStamina = capStaminaForPlan(getStaminaTracking([...userState.sessions, savedSession]), premium);
         levelUpPayload = buildLevelUpPayload(prevStamina, nextStamina);
         if (
           !levelUpPayload &&
@@ -3456,6 +3458,8 @@ function TempoApp() {
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
       onOpenChallenge={() => setScreen('profile')}
       openLadderSignal={openLadderSignal}
+      hasPremiumEntitlement={hasPremiumEntitlement}
+      onUpgrade={handleUpgrade}
       onDismissRingCoachmark={() => setUserState(prev => ({
         ...prev,
         preferences: { ...(prev.preferences || {}), hasSeenRingCoachmark: true },
@@ -3503,7 +3507,7 @@ function TempoApp() {
     />
   );
 
-  const recoveryTab = <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} />;
+  const recoveryTab = <RecoveryView userState={userState} onStart={handleStartSession} onBack={() => setScreen('dashboard')} hasPremiumEntitlement={hasPremiumEntitlement} />;
 
   const profileTab = (
     <AnalyticsView

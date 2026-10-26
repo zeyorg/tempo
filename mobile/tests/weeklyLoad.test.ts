@@ -79,7 +79,7 @@ test('per-day tank: scopes rows and used points to that day only', () => {
   const onDay = session({ id: 'on', startTime: dayStart + 60 * 60 * 1000, durationSeconds: 15 * 60 });
   const otherDay = session({ id: 'other', startTime: dayStart - 2 * DAY_MS, durationSeconds: 15 * 60 });
 
-  const breakdown = buildFocusTankBreakdownForDay([onDay, otherDay], dayStart);
+  const breakdown = buildFocusTankBreakdownForDay([onDay, otherDay], dayStart, true);
   assert.strictEqual(breakdown.rows.length, 1);
   assert.strictEqual(breakdown.usedPoints, 15);
   assert.ok(breakdown.capacityPoints >= 120);
@@ -122,5 +122,5 @@ test('per-day tank: excludes sub-60s reps and emergency urges', () => {
   ];
 
   assert.strictEqual(getFocusLoadSessionsForDay(sessions, dayStart).length, 1);
-  assert.strictEqual(buildFocusTankBreakdownForDay(sessions, dayStart).usedPoints, 15);
+  assert.strictEqual(buildFocusTankBreakdownForDay(sessions, dayStart, true).usedPoints, 15);
 });

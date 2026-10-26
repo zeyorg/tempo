@@ -18,9 +18,11 @@ export function FocusTankSheet({
   dayStart,
   title,
   onSeeReps,
+  premium,
 }: {
   visible: boolean;
   sessions: SessionData[];
+  premium: boolean;
   onClose: () => void;
   // When set, the sheet shows that past day's tank instead of today's.
   dayStart?: number;
@@ -35,8 +37,8 @@ export function FocusTankSheet({
   // preview's unbounded shell can't blow it up.
   const panelMaxHeight = Math.min(Math.round(windowHeight * 0.85), 760);
   const breakdown = useMemo(
-    () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart) : buildFocusTankBreakdown(sessions)),
-    [sessions, dayStart],
+    () => (dayStart != null ? buildFocusTankBreakdownForDay(sessions, dayStart, premium) : buildFocusTankBreakdown(sessions, premium)),
+    [sessions, dayStart, premium],
   );
   const headerTitle = title ?? "Today's Focus Load";
   const emptyText = dayStart != null ? 'No reps logged that day.' : 'No reps logged yet today.';

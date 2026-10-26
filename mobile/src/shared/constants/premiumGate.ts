@@ -1,3 +1,6 @@
+// Free users stop at this level. Levels above it need Premium.
+export const FREE_MAX_LEVEL = 4;
+
 export const PREMIUM_GATE_HEADLINE = 'Train your focus with better insights.';
 
 export const PREMIUM_GATE_SUBHEAD =
