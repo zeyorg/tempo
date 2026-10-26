@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import { isBlockedTestKey } from '../shared/lib/revenueCatKey';
 import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
-import type { PaywallPlan } from '../shared/constants/paywall';
-import { PAYWALL_TRIAL } from '../shared/constants/paywall';
+import type { PaywallPlan, TrialTerms } from '../shared/constants/paywall';
+import { getBillingDate, getPlanPriceLabel, PAYWALL_TRIAL } from '../shared/constants/paywall';
 
 export interface IdentitySdk {
   logIn(appUserID: string): Promise<unknown>;
@@ -30,7 +30,7 @@ export interface RevenueCatSdk extends IdentitySdk {
 }
 
 export type RevenueCatResult =
-  | { status: 'purchased'; hasPremium: true; trialStarted?: boolean }
+  | { status: 'purchased'; hasPremium: true; trial?: TrialTerms }
   | { status: 'restored'; hasPremium: true }
   | { status: 'nothing_to_restore'; hasPremium: false }
   | { status: 'pending'; hasPremium?: boolean }
@@ -42,6 +42,7 @@ export type RevenueCatOperationState = { status: RevenueCatStatus; message?: str
 export type RevenueCatPlanDetails = Partial<Record<PaywallPlan, {
   localizedPrice: string;
   trialEligible: boolean;
+  productIdentifier: string;
 }>>;
 
 export function getRevenueCatStatusCopy(status: RevenueCatStatus, message?: string): string {
@@ -79,6 +80,38 @@ export function isPremiumTrial(customerInfo: CustomerInfo): boolean {
 // A trial the user switched off (for example in Apple settings): its reminder would be wrong.
 export function isPremiumTrialCancelled(customerInfo: CustomerInfo): boolean {
   return isPremiumTrial(customerInfo) && customerInfo.entitlements.active.tempo_premium?.willRenew === false;
+}
+
+export type PremiumPeriod = 'trial' | 'paid' | 'none';
+
+export function premiumPeriod(customerInfo: CustomerInfo): PremiumPeriod {
+  if (!hasPremiumEntitlement(customerInfo)) return 'none';
+  return isPremiumTrial(customerInfo) ? 'trial' : 'paid';
+}
+
+// The trial's end while it is set not to renew. Null when the store reports no end date to tell the user.
+export function cancelledTrialEndsAt(customerInfo: CustomerInfo): Date | null {
+  const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
+  return isPremiumTrialCancelled(customerInfo) && expirationDateMillis ? new Date(expirationDateMillis) : null;
+}
+
+// The store's trial end; the purchase time plus the trial length is only a fallback for an SDK response with no expiry.
+function trialEndsAt(customerInfo: CustomerInfo): Date {
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  if (entitlement?.expirationDateMillis) return new Date(entitlement.expirationDateMillis);
+  const purchasedAt = new Date(entitlement?.latestPurchaseDateMillis ?? NaN);
+  return getBillingDate(Number.isNaN(purchasedAt.getTime()) ? undefined : purchasedAt);
+}
+
+export function renewingTrialTerms(customerInfo: CustomerInfo, planDetails: RevenueCatPlanDetails | null): TrialTerms | null {
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  if (!isPremiumTrial(customerInfo) || entitlement?.willRenew !== true) return null;
+  const plan = (Object.keys(planDetails ?? {}) as PaywallPlan[]).find(key => planDetails?.[key]?.productIdentifier === entitlement.productIdentifier);
+  const details = plan ? planDetails?.[plan] : undefined;
+  const expirationDateMillis = entitlement.expirationDateMillis;
+  return plan && details
+    ? { localizedPrice: getPlanPriceLabel(plan, details.localizedPrice), endsAt: expirationDateMillis == null ? undefined : new Date(expirationDateMillis) }
+    : null;
 }
 
 export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
@@ -141,7 +174,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       const result = await sdk.purchasePackage(selectedPackage);
       const hasPremium = hasPremiumEntitlement(result.customerInfo);
       return hasPremium
-        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trialStarted: true } : {}) }
+        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trial: { localizedPrice: getPlanPriceLabel(plan, selectedPackage.product.priceString), endsAt: trialEndsAt(result.customerInfo) } } : {}) }
         : { status: 'error', message: 'Purchase completed, but Premium could not be confirmed. Restore purchases or contact support.' };
     } catch (error) {
       const sdk = await getSdk().catch(() => null);
@@ -179,6 +212,19 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   });
 
+  // Null when the account cannot be synced, so callers keep their last known state instead of reading a false "none".
+  const getCustomerInfo = (userId: string | null): Promise<CustomerInfo | null> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return null;
+      return await sdk.getCustomerInfo();
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      console.warn('RevenueCat customer info unavailable', code);
+      return null;
+    }
+  });
+
   const getPlanDetails = (userId: string | null): Promise<RevenueCatPlanDetails | null> => enqueue(async () => {
     try {
       const sdk = await getSdk();
@@ -212,7 +258,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
           && introPrice?.price === 0
           && introPrice.periodUnit === 'DAY'
           && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays;
-        return [plan, { localizedPrice: product.priceString, trialEligible }];
+        return [plan, { localizedPrice: product.priceString, trialEligible, productIdentifier: product.identifier }];
       })) as RevenueCatPlanDetails;
     } catch (error) {
       console.warn('RevenueCat offering details unavailable', error);
@@ -244,7 +290,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   };
 
-  return { syncUser, purchase, restore, getPremium, getPlanDetails, addCustomerInfoUpdateListener, manageSubscriptions };
+  return { syncUser, purchase, restore, getPremium, getCustomerInfo, getPlanDetails, addCustomerInfoUpdateListener, manageSubscriptions };
 }
 
 export function createRevenueCatIdentity(loadSdk: () => Promise<IdentitySdk | null>) {
@@ -276,6 +322,7 @@ export const syncRevenueCatUser = billing.syncUser;
 export const purchaseRevenueCatPlan = billing.purchase;
 export const restoreRevenueCatPurchases = billing.restore;
 export const getRevenueCatPremium = billing.getPremium;
+export const getRevenueCatCustomerInfo = billing.getCustomerInfo;
 export const getRevenueCatPlanDetails = billing.getPlanDetails;
 export const manageRevenueCatSubscriptions = billing.manageSubscriptions;
 export const addRevenueCatCustomerInfoUpdateListener = billing.addCustomerInfoUpdateListener;

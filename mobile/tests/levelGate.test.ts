@@ -71,7 +71,7 @@ test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range'
   assert.strictEqual(premiumTarget, 60);
   assert.match(applyBlock, /\}, \[recordReminderCancellationOutcome, hasPremiumEntitlement\]\);/);
   assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions\)\s*\.catch\(/);
-  assert.match(appRoot, /\}, \[applyReminderReconciliation, loading\]\);/);
+  assert.match(appRoot, /\}, \[applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement\]\);/);
 });
 
 test('a free user at Level 5 is displayed at Level 4 with the 45-minute target (boundary above)', () => {

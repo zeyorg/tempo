@@ -93,7 +93,7 @@ test('AppRoot wires adoptAchievementUnlockTrackingForNewOwner (not the bare rese
 
 test('AppRoot wires account-owned active-rep cleanup before cloud-owner adoption', () => {
   const callback = sliceFrom(appRoot, 'const commitCloudOwnerChange = useCallback');
-  assert.match(callback, /clearActiveRepForAccountBoundary\(userId, false, undefined, commit\)/);
+  assert.match(callback, /clearActiveRepForAccountBoundary\(userId, false, undefined, \(\) => \{[\s\S]*cancelTrialReminderAfterAccountChange\(userId, false\);[\s\S]*commit\(\);/);
   const block = sliceFrom(appRoot, 'useCloudSync(', 700);
   assert.match(block, /commitCloudOwnerChange,/);
 });

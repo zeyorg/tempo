@@ -5,6 +5,9 @@ import {
   hasPremiumEntitlement,
   isPremiumTrial,
   isPremiumTrialCancelled,
+  cancelledTrialEndsAt,
+  premiumPeriod,
+  renewingTrialTerms,
   type RevenueCatSdk,
 } from '../src/modules/revenueCat';
 import type {
@@ -107,18 +110,69 @@ function fakeSdk(options: {
   return { sdk, calls };
 }
 
-function trialCustomerInfo(willRenew: boolean): CustomerInfo {
+function trialCustomerInfo(willRenew: boolean, expirationDateMillis: number | null = Date.parse('2026-06-22T10:00:00.000Z'), productIdentifier = 'product-annual'): CustomerInfo {
   return {
-    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'TRIAL', willRenew } } },
+    entitlements: { active: { tempo_premium: {
+      isActive: true,
+      periodType: 'TRIAL',
+      willRenew,
+      expirationDateMillis,
+      productIdentifier,
+      latestPurchaseDateMillis: Date.parse('2026-06-15T10:00:00.000Z'),
+    } } },
   } as unknown as CustomerInfo;
 }
 
-test('a purchase that starts a free trial reports trialStarted', async () => {
-  const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true) });
+test('a purchase that starts a free trial reports the plan price and the store trial end date', async () => {
+  const info = trialCustomerInfo(true);
+  info.entitlements.active.tempo_premium = {
+    ...info.entitlements.active.tempo_premium,
+    latestPurchaseDateMillis: Date.parse('2026-01-01T10:00:00.000Z'),
+  };
+  const { sdk } = fakeSdk({ purchaseInfo: info });
 
   const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
 
-  assert.deepStrictEqual(result, { status: 'purchased', hasPremium: true, trialStarted: true });
+  assert.deepStrictEqual(result, {
+    status: 'purchased',
+    hasPremium: true,
+    trial: { localizedPrice: '€39,99/year', endsAt: new Date('2026-06-22T10:00:00.000Z') },
+  });
+});
+
+test('a trial with no store expiry date ends one trial length after the SDK purchase timestamp', async () => {
+  const info = trialCustomerInfo(true, null);
+  const purchasedAt = new Date(2026, 5, 15, 23, 59);
+  info.entitlements.active.tempo_premium = {
+    ...info.entitlements.active.tempo_premium,
+    latestPurchaseDateMillis: purchasedAt.getTime(),
+  };
+  const { sdk } = fakeSdk({ purchaseInfo: info });
+
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+  assert.ok(result.status === 'purchased' && result.trial);
+  if (result.status !== 'purchased' || !result.trial?.endsAt) throw new Error('expected a trial end date');
+  assert.deepStrictEqual(result.trial.endsAt, new Date(2026, 5, 22, 23, 59));
+});
+
+test('a trial with missing or invalid purchase timestamps keeps the current-time fallback', async () => {
+  for (const timestamp of [undefined, null, NaN, Infinity, -Infinity, 8.64e15 + 1]) {
+    const info = trialCustomerInfo(true, null);
+    const entitlement = info.entitlements.active.tempo_premium;
+    Reflect.deleteProperty(entitlement, 'latestPurchaseDateMillis');
+    if (timestamp !== undefined) Reflect.set(entitlement, 'latestPurchaseDateMillis', timestamp);
+    const { sdk } = fakeSdk({ purchaseInfo: info });
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() + 7);
+
+    const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+    const latest = new Date();
+    latest.setDate(latest.getDate() + 7);
+    if (result.status !== 'purchased' || !result.trial?.endsAt) throw new Error('expected a trial end date');
+    assert.ok(result.trial.endsAt >= earliest && result.trial.endsAt <= latest, String(timestamp));
+  }
 });
 
 test('trial state reads the Tempo entitlement: on trial, cancelled trial, and no entitlement', () => {
@@ -258,6 +312,38 @@ test('signing out or switching accounts never carries Premium over to the next a
   assert.strictEqual(await billing.getPremium('user-a'), true);
 });
 
+test('renewing trial reminder terms use the matching RevenueCat product price and expiry', () => {
+  assert.strictEqual(typeof renewingTrialTerms, 'function');
+  const planDetails = {
+    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+  };
+
+  assert.deepStrictEqual(renewingTrialTerms(trialCustomerInfo(true), planDetails), {
+    localizedPrice: '€39,99/year',
+    endsAt: new Date('2026-06-22T10:00:00.000Z'),
+  });
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(false), planDetails), null);
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, undefined, 'unknown-product'), planDetails), null);
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, null), planDetails)?.endsAt, undefined);
+});
+
+test('customer-info errors log only the safe RevenueCat error code', async () => {
+  const { sdk } = fakeSdk();
+  const sensitiveError = Object.assign(new Error('sensitive customer details'), { code: 'NETWORK_ERROR' });
+  sdk.getCustomerInfo = async () => { throw sensitiveError; };
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+
+  try {
+    assert.strictEqual(await createRevenueCatBilling(async () => sdk).getCustomerInfo('user-a'), null);
+    assert.deepStrictEqual(warnings, [['RevenueCat customer info unavailable', 'NETWORK_ERROR']]);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
   const { sdk, calls } = fakeSdk();
   const sdkWithEligibility = {
@@ -276,9 +362,9 @@ test('RevenueCat plan details use localized prices and only confirm a free seven
   const details = await billing.getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: true },
-    monthly: { localizedPrice: '£7.99', trialEligible: false },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
   });
   assert.ok(calls.includes('checkEligibility:3'));
 });
@@ -288,9 +374,9 @@ test('RevenueCat plan details never promise a trial when eligibility cannot be c
   const details = await createRevenueCatBilling(async () => sdk).getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: false },
-    monthly: { localizedPrice: '£7.99', trialEligible: false },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+    annual: { localizedPrice: '€39,99', trialEligible: false, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
   });
 });
 
@@ -332,4 +418,29 @@ test('manage subscriptions opens the native sheet and reports a failure instead 
 
   const unsupported = await createRevenueCatBilling(async () => sdk).manageSubscriptions();
   assert.match(unsupported?.message ?? '', /open subscription settings/i);
+});
+
+test('premium period reads a running trial, a paid period, and no entitlement from customer info', () => {
+  assert.strictEqual(premiumPeriod(trialCustomerInfo(true)), 'trial');
+  assert.strictEqual(premiumPeriod(customerInfo(true)), 'paid');
+  assert.strictEqual(premiumPeriod(customerInfo(false)), 'none');
+});
+
+test('customer info is read for the synced account, and is unavailable when that identity cannot be synced', async () => {
+  const { sdk } = fakeSdk({ active: true });
+  const info = await createRevenueCatBilling(async () => sdk).getCustomerInfo('user-a');
+  assert.strictEqual(info?.entitlements.active.tempo_premium?.isActive, true);
+
+  const unsynced = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
+  assert.strictEqual(await createRevenueCatBilling(async () => unsynced.sdk).getCustomerInfo('user-a'), null);
+});
+
+test('a cancelled trial exposes its end date only when the store reports one', () => {
+  assert.deepStrictEqual(cancelledTrialEndsAt(trialCustomerInfo(false)), new Date('2026-06-22T10:00:00.000Z'));
+  assert.strictEqual(cancelledTrialEndsAt(trialCustomerInfo(true)), null, 'a trial still set to renew');
+  assert.strictEqual(cancelledTrialEndsAt(trialCustomerInfo(false, null)), null, 'no end date to tell the user');
+  const cancelledPaidPeriod = {
+    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'NORMAL', willRenew: false, expirationDateMillis: Date.parse('2026-07-22T10:00:00.000Z') } } },
+  } as unknown as CustomerInfo;
+  assert.strictEqual(cancelledTrialEndsAt(cancelledPaidPeriod), null, 'a cancelled paid period is not a trial');
 });

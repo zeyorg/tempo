@@ -30,7 +30,9 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
+import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialReminderOwner, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialReminderOwner, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
+import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation, syncTrialReminderForSubscription } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
@@ -108,9 +110,13 @@ import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, reauthent
 import {
   addRevenueCatCustomerInfoUpdateListener,
   getRevenueCatPlanDetails,
+  cancelledTrialEndsAt,
+  getRevenueCatCustomerInfo,
   getRevenueCatPremium,
   manageRevenueCatSubscriptions,
   isPremiumTrialCancelled,
+  premiumPeriod,
+  renewingTrialTerms,
   purchaseRevenueCatPlan,
   restoreRevenueCatPurchases,
   type RevenueCatPlanDetails,
@@ -162,6 +168,8 @@ import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 import { LaunchIntro } from '../shared/components/LaunchIntro';
+import { TrialNoticeBanner } from '../shared/components/TrialNoticeBanner';
+import { createTrialNoticeAnnouncer, type TrialNotice } from '../shared/lib/trialNotices';
 
 // Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
 setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
@@ -365,6 +373,14 @@ function TempoApp() {
   const revenueCatAccountGenerationRef = useRef(0);
   const [revenueCatEntitlement, setRevenueCatEntitlement] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
   const [revenueCatPlanDetails, setRevenueCatPlanDetails] = useState<RevenueCatPlanDetails | null>();
+  const [trialNotice, setTrialNotice] = useState<TrialNotice | null>(null);
+  const dismissTrialNotice = useCallback(() => setTrialNotice(null), []);
+  const announceTrialNotices = useMemo(() => createTrialNoticeAnnouncer({
+    getWelcomeOwner: getTrialWelcomeOwner,
+    setWelcomeOwner: setTrialWelcomeOwner,
+    getCancelNotice: getTrialCancelNotice,
+    setCancelNotice: setTrialCancelNotice,
+  }, setTrialNotice), []);
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active;
@@ -381,15 +397,53 @@ function TempoApp() {
   const isAccountBoundaryInProgress = useCallback(() => (
     activeRepBoundaryInProgressRef.current || activeRepBoundaryPreflightRef.current
   ), []);
+  const cancelTrialReminderAfterAccountChange = useCallback((userId: string, sameOwner: boolean) => {
+    cancelTrialReminderForAccount({
+      userId,
+      sameOwner,
+      readOwner: getTrialReminderOwner,
+      cancel: cancelTrialReminder,
+      record: setPendingTrialReminderCancellation,
+    }).catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+  }, []);
   const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
-    const [active, planDetails] = await Promise.all([
+    const [active, planDetails, customerInfo] = await Promise.all([
       getRevenueCatPremium(ownerId),
       PAYWALL_LIVE ? Promise.resolve(null) : getRevenueCatPlanDetails(ownerId),
+      getRevenueCatCustomerInfo(ownerId),
     ]);
     if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) return;
     setRevenueCatPlanDetails(planDetails);
     if (active !== null) setRevenueCatEntitlement({ ownerId, active });
-  }, []);
+    if (ownerId && customerInfo) {
+      const trial = renewingTrialTerms(customerInfo, planDetails);
+      if (trial) {
+        const trialStart = new Date(customerInfo.entitlements.active.tempo_premium!.latestPurchaseDateMillis);
+        void syncTrialReminderForSubscription({
+          isTrial: true,
+          willRenew: true,
+          trial,
+          ownerId,
+          sameOwner: ownerIdRef.current === ownerId,
+          readOwner: getTrialReminderOwner,
+          readPending: getPendingTrialReminderCancellation,
+          setOwner: () => setTrialReminderOwner(ownerId),
+          schedule: terms => scheduleTrialReminder(trialStart, terms),
+          cancel: cancelTrialReminder,
+          record: setPendingTrialReminderCancellation,
+        }).catch(err => console.warn('[tempo] trial reminder refresh failed:', err?.message ?? err));
+      }
+      announceTrialNotices({
+        ownerId,
+        period: premiumPeriod(customerInfo),
+        cancelledTrialEndsAt: cancelledTrialEndsAt(customerInfo),
+        isCurrent: () => authIdentityResolvedRef.current
+          && ownerId === authenticatedOwnerIdRef.current
+          && generation === revenueCatAccountGenerationRef.current
+          && !isAccountBoundaryInProgress(),
+      }).catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
+    }
+  }, [announceTrialNotices, isAccountBoundaryInProgress]);
   const observeAuthenticatedOwner = useCallback((userId: string | null) => {
     const wasResolved = authIdentityResolvedRef.current;
     authIdentityResolvedRef.current = true;
@@ -469,7 +523,28 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
-    if (result.status === 'purchased' && result.trialStarted) void scheduleTrialReminder(new Date());
+    if (result.status === 'purchased') {
+      // The Day 7 welcome follows only the trial this purchase started, so any other purchase clears an earlier record.
+      void setTrialWelcomeOwner(result.trial ? ownerId : null)
+        .catch(err => console.warn('[tempo] trial welcome record failed:', err?.message ?? err));
+    }
+    if (result.status === 'purchased' && result.trial) {
+      // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.
+      void syncTrialReminderForSubscription({
+        isTrial: true,
+        willRenew: true,
+        trial: result.trial,
+        ownerId: ownerId ?? undefined,
+        sameOwner: ownerIdRef.current === ownerId,
+        readOwner: getTrialReminderOwner,
+        readPending: getPendingTrialReminderCancellation,
+        setOwner: () => setTrialReminderOwner(ownerId),
+        schedule: terms => scheduleTrialReminder(new Date(), terms),
+        cancel: cancelTrialReminder,
+        record: setPendingTrialReminderCancellation,
+      }).catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
+      setTrialNotice({ kind: 'started' });
+    }
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
   const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {
@@ -490,8 +565,9 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
+    if (result.status === 'restored') void refreshRevenueCatEntitlement(ownerId, generation);
     return result;
-  }, [isAccountBoundaryInProgress, signInGuestForPurchase]);
+  }, [isAccountBoundaryInProgress, refreshRevenueCatEntitlement, signInGuestForPurchase]);
   const setActiveRepBoundaryInProgress = useCallback((inProgress: boolean) => {
     activeRepBoundaryInProgressRef.current = inProgress;
     activeRepGenerationRef.current += 1;
@@ -1330,13 +1406,26 @@ function TempoApp() {
           reconcile: applyReminderReconciliation,
         }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
       }
+      retryPendingTrialReminderCancellation({
+        readPending: getPendingTrialReminderCancellation,
+        cancel: cancelTrialReminder,
+        record: setPendingTrialReminderCancellation,
+      }).then(() => {
+        if (authIdentityResolvedRef.current && !isAccountBoundaryInProgress()) {
+          const ownerId = authenticatedOwnerIdRef.current;
+          if (ownerId) {
+            void refreshRevenueCatEntitlement(ownerId, revenueCatAccountGenerationRef.current)
+              .catch(err => console.warn('[tempo] trial reminder refresh after cancellation retry failed:', err?.message ?? err));
+          }
+        }
+      }).catch(err => console.warn('[tempo] trial reminder cancellation retry failed:', err?.message ?? err));
     };
     reconcileNotifications();
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') reconcileNotifications();
     });
     return () => subscription.remove();
-  }, [applyReminderReconciliation, loading]);
+  }, [applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement]);
 
   useEffect(() => () => {
     if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
@@ -1375,8 +1464,11 @@ function TempoApp() {
   }, []);
 
   const commitCloudOwnerChange = useCallback((userId: string, commit: () => void) => {
-    return clearActiveRepForAccountBoundary(userId, false, undefined, commit);
-  }, [clearActiveRepForAccountBoundary]);
+    return clearActiveRepForAccountBoundary(userId, false, undefined, () => {
+      cancelTrialReminderAfterAccountChange(userId, false);
+      commit();
+    });
+  }, [cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary]);
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
   useCloudSync(
@@ -1463,7 +1555,10 @@ function TempoApp() {
     let disposed = false;
     let unsubscribe = () => {};
     void addRevenueCatCustomerInfoUpdateListener(info => {
-      if (isPremiumTrialCancelled(info)) void cancelTrialReminder();
+      if (isPremiumTrialCancelled(info)) {
+        void cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })
+          .catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+      }
       if (disposed || !authIdentityResolvedRef.current) return;
       void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
     }).then(removeListener => {
@@ -1605,7 +1700,11 @@ function TempoApp() {
       // A different account's state fully replaces local state here -- without
       // this, the prior account's OS reminders would keep firing while this new,
       // unrelated account is now signed in (F-011).
-      if (!sameOwner) reconcileNotificationsAfterAccountReplace(next);
+      // Sign-out and deletion keep the trial reminder (Apple still bills the Apple ID); only a switch drops it.
+      if (!sameOwner) {
+        reconcileNotificationsAfterAccountReplace(next);
+      }
+      cancelTrialReminderAfterAccountChange(userId, sameOwner);
       persistUserState(next, userId).catch(err => {
         console.warn('[tempo] verified account cache save failed; retry pending:', err?.message ?? err);
         schedulePersistenceRetry();
@@ -1632,7 +1731,7 @@ function TempoApp() {
       return false;
     }
     return true;
-  }, [adoptAchievementUnlockTrackingForNewOwner, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+  }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -1992,6 +2091,10 @@ function TempoApp() {
     // silently claiming success (F-145).
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
       .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
+    // The trial reminder stays on deletion: Apple still bills the Apple ID.
+    // The Day 7 record names the deleted account, so nothing on this device keeps its id.
+    void setTrialWelcomeOwner(null)
+      .catch(err => console.warn('[tempo] trial welcome record clear failed:', err?.message ?? err));
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The
@@ -3645,6 +3748,7 @@ function TempoApp() {
           fireRatingPromptIfPending();
         }}
       />
+      <TrialNoticeBanner notice={trialNotice} onDismiss={dismissTrialNotice} />
       <NotificationPrimer
         visible={showNotificationPrimer}
         trainingTime={userState.preferences?.trainingTime}

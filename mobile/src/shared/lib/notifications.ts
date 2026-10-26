@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { ScheduledRep, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
+import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
 
 let cached: any = null;
@@ -459,10 +460,10 @@ export function shouldPromptForNotifications(userState: UserState): boolean {
   return focusReps >= 1;
 }
 
-export async function scheduleTrialReminder(trialStart: Date): Promise<boolean> {
+export async function scheduleTrialReminder(trialStart: Date, trial: TrialTerms): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   const N = await getNotifs();
-  return N ? scheduleTrialReminderWith(N, trialStart) : false;
+  return N ? scheduleTrialReminderWith(N, trialStart, trial) : false;
 }
 
 export async function cancelTrialReminder(): Promise<boolean> {
