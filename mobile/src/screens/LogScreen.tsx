@@ -55,7 +55,6 @@ import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
 import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
-import { hasRateReturn } from '../shared/lib/trainingMetrics';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
 
@@ -318,11 +317,6 @@ export function LogView({
         targetMinutes: editTargetMinutes,
         outcome: editOutcome,
       });
-      // Only a new Returned pick is checked; a stored Returned is kept on other edits.
-      if (editOutcome === 'returned' && editOutcome !== selected.outcome && !hasRateReturn(updated, selected.outcome === undefined)) {
-        Alert.alert('Add a real return first', 'Returned reps need an urge and a recorded return. Choose Escaped or adjust the rep details.');
-        return;
-      }
       onUpdateSession(updated);
       track('log_entry_edited');
       setSelected(updated);

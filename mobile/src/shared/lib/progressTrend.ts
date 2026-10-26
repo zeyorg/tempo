@@ -1,5 +1,5 @@
 import { SessionData } from '../types';
-import { getFirstUrgeMinute, getUrgeCount, hasMeaningfulReturn, isCountableFocusRep } from './trainingMetrics';
+import { getFirstUrgeMinute, getRepStatus, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
 // "Are you getting stronger?" — week-over-week improvement, the core motivator.
 // Uses rolling 7-day windows (not calendar weeks) so the current window is a
@@ -114,7 +114,8 @@ export function getProgressTrend(sessions: SessionData[]): ProgressTrend {
       const fum = getFirstUrgeMinute(s);
       if (fum !== null) buckets[idx].fuseValues.push(fum);
       buckets[idx].attempts += 1;
-      if (hasMeaningfulReturn(s)) buckets[idx].returns += 1;
+      // Counted by saved outcome, the same rule as the Clean/Escaped/Returned totals (R2-Q57).
+      if (getRepStatus(s) === 'returned') buckets[idx].returns += 1;
     }
   }
 

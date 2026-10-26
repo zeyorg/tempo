@@ -319,7 +319,7 @@ test('Edit: a stored Returned rep with an unrecorded urge saves without a new re
   await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
 });
 
-test('Edit: picking Returned on a stored Escaped rep still needs a recorded return', async ({ page }) => {
+test('Edit: picking Returned on a stored Escaped rep with no recorded return saves Returned (override)', async ({ page }) => {
   await seedSavedRep(page, {
     id: 'tem318-edit-new-returned',
     goal: 'TEM318 new returned pick',
@@ -331,5 +331,7 @@ test('Edit: picking Returned on a stored Escaped rep still needs a recorded retu
   await openEditFor(page, 'TEM318 new returned pick');
   await outcomeButton(page, 'Returned').click();
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(1);
+  // A refused save keeps the edit form open, so the form closing shows the save went through.
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('tempo_user_state') || '{}').state?.sessions?.[0]?.outcome)).toBe('returned');
 });

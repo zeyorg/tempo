@@ -1,6 +1,6 @@
 import { EscapeRoute, SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
-import { getFirstUrgeMinute, getRepStatus, getUrgeCount, hasMeaningfulReturn } from './trainingMetrics';
+import { getFirstUrgeMinute, getRepStatus, getUrgeCount } from './trainingMetrics';
 
 export interface UrgeRouteShare {
   route: EscapeRoute;
@@ -83,9 +83,9 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
     ? Math.round(firstUrgeMinutes.reduce((a, b) => a + b, 0) / firstUrgeMinutes.length)
     : null;
 
-  // Return rate: among focus reps that had at least one urge, how many had a meaningful return.
+  // Return rate: among focus reps that had at least one urge, how many were saved as Returned (R2-Q57).
   const attemptsCount = live.filter(s => getUrgeCount(s) > 0).length;
-  const returnsCount = live.filter(s => getUrgeCount(s) > 0 && hasMeaningfulReturn(s)).length
+  const returnsCount = live.filter(s => getUrgeCount(s) > 0 && getRepStatus(s) === 'returned').length
     + emergency.length; // emergency urges always counted as returns once saved
   const returnAttempts = attemptsCount + emergency.length;
   const returnRate = returnAttempts > 0 ? returnsCount / returnAttempts : null;
