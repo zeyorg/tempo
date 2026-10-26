@@ -318,7 +318,8 @@ export function LogView({
         targetMinutes: editTargetMinutes,
         outcome: editOutcome,
       });
-      if (editOutcome === 'returned' && !hasRateReturn(updated, selected.outcome === undefined)) {
+      // Only a new Returned pick is checked; a stored Returned is kept on other edits.
+      if (editOutcome === 'returned' && editOutcome !== selected.outcome && !hasRateReturn(updated, selected.outcome === undefined)) {
         Alert.alert('Add a real return first', 'Returned reps need an urge and a recorded return. Choose Escaped or adjust the rep details.');
         return;
       }
