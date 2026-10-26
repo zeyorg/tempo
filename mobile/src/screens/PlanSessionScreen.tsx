@@ -19,6 +19,7 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepModeLabel, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { COLORS } from '../shared/lib/colors';
+import { FREE_MAX_LEVEL } from '../shared/constants/premiumGate';
 import { isPremiumUser } from '../shared/lib/premium';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 
@@ -305,6 +306,8 @@ export function PlanSession({
     ? `This ${duration}m Deep rep advances Level ${stamina.level + 1} if completed Clean or Returned.`
     : manual && wouldQualifyIfLive
     ? "Manual logs don't advance your trained range."
+    : stamina.isMaxLvl && !premium
+    ? `Free tier tops out at Level ${FREE_MAX_LEVEL}.`
     : `This is a warm-up rep. Your trained range stays at ${formatDurationLabel(stamina.currentDurationTarget)}.`;
 
   const applyScheduledRepTemplate = (rep: ScheduledRep) => {

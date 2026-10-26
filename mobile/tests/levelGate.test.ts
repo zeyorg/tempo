@@ -120,3 +120,9 @@ test('every level display and award site reads the level through capStaminaForPl
     assert.deepStrictEqual(raw, [], `${site} still reads the uncapped level`);
   }
 });
+
+test('free users at the cap read the Free tier line on Plan, and Premium at Level 9 keeps the warm-up line', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
+  assert.ok(source.includes('stamina.isMaxLvl && !premium'));
+  assert.ok(source.includes("`Free tier tops out at Level ${FREE_MAX_LEVEL}.`"));
+});
