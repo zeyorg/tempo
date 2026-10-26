@@ -115,12 +115,12 @@ function getTodayFocusLoadSessions(sessions: SessionData[], now = Date.now()): S
     .sort((a, b) => a.startTime - b.startTime);
 }
 
-export function buildFocusTankBreakdown(sessions: SessionData[], now = Date.now()): FocusTankBreakdown {
+export function buildFocusTankBreakdown(sessions: SessionData[], premium: boolean, now = Date.now()): FocusTankBreakdown {
   return {
     rows: buildBreakdownRows(getTodayFocusLoadSessions(sessions, now)),
     usedPoints: roundDisplayPoints(calculateDailyLoad(sessions)),
-    capacityPoints: roundDisplayPoints(getDailyCapacityPoints(sessions)),
-    remainingPercent: getDailyCapacityRemaining(sessions),
+    capacityPoints: roundDisplayPoints(getDailyCapacityPoints(sessions, premium)),
+    remainingPercent: getDailyCapacityRemaining(sessions, premium),
   };
 }
 
@@ -139,10 +139,10 @@ export function getFocusLoadSessionsForDay(sessions: SessionData[], dayStart: nu
 
 // Focus Tank breakdown for an arbitrary past day (the training-load bar drill-down).
 // Used points, capacity, and remaining are all scoped to that day's tank.
-export function buildFocusTankBreakdownForDay(sessions: SessionData[], dayStart: number): FocusTankBreakdown {
+export function buildFocusTankBreakdownForDay(sessions: SessionData[], dayStart: number, premium: boolean): FocusTankBreakdown {
   const daySessions = getFocusLoadSessionsForDay(sessions, dayStart);
   const usedPoints = roundDisplayPoints(calculateNetLoad(daySessions));
-  const capacityPoints = roundDisplayPoints(getDailyCapacityPointsAsOf(sessions, dayStart));
+  const capacityPoints = roundDisplayPoints(getDailyCapacityPointsAsOf(sessions, dayStart, premium));
   const remainingPercent = capacityPoints > 0
     ? Math.round((Math.max(0, Math.min(capacityPoints, capacityPoints - usedPoints)) / capacityPoints) * 100)
     : 0;

@@ -217,8 +217,8 @@ test('low capacity recommends recovery', () => {
     onboardingComplete: true,
   };
 
-  assert.strictEqual(getDailyCapacityRemaining(heavySessions), 0);
-  assert.strictEqual(getRecommendedSession(userState).kind, 'recovery');
+  assert.strictEqual(getDailyCapacityRemaining(heavySessions, true), 0);
+  assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
 });
 
 test('a completed reset of any length clears the repeated-failure recovery trigger', () => {
@@ -240,8 +240,8 @@ test('a completed reset of any length clears the repeated-failure recovery trigg
   const beforeReset: UserState = { sessions: [failed1, failed2], onboardingComplete: true };
   const afterReset: UserState = { sessions: [failed1, failed2, tenSecondReset], onboardingComplete: true };
 
-  assert.strictEqual(getRecommendedSession(beforeReset).kind, 'recovery');
-  assert.notStrictEqual(getRecommendedSession(afterReset).kind, 'recovery');
+  assert.strictEqual(getRecommendedSession(beforeReset, true).kind, 'recovery');
+  assert.notStrictEqual(getRecommendedSession(afterReset, true).kind, 'recovery');
 });
 
 test('a reset does not erase the overestimated-last signal from the real last rep', () => {
@@ -269,8 +269,8 @@ test('a reset does not erase the overestimated-last signal from the real last re
   const beforeReset: UserState = { sessions: [overestimatedRep], onboardingComplete: true };
   const afterReset: UserState = { sessions: [overestimatedRep, tenSecondReset], onboardingComplete: true };
 
-  assert.strictEqual(getRecommendedSession(beforeReset).why, overestimatedWhy);
-  assert.strictEqual(getRecommendedSession(afterReset).why, overestimatedWhy);
+  assert.strictEqual(getRecommendedSession(beforeReset, true).why, overestimatedWhy);
+  assert.strictEqual(getRecommendedSession(afterReset, true).why, overestimatedWhy);
 });
 
 test('quick rep stays a focus rep even when recovery is recommended', () => {
@@ -295,9 +295,9 @@ test('quick rep stays a focus rep even when recovery is recommended', () => {
     onboardingComplete: true,
   };
 
-  const quickRep = getQuickRepDefaults(userState);
+  const quickRep = getQuickRepDefaults(userState, true);
 
-  assert.strictEqual(getRecommendedSession(userState).kind, 'recovery');
+  assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
   assert.strictEqual(quickRep.kind, 'focus');
   assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(heavySessions).currentDurationTarget);
 });
@@ -313,7 +313,7 @@ test('quick rep uses stamina target duration when history is thin, Light mode fo
     preferences: { defaultEscapeRoute: 'Short-form content' },
   };
 
-  const quickRep = getQuickRepDefaults(userState);
+  const quickRep = getQuickRepDefaults(userState, true);
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
   assert.strictEqual(quickRep.type, 'Focus');
@@ -338,7 +338,7 @@ test('quick rep starts with a neutral title and no predicted route', () => {
     onboardingComplete: true,
   };
 
-  const quickRep = getQuickRepDefaults(userState);
+  const quickRep = getQuickRepDefaults(userState, true);
 
   assert.strictEqual(quickRep.goal, QUICK_REP_GOAL);
   assert.ok(!('predictedEscapeRoute' in quickRep));
@@ -480,7 +480,7 @@ test('sub-minute attempts do not trigger reset recommendations', () => {
     ],
   };
 
-  assert.notStrictEqual(getRecommendedSession(userState).kind, 'recovery');
+  assert.notStrictEqual(getRecommendedSession(userState, true).kind, 'recovery');
 });
 
 test('review disclosure stays simple before three live focus reps', () => {

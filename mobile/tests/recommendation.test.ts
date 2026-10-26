@@ -45,8 +45,8 @@ test('F-140: getRecommendedSession pulls back after an overestimated last rep wh
     }),
   );
 
-  const recommended = getRecommendedSession(state(sessions));
-  const quickRep = getQuickRepDefaults(state(sessions));
+  const recommended = getRecommendedSession(state(sessions), true);
+  const quickRep = getQuickRepDefaults(state(sessions), true);
 
   assert.notStrictEqual(recommended.kind, 'recovery', 'capacity/failures should not trigger recovery here');
   assert.ok(
@@ -80,7 +80,7 @@ test('F-141: overreach-protection copy wins over the phone-nearby copy when both
     }),
   ];
 
-  const { reason, why } = getRecommendedSession(state(sessions));
+  const { reason, why } = getRecommendedSession(state(sessions), true);
   assert.ok(
     reason.includes('pushed hard recently'),
     `expected the ACWR overreach reason, got: ${reason}`,
@@ -101,6 +101,6 @@ test('F-141: the phone-nearby copy still surfaces when it is the only signal pre
     session({ startTime: Date.now() - 1 * DAY_MS, durationSeconds: 20 * 60, reflectionTags: ['Phone nearby'] }),
   ];
 
-  const { reason } = getRecommendedSession(state(sessions));
+  const { reason } = getRecommendedSession(state(sessions), true);
   assert.ok(reason.includes('phone face down'), `expected the phone-nearby reason, got: ${reason}`);
 });

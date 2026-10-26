@@ -1,4 +1,5 @@
 import { SessionData } from '../types';
+import { FREE_MAX_LEVEL } from '../constants/premiumGate';
 import { getRepStatus } from './trainingMetrics';
 
 export interface StaminaLevelInfo {
@@ -50,7 +51,7 @@ export function buildLevelUpPayload(
     nextName: getLevelName(next.level),
     newTarget: next.currentDurationTarget,
     nextCompletionsRequired: next.completionsRequired,
-    isMax: next.isMaxLvl,
+    isMax: next.level === STAMINA_LEVELS[STAMINA_LEVELS.length - 1].level,
   };
 }
 
@@ -181,6 +182,28 @@ export function getStaminaTracking(sessions: SessionData[]) {
   };
 }
 
+export type StaminaTracking = ReturnType<typeof getStaminaTracking>;
+
+// Display and award cap only: stored sessions are untouched, so a lapsed Premium user keeps their progress.
+export function isLevelLocked(level: number, premium: boolean): boolean {
+  return !premium && level > FREE_MAX_LEVEL;
+}
+
+export function capStaminaForPlan(stamina: StaminaTracking, premium: boolean): StaminaTracking {
+  if (premium || stamina.level < FREE_MAX_LEVEL) return stamina;
+  // At the free cap the ring reads full and no next rung exists.
+  const top = STAMINA_LEVELS[FREE_MAX_LEVEL - 1];
+  return {
+    ...stamina,
+    level: top.level,
+    currentDurationTarget: top.durationTarget,
+    completionsHit: top.completionsRequired,
+    completionsRequired: top.completionsRequired,
+    isMaxLvl: true,
+    reachTarget: top.durationTarget,
+  };
+}
+
 // Short on-ramps always available regardless of level (quick / low-energy / warmup reps).
 const DURATION_ANCHORS = [5, 10];
 
@@ -191,7 +214,8 @@ const DURATION_ANCHORS = [5, 10];
 export function getDurationLadder(stamina: ReturnType<typeof getStaminaTracking>): number[] {
   const unlocked = STAMINA_LEVELS.filter(l => l.level <= stamina.level).map(l => l.durationTarget);
   // Look up the next level by value, not array index, so the ladder is robust to reordering.
-  const nextLevel = STAMINA_LEVELS.find(l => l.level === stamina.level + 1);
+  // isMaxLvl also marks the free cap, so a capped user is offered no next rung.
+  const nextLevel = stamina.isMaxLvl ? undefined : STAMINA_LEVELS.find(l => l.level === stamina.level + 1);
   const nextRung = nextLevel ? [nextLevel.durationTarget] : [];
   return Array.from(new Set([...DURATION_ANCHORS, ...unlocked, ...nextRung])).sort((a, b) => a - b);
 }

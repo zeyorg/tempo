@@ -15,11 +15,11 @@ declare const assert: typeof import('assert');
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 
 test('F-006: saving a rep rebuilds the daily reminder family when the trained range changed', () => {
-  const marker = 'const prevTrainedRange = getStaminaTracking(userState.sessions).currentDurationTarget;';
+  const marker = 'const prevTrainedRange = capStaminaForPlan(getStaminaTracking(userState.sessions), premium).currentDurationTarget;';
   const index = appRoot.indexOf(marker);
   assert.ok(index >= 0, 'expected to find the trained-range rebuild check in AppRoot.tsx');
   const block = appRoot.slice(index, index + 800);
-  assert.match(block, /const nextTrainedRange = getStaminaTracking\(\[\.\.\.userState\.sessions, savedSession\]\)\.currentDurationTarget;/);
+  assert.match(block, /const nextTrainedRange = capStaminaForPlan\(getStaminaTracking\(\[\.\.\.userState\.sessions, savedSession\]\), premium\)\.currentDurationTarget;/);
   assert.match(block, /if \(nextTrainedRange !== prevTrainedRange\) \{/);
   assert.match(block, /applyDailyReminderReconciliation\(nextTrainedRange, userState\.preferences\?\.trainingDays, userState\.preferences\?\.trainingTime\)/);
   assert.doesNotMatch(block, /scheduleDailyReminders\(/);

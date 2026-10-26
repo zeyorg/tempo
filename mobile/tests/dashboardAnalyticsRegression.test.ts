@@ -22,7 +22,7 @@ test('dashboard uses the shared local day key and memoizes session-derived analy
   // The shared day key is part of the deps so Today totals rebuild at midnight
   // without a new session being saved.
   assert.match(dashboardSource, /getWeeklyConsistency\(sessions, \{[\s\S]*?targetDays: userState\.preferences\?\.trainingFrequency/);
-  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, userState\.preferences\?\.trainingFrequency, userState\.preferences\?\.trainingFrequencyHistory, dayKey\]\)/);
+  assert.match(dashboardSource, /useMemo\([\s\S]*?\[userState\.sessions, userState\.preferences\?\.trainingFrequency, userState\.preferences\?\.trainingFrequencyHistory, dayKey, premium\]\)/);
 });
 
 test('analytics memoizes heavyweight session scans', () => {
