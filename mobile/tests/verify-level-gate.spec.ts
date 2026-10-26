@@ -120,6 +120,7 @@ test('Premium user trained to Level 7 keeps Level 7 with no locked rows', async 
   await expect(levelCard).toBeVisible();
   await expect(page.getByText(/\/240 pts left today/)).toBeVisible();
   await levelCard.click();
+  await expect(page.getByText('Level Progression', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Unlock with Premium/ })).toHaveCount(0);
   await expect(page.getByText('Levels 5–9 are part of Premium.', { exact: true })).toHaveCount(0);
 });
