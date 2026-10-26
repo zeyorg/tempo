@@ -293,6 +293,7 @@ export function Dashboard({
     if (isActive) return;
     setShowFocusTankSheet(false);
     setShowLevelSheet(false);
+    setLevelPaywallOpen(false);
     setEditingRep(null);
     // The first-run card's custom-duration picker (DurationPickerSheet) also
     // renders via DraggableSheet's presentInModal path, so it's subject to

@@ -17,3 +17,12 @@ test('Home level paywall receives RevenueCat pricing and restore handlers', () =
   assert.match(paywall, /revenueCatPlanDetails={revenueCatPlanDetails}/);
   assert.match(paywall, /onRestorePurchases={onRestorePurchases}/);
 });
+
+test('Dashboard closes the level paywall when its tab becomes inactive', () => {
+  const guard = dashboard.indexOf('if (isActive) return;');
+  const start = dashboard.lastIndexOf('useEffect(() => {', guard);
+  const effect = dashboard.slice(start, dashboard.indexOf('}, [isActive]);', guard));
+
+  assert.ok(guard >= 0 && start >= 0, 'tab-switch cleanup effect exists');
+  assert.match(effect, /setLevelPaywallOpen\(false\);/);
+});
