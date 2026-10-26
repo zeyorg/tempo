@@ -258,6 +258,7 @@ export function LevelProgressionSheet({
                             <Pressable
                               onPress={onUpgrade}
                               accessibilityRole="button"
+                              accessibilityLabel="Levels 5–9 are part of Premium."
                               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 10 }}
                             >
                               <Text style={{ fontSize: 13, color: '#2e2622', flex: 1, lineHeight: 18 }}>
@@ -320,7 +321,7 @@ export function LevelProgressionSheet({
                         <Pressable
                           onPress={locked ? onUpgrade : undefined}
                           accessibilityRole={locked ? 'button' : undefined}
-                          accessibilityLabel={locked ? `Level ${lvl.level}, ${levelName}. Unlock with Premium.` : undefined}
+                          accessibilityLabel={locked ? `Level ${lvl.level}, ${levelName}, ${formatDurationLabel(lvl.durationTarget)} target. Unlock with Premium.` : undefined}
                           style={{ opacity: isPast ? 0.5 : isFuture ? 0.85 : 1 }}
                         >
                           <View

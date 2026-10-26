@@ -76,12 +76,30 @@ test('free user trained to Level 7 is shown at Level 4 with Levels 5-9 locked', 
   await expect(page.getByText('Levels 5–9 are part of Premium. Tap for the full level path.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Level 4, free tier max/ }).click();
   await expect(page.getByText('Levels 5–9 are part of Premium.', { exact: true })).toBeVisible();
-  for (const [level, name] of [[5, 'Focused'], [6, 'Deep Work'], [7, 'Expert'], [8, 'Elite'], [9, 'Peak']] as const) {
-    await expect(page.getByRole('button', { name: `Level ${level}, ${name}. Unlock with Premium.` })).toBeVisible();
+  for (const [level, name, target] of [[5, 'Focused', '1h'], [6, 'Deep Work', '1h 15m'], [7, 'Expert', '1h 30m'], [8, 'Elite', '2h'], [9, 'Peak', '2h 30m']] as const) {
+    await expect(page.getByRole('button', { name: `Level ${level}, ${name}, ${target} target. Unlock with Premium.` })).toBeVisible();
   }
   await page.screenshot({ path: 'test-results/level-gate-free-ladder.png' });
-  await page.getByRole('button', { name: 'Level 5, Focused. Unlock with Premium.' }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Level 5, Focused, 1h target. Unlock with Premium.' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/level-gate-free-locked-rows.png' });
+});
+
+test('the Level 4 Premium message remains the accessible name of its upgrade button', async ({ page }) => {
+  await seed(page, 'free');
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'You' }).click();
+  await page.getByRole('button', { name: /Level 4, free tier max/ }).click();
+  await expect(page.getByText('Level Progression', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Levels 5–9 are part of Premium.', exact: true })).toBeVisible();
+});
+
+test('locked level accessible names include the visible duration target and Premium action', async ({ page }) => {
+  await seed(page, 'free');
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'You' }).click();
+  await page.getByRole('button', { name: /Level 4, free tier max/ }).click();
+  await expect(page.getByText('Level Progression', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Level 5, Focused, 1h target. Unlock with Premium.', exact: true })).toBeVisible();
 });
 
 test('free user taps the Home ring, then a locked level opens the existing paywall', async ({ page }) => {
@@ -89,7 +107,7 @@ test('free user taps the Home ring, then a locked level opens the existing paywa
   await page.goto('/');
   await expect(page.getByText('Premium unlocks Levels 5–9')).toBeVisible();
   await page.getByRole('button', { name: 'Level 4 stamina ring. Tap to view level progression.' }).click();
-  await page.getByRole('button', { name: 'Level 5, Focused. Unlock with Premium.' }).click();
+  await page.getByRole('button', { name: 'Level 5, Focused, 1h target. Unlock with Premium.' }).click();
   await expect(page.getByText('Train your focus with better insights.')).toBeVisible();
   await page.screenshot({ path: 'test-results/level-gate-paywall.png' });
 });
