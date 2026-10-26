@@ -20,7 +20,7 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
-import { canSaveAsClean, canSelectClean, getRateComebackLine, hasMeaningfulReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
+import { canSaveAsClean, canSelectClean, getRateComebackLine, hasRateReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
@@ -164,7 +164,7 @@ export function RateSession({
   const cleanAllowed = canSaveAsClean(urgePauses.length, routes.length);
   // The chosen outcome before the Clean rule: a manual pick, or the derived default.
   const [pickedOutcome, setPickedOutcome] = useState<RepOutcome>(
-    isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome),
+    isRecovery ? 'completed' : activeSession.outcome || deriveLiveRepOutcome(sessionForOutcome, hasRateReturn),
   );
   const outcomeManuallySetRef = useRef(false);
   // A refused Clean keeps a stored non-Clean outcome; scoring keeps the existing wall-clock fallback.
@@ -188,7 +188,7 @@ export function RateSession({
   // user has already made an explicit choice via handleOutcomeSelect.
   useEffect(() => {
     if (isRecovery || isRecoveredRep || outcomeManuallySetRef.current) return;
-    setPickedOutcome(deriveLiveRepOutcome(sessionForOutcome));
+    setPickedOutcome(deriveLiveRepOutcome(sessionForOutcome, hasRateReturn));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, isRecovery, isRecoveredRep]);
 
@@ -205,7 +205,7 @@ export function RateSession({
   useEffect(() => {
     if (isRecovery || selectedOutcome !== 'returned' || !outcomeManuallySetRef.current) return;
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
-    if (!hasMeaningfulReturn(candidate)) setPickedOutcome('failed');
+    if (!hasRateReturn(candidate)) setPickedOutcome('failed');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDurationSeconds, editedTargetMinutes, isRecovery, isRecoveredRep, recoveredUrgePauses, selectedOutcome]);
 
@@ -214,7 +214,7 @@ export function RateSession({
     if (o === 'completed') setCleanRetired(false);
     // Returned requires a meaningful return; otherwise fall back to Escaped (guard from TEM-5)
     const candidate = isRecoveredRep ? recoveredSessionForOutcome : sessionForOutcome;
-    if (o === 'returned' && !hasMeaningfulReturn(candidate)) {
+    if (o === 'returned' && !hasRateReturn(candidate)) {
       setPickedOutcome('failed');
     } else {
       setPickedOutcome(o);

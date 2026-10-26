@@ -3258,13 +3258,11 @@ function TempoApp() {
           onProgressChange={snapshot => handleTimerProgressChange(snapshot, timerGeneration)}
           onFinish={(durationSeconds, pauses, parkedThoughts, targetDurationMinutes) => {
             if (activeRepBoundaryInProgressRef.current || timerGeneration !== activeRepGenerationRef.current) return;
-            // Finishing the rep deliberately (target hit or "I'm done early") is
-            // itself proof of the comeback, same as reaching target already is --
-            // an urge earlier in the rep should never get silently re-judged as
-            // Escaped just because the meaningful-return bank window hadn't
-            // elapsed yet when the user chose to stop.
-            const hadUrge = pauses.some(p => p.type === 'urge');
-            const finishedSession = { ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadUrge ? { outcome: 'returned' as const } : {}) };
+            // Finishing deliberately (target hit or "I'm done early") is proof of the comeback only once a
+            // return was recorded: an earlier urge with a return is never re-judged as Escaped just because the
+            // bank window hadn't elapsed. An urge with no recorded return is judged at Rate (R2-Q57).
+            const hadRecordedReturn = pauses.some(p => p.type === 'urge' && typeof p.returnedToFocusAtElapsedSeconds === 'number');
+            const finishedSession = { ...activeSession, endTime: Date.now(), durationSeconds, pauses, targetDurationMinutes, ...(parkedThoughts.length > 0 ? { parkedThoughts } : {}), ...(hadRecordedReturn ? { outcome: 'returned' as const } : {}) };
             setActiveSession(finishedSession);
             // Rating isn't a live-ticking timer, so the in-progress fields below
             // (repState/runStartMs/pauseStart) are irrelevant placeholders -- but

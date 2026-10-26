@@ -322,7 +322,7 @@ test('trimming a live rep moves the unrecorded-return fallback to the trimmed en
 });
 
 // A live rep whose saved wall-clock span (600 s) is longer than its active duration (400 s),
-// as when a pause ran inside the rep. Its unrecorded urge at 120 s scores on the saved span.
+// as when a pause ran inside the rep. Its unrecorded urge at 120 s used to score on that span (R2-Q57 stopped that).
 function mountLiveRateWithPausedSpan(onSave: (_rating: unknown, extras: any) => void) {
   const startTime = 1_700_000_000_000;
   return mountRateSession({
@@ -351,7 +351,7 @@ function typeRepDuration(mount: any, minutes: string, seconds: string) {
   mount.render();
 }
 
-test('retyping an unchanged live duration keeps the saved end time for the return fallback', () => {
+test('retyping an unchanged live duration leaves the Rate default unchanged', () => {
   let savedExtras: any;
   const mount = mountLiveRateWithPausedSpan((_rating, extras) => { savedExtras = extras; });
   trimRepDuration(mount, '06', '40');
@@ -359,8 +359,10 @@ test('retyping an unchanged live duration keeps the saved end time for the retur
   typeRepDuration(mount, '06', '40');
   saveLiveRep(mount);
 
+  // R2-Q57: an unrecorded urge defaults to Escaped on a live rep. The saved end time no longer changes
+  // the outcome, so this pins the outcome only.
   assert.strictEqual(savedExtras.durationSeconds, 400);
-  assert.strictEqual(savedExtras.outcome, 'returned');
+  assert.strictEqual(savedExtras.outcome, 'failed');
 });
 
 test('a live Returned pick is re-validated against the trimmed end of the rep', () => {

@@ -62,7 +62,7 @@ export function applyRepEdits(session: SessionData, input: RepEditInput, now?: n
     // whose return can shorten with the duration, and never stays unset (an unset outcome can re-derive to Clean).
     outcome: getRepStatus(session) === 'completed'
       ? input.outcome
-      : guardCleanOutcome(input.outcome, edited, refusedCleanFallback(session.outcome, edited)),
+      : guardCleanOutcome(input.outcome, edited, refusedCleanFallback(session.outcome, edited, session.outcome === undefined)),
     updatedAt: now ?? nextSemanticEditTime(session.updatedAt),
   };
 }

@@ -55,7 +55,7 @@ import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
 import { getActualEscapeRoutes } from '../shared/lib/escapeRoutes';
-import { hasMeaningfulReturn } from '../shared/lib/trainingMetrics';
+import { hasRateReturn } from '../shared/lib/trainingMetrics';
 
 const LOG_REP_CARD_STAGGER_MS = 40;
 
@@ -318,7 +318,7 @@ export function LogView({
         targetMinutes: editTargetMinutes,
         outcome: editOutcome,
       });
-      if (editOutcome === 'returned' && !hasMeaningfulReturn(updated)) {
+      if (editOutcome === 'returned' && !hasRateReturn(updated, selected.outcome === undefined)) {
         Alert.alert('Add a real return first', 'Returned reps need an urge and a recorded return. Choose Escaped or adjust the rep details.');
         return;
       }
