@@ -37,3 +37,14 @@ export async function getTrialWelcomeOwner(): Promise<string | null> {
 export async function setTrialWelcomeOwner(ownerId: string | null): Promise<void> {
   await writeValue(WELCOME_OWNER_KEY, ownerId);
 }
+
+// The end date of the last cancelled trial announced on this device, so its notice shows once.
+const CANCEL_NOTICE_KEY = 'tempo_trial_cancel_notice';
+
+export async function getTrialCancelNotice(): Promise<string | null> {
+  return readValue(CANCEL_NOTICE_KEY);
+}
+
+export async function setTrialCancelNotice(key: string): Promise<void> {
+  await writeValue(CANCEL_NOTICE_KEY, key);
+}

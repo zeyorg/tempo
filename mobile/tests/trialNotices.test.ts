@@ -34,12 +34,14 @@ test('the Day 0 notice is raised once, by the trial purchase, and the banner is 
 });
 
 // A fake of the device-local record: one account, or none, has a trial this device started.
-function fakeTrialStore(welcomeOwner: string | null) {
-  const record = { welcomeOwner };
+function fakeTrialStore(welcomeOwner: string | null, cancelNotice: string | null = null) {
+  const record = { welcomeOwner, cancelNotice };
   return {
     record,
     getWelcomeOwner: async () => record.welcomeOwner,
     setWelcomeOwner: async (ownerId: string | null) => { record.welcomeOwner = ownerId; },
+    getCancelNotice: async () => record.cancelNotice,
+    setCancelNotice: async (key: string) => { record.cancelNotice = key; },
   };
 }
 
@@ -117,4 +119,50 @@ test('a refresh hands the customer info to the announcer, and a purchase records
   assert.ok(source.slice(refreshStart, refreshEnd).includes('announceTrialNotices({'));
   assert.ok(purchaseStart !== -1 && purchaseEnd !== -1);
   assert.ok(source.slice(purchaseStart, purchaseEnd).includes('setTrialWelcomeOwner(result.trial ? ownerId : null)'));
+});
+
+test('a cancelled trial says Premium access continues until the trial ends', () => {
+  const { trialNoticeText } = loadTrialNotices();
+  const { formatPaywallDate } = require('../src/shared/constants/paywall');
+  const endsAt = new Date('2026-06-22T10:00:00.000Z');
+
+  assert.strictEqual(
+    trialNoticeText({ kind: 'cancelled', endsAt }),
+    `You've canceled. Premium access continues until ${formatPaywallDate(endsAt)}.`,
+  );
+});
+
+test('the cancel notice shows once per cancelled trial, and again for a later trial', async () => {
+  const { announceTrialState } = loadTrialNotices();
+  const store = fakeTrialStore(null);
+  const shown: string[] = [];
+  const show = (notice: { kind: string }) => { shown.push(notice.kind); };
+  const firstEnd = new Date('2026-06-22T10:00:00.000Z');
+  const laterEnd = new Date('2026-07-22T10:00:00.000Z');
+
+  await announceTrialState({ ownerId: 'user-a', period: 'trial', cancelledTrialEndsAt: firstEnd, store, show });
+  await announceTrialState({ ownerId: 'user-a', period: 'trial', cancelledTrialEndsAt: firstEnd, store, show });
+  assert.deepStrictEqual(shown, ['cancelled'], 'a repeated customer-info update does not repeat the notice');
+
+  await announceTrialState({ ownerId: 'user-a', period: 'trial', cancelledTrialEndsAt: laterEnd, store, show });
+  assert.deepStrictEqual(shown, ['cancelled', 'cancelled']);
+});
+
+test('a trial still set to renew shows no cancel notice', async () => {
+  const { announceTrialState } = loadTrialNotices();
+  const store = fakeTrialStore(null);
+  const shown: string[] = [];
+
+  await announceTrialState({ ownerId: 'user-a', period: 'trial', cancelledTrialEndsAt: null, store, show: (notice: { kind: string }) => { shown.push(notice.kind); } });
+  assert.deepStrictEqual(shown, []);
+  assert.strictEqual(store.record.cancelNotice, null);
+});
+
+test('a refresh passes the cancelled trial end date to the announcer', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const refreshStart = source.indexOf('const refreshRevenueCatEntitlement = useCallback(');
+  const refreshEnd = source.indexOf('const observeAuthenticatedOwner', refreshStart);
+
+  assert.ok(refreshStart !== -1 && refreshEnd !== -1);
+  assert.ok(source.slice(refreshStart, refreshEnd).includes('cancelledTrialEndsAt(customerInfo)'));
 });

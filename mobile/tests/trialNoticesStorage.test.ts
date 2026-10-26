@@ -65,3 +65,12 @@ test('the Day 7 welcome record holds one account at a time and clears on null', 
   await notices.setTrialWelcomeOwner(null);
   assert.strictEqual(await notices.getTrialWelcomeOwner(), null);
 });
+
+test('the cancelled-trial notice record keeps the last trial it announced', async () => {
+  const storage = fakeStorage();
+  const notices = loadTrialNoticesStorage(storage);
+
+  assert.strictEqual(await notices.getTrialCancelNotice(), null);
+  await notices.setTrialCancelNotice('1782100800000');
+  assert.strictEqual(await notices.getTrialCancelNotice(), '1782100800000');
+});

@@ -88,6 +88,12 @@ export function premiumPeriod(customerInfo: CustomerInfo): PremiumPeriod {
   return isPremiumTrial(customerInfo) ? 'trial' : 'paid';
 }
 
+// The trial's end while it is set not to renew. Null when the store reports no end date to tell the user.
+export function cancelledTrialEndsAt(customerInfo: CustomerInfo): Date | null {
+  const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
+  return isPremiumTrialCancelled(customerInfo) && expirationDateMillis ? new Date(expirationDateMillis) : null;
+}
+
 // The store's trial end; the purchase time plus the trial length is only a fallback for an SDK response with no expiry.
 function trialEndsAt(customerInfo: CustomerInfo): Date {
   const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;

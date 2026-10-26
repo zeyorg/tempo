@@ -29,7 +29,7 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
-import { getPendingTrialReminderCancellation, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialWelcomeOwner } from '../storage/trialNotices';
+import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -109,6 +109,7 @@ import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, reauthent
 import {
   addRevenueCatCustomerInfoUpdateListener,
   getRevenueCatPlanDetails,
+  cancelledTrialEndsAt,
   getRevenueCatCustomerInfo,
   getRevenueCatPremium,
   manageRevenueCatSubscriptions,
@@ -375,6 +376,8 @@ function TempoApp() {
   const announceTrialNotices = useMemo(() => createTrialNoticeAnnouncer({
     getWelcomeOwner: getTrialWelcomeOwner,
     setWelcomeOwner: setTrialWelcomeOwner,
+    getCancelNotice: getTrialCancelNotice,
+    setCancelNotice: setTrialCancelNotice,
   }, setTrialNotice), []);
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
@@ -401,7 +404,7 @@ function TempoApp() {
     setRevenueCatPlanDetails(planDetails);
     if (active !== null) setRevenueCatEntitlement({ ownerId, active });
     if (ownerId && customerInfo) {
-      announceTrialNotices({ ownerId, period: premiumPeriod(customerInfo) })
+      announceTrialNotices({ ownerId, period: premiumPeriod(customerInfo), cancelledTrialEndsAt: cancelledTrialEndsAt(customerInfo) })
         .catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
     }
   }, [announceTrialNotices]);

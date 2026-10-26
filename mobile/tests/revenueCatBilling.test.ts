@@ -5,6 +5,7 @@ import {
   hasPremiumEntitlement,
   isPremiumTrial,
   isPremiumTrialCancelled,
+  cancelledTrialEndsAt,
   premiumPeriod,
   type RevenueCatSdk,
 } from '../src/modules/revenueCat';
@@ -365,4 +366,14 @@ test('customer info is read for the synced account, and is unavailable when that
 
   const unsynced = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
   assert.strictEqual(await createRevenueCatBilling(async () => unsynced.sdk).getCustomerInfo('user-a'), null);
+});
+
+test('a cancelled trial exposes its end date only when the store reports one', () => {
+  assert.deepStrictEqual(cancelledTrialEndsAt(trialCustomerInfo(false)), new Date('2026-06-22T10:00:00.000Z'));
+  assert.strictEqual(cancelledTrialEndsAt(trialCustomerInfo(true)), null, 'a trial still set to renew');
+  assert.strictEqual(cancelledTrialEndsAt(trialCustomerInfo(false, null)), null, 'no end date to tell the user');
+  const cancelledPaidPeriod = {
+    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'NORMAL', willRenew: false, expirationDateMillis: Date.parse('2026-07-22T10:00:00.000Z') } } },
+  } as unknown as CustomerInfo;
+  assert.strictEqual(cancelledTrialEndsAt(cancelledPaidPeriod), null, 'a cancelled paid period is not a trial');
 });
