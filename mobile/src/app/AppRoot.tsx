@@ -3460,6 +3460,8 @@ function TempoApp() {
       openLadderSignal={openLadderSignal}
       hasPremiumEntitlement={hasPremiumEntitlement}
       onUpgrade={handleUpgrade}
+      onRestorePurchases={handleRestorePurchases}
+      revenueCatPlanDetails={revenueCatPlanDetails}
       onDismissRingCoachmark={() => setUserState(prev => ({
         ...prev,
         preferences: { ...(prev.preferences || {}), hasSeenRingCoachmark: true },

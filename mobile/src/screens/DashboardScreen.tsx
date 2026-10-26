@@ -22,7 +22,7 @@ import { capStaminaForPlan, getStaminaTracking, isLevelLocked, STAMINA_LEVELS } 
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
-import { type RevenueCatResult } from '../modules/revenueCat';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
@@ -140,6 +140,8 @@ export function Dashboard({
   isActive = true,
   hasPremiumEntitlement = false,
   onUpgrade,
+  onRestorePurchases,
+  revenueCatPlanDetails,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -164,6 +166,8 @@ export function Dashboard({
   isActive?: boolean;
   hasPremiumEntitlement?: boolean;
   onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
 }) {
   const [now, setNow] = useState(() => new Date());
   const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
@@ -667,6 +671,8 @@ export function Dashboard({
         hasPremiumEntitlement={hasPremiumEntitlement}
         onClose={() => setLevelPaywallOpen(false)}
         onPurchase={onUpgrade}
+        revenueCatPlanDetails={revenueCatPlanDetails}
+        onRestorePurchases={onRestorePurchases}
       />
       <FocusTankSheet
         visible={showFocusTankSheet}
