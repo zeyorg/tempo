@@ -123,7 +123,7 @@ test('a purchase that starts a free trial reports the plan price and the store t
   assert.deepStrictEqual(result, {
     status: 'purchased',
     hasPremium: true,
-    trial: { localizedPrice: '€39,99', endsAt: new Date('2026-06-22T10:00:00.000Z') },
+    trial: { localizedPrice: '€39,99/year', endsAt: new Date('2026-06-22T10:00:00.000Z') },
   });
 });
 

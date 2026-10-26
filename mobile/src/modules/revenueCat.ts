@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { isBlockedTestKey } from '../shared/lib/revenueCatKey';
 import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
 import type { PaywallPlan, TrialTerms } from '../shared/constants/paywall';
-import { getBillingDate, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { getBillingDate, getPlanPriceLabel, PAYWALL_TRIAL } from '../shared/constants/paywall';
 
 export interface IdentitySdk {
   logIn(appUserID: string): Promise<unknown>;
@@ -160,7 +160,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       const result = await sdk.purchasePackage(selectedPackage);
       const hasPremium = hasPremiumEntitlement(result.customerInfo);
       return hasPremium
-        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trial: { localizedPrice: selectedPackage.product.priceString, endsAt: trialEndsAt(result.customerInfo) } } : {}) }
+        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trial: { localizedPrice: getPlanPriceLabel(plan, selectedPackage.product.priceString), endsAt: trialEndsAt(result.customerInfo) } } : {}) }
         : { status: 'error', message: 'Purchase completed, but Premium could not be confirmed. Restore purchases or contact support.' };
     } catch (error) {
       const sdk = await getSdk().catch(() => null);
