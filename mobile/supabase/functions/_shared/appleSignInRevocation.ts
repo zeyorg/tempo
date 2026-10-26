@@ -31,8 +31,8 @@ type SigningConfig = { privateKeyPem: string; keyId: string; teamId: string; cli
 
 /**
  * Revokes the Apple grant behind the account's Apple identity. An account with
- * no Apple identity returns ok without any network call. Any failure means the
- * caller must not delete the account yet.
+ * no Apple identity returns ok without any network call. Any failure leaves the
+ * grant in place; the caller decides whether deletion continues.
  */
 export async function revokeAppleSignIn(
   input: {

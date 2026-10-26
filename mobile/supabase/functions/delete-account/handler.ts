@@ -70,7 +70,8 @@ function deletionResponseFailed(payload: unknown): boolean {
   if (!isCount(result.persons_found) || !isCount(result.persons_deleted) || !isCount(result.persons_queued_for_deletion)) return true;
   if (!Array.isArray(result.deletion_errors) || result.deletion_errors.length > 0) return true;
   if (result.persons_found !== result.persons_deleted + result.persons_queued_for_deletion) return true;
-  // Unidentified events may exist without a person profile.
+  // shortcut: with no person profile, unidentified events can remain in PostHog; upgrade if the owner rejects that residual (R2-Q61 item 4).
+  if (result.persons_found === 0) return false;
   return result.events_queued_for_deletion !== true || result.recordings_queued_for_deletion !== true;
 }
 
@@ -129,15 +130,16 @@ export function createDeleteAccountHandler({
       // The Apple code is one-shot. It is spent only after the first batch's PostHog settings check passes,
       // so a missing setting never uses it up. Accounts with no mappings revoke after the loop.
       const user = userData.user;
-      let appleRevoked = false;
+      let appleAttempted = false;
       const revokeAppleOnce = async (): Promise<Response | null> => {
-        if (appleRevoked) return null;
+        if (appleAttempted) return null;
+        appleAttempted = true;
         const revocation = await revokeAppleSignIn(user, authorizationCode);
-        if (!revocation.ok) {
-          console.error('[tempo] delete-account: Apple revocation stopped at', revocation.stage);
-          return jsonResponse(revocation.status, revocation.body);
-        }
-        appleRevoked = true;
+        if (revocation.ok) return null;
+        // A broken Apple setup still blocks, so the fault is seen rather than skipped for every user.
+        if (revocation.stage === 'config') return jsonResponse(revocation.status, revocation.body);
+        // Cannot be revoked (no code, or Apple refused): delete anyway, as Apple's guidance allows (TEM-301).
+        console.error('[tempo] delete-account: Apple revocation skipped at', revocation.stage);
         return null;
       };
 

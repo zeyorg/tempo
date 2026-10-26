@@ -29,12 +29,13 @@ type Options = {
   mappingErrorOnRangeCall?: number;
   endlessMappings?: boolean;
   appleIdentity?: boolean;
-  appleRevocationFailure?: boolean;
+  appleFailure?: AppleFailure;
   apiHangs?: boolean;
   posthogTimeoutMs?: number;
 };
 
 type TestUser = DeleteAccountUser;
+type AppleFailure = Extract<AppleRevocationResult, { ok: false }>;
 
 function makeHarness(options: Options = {}) {
   const ids = [...(options.analyticsIds ?? [])];
@@ -151,9 +152,7 @@ function makeHarness(options: Options = {}) {
     revokeAppleSignIn: async (user: TestUser, authorizationCode: unknown): Promise<AppleRevocationResult> => {
       appleRevocationCalls.push({ userId: user.id, authorizationCode });
       events.push('apple-revoke');
-      return options.appleRevocationFailure
-        ? { ok: false, status: 400, stage: 'reauth', body: { code: 'apple_reauth_required' } }
-        : { ok: true };
+      return options.appleFailure ?? { ok: true };
     },
   };
   const handler = createDeleteAccountHandler(dependencies);
@@ -340,20 +339,22 @@ test('keeps the Auth user when PostHog acknowledgement counts or deletion queues
   }
 });
 
-test('requires event and recording deletion acknowledgements even when PostHog finds no person', async () => {
-  const acknowledged = makeHarness({ analyticsIds: makeIds(1), apiResponseNoPersons: true });
-  assert.strictEqual((await acknowledged.handler(request())).status, 200);
-  assert.strictEqual(acknowledged.authDeleteCount, 1);
-
+test('accepts a PostHog reply with no person profile, whatever its event flags', async () => {
   for (const options of [
+    { apiResponseNoPersons: true },
     { apiResponseNoPersons: true, apiResponseMissingEventQueue: true },
     { apiResponseNoPersons: true, apiResponseMissingRecordingQueue: true },
   ]) {
     const harness = makeHarness({ analyticsIds: makeIds(1), ...options });
-    const response = await harness.handler(request());
-    assert.strictEqual(response.status, 502);
-    assert.strictEqual(harness.authDeleteCount, 0);
+    assert.strictEqual((await harness.handler(request())).status, 200);
+    assert.strictEqual(harness.authDeleteCount, 1);
   }
+});
+
+test('keeps the Auth user when PostHog reports deletion errors, even with no person profile', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), apiResponseNoPersons: true, apiDeletionErrors: [{ error: 'partial failure' }] });
+  assert.strictEqual((await harness.handler(request())).status, 502);
+  assert.strictEqual(harness.authDeleteCount, 0);
 });
 
 test('keeps the Auth user when the mapping lookup fails', async () => {
@@ -377,14 +378,41 @@ test('revokes the verified caller Apple grant before analytics cleanup and Auth 
   assert.ok(revocationAt < harness.events.indexOf('auth-delete'));
 });
 
-test('does not delete analytics mappings or the Auth user when Apple revocation fails', async () => {
-  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, appleRevocationFailure: true });
+async function withErrorLog<T>(run: () => Promise<T>): Promise<{ result: T; logged: string }> {
+  const lines: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  try {
+    return { result: await run(), logged: lines.join('\n') };
+  } finally {
+    console.error = original;
+  }
+}
+
+test('deletes the account when Apple revocation cannot run, and logs only the stage', async () => {
+  const cases: AppleFailure[] = [
+    { ok: false, status: 400, stage: 'reauth', body: { code: 'apple_reauth_required' } },
+    { ok: false, status: 502, stage: 'exchange', body: { code: 'apple_revocation_failed' } },
+    { ok: false, status: 502, stage: 'revoke', body: { code: 'apple_revocation_failed' } },
+  ];
+  for (const appleFailure of cases) {
+    const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, appleFailure });
+    const { result: response, logged } = await withErrorLog(() => harness.handler(request({ authorizationCode: 'unit-test-code' })));
+
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(harness.fetchCalls.length, 1);
+    assert.strictEqual(harness.authDeleteCount, 1);
+    assert.match(logged, new RegExp(`Apple revocation skipped at ${appleFailure.stage}`));
+    assert.doesNotMatch(logged, /unit-test-code/);
+  }
+});
+
+test('keeps the Auth user when the Apple setup is missing, so the fault is noticed', async () => {
+  const appleFailure: AppleFailure = { ok: false, status: 503, stage: 'config', body: { code: 'not_configured' } };
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, appleFailure });
   const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
 
-  assert.strictEqual(response.status, 400);
-  assert.deepStrictEqual(await response.json(), { code: 'apple_reauth_required' });
-  // Reads may come first; the only non-read event must be the Apple revocation attempt, with no deletion after it.
-  assert.deepStrictEqual(harness.events.filter(event => !event.startsWith('mapping:')), ['apple-revoke']);
+  assert.strictEqual(response.status, 503);
   assert.strictEqual(harness.fetchCalls.length, 0);
   assert.strictEqual(harness.authDeleteCount, 0);
 });
