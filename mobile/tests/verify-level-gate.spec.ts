@@ -24,7 +24,29 @@ function sessionsAtLevel7() {
   return sessions;
 }
 
-async function seed(page: Page, plan: 'free' | 'premium') {
+function softenedSessionsFromLevel5() {
+  const sessions = sessionsAtLevel7().slice(0, 12);
+  const lastStartTime = Number(sessions[sessions.length - 1].startTime);
+  for (let index = 0; index < 6; index++) {
+    const startTime = lastStartTime + (index + 1) * DAY_MS;
+    sessions.push({
+      ...sessions[sessions.length - 1],
+      id: `failed-${index}`,
+      startTime,
+      endTime: startTime + 60 * 60_000,
+      durationSeconds: 60 * 60,
+      targetDurationMinutes: 60,
+      outcome: 'failed',
+      actualEscapeRoute: 'None',
+      unloggedEscape: 'No',
+      pauses: [],
+      rating: { focus: 'Poor', energyAfter: 'Drained', distraction: 'Low' },
+    });
+  }
+  return sessions;
+}
+
+async function seed(page: Page, plan: 'free' | 'premium', sessions = sessionsAtLevel7()) {
   await page.addInitScript(({ sessions, plan }) => {
     localStorage.setItem('tempo_user_state', JSON.stringify({
       version: 1,
@@ -39,7 +61,7 @@ async function seed(page: Page, plan: 'free' | 'premium') {
         },
       },
     }));
-  }, { sessions: sessionsAtLevel7(), plan });
+  }, { sessions, plan });
 }
 
 test.use({ viewport: { width: 375, height: 812 } });
@@ -93,6 +115,13 @@ test('free Focus Tank explanation uses the approved Level 4 cap copy', async ({ 
   await expect(page.getByText('What is the Focus Tank?')).toBeVisible();
   await expect(page.getByText('Free tier tops out at Level 4.', { exact: true })).toBeVisible();
   await expect(page.getByText('240 pts', { exact: true })).toHaveCount(0);
+});
+
+test('free user softened from Level 5 does not see a Re-earn target at the cap', async ({ page }) => {
+  await seed(page, 'free', softenedSessionsFromLevel5());
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Level 4 stamina ring. Tap to view level progression.' })).toBeVisible();
+  await expect(page.getByText(/Re-earn/)).toHaveCount(0);
 });
 
 test('free user at the cap reads the tier limit on Plan', async ({ page }) => {

@@ -601,7 +601,7 @@ export function Dashboard({
             </View>
           )}
 
-          {stamina.recentlySoftened && (
+          {stamina.recentlySoftened && (!stamina.isMaxLvl || premium) && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
               <Text className="text-center text-xs leading-5 text-sage">
                 Easing back to {formatDurationLabel(stamina.currentDurationTarget)}. Re-earn {formatDurationLabel(stamina.reachTarget)} when you're ready.
