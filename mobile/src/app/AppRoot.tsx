@@ -163,6 +163,8 @@ import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/
 import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 import { LaunchIntro } from '../shared/components/LaunchIntro';
+import { TrialNoticeBanner } from '../shared/components/TrialNoticeBanner';
+import type { TrialNotice } from '../shared/lib/trialNotices';
 
 // Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
 setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
@@ -366,6 +368,8 @@ function TempoApp() {
   const revenueCatAccountGenerationRef = useRef(0);
   const [revenueCatEntitlement, setRevenueCatEntitlement] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
   const [revenueCatPlanDetails, setRevenueCatPlanDetails] = useState<RevenueCatPlanDetails | null>();
+  const [trialNotice, setTrialNotice] = useState<TrialNotice | null>(null);
+  const dismissTrialNotice = useCallback(() => setTrialNotice(null), []);
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active;
@@ -474,6 +478,7 @@ function TempoApp() {
       void scheduleTrialReminder(new Date(), result.trial)
         .then(scheduled => { if (scheduled) return setPendingTrialReminderCancellation(false); })
         .catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
+      setTrialNotice({ kind: 'started' });
     }
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
@@ -3653,6 +3658,7 @@ function TempoApp() {
           fireRatingPromptIfPending();
         }}
       />
+      <TrialNoticeBanner notice={trialNotice} onDismiss={dismissTrialNotice} />
       <NotificationPrimer
         visible={showNotificationPrimer}
         trainingTime={userState.preferences?.trainingTime}
