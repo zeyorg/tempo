@@ -33,6 +33,9 @@
   - **Trial copy:** `OnboardingScreen.tsx:1183-1207` renders a Day 5 “Tempo reminds you” promise and Day 7 billing details from date calculations; the search found no trial notification scheduler or RevenueCat trial-state path. Gate or remove the promise until a real, entitlement-driven reminder and billing path are implemented and tested. **Related:** [TEM-181](https://linear.app/tempofocus/issue/TEM-181/7-day-trial-in-app-prompts-and-copy-for-trial-period), Backlog/High; its current-code assumption that reminder infrastructure exists is not borne out by the checked call sites.
   - **Dependencies:** owner-supplied RevenueCat project, product/price/trial decisions, and vendor/legal setup. No account, credential, or dashboard state was accessed in this audit.
 
+- [ ] **TODO — P0 · release gate:** no beta-profile build may be selected for App Store release. The `beta` profile in `mobile/eas.json` sets `EXPO_PUBLIC_BETA_PREMIUM_UNLOCK=true`, which counts any plan choice as Premium with no purchase (`AppRoot.tsx` `handleUpgrade`). Before any App Store submission, confirm the build came from the `production` profile, where the unlock is `false`.
+  - **Acceptance:** until TEM-305 grants beta testers Premium on the server, beta builds stay on TestFlight only. Remove the client unlock before launch.
+
 ### 2. PostHog, analytics, and error reporting
 
 - [ ] **TODO — P0 · explicit product release gate, not an Apple requirement:** integrate PostHog before release, but keep collection disabled until the owner-approved project, region, DPA, and consent/legal-basis decisions are ready.[9][17][18]
