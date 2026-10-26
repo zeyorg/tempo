@@ -54,3 +54,14 @@ test('the pending trial-reminder cancellation round-trips through device-local s
   assert.strictEqual(await notices.getPendingTrialReminderCancellation(), false);
   assert.strictEqual(storage.entries.size, 0, 'clearing the record removes its key');
 });
+
+test('the Day 7 welcome record holds one account at a time and clears on null', async () => {
+  const storage = fakeStorage();
+  const notices = loadTrialNoticesStorage(storage);
+
+  assert.strictEqual(await notices.getTrialWelcomeOwner(), null);
+  await notices.setTrialWelcomeOwner('user-a');
+  assert.strictEqual(await notices.getTrialWelcomeOwner(), 'user-a');
+  await notices.setTrialWelcomeOwner(null);
+  assert.strictEqual(await notices.getTrialWelcomeOwner(), null);
+});

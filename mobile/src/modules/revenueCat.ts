@@ -81,6 +81,13 @@ export function isPremiumTrialCancelled(customerInfo: CustomerInfo): boolean {
   return isPremiumTrial(customerInfo) && customerInfo.entitlements.active.tempo_premium?.willRenew === false;
 }
 
+export type PremiumPeriod = 'trial' | 'paid' | 'none';
+
+export function premiumPeriod(customerInfo: CustomerInfo): PremiumPeriod {
+  if (!hasPremiumEntitlement(customerInfo)) return 'none';
+  return isPremiumTrial(customerInfo) ? 'trial' : 'paid';
+}
+
 // The store's trial end; the purchase time plus the trial length is only a fallback for an SDK response with no expiry.
 function trialEndsAt(customerInfo: CustomerInfo): Date {
   const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
@@ -185,6 +192,18 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   });
 
+  // Null when the account cannot be synced, so callers keep their last known state instead of reading a false "none".
+  const getCustomerInfo = (userId: string | null): Promise<CustomerInfo | null> => enqueue(async () => {
+    try {
+      const sdk = await getSdk();
+      if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return null;
+      return await sdk.getCustomerInfo();
+    } catch (error) {
+      console.warn('RevenueCat customer info unavailable', error);
+      return null;
+    }
+  });
+
   const getPlanDetails = (userId: string | null): Promise<RevenueCatPlanDetails | null> => enqueue(async () => {
     try {
       const sdk = await getSdk();
@@ -250,7 +269,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   };
 
-  return { syncUser, purchase, restore, getPremium, getPlanDetails, addCustomerInfoUpdateListener, manageSubscriptions };
+  return { syncUser, purchase, restore, getPremium, getCustomerInfo, getPlanDetails, addCustomerInfoUpdateListener, manageSubscriptions };
 }
 
 export function createRevenueCatIdentity(loadSdk: () => Promise<IdentitySdk | null>) {
@@ -282,6 +301,7 @@ export const syncRevenueCatUser = billing.syncUser;
 export const purchaseRevenueCatPlan = billing.purchase;
 export const restoreRevenueCatPurchases = billing.restore;
 export const getRevenueCatPremium = billing.getPremium;
+export const getRevenueCatCustomerInfo = billing.getCustomerInfo;
 export const getRevenueCatPlanDetails = billing.getPlanDetails;
 export const manageRevenueCatSubscriptions = billing.manageSubscriptions;
 export const addRevenueCatCustomerInfoUpdateListener = billing.addCustomerInfoUpdateListener;

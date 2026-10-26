@@ -29,7 +29,7 @@ import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '..
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
-import { getPendingTrialReminderCancellation, setPendingTrialReminderCancellation } from '../storage/trialNotices';
+import { getPendingTrialReminderCancellation, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
@@ -109,9 +109,11 @@ import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, reauthent
 import {
   addRevenueCatCustomerInfoUpdateListener,
   getRevenueCatPlanDetails,
+  getRevenueCatCustomerInfo,
   getRevenueCatPremium,
   manageRevenueCatSubscriptions,
   isPremiumTrialCancelled,
+  premiumPeriod,
   purchaseRevenueCatPlan,
   restoreRevenueCatPurchases,
   type RevenueCatPlanDetails,
@@ -164,7 +166,7 @@ import { didSessionGoOverTarget } from '../shared/lib/sessionHelpers';
 import { ScreenTransition, TransitionType } from '../shared/components/ScreenTransition';
 import { LaunchIntro } from '../shared/components/LaunchIntro';
 import { TrialNoticeBanner } from '../shared/components/TrialNoticeBanner';
-import type { TrialNotice } from '../shared/lib/trialNotices';
+import { createTrialNoticeAnnouncer, type TrialNotice } from '../shared/lib/trialNotices';
 
 // Runs at module load, before any consent or owner call. Null without Supabase config keeps PostHog off.
 setPosthogIdentityMappingWriter(isSupabaseConfigured ? persistPosthogIdentityMapping : null);
@@ -370,6 +372,10 @@ function TempoApp() {
   const [revenueCatPlanDetails, setRevenueCatPlanDetails] = useState<RevenueCatPlanDetails | null>();
   const [trialNotice, setTrialNotice] = useState<TrialNotice | null>(null);
   const dismissTrialNotice = useCallback(() => setTrialNotice(null), []);
+  const announceTrialNotices = useMemo(() => createTrialNoticeAnnouncer({
+    getWelcomeOwner: getTrialWelcomeOwner,
+    setWelcomeOwner: setTrialWelcomeOwner,
+  }, setTrialNotice), []);
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active;
@@ -386,14 +392,19 @@ function TempoApp() {
     activeRepBoundaryInProgressRef.current || activeRepBoundaryPreflightRef.current
   ), []);
   const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
-    const [active, planDetails] = await Promise.all([
+    const [active, planDetails, customerInfo] = await Promise.all([
       getRevenueCatPremium(ownerId),
       PAYWALL_LIVE ? Promise.resolve(null) : getRevenueCatPlanDetails(ownerId),
+      getRevenueCatCustomerInfo(ownerId),
     ]);
     if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) return;
     setRevenueCatPlanDetails(planDetails);
     if (active !== null) setRevenueCatEntitlement({ ownerId, active });
-  }, []);
+    if (ownerId && customerInfo) {
+      announceTrialNotices({ ownerId, period: premiumPeriod(customerInfo) })
+        .catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
+    }
+  }, [announceTrialNotices]);
   const observeAuthenticatedOwner = useCallback((userId: string | null) => {
     const wasResolved = authIdentityResolvedRef.current;
     authIdentityResolvedRef.current = true;
@@ -472,6 +483,11 @@ function TempoApp() {
     }
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
+    }
+    if (result.status === 'purchased') {
+      // The Day 7 welcome follows only the trial this purchase started, so any other purchase clears an earlier record.
+      void setTrialWelcomeOwner(result.trial ? ownerId : null)
+        .catch(err => console.warn('[tempo] trial welcome record failed:', err?.message ?? err));
     }
     if (result.status === 'purchased' && result.trial) {
       // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.

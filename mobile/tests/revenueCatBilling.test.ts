@@ -5,6 +5,7 @@ import {
   hasPremiumEntitlement,
   isPremiumTrial,
   isPremiumTrialCancelled,
+  premiumPeriod,
   type RevenueCatSdk,
 } from '../src/modules/revenueCat';
 import type {
@@ -349,4 +350,19 @@ test('manage subscriptions opens the native sheet and reports a failure instead 
 
   const unsupported = await createRevenueCatBilling(async () => sdk).manageSubscriptions();
   assert.match(unsupported?.message ?? '', /open subscription settings/i);
+});
+
+test('premium period reads a running trial, a paid period, and no entitlement from customer info', () => {
+  assert.strictEqual(premiumPeriod(trialCustomerInfo(true)), 'trial');
+  assert.strictEqual(premiumPeriod(customerInfo(true)), 'paid');
+  assert.strictEqual(premiumPeriod(customerInfo(false)), 'none');
+});
+
+test('customer info is read for the synced account, and is unavailable when that identity cannot be synced', async () => {
+  const { sdk } = fakeSdk({ active: true });
+  const info = await createRevenueCatBilling(async () => sdk).getCustomerInfo('user-a');
+  assert.strictEqual(info?.entitlements.active.tempo_premium?.isActive, true);
+
+  const unsynced = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
+  assert.strictEqual(await createRevenueCatBilling(async () => unsynced.sdk).getCustomerInfo('user-a'), null);
 });

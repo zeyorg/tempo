@@ -26,3 +26,14 @@ export async function getPendingTrialReminderCancellation(): Promise<boolean> {
 export async function setPendingTrialReminderCancellation(pending: boolean): Promise<void> {
   await writeValue(PENDING_CANCEL_KEY, pending ? 'true' : null);
 }
+
+// Which account's trial this device started; the Day 7 welcome checks it before showing.
+const WELCOME_OWNER_KEY = 'tempo_trial_welcome_owner';
+
+export async function getTrialWelcomeOwner(): Promise<string | null> {
+  return readValue(WELCOME_OWNER_KEY);
+}
+
+export async function setTrialWelcomeOwner(ownerId: string | null): Promise<void> {
+  await writeValue(WELCOME_OWNER_KEY, ownerId);
+}
