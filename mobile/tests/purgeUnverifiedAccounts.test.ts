@@ -12,15 +12,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-10-26T00:00:00.000Z');
 
 function unverifiedEmailUser(overrides: Partial<PurgeUser> = {}): PurgeUser {
+  const createdAt = overrides.created_at ?? '2026-09-20T10:00:00.123456Z';
+  const identities = [{ provider: 'email', created_at: createdAt }];
   return {
     id: '00000000-0000-4000-8000-000000000001',
+    email: 'unverified@example.test',
     // Auth timestamps carry microseconds, which the parser must accept.
-    created_at: '2026-09-20T10:00:00.123456Z',
+    created_at: createdAt,
     email_confirmed_at: null,
     is_anonymous: false,
-    identities: [{ provider: 'email' }],
+    identities,
     ...overrides,
   };
+}
+
+function withEmailIdentityCreatedAt(user: PurgeUser, createdAt: string): PurgeUser {
+  const identities = [{ provider: 'email', created_at: createdAt }];
+  return { ...user, identities };
 }
 
 test('selects an unverified email account created more than 30 days ago', () => {
@@ -32,6 +40,19 @@ test('keeps an unverified account exactly 30 days old and selects it one millise
   const justOver30 = new Date(NOW - 30 * DAY_MS - 1).toISOString();
   assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ created_at: exactly30 }), NOW), false);
   assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ created_at: justOver30 }), NOW), true);
+});
+
+test('uses the email identity creation time and fails closed for a missing or invalid timestamp', () => {
+  const accountCreatedAt = new Date(NOW - 36 * DAY_MS).toISOString();
+  const identityCreatedToday = withEmailIdentityCreatedAt(unverifiedEmailUser({ created_at: accountCreatedAt }), new Date(NOW).toISOString());
+  const identityCreatedOver30DaysAgo = withEmailIdentityCreatedAt(
+    unverifiedEmailUser({ created_at: accountCreatedAt }),
+    new Date(NOW - 31 * DAY_MS).toISOString(),
+  );
+  assert.strictEqual(isPurgeCandidate(identityCreatedToday, NOW), false);
+  assert.strictEqual(isPurgeCandidate(identityCreatedOver30DaysAgo, NOW), true);
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ created_at: accountCreatedAt, identities: [{ provider: 'email' }] }), NOW), false);
+  assert.strictEqual(isPurgeCandidate(withEmailIdentityCreatedAt(unverifiedEmailUser({ created_at: accountCreatedAt }), 'invalid'), NOW), false);
 });
 
 test('never selects a verified account, however old', () => {
@@ -54,9 +75,20 @@ test('never selects an anonymous account or one with no email identity', () => {
   assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ identities: [] }), NOW), false);
 });
 
-test('keeps an account whose verification or creation field is missing', () => {
-  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ email_confirmed_at: undefined }), NOW), false);
+test('treats an omitted email_confirmed_at as unverified, and keeps an account with no creation time', () => {
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ email_confirmed_at: undefined }), NOW), true);
   assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ created_at: '' }), NOW), false);
+});
+
+test('requires an email address on the full user record', () => {
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ email: null }), NOW), false);
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ email: undefined }), NOW), false);
+});
+
+test('never selects an account with missing identities or a confirmed_at', () => {
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ identities: undefined }), NOW), false);
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ identities: null }), NOW), false);
+  assert.strictEqual(isPurgeCandidate(unverifiedEmailUser({ confirmed_at: '2026-09-21T08:00:00.000Z' }), NOW), false);
 });
 
 const FUNCTION_URL = 'https://supabase.test/functions/v1/purge-unverified-accounts';
@@ -73,7 +105,8 @@ const SCHEDULER_AUTH = { 'x-tempo-scheduler-secret': SCHEDULER_SECRET };
 const OLD = '2026-09-20T10:00:00.123456Z';
 
 function unverified(id: string): PurgeUser {
-  return { id, created_at: OLD, email_confirmed_at: null, is_anonymous: false, identities: [{ provider: 'email' }] };
+  const identities = [{ provider: 'email', created_at: OLD }];
+  return { id, email: `${id}@example.test`, created_at: OLD, email_confirmed_at: null, is_anonymous: false, identities };
 }
 
 function verified(id: string): PurgeUser {
@@ -84,8 +117,15 @@ type FakeOptions = {
   listError?: boolean;
   failDelete?: Set<string>;
   throwDelete?: Set<string>;
-  beforeGet?: (store: Map<string, PurgeUser>, id: string) => void;
+  afterDelete?: (store: Map<string, PurgeUser>, id: string) => void;
 };
+
+// Real list rows carry identities as null, and email_confirmed_at only once it is set (GoTrue omits empty fields).
+function listRow(user: PurgeUser): PurgeUser {
+  const row: PurgeUser = { ...user, identities: null };
+  if (!row.email_confirmed_at) delete row.email_confirmed_at;
+  return row;
+}
 
 // In-memory Auth admin API. Listing is by page over the live store, like the real endpoint.
 function fakeAuth(users: PurgeUser[], options: FakeOptions = {}) {
@@ -99,10 +139,9 @@ function fakeAuth(users: PurgeUser[], options: FakeOptions = {}) {
           calls.list += 1;
           if (options.listError) return { data: { users: [] }, error: { message: 'list unavailable' } };
           const start = (page - 1) * perPage;
-          return { data: { users: [...store.values()].slice(start, start + perPage) }, error: null };
+          return { data: { users: [...store.values()].slice(start, start + perPage).map(listRow) }, error: null };
         },
         getUserById: async id => {
-          options.beforeGet?.(store, id);
           const user = store.get(id) ?? null;
           return { data: { user }, error: user ? null : { message: 'not found' } };
         },
@@ -111,6 +150,7 @@ function fakeAuth(users: PurgeUser[], options: FakeOptions = {}) {
           if (options.failDelete?.has(id)) return { error: { message: 'delete failed' } };
           store.delete(id);
           deleted.push(id);
+          options.afterDelete?.(store, id);
           return { error: null };
         },
       },
@@ -249,8 +289,9 @@ test('a user whose delete failed is retried and deleted by the next run', async 
 
 test('keeps a user who verified after the listing, because each user is re-read before deletion', async () => {
   const auth = fakeAuth([unverified('a'), unverified('b'), unverified('c')], {
-    beforeGet: (store, id) => {
-      if (id === 'b') store.set('b', verified('b'));
+    // b verifies while the run is deleting a: after b was listed and checked, before b is deleted.
+    afterDelete: (store, id) => {
+      if (id === 'a') store.set('b', verified('b'));
     },
   });
   const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
@@ -269,6 +310,18 @@ test('deletes at most 100 candidates per run and leaves the rest for later runs'
   const second = await (await purge(handler, { headers: SERVICE_AUTH, body: { live: true } })).json();
   assert.strictEqual(second.deleted, 50);
   assert.strictEqual(auth.store.size, 0);
+});
+
+test('caps a batch at 100 when page one has 60 candidates and page two has 100', async () => {
+  const users = [
+    ...Array.from({ length: 60 }, (_, index) => unverified(`page-one-${index}`)),
+    ...Array.from({ length: 40 }, (_, index) => verified(`page-one-verified-${index}`)),
+    ...Array.from({ length: 100 }, (_, index) => unverified(`page-two-${index}`)),
+  ];
+  const auth = fakeAuth(users);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 200, candidates: 100, deleted: 100, failed: 0, skipped: 0 });
+  assert.strictEqual(auth.deleted.length, 100);
 });
 
 test('pages through the listing until it finds a full batch', async () => {
@@ -312,4 +365,45 @@ test('logs and returns counts only: no emails, user IDs, or tokens', async () =>
   }
   assert.match(logged.join('\n'), /"deleted":1/);
   assert.match(logged.join('\n'), /"failed":1/);
+});
+
+test('deletes an unverified sign-up whose list row omits email_confirmed_at and identities, after the by-ID check', async () => {
+  const auth = fakeAuth([unverified('a')]);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 1, candidates: 1, deleted: 1, failed: 0, skipped: 0 });
+  assert.deepStrictEqual(auth.deleted, ['a']);
+});
+
+test('keeps a verified account, whether verified by email_confirmed_at or by confirmed_at', async () => {
+  const auth = fakeAuth([unverified('a'), verified('b'), { ...unverified('c'), confirmed_at: OLD }]);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 3, candidates: 1, deleted: 1, failed: 0, skipped: 0 });
+  assert.deepStrictEqual(auth.deleted, ['a']);
+});
+
+test('keeps an account with an Apple identity, alone or linked to its email', async () => {
+  const auth = fakeAuth([
+    unverified('a'),
+    { ...unverified('b'), identities: [{ provider: 'apple' }] },
+    { ...unverified('c'), identities: [{ provider: 'email' }, { provider: 'apple' }] },
+  ]);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 3, candidates: 1, deleted: 1, failed: 0, skipped: 0 });
+  assert.deepStrictEqual(auth.deleted, ['a']);
+});
+
+test('keeps an anonymous account and a phone-only account, which have no email', async () => {
+  const anonymous: PurgeUser = { id: 'anon', created_at: OLD, email: null, email_confirmed_at: null, is_anonymous: true, identities: [] };
+  const phoneOnly: PurgeUser = { ...unverified('phone'), email: null, identities: [{ provider: 'phone' }] };
+  const auth = fakeAuth([unverified('a'), anonymous, phoneOnly]);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 3, candidates: 1, deleted: 1, failed: 0, skipped: 0 });
+  assert.deepStrictEqual(auth.deleted, ['a']);
+});
+
+test('keeps an account whose full row has no identities, even though its list row looks unverified', async () => {
+  const auth = fakeAuth([unverified('a'), { ...unverified('b'), identities: undefined }]);
+  const response = await purge(makeHandler(auth), { headers: SERVICE_AUTH, body: { live: true } });
+  assert.deepStrictEqual(await response.json(), { dryRun: false, scanned: 2, candidates: 1, deleted: 1, failed: 0, skipped: 0 });
+  assert.deepStrictEqual(auth.deleted, ['a']);
 });

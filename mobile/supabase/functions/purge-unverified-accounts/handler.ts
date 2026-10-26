@@ -13,19 +13,28 @@ const MAX_LIST_PAGES = 100;
 export type PurgeUser = {
   id: string;
   created_at: string;
+  email?: string | null;
   email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
   is_anonymous?: boolean | null;
-  identities?: ReadonlyArray<{ provider: string }> | null;
+  identities?: ReadonlyArray<{ provider: string; created_at?: string }> | null;
 };
 
 /** An unverified email sign-up with no other sign-in method, created more than 30 days before nowMs. */
 export function isPurgeCandidate(user: PurgeUser, nowMs: number): boolean {
-  if (user.is_anonymous === true) return false;
-  // Only an explicit null means unverified; a missing field keeps the account.
-  if (user.email_confirmed_at !== null) return false;
-  const identities = user.identities ?? [];
-  if (!identities.some(identity => identity.provider === 'email')) return false;
-  if (identities.some(identity => identity.provider !== 'email')) return false;
+  if (user.is_anonymous === true || !user.email) return false;
+  // GoTrue omits unset fields, so only a truthy value counts as verified.
+  if (user.email_confirmed_at || user.confirmed_at) return false;
+  // Missing identities keep the account: only a full row can prove the email is the sole sign-in method.
+  const identities = user.identities;
+  if (!identities || identities.length !== 1 || identities[0].provider !== 'email' || !identities[0].created_at) return false;
+  return Date.parse(identities[0].created_at) < nowMs - PURGE_AFTER_MS;
+}
+
+// Necessary conditions from the list row alone. Its identities can be null, so the full check runs by ID.
+function isListCandidate(user: PurgeUser, nowMs: number): boolean {
+  if (user.is_anonymous === true || !user.email) return false;
+  if (user.email_confirmed_at || user.confirmed_at) return false;
   return Date.parse(user.created_at) < nowMs - PURGE_AFTER_MS;
 }
 
@@ -62,6 +71,13 @@ function isAuthorized(request: Request, env: (name: string) => string | undefine
 
 type Outcome = 'deleted' | 'failed' | 'skipped';
 
+// The list can omit identities and email_confirmed_at, so each prefiltered row is checked by ID here.
+// A row deleted or unreadable since the listing is not a candidate.
+async function isCandidateById(admin: PurgeClient, userId: string, nowMs: number): Promise<boolean> {
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  return !error && !!data.user && isPurgeCandidate(data.user, nowMs);
+}
+
 // Pages the read-only listing until it holds a full batch or runs out. Nothing is deleted while paging, so offsets stay stable.
 async function findBatch(admin: PurgeClient, nowMs: number): Promise<{ scanned: number; batch: PurgeUser[] }> {
   const found = new Map<string, PurgeUser>();
@@ -71,11 +87,13 @@ async function findBatch(admin: PurgeClient, nowMs: number): Promise<{ scanned: 
     if (error) throw new Error('listing failed');
     scanned += data.users.length;
     for (const user of data.users) {
-      if (isPurgeCandidate(user, nowMs)) found.set(user.id, user);
+      if (found.size < PURGE_BATCH_SIZE && isListCandidate(user, nowMs) && (await isCandidateById(admin, user.id, nowMs))) {
+        found.set(user.id, user);
+      }
     }
     if (data.users.length < PAGE_SIZE) break;
   }
-  return { scanned, batch: [...found.values()].slice(0, PURGE_BATCH_SIZE) };
+  return { scanned, batch: [...found.values()] };
 }
 
 // Re-reads each user right before deleting, so one who verified after the listing is kept.
