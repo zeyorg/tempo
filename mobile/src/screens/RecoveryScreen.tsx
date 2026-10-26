@@ -11,6 +11,7 @@ import { MotionPressable } from '../shared/components/MotionPressable';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { CUSTOM_RESET_DURATION_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT_BOLD } from '../shared/lib/fonts';
+import { isPremiumUser } from '../shared/lib/premium';
 
 const MANUAL_DURATIONS = [10, 15, 20, 30] as const;
 
@@ -18,8 +19,10 @@ export function RecoveryView({
   userState,
   onStart,
   onBack,
+  hasPremiumEntitlement = false,
 }: {
   userState: UserState;
+  hasPremiumEntitlement?: boolean;
   onStart: (
     goal: string,
     type: SessionType,
@@ -40,8 +43,9 @@ export function RecoveryView({
   const standardDurations = [5, 10, 15, 30];
   const recent = userState.sessions.filter(s => s.mode === 'Recovery').slice(-5).reverse();
 
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const tankPreview = useMemo(() => {
-    const capacityPts = Math.round(getDailyCapacityPoints(userState.sessions));
+    const capacityPts = Math.round(getDailyCapacityPoints(userState.sessions, premium));
     const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
     // Same countable-session filter calculateDailyLoad uses internally (F-022) --
     // otherwise the cap-messaging math below (positiveLoad/existingRecovery) can
@@ -108,7 +112,7 @@ export function RecoveryView({
       currentPct,
       afterPct,
     };
-  }, [duration, userState.sessions]);
+  }, [duration, userState.sessions, premium]);
 
   const handleCustomDuration = () => setCustomDurationOpen(true);
 

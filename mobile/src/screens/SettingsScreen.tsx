@@ -405,7 +405,7 @@ export function SettingsView({
 
   const draftIntensity = SCHEDULED_INTENSITY_STOPS.find(s => s.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
   const draftCost = Math.round(draft.durationMinutes * getLoadFactor(draftIntensity.mode, draftIntensity.depth));
-  const totalPts = getDailyCapacityPoints(userState.sessions);
+  const totalPts = getDailyCapacityPoints(userState.sessions, premium);
   const usedPts = Math.max(0, Math.round(calculateDailyLoad(userState.sessions)));
   const currentPts = Math.max(0, totalPts - usedPts);
   const drainPct = totalPts > 0 ? Math.round((Math.min(draftCost, currentPts) / totalPts) * 100) : 0;

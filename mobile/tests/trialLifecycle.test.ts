@@ -20,7 +20,7 @@ function appCallback(start: string, end: string, dependencies: Record<string, an
   return new Function(...Object.keys(dependencies), `${compiled}\nreturn callback;`)(...Object.values(dependencies));
 }
 
-function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'customer info') {
+function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'customer info', hasPremiumEntitlement = false) {
   const identity = { current: 'account-b' as string | null };
   const resolved = { current: true };
   const generation = { current: 1 };
@@ -31,6 +31,8 @@ function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'cust
   let scheduled = false;
   let refreshes = 0;
   let cancels = 0;
+  let reminderReconciliations = 0;
+  let reminderRetries = 0;
   const notices: Array<{ isCurrent?: () => boolean }> = [];
   const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
     PAYWALL_LIVE: false,
@@ -64,13 +66,16 @@ function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'cust
   });
   const foreground = appCallback('const reconcileNotifications = ', ';\n    reconcileNotifications();', {
     Platform: { OS: 'ios' },
-    userStateRef: { current: {} },
+    userStateRef: { current: { preferences: { notificationsEnabled: true } } },
+    hasPremiumEntitlement,
+    checkNotificationPermissionGranted: async () => true,
+    isNotificationDeliveryBlocked: () => false,
     setNotificationsPermissionBlocked: () => {},
     loading: false,
     persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
-    retryPendingReminderCancellation: async () => {},
+    retryPendingReminderCancellation: async () => { reminderRetries += 1; },
     getPendingReminderCancellation: async () => false,
-    applyReminderReconciliation: async () => {},
+    applyReminderReconciliation: async () => { reminderReconciliations += 1; },
     retryPendingTrialReminderCancellation,
     getPendingTrialReminderCancellation: async () => pending,
     cancelTrialReminder: async () => { scheduled = false; cancels += 1; return true; },
@@ -91,7 +96,21 @@ function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'cust
       await new Promise<void>(resolve => setImmediate(resolve));
     },
     result: () => ({ pending, scheduled, refreshes, cancels }),
+    reminderResult: () => ({ reminderReconciliations, reminderRetries }),
   };
+}
+
+for (const premium of [false, true]) {
+  test(`foreground preserves trial recovery alongside ${premium ? 'Premium reminder refresh' : 'free reminder retry'}`, async () => {
+    const app = foregroundHarness('customer info', premium);
+    app.recover();
+    await app.foreground();
+    assert.deepStrictEqual(app.result(), { pending: false, scheduled: true, refreshes: 1, cancels: 1 });
+    assert.deepStrictEqual(app.reminderResult(), {
+      reminderReconciliations: premium ? 1 : 0,
+      reminderRetries: premium ? 0 : 1,
+    });
+  });
 }
 
 for (const unavailable of ['customer info', 'plan details'] as const) {

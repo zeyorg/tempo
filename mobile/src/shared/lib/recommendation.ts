@@ -1,6 +1,6 @@
 import { SessionMode, SessionType, UserState } from '../types';
 import { getDailyCapacityRemaining } from './load';
-import { getStaminaTracking } from './stamina';
+import { capStaminaForPlan, getStaminaTracking } from './stamina';
 import { getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
 export interface SessionRecommendation {
@@ -163,9 +163,9 @@ function computeSuggestedMode(
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-export function getQuickRepDefaults(userState: UserState): SessionRecommendation {
+export function getQuickRepDefaults(userState: UserState, premium: boolean): SessionRecommendation {
   const sessions = sortSessionsChronologically(userState.sessions);
-  const stamina = getStaminaTracking(sessions);
+  const stamina = capStaminaForPlan(getStaminaTracking(sessions), premium);
   const recentMedian = getRecentMedianDuration(sessions);
   const acwr = getACWR(sessions);
 
@@ -188,10 +188,10 @@ export function getQuickRepDefaults(userState: UserState): SessionRecommendation
   };
 }
 
-export function getRecommendedSession(userState: UserState): SessionRecommendation {
+export function getRecommendedSession(userState: UserState, premium: boolean): SessionRecommendation {
   const sessions = sortSessionsChronologically(userState.sessions);
-  const stamina = getStaminaTracking(sessions);
-  const capacity = getDailyCapacityRemaining(sessions);
+  const stamina = capStaminaForPlan(getStaminaTracking(sessions), premium);
+  const capacity = getDailyCapacityRemaining(sessions, premium);
   const latest = sessions[sessions.length - 1];
   const recentCountable = sessions.filter(isCountableFocusRep);
 
