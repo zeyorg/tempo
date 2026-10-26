@@ -8,6 +8,7 @@ import {
   cancelTrialReminderForAccount,
   retryPendingTrialReminderCancellation,
   scheduleTrialReminderWith,
+  syncTrialReminderForSubscription,
   trialReminderRequest,
   TRIAL_REMINDER_ID,
 } from '../src/shared/lib/trialReminder';
@@ -123,6 +124,21 @@ test('AppRoot schedules the reminder for a trial purchase and cancels it when th
   assert.ok(source.includes('cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })'));
 });
 
+test('a RevenueCat refresh reschedules renewing trials, including a successful restore', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const refreshStart = source.indexOf('const refreshRevenueCatEntitlement = useCallback(');
+  const refreshEnd = source.indexOf('const observeAuthenticatedOwner', refreshStart);
+  const restoreStart = source.indexOf('const handleRestorePurchases = useCallback(');
+  const restoreEnd = source.indexOf('const setActiveRepBoundaryInProgress', restoreStart);
+
+  assert.ok(refreshStart !== -1 && refreshEnd !== -1);
+  assert.ok(restoreStart !== -1 && restoreEnd !== -1);
+  assert.ok(source.slice(refreshStart, refreshEnd).includes('renewingTrialTerms(customerInfo, planDetails)'));
+  assert.ok(source.slice(refreshStart, refreshEnd).includes('syncTrialReminderForSubscription({'));
+  assert.ok(source.slice(restoreStart, restoreEnd).includes("result.status === 'restored'"));
+  assert.ok(source.slice(restoreStart, restoreEnd).includes('refreshRevenueCatEntitlement(ownerId, generation)'));
+});
+
 test('an in-app trial asks for notification permission before the Apple sheet, so its reminder can be scheduled', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
   const start = source.indexOf('const handleUpgrade = useCallback');
@@ -140,6 +156,29 @@ test('a trial reminder cancellation that fails is recorded, and a successful one
   await cancelTrialReminderRecorded({ cancel: async () => false, record });
 
   assert.deepStrictEqual(recorded, [false, true]);
+});
+
+test('a cancelled trial gets a pending reminder again when renewal is re-enabled', async () => {
+  assert.strictEqual(typeof syncTrialReminderForSubscription, 'function');
+  const notifications = fakeNotifications('granted');
+  const trialStart = new Date('2027-01-01T10:00:00.000Z');
+  const renewedTrial = { localizedPrice: '$2.99/year', endsAt: new Date('2027-01-08T10:00:00.000Z') };
+  let cancelPending = false;
+  const common = {
+    isTrial: true,
+    schedule: (terms: typeof renewedTrial) => scheduleTrialReminderWith(notifications, trialStart, terms),
+    cancel: () => cancelTrialReminderWith(notifications),
+    record: async (pending: boolean) => { cancelPending = pending; },
+  };
+
+  await syncTrialReminderForSubscription({ ...common, willRenew: false });
+  assert.strictEqual(notifications.pending.size, 0);
+
+  await syncTrialReminderForSubscription({ ...common, willRenew: true, trial: renewedTrial });
+  await syncTrialReminderForSubscription({ ...common, willRenew: true, trial: renewedTrial });
+  assert.strictEqual(notifications.pending.size, 1, 'a repeated active update replaces the same reminder');
+  assert.strictEqual(notifications.pending.has(TRIAL_REMINDER_ID), true);
+  assert.strictEqual(cancelPending, false);
 });
 
 test('a thrown trial-cancel failure is recorded and removed by the next foreground retry', async () => {

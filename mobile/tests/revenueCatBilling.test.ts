@@ -7,6 +7,7 @@ import {
   isPremiumTrialCancelled,
   cancelledTrialEndsAt,
   premiumPeriod,
+  renewingTrialTerms,
   type RevenueCatSdk,
 } from '../src/modules/revenueCat';
 import type {
@@ -109,9 +110,16 @@ function fakeSdk(options: {
   return { sdk, calls };
 }
 
-function trialCustomerInfo(willRenew: boolean, expirationDateMillis: number | null = Date.parse('2026-06-22T10:00:00.000Z')): CustomerInfo {
+function trialCustomerInfo(willRenew: boolean, expirationDateMillis: number | null = Date.parse('2026-06-22T10:00:00.000Z'), productIdentifier = 'product-annual'): CustomerInfo {
   return {
-    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'TRIAL', willRenew, expirationDateMillis } } },
+    entitlements: { active: { tempo_premium: {
+      isActive: true,
+      periodType: 'TRIAL',
+      willRenew,
+      expirationDateMillis,
+      productIdentifier,
+      latestPurchaseDateMillis: Date.parse('2026-06-15T10:00:00.000Z'),
+    } } },
   } as unknown as CustomerInfo;
 }
 
@@ -277,6 +285,21 @@ test('signing out or switching accounts never carries Premium over to the next a
   assert.strictEqual(await billing.getPremium('user-a'), true);
 });
 
+test('renewing trial reminder terms use the matching RevenueCat product price and expiry', () => {
+  assert.strictEqual(typeof renewingTrialTerms, 'function');
+  const planDetails = {
+    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+  };
+
+  assert.deepStrictEqual(renewingTrialTerms(trialCustomerInfo(true), planDetails), {
+    localizedPrice: '€39,99/year',
+    endsAt: new Date('2026-06-22T10:00:00.000Z'),
+  });
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(false), planDetails), null);
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, undefined, 'unknown-product'), planDetails), null);
+});
+
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
   const { sdk, calls } = fakeSdk();
   const sdkWithEligibility = {
@@ -295,9 +318,9 @@ test('RevenueCat plan details use localized prices and only confirm a free seven
   const details = await billing.getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: true },
-    monthly: { localizedPrice: '£7.99', trialEligible: false },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
   });
   assert.ok(calls.includes('checkEligibility:3'));
 });
@@ -307,9 +330,9 @@ test('RevenueCat plan details never promise a trial when eligibility cannot be c
   const details = await createRevenueCatBilling(async () => sdk).getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: false },
-    monthly: { localizedPrice: '£7.99', trialEligible: false },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false },
+    annual: { localizedPrice: '€39,99', trialEligible: false, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
   });
 });
 

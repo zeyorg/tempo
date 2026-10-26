@@ -31,7 +31,7 @@ import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermission
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialReminderOwner, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialReminderOwner, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
-import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation } from '../shared/lib/trialReminder';
+import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation, syncTrialReminderForSubscription } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
 import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
@@ -115,6 +115,7 @@ import {
   manageRevenueCatSubscriptions,
   isPremiumTrialCancelled,
   premiumPeriod,
+  renewingTrialTerms,
   purchaseRevenueCatPlan,
   restoreRevenueCatPurchases,
   type RevenueCatPlanDetails,
@@ -404,6 +405,20 @@ function TempoApp() {
     setRevenueCatPlanDetails(planDetails);
     if (active !== null) setRevenueCatEntitlement({ ownerId, active });
     if (ownerId && customerInfo) {
+      const trial = renewingTrialTerms(customerInfo, planDetails);
+      if (trial) {
+        const trialStart = new Date(customerInfo.entitlements.active.tempo_premium!.latestPurchaseDateMillis);
+        void setTrialReminderOwner(ownerId)
+          .then(() => syncTrialReminderForSubscription({
+            isTrial: true,
+            willRenew: true,
+            trial,
+            schedule: terms => scheduleTrialReminder(trialStart, terms),
+            cancel: cancelTrialReminder,
+            record: setPendingTrialReminderCancellation,
+          }))
+          .catch(err => console.warn('[tempo] trial reminder refresh failed:', err?.message ?? err));
+      }
       announceTrialNotices({ ownerId, period: premiumPeriod(customerInfo), cancelledTrialEndsAt: cancelledTrialEndsAt(customerInfo) })
         .catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
     }
@@ -520,8 +535,9 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
+    if (result.status === 'restored') void refreshRevenueCatEntitlement(ownerId, generation);
     return result;
-  }, [isAccountBoundaryInProgress, signInGuestForPurchase]);
+  }, [isAccountBoundaryInProgress, refreshRevenueCatEntitlement, signInGuestForPurchase]);
   const setActiveRepBoundaryInProgress = useCallback((inProgress: boolean) => {
     activeRepBoundaryInProgressRef.current = inProgress;
     activeRepGenerationRef.current += 1;

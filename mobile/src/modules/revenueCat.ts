@@ -42,6 +42,7 @@ export type RevenueCatOperationState = { status: RevenueCatStatus; message?: str
 export type RevenueCatPlanDetails = Partial<Record<PaywallPlan, {
   localizedPrice: string;
   trialEligible: boolean;
+  productIdentifier: string;
 }>>;
 
 export function getRevenueCatStatusCopy(status: RevenueCatStatus, message?: string): string {
@@ -98,6 +99,16 @@ export function cancelledTrialEndsAt(customerInfo: CustomerInfo): Date | null {
 function trialEndsAt(customerInfo: CustomerInfo): Date {
   const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
   return expirationDateMillis ? new Date(expirationDateMillis) : getBillingDate();
+}
+
+export function renewingTrialTerms(customerInfo: CustomerInfo, planDetails: RevenueCatPlanDetails | null): TrialTerms | null {
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  if (!isPremiumTrial(customerInfo) || entitlement?.willRenew !== true) return null;
+  const plan = (Object.keys(planDetails ?? {}) as PaywallPlan[]).find(key => planDetails?.[key]?.productIdentifier === entitlement.productIdentifier);
+  const details = plan ? planDetails?.[plan] : undefined;
+  return plan && details
+    ? { localizedPrice: getPlanPriceLabel(plan, details.localizedPrice), endsAt: trialEndsAt(customerInfo) }
+    : null;
 }
 
 export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
@@ -243,7 +254,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
           && introPrice?.price === 0
           && introPrice.periodUnit === 'DAY'
           && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays;
-        return [plan, { localizedPrice: product.priceString, trialEligible }];
+        return [plan, { localizedPrice: product.priceString, trialEligible, productIdentifier: product.identifier }];
       })) as RevenueCatPlanDetails;
     } catch (error) {
       console.warn('RevenueCat offering details unavailable', error);
