@@ -30,6 +30,8 @@ type Options = {
   endlessMappings?: boolean;
   appleIdentity?: boolean;
   appleRevocationFailure?: boolean;
+  apiHangs?: boolean;
+  posthogTimeoutMs?: number;
 };
 
 type TestUser = DeleteAccountUser;
@@ -107,6 +109,7 @@ function makeHarness(options: Options = {}) {
   };
   const dependencies = {
     env: (name: string) => env[name],
+    posthogTimeoutMs: options.posthogTimeoutMs,
     createClient: (_url: string, key: string) => key === 'public-test-key' ? caller : admin,
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -115,6 +118,19 @@ function makeHarness(options: Options = {}) {
       events.push('posthog-delete');
       if (options.insertDuringFirstPosthogCall && fetchCalls.length === 1) ids.push(...options.insertDuringFirstPosthogCall);
       if (options.insertOnEveryPosthogCall) ids.push(`00000000-0000-4000-9000-${String(fetchCalls.length).padStart(12, '0')}`);
+      if (options.apiHangs) {
+        // Answers only if nothing aborts the request, so an unbounded call fails the test instead of hanging it.
+        return new Promise<Response>((resolve, reject) => {
+          const guard = setTimeout(() => resolve(new Response(JSON.stringify({
+            persons_found: 1, persons_deleted: 0, persons_queued_for_deletion: 1,
+            events_queued_for_deletion: true, recordings_queued_for_deletion: true, deletion_errors: [],
+          }), { status: 202 })), 2000);
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(guard);
+            reject(new Error('aborted'));
+          });
+        });
+      }
       if (options.apiThrows) throw new Error('network failure');
       const distinctIds = body.distinct_ids as string[];
       const response = options.apiResponseMissingDeletionErrors
@@ -356,8 +372,8 @@ test('revokes the verified caller Apple grant before analytics cleanup and Auth 
   assert.strictEqual(response.status, 200);
   assert.deepStrictEqual(harness.appleRevocationCalls, [{ userId: OWNER_ID, authorizationCode: 'unit-test-code' }]);
   const revocationAt = harness.events.indexOf('apple-revoke');
-  assert.ok(revocationAt >= 0 && revocationAt < harness.events.indexOf('mapping:0'));
-  assert.ok(revocationAt < harness.events.indexOf('posthog-delete'));
+  // Listing mappings is a read, so it may come first; the Apple code is spent before any PostHog call or Auth deletion.
+  assert.ok(revocationAt >= 0 && revocationAt < harness.events.indexOf('posthog-delete'));
   assert.ok(revocationAt < harness.events.indexOf('auth-delete'));
 });
 
@@ -367,8 +383,59 @@ test('does not delete analytics mappings or the Auth user when Apple revocation 
 
   assert.strictEqual(response.status, 400);
   assert.deepStrictEqual(await response.json(), { code: 'apple_reauth_required' });
-  assert.deepStrictEqual(harness.events, ['apple-revoke']);
+  // Reads may come first; the only non-read event must be the Apple revocation attempt, with no deletion after it.
+  assert.deepStrictEqual(harness.events.filter(event => !event.startsWith('mapping:')), ['apple-revoke']);
   assert.strictEqual(harness.fetchCalls.length, 0);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('rejects non-POST requests before any session, Apple, or PostHog work', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true });
+  const response = await harness.handler(new Request(`${SUPABASE_URL}/functions/v1/delete-account`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer test-session' },
+  }));
+
+  assert.strictEqual(response.status, 405);
+  assert.deepStrictEqual(harness.events, []);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('checks PostHog settings before spending the one-shot Apple code', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true });
+  harness.setEnv('POSTHOG_PERSONAL_API_KEY', undefined);
+  const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
+
+  assert.strictEqual(response.status, 503);
+  assert.deepStrictEqual(harness.appleRevocationCalls, []);
+  assert.strictEqual(harness.fetchCalls.length, 0);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('revokes the Apple grant once across PostHog batches', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1001), appleIdentity: true });
+  const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
+
+  assert.strictEqual(response.status, 200);
+  assert.strictEqual(harness.appleRevocationCalls.length, 1);
+  assert.strictEqual(harness.fetchCalls.length, 2);
+});
+
+test('still revokes the Apple grant when the account has no analytics mappings', async () => {
+  const harness = makeHarness({ analyticsIds: [], appleIdentity: true });
+  const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
+
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(harness.appleRevocationCalls, [{ userId: OWNER_ID, authorizationCode: 'unit-test-code' }]);
+  assert.strictEqual(harness.fetchCalls.length, 0);
+  assert.strictEqual(harness.authDeleteCount, 1);
+});
+
+test('a PostHog request that never answers is aborted and keeps the Auth user', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), apiHangs: true, posthogTimeoutMs: 5 });
+  const response = await harness.handler(request());
+
+  assert.strictEqual(response.status, 502);
   assert.strictEqual(harness.authDeleteCount, 0);
 });
 

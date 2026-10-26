@@ -7,6 +7,8 @@ const DELETE_BATCH_SIZE = 1000;
 const MAX_LISTING_PAGES = 1000;
 // Caps listing passes that find unsent IDs (the first listing included); past it, fail closed.
 const MAX_LISTING_PASSES = 5;
+// Bounds each PostHog request so a stalled call fails closed instead of hanging the deletion.
+const DEFAULT_POSTHOG_TIMEOUT_MS = 15_000;
 
 type MappingRow = { analytics_id: string };
 type QueryResult<T> = PromiseLike<{ data: T | null; error: unknown }>;
@@ -43,6 +45,7 @@ type HandlerDependencies = {
   createClient: DeleteAccountClientFactory;
   fetch: typeof fetch;
   revokeAppleSignIn: (user: DeleteAccountUser, authorizationCode: unknown) => Promise<AppleRevocationResult>;
+  posthogTimeoutMs?: number;
 };
 
 function jsonResponse(status: number, body: Record<string, string | boolean>): Response {
@@ -94,8 +97,16 @@ async function listMappingRows(admin: DeleteAccountClient, userId: string): Prom
   return null;
 }
 
-export function createDeleteAccountHandler({ env, createClient, fetch: fetcher, revokeAppleSignIn }: HandlerDependencies) {
+export function createDeleteAccountHandler({
+  env,
+  createClient,
+  fetch: fetcher,
+  revokeAppleSignIn,
+  posthogTimeoutMs = DEFAULT_POSTHOG_TIMEOUT_MS,
+}: HandlerDependencies) {
   return async (request: Request): Promise<Response> => {
+    // POST-only. Checked first so other methods never reach the session, Apple, or PostHog code.
+    if (request.method !== 'POST') return jsonResponse(405, { error: 'method not allowed' });
     const authHeader = request.headers.get('Authorization');
     if (!authHeader) return jsonResponse(401, { error: 'missing authorization' });
 
@@ -115,11 +126,20 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher, 
       const authorizationCode = body && typeof body === 'object'
         ? (body as { authorizationCode?: unknown }).authorizationCode
         : undefined;
-      const revocation = await revokeAppleSignIn(userData.user, authorizationCode);
-      if (!revocation.ok) {
-        console.error('[tempo] delete-account: Apple revocation stopped at', revocation.stage);
-        return jsonResponse(revocation.status, revocation.body);
-      }
+      // The Apple code is one-shot. It is spent only after the first batch's PostHog settings check passes,
+      // so a missing setting never uses it up. Accounts with no mappings revoke after the loop.
+      const user = userData.user;
+      let appleRevoked = false;
+      const revokeAppleOnce = async (): Promise<Response | null> => {
+        if (appleRevoked) return null;
+        const revocation = await revokeAppleSignIn(user, authorizationCode);
+        if (!revocation.ok) {
+          console.error('[tempo] delete-account: Apple revocation stopped at', revocation.stage);
+          return jsonResponse(revocation.status, revocation.body);
+        }
+        appleRevoked = true;
+        return null;
+      };
 
       const admin = createClient(url, serviceRoleKey);
       const submitted = new Set<string>();
@@ -127,7 +147,7 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher, 
       let listingPasses = 0;
       while (true) {
         if (pending.length === 0) {
-          const listed = await listMappingRows(admin, userData.user.id);
+          const listed = await listMappingRows(admin, user.id);
           if (!listed) {
             return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
           }
@@ -147,12 +167,15 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher, 
         if (!apiKey || !projectId || !/^\d+$/.test(projectId)) {
           return jsonResponse(503, { error: 'Could not delete analytics data. Please try again.' });
         }
+        const loopRevokeFailure = await revokeAppleOnce();
+        if (loopRevokeFailure) return loopRevokeFailure;
 
         let response: Response;
         try {
           response = await fetcher(`${POSTHOG_API_HOST}/api/projects/${projectId}/persons/bulk_delete`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(posthogTimeoutMs),
             body: JSON.stringify({
               distinct_ids: batch.map(row => row.analytics_id),
               delete_events: true,
@@ -169,7 +192,10 @@ export function createDeleteAccountHandler({ env, createClient, fetch: fetcher, 
         batch.forEach(row => submitted.add(row.analytics_id));
       }
 
-      const { error: deleteError } = await admin.auth.admin.deleteUser(userData.user.id);
+      // Accounts with no mappings never reach the loop's revocation, so the Apple grant is revoked here.
+      const finalRevokeFailure = await revokeAppleOnce();
+      if (finalRevokeFailure) return finalRevokeFailure;
+      const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
       if (deleteError) return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
       return jsonResponse(200, { ok: true });
     } catch {
