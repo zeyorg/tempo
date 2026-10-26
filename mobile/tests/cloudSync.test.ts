@@ -447,12 +447,12 @@ test('#8 recommendation helpers read the newest sessions even from a shuffled ar
   );
   const shuffled = [ordered[3], ordered[0], ordered[5], ordered[2], ordered[1], ordered[4]];
 
-  const orderedQuick = getQuickRepDefaults({ sessions: ordered, onboardingComplete: true });
-  const shuffledQuick = getQuickRepDefaults({ sessions: shuffled, onboardingComplete: true });
+  const orderedQuick = getQuickRepDefaults({ sessions: ordered, onboardingComplete: true }, true);
+  const shuffledQuick = getQuickRepDefaults({ sessions: shuffled, onboardingComplete: true }, true);
   assert.deepStrictEqual(shuffledQuick, orderedQuick);
 
-  const orderedRec = getRecommendedSession({ sessions: ordered, onboardingComplete: true });
-  const shuffledRec = getRecommendedSession({ sessions: shuffled, onboardingComplete: true });
+  const orderedRec = getRecommendedSession({ sessions: ordered, onboardingComplete: true }, true);
+  const shuffledRec = getRecommendedSession({ sessions: shuffled, onboardingComplete: true }, true);
   assert.deepStrictEqual(shuffledRec, orderedRec);
 
   // And the helper itself puts a shuffled array back in contract order.

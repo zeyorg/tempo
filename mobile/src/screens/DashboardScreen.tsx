@@ -18,7 +18,11 @@ import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad }
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
 import { getModeLabel } from '../shared/constants/session';
 import type { RepStartSource } from '../shared/constants/posthog';
-import { getStaminaTracking, STAMINA_LEVELS } from '../shared/lib/stamina';
+import { capStaminaForPlan, getStaminaTracking, isLevelLocked, STAMINA_LEVELS } from '../shared/lib/stamina';
+import { isPremiumUser } from '../shared/lib/premium';
+import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
+import { PaywallPlan } from '../shared/constants/paywall';
+import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
@@ -134,6 +138,10 @@ export function Dashboard({
   onSaveScheduledRep,
   onDismissRingCoachmark,
   isActive = true,
+  hasPremiumEntitlement = false,
+  onUpgrade,
+  onRestorePurchases,
+  revenueCatPlanDetails,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -156,21 +164,26 @@ export function Dashboard({
    * here stays presented above whichever tab becomes active next unless it's
    * explicitly closed on a tab switch (F-068). */
   isActive?: boolean;
+  hasPremiumEntitlement?: boolean;
+  onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
+  onRestorePurchases?: () => Promise<RevenueCatResult>;
+  revenueCatPlanDetails?: RevenueCatPlanDetails | null;
 }) {
   const [now, setNow] = useState(() => new Date());
+  const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const sessionAnalytics = useMemo(() => {
     const sessions = userState.sessions;
-    const capacityRemaining = getDailyCapacityRemaining(sessions);
-    const dailyCap = getDailyCapacityPoints(sessions);
+    const capacityRemaining = getDailyCapacityRemaining(sessions, premium);
+    const dailyCap = getDailyCapacityPoints(sessions, premium);
     return {
-      recommended: getRecommendedSession(userState),
-      quickRep: getQuickRepDefaults(userState),
+      recommended: getRecommendedSession(userState, premium),
+      quickRep: getQuickRepDefaults(userState, premium),
       today: getTodaySummary(sessions),
       consistency: getWeeklyConsistency(sessions, {
         targetDays: userState.preferences?.trainingFrequency,
         trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory,
       }),
-      stamina: getStaminaTracking(sessions),
+      stamina: capStaminaForPlan(getStaminaTracking(sessions), premium),
       capacityRemaining,
       dailyCap,
       ptsRemaining: Math.max(0, Math.round(dailyCap - calculateDailyLoad(sessions))),
@@ -179,7 +192,7 @@ export function Dashboard({
     // dayKey is a dependency, not an input: every value here is scoped to
     // "today", so the memo must rebuild when the local calendar day rolls over
     // even though `sessions` has not changed.
-  }, [userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey]);
+  }, [userState.sessions, userState.preferences?.trainingFrequency, userState.preferences?.trainingFrequencyHistory, dayKey, premium]);
   const {
     recommended,
     quickRep,
@@ -262,6 +275,7 @@ export function Dashboard({
     : () => onStartRep(recommended, 'quick_rep');
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
   const [showLevelSheet, setShowLevelSheet] = useState(false);
+  const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
   const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
   const reduceMotion = useReducedMotionPreference();
 
@@ -279,6 +293,7 @@ export function Dashboard({
     if (isActive) return;
     setShowFocusTankSheet(false);
     setShowLevelSheet(false);
+    setLevelPaywallOpen(false);
     setEditingRep(null);
     // The first-run card's custom-duration picker (DurationPickerSheet) also
     // renders via DraggableSheet's presentInModal path, so it's subject to
@@ -363,6 +378,7 @@ export function Dashboard({
                   completionsRequired={stamina.completionsRequired}
                   level={stamina.level}
                   isMaxLevel={stamina.isMaxLvl}
+                  nextLevelLocked={isLevelLocked(stamina.level + 1, premium)}
                   reachTarget={stamina.reachTarget}
                   loggedToday={today.focusCount > 0}
                   size={DASHBOARD_RING_SIZE}
@@ -585,7 +601,7 @@ export function Dashboard({
             </View>
           )}
 
-          {stamina.recentlySoftened && (
+          {stamina.recentlySoftened && (!stamina.isMaxLvl || premium) && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
               <Text className="text-center text-xs leading-5 text-sage">
                 Easing back to {formatDurationLabel(stamina.currentDurationTarget)}. Re-earn {formatDurationLabel(stamina.reachTarget)} when you're ready.
@@ -647,10 +663,22 @@ export function Dashboard({
         currentLevel={stamina.level}
         completionsHit={stamina.completionsHit}
         completionsRequired={stamina.completionsRequired}
+        premium={premium}
+        onUpgrade={() => { setShowLevelSheet(false); setLevelPaywallOpen(true); }}
+      />
+      <UpgradePaywallSheet
+        surface="analytics"
+        visible={levelPaywallOpen}
+        hasPremiumEntitlement={hasPremiumEntitlement}
+        onClose={() => setLevelPaywallOpen(false)}
+        onPurchase={onUpgrade}
+        revenueCatPlanDetails={revenueCatPlanDetails}
+        onRestorePurchases={onRestorePurchases}
       />
       <FocusTankSheet
         visible={showFocusTankSheet}
         sessions={userState.sessions}
+        premium={premium}
         onClose={() => setShowFocusTankSheet(false)}
       />
       {editingRep && onSaveScheduledRep && (

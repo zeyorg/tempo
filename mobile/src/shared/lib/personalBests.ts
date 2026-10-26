@@ -1,5 +1,5 @@
 import { SessionData } from '../types';
-import { getStaminaTracking } from './stamina';
+import { capStaminaForPlan, getStaminaTracking } from './stamina';
 import {
   canSaveAsClean,
   getFirstUrgeMinute,
@@ -102,10 +102,11 @@ export function getPersonalRecords(sessions: SessionData[]): PersonalRecord[] {
 export function detectPersonalBest(
   priorSessions: SessionData[],
   newSession: SessionData,
+  premium: boolean,
 ): PersonalBest | null {
   // 1. New trained range — the rarest, most structural milestone.
-  const prevLevel = getStaminaTracking(priorSessions).level;
-  const nextStamina = getStaminaTracking([...priorSessions, newSession]);
+  const prevLevel = capStaminaForPlan(getStaminaTracking(priorSessions), premium).level;
+  const nextStamina = capStaminaForPlan(getStaminaTracking([...priorSessions, newSession]), premium);
   if (nextStamina.level > prevLevel) {
     return {
       kind: 'range',

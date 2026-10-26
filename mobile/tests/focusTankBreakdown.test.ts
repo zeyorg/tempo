@@ -39,7 +39,7 @@ test('focus tank breakdown sorts today rows and formats per-rep load deltas', ()
     session({ id: 'intense', startTime: todayAt(11), mode: 'Intense', durationSeconds: 20 * 60 }),
     session({ id: 'light', startTime: todayAt(9), mode: 'Light', durationSeconds: 10 * 60 }),
     session({ id: 'recovery', startTime: todayAt(12), mode: 'Recovery', depth: 'Shallow', durationSeconds: 12 * 60 }),
-  ], now).rows;
+  ], true, now).rows;
 
   assert.strictEqual(rows.length, 3);
   assert.strictEqual(rows[0].kind, 'rep');
@@ -74,7 +74,7 @@ test('focus tank breakdown shows rating multiplier deltas', () => {
         distraction: 'Low',
       },
     }),
-  ]).rows[0];
+  ], true).rows[0];
 
   assert.strictEqual(row.kind, 'rep');
   if (row.kind === 'rep') {
@@ -92,7 +92,7 @@ test('focus tank breakdown keeps one-minute light reps with tiny effort savings'
       mode: 'Light',
       durationSeconds: 60,
     }),
-  ]).rows[0];
+  ], true).rows[0];
 
   assert.strictEqual(row.kind, 'rep');
   if (row.kind === 'rep') {
@@ -109,7 +109,7 @@ test('focus tank breakdown hides sub-minute focus attempts and emergency urges',
     session({ id: 'short-moderate', mode: 'Moderate', durationSeconds: 30 }),
     session({ id: 'emergency', isEmergencyUrge: true, type: 'Focus', depth: 'Shallow', durationSeconds: 30 }),
     session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', durationSeconds: 30 }),
-  ]).rows;
+  ], true).rows;
 
   assert.strictEqual(rows.length, 1);
   assert.strictEqual(rows[0].kind, 'recovery');
@@ -122,7 +122,7 @@ test('a recovery row is capped to 30% of positive load, reconciling with the hea
   const breakdown = buildFocusTankBreakdown([
     session({ id: 'rep', mode: 'Moderate', startTime: todayAt(8), durationSeconds: 40 * 60 }), // raw load +40
     session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', startTime: todayAt(10), durationSeconds: 60 * 60 }), // raw load -45
-  ]);
+  ], true);
 
   const recoveryRow = breakdown.rows.find(r => r.kind === 'recovery');
   assert.ok(recoveryRow && recoveryRow.kind === 'recovery');
@@ -139,7 +139,7 @@ test('a recovery row is not capped when its raw restoration is already under 30%
   const breakdown = buildFocusTankBreakdown([
     session({ id: 'rep', mode: 'Intense', startTime: todayAt(8), durationSeconds: 60 * 60 }), // raw load +90
     session({ id: 'recovery', mode: 'Recovery', depth: 'Shallow', startTime: todayAt(10), durationSeconds: 10 * 60 }), // raw load -7.5
-  ]);
+  ], true);
 
   const recoveryRow = breakdown.rows.find(r => r.kind === 'recovery');
   assert.ok(recoveryRow && recoveryRow.kind === 'recovery');

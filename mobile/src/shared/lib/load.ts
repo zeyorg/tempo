@@ -1,6 +1,6 @@
 import { SessionData, SessionMode } from '../types';
 import { getStartOfToday } from './dateTime';
-import { getStaminaTracking } from './stamina';
+import { capStaminaForPlan, getStaminaTracking } from './stamina';
 
 // Daily Deep Work Capacity
 // Based on Cal Newport's Deep Work: human experts cap out at around 4 hours (240 mins) of focus.
@@ -48,14 +48,14 @@ export function capacityForLevel(level: number) {
   return Math.min(DAILY_CAPACITY_POINTS, 120 + ((level - 1) * 24));
 }
 
-export function getDailyCapacityPointsAsOf(sessions: SessionData[], dayStart: number) {
+export function getDailyCapacityPointsAsOf(sessions: SessionData[], dayStart: number, premium: boolean) {
   const earnedBefore = sessions.filter(session => session.startTime < dayStart);
-  const stamina = getStaminaTracking(earnedBefore);
+  const stamina = capStaminaForPlan(getStaminaTracking(earnedBefore), premium);
   return capacityForLevel(stamina.level);
 }
 
-export function getDailyCapacityPoints(sessions: SessionData[]) {
-  return getDailyCapacityPointsAsOf(sessions, getStartOfToday());
+export function getDailyCapacityPoints(sessions: SessionData[], premium: boolean) {
+  return getDailyCapacityPointsAsOf(sessions, getStartOfToday(), premium);
 }
 
 /**
@@ -127,9 +127,9 @@ export function calculateDailyLoad(sessions: SessionData[]): number {
 /**
  * Returns available daily capacity remaining as a percentage (0 to 100).
  */
-export function getDailyCapacityRemaining(sessions: SessionData[]): number {
+export function getDailyCapacityRemaining(sessions: SessionData[], premium: boolean): number {
   const dailyLoad = calculateDailyLoad(sessions);
-  const userDailyCap = getDailyCapacityPoints(sessions);
+  const userDailyCap = getDailyCapacityPoints(sessions, premium);
   
   const remaining = Math.min(userDailyCap, Math.max(0, userDailyCap - dailyLoad));
   return Math.round((remaining / userDailyCap) * 100);
