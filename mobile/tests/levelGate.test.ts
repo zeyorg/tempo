@@ -43,6 +43,20 @@ test('free users at Level 4 have no advancement shown (boundary at the cap)', ()
   assert.strictEqual(capped.completionsHit, capped.completionsRequired);
 });
 
+test('free Level 3 to 4 is not a peak celebration; Premium Level 8 to 9 is', () => {
+  const freePayload = buildLevelUpPayload(
+    capStaminaForPlan(getStaminaTracking(sessionsAt(3)), false),
+    capStaminaForPlan(getStaminaTracking(sessionsAt(4)), false),
+  );
+  const premiumPayload = buildLevelUpPayload(
+    capStaminaForPlan(getStaminaTracking(sessionsAt(8)), true),
+    capStaminaForPlan(getStaminaTracking(sessionsAt(9)), true),
+  );
+
+  assert.strictEqual(freePayload?.isMax, false);
+  assert.strictEqual(premiumPayload?.isMax, true);
+});
+
 test('a free user at Level 5 is displayed at Level 4 with the 45-minute target (boundary above)', () => {
   assert.strictEqual(getStaminaTracking(sessionsAt(5)).level, 5);
   const capped = capStaminaForPlan(getStaminaTracking(sessionsAt(5)), false);

@@ -51,7 +51,7 @@ export function buildLevelUpPayload(
     nextName: getLevelName(next.level),
     newTarget: next.currentDurationTarget,
     nextCompletionsRequired: next.completionsRequired,
-    isMax: next.isMaxLvl,
+    isMax: next.level === STAMINA_LEVELS[STAMINA_LEVELS.length - 1].level,
   };
 }
 
