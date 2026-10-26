@@ -20,7 +20,7 @@ export function trialReminderRequest(N: any, trialStart: Date, trial: TrialTerms
     identifier: TRIAL_REMINDER_ID,
     content: {
       title: 'Your free trial ends in 2 days',
-      body: `You'll be charged ${trial.localizedPrice} on ${formatPaywallDate(endsAt ?? getBillingDate(trialStart))}. Cancel anytime in Apple settings.`,
+      body: `If you keep your trial, you'll be charged ${trial.localizedPrice} on ${formatPaywallDate(endsAt ?? getBillingDate(trialStart))}. Cancel anytime in Apple settings.`,
     },
     trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: reminderDate },
   };
