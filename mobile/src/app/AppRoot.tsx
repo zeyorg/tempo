@@ -467,7 +467,7 @@ function TempoApp() {
     if ('hasPremium' in result && result.hasPremium !== undefined) {
       setRevenueCatEntitlement({ ownerId, active: result.hasPremium });
     }
-    if (result.status === 'purchased' && result.trialStarted) void scheduleTrialReminder(new Date());
+    if (result.status === 'purchased' && result.trial) void scheduleTrialReminder(new Date(), result.trial);
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
   const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {

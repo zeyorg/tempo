@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import { isBlockedTestKey } from '../shared/lib/revenueCatKey';
 import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
-import type { PaywallPlan } from '../shared/constants/paywall';
-import { PAYWALL_TRIAL } from '../shared/constants/paywall';
+import type { PaywallPlan, TrialTerms } from '../shared/constants/paywall';
+import { getBillingDate, PAYWALL_TRIAL } from '../shared/constants/paywall';
 
 export interface IdentitySdk {
   logIn(appUserID: string): Promise<unknown>;
@@ -30,7 +30,7 @@ export interface RevenueCatSdk extends IdentitySdk {
 }
 
 export type RevenueCatResult =
-  | { status: 'purchased'; hasPremium: true; trialStarted?: boolean }
+  | { status: 'purchased'; hasPremium: true; trial?: TrialTerms }
   | { status: 'restored'; hasPremium: true }
   | { status: 'nothing_to_restore'; hasPremium: false }
   | { status: 'pending'; hasPremium?: boolean }
@@ -79,6 +79,12 @@ export function isPremiumTrial(customerInfo: CustomerInfo): boolean {
 // A trial the user switched off (for example in Apple settings): its reminder would be wrong.
 export function isPremiumTrialCancelled(customerInfo: CustomerInfo): boolean {
   return isPremiumTrial(customerInfo) && customerInfo.entitlements.active.tempo_premium?.willRenew === false;
+}
+
+// The store's trial end; the purchase time plus the trial length is only a fallback for an SDK response with no expiry.
+function trialEndsAt(customerInfo: CustomerInfo): Date {
+  const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
+  return expirationDateMillis ? new Date(expirationDateMillis) : getBillingDate();
 }
 
 export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
@@ -141,7 +147,7 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       const result = await sdk.purchasePackage(selectedPackage);
       const hasPremium = hasPremiumEntitlement(result.customerInfo);
       return hasPremium
-        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trialStarted: true } : {}) }
+        ? { status: 'purchased', hasPremium: true, ...(isPremiumTrial(result.customerInfo) ? { trial: { localizedPrice: selectedPackage.product.priceString, endsAt: trialEndsAt(result.customerInfo) } } : {}) }
         : { status: 'error', message: 'Purchase completed, but Premium could not be confirmed. Restore purchases or contact support.' };
     } catch (error) {
       const sdk = await getSdk().catch(() => null);

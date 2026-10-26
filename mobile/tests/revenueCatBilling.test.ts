@@ -107,18 +107,35 @@ function fakeSdk(options: {
   return { sdk, calls };
 }
 
-function trialCustomerInfo(willRenew: boolean): CustomerInfo {
+function trialCustomerInfo(willRenew: boolean, expirationDateMillis: number | null = Date.parse('2026-06-22T10:00:00.000Z')): CustomerInfo {
   return {
-    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'TRIAL', willRenew } } },
+    entitlements: { active: { tempo_premium: { isActive: true, periodType: 'TRIAL', willRenew, expirationDateMillis } } },
   } as unknown as CustomerInfo;
 }
 
-test('a purchase that starts a free trial reports trialStarted', async () => {
+test('a purchase that starts a free trial reports the plan price and the store trial end date', async () => {
   const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true) });
 
   const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
 
-  assert.deepStrictEqual(result, { status: 'purchased', hasPremium: true, trialStarted: true });
+  assert.deepStrictEqual(result, {
+    status: 'purchased',
+    hasPremium: true,
+    trial: { localizedPrice: '€39,99', endsAt: new Date('2026-06-22T10:00:00.000Z') },
+  });
+});
+
+test('a trial with no store expiry date ends one trial length after the purchase', async () => {
+  const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true, null) });
+  const purchasedAt = new Date();
+
+  const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+  assert.ok(result.status === 'purchased' && result.trial);
+  // Calendar days, not 24-hour blocks: earlier tests can leave a DST zone active in this process.
+  const expectedEnd = new Date(purchasedAt);
+  expectedEnd.setDate(expectedEnd.getDate() + 7);
+  assert.ok(Math.abs(result.trial.endsAt.getTime() - expectedEnd.getTime()) < 60_000);
 });
 
 test('trial state reads the Tempo entitlement: on trial, cancelled trial, and no entitlement', () => {

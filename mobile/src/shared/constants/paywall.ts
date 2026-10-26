@@ -28,6 +28,9 @@ export const PAYWALL_TRIAL = {
   accessLabel: 'Start training with Premium today.',
 } as const;
 
+// The plan's store price and the day its trial ends, as the purchase reports them.
+export type TrialTerms = { localizedPrice: string; endsAt: Date };
+
 export type PaywallPresentationCopy = {
   ctaLabel: string;
   priceSubline: string;
