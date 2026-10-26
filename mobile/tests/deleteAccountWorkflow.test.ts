@@ -32,6 +32,7 @@ type Options = {
   appleFailure?: AppleFailure;
   apiHangs?: boolean;
   posthogTimeoutMs?: number;
+  invalidSession?: boolean;
 };
 
 type TestUser = DeleteAccountUser;
@@ -101,6 +102,11 @@ function makeHarness(options: Options = {}) {
       admin: admin.auth.admin,
     },
   };
+  // A session token that does not verify: the same caller, with getUser refusing.
+  const invalidCaller = {
+    ...caller,
+    auth: { ...caller.auth, getUser: async () => ({ data: { user: null }, error: { message: 'invalid JWT' } }) },
+  };
   const env: Record<string, string | undefined> = {
     SUPABASE_URL,
     SUPABASE_ANON_KEY: 'public-test-key',
@@ -111,7 +117,7 @@ function makeHarness(options: Options = {}) {
   const dependencies = {
     env: (name: string) => env[name],
     posthogTimeoutMs: options.posthogTimeoutMs,
-    createClient: (_url: string, key: string) => key === 'public-test-key' ? caller : admin,
+    createClient: (_url: string, key: string) => key === 'public-test-key' ? (options.invalidSession ? invalidCaller : caller) : admin,
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -464,6 +470,25 @@ test('a PostHog request that never answers is aborted and keeps the Auth user', 
   const response = await harness.handler(request());
 
   assert.strictEqual(response.status, 502);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('rejects a request with no Authorization header with 401 before any session, Apple, PostHog, or Auth work', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true });
+  const response = await harness.handler(new Request(`${SUPABASE_URL}/functions/v1/delete-account`, { method: 'POST' }));
+
+  assert.strictEqual(response.status, 401);
+  assert.deepStrictEqual(harness.events, []);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('rejects a session token that does not verify with 401 before any deletion work', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, invalidSession: true });
+  const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
+
+  assert.strictEqual(response.status, 401);
+  assert.deepStrictEqual(harness.events, []);
+  assert.deepStrictEqual(harness.appleRevocationCalls, []);
   assert.strictEqual(harness.authDeleteCount, 0);
 });
 
