@@ -124,7 +124,12 @@ function trialCustomerInfo(willRenew: boolean, expirationDateMillis: number | nu
 }
 
 test('a purchase that starts a free trial reports the plan price and the store trial end date', async () => {
-  const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true) });
+  const info = trialCustomerInfo(true);
+  info.entitlements.active.tempo_premium = {
+    ...info.entitlements.active.tempo_premium,
+    latestPurchaseDateMillis: Date.parse('2026-01-01T10:00:00.000Z'),
+  };
+  const { sdk } = fakeSdk({ purchaseInfo: info });
 
   const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
 
@@ -135,19 +140,39 @@ test('a purchase that starts a free trial reports the plan price and the store t
   });
 });
 
-test('a trial with no store expiry date ends one trial length after the purchase', async () => {
-  const { sdk } = fakeSdk({ purchaseInfo: trialCustomerInfo(true, null) });
-  const purchasedAt = new Date();
+test('a trial with no store expiry date ends one trial length after the SDK purchase timestamp', async () => {
+  const info = trialCustomerInfo(true, null);
+  const purchasedAt = new Date(2026, 5, 15, 23, 59);
+  info.entitlements.active.tempo_premium = {
+    ...info.entitlements.active.tempo_premium,
+    latestPurchaseDateMillis: purchasedAt.getTime(),
+  };
+  const { sdk } = fakeSdk({ purchaseInfo: info });
 
   const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
 
   assert.ok(result.status === 'purchased' && result.trial);
   if (result.status !== 'purchased' || !result.trial?.endsAt) throw new Error('expected a trial end date');
-  const endsAt = result.trial.endsAt;
-  // Calendar days, not 24-hour blocks: earlier tests can leave a DST zone active in this process.
-  const expectedEnd = new Date(purchasedAt);
-  expectedEnd.setDate(expectedEnd.getDate() + 7);
-  assert.ok(Math.abs(endsAt.getTime() - expectedEnd.getTime()) < 60_000);
+  assert.deepStrictEqual(result.trial.endsAt, new Date(2026, 5, 22, 23, 59));
+});
+
+test('a trial with missing or invalid purchase timestamps keeps the current-time fallback', async () => {
+  for (const timestamp of [undefined, null, NaN, Infinity, -Infinity, 8.64e15 + 1]) {
+    const info = trialCustomerInfo(true, null);
+    const entitlement = info.entitlements.active.tempo_premium;
+    Reflect.deleteProperty(entitlement, 'latestPurchaseDateMillis');
+    if (timestamp !== undefined) Reflect.set(entitlement, 'latestPurchaseDateMillis', timestamp);
+    const { sdk } = fakeSdk({ purchaseInfo: info });
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() + 7);
+
+    const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
+
+    const latest = new Date();
+    latest.setDate(latest.getDate() + 7);
+    if (result.status !== 'purchased' || !result.trial?.endsAt) throw new Error('expected a trial end date');
+    assert.ok(result.trial.endsAt >= earliest && result.trial.endsAt <= latest, String(timestamp));
+  }
 });
 
 test('trial state reads the Tempo entitlement: on trial, cancelled trial, and no entitlement', () => {

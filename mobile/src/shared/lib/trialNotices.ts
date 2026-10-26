@@ -22,23 +22,30 @@ export type TrialNoticeStore = {
   setCancelNotice: (key: string) => Promise<void>;
 };
 
-type TrialState = { ownerId: string; period: PremiumPeriod; cancelledTrialEndsAt: Date | null };
+type TrialState = { ownerId: string; period: PremiumPeriod; cancelledTrialEndsAt: Date | null; isCurrent?: () => boolean };
 
 // Runs on each entitlement read. The Day 7 welcome follows only a trial this device started; once that trial is no
 // longer running, its record clears either way, so the welcome is never shown twice. The cancel notice is keyed by the
 // trial's end date, so it shows once per cancelled trial.
-export async function announceTrialState({ ownerId, period, cancelledTrialEndsAt, store, show }: TrialState & {
+export async function announceTrialState({ ownerId, period, cancelledTrialEndsAt, store, show, isCurrent = () => true }: TrialState & {
   store: TrialNoticeStore;
   show: (notice: TrialNotice) => void;
 }): Promise<void> {
-  if (await store.getWelcomeOwner() === ownerId && period !== 'trial') {
+  if (!isCurrent()) return;
+  const welcomeOwner = await store.getWelcomeOwner();
+  if (!isCurrent()) return;
+  if (welcomeOwner === ownerId && period !== 'trial') {
     await store.setWelcomeOwner(null);
+    if (!isCurrent()) return;
     if (period === 'paid') show({ kind: 'welcome' });
   }
   if (cancelledTrialEndsAt) {
     const key = String(cancelledTrialEndsAt.getTime());
-    if (await store.getCancelNotice() !== key) {
+    const cancelNotice = await store.getCancelNotice();
+    if (!isCurrent()) return;
+    if (cancelNotice !== key) {
       await store.setCancelNotice(key);
+      if (!isCurrent()) return;
       show({ kind: 'cancelled', endsAt: cancelledTrialEndsAt });
     }
   }

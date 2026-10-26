@@ -536,3 +536,33 @@
 - [x] Isolated the setup issue: the worktree's `mobile/node_modules` junction was the difference from the configured local main checkout. Replaced it with a physical copy of the already-installed dependency tree using `robocopy` (no package install); changing `.env` alone did not fix the failures.
 - [x] Verified the two previously failing cases: 2/2 passed after the physical copy. Full `npm run test:e2e`: 12/12; `npm test`: 904/904; `npm run lint`: passed. The focused TEM-293 Playwright flow also passed 1/1. `typecheck:tests` still has 126 identical diagnostics on main and the branch (existing TEM-314 follow-up).
 - [x] Final diff review and fast-forward eligibility check passed; local merge is the next step, with push/PR/Linear changes out of scope.
+
+## TEM-181 Trial Reminder Review Follow-up
+
+### Plan
+
+- [x] Reproduce the owner-read failure and account-switch cancellation race with focused regression tests.
+- [x] Serialize reminder ownership reads, cancellations, owner writes, and scheduling; cancel conservatively if ownership storage is unreadable.
+- [x] Add coverage for cancellation failure, stale notification removal when replacement scheduling fails, and account-boundary wiring.
+- [x] Guard subscription scheduling until any pending cancellation retry is cleared.
+- [x] Return whether foreground cleanup succeeded and refresh the authenticated owner's entitlement only after success.
+- [x] Test failed cleanup, successful retry followed by scheduling, account-boundary wiring, and current-owner guards.
+- [x] Run full tests, lint, test typecheck, and diff hygiene.
+- [x] Obtain a fresh read-only review before pushing the updated branch or refreshing PR #163 (GPT reviewer: no actionable findings; verdict merge).
+
+### Verification
+
+- Latest combined parent-run `npm test`: 1393 passed, 0 failed.
+- `npm run lint`: passed (`tsc --noEmit`).
+- `npm run typecheck:tests`: passed.
+- `git diff --check`: passed.
+- Three retry/rebuild checks failed against the prior implementation, then passed after the fix.
+- The last independent review found a P2: after pending cancellation succeeds, AppRoot did not refresh the current owner's subscription. Successful foreground retries now trigger a guarded entitlement refresh, which schedules only if that owner still has a renewing trial.
+- Risk: if OS cancellation continues failing, the new account's reminder remains delayed until a later successful retry.
+- Native-device notification behavior remains unverified.
+- Previous review's two P2 findings and P3 fallback are fixed locally and regression-tested. Parent independently re-ran the combined suite and TypeScript checks.
+- [x] Refresh current-owner trial state on later foregrounds even after a transient RevenueCat read failed with no pending cancellation marker.
+- [x] Revalidate notice owner/generation after async storage boundaries and before display.
+- [x] Base missing-expiry fallback on the valid store purchase timestamp.
+- [x] Independently verify combined changes (1393 tests, lint, test typecheck, diff hygiene).
+- [x] Fresh independent GPT review completed: no actionable findings; verdict merge. No commits, pushes, PR updates, deployment, or scheduling performed during remediation.

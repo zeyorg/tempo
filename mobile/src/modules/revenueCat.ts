@@ -97,8 +97,10 @@ export function cancelledTrialEndsAt(customerInfo: CustomerInfo): Date | null {
 
 // The store's trial end; the purchase time plus the trial length is only a fallback for an SDK response with no expiry.
 function trialEndsAt(customerInfo: CustomerInfo): Date {
-  const expirationDateMillis = customerInfo.entitlements.active.tempo_premium?.expirationDateMillis;
-  return expirationDateMillis ? new Date(expirationDateMillis) : getBillingDate();
+  const entitlement = customerInfo.entitlements.active.tempo_premium;
+  if (entitlement?.expirationDateMillis) return new Date(entitlement.expirationDateMillis);
+  const purchasedAt = new Date(entitlement?.latestPurchaseDateMillis ?? NaN);
+  return getBillingDate(Number.isNaN(purchasedAt.getTime()) ? undefined : purchasedAt);
 }
 
 export function renewingTrialTerms(customerInfo: CustomerInfo, planDetails: RevenueCatPlanDetails | null): TrialTerms | null {

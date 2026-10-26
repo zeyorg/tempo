@@ -167,6 +167,54 @@ test('a refresh passes the cancelled trial end date to the announcer', () => {
   assert.ok(source.slice(refreshStart, refreshEnd).includes('cancelledTrialEndsAt(customerInfo)'));
 });
 
+for (const boundary of ['getWelcomeOwner', 'setWelcomeOwner', 'getCancelNotice', 'setCancelNotice'] as const) {
+  test(`queued trial notice stops after account changes during ${boundary}`, async () => {
+    const { createTrialNoticeAnnouncer } = loadTrialNotices();
+    const store = fakeTrialStore('user-a');
+    const shown: string[] = [];
+    const writes: string[] = [];
+    let current = true;
+    let release!: () => void;
+    let started!: () => void;
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const guardedStore = Object.fromEntries(Object.entries(store).filter(([, value]) => typeof value === 'function').map(([name, operation]) => [name, async (...args: unknown[]) => {
+      if (name.startsWith('set')) writes.push(name);
+      const value = await (operation as (...args: unknown[]) => unknown)(...args);
+      if (name === boundary) { started(); await gate; }
+      return value;
+    }]));
+    const announce = createTrialNoticeAnnouncer(guardedStore, (notice: { kind: string }) => { shown.push(notice.kind); });
+    const run = announce({ ownerId: 'user-a', period: boundary.includes('Welcome') ? 'paid' : 'trial', cancelledTrialEndsAt: new Date('2026-06-22'), isCurrent: () => current });
+    await entered;
+    current = false;
+    const writesAtSwitch = [...writes];
+    release();
+    await run;
+    assert.deepStrictEqual(writes, writesAtSwitch, 'no subsequent storage writes after the switch');
+    assert.deepStrictEqual(shown, [], 'no stale notice after the awaited storage operation');
+  });
+}
+
+test('a notice invalidated before queued execution does not read or write storage', async () => {
+  const { createTrialNoticeAnnouncer } = loadTrialNotices();
+  let reads = 0;
+  let current = true;
+  const store = fakeTrialStore('user-a');
+  store.getWelcomeOwner = async () => { reads += 1; return 'user-a'; };
+  const shown: string[] = [];
+  const announce = createTrialNoticeAnnouncer(store, (notice: { kind: string }) => { shown.push(notice.kind); });
+  const run = announce({ ownerId: 'user-a', period: 'paid', isCurrent: () => current });
+  current = false;
+  await run;
+  assert.strictEqual(reads, 0);
+  assert.strictEqual(store.record.welcomeOwner, 'user-a');
+  assert.deepStrictEqual(shown, []);
+  current = true;
+  await announce({ ownerId: 'user-a', period: 'paid', isCurrent: () => current });
+  assert.deepStrictEqual(shown, ['welcome'], 'a later valid notice still runs');
+});
+
 test('account deletion clears the Day 7 record only after deletion succeeds and before sign-out', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
   const start = source.indexOf('const handleDeleteAccount = useCallback(');

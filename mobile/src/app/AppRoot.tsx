@@ -395,6 +395,15 @@ function TempoApp() {
   const isAccountBoundaryInProgress = useCallback(() => (
     activeRepBoundaryInProgressRef.current || activeRepBoundaryPreflightRef.current
   ), []);
+  const cancelTrialReminderAfterAccountChange = useCallback((userId: string, sameOwner: boolean) => {
+    cancelTrialReminderForAccount({
+      userId,
+      sameOwner,
+      readOwner: getTrialReminderOwner,
+      cancel: cancelTrialReminder,
+      record: setPendingTrialReminderCancellation,
+    }).catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+  }, []);
   const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
     const [active, planDetails, customerInfo] = await Promise.all([
       getRevenueCatPremium(ownerId),
@@ -408,21 +417,31 @@ function TempoApp() {
       const trial = renewingTrialTerms(customerInfo, planDetails);
       if (trial) {
         const trialStart = new Date(customerInfo.entitlements.active.tempo_premium!.latestPurchaseDateMillis);
-        void setTrialReminderOwner(ownerId)
-          .then(() => syncTrialReminderForSubscription({
-            isTrial: true,
-            willRenew: true,
-            trial,
-            schedule: terms => scheduleTrialReminder(trialStart, terms),
-            cancel: cancelTrialReminder,
-            record: setPendingTrialReminderCancellation,
-          }))
-          .catch(err => console.warn('[tempo] trial reminder refresh failed:', err?.message ?? err));
+        void syncTrialReminderForSubscription({
+          isTrial: true,
+          willRenew: true,
+          trial,
+          ownerId,
+          sameOwner: ownerIdRef.current === ownerId,
+          readOwner: getTrialReminderOwner,
+          readPending: getPendingTrialReminderCancellation,
+          setOwner: () => setTrialReminderOwner(ownerId),
+          schedule: terms => scheduleTrialReminder(trialStart, terms),
+          cancel: cancelTrialReminder,
+          record: setPendingTrialReminderCancellation,
+        }).catch(err => console.warn('[tempo] trial reminder refresh failed:', err?.message ?? err));
       }
-      announceTrialNotices({ ownerId, period: premiumPeriod(customerInfo), cancelledTrialEndsAt: cancelledTrialEndsAt(customerInfo) })
-        .catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
+      announceTrialNotices({
+        ownerId,
+        period: premiumPeriod(customerInfo),
+        cancelledTrialEndsAt: cancelledTrialEndsAt(customerInfo),
+        isCurrent: () => authIdentityResolvedRef.current
+          && ownerId === authenticatedOwnerIdRef.current
+          && generation === revenueCatAccountGenerationRef.current
+          && !isAccountBoundaryInProgress(),
+      }).catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
     }
-  }, [announceTrialNotices]);
+  }, [announceTrialNotices, isAccountBoundaryInProgress]);
   const observeAuthenticatedOwner = useCallback((userId: string | null) => {
     const wasResolved = authIdentityResolvedRef.current;
     authIdentityResolvedRef.current = true;
@@ -509,10 +528,19 @@ function TempoApp() {
     }
     if (result.status === 'purchased' && result.trial) {
       // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.
-      void setTrialReminderOwner(ownerId)
-        .then(() => scheduleTrialReminder(new Date(), result.trial!))
-        .then(scheduled => { if (scheduled) return setPendingTrialReminderCancellation(false); })
-        .catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
+      void syncTrialReminderForSubscription({
+        isTrial: true,
+        willRenew: true,
+        trial: result.trial,
+        ownerId: ownerId ?? undefined,
+        sameOwner: ownerIdRef.current === ownerId,
+        readOwner: getTrialReminderOwner,
+        readPending: getPendingTrialReminderCancellation,
+        setOwner: () => setTrialReminderOwner(ownerId),
+        schedule: terms => scheduleTrialReminder(new Date(), terms),
+        cancel: cancelTrialReminder,
+        record: setPendingTrialReminderCancellation,
+      }).catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
       setTrialNotice({ kind: 'started' });
     }
     return result;
@@ -1310,16 +1338,6 @@ function TempoApp() {
     setPendingReminderCancellation(!cancelled).catch(err =>
       console.warn('[tempo] failed to persist reminder-cancellation retry marker:', err?.message ?? err));
   }, []);
-  // The trial reminder has its own id outside the daily/rep families, so an account boundary cancels it directly.
-  const cancelTrialReminderAfterAccountChange = useCallback((userId: string, sameOwner: boolean) => {
-    cancelTrialReminderForAccount({
-      userId,
-      sameOwner,
-      readOwner: getTrialReminderOwner,
-      cancel: cancelTrialReminder,
-      record: setPendingTrialReminderCancellation,
-    }).catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
-  }, []);
 
   // The choke point for "replace the ENTIRE reminder set" (both daily and
   // scheduled-rep families): cancels first, schedules a fresh set only if
@@ -1385,6 +1403,14 @@ function TempoApp() {
         readPending: getPendingTrialReminderCancellation,
         cancel: cancelTrialReminder,
         record: setPendingTrialReminderCancellation,
+      }).then(() => {
+        if (authIdentityResolvedRef.current && !isAccountBoundaryInProgress()) {
+          const ownerId = authenticatedOwnerIdRef.current;
+          if (ownerId) {
+            void refreshRevenueCatEntitlement(ownerId, revenueCatAccountGenerationRef.current)
+              .catch(err => console.warn('[tempo] trial reminder refresh after cancellation retry failed:', err?.message ?? err));
+          }
+        }
       }).catch(err => console.warn('[tempo] trial reminder cancellation retry failed:', err?.message ?? err));
     };
     reconcileNotifications();
@@ -1392,7 +1418,7 @@ function TempoApp() {
       if (state === 'active') reconcileNotifications();
     });
     return () => subscription.remove();
-  }, [applyReminderReconciliation, loading]);
+  }, [applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement]);
 
   useEffect(() => () => {
     if (persistenceRetryTimerRef.current) clearTimeout(persistenceRetryTimerRef.current);
@@ -1431,8 +1457,11 @@ function TempoApp() {
   }, []);
 
   const commitCloudOwnerChange = useCallback((userId: string, commit: () => void) => {
-    return clearActiveRepForAccountBoundary(userId, false, undefined, commit);
-  }, [clearActiveRepForAccountBoundary]);
+    return clearActiveRepForAccountBoundary(userId, false, undefined, () => {
+      cancelTrialReminderAfterAccountChange(userId, false);
+      commit();
+    });
+  }, [cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary]);
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
   useCloudSync(
