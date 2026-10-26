@@ -34,3 +34,10 @@ verify_jwt = false
 [functions.delete-account]
 # Deletes the caller's own account and data; must be a verified user.
 verify_jwt = true
+
+[functions.purge-unverified-accounts]
+# Deletes unverified email sign-ups 30 days after sign-up. A scheduler cannot present a JWT,
+# so the handler is the control: the service-role key as a bearer token, or the
+# PURGE_UNVERIFIED_SCHEDULER_SECRET header, checked before any work. Unset secret = 401.
+# Deletes nothing unless the request body sets live: true.
+verify_jwt = false
