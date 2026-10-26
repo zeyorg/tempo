@@ -2028,6 +2028,9 @@ function TempoApp() {
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
       .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
     cancelTrialReminderAfterAccountChange();
+    // The Day 7 record names the deleted account, so nothing on this device keeps its id.
+    void setTrialWelcomeOwner(null)
+      .catch(err => console.warn('[tempo] trial welcome record clear failed:', err?.message ?? err));
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The

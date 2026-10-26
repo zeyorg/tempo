@@ -166,3 +166,12 @@ test('a refresh passes the cancelled trial end date to the announcer', () => {
   assert.ok(refreshStart !== -1 && refreshEnd !== -1);
   assert.ok(source.slice(refreshStart, refreshEnd).includes('cancelledTrialEndsAt(customerInfo)'));
 });
+
+test('account deletion clears the Day 7 record, since it names the deleted account', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const start = source.indexOf('const handleDeleteAccount = useCallback(');
+  const end = source.indexOf('// Deep-link handler for password recovery', start);
+
+  assert.ok(start !== -1 && end !== -1);
+  assert.ok(source.slice(start, end).includes('setTrialWelcomeOwner(null)'));
+});
