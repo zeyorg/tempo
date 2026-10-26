@@ -57,6 +57,23 @@ test('free Level 3 to 4 is not a peak celebration; Premium Level 8 to 9 is', () 
   assert.strictEqual(premiumPayload?.isMax, true);
 });
 
+test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range', () => {
+  const sessions = sessionsAt(5);
+  const freeTarget = capStaminaForPlan(getStaminaTracking(sessions), false).currentDurationTarget;
+  const premiumTarget = capStaminaForPlan(getStaminaTracking(sessions), true).currentDurationTarget;
+  const appRoot = read('../src/app/AppRoot.tsx');
+  const applyStart = appRoot.indexOf('const applyReminderReconciliation = useCallback');
+  const applyBlock = appRoot.slice(applyStart, appRoot.indexOf('const applyDailyReminderReconciliation', applyStart));
+  const reconcileStart = appRoot.indexOf('const reconcileNotifications = () => {');
+  const reconcileBlock = appRoot.slice(reconcileStart, appRoot.indexOf("const subscription = AppState.addEventListener('change'", reconcileStart));
+
+  assert.strictEqual(freeTarget, 45);
+  assert.strictEqual(premiumTarget, 60);
+  assert.match(applyBlock, /\}, \[recordReminderCancellationOutcome, hasPremiumEntitlement\]\);/);
+  assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions\)\s*\.catch\(/);
+  assert.match(appRoot, /\}, \[applyReminderReconciliation, loading\]\);/);
+});
+
 test('a free user at Level 5 is displayed at Level 4 with the 45-minute target (boundary above)', () => {
   assert.strictEqual(getStaminaTracking(sessionsAt(5)).level, 5);
   const capped = capStaminaForPlan(getStaminaTracking(sessionsAt(5)), false);

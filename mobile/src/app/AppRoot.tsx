@@ -1318,13 +1318,18 @@ function TempoApp() {
         setNotificationsPermissionBlocked(false);
       }
       // Waits for saved state to load successfully; a failed load falls back to empty state (see retryPendingReminderCancellation).
-      retryPendingReminderCancellation({
-        stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded(),
-        preferences: userStateRef.current.preferences,
-        sessions: userStateRef.current.sessions,
-        readPending: getPendingReminderCancellation,
-        reconcile: applyReminderReconciliation,
-      }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
+      if (hasPremiumEntitlement && enabled) {
+        applyReminderReconciliation(prefs, userStateRef.current.sessions)
+          .catch(err => console.warn('[tempo] reminder reconciliation after Premium entitlement failed:', err?.message ?? err));
+      } else {
+        retryPendingReminderCancellation({
+          stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded(),
+          preferences: prefs,
+          sessions: userStateRef.current.sessions,
+          readPending: getPendingReminderCancellation,
+          reconcile: applyReminderReconciliation,
+        }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
+      }
     };
     reconcileNotifications();
     const subscription = AppState.addEventListener('change', state => {
