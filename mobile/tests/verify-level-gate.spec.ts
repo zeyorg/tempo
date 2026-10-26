@@ -84,6 +84,17 @@ test('Premium user trained to Level 7 keeps Level 7 with no locked rows', async 
   await expect(page.getByText('Levels 5–9 are part of Premium.', { exact: true })).toHaveCount(0);
 });
 
+test('free Focus Tank explanation uses the approved Level 4 cap copy', async ({ page }) => {
+  await seed(page, 'free');
+  await page.goto('/');
+  await page.getByRole('button', { name: "View today's focus load breakdown." }).click();
+  await expect(page.getByText("Today's Focus Load", { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Learn how the Focus Tank is calculated' }).click();
+  await expect(page.getByText('What is the Focus Tank?')).toBeVisible();
+  await expect(page.getByText('Free tier tops out at Level 4.', { exact: true })).toBeVisible();
+  await expect(page.getByText('240 pts', { exact: true })).toHaveCount(0);
+});
+
 test('free user at the cap reads the tier limit on Plan', async ({ page }) => {
   await seed(page, 'free');
   await page.goto('/');

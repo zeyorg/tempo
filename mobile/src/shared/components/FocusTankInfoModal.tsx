@@ -7,9 +7,11 @@ import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
 export function FocusTankInfoModal({
   visible,
   onClose,
+  premium,
 }: {
   visible: boolean;
   onClose: () => void;
+  premium: boolean;
 }) {
   const insets = useSafeAreaInsets();
 
@@ -127,13 +129,15 @@ export function FocusTankInfoModal({
                 <Text className="text-xs font-bold text-sage">120 pts</Text>
                 <Text className="text-xs text-ink-faint">Level 1</Text>
               </View>
-              <View className="items-end">
-                <Text className="text-xs font-bold text-sage">240 pts</Text>
-                <Text className="text-xs text-ink-faint">Max level</Text>
-              </View>
+              {premium && (
+                <View className="items-end">
+                  <Text className="text-xs font-bold text-sage">240 pts</Text>
+                  <Text className="text-xs text-ink-faint">Max level</Text>
+                </View>
+              )}
             </View>
             <Text className="text-xs leading-4 text-ink-faint">
-              Tank size grows as your stamina level rises.
+              {premium ? 'Tank size grows as your stamina level rises.' : 'Free tier tops out at Level 4.'}
             </Text>
           </View>
 

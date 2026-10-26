@@ -46,7 +46,7 @@ export function FocusTankSheet({
 
   return (
     <>
-    <FocusTankInfoModal visible={showInfo} onClose={() => setShowInfo(false)} />
+    <FocusTankInfoModal visible={showInfo} onClose={() => setShowInfo(false)} premium={premium} />
     <DraggableSheet
       visible={visible}
       onClose={onClose}
