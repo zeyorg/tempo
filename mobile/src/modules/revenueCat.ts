@@ -106,8 +106,9 @@ export function renewingTrialTerms(customerInfo: CustomerInfo, planDetails: Reve
   if (!isPremiumTrial(customerInfo) || entitlement?.willRenew !== true) return null;
   const plan = (Object.keys(planDetails ?? {}) as PaywallPlan[]).find(key => planDetails?.[key]?.productIdentifier === entitlement.productIdentifier);
   const details = plan ? planDetails?.[plan] : undefined;
+  const expirationDateMillis = entitlement.expirationDateMillis;
   return plan && details
-    ? { localizedPrice: getPlanPriceLabel(plan, details.localizedPrice), endsAt: trialEndsAt(customerInfo) }
+    ? { localizedPrice: getPlanPriceLabel(plan, details.localizedPrice), endsAt: expirationDateMillis == null ? undefined : new Date(expirationDateMillis) }
     : null;
 }
 

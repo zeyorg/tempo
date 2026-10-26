@@ -1,7 +1,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { formatPaywallDate, getReminderDate, PAYWALL_TRIAL } from '../src/shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getReminderDate, PAYWALL_TRIAL, type TrialTerms } from '../src/shared/constants/paywall';
 import {
   cancelTrialReminderRecorded,
   cancelTrialReminderWith,
@@ -16,7 +16,8 @@ import {
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
 const trialStart = new Date('2026-06-15T10:00:00.000Z');
-const trial = { localizedPrice: '$2.99', endsAt: new Date('2026-06-23T10:00:00.000Z') };
+const trial = { localizedPrice: '$2.99', endsAt: new Date('2026-06-22T10:00:00.000Z') };
+const testNow = new Date('2026-06-01T00:00:00.000Z');
 
 // Stands in for expo-notifications: pending requests keyed by identifier, as the OS keeps them.
 function fakeNotifications(status: 'granted' | 'denied') {
@@ -62,6 +63,35 @@ test('the trial reminder request has one fixed identifier, a date trigger, and c
   );
 });
 
+test('a three-day trial reminder is two days before the store end date', () => {
+  const request = trialReminderRequest(fakeNotifications('granted'), trialStart, {
+    localizedPrice: '$2.99/year',
+    endsAt: new Date('2026-06-18T10:00:00.000Z'),
+  });
+
+  assert.strictEqual(request.trigger.date.toISOString(), '2026-06-16T10:00:00.000Z');
+});
+
+test('when the store end date is absent, the trigger falls back to purchase plus five days', () => {
+  const request = trialReminderRequest(fakeNotifications('granted'), trialStart, { localizedPrice: '$2.99/year' });
+
+  assert.strictEqual(request.trigger.date.toISOString(), '2026-06-20T10:00:00.000Z');
+  assert.strictEqual(request.content.body, `You'll be charged $2.99/year on ${formatPaywallDate(getBillingDate(trialStart))}. Cancel anytime in Apple settings.`);
+});
+
+test('a reminder whose trigger is already past is not scheduled', async () => {
+  const notifications = fakeNotifications('granted');
+  const scheduled = await scheduleTrialReminderWith(
+    notifications,
+    trialStart,
+    { localizedPrice: '$2.99/year', endsAt: new Date('2026-06-20T10:00:00.000Z') },
+    new Date('2026-06-21T10:00:00.000Z'),
+  );
+
+  assert.strictEqual(scheduled, false);
+  assert.strictEqual(notifications.pending.size, 0);
+});
+
 test('the trial reminder id sits outside the daily and rep families that reconciliation cancels', () => {
   assert.ok(!TRIAL_REMINDER_ID.startsWith('tempo-daily-'));
   assert.ok(!TRIAL_REMINDER_ID.startsWith('tempo-rep-'));
@@ -69,18 +99,21 @@ test('the trial reminder id sits outside the daily and rep families that reconci
 
 test('scheduling the trial reminder needs notification permission', async () => {
   const granted = fakeNotifications('granted');
-  assert.strictEqual(await scheduleTrialReminderWith(granted, trialStart, trial), true);
+  assert.strictEqual(await scheduleTrialReminderWith(granted, trialStart, trial, testNow), true);
   assert.deepStrictEqual([...granted.pending.keys()], [TRIAL_REMINDER_ID]);
 
   const denied = fakeNotifications('denied');
-  assert.strictEqual(await scheduleTrialReminderWith(denied, trialStart, trial), false);
+  assert.strictEqual(await scheduleTrialReminderWith(denied, trialStart, trial, testNow), false);
   assert.strictEqual(denied.pending.size, 0);
 });
 
 test('scheduling again replaces the pending trial reminder instead of adding a second one', async () => {
   const notifications = fakeNotifications('granted');
-  await scheduleTrialReminderWith(notifications, trialStart, trial);
-  await scheduleTrialReminderWith(notifications, new Date('2026-06-16T10:00:00.000Z'), trial);
+  await scheduleTrialReminderWith(notifications, trialStart, trial, testNow);
+  await scheduleTrialReminderWith(notifications, new Date('2026-06-16T10:00:00.000Z'), {
+    ...trial,
+    endsAt: new Date('2026-06-23T10:00:00.000Z'),
+  }, testNow);
 
   assert.strictEqual(notifications.pending.size, 1);
   assert.strictEqual(
@@ -95,12 +128,12 @@ test('a refused trial reminder is reported as not scheduled, not thrown', async 
     throw new Error('os refused');
   };
 
-  assert.strictEqual(await scheduleTrialReminderWith(notifications, trialStart, trial), false);
+  assert.strictEqual(await scheduleTrialReminderWith(notifications, trialStart, trial, testNow), false);
 });
 
 test('cancelling removes only the trial reminder and leaves daily reminders alone', async () => {
   const notifications = fakeNotifications('granted');
-  await scheduleTrialReminderWith(notifications, trialStart, trial);
+  await scheduleTrialReminderWith(notifications, trialStart, trial, testNow);
   notifications.pending.set('tempo-daily-1', { identifier: 'tempo-daily-1' });
 
   assert.strictEqual(await cancelTrialReminderWith(notifications), true);
@@ -162,11 +195,11 @@ test('a cancelled trial gets a pending reminder again when renewal is re-enabled
   assert.strictEqual(typeof syncTrialReminderForSubscription, 'function');
   const notifications = fakeNotifications('granted');
   const trialStart = new Date('2027-01-01T10:00:00.000Z');
-  const renewedTrial = { localizedPrice: '$2.99/year', endsAt: new Date('2027-01-08T10:00:00.000Z') };
+  const renewedTrial: TrialTerms = { localizedPrice: '$2.99/year', endsAt: new Date('2027-01-08T10:00:00.000Z') };
   let cancelPending = false;
   const common = {
     isTrial: true,
-    schedule: (terms: typeof renewedTrial) => scheduleTrialReminderWith(notifications, trialStart, terms),
+    schedule: (terms: TrialTerms) => scheduleTrialReminderWith(notifications, trialStart, terms, testNow),
     cancel: () => cancelTrialReminderWith(notifications),
     record: async (pending: boolean) => { cancelPending = pending; },
   };

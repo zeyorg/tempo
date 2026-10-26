@@ -142,10 +142,12 @@ test('a trial with no store expiry date ends one trial length after the purchase
   const result = await createRevenueCatBilling(async () => sdk).purchase('user-a', 'annual');
 
   assert.ok(result.status === 'purchased' && result.trial);
+  if (result.status !== 'purchased' || !result.trial?.endsAt) throw new Error('expected a trial end date');
+  const endsAt = result.trial.endsAt;
   // Calendar days, not 24-hour blocks: earlier tests can leave a DST zone active in this process.
   const expectedEnd = new Date(purchasedAt);
   expectedEnd.setDate(expectedEnd.getDate() + 7);
-  assert.ok(Math.abs(result.trial.endsAt.getTime() - expectedEnd.getTime()) < 60_000);
+  assert.ok(Math.abs(endsAt.getTime() - expectedEnd.getTime()) < 60_000);
 });
 
 test('trial state reads the Tempo entitlement: on trial, cancelled trial, and no entitlement', () => {
@@ -298,6 +300,7 @@ test('renewing trial reminder terms use the matching RevenueCat product price an
   });
   assert.strictEqual(renewingTrialTerms(trialCustomerInfo(false), planDetails), null);
   assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, undefined, 'unknown-product'), planDetails), null);
+  assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, null), planDetails)?.endsAt, undefined);
 });
 
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {

@@ -1,26 +1,32 @@
-import { formatPaywallDate, getReminderDate, type TrialTerms } from '../constants/paywall';
+import { formatPaywallDate, getBillingDate, getReminderDate, type TrialTerms } from '../constants/paywall';
 
 // A fixed id: scheduling again replaces the pending reminder. The prefix sits outside
 // the daily and rep families, so reconcileReminders never cancels it.
 export const TRIAL_REMINDER_ID = 'tempo-trial-reminder';
 
 export function trialReminderRequest(N: any, trialStart: Date, trial: TrialTerms) {
+  const endsAt = trial.endsAt && Number.isFinite(trial.endsAt.getTime()) ? trial.endsAt : undefined;
+  const reminderDate = endsAt ? new Date(endsAt) : getReminderDate(trialStart);
+  if (endsAt) reminderDate.setDate(reminderDate.getDate() - 2);
   return {
     identifier: TRIAL_REMINDER_ID,
     content: {
       title: 'Your free trial ends in 2 days',
-      body: `You'll be charged ${trial.localizedPrice} on ${formatPaywallDate(trial.endsAt)}. Cancel anytime in Apple settings.`,
+      body: `You'll be charged ${trial.localizedPrice} on ${formatPaywallDate(endsAt ?? getBillingDate(trialStart))}. Cancel anytime in Apple settings.`,
     },
-    trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: getReminderDate(trialStart) },
+    trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: reminderDate },
   };
 }
 
 // Schedules only when iOS already allows notifications, so a refused permission never leaves a reminder behind.
-export async function scheduleTrialReminderWith(N: any, trialStart: Date, trial: TrialTerms): Promise<boolean> {
+export async function scheduleTrialReminderWith(N: any, trialStart: Date, trial: TrialTerms, now = new Date()): Promise<boolean> {
   try {
+    const request = trialReminderRequest(N, trialStart, trial);
+    const triggerTime = request.trigger.date.getTime();
+    if (!Number.isFinite(triggerTime) || !Number.isFinite(now.getTime()) || triggerTime <= now.getTime()) return false;
     const settings = await N.getPermissionsAsync();
     if (settings.status !== 'granted') return false;
-    await N.scheduleNotificationAsync(trialReminderRequest(N, trialStart, trial));
+    await N.scheduleNotificationAsync(request);
     return true;
   } catch (error) {
     console.warn('[notifications] Failed to schedule the trial reminder', error);
