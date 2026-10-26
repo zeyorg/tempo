@@ -59,7 +59,7 @@ test('the trial reminder request has one fixed identifier, a date trigger, and c
   assert.strictEqual(request.content.title, 'Your free trial ends in 2 days');
   assert.strictEqual(
     request.content.body,
-    `You'll be charged $2.99 on ${formatPaywallDate(trial.endsAt)}. Cancel anytime in Apple settings.`,
+    `If you keep your trial, you'll be charged $2.99 on ${formatPaywallDate(trial.endsAt)}. Cancel anytime in Apple settings.`,
   );
 });
 
@@ -76,7 +76,7 @@ test('when the store end date is absent, the trigger falls back to purchase plus
   const request = trialReminderRequest(fakeNotifications('granted'), trialStart, { localizedPrice: '$2.99/year' });
 
   assert.strictEqual(request.trigger.date.toISOString(), '2026-06-20T10:00:00.000Z');
-  assert.strictEqual(request.content.body, `You'll be charged $2.99/year on ${formatPaywallDate(getBillingDate(trialStart))}. Cancel anytime in Apple settings.`);
+  assert.strictEqual(request.content.body, `If you keep your trial, you'll be charged $2.99/year on ${formatPaywallDate(getBillingDate(trialStart))}. Cancel anytime in Apple settings.`);
 });
 
 test('a reminder whose trigger is already past is not scheduled', async () => {
