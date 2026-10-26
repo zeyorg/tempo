@@ -303,6 +303,22 @@ test('renewing trial reminder terms use the matching RevenueCat product price an
   assert.strictEqual(renewingTrialTerms(trialCustomerInfo(true, null), planDetails)?.endsAt, undefined);
 });
 
+test('customer-info errors log only the safe RevenueCat error code', async () => {
+  const { sdk } = fakeSdk();
+  const sensitiveError = Object.assign(new Error('sensitive customer details'), { code: 'NETWORK_ERROR' });
+  sdk.getCustomerInfo = async () => { throw sensitiveError; };
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+
+  try {
+    assert.strictEqual(await createRevenueCatBilling(async () => sdk).getCustomerInfo('user-a'), null);
+    assert.deepStrictEqual(warnings, [['RevenueCat customer info unavailable', 'NETWORK_ERROR']]);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
 test('RevenueCat plan details use localized prices and only confirm a free seven-day trial', async () => {
   const { sdk, calls } = fakeSdk();
   const sdkWithEligibility = {

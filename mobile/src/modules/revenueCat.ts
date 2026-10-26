@@ -217,7 +217,8 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return null;
       return await sdk.getCustomerInfo();
     } catch (error) {
-      console.warn('RevenueCat customer info unavailable', error);
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      console.warn('RevenueCat customer info unavailable', code);
       return null;
     }
   });
