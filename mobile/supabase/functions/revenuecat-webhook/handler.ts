@@ -158,7 +158,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
   // shortcut: non-renewing and lifetime purchases can have a null expiration_at_ms, so the table cannot model them; a CANCELLATION with a null expiry whose product maps to tempo_premium returns 400 and is retried by RevenueCat, which stops after 5 retries; upgrade if Tempo sells such a product
-  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant revokes the user's single tempo_premium row even when another product still grants access; SUBSCRIPTION_PAUSED is Google Play only and Tempo is iOS-only, so it is inert today; upgrade if those types must change access
+  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant revokes the user's single tempo_premium row even when another product still grants access; SUBSCRIPTION_PAUSED is Google Play only and RevenueCat is configured for iOS only, so it is inert today; upgrade if those types must change access
   if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
   // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
   // Unsupported events write nothing, so they are acknowledged before the environment check.
