@@ -255,6 +255,28 @@ test('billing-error cancellation cannot revoke access before the grace expiry in
   }
 });
 
+test('a null expiration on a tempo_premium event fails closed with 400, but a billing-error cancellation is ignored', async () => {
+  for (const type of ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION', 'SUBSCRIPTION_EXTENDED', 'REFUND_REVERSED', 'EXPIRATION']) {
+    const { handler, writes } = harness();
+    const response = await post(handler, eventPayload(type, { expiration_at_ms: null }), EXPECTED_AUTHORIZATION);
+    assert.strictEqual(response.status, 400, type);
+    assert.deepStrictEqual(await responseBody(response), { error: 'invalid entitlement expiry' }, type);
+    assert.deepStrictEqual(writes, [], type);
+  }
+
+  const unsubscribed = harness();
+  const cancelled = await post(unsubscribed.handler, eventPayload('CANCELLATION', { cancel_reason: 'UNSUBSCRIBE', expiration_at_ms: null }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(cancelled.status, 400);
+  assert.deepStrictEqual(await responseBody(cancelled), { error: 'invalid entitlement expiry' });
+  assert.deepStrictEqual(unsubscribed.writes, []);
+
+  const billingError = harness();
+  const ignored = await post(billingError.handler, eventPayload('CANCELLATION', { cancel_reason: 'BILLING_ERROR', expiration_at_ms: null }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(ignored.status, 200);
+  assert.deepStrictEqual(await responseBody(ignored), { status: 'ignored', reason: 'billing_error_cancellation' });
+  assert.deepStrictEqual(billingError.writes, []);
+});
+
 test('billing issue without a grace period does not revoke or mutate entitlement state', async () => {
   const { handler, writes } = harness();
   const response = await post(handler, eventPayload('BILLING_ISSUE', {
