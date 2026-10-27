@@ -113,9 +113,9 @@ looking up RevenueCat, or writing entitlement state. A `BILLING_ERROR`
 cancellation remains an ignored acknowledgment. Unsupported event types remain
 acknowledged without a lookup or write.
 
-No lifetime, non-renewing purchase, promotional grant, beta grant, or new product
-mapping support is added. Other events, including `SUBSCRIPTION_PAUSED` and
-`TEMPORARY_ENTITLEMENT_GRANT`, remain ignored.
+No lifetime, non-renewing purchase, promotional grant, beta grant event, or new
+product mapping is derived from RevenueCat webhook events. Other events,
+including `SUBSCRIPTION_PAUSED` and `TEMPORARY_ENTITLEMENT_GRANT`, remain ignored.
 
 API v2 does not document a response-level subscription snapshot timestamp. For
 each customer, the function reserves a value from `revenuecat_snapshot_order_seq`
@@ -155,3 +155,30 @@ RLS/RPC suites are `supabase/tests/revenuecat_entitlements.test.sql` and
 `supabase/tests/revenuecat_snapshot_order.test.sql`; run them against a disposable
 local PostgreSQL/Supabase database. Both migrations remain local and undeployed in
 this preparation.
+
+## Beta grant extension (local preparation)
+
+The local-only migration `20261027090655_server_premium_beta_grants.sql` adds a
+separate account-bound `tempo_premium` grant relation. The effective
+`current_user_entitlements` view combines an active RevenueCat snapshot **or** a
+valid, unrevoked grant; neither source overwrites the other. A grant (finite or
+permanent) remains inactive until its `granted_at` timestamp. RLS permits only a
+non-anonymous authenticated owner to read their row. Only `service_role` can
+issue or update/revoke grants; clients cannot write grants, and no grant endpoint
+or beta cohort is configured. No grant rows have been assigned.
+
+This migration is not deployed. The app retains its current client Premium
+authority (RevenueCat SDK plus the existing beta preference/build path), and the
+new reader is deliberately not wired into `AppRoot`. Do not cut over client
+authority or publish a beta build until all of these are resolved:
+
+- Provision and verify the required server-side RevenueCat credentials; none were
+  configured by this local preparation.
+- Reconcile/seed current production subscribers server-side, or prove there are
+  none, before making the server view authoritative.
+- Approve the beta cohort as permanent Supabase Auth UUIDs, the grant duration
+  and revocation rule, and how any local-only testers will bind an account.
+- Verify the live RevenueCat grace response shape; access without a finite future
+  expiry remains unverified and no expiry is synthesized.
+- Separately authorize and verify hosted migration/function deployment and the
+  client rollout. This task made no remote reads or writes.

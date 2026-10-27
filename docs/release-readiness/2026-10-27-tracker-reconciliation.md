@@ -1,23 +1,27 @@
 # Documentation and Linear reconciliation proposal
 
-**Mode:** historical reconciliation proposal, with the current local follow-up checkpoint below. No Linear issue, website source, or external record was changed. The original source baseline was `main` at `de39ee289df63f933da855ae9c4a52863712fea8`. Use this file as a review list, not as publication approval; historical tracker statuses below were not refreshed in this follow-up.
+**Mode:** historical reconciliation proposal, with the dated post-merge checkpoint below. This documentation lane made no Linear or external changes; the parent separately read and updated TEM-286 as noted below. The original source baseline was `main` at `de39ee289df63f933da855ae9c4a52863712fea8`. Use this file as a review list, not as publication approval.
 
-## Current local follow-up checkpoint
+## Post-merge checkpoint — 2026-10-27
 
 - Owner approved production-state reconciliation for transfers/refunds and delegated safer email-link handling. Those choices are resolved, not questions for another owner round.
-- Implemented and locally verified on the follow-up to published feature branch `3aaf6a7`: production-only bounded subscriber reconciliation and raw-session-link rejection while retaining PKCE/typed token-hash paths. See the current `tasks/todo.md` section for actual parent test evidence; older proposal statements about pending implementation/tests are historical.
-- Code-defined server names and both required migrations are in `mobile/supabase/README.md`; no credentials were provisioned. Ordinary lifecycle reconciliation and database snapshot ordering are now implemented and locally tested. Provider setup, approved hosted deployment, live response/grace verification, client cutover and iPhone flows remain separate gates. Owner subsequently authorized the reviewed PR/main merge and development/preview OTA; no tracker or backend deployment is included.
+- PR #169 is merged to `main` at `e17f2c9014e2f90f8b6cbb34f608503750b252bb`; OTA update `40469664872` for development/preview was reported successful. Parent's historical pre-merge verification was 1,554 unit tests, 43 browser tests, and 62 isolated-fixture pgTAP assertions. Root-checkout `npm ci` completed per owner note; this documentation lane did not rerun it or those checks.
+- The listed backend deployment is authorized by the latest owner request. Hosted readback confirms both RevenueCat migrations are applied; all 29 previously matched history versions still match, RLS is enabled, the view and all three RPCs are invoker, and owner-read/service-role-write grants are verified. The later `20261027090655` grant migration is local-only in a separate Premium lane and was not applied. The webhook remains undeployed and the three required RevenueCat server secrets are absent. The earlier pre-apply finding of two local-only migrations/no drift is historical. Credential rotation is not authorized.
+- One iOS development-profile cloud build is authorized but not started: sanitized preflight found the EAS development key family is `test_`, not `appl_`; existing signing remains active. Legal preparation/publication is authorized after unresolved age/counsel prerequisites. Purge deployment plus one count-only dry run is authorized only after the disclosure is public. Live deletion, scheduling, and credential rotation are not approved; do not request duplicate approval for the exact authorized steps.
 
 ## Confirmed anchors and limits
 
 - `tasks/goal-questions.md:216–229` is the authoritative October 23 decision record; `:793–859` is the later October 26 record and owner follow-up. Preserve history. Add a concise current-status block after the latest section instead of rewriting older notes.
-- `docs/legal/pre-launch-checklist.md` is a local checklist, not publication. It explicitly points to the separate website checkout and says the hosted pages remain 13+. The current website source is `C:/Users/ZEY/Desktop/tempo (1)/privacy.html` and `terms.html`; a public fetch still shows 13+ and effective July 15 / last updated July 18, 2026.
+- `docs/legal/pre-launch-checklist.md` is a local checklist, not publication. A read-only fetch on 2026-10-27 showed the hosted pages remain 13+ and lack the 30-day notice. The current website source is `C:/Users/ZEY/Desktop/tempo (1)/privacy.html` and `terms.html`; the 16+ draft and counsel review remain unresolved.
 - The kept `.worktrees/claude/TEM-276-privacy-draft/docs/legal/` files are unpublished, dirty drafts. They contain 16+ wording, do not claim age verification, and are not counsel-approved. Do not copy them over website source blindly.
-- `mobile/package.json`, `mobile/src/modules/revenueCat.ts`, and `mobile/eas.json` confirm billing integration is now in source. The owner Sandbox check remains pending. The branch contains a local, undeployed webhook implementation (`mobile/supabase/functions/revenuecat-webhook/`, migration `20261027012115_revenuecat_entitlements.sql`, and tests). `TEM-305` remains Backlog until that code is merged and reviewed and the owner gates are cleared.
-- Linear status snapshots: TEM-181 In Progress; TEM-286 In Progress; TEM-321 In Progress; TEM-297 In Review; TEM-305 Backlog; TEM-278 Todo; TEM-322 Backlog; TEM-281 Todo; TEM-299 Backlog; TEM-273 Backlog; TEM-313 Backlog; TEM-153 and TEM-199 Backlog. TEM-318 and TEM-323 are Done. Recheck status before any later tracker edit.
-- This work did not run tests or inspect credentials, `.env`, protected EAS/Supabase settings, or App Store Connect. Leave all test/build/deploy verification fields pending for the parent.
+- `mobile/package.json`, `mobile/src/modules/revenueCat.ts`, and `mobile/eas.json` confirm billing integration is in source. The owner Sandbox check remains pending. The webhook is merged; `TEM-305` and `TEM-286` are In Review in the latest parent status record.
+- The parent read back production anonymous sign-in as off and posted/read back a TEM-286 comment on 2026-10-27 08:50 UTC (comment `0d966355-3784-41a3-b6f2-88d71659f82b`). This documentation lane did not write to Linear.
+- Historical status snapshot: TEM-181 In Progress; TEM-286 In Progress; TEM-321 In Progress; TEM-297 In Review; TEM-305 Backlog; TEM-278 Todo; TEM-322 Backlog; TEM-281 Todo; TEM-299 Backlog; TEM-273 Backlog; TEM-313 Backlog; TEM-153 and TEM-199 Backlog; TEM-318 and TEM-323 Done. Recheck other issue statuses before any later tracker edit.
+- The documentation lane did not rerun tests, inspect credential values, `.env`, protected settings, or App Store Connect. Use parent verification for the historical test counts; current hosted migration, schema/grant, webhook, and secret status is recorded above and in the owner runbook.
 
-## Safe minimal document edits to propose
+## Historical proposal drafts — superseded by the post-merge checkpoint above
+
+The following drafts were prepared before PR #169 merged. Do not treat their baseline, status, or approval wording as current, or copy them without a fresh check.
 
 ### 1. `docs/native-upgrade/plan.md`
 
@@ -53,9 +57,9 @@ Preserve the current `eas.json` distinction in the beta gate: production has bet
 - Lines 50–55 describe policy deployment and App Store Connect follow-up; line 53 says to link `terms.html` in the EULA field, which conflicts with `TEM-273`’s owner checklist that says the custom EULA fields take plain agreement text.
 - Lines 56–60 say broad attorney review is not currently being pursued; clarify this separately from the specific counsel review needed for minimum-age and Anxiety/Fatigue wording.
 
-**Replacement draft for the 30-day sentence’s status, keeping the approved text itself intact:**
+**Historical wording proposal — superseded by the unpublished draft in `docs/legal/pre-launch-checklist.md`:**
 
-> The owner approved the 30-day rule on October 26. The following sentence is still proposed disclosure text, not in force: “If you sign up using only email and never verify it, we may delete your account after it has remained unverified for more than 30 days.” Do not ask the owner to re-approve the threshold. Keep deployment and scheduling held until the disclosure is reviewed and published; deployment plus dry run, live invocation, and recurring schedule each require separate explicit approval.
+> The owner approved the 30-day rule. The current exact disclosure draft is in `docs/legal/pre-launch-checklist.md` and remains **not published**. The latest owner request authorizes deployment plus one count-only dry run only after publication; do not request the same approval again. Live invocation and recurring schedule still require separate approval.
 
 **Replacement draft for the RevenueCat heading/status:**
 
@@ -102,10 +106,10 @@ Do not add a new test count or update the historical status of other worktrees/b
 | Issue / current status | Safe update proposal | Preserve / do not do |
 |---|---|---|
 | **TEM-278 — Todo** | Replace the stale evidence snapshot that says there is no SDK with current source facts. Record only the remaining owner confirmations (Premium feature list, project region, and paid-launch setup) and link the current sandbox/webhook gates. | Keep the recorded paid model, 7-day trial, three plan identifiers/prices, entitlement `tempo_premium`, and original-App-User-ID restore/transfer choice. Do not reopen these recorded choices or close while required owner confirmations remain. |
-| **TEM-297 — In Review** | Refresh the evidence to say client purchase/restore code is present. Add that the owner Sandbox purchase/cancel/restore check needs an approved development build; keep result pending until run. | No secret values, no claim of successful live purchasing, no production launch, no issue closure before actual owner verification. |
-| **TEM-305 — Backlog** | Keep Backlog until the local implementation (on this branch, not deployed) is merged and reviewed, and the owner gates are cleared. The implementing change defines the function slug, secret names, auth validation, migration, deploy command, sandbox test, and rollback. | Do not invent a webhook secret name or deploy the absent function. Keep the client key distinct from any server secret. |
+| **TEM-297 — In Review** | Client purchase/restore code is present. The latest owner request already authorizes one iOS development-profile build and Sandbox check; sanitized preflight found the EAS development key family is `test_`, not `appl_`, so no build has started. | No secret values, no claim of successful live purchasing, no production launch, no issue closure before actual owner verification. Do not request the same build approval again. |
+| **TEM-305 — In Review** | Implementation is merged in PR #169. Both RevenueCat migrations are applied and verified; the webhook remains undeployed and the three required server secrets are absent. The later `20261027090655` grant migration is local-only in a separate Premium lane and was not applied. The earlier pre-apply result is historical. | Do not record secret values or reapply the two verified migrations. Credential rotation is not authorized; keep client cutover and the separate grant migration out of scope. |
 | **TEM-181 — In Progress** | Align the issue with the current accepted scope: merged trial reminder/copy work, owner sandbox/device check still pending, Day 5 in-app banner parked. | Remove the rejected downgrade-paywall expectation; do not reopen the parked banner or change the status to Done before remaining checks. |
-| **TEM-286 — In Progress** | Replace the stale “decision needed” language with the already-approved 30-day rule and exact eligibility scope. Record disclosure/counsel review and staged execution gates: deploy + dry run, then separate live-run approval, then separate schedule approval. | Do not ask again whether 30 days is approved. Do not deploy, live-run, schedule, or mark Done from this reconciliation. |
+| **TEM-286 — In Review** | Record the approved 30-day rule and exact eligibility scope. The latest owner request authorizes purge deployment plus one count-only dry run after the disclosure is public; the live run and schedule still need separate approval. Parent read back production anonymous sign-in as off and posted/read back comment `0d966355-3784-41a3-b6f2-88d71659f82b` at 2026-10-27 08:50 UTC. | Do not ask again whether 30 days or the exact deploy/dry-run steps are approved. Do not live-run, schedule, or mark Done from this reconciliation. |
 | **TEM-321 — In Progress** | Keep the feature hidden. Add the concrete iOS non-persistent WebView/account-boundary recommendation and state that visitor login/guest behavior, selected-plan moderation support, and the exact portal configuration remain unverified. | No account setup, plan purchase, portal enablement, identity sync, SSO, or assumption that moderation is included. Keep comments/submissions off until verified and separately approved. |
 | **TEM-322 — Backlog** | Keep owner-only. Refresh the four business-item statuses only when the Account Holder checks App Store Connect; the issue’s last recorded incomplete status is from October 22. | Do not claim current dashboard status or enter credentials. |
 | **TEM-281 — Todo** | Keep the owner’s recorded “labels stay; counsel reviews before launch” decision. Record counsel’s conclusion and link any resulting wording to the policy issue. | Do not ask to rename Anxiety/Fatigue now; no classification is inferred. |
@@ -115,12 +119,12 @@ Do not add a new test count or update the historical status of other worktrees/b
 | **TEM-153 and TEM-199 — Backlog** | Mark audit outcomes **pending** until the assigned parent audits return. | Do not close, retitle, or infer missing integration work from their stale descriptions. |
 | **TEM-318 and TEM-323 — Done** | No change proposed. | Do not reopen or include in the unresolved decision set. |
 
-## Order of work after owner responses
+## Remaining work under the current authorizations
 
-1. Resolve age and counsel review, including the existing Anxiety/Fatigue classification question; keep labels unchanged unless counsel and owner later decide otherwise.
-2. Reconcile approved legal text into the website source and app-repo copies; owner separately approves publication and verifies the live pages.
-3. Complete approved development-build/Sandbox validation and capture actual results; keep server webhook work separate until implemented and reviewed.
-4. Continue holding purge execution until the disclosure is live and the owner approves deployment plus dry run; request live and schedule approvals separately.
+1. Resolve the minimum age and counsel review, including the existing Anxiety/Fatigue wording; keep labels unchanged unless counsel and owner later decide otherwise.
+2. Reconcile approved legal text into the website source and app-repo copies. The latest owner request already authorizes publication after the legal prerequisites; verify the live pages afterward. No publication occurred in this reconciliation lane.
+3. Complete the authorized development-build/Sandbox validation only after the protected key-family check passes. For RevenueCat, provision the three missing server secrets through the protected route and deploy only the webhook under the existing authorization; the two migrations are applied and verified, so do not reapply them. Capture the function and live-behavior readbacks.
+4. Continue holding purge execution until the disclosure is live. Deployment plus one count-only dry run are already authorized after that prerequisite; request separate approval only for a live run and any schedule.
 5. Complete App Store Connect owner actions and disclosures only from verified current policy/build facts.
 
-No step above is already authorized by this proposal.
+This proposal itself grants no authority. The latest owner request separately authorizes the exact backend/development-build work, legal publication after prerequisites, and purge deployment plus one dry run after publication; it does not authorize live deletion, scheduling, or credential rotation.

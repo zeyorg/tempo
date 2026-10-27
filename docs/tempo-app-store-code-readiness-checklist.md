@@ -2,18 +2,17 @@
 
 **Audit date:** 2026-10-17 (Asia/Manila)  
 **Audited baseline:** `main` at `996047b9457a85b103464eae58ee18db0eb9b242`  
-## Current engineering checkpoint — 2026-10-27
+## Current engineering checkpoint — 2026-10-27 (post-merge)
 
 **Not yet verified for public App Store release.** The original audit below is retained as a dated evidence ledger, not a current list of missing code. Do not reopen its old TODOs without checking current source and recorded owner decisions.
 
-- Main `de39ee2` includes RevenueCat purchase/restore integration, the free Level-4 gate, trial messages/reminders, account-deletion fixes, and emergency-surf analytics exclusion. Expo stays on SDK 57; the remaining recommended patch alignment and exact `shell-quote` fix are merged.
-- Parent-run local follow-up baseline at that commit: 1,449 unit tests and 43 Playwright tests passed; lint and test typechecking passed. The most recent retained dependency checks passed online SDK validation and 21/21 Expo Doctor checks. Automated JS/web checks do not establish iOS archive or physical-device behavior.
-- TEM-297 still needs sandbox purchase/restore validation; TEM-322 Apple agreement/tax/banking work is owner-only. TEM-181 is partial: the Day-5 in-app banner is deliberately parked, and native reminders/trial transitions remain device checks. Do not add the rejected downgrade paywall.
-- TEM-305 server follow-through is separate from the merged client SDK. Local preparation does not authorize migration/deployment, client cutover or beta grants. The beta unlock decision remains deferred; the production-vs-beta release gate below still applies.
-- The unverified-account purge code is merged, but deployment, dry run and any live invocation/scheduling remain held. The 30-day policy choice is already recorded; disclosure/legal approval is not implied by a code merge.
-- The website's served policy/terms remain 13+; the 16+ direction is unpublished. See [the legal checklist](legal/pre-launch-checklist.md). Website/App Store publication is separate.
-- Featurebase remains hidden. No new native build, archive inspection, physical-device test, policy publication or live purge is established by this checkpoint. The separately managed analytics/privacy workstream is not re-audited here.
-- Current local follow-up execution and verification are tracked in `tasks/todo.md` under **2026-10-27 autonomous local follow-up**; those changes are not on main until separately approved and published.
+- Main is `e17f2c9014e2f90f8b6cbb34f608503750b252bb`; PR #169 is merged. OTA update `40469664872` for development/preview was reported successful. Parent's final pre-merge verification is historical: 1,554 unit tests, 43 browser tests, and 62 isolated-fixture pgTAP assertions. Root-checkout `npm ci` completed per owner note, but this documentation lane did not rerun it or those checks.
+- `TEM-305` and `TEM-286` are In Review in the latest parent status record. The parent read back production anonymous sign-in as off and posted/read back TEM-286 comment `0d966355-3784-41a3-b6f2-88d71659f82b` on 2026-10-27 at 08:50 UTC.
+- The latest owner request authorizes the listed backend deployment. Hosted readback confirms both RevenueCat migrations are applied; all 29 previously matched history versions still match, RLS is enabled, the view and all three RPCs are invoker, and owner-read/service-role-write grants are verified. The later `20261027090655` grant migration is local-only in a separate Premium lane and was not applied. The webhook remains undeployed and the three required RevenueCat server secrets are absent; the earlier pre-apply result is historical. Credential rotation is not authorized.
+- One EAS iOS development-profile cloud build for the Apple Sandbox check is authorized but has not started. The sanitized development key family is `test_`, not the required `appl_`; existing signing remains active. Do not submit the build until the protected environment passes the intended key-family check. No duplicate owner go is needed.
+- The live website pages still say 13+ and lack the 30-day retention notice; 16+ remains an unpublished draft direction and age/counsel prerequisites are unsettled. The owner authorized legal preparation/publication after those prerequisites. No website edit or legal publication was made by this documentation lane.
+- The owner authorized purge deployment plus one count-only dry run only after the retention disclosure is public. Live deletion and scheduling are not authorized. Do not request the same go again for the exact listed deploy/dry-run steps.
+- TEM-297's owner Sandbox purchase/cancel/restore check and TEM-322 Apple agreement/tax/banking work remain pending. TEM-181's Day-5 in-app banner remains parked; native reminders/trial transitions remain device checks. Do not add the rejected downgrade paywall. Featurebase remains hidden. The separately managed analytics/privacy workstream is not re-audited here.
 
 ## Historical audit findings — 2026-10-17
 

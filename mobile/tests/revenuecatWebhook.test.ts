@@ -81,3 +81,33 @@ test('TEM-305 Edge Function writes only through the service-role atomic RPC', ()
   assert.match(entrypoint, /p_snapshot_order:\s*update\.snapshotOrder/);
   assert.doesNotMatch(entrypoint, /\.from\(['"]user_entitlements['"]\)/);
 });
+
+test('TEM-305 beta grants are independent, owner-readable, and service-role writable only', () => {
+  const migrationsDir = path.join(supabaseDir, 'migrations');
+  const file = fs.readdirSync(migrationsDir).find((name: string) => name.endsWith('_server_premium_beta_grants.sql'));
+  assert.ok(file, 'beta grant migration must exist');
+  const sql = fs.readFileSync(path.join(migrationsDir, file!), 'utf8').toLowerCase();
+  assert.match(sql, /create table public\.beta_entitlement_grants/);
+  assert.match(sql, /references auth\.users\s*\(id\) on delete cascade/);
+  assert.match(sql, /alter table public\.beta_entitlement_grants enable row level security/);
+  assert.match(sql, /grant select on table public\.beta_entitlement_grants to authenticated/);
+  assert.match(sql, /grant select, insert, update on table public\.beta_entitlement_grants to service_role/);
+  assert.match(sql, /\(select auth\.uid\(\)\)\s*=\s*user_id/);
+  assert.match(sql, /\(\(select auth\.jwt\(\)\) ->> 'is_anonymous'\)::boolean is false/);
+  assert.match(sql, /create or replace view public\.current_user_entitlements\s+with \(security_invoker = true\)/);
+  assert.match(sql, /or coalesce\([^;]*grant_active/s);
+  assert.doesNotMatch(sql, /security definer/);
+});
+
+test('TEM-305 grant pgTAP covers permissions, owner isolation, expiry, revocation, and source OR', () => {
+  const sql = fs.readFileSync(path.join(supabaseDir, 'tests', 'revenuecat_entitlements.test.sql'), 'utf8');
+  const plan = sql.match(/^select plan\((\d+)\);$/mi);
+  const assertions = [...sql.matchAll(/^\s*select\s+(?:ok|is)\s*\(/gmi)].length;
+  assert.ok(plan, 'pgTAP suite must declare its plan');
+  assert.strictEqual(Number(plan[1]), assertions, 'pgTAP plan must match the assertion count');
+  assert.match(sql, /owner cannot read another account beta grant/i);
+  assert.match(sql, /missing anonymous claim cannot read beta grants/i);
+  assert.match(sql, /expired beta grant does not create effective Premium/i);
+  assert.match(sql, /revoked beta grant does not create effective Premium/i);
+  assert.match(sql, /revoking a beta grant does not overwrite active subscription access/i);
+});
