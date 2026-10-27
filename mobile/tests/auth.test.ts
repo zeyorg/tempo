@@ -178,6 +178,31 @@ test('OAuth auth-callback fallback without a type verifies the exchanged session
   assert.strictEqual(exchangedCode, 'oauth-code');
 });
 
+test('the auth-callback route accepts only a code, so hash tokens and token_hash cannot set a session', async () => {
+  let setSessionCalls = 0;
+  let verifyOtpCalls = 0;
+  await withStubbedClient({
+    auth: {
+      setSession: async () => {
+        setSessionCalls += 1;
+        return { data: { session: { user: { id: 'attacker-account' } } }, error: null };
+      },
+      verifyOtp: async () => {
+        verifyOtpCalls += 1;
+        return { data: { session: { user: { id: 'attacker-account' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'attacker-account', email: null, is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const incomplete = { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback#access_token=A&refresh_token=R'), incomplete);
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?token_hash=abc&type=signup'), incomplete);
+  });
+  assert.strictEqual(setSessionCalls, 0);
+  assert.strictEqual(verifyOtpCalls, 0);
+});
+
 test('unverified callback outcomes retain the identity of the session they established', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;

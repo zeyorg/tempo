@@ -379,10 +379,12 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
   const kind = getAuthCallbackKind(url);
   if (!kind) return { ok: false, message: 'This account link is not recognized.' };
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
+  // The OAuth route takes only a PKCE code; hash tokens or token_hash there would let any app that opens the scheme set a session.
+  const oauthRoute = new URL(url).hostname === 'auth-callback';
   let sessionError: { message: string } | null = null;
   let sessionUserId: string | undefined;
 
-  if (qp.token_hash) {
+  if (qp.token_hash && !oauthRoute) {
     const otpType = qp.type === 'email_change' || qp.type === 'email' || qp.type === 'signup' || qp.type === 'recovery'
       ? qp.type
       : kind === 'recovery' ? 'recovery' : 'signup';
@@ -402,7 +404,7 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     const params = new URLSearchParams(hash);
     const access_token = params.get('access_token');
     const refresh_token = params.get('refresh_token');
-    if (!access_token || !refresh_token) {
+    if (oauthRoute || !access_token || !refresh_token) {
       return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
     }
     const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
