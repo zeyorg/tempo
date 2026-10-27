@@ -158,7 +158,7 @@ test('a successful Rate Tempo open shows no alert', async () => {
   assert.deepStrictEqual(alerts, []);
 });
 
-// Source-text wiring check, not a render test: it reads the Settings About block and proves the row and its
+// Source-text wiring check, not a render test: it reads the Settings About block and checks the row and its
 // divider sit behind the iOS gate, and that the row press reaches the review link.
 test('the Settings About block gates Rate Tempo on iOS and wires it to the review link (source-text wiring check)', () => {
   const fs = require('fs');
@@ -168,7 +168,8 @@ test('the Settings About block gates Rate Tempo on iOS and wires it to the revie
   const end = settings.indexOf('</Card>', start);
   assert.ok(start > -1 && end > start, 'the About block must sit before its closing </Card>');
   const about = settings.slice(start, end);
-  assert.ok(about.split('shouldShowRateTempoRow(Platform.OS)').length - 1 >= 2, 'the Rate Tempo row and its divider both use the iOS gate');
+  assert.ok(about.includes('{shouldShowRateTempoRow(Platform.OS) && ('), 'the Rate Tempo row is gated on iOS');
+  assert.ok(about.includes('{shouldShowRateTempoRow(Platform.OS) && <View className="my-1 h-px bg-rule" />}'), 'the divider is gated on iOS');
   assert.ok(about.includes('handleRateTempoPress(openAppStoreReviewPage'), 'the row press calls handleRateTempoPress with the review link');
-  assert.ok(!about.includes('__DEV__'), 'the About block must not gate on __DEV__');
+  assert.ok(!settings.includes('__DEV__'), 'SettingsScreen must not gate on __DEV__: the About rows must show in every build');
 });
