@@ -206,7 +206,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   }
 
   // A customer-support refund ends access at once, whatever its expiry.
-  // shortcut: a CUSTOMER_SUPPORT cancellation revokes without a live status check, upgrade when a refund can leave access valid
+  // shortcut: a refund can leave access valid, so the status check RevenueCat recommends is not done; upgrade to a GET /subscribers check
   const endsNow = event.type === 'EXPIRATION' || (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT');
   return {
     ok: true,
