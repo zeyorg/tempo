@@ -17,14 +17,15 @@ export function getTodaySummary(sessions: SessionData[], referenceTime: number =
   const returned = focusSessions.filter(session => getRepStatus(session) === 'returned').length;
   const failed = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
   const resetMinutes = recoverySessions.reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
-  const routeCounts = todaySessions.reduce<Record<string, number>>((counts, session) => {
+  const routeSessions = todaySessions.filter(session => !session.isEmergencyUrge);
+  const routeCounts = routeSessions.reduce<Record<string, number>>((counts, session) => {
     for (const route of getActualEscapeRoutes(session)) {
       counts[route] = (counts[route] || 0) + 1;
     }
     return counts;
   }, {});
   const mainRoute = Object.entries(routeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-  const latestRoute = [...todaySessions]
+  const latestRoute = [...routeSessions]
     .sort((a, b) => b.startTime - a.startTime)
     .map(getSessionEscapeRoute)
     .find(route => route !== null) || null;

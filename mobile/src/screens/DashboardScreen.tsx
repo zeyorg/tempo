@@ -95,14 +95,11 @@ function getDashboardTodayStats(sessions: SessionData[]) {
   // from getTodaySummary's countable-rep filter -- otherwise a sub-60s
   // (non-emergency, non-Recovery) aborted rep with an urge pause could show
   // "0 reps · 0 returns · 1 urge" for a rep the app's own "sub-60s reps do
-  // not count" convention says doesn't exist yet. Emergency urges still
-  // count as 1 each (they're deliberately excluded from isCountableFocusRep,
-  // matching getFocusRepMetrics' urgesHandled + emergencyUrges pattern).
+  // not count" convention says doesn't exist yet.
   // Uses the canonical getUrgeCount helper instead of hand-rolling the pause
   // filter, matching LogScreen/RepCard/achievements.ts/personalBests.ts/
   // progressTrend.ts/urgeInsights.ts.
   const todayUrges = todaysSessions.reduce((sum, session) => {
-    if (session.isEmergencyUrge) return sum + 1;
     if (!isCountableFocusRep(session)) return sum;
     return sum + getUrgeCount(session);
   }, 0);

@@ -566,3 +566,65 @@
 - [x] Base missing-expiry fallback on the valid store purchase timestamp.
 - [x] Independently verify combined changes (1393 tests, lint, test typecheck, diff hygiene).
 - [x] Fresh independent GPT review completed: no actionable findings; verdict merge. No commits, pushes, PR updates, deployment, or scheduling performed during remediation.
+
+## Owner follow-up — dependency safety, emergency analytics, legal drafts, worktree cleanup
+
+### Scope and plan
+- [x] Verify main against GitHub (`ca57014`), preserve dirty root notes, and reuse the isolated SDK 57 candidate (`81a85af`).
+- [x] Read the recorded minimum-age decision: 16+, pending counsel confirmation and publishing (`tasks/goal-questions.md`, authoritative decision section).
+- [x] Pin only the vulnerable transitive `shell-quote`; verify lockfile scope, audit totals, unit tests, lint, test typecheck, and Expo web E2E. SDK compatibility was checked and still reports 15 broader patch recommendations (recorded below, not passed).
+- [x] Trace emergency urge surfs through in-app focus statistics; add regression tests and minimally fix confirmed leaks. Preserve saved records and existing recovery behavior; do not change the separate analytics-vendor workstream.
+- [x] Compare `tempo (1)` policy/terms source and hosted pages with the app docs and unpublished drafts; prepare only local review material, not a legal publication.
+- [x] Snapshot and verify TEM-276 hard-off and regression-fixes before removing their worktrees. Keep branches, bundles, tracked patches, and untracked notes.
+- [x] Repair root dependencies without changing its manifest, lockfile, notes, or branch; recheck state afterward.
+- [x] Review combined changes, update the device script if needed, and report real verification plus owner-only gates.
+
+### Boundaries
+- Owner approved the narrow dependency fix and two remaining worktree archives. No new push, PR, merge, policy publication, EAS build, purge deployment/schedule, or live account deletion is authorized here.
+- Recorded emergency-surf storage value `completed` is not proof of a counted Clean rep: assess the consumers and filters.
+- Context7 is quota-blocked; use official documentation plus the installed pinned implementation, and label that fallback.
+
+### Review and verification
+- Baseline root after `npm ci`: 1445 tests passed, 0 failed; lint and test typecheck exit 0; Playwright CLI 42/42 passed on port 8183, one worker. Root status and manifest hashes remained unchanged immediately after reinstall.
+- Narrow dependency pin: only `node_modules/shell-quote` changed in the existing candidate lockfile (1.9.0 → 1.12.0); exact override added. Audit: all 21 → 20 (critical 1 → 0, high 14, moderate 6); production 19 (0 critical, 13 high, 6 moderate). These are npm package findings, not proof of phone exploitability.
+- Online Expo SDK checker still fails: main baseline has 19 outdated package recommendations, candidate has 15. Offline check reports up-to-date but explicitly warns validation is unreliable; do not use that as the gate. Broader SDK 57 patch alignment is outside the approved single-package fix and remains unperformed.
+- Archive backups verified before removal: branch bundles plus tracked/staged patches, 66 untracked regression files and SHA-256 manifests. Both dependency junctions were detached non-recursively and shared target entry counts were unchanged. Exactly two approved worktrees removed; their branches and two kept TEM-276 worktrees remain.
+- Legal read-only evidence: local `tempo (1)` website source and both actual hosted URLs still use 13+; prior 16+ decision is only a draft direction pending owner/legal review/publication. Local pre-launch checklist now records source locations, proposed retention wording, and the publication gate. Website source and served policies unchanged.
+- Final parent-run candidate checks: `npm test` 1449 passed, 0 failed (baseline 1445 + four added tests); lint and test typecheck exit 0. Full Playwright CLI suite 43/43 passed at 375×812 on port 8185, one worker (baseline 42 + the new emergency-analytics spec).
+- Parent browser regression validation: fixed two harness issues before treating results as evidence (seed-once guard preserves the injected surf through reload; zero-height hour bars are checked by exact accessible labels rather than visibility). Old production code then failed with “1 rep · 1 return · 2 urges” and changed the likely route to Other. All five fixed source files were restored and hash-verified. Fixed test passed three consecutive reruns after screenshot timing was settled.
+- In-app analytics: removed emergency additions from Home/You urge counts, return-trend attempts/returns, urge route/hour/category aggregates, and Today route summaries. Completed surf history/storage, existing surf badges, and actual training-load/recovery code unchanged. Source review found no new in-scope logic defect.
+- Screenshots viewed: Home shows 1 rep / 1 return / 1 urge and Phone route after adding a saved surf; You shows 1 Today / 1 handled. Images kept in scratch `tempo-followup/`.
+- Final audit remained 20 findings (0 critical, 14 high, 6 moderate). No blanket `npm audit fix` was applied. The SDK checker remains a known broader patch-alignment gate, not a passing check.
+- Root manifest hashes remain unchanged. Root gained ten unrelated untracked design-audit files during this run; leave them untouched rather than cleaning/resetting user work. Website checkout still has no tracked changes.
+- Device script updated, not run: `C:/Users/ZEY/Desktop/Tempo-device-test-script.md`. Parent verified 117 main step headings exactly match 117 summary rows, plus five optional checks, with all 122 Result lines blank. Fixed the unreachable mid-timer Settings/delete flow, requires a verified disposable account on a dedicated test device for deletion, does not instruct iCloud identity changes, and makes live feedback submission optional/owner-approved. Added the emergency analytics/history check and candidate/native-build prerequisites. Previous script retained in the durable worktree archive.
+- No new commits, staging, pushes, PRs, merges, remote builds, policy publications, deployments, or live deletions were performed. Final local changes remain uncommitted in `claude/npm-audit-sdk57`; main does not contain them yet.
+- Owner gates: approval for broader SDK 57 patch alignment before the next native build; final 16+ age confirmation/legal review/publication; an approved native build and owner-run device checks. Existing TEM-181/TEM-322 holds and beta-unlock decision remain unchanged.
+
+## SDK 57 patch alignment — owner approved
+
+- Owner approved aligning the remaining Expo-recommended patch versions. This does not authorize a new SDK major, a cloud build, staging/committing/pushing, or publication.
+- [x] Snapshot the existing candidate manifests and preserve all preceding uncommitted analytics/legal/test work.
+- [x] Run the installed Expo CLI's SDK-aware fix with npm; keep SDK 57 and the exact fixed `shell-quote` override.
+- [x] Verify installation hooks/patch-package, review the manifest/lockfile delta, and re-run the online SDK compatibility check and audit.
+- [x] Run unit tests, lint, test typecheck, and the full browser suite on the aligned candidate.
+- [x] Record results and the remaining native-build/device gates.
+
+### Verified alignment results
+- `EXPO_NO_DOTENV=1 npx expo install --fix --npm` installed exactly 15 SDK-57-compatible direct package updates; Expo remains `~57.0.31` and React Native is `0.86.3`. The existing `shell-quote: 1.12.0` override and all other direct dependencies/dev dependencies are unchanged from the pre-alignment candidate.
+- Normal npm `postinstall` ran: patch-package successfully applied `react-native-svg@15.15.4`.
+- Online `expo install --check`: exit 0, “Dependencies are up to date”. Cached expo-doctor 1.20.4: 21/21 checks passed, exit 0 (no new tool install).
+- Fresh parent-run `npm test`: 1449 passed, 0 failed. `npm run lint` and `npm run typecheck:tests`: exit 0. Full Playwright suite: 43/43 passed at 375×812, port 8185, one worker.
+- Audit unchanged: all 20 findings = 0 critical, 14 high, 6 moderate; production 19 = 0 critical, 13 high, 6 moderate. No blanket audit fix was used.
+- Reviewed manifest delta: exactly the 15 recommended packages changed. Lockfile has 41 changed/removed package entries including transitive resolution. Existing application/test source hashes preserved; the browser suite refreshed two ignored screenshot artifacts only. `git diff --check` passed.
+- Logs, manifest snapshots, source hash snapshot and version delta: `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/sdk57-align/`.
+- This supersedes the prior SDK-alignment approval/checker blocker. Native dependency patches still require a new approved development/store build; OTA does not deliver native changes. No native build/physical-device check, commit, push, PR, merge, policy publication, or deployment was performed. Changes remain local and uncommitted on `claude/npm-audit-sdk57`.
+
+## Publish approved candidate to main
+
+Owner authorized committing and pushing to main if verification is good. Preserve unrelated root notes and both parked worktrees; keep native-build/device, policy-publication and purge holds.
+- [x] Verify current GitHub main, required branch controls and automatic-update workflow/audience.
+- [x] Fresh unit/lint/test-typecheck/SDK/browser checks; independent read-only review and scoped secret scan.
+- [ ] Commit only scoped candidate files, publish and verify the branch, then merge the exact tested/reviewed head through a PR.
+- [ ] Verify GitHub main and triggered development/preview OTA results; fast-forward the root checkout without disturbing user files.
+
+Main currently auto-publishes OTA to `development` and `preview` only. It does not build a new binary, publish production/beta channels, deploy Supabase functions, schedule purges, or publish website policies. Existing native builds still need replacement to receive native dependency patches.

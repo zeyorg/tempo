@@ -44,13 +44,9 @@ test('dashboard urge count is gated by isCountableFocusRep, matching the reps/re
     dashboardSource.indexOf('function getRecoveryActionReason'),
   );
   const todayUrges = stats.slice(stats.indexOf('const todayUrges ='), stats.indexOf('const lastRep ='));
-  // Emergency urges still count as 1 each (excluded from isCountableFocusRep
-  // by design, so they need their own branch) -- but any non-emergency
-  // session must clear isCountableFocusRep BEFORE its pauses are counted,
-  // and the count itself must come from the canonical getUrgeCount helper,
-  // not a hand-rolled pause filter (which is exactly what silently let a
-  // sub-60s aborted rep's urge pause through before this fix).
-  assert.match(todayUrges, /if \(session\.isEmergencyUrge\) return sum \+ 1;/);
+  // Emergency surfs are excluded by isCountableFocusRep, so they do not
+  // enter the Home focus-urge count.
+  assert.doesNotMatch(todayUrges, /session\.isEmergencyUrge/);
   assert.match(todayUrges, /if \(!isCountableFocusRep\(session\)\) return sum;/);
   assert.match(todayUrges, /return sum \+ getUrgeCount\(session\);/);
   assert.doesNotMatch(todayUrges, /pauses\?\.filter/);
@@ -60,4 +56,8 @@ test('urge insight peak follows live data until the user selects an hour', () =>
   assert.match(analyticsSource, /const selectedHourByUser = useRef\(false\)/);
   assert.match(analyticsSource, /if \(!selectedHourByUser\.current\) setSelectedHour\(insights\.peakHour\)/);
   assert.match(analyticsSource, /selectedHourByUser\.current = true/);
+});
+
+test('You handled total uses focus-rep urges without emergency-surf additions', () => {
+  assert.match(analyticsSource, /urgesHandled=\{metrics\.urgesHandled\}/);
 });

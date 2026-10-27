@@ -423,7 +423,7 @@ export function AnalyticsView({
         topRouteCount={urgeInsights.topRoute?.count || 0}
         totalUrges={urgeInsights.totalUrges}
         repsToday={today.focusCount}
-        urgesHandled={metrics.urgesHandled + metrics.emergencyUrges}
+        urgesHandled={metrics.urgesHandled}
       />
       <StaminaCard stamina={stamina} focusTank={focusTank} premium={premium} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
 
