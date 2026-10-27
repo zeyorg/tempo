@@ -1,8 +1,12 @@
 import { constantTimeEquals } from '../_shared/liveActivityGuards.ts';
+import { readProductionSubscriptionSnapshot } from './snapshot.ts';
 
 export const REVENUECAT_ENTITLEMENT_ID = 'tempo_premium' as const;
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_EVENT_FUTURE_SKEW_MS = 5 * 60 * 1000;
+const MAX_TRANSFER_IDS_PER_SIDE = 100;
+const MAX_RECONCILIATION_USERS = 20;
+const MAX_RECONCILIATION_CONCURRENCY = 10;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUPPORTED_EVENTS = new Set([
   'INITIAL_PURCHASE',
@@ -34,12 +38,15 @@ export type RevenueCatEntitlementUpdate = {
   isActive: boolean;
   expiresAt: string;
   eventTimestampMs: number;
+  snapshotOrder: number;
   eventId: string;
 };
 
 type WebhookDependencies = {
   env: (name: string) => string | undefined;
+  reserveSnapshotOrder: () => Promise<unknown>;
   applyEntitlement: (update: RevenueCatEntitlementUpdate) => Promise<boolean>;
+  fetcher?: typeof fetch;
   now?: () => number;
 };
 
@@ -48,7 +55,11 @@ type BodyReadResult =
   | { ok: false; status: number; error: string };
 
 type ParseResult =
-  | { ok: true; updates: RevenueCatEntitlementUpdate[]; reason?: string }
+  | { ok: true; reconciliationUserIds: string[]; eventTimestampMs: number; eventId: string; reason?: string }
+  | { ok: false; status: number; error: string };
+
+type TransferResult =
+  | { ok: true; reconciliationUserIds: string[]; reason?: string }
   | { ok: false; status: number; error: string };
 
 function jsonResponse(status: number, body: Record<string, string>): Response {
@@ -119,27 +130,34 @@ function validateReason(event: Record<string, unknown>, key: 'cancel_reason' | '
   return (key === 'cancel_reason' ? CANCELLATION_REASONS : EXPIRATION_REASONS).has(event[key] as string);
 }
 
-// Docs give TRANSFER no entitlement or expiry fields, so only the source side is written.
-function parseTransfer(event: Record<string, unknown>, eventId: string, eventTimestampMs: number): ParseResult {
+function parseTransfer(event: Record<string, unknown>): TransferResult {
   const sources = event.transferred_from;
-  if (!Array.isArray(sources) || !sources.every(id => typeof id === 'string')) {
-    return { ok: false, status: 400, error: 'invalid transfer sources' };
+  const destinations = event.transferred_to;
+  if (!Array.isArray(sources) || !sources.every(id => typeof id === 'string')
+    || !Array.isArray(destinations) || !destinations.every(id => typeof id === 'string')) {
+    return { ok: false, status: 400, error: 'invalid transfer users' };
   }
-  const ids = sources as string[];
-  // shortcut: TRANSFER grants no destination because its documented payload has no entitlement or expiry, upgrade when RevenueCat documents destination fields
-  // shortcut: each source loses its whole tempo_premium, assuming a TRANSFER moves every product, upgrade when the payload lists the transferred products
-  const updates: RevenueCatEntitlementUpdate[] = ids
-    .filter(id => UUID_PATTERN.test(id))
-    .map(id => ({
-      userId: id.toLowerCase(),
-      entitlementId: REVENUECAT_ENTITLEMENT_ID,
-      isActive: false,
-      expiresAt: new Date(eventTimestampMs).toISOString(),
-      eventTimestampMs,
-      eventId,
-    }));
-  const reason = updates.length < ids.length ? 'non_uuid_transfer_source' : ids.length === 0 ? 'no_transfer_sources' : undefined;
-  return { ok: true, updates, reason };
+  if (sources.length > MAX_TRANSFER_IDS_PER_SIDE || destinations.length > MAX_TRANSFER_IDS_PER_SIDE) {
+    return { ok: false, status: 400, error: 'invalid transfer users' };
+  }
+
+  const userIds = new Set<string>();
+  let skippedNonUuid = false;
+  for (const id of [...sources, ...destinations] as string[]) {
+    if (UUID_PATTERN.test(id)) userIds.add(id.toLowerCase());
+    else skippedNonUuid = true;
+  }
+  if (userIds.size > MAX_RECONCILIATION_USERS) {
+    return { ok: false, status: 400, error: 'too many transfer users' };
+  }
+  if (userIds.size === 0) {
+    return { ok: true, reconciliationUserIds: [], reason: skippedNonUuid ? 'non_uuid_transfer_user' : 'no_transfer_users' };
+  }
+  return {
+    ok: true,
+    reconciliationUserIds: [...userIds],
+    ...(skippedNonUuid ? { reason: 'non_uuid_transfer_user' } : {}),
+  };
 }
 
 function parseWebhook(body: unknown, nowMs: number): ParseResult {
@@ -150,33 +168,35 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (typeof event.type !== 'string' || event.type.length === 0) {
     return { ok: false, status: 400, error: 'invalid event type' };
   }
-  if (typeof event.id !== 'string' || event.id.trim().length === 0 || event.id.length > 128) {
+  const eventType = event.type;
+  const eventId = event.id;
+  if (typeof eventId !== 'string' || eventId.trim().length === 0 || eventId.length > 128) {
     return { ok: false, status: 400, error: 'invalid event id' };
   }
   const eventTimestampMs = parseTimestamp(event.event_timestamp_ms);
   if (eventTimestampMs === null || eventTimestampMs > nowMs + MAX_EVENT_FUTURE_SKEW_MS) {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
-  // shortcut: non-renewing and lifetime purchases can have a null expiration_at_ms, so the table cannot model them; a CANCELLATION with a null expiry whose product maps to tempo_premium returns 400 and is retried by RevenueCat, which stops after 5 retries; upgrade if Tempo sells such a product
-  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant revokes the user's single tempo_premium row even when another product still grants access; SUBSCRIPTION_PAUSED is Google Play only and RevenueCat is configured for iOS only, so it is inert today; upgrade if those types must change access
-  if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
-  // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
-  // Unsupported events write nothing, so they are acknowledged before the environment check.
-  if (event.environment === 'SANDBOX') return { ok: true, updates: [], reason: 'sandbox_event' };
-  if (event.environment !== 'PRODUCTION') return { ok: false, status: 400, error: 'invalid environment' };
-  if (event.type === 'TRANSFER') return parseTransfer(event, event.id, eventTimestampMs);
-
-  if (!Object.prototype.hasOwnProperty.call(event, 'entitlement_ids')) {
-    return { ok: false, status: 400, error: 'invalid entitlement ids' };
+  if (!SUPPORTED_EVENTS.has(eventType)) {
+    return { ok: true, reconciliationUserIds: [], eventTimestampMs, eventId, reason: 'unsupported_event' };
   }
-  const entitlementIds = event.entitlement_ids;
-  if (entitlementIds !== null && (!Array.isArray(entitlementIds) || !entitlementIds.every(id => typeof id === 'string'))) {
-    return { ok: false, status: 400, error: 'invalid entitlement ids' };
+  if (eventType === 'TRANSFER') {
+    const transfer = parseTransfer(event);
+    if (!transfer.ok) return transfer;
+    if (event.environment !== undefined && event.environment !== null && typeof event.environment !== 'string') {
+      return { ok: false, status: 400, error: 'invalid environment' };
+    }
+    if (event.environment === 'SANDBOX') {
+      return { ok: true, reconciliationUserIds: [], eventTimestampMs, eventId, reason: 'sandbox_event' };
+    }
+    return { ...transfer, eventTimestampMs, eventId };
   }
-  // shortcut: null entitlement_ids (product mapping removed) are ignored, so access is not revoked, upgrade when product-mapping removals must revoke
-  // shortcut: events for other entitlements are ignored, so an older tempo_premium row runs to its own expiry, upgrade when a product move must revoke it
-  if (!Array.isArray(entitlementIds) || !entitlementIds.includes(REVENUECAT_ENTITLEMENT_ID)) {
-    return { ok: true, updates: [], reason: 'not_tempo_entitlement' };
+  // Sandbox events never reconcile against or write production entitlement state.
+  if (event.environment === 'SANDBOX') {
+    return { ok: true, reconciliationUserIds: [], eventTimestampMs, eventId, reason: 'sandbox_event' };
+  }
+  if (event.environment !== 'PRODUCTION') {
+    return { ok: false, status: 400, error: 'invalid environment' };
   }
 
   if (typeof event.app_user_id !== 'string' || !UUID_PATTERN.test(event.app_user_id)) {
@@ -185,46 +205,18 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (!validateReason(event, 'cancel_reason') || !validateReason(event, 'expiration_reason')) {
     return { ok: false, status: 400, error: 'invalid event reason' };
   }
-  // RevenueCat pairs this with BILLING_ISSUE; its grace expiry or EXPIRATION determines access.
-  if (event.type === 'CANCELLATION' && event.cancel_reason === 'BILLING_ERROR') {
-    return { ok: true, updates: [], reason: 'billing_error_cancellation' };
+  if (eventType === 'CANCELLATION' && event.cancel_reason === 'BILLING_ERROR') {
+    return { ok: true, reconciliationUserIds: [], eventTimestampMs, eventId, reason: 'billing_error_cancellation' };
   }
-
-  let expiresAtMs: number;
-  if (event.type === 'BILLING_ISSUE') {
-    if (!Object.prototype.hasOwnProperty.call(event, 'grace_period_expiration_at_ms')) {
-      return { ok: false, status: 400, error: 'invalid grace period expiry' };
-    }
-    if (event.grace_period_expiration_at_ms === null) {
-      return { ok: true, updates: [], reason: 'no_grace_period' };
-    }
-    const graceExpiry = parseTimestamp(event.grace_period_expiration_at_ms);
-    if (graceExpiry === null) return { ok: false, status: 400, error: 'invalid grace period expiry' };
-    expiresAtMs = graceExpiry;
-  } else {
-    const expiry = parseTimestamp(event.expiration_at_ms);
-    if (expiry === null) return { ok: false, status: 400, error: 'invalid entitlement expiry' };
-    expiresAtMs = expiry;
-  }
-
-  // A customer-support refund ends access at once, whatever its expiry.
-  // shortcut: a refund can leave access valid and this still revokes it; upgrade to a GET /subscribers check before any code reads tempo_premium to grant access
-  const endsNow = event.type === 'EXPIRATION' || (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT');
   return {
     ok: true,
-    // shortcut: one row per user and entitlement, so overlapping sources cannot coexist, upgrade when a second concurrent source must be modeled
-    updates: [{
-      userId: event.app_user_id.toLowerCase(),
-      entitlementId: REVENUECAT_ENTITLEMENT_ID,
-      isActive: !endsNow && expiresAtMs > nowMs,
-      expiresAt: new Date(expiresAtMs).toISOString(),
-      eventTimestampMs,
-      eventId: event.id,
-    }],
+    reconciliationUserIds: [event.app_user_id.toLowerCase()],
+    eventTimestampMs,
+    eventId,
   };
 }
 
-export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Date.now }: WebhookDependencies) {
+export function createRevenueCatWebhookHandler({ env, reserveSnapshotOrder, applyEntitlement, fetcher = fetch, now = Date.now }: WebhookDependencies) {
   return async (request: Request): Promise<Response> => {
     const authorization = request.headers.get('Authorization') ?? '';
     const expectedAuthorization = env('REVENUECAT_WEBHOOK_AUTHORIZATION') ?? '';
@@ -249,22 +241,64 @@ export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Da
     }
     const parsed = parseWebhook(body, nowMs);
     if (!parsed.ok) return jsonResponse(parsed.status, { error: parsed.error });
-    if (parsed.updates.length === 0) return jsonResponse(200, { status: 'ignored', reason: parsed.reason ?? 'unsupported_event' });
+    const reconciliationUserIds = parsed.reconciliationUserIds;
+    if (reconciliationUserIds.length === 0) {
+      return jsonResponse(200, { status: 'ignored', reason: parsed.reason ?? 'unsupported_event' });
+    }
 
-    // shortcut: same-millisecond events are not applied (the RPC needs a strictly newer event_timestamp_ms), upgrade if RevenueCat ties must resolve by event id
     let applied = false;
     let failed = false;
-    for (const update of parsed.updates) {
-      // Every source is attempted, so a failing one cannot skip the revocations after it.
-      try {
-        applied = (await applyEntitlement(update)) || applied;
-      } catch {
-        failed = true;
+    let nextUserIndex = 0;
+    const reconcileNextUser = async () => {
+      while (nextUserIndex < reconciliationUserIds.length) {
+        const userId = reconciliationUserIds[nextUserIndex++];
+        try {
+          const snapshotOrder = await reserveSnapshotOrder();
+          if (typeof snapshotOrder !== 'number' || !Number.isSafeInteger(snapshotOrder) || snapshotOrder <= 0) {
+            throw new Error('Invalid reconciliation order');
+          }
+          const requestStartedAtMs = now();
+          if (!Number.isSafeInteger(requestStartedAtMs) || !Number.isFinite(new Date(requestStartedAtMs).getTime())) {
+            throw new Error('Invalid reconciliation time');
+          }
+          const snapshot = await readProductionSubscriptionSnapshot({
+            apiKey: env('REVENUECAT_SECRET_API_KEY') ?? '',
+            projectId: env('REVENUECAT_PROJECT_ID') ?? '',
+            customerId: userId,
+            entitlementLookupKey: REVENUECAT_ENTITLEMENT_ID,
+            requestStartedAtMs,
+            fetcher,
+          });
+          if (snapshot.isActive && (snapshot.expiresAtMs === null
+            || !Number.isSafeInteger(snapshot.expiresAtMs)
+            || !Number.isFinite(new Date(snapshot.expiresAtMs).getTime())
+            || snapshot.expiresAtMs <= requestStartedAtMs)) {
+            throw new Error('Missing subscription expiry');
+          }
+          // Inactive snapshots have no provider expiry; use event time rather than inventing an observation time.
+          const expiresAtMs = snapshot.expiresAtMs ?? parsed.eventTimestampMs;
+          applied = (await applyEntitlement({
+            userId,
+            entitlementId: REVENUECAT_ENTITLEMENT_ID,
+            isActive: snapshot.isActive,
+            expiresAt: new Date(expiresAtMs).toISOString(),
+            eventTimestampMs: parsed.eventTimestampMs,
+            snapshotOrder,
+            eventId: parsed.eventId,
+          })) || applied;
+        } catch {
+          failed = true;
+        }
       }
-    }
+    };
+    await Promise.all(Array.from(
+      { length: Math.min(MAX_RECONCILIATION_CONCURRENCY, reconciliationUserIds.length) },
+      reconcileNextUser,
+    ));
+
     // shortcut: RevenueCat stops retrying after 5 retries (at 5, 10, 20, 40 and 80 minutes, 155 minutes in all), so a longer outage drops the event unless someone clicks Retry; upgrade to a durable queue if outages can outlast that window
     if (failed) {
-      console.error('[tempo] revenuecat-webhook: entitlement write failed');
+      console.error('[tempo] revenuecat-webhook: entitlement reconciliation failed');
       return jsonResponse(503, { error: 'webhook unavailable' });
     }
     return jsonResponse(200, { status: applied ? 'applied' : 'stale', ...(parsed.reason ? { reason: parsed.reason } : {}) });

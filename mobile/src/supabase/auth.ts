@@ -242,6 +242,10 @@ function exchangeCodeOnce(code: string): Promise<CodeExchange> {
   return exchange;
 }
 
+function hasRawSessionTokenParams(query: URLSearchParams, hash: URLSearchParams): boolean {
+  return ['access_token', 'refresh_token', 'token_type'].some(name => query.has(name) || hash.has(name));
+}
+
 export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const redirectTo = Linking.createURL('auth-callback');
@@ -258,6 +262,22 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
   }
 
+  let callbackUrl: URL;
+  try {
+    callbackUrl = new URL(result.url);
+  } catch {
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
+  const callbackKind = getAuthCallbackKind(result.url, redirectTo);
+  const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
+  if (callbackKind !== 'confirmation' || callbackUrl.searchParams.has('type') || callbackHash.has('type')) {
+    console.warn('[tempo] OAuth redirect did not match the expected callback route');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
+  if (hasRawSessionTokenParams(callbackUrl.searchParams, callbackHash)) {
+    console.warn('[tempo] OAuth redirect contained raw session token parameters');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
   const returnedParams = Linking.parse(result.url).queryParams ?? {};
   const code = returnedParams.code;
   if (typeof code !== 'string') {
@@ -265,13 +285,17 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     // a generic message. OAuth error redirects carry error/error_description.
     const oauthError = returnedParams.error_description ?? returnedParams.error;
     if (typeof oauthError === 'string') {
-      return authError({ message: oauthError }, 'Sign-in failed. Please try again.');
+      console.warn('[tempo] OAuth redirect returned an error');
+      return { ok: false, message: 'Sign-in failed. Please try again.' };
     }
-    console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
+    console.warn('[tempo] OAuth redirect had no code and no error');
     return { ok: false, message: 'No authorization code returned.' };
   }
   const { userId, error: exErr } = await exchangeCodeOnce(code);
-  if (exErr || !userId) return authError(exErr ?? { message: 'no user id in the exchange result' }, 'Sign-in failed. Please try again.');
+  if (exErr || !userId) {
+    console.warn('[tempo] OAuth code exchange failed');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
   return { ok: true, userId };
 }
 
@@ -366,9 +390,19 @@ export async function isAppleAccount(): Promise<boolean> {
   }
 }
 
+/** Compare only route fields: OAuth payload query/hash values cannot change the return route. */
+function isSameUrlRoute(url: URL, expected: URL): boolean {
+  return !url.username && !url.password && !expected.username && !expected.password
+    && url.protocol === expected.protocol
+    && url.hostname === expected.hostname
+    && url.port === expected.port
+    && url.pathname === expected.pathname;
+}
+
 /** Classify the app's auth callback routes and Supabase auth types. Token/session
- * verification happens separately before navigation. */
-export function getAuthCallbackKind(url: string | null | undefined): AuthCallbackKind | null {
+ * verification happens separately before navigation. OAuth may pass its exact
+ * Linking.createURL return target to cover runtime-specific Expo Go/web URLs. */
+export function getAuthCallbackKind(url: string | null | undefined, oauthRedirectTo?: string): AuthCallbackKind | null {
   if (!url) return null;
   let parsed: URL;
   try {
@@ -376,10 +410,21 @@ export function getAuthCallbackKind(url: string | null | undefined): AuthCallbac
   } catch {
     return null;
   }
-  if (!['tempo:', 'exp+tempo:'].includes(parsed.protocol.toLowerCase()) || parsed.username || parsed.password || parsed.port) return null;
+  let exactOAuthRoute = false;
+  if (oauthRedirectTo !== undefined) {
+    try {
+      exactOAuthRoute = isSameUrlRoute(parsed, new URL(oauthRedirectTo));
+    } catch {
+      return null;
+    }
+    if (!exactOAuthRoute) return null;
+  } else if (!['tempo:', 'exp+tempo:'].includes(parsed.protocol.toLowerCase()) || parsed.username || parsed.password || parsed.port) {
+    return null;
+  }
   const recoveryRoute = parsed.hostname === 'reset-password' && ['', '/'].includes(parsed.pathname);
   const confirmationRoute = (parsed.hostname === 'auth' && ['/callback', '/callback/'].includes(parsed.pathname))
-    || (parsed.hostname === 'auth-callback' && ['', '/'].includes(parsed.pathname));
+    || (parsed.hostname === 'auth-callback' && ['', '/'].includes(parsed.pathname))
+    || exactOAuthRoute;
   if (!recoveryRoute && !confirmationRoute) return null;
 
   const queryType = parsed.searchParams.get('type')?.toLowerCase();
@@ -395,15 +440,19 @@ export function isResetPasswordLink(url: string | null | undefined): boolean {
 }
 
 /** Turn a recognized Supabase callback into a verified permanent-user session.
- * detectSessionInUrl is off, so PKCE/OTP/implicit tokens are handled here. */
+ * detectSessionInUrl is off, so PKCE/OTP links are handled here. */
 export async function establishSessionFromUrl(url: string): Promise<AuthSessionOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const kind = getAuthCallbackKind(url);
   if (!kind) return { ok: false, message: 'This account link is not recognized.' };
+  const parsed = new URL(url);
+  const hashParams = new URLSearchParams(parsed.hash.slice(1));
+  if (hasRawSessionTokenParams(parsed.searchParams, hashParams)) {
+    return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+  }
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
-  // The OAuth route takes only a PKCE code; hash tokens or token_hash there would let any app that opens the scheme set a session.
-  const oauthRoute = new URL(url).hostname === 'auth-callback';
-  const typed = new URL(url).searchParams.has('type') || new URLSearchParams(new URL(url).hash.slice(1)).has('type');
+  const oauthRoute = parsed.hostname === 'auth-callback';
+  const typed = parsed.searchParams.has('type') || hashParams.has('type');
   let sessionError: { message: string } | null = null;
   let sessionUserId: string | undefined;
 
@@ -424,20 +473,13 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = exchanged.userId;
     sessionError = exchanged.error;
   } else {
-    // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
-    const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
-    const params = new URLSearchParams(hash);
-    const access_token = params.get('access_token');
-    const refresh_token = params.get('refresh_token');
-    if (oauthRoute || !access_token || !refresh_token) {
-      return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
-    }
-    const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
-    sessionUserId = data.session?.user.id;
-    sessionError = error;
+    return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
   }
 
-  if (sessionError) return authError(sessionError, 'Could not verify this account link. Request a new link and try again.');
+  if (sessionError) {
+    console.warn('[tempo] auth callback verification failed');
+    return { ok: false, message: 'Could not verify this account link. Request a new link and try again.' };
+  }
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous || (sessionUserId && data.user.id !== sessionUserId)) {
     return {

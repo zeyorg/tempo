@@ -43,57 +43,115 @@ per profile. The publishable key is safe to ship — RLS enforces per-user acces
 
 ## RevenueCat entitlement webhook (local preparation)
 
-The `revenuecat-webhook` Edge Function and `20261027012115_revenuecat_entitlements.sql`
-form a server-only preparation path. The app still reads the RevenueCat SDK; this
-work does not change client entitlement behavior or deploy anything.
+The `revenuecat-webhook` Edge Function and migrations
+`20261027012115_revenuecat_entitlements.sql` and
+`20261027071829_revenuecat_snapshot_order.sql` form a server-only path. The app
+still reads the RevenueCat SDK; this work does not change client entitlement
+behavior or deploy anything. Apply both migrations before deploying the updated
+function; until then its new RPC calls will fail closed with retryable 503s.
 
-The function requires these exact runtime variable names:
+Configure these exact runtime variable names as Edge Function secrets/server
+configuration; do not put them in app or `EXPO_PUBLIC_*` files:
 
 - `REVENUECAT_WEBHOOK_AUTHORIZATION` — private shared authorization value; configure
   it as the RevenueCat webhook's `Authorization` header and as an Edge Function secret.
+- `REVENUECAT_SECRET_API_KEY` — RevenueCat API v2 secret key with
+  `customer_information:subscriptions:read` permission.
+- `REVENUECAT_PROJECT_ID` — RevenueCat project ID used to form the fixed v2 endpoint.
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` — used only by the server function
-  to call the atomic entitlement RPC. Never expose the service-role key to the app.
+  to reserve a snapshot order and call the atomic entitlement RPC. Never expose
+  the service-role key to the app.
 
-The migration stores only `tempo_premium`. `app_user_id` must be a UUID; aliases
+The reconciliation reader uses RevenueCat API v2's read-only
+`GET /v2/projects/{project_id}/customers/{customer_id}/subscriptions` with
+`environment=production` and `limit=100`. It URL-encodes IDs, pins requests to
+`https://api.revenuecat.com`, follows only validated same-endpoint pagination,
+and keeps the production filter on every page. API v2 subscription entries carry
+an `environment`, `customer_id`, `store`, `gives_access`, period end fields, and
+attached entitlement objects with both internal `id` and `lookup_key`. Every
+subscription row must match the requested `customer_id`, and `store` must be a
+non-empty string. Tempo matches the exact `lookup_key` `tempo_premium`, not the
+internal entitlement ID; only an `active` matching entitlement grants access.
+RevenueCat's documented `inactive` state is non-granting. Promotional
+subscriptions are excluded. The effective row expiry is the latest
+`current_period_ends_at`/`ends_at` among active, non-promotional production
+subscriptions that grant that lookup key. `gives_access` is authoritative,
+including during grace, but reconciliation writes active access only when
+RevenueCat returns a future finite period end. The provider schema does not
+establish that every grace-period response has such an expiry; if `gives_access`
+is true while both period ends are null or past, the snapshot returns retryable
+503 and does not write. This is a specific unresolved live-provider
+response-shape gate, not demonstrated full grace support; no expiry is
+synthesized. A valid empty subscription list is inactive; malformed,
+inconsistent, unsupported, truncated, timed-out, rate-limited, or failed API
+data returns retryable 503 and does not write that user's row. The response
+reader caps each body at 256 KiB, each request at 5 seconds, subscription
+pagination at three pages, and total provider requests at six per user across
+subscription and embedded entitlement pages.
+
+`TRANSFER` validates both `transferred_from` and `transferred_to` string arrays,
+then reconciles each distinct UUID in both lists against that user's production
+subscription snapshot. Non-UUID IDs (including anonymous RevenueCat IDs) are
+skipped; no aliases or `original_app_user_id` fallback is used, and writes always
+stay with the requested Supabase UUID. Each side is bounded to 100 entries and a
+transfer to 20 unique UUIDs; at most 10 users are reconciled concurrently. A
+failed lookup/write does not stop attempts for other users, but the event returns
+503 and no guessed state is written for the failed user. An explicit `SANDBOX`
+transfer is acknowledged without a lookup or write. Missing or unknown transfer
+environments are accepted only because the request itself is explicitly filtered
+to production.
+
+Every supported ordinary lifecycle event (`INITIAL_PURCHASE`, `RENEWAL`,
+`UNCANCELLATION`, `SUBSCRIPTION_EXTENDED`, `REFUND_REVERSED`, `CANCELLATION`,
+`EXPIRATION`, and `BILLING_ISSUE`) reconciles the customer's current production
+snapshot; event expiry/grace fields and `entitlement_ids` do not determine access.
+This prevents an older event, one product's expiry, or a billing issue from
+revoking access still granted by another production subscription. Ordinary
+events require `environment: PRODUCTION`; missing or unknown environments are
+rejected. Explicit `SANDBOX` events are acknowledged without reserving an order,
+looking up RevenueCat, or writing entitlement state. A `BILLING_ERROR`
+cancellation remains an ignored acknowledgment. Unsupported event types remain
+acknowledged without a lookup or write.
+
+No lifetime, non-renewing purchase, promotional grant, beta grant, or new product
+mapping support is added. Other events, including `SUBSCRIPTION_PAUSED` and
+`TEMPORARY_ENTITLEMENT_GRANT`, remain ignored.
+
+API v2 does not document a response-level subscription snapshot timestamp. For
+each customer, the function reserves a value from `revenuecat_snapshot_order_seq`
+before the provider lookup. The sequence is cache-one, non-cycling, and capped at
+`Number.MAX_SAFE_INTEGER`; its token is an ordering revision, never a timestamp.
+The atomic snapshot writer updates only when that revision is greater than the
+stored `snapshot_order`, so a delayed result from an earlier request cannot
+overwrite a later snapshot across independent Edge isolates. A provider failure
+may consume a sequence value but never writes entitlement state; allocation
+failure returns retryable 503 before contacting RevenueCat. The allocator and
+writer are `SECURITY INVOKER`; only `service_role` can execute them or use the
+sequence. App roles have no sequence privileges; `snapshot_order` is non-secret
+ordering metadata and remains subject to the table's existing owner-read policy.
+
+`event_timestamp_ms` always stores RevenueCat's original event timestamp. The
+legacy five-argument `record_revenuecat_entitlement` RPC remains available for
+unversioned rows only; it cannot overwrite a row after its first ordered snapshot.
+For an inactive snapshot with no provider expiry, the required `expires_at` field
+uses the event timestamp as an inert fallback; the snapshot order is never
+converted into a time value. Active provider access still requires a finite,
+future expiry.
+
+The migrations store only `tempo_premium`. `app_user_id` must be a UUID; aliases
 and `original_app_user_id` are not fallbacks. The owner-only SELECT policy hides
 active rows after `expires_at`, and `current_user_entitlements` is an invoker-safe
-view. The RPC accepts only strictly newer `event_timestamp_ms` values, so retries,
-out-of-order, and equal-time events cannot replace newer state.
+view. The snapshot writer compares `snapshot_order`; the legacy writer retains
+its event-time comparison only while the row is still unversioned.
 
-Handled subscription events are `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`,
-`SUBSCRIPTION_EXTENDED`, `REFUND_REVERSED`, `CANCELLATION`, `EXPIRATION`, and
-`BILLING_ISSUE` with a non-null grace-period expiry, plus `TRANSFER`, which is handled by its own path below. Cancellation preserves access
-until the recorded expiry, except a `CUSTOMER_SUPPORT` (refund) cancellation, which
-revokes at once. A refund can leave access valid, so the status check RevenueCat
-recommends is not done. A `BILLING_ERROR` cancellation is ignored so it cannot shorten grace
-access, and the paired `BILLING_ISSUE` or `EXPIRATION` controls state. Expiration
-revokes immediately. There is one `tempo_premium` row per user and entitlement, not per
-product, so an `EXPIRATION` for one product also revokes access that another active
-product still grants. A `BILLING_ISSUE` whose `grace_period_expiration_at_ms` is `null` is acknowledged without a
-write; an absent key returns 400. A `TRANSFER` revokes `tempo_premium` for each UUID in `transferred_from` at the
-event timestamp and grants no destination, because its documented fields carry no
-entitlement or expiry; the transfer writes nothing for the destination, so an existing
-destination row is unchanged. A `TRANSFER` without an `environment` field is rejected with a 400 without a write.
-That is a fail-closed default: the write is skipped, so the source keeps
-`tempo_premium` until its recorded expiry. RevenueCat's Transfer fields table lists
-`environment` as Sometimes, so whether it always sends the field is an open owner
-decision. A `SANDBOX` event is acknowledged without a write. For handled event
-types, a missing or unknown `environment` returns 400 and writes nothing; unsupported
-event types are acknowledged first. Other event types (including `SUBSCRIPTION_PAUSED`
-and `TEMPORARY_ENTITLEMENT_GRANT`) are ignored without a write. `NON_RENEWING_PURCHASE`
-(one-time and lifetime purchases that do not auto-renew) is also ignored, so it grants
-nothing. For these events on `tempo_premium`, a null or invalid expiration returns 400
-and writes nothing: `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`,
-`SUBSCRIPTION_EXTENDED`, `REFUND_REVERSED`, `EXPIRATION`, and a `CANCELLATION` that is not
-`BILLING_ERROR`. Here invalid means not a non-negative safe-integer millisecond timestamp that `Date` can represent; a past date is accepted and stored inactive. A `CANCELLATION` for a non-renewing purchase can have a null `expiration_at_ms`; when that is null and its product maps to `tempo_premium`, it returns 400, and RevenueCat retries it until it stops after 5 retries. Beta grants remain a separate
-product decision; this code grants none.
+RevenueCat retries a webhook that does not get a 200 five times, after 5, 10, 20,
+40 and 80 minutes (155 minutes in all), then stops. An outage longer than that
+drops events unless someone uses the Retry button on the RevenueCat webhook page
+after the function recovers.
 
-RevenueCat retries a webhook that does not get a 200 five times, after 5, 10, 20, 40 and
-80 minutes (155 minutes in all), then stops. An outage longer than that drops events
-unless someone uses the Retry button on the RevenueCat webhook page after the function
-recovers.
-
-Run the Node handler and source/schema checks with `npm test` from `mobile/`. The
-pgTAP RLS and RPC suite is `supabase/tests/revenuecat_entitlements.test.sql` and
-requires an appropriate local Supabase database via `supabase test db`; it has not
-been run as part of this local-only preparation.
+Run Node handler/source/schema checks with `npm test` from `mobile/`. The webhook
+tests use a fake fetch transport and do not call RevenueCat or Supabase. The pgTAP
+RLS/RPC suites are `supabase/tests/revenuecat_entitlements.test.sql` and
+`supabase/tests/revenuecat_snapshot_order.test.sql`; run them against a disposable
+local PostgreSQL/Supabase database. Both migrations remain local and undeployed in
+this preparation.

@@ -1,6 +1,12 @@
 # Documentation and Linear reconciliation proposal
 
-**Mode:** proposal only. No repository document, Linear issue, website source, or external record was changed. The app-repo source baseline is `main` at `de39ee289df63f933da855ae9c4a52863712fea8`. The separate website checkout is read-only. Use this file as a review list, not as publication approval.
+**Mode:** historical reconciliation proposal, with the current local follow-up checkpoint below. No Linear issue, website source, or external record was changed. The original source baseline was `main` at `de39ee289df63f933da855ae9c4a52863712fea8`. Use this file as a review list, not as publication approval; historical tracker statuses below were not refreshed in this follow-up.
+
+## Current local follow-up checkpoint
+
+- Owner approved production-state reconciliation for transfers/refunds and delegated safer email-link handling. Those choices are resolved, not questions for another owner round.
+- Implemented and locally verified on the follow-up to published feature branch `3aaf6a7`: production-only bounded subscriber reconciliation and raw-session-link rejection while retaining PKCE/typed token-hash paths. See the current `tasks/todo.md` section for actual parent test evidence; older proposal statements about pending implementation/tests are historical.
+- Code-defined server names and both required migrations are in `mobile/supabase/README.md`; no credentials were provisioned. Ordinary lifecycle reconciliation and database snapshot ordering are now implemented and locally tested. Provider setup, approved hosted deployment, live response/grace verification, client cutover and iPhone flows remain separate gates. Owner subsequently authorized the reviewed PR/main merge and development/preview OTA; no tracker or backend deployment is included.
 
 ## Confirmed anchors and limits
 
@@ -82,7 +88,7 @@ These sentences are draft inputs from the kept worktree, not legal advice or app
 
 Do not rewrite historical answers in `:216–229` or `:793–859`. Add one short “Current owner gates” block after the latest historical section so the next run has a single current pointer. Suggested draft:
 
-> - Age: 16+ is the recorded draft direction, but the owner later expressed uncertainty; public pages remain 13+. Confirm with the owner and counsel before publication. No signup DOB/verification exists.
+> - Age: 16+ is the recorded unpublished draft direction; age-related publication was deferred, not newly rejected. Public pages remain 13+. Final wording/publication remains held. No signup DOB/verification exists.
 > - Unverified accounts: 30-day rule approved; disclosure/publication still pending. Purge is undeployed and unscheduled. Deployment plus dry run, live run, and schedule have separate approvals.
 > - RevenueCat: client integration is present; owner Sandbox validation is pending. Server webhook implementation remains open.
 > - Featurebase: keep hidden; no Tempo identity sync/SSO. Participation and moderation controls are not verified.

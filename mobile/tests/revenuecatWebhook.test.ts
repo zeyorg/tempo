@@ -50,9 +50,34 @@ test('TEM-305 database tests cover invoker-safe entitlement reads and have a mat
   assert.match(sql, /current_user_entitlements[\s\S]*?owner cannot read another account through the view/i);
 });
 
+test('snapshot-order migration uses a private, bounded database sequence and ordered writer', () => {
+  const migrationsDir = path.join(supabaseDir, 'migrations');
+  const file = fs.readdirSync(migrationsDir).find((name: string) => name.endsWith('_revenuecat_snapshot_order.sql'));
+  assert.ok(file, 'snapshot order migration must exist');
+  const sql = fs.readFileSync(path.join(migrationsDir, file!), 'utf8').toLowerCase();
+  assert.match(sql, /create sequence public\.revenuecat_snapshot_order_seq[\s\S]*?maxvalue 9007199254740991[\s\S]*?cache 1[\s\S]*?no cycle/);
+  assert.match(sql, /add column snapshot_order bigint not null default 0/);
+  assert.match(sql, /excluded\.snapshot_order\s*>\s*public\.user_entitlements\.snapshot_order/);
+  assert.match(sql, /where public\.user_entitlements\.snapshot_order = 0/);
+  assert.match(sql, /revoke all on sequence public\.revenuecat_snapshot_order_seq from public, anon, authenticated, service_role/);
+  assert.match(sql, /grant usage on sequence public\.revenuecat_snapshot_order_seq to service_role/);
+  assert.doesNotMatch(sql, /security definer/);
+});
+
+test('snapshot-order pgTAP suite covers grants, monotonic allocation, and legacy compatibility', () => {
+  const sql = fs.readFileSync(path.join(supabaseDir, 'tests', 'revenuecat_snapshot_order.test.sql'), 'utf8');
+  const plan = sql.match(/^select plan\((\d+)\);$/mi);
+  const assertions = [...sql.matchAll(/^\s*select\s+(?:ok|is|has_column|throws_ok)\s*\(/gmi)].length;
+  assert.ok(plan, 'snapshot-order pgTAP suite must declare its plan');
+  assert.strictEqual(Number(plan[1]), assertions, 'snapshot-order pgTAP plan must match its assertion count');
+});
+
 test('TEM-305 Edge Function writes only through the service-role atomic RPC', () => {
   const entrypoint = fs.readFileSync(path.join(supabaseDir, 'functions', 'revenuecat-webhook', 'index.ts'), 'utf8');
   assert.match(entrypoint, /env\('SUPABASE_SERVICE_ROLE_KEY'\)/);
-  assert.match(entrypoint, /admin\.rpc\('record_revenuecat_entitlement'/);
+  assert.match(entrypoint, /admin\.rpc\('reserve_revenuecat_snapshot_order'/);
+  assert.match(entrypoint, /Number\.isSafeInteger\(data\)[\s\S]*?data <= 0/);
+  assert.match(entrypoint, /admin\.rpc\('record_revenuecat_entitlement_snapshot'/);
+  assert.match(entrypoint, /p_snapshot_order:\s*update\.snapshotOrder/);
   assert.doesNotMatch(entrypoint, /\.from\(['"]user_entitlements['"]\)/);
 });

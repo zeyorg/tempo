@@ -105,15 +105,11 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 ### 7. RevenueCat transfers without an `environment` field
 
-**Status / evidence.** RevenueCat's Transfer fields table lists `environment` as "Sometimes". The webhook rejects a TRANSFER without it (400, no write), so the source account keeps `tempo_premium` until its recorded expiry. Sample payloads differ on whether the field is always present (`mobile/supabase/README.md`).
+**Decision resolved.** Owner approved current production-state reconciliation for both source and destination accounts. Do not ask again whether to guess a revoke from a missing event field.
 
-**Recommended first option.** Keep fail-closed. Confirm the field's presence in a real sandbox transfer before changing anything.
+**Local implementation.** The new reader requests RevenueCat API v2 subscriptions explicitly filtered to production. Transfers reconcile each distinct supported UUID on both sides; sandbox events make no lookup/write. Failed or ambiguous provider reads return retryably without guessed writes. The app still uses its RevenueCat SDK entitlements, not this table. See `mobile/supabase/README.md` for bounds and ordering limits.
 
-**What changes for users/data.** Revoking when the field is missing could remove production access because of a sandbox transfer. Keeping fail-closed can leave a real transfer's source with access until expiry.
-
-**Default if unanswered.** Fail-closed (current code).
-
-**Exact approval needed.** Either "keep fail-closed" or "revoke when `environment` is absent". Both depend on the sandbox check.
+**Remaining gates, not unanswered policy.** Protected provider configuration, approved deployment and a live transfer check. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Concurrent ordering now uses a database sequence and atomic snapshot revision comparison, not per-instance milliseconds. Grace expiry still needs live-provider verification before server entitlement cutover. No provider setting or live entitlement was changed.
 
 ### 8. Lifetime or null-expiry purchases
 
@@ -125,37 +121,31 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 **Exact approval needed.** Owner confirms the catalog, or asks for a lifetime product to be handled before launch.
 
-### 9. Customer-support refunds revoke at once
+### 9. Customer-support refunds — current provider state approved
 
-**Status / evidence.** A `CANCELLATION` with `cancel_reason` `CUSTOMER_SUPPORT` ends access immediately. RevenueCat says a refund can leave the subscription active and recommends a `GET /subscribers` status check. No code reads the table to grant access today; the app uses the RevenueCat SDK.
+**Decision resolved.** Owner approved preserving Premium when RevenueCat still reports access and revoking only when a valid current production snapshot reports none. A refund is not by itself proof that access ended.
 
-**Recommended first option.** Keep immediate revocation. Add the status check before any code grants access from this table.
+**Local implementation.** Support refunds and supported ordinary production lifecycle events use the same bounded production reader as transfers, including missing/misleading event expiry and expiry while another subscription still grants access. Provider failures do not become revocation writes. Database snapshot revisions prevent stale reads from overwriting newer recorded state; the original event timestamp stays metadata. SDK-based client access remains unchanged.
 
-**Default if unanswered.** Immediate revocation (current code).
-
-**Exact approval needed.** Accept immediate revocation for now, or require the status check before launch.
+**Remaining gates.** Provider setup, approved deployment and live-refund checks, including real grace-period expiry behavior. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Do not re-present the already-approved refund rule as a question.
 
 ### 10. Production-only RevenueCat integration
 
-**Status / evidence.** RevenueCat can send webhooks for production only. The handler still rejects a missing `environment` (400) as a second safeguard.
+**Status / evidence.** RevenueCat can send webhooks for production only. Owner approved that intended setting; no provider change was made. Ordinary lifecycle events still require a production environment. Transfer/support-refund reconciliation separately enforces production in the provider lookup.
 
 **Recommended first option.** Configure the integration for production only, and keep the handler's environment check.
 
 **Default if unanswered.** The handler's check is the only safeguard. Nothing is configured yet, so nothing is sent.
 
-**Exact approval needed.** Owner confirms the production-only setup before any RevenueCat webhook is connected.
+**Remaining action.** Provision and verify the approved production-only setting only under separate provider/deployment authorization.
 
-### 11. Implicit session tokens on two other auth routes
+### 11. Email-link session injection — hardening approved
 
-**Status / evidence.** `tempo://auth/callback` and `tempo://reset-password` still accept URL-fragment session tokens. This predates this batch, and an existing test pins it. The OAuth route was restricted to PKCE codes only.
+**Decision resolved.** Owner delegated the safest choice. The local follow-up rejects raw session fields in either query or fragment before changing a session, removes implicit `setSession`, and stops logging callback URLs. PKCE exchanges, typed single-use token-hash verification, route restrictions and verified account ownership remain supported.
 
-**Recommended first option.** Restrict fragment-token acceptance on these routes too, after confirming that the Supabase email templates use PKCE or `token_hash`.
+**Configuration evidence.** A sanitized, read-only hosted Auth inspection confirmed the six Tempo redirect routes and ConfirmationURL placeholders in the custom email templates. It did not send an email, open a link, prove its runtime payload or change settings.
 
-**What changes for users/data.** A link with session tokens in its fragment could otherwise set a session on the device.
-
-**Default if unanswered.** Unchanged. Not tested on device.
-
-**Exact approval needed.** Owner approves the change, which needs a device run of the email confirmation and password reset flows.
+**User impact / remaining check.** Old implicit-session links are intentionally refused. Request fresh PKCE links and open them on the same iPhone that initiated the flow. Verify confirmation, email change and password reset on device; do not treat automated SDK-fake tests or template inspection as that proof. No further policy choice is needed.
 
 ### 12. Android OAuth device behavior — excluded from this release
 

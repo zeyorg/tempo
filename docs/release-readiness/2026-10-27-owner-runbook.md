@@ -1,15 +1,15 @@
 # Tempo publication and owner-run verification runbook
 
-**Purpose:** factual execution reference for later, explicitly approved owner actions. Nothing in this file authorizes a build, deployment, publication, App Store Connect edit, live purge, or schedule. No external action was performed.
+**Purpose:** factual execution reference for later, explicitly approved owner actions. Owner separately authorized the reviewed PR/main merge and its existing development/preview OTA workflow. Nothing in this file authorizes a native/cloud build, backend deployment, production/beta publication, App Store Connect edit, live purge, or schedule. No backend/provider/store write was performed. The read-only Auth configuration inspection below is not a live authentication-flow test.
 
 ## 1. Source map and current evidence
 
 | Item | Source-confirmed location/state | What remains unverified |
 |---|---|---|
-| Mobile app baseline | `C:/Users/ZEY/Desktop/tempo`, `main` at `de39ee289df63f933da855ae9c4a52863712fea8`. `mobile/package.json` lists Expo `~57.0.31`, RN `0.86.3`, RevenueCat SDK `^10.15.0`; billing module is `mobile/src/modules/revenueCat.ts`. | No tests or device run performed for this packet. Parent verification results remain pending; do not copy old suite totals forward. |
+| Mobile app baseline | Root main baseline `de39ee289df63f933da855ae9c4a52863712fea8`; current work is the local follow-up to published feature branch `3aaf6a7`, not a main merge. `mobile/package.json` lists Expo `~57.0.31`, RN `0.86.3`, RevenueCat SDK `^10.15.0`; billing module is `mobile/src/modules/revenueCat.ts`. | Current combined verification belongs in `tasks/todo.md`; historical totals are not evidence for subsequent code. No physical-device pass is claimed. |
 | EAS build profiles | `mobile/eas.json`: `development` is an internal development client and sets beta unlock false; `production` sets it false; `beta` sets it true. | EAS project environment and RevenueCat key values were not inspected. |
 | Current RevenueCat client key name | `mobile/src/modules/revenueCat.ts` reads `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`. | `mobile/eas.json` does not contain its value. Owner must check the protected EAS environment; never copy the value into these files or Linear. |
-| RevenueCat server webhook | A local webhook function, its migration and tests now exist on `claude/followup-ready-20261027` (HEAD `7401596`); they are not deployed. `TEM-305` remains Backlog until the code is merged, reviewed, and the owner gates are cleared. | Function slug, webhook-secret environment variable name, endpoint, deployment, and rollback are not established. Live Supabase state was not queried. |
+| RevenueCat server webhook | Function `revenuecat-webhook`, migrations `20261027012115_revenuecat_entitlements.sql` and `20261027071829_revenuecat_snapshot_order.sql`, production subscription reader and tests exist on `claude/followup-ready-20261027`. The code reconciles supported lifecycle events and reserves database snapshot revisions before lookup. This task has not deployed them or switched the app to server entitlements. | Protected v2 provider credentials, approved production-only integration, hosted migration/function verification, live transfer/refund behavior and rollback remain separate gates. Tracker status is not changed by local implementation. |
 | Unverified-account purge | `mobile/supabase/functions/purge-unverified-accounts/`; function auth setting in `mobile/supabase/config.toml` is `verify_jwt = false`; handler fails closed unless its own authorization check succeeds. | Per the task record it is not deployed or scheduled. No production status check or request was made. |
 | Public legal pages | Website source is the separate read-only checkout `C:/Users/ZEY/Desktop/tempo (1)`: tracked `privacy.html`, `terms.html`, and `vercel.json`; checkout HEAD `699884e58ed41aaa85e3b34aaf093d13f3ac38cb`. Live URLs are `https://focustempo.app/privacy.html` and `/terms.html`. | The `vercel.json` only shows the `/` rewrite; it does not prove the production deployment trigger. No publish command or Vercel project settings were inspected. |
 | Kept legal draft | `.worktrees/claude/TEM-276-privacy-draft/docs/legal/privacy-policy.md`, `terms-of-service.md`, and checklist are local, unpublished drafts. The worktree has uncommitted changes. | Draft is not counsel-approved and must not be copied wholesale over the website source. |
@@ -43,22 +43,34 @@ The first four are local validation commands. `npm run build:dev:ios` invokes `e
 
 No production archive, App Store submission, live purchase, or device run is authorized by the sandbox build approval.
 
-## 3. RevenueCat webhook: no executable deploy procedure yet
+## 3. RevenueCat webhook: protected setup and deployment still held
 
-`TEM-305` remains Backlog. The branch now contains a local webhook function (`revenuecat-webhook`), its migration and tests, none deployed. The server reads `REVENUECAT_WEBHOOK_AUTHORIZATION`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` by name only; values are never recorded in these files. The issue says the owner will provision a secret through the approved secret path, the exact key name is now in the branch's implementation (`REVENUECAT_WEBHOOK_AUTHORIZATION`), but nothing has been provisioned.
+Owner approved current-state reconciliation for transfers and support refunds. This resolves those policy questions; it does not authorize deployment, credential provisioning, a hosted migration, or client entitlement cutover. Source and destination accounts are checked using production-filtered RevenueCat API v2 subscriptions; the app still reads its RevenueCat SDK.
 
-Therefore, **do not run a deploy or provision a webhook secret from this baseline**. Do not invent a function slug, secret key, project endpoint, or rollback command. Do not confuse the client key `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` with a server webhook secret.
+The code-defined function is `revenuecat-webhook`, project reference is `spzhyejksfcwwzhxldjr`, and migrations are `20261027012115_revenuecat_entitlements.sql` then `20261027071829_revenuecat_snapshot_order.sql`. Both migrations must be applied under separate approval before deploying the updated function. The new allocator/writer RPCs are `reserve_revenuecat_snapshot_order` and `record_revenuecat_entitlement_snapshot`; the legacy writer cannot overwrite a snapshot-ordered row. Server configuration names are:
 
-Before `TEM-305` can be deployed, its reviewed implementation must specify:
+- `REVENUECAT_WEBHOOK_AUTHORIZATION`: shared private webhook Authorization value.
+- `REVENUECAT_SECRET_API_KEY`: a **v2**, server-only secret with `customer_information:subscriptions:read` permission. A v1 key or public iOS SDK key is not a substitute.
+- `REVENUECAT_PROJECT_ID`: provider project ID, not the Supabase project reference.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: server RPC configuration.
 
-- exact Edge Function slug, authorization scheme, and environment-variable name;
-- migration identifiers and safe forward/rollback behavior;
-- exact project reference and CLI version/command;
-- a secret-provisioning path that keeps the value out of the repository, Linear, and logs;
-- tests for rejected requests, valid/replayed events, and client write restrictions;
-- an owner-approved Sandbox webhook verification plan and recovery/rollback steps.
+No credential value belongs in chat, source, a task file, test log or `EXPO_PUBLIC_*`. A presence-only local check found the three RevenueCat server variables absent from this session; that is not evidence about hosted secret settings. No provider credentials were provisioned and no authenticated RevenueCat API call was made.
 
-A future deployment command can only be filled in after those names exist in merged source. No deploy, secret write, webhook request, or live entitlement test was performed.
+After separate authorization, the remaining sequence is:
+
+1. Finish independent review and combined local checks. Read the reader's bounds, expiry/grace and ordering limits in `mobile/supabase/README.md`; do not equate fake-transport tests with provider compatibility.
+2. Provision the named server configuration through the approved protected mechanism and verify the intended provider project and least-privilege v2 permission without printing values. Keep the approved production-only webhook setting separate from the iOS Sandbox purchase plan.
+3. Inspect hosted migration history, function state and grants through the Supabase CLI, reconciling drift before applying only the approved migration. Preserve a real rollback target before any deployment; no tested deployed rollback exists from this work.
+4. With explicit migration/function approval, deploy only this reviewed function and migration, then read back the live source, authorization behavior and final grants. Check rejected authorization, production access, inactive access, replay and failure/retry behavior in the intended environment.
+5. Independently verify purchase/restore/transfer/refund behavior and production/sandbox isolation with approved disposable test identities. Sandbox events are deliberately ignored by this production table; no production account may be revoked to demonstrate a test. Client cutover and beta grants remain a different task.
+
+No deploy command, secret write, webhook invocation, live entitlement test or client switch was executed here.
+
+### Email-link follow-up on iPhone
+
+A read-only hosted Auth inspection confirmed confirmation-required email and the six Tempo redirects; email templates use ConfirmationURL placeholders. No templates/settings were changed and no email was sent. The local callback change rejects raw session fields and retains PKCE/typed token-hash verification.
+
+After the reviewed code is available in an approved iOS build, use a disposable account to request fresh confirmation, email-change and password-reset links on that same iPhone. Open each there, confirm the intended account/flow, and check an expired/reused link is refused. Check OAuth still exchanges once. Older implicit-token links are intentionally unsupported. Do not send any link payload, password, code or token to the agent; record only pass/fail and sanitized symptoms. This supplements, and does not rewrite, the existing device checklist.
 
 ## 4. Unverified-account purge: deploy, dry run, live run, schedule are separate
 
