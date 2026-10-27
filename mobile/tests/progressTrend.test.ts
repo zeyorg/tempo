@@ -158,3 +158,53 @@ test('return-rate trend: a rep saved Escaped is not a return even when its urge 
   assert.ok(returnRate, 'expected a returnRate metric');
   assert.strictEqual(returnRate!.series[returnRate!.series.length - 1], 0);
 });
+
+function emergencyUrgeRep(weeksAgo: number, durationSeconds: number, route: 'Phone' | 'Email'): SessionData {
+  seq += 1;
+  const startTime = weekStart(weeksAgo);
+  return {
+    id: `pt-emergency-${seq}`,
+    type: 'Focus',
+    mode: 'Light',
+    depth: 'Shallow',
+    startTime,
+    endTime: startTime + durationSeconds * 1000,
+    durationSeconds,
+    targetDurationMinutes: 0,
+    goal: 'Emergency urge surf',
+    outcome: 'completed',
+    isEmergencyUrge: true,
+    actualEscapeRoute: route,
+    pauses: [{
+      type: 'urge',
+      startTime,
+      durationSeconds: 30,
+      pausedAtElapsedSeconds: 0,
+      returnedToFocusAtElapsedSeconds: 30,
+    }],
+  };
+}
+
+test('emergency urge surfs do not add focus return attempts in the progress trend', () => {
+  const ordinary = [
+    { ...urgeRep(0, 5), outcome: 'failed' as const },
+    { ...urgeRep(1, 7), outcome: 'returned' as const },
+    { ...urgeRep(2, 8), outcome: 'returned' as const },
+    { ...urgeRep(3, 6), outcome: 'returned' as const },
+    { ...urgeRep(4, 9), outcome: 'failed' as const },
+    { ...urgeRep(5, 10), outcome: 'returned' as const },
+  ];
+  const baseline = getProgressTrend(ordinary);
+  const withEmergencySurfs = getProgressTrend([
+    ...ordinary,
+    emergencyUrgeRep(0, 30, 'Phone'),
+    emergencyUrgeRep(4, 90, 'Email'),
+  ]);
+  const baselineReturns = baseline.metrics.find(m => m.key === 'returnRate');
+
+  assert.ok(baseline.hasData, 'ordinary focus reps produce trend data');
+  assert.ok(baselineReturns, 'ordinary urge reps produce a return-rate trend');
+  assert.strictEqual(baselineReturns!.series[baselineReturns!.series.length - 1], 0);
+  assert.strictEqual(baselineReturns!.series[baselineReturns!.series.length - 2], 1);
+  assert.deepStrictEqual(withEmergencySurfs, baseline);
+});

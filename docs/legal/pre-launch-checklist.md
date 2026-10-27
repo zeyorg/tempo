@@ -1,6 +1,20 @@
 # Pre-Launch Legal & Vendor Checklist
 
-Not blockers for TestFlight. These need to be resolved before Tempo goes to general App Store availability — track them here as a single list instead of scattered notes across the privacy policy and terms.
+This is a local review checklist, not legal approval or a publication. Historical vendor-planning sections below are retained; the current verified follow-up takes precedence where they conflict. An accurate public Privacy Policy URL is still an external-TestFlight preparation item (see Hosting & App Store Connect).
+
+## Current verified follow-up (2026-10-26) — unpublished
+
+- Website source is the separate `C:/Users/ZEY/Desktop/tempo (1)` checkout, repository `zeydev/tempo-web`. The app opens `https://focustempo.app/privacy.html` and `https://focustempo.app/terms.html`; editing these Markdown copies does not publish those pages.
+- Read-only checks of both served pages on October 26 still show under-13/13+ wording. Both app-repo policy copies below also retain the old wording; do not treat them as the 16+ draft.
+- The recorded product decision is a **16+ minimum**, with counsel confirmation and publishing still pending (`tasks/goal-questions.md`, authoritative October 23 decision section). The owner expressed uncertainty on October 26, so retain 16+ as the draft direction, not fresh publication approval.
+- The newest unpublished age/vendor drafts remain in the kept `TEM-276-privacy-draft` worktree. Featurebase disclosure edits are backed up in `C:/Users/ZEY/Desktop/tempo-worktree-archive/2026-10-26/TEM-321/uncommitted-tracked.patch`. Reconcile these into one reviewed version rather than replacing either blindly.
+- [ ] Confirm the final minimum age with the owner and legal reviewer; revise Terms summary/Eligibility and Privacy children's section together in the website source, with an approved effective date and any required notice. Do not claim DOB checks or age verification: the signup flow does not perform them.
+- [ ] Review App Store age-rating answers separately; a contractual 16+ minimum does not automatically set the store's rating.
+- [ ] Review this **proposed retention sentence**, not yet in force: “If you sign up using only email and never verify it, we may delete your account after it has remained unverified for more than 30 days.” The code measures age from the sole email identity's creation time, excludes verified/anonymous/non-email accounts, and checks eligibility again before deletion. It does not promise deletion at an exact time.
+- [ ] Keep the unverified-account purge held until disclosure and approval, followed by a dry run and an explicitly approved live invocation/schedule. Default calls are dry runs; each live run deletes at most 100 eligible accounts. No deployment or scheduling was performed in this follow-up.
+- [ ] Re-read the actual hosted policy and terms after any separately approved publication. Until then, the served 13+ text remains unchanged; this checklist is not a policy update.
+
+No website source, policy publication, store-console setting, or live account data was changed by this follow-up.
 
 ## RevenueCat — not set up yet
 
@@ -8,7 +22,7 @@ Referenced throughout Privacy Policy §1/§3 and Terms of Service §3/§7 as "pl
 
 Before it goes live:
 - [x] Create a RevenueCat account and project (project `Tempo` exists)
-- [ ] Integrate the RevenueCat SDK in `mobile/src`: code is on branch `claude/TEM-297-revenuecat-sdk` (not merged to main), unit tests pass, on-device Test Store test still pending
+- [x] Integrate the RevenueCat SDK in `mobile/src`: merged to main in PR #159; later trial-reminder work is also merged. On-device sandbox verification remains a separate owner step; code presence does not prove live purchases work.
 - [ ] Create the App Store subscriptions, connect them to RevenueCat (`rc setup apple`), and attach them to `tempo_premium`
 - [ ] Accept/execute RevenueCat's DPA in their dashboard
 - [x] Production EAS profile sets `EXPO_PUBLIC_BETA_PREMIUM_UNLOCK` to `false` (checked 2026-10-22). `PAYWALL_LIVE` is derived from that flag (`mobile/src/shared/constants/paywall.ts:8`), so it is true only in builds with the beta flag on. Do not hardcode it to `true`; that would turn beta free access on in production.

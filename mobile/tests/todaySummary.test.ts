@@ -56,3 +56,41 @@ test('getTodaySummary excludes sessions from a different day than the reference'
   const summary = getTodaySummary([todayRep, yesterdayRep], today);
   assert.strictEqual(summary.focusCount, 1);
 });
+
+test('emergency urge routes do not change the main or latest route in today summary', () => {
+  const referenceTime = Date.now();
+  const date = new Date(referenceTime);
+  const at = (hour: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0, 0, 0).getTime();
+  const ordinary = [
+    session({ id: 'today-phone', startTime: at(8), actualEscapeRoute: 'Phone' }),
+    session({ id: 'today-email', startTime: at(9), actualEscapeRoute: 'Email' }),
+  ];
+  const emergencySurfs = [
+    session({
+      id: 'today-emergency-short',
+      startTime: at(10),
+      durationSeconds: 30,
+      isEmergencyUrge: true,
+      actualEscapeRoute: 'Other',
+      pauses: [{ type: 'urge', startTime: at(10), durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
+    }),
+    session({
+      id: 'today-emergency-legacy',
+      startTime: at(11),
+      durationSeconds: 90,
+      isEmergencyUrge: true,
+      actualEscapeRoute: 'Other',
+      pauses: [{ type: 'urge', startTime: at(11), durationSeconds: 30, pausedAtElapsedSeconds: 0, returnedToFocusAtElapsedSeconds: 30 }],
+    }),
+  ];
+
+  const baseline = getTodaySummary(ordinary, referenceTime);
+  const withEmergencySurfs = getTodaySummary([...ordinary, ...emergencySurfs], referenceTime);
+
+  assert.strictEqual(baseline.mainRoute, 'Phone');
+  assert.strictEqual(baseline.latestRoute, 'Email');
+  assert.strictEqual(withEmergencySurfs.mainRoute, baseline.mainRoute);
+  assert.strictEqual(withEmergencySurfs.latestRoute, baseline.latestRoute);
+  assert.strictEqual(withEmergencySurfs.focusCount, baseline.focusCount);
+  assert.strictEqual(withEmergencySurfs.emergencyUrges, 2);
+});

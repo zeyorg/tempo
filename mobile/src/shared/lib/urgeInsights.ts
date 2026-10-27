@@ -56,19 +56,13 @@ function isLiveFocus(session: SessionData) {
 export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
   const live = sessions.filter(isLiveFocus);
   const urgeSessions = live.filter(s => getUrgeCount(s) > 0 || getActualEscapeRoutes(s).length > 0);
-  const emergency = sessions.filter(s => s.isEmergencyUrge);
   const totalUrges = urgeSessions.reduce((sum, session) => {
     const routeFallback = getActualEscapeRoutes(session).length > 0 ? 1 : 0;
     return sum + Math.max(getUrgeCount(session), routeFallback);
-  }, 0) + emergency.length;
+  }, 0);
 
   const routeCounts = new Map<EscapeRoute, number>();
   for (const s of urgeSessions) {
-    for (const r of getActualEscapeRoutes(s)) {
-      routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
-    }
-  }
-  for (const s of emergency) {
     for (const r of getActualEscapeRoutes(s)) {
       routeCounts.set(r, (routeCounts.get(r) || 0) + 1);
     }
@@ -85,12 +79,11 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
 
   // Return rate: among focus reps that had at least one urge, how many were saved as Returned (R2-Q57).
   const attemptsCount = live.filter(s => getUrgeCount(s) > 0).length;
-  const returnsCount = live.filter(s => getUrgeCount(s) > 0 && getRepStatus(s) === 'returned').length
-    + emergency.length; // emergency urges always counted as returns once saved
-  const returnAttempts = attemptsCount + emergency.length;
+  const returnsCount = live.filter(s => getUrgeCount(s) > 0 && getRepStatus(s) === 'returned').length;
+  const returnAttempts = attemptsCount;
   const returnRate = returnAttempts > 0 ? returnsCount / returnAttempts : null;
 
-  // Hour-of-day distribution of urges (live + emergency)
+  // Hour-of-day distribution of focus-rep urges
   const hourBuckets: UrgeHourBucket[] = Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
   const recordUrgeAt = (timestamp: number) => {
     const h = new Date(timestamp).getHours();
@@ -100,9 +93,6 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
     for (const p of s.pauses || []) {
       if (p.type === 'urge') recordUrgeAt(p.startTime);
     }
-  }
-  for (const s of emergency) {
-    recordUrgeAt(s.startTime);
   }
   const peakHour = hourBuckets.reduce<{ count: number; hour: number | null }>(
     (best, b) => (b.count > best.count ? { count: b.count, hour: b.hour } : best),
@@ -121,11 +111,6 @@ export function getUrgeInsights(sessions: SessionData[]): UrgeInsights {
     const status = getRepStatus(s);
     for (const r of getActualEscapeRoutes(s)) {
       upsert(r, status === 'returned' ? 'returned' : 'failed');
-    }
-  }
-  for (const s of emergency) {
-    for (const r of getActualEscapeRoutes(s)) {
-      upsert(r, 'returned');
     }
   }
   const routeOutcomeList = Array.from(routeOutcomes.values()).sort((a, b) => b.total - a.total);

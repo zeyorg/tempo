@@ -100,13 +100,6 @@ export function getProgressTrend(sessions: SessionData[]): ProgressTrend {
     const idx = windowIndex(s.startTime);
     if (idx < 0) continue;
 
-    if (s.isEmergencyUrge) {
-      // An emergency urge that was saved is an attempt that ended in a return.
-      buckets[idx].attempts += 1;
-      buckets[idx].returns += 1;
-      continue;
-    }
-
     if (!isLiveFocus(s)) continue;
     buckets[idx].minutes += (s.durationSeconds || 0) / 60;
 
