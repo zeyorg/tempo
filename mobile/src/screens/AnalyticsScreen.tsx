@@ -217,6 +217,7 @@ export function AnalyticsView({
   onOpenSignUp,
   onOpenSignIn,
   accountEmail,
+  hasVerifiedAccount,
   syncStatus,
   onUpgrade,
   onRestorePurchases,
@@ -234,6 +235,7 @@ export function AnalyticsView({
   onOpenSignUp?: () => void;
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
+  hasVerifiedAccount: boolean;
   syncStatus?: CloudSyncStatus;
   onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
   onRestorePurchases?: () => Promise<RevenueCatResult>;
@@ -375,7 +377,7 @@ export function AnalyticsView({
     return (
       <>
         <Screen>
-          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+          <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} hasVerifiedAccount={hasVerifiedAccount} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
           <ProgressEmptyState
             onNavigateToDashboard={onNavigateToDashboard}
             onUnlock={!premium ? () => setPremiumAnalyticsPaywallOpen(true) : undefined}
@@ -397,7 +399,7 @@ export function AnalyticsView({
   return (
     <>
     <Screen>
-      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
+      <ProfileHeader level={stamina.level} targetMinutes={stamina.currentDurationTarget} repsToday={today.focusCount} consistencyLabel={consistency.label} consistencyCompactLabel={consistency.compactLabel} onOpenSettings={onOpenSettings} onOpenSignUp={onOpenSignUp} onOpenSignIn={onOpenSignIn} accountEmail={accountEmail} hasVerifiedAccount={hasVerifiedAccount} syncStatus={syncStatus} premium={premium} onUpgrade={onUpgrade ? () => setPremiumAnalyticsPaywallOpen(true) : undefined} />
       {!premium && (
         <>
           <StaminaCard stamina={stamina} focusTank={focusTank} premium={premium} onPress={() => setLevelSheetOpen(true)} onFocusTankPress={() => setFocusTankSheetOpen(true)} />
@@ -737,6 +739,7 @@ function ProfileHeader({
   onOpenSignUp,
   onOpenSignIn,
   accountEmail,
+  hasVerifiedAccount,
   syncStatus,
   premium,
   onUpgrade,
@@ -750,6 +753,7 @@ function ProfileHeader({
   onOpenSignUp?: () => void;
   onOpenSignIn?: () => void;
   accountEmail?: string | null;
+  hasVerifiedAccount: boolean;
   syncStatus?: CloudSyncStatus;
   premium?: boolean;
   onUpgrade?: () => void;
@@ -799,10 +803,10 @@ function ProfileHeader({
         <IdentityChip icon={Target} value={`${formatDurationLabel(targetMinutes)} range`} tint={CLAY} />
         <IdentityChip icon={CalendarDays} value={consistencyCompactLabel} tint={EMBER} accessibilityLabel={`Weekly consistency: ${consistencyLabel}`} />
       </View>
-      {accountEmail ? (
+      {accountEmail || hasVerifiedAccount ? (
         <View className="mt-5">
-          <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">Signed in as</Text>
-          <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail}</Text>
+          <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">{accountEmail ? 'Signed in as' : 'Signed in'}</Text>
+          <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail || 'Tempo account'}</Text>
           {syncPresentation && SyncStatusIcon ? (
             <View
               accessible

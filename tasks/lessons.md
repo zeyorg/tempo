@@ -19,3 +19,5 @@
 - When an online best-practice audit exposes safe, in-scope hardening work, carry those findings through implementation and fresh verification. Separate genuinely blocked provider/plan or physical-device checks instead of leaving actionable fixes as a report.
 - Do not infer that an emergency urge surf counts as a Clean rep from its stored `completed` value. Trace `isEmergencyUrge` through each metric consumer, preserve the storage/history contract, and test actual displayed totals.
 - Report npm audit results from the exact retained manifest and lockfile. Label scratch `npm audit fix` experiments separately, and never present their lower count as the applied candidate's result.
+- Keep current release gates scoped to iOS when Zey says Android is not being built. Android source existing in the repo is not authorization to add Android builds or owner QA requirements.
+- When Zey approves a plain-language engineering recommendation, record it as resolved and implement it; do not re-present its internal API or policy details as unanswered owner choices.

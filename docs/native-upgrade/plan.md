@@ -1,4 +1,6 @@
-# Native Upgrade Plan: Expo SDK 56 + Inline Swift/Kotlin Modules
+# Historical Native Upgrade Plan: Expo SDK 54 → 56 (Superseded)
+
+> Current source baseline `de39ee2` uses Expo `~57.0.31` and React Native `0.86.3`; the inline native modules already exist. This file preserves the earlier upgrade plan, not current setup instructions. Do not run its SDK 54/55/56 steps or assume its build cost/availability claims are current. Use `mobile/package.json`, `mobile/eas.json`, the release-readiness checkpoint and the owner device checklist. A cloud build requires explicit owner approval.
 
 **Goal:** Upgrade Tempo from Expo SDK 54 to SDK 56, then use SDK 56's inline native module system to build Live Activities (lock-screen timer) and rich CoreHaptics patterns — two features that are out of reach in pure React Native.
 

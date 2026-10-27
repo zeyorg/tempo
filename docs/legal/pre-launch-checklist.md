@@ -10,24 +10,24 @@ This is a local review checklist, not legal approval or a publication. Historica
 - The newest unpublished age/vendor drafts remain in the kept `TEM-276-privacy-draft` worktree. Featurebase disclosure edits are backed up in `C:/Users/ZEY/Desktop/tempo-worktree-archive/2026-10-26/TEM-321/uncommitted-tracked.patch`. Reconcile these into one reviewed version rather than replacing either blindly.
 - [ ] Confirm the final minimum age with the owner and legal reviewer; revise Terms summary/Eligibility and Privacy children's section together in the website source, with an approved effective date and any required notice. Do not claim DOB checks or age verification: the signup flow does not perform them.
 - [ ] Review App Store age-rating answers separately; a contractual 16+ minimum does not automatically set the store's rating.
-- [ ] Review this **proposed retention sentence**, not yet in force: “If you sign up using only email and never verify it, we may delete your account after it has remained unverified for more than 30 days.” The code measures age from the sole email identity's creation time, excludes verified/anonymous/non-email accounts, and checks eligibility again before deletion. It does not promise deletion at an exact time.
+- [ ] Review this **proposed disclosure sentence**, not yet in force: “If you sign up using only email and never verify it, we may delete your account after it has remained unverified for more than 30 days.” The 30-day rule was already owner-approved; do not ask for that threshold again. The code measures age from the sole email identity's creation time, excludes verified/anonymous/non-email accounts, and checks eligibility again before deletion. It does not promise deletion at an exact time.
 - [ ] Keep the unverified-account purge held until disclosure and approval, followed by a dry run and an explicitly approved live invocation/schedule. Default calls are dry runs; each live run deletes at most 100 eligible accounts. No deployment or scheduling was performed in this follow-up.
 - [ ] Re-read the actual hosted policy and terms after any separately approved publication. Until then, the served 13+ text remains unchanged; this checklist is not a policy update.
 
 No website source, policy publication, store-console setting, or live account data was changed by this follow-up.
 
-## RevenueCat — not set up yet
+## RevenueCat — integration merged; live verification pending
 
-Referenced throughout Privacy Policy §1/§3 and Terms of Service §3/§7 as "planned, not yet active." Nothing to fix in the documents until this actually happens — they already describe it correctly as future-tense.
+The hosted Privacy Policy §1/§3 and Terms §3/§7 still describe subscriptions as planned/not purchasable. That is not evidence that the SDK is missing: the app integration is on main. Reconcile the legal wording with the actual release configuration before paid launch; do not publish a policy change from this checklist alone.
 
 Before it goes live:
 - [x] Create a RevenueCat account and project (project `Tempo` exists)
 - [x] Integrate the RevenueCat SDK in `mobile/src`: merged to main in PR #159; later trial-reminder work is also merged. On-device sandbox verification remains a separate owner step; code presence does not prove live purchases work.
-- [ ] Create the App Store subscriptions, connect them to RevenueCat (`rc setup apple`), and attach them to `tempo_premium`
+- [ ] Revalidate the recorded App Store subscriptions and their RevenueCat `tempo_premium` attachment during sandbox testing. TEM-278 records the three products and prices as configured; do not treat this unchecked runtime gate as a claim that no products were created.
 - [ ] Accept/execute RevenueCat's DPA in their dashboard
 - [x] Production EAS profile sets `EXPO_PUBLIC_BETA_PREMIUM_UNLOCK` to `false` (checked 2026-10-22). `PAYWALL_LIVE` is derived from that flag (`mobile/src/shared/constants/paywall.ts:8`), so it is true only in builds with the beta flag on. Do not hardcode it to `true`; that would turn beta free access on in production.
 - [ ] Once live, update Privacy Policy §1 ("Subscription data"), §3 (vendor table), Terms of Service §3 and §7 from "not yet available" back to present tense
-- [ ] Revisit the account-system finding from this same audit: premium status (`preferences.onboardingPaywallChoice`) is currently a client-writable field with no server-side purchase verification — before real money is involved, this needs either server-side receipt verification or entitlement data moved out of the freely-writable `preferences` column
+- [ ] Complete server-side entitlement/webhook follow-through (TEM-305) before paid rollout. The current app already checks the RevenueCat entitlement: a client-written plan preference alone does not grant Premium when beta unlock is off (`mobile/src/shared/lib/premium.ts`). Any server migration/deployment, client cutover or beta-grant change needs its own approved gate; local preparation is not a production entitlement service.
 
 ## PostHog — not set up yet
 
@@ -50,7 +50,7 @@ Before it goes live:
 - [ ] Deploy the merged `privacy.html` / `terms.html` to focustempo.app (pending your go-ahead on the actual deploy step)
 - [ ] Add the Privacy Policy URL to App Store Connect → TestFlight → Test Information (needed before adding external testers)
 - [ ] Fill in App Store Connect's App Privacy ("nutrition label") form to match the published policy
-- [ ] Link `terms.html` in App Store Connect's "Terms of Use (EULA)" metadata field
+- [ ] If the owner chooses a custom EULA for paid launch, enter the approved agreement **text** in the applicable App Store Connect License Agreement fields (TEM-273), after checking the live console. A `terms.html` URL is not the custom agreement text. No console change is authorized here.
 - [ ] Beta App Description + feedback email in Test Information
 
 ## Attorney review

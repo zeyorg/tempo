@@ -131,14 +131,383 @@ test('deleteAccount maps not_configured to the unavailable message', async () =>
   });
 });
 
-test('auth callback parser distinguishes recovery from email confirmation links', () => {
+test('permanent auth identity does not require email and rejects anonymous or missing users', () => {
+  const { isPermanentAuthUser } = require('../src/supabase/auth');
+
+  assert.strictEqual(typeof isPermanentAuthUser, 'function');
+  assert.strictEqual(isPermanentAuthUser({ id: 'account-no-email', is_anonymous: false }), true);
+  assert.strictEqual(isPermanentAuthUser({ id: 'anonymous', is_anonymous: true }), false);
+  assert.strictEqual(isPermanentAuthUser({ id: '', is_anonymous: false }), false);
+  assert.strictEqual(isPermanentAuthUser(null), false);
+});
+
+test('auth callback parser recognizes only canonical Tempo routes and preserves recovery precedence', () => {
   const { getAuthCallbackKind } = require('../src/supabase/auth');
 
   assert.strictEqual(getAuthCallbackKind('tempo://reset-password?code=pkce'), 'recovery');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=recovery&token_hash=abc'), 'recovery');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=signup&token_hash=abc'), 'confirmation');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=email_change&token_hash=abc'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback?code=oauth'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('exp+tempo://auth-callback?code=oauth'), 'confirmation');
   assert.strictEqual(getAuthCallbackKind('tempo://profile'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://profile?type=recovery'), null);
+  assert.strictEqual(getAuthCallbackKind('https://outside.example/auth/callback?type=signup'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://outside.example/auth/callback?type=recovery'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://reset-password?type=signup'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback?type=recovery&code=x'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback#type=recovery'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://user@auth-callback?code=x'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback:8080?code=x'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback/'), 'confirmation');
+});
+
+test('OAuth auth-callback fallback without a type verifies the exchanged session', async () => {
+  let exchangedCode: string | undefined;
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchangedCode = code;
+        return { data: { session: { user: { id: 'account-a' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-a', email: null, is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?code=oauth-code'), {
+      ok: true,
+      kind: 'confirmation',
+      userId: 'account-a',
+      email: null,
+    });
+  });
+  assert.strictEqual(exchangedCode, 'oauth-code');
+});
+
+test('email-confirmation and recovery PKCE links establish their verified sessions', async () => {
+  const exchangedCodes: string[] = [];
+  let sessionUserId = '';
+  const users: Record<string, { id: string; email: string }> = {
+    'confirmation-code': { id: 'confirmed-account', email: 'confirmed@example.com' },
+    'recovery-code': { id: 'recovered-account', email: 'recovered@example.com' },
+  };
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchangedCodes.push(code);
+        sessionUserId = users[code].id;
+        return { data: { session: { user: { id: sessionUserId } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { ...Object.values(users).find(user => user.id === sessionUserId), is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth/callback?code=confirmation-code'), {
+      ok: true, kind: 'confirmation', userId: 'confirmed-account', email: 'confirmed@example.com',
+    });
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://reset-password?code=recovery-code'), {
+      ok: true, kind: 'recovery', userId: 'recovered-account', email: 'recovered@example.com',
+    });
+  });
+  assert.deepStrictEqual(exchangedCodes, ['confirmation-code', 'recovery-code']);
+});
+
+test('a token-hash email confirmation remains a verified permanent-user session', async () => {
+  const otpRequests: unknown[] = [];
+  await withStubbedClient({
+    auth: {
+      verifyOtp: async (request: unknown) => {
+        otpRequests.push(request);
+        return { data: { session: { user: { id: 'confirmed-account' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'confirmed-account', email: 'confirmed@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth/callback?type=signup&token_hash=confirmation-hash'), {
+      ok: true, kind: 'confirmation', userId: 'confirmed-account', email: 'confirmed@example.com',
+    });
+  });
+  assert.deepStrictEqual(otpRequests, [{ token_hash: 'confirmation-hash', type: 'signup' }]);
+});
+
+test('the auth-callback route accepts only a code, so hash tokens and token_hash cannot set a session', async () => {
+  let setSessionCalls = 0;
+  let verifyOtpCalls = 0;
+  await withStubbedClient({
+    auth: {
+      setSession: async () => {
+        setSessionCalls += 1;
+        return { data: { session: { user: { id: 'attacker-account' } } }, error: null };
+      },
+      verifyOtp: async () => {
+        verifyOtpCalls += 1;
+        return { data: { session: { user: { id: 'attacker-account' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'attacker-account', email: null, is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    const incomplete = { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback#access_token=A&refresh_token=R'), incomplete);
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?token_hash=abc&type=signup'), incomplete);
+  });
+  assert.strictEqual(setSessionCalls, 0);
+  assert.strictEqual(verifyOtpCalls, 0);
+});
+
+test('a URL on the auth-callback route with no code and no tokens is rejected without any session call', async () => {
+  const calls: string[] = [];
+  const recordCall = (name: string) => async () => { calls.push(name); return { data: { session: null, user: null }, error: null }; };
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: recordCall('exchangeCodeForSession'),
+      verifyOtp: recordCall('verifyOtp'),
+      setSession: recordCall('setSession'),
+      getUser: recordCall('getUser'),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?error=access_denied&error_description=x'), {
+      ok: false,
+      message: 'This account link is incomplete or expired. Request a new link.',
+    });
+  });
+  assert.deepStrictEqual(calls, []);
+});
+
+test('OAuth callback failures log static markers instead of redirect values', async () => {
+  const callbacks = [
+    {
+      url: 'tempo://auth-callback?state=opaque-code-value&nonce=opaque-token-value',
+      outcome: { ok: false, message: 'No authorization code returned.' },
+      warning: '[tempo] OAuth redirect had no code and no error',
+    },
+    {
+      url: 'tempo://auth-callback?error_description=opaque-code-value',
+      outcome: { ok: false, message: 'Sign-in failed. Please try again.' },
+      warning: '[tempo] OAuth redirect returned an error',
+    },
+    {
+      url: 'tempo://auth-callback?code=opaque-code-value',
+      outcome: { ok: false, message: 'Sign-in failed. Please try again.' },
+      warning: '[tempo] OAuth code exchange failed',
+    },
+  ];
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async () => ({
+          data: { session: null }, error: { message: 'Rejected opaque-code-value opaque-token-value' },
+        }),
+      },
+    }, async () => {
+      for (const callback of callbacks) {
+        const { signInWithOAuth } = loadAuth({
+          openAuthSessionAsync: async () => ({ type: 'success', url: callback.url }),
+        });
+        assert.deepStrictEqual(await signInWithOAuth('apple'), callback.outcome);
+      }
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.ok(
+    warnings.length === callbacks.length && callbacks.every((callback, index) =>
+      warnings[index]?.length === 1 && warnings[index][0] === callback.warning),
+    'OAuth callback warnings contain static markers only',
+  );
+});
+
+test('OAuth browser redirects with raw session fields do not exchange a mixed PKCE code', async () => {
+  const exchanges: string[] = [];
+  const callbacks = [
+    'tempo://auth-callback?code=pkce-code&access_token=raw-access-token',
+    'tempo://auth-callback?code=pkce-code&refresh_token=raw-refresh-token',
+    'tempo://auth-callback?code=pkce-code&token_type=bearer',
+    'tempo://auth-callback?code=pkce-code#access_token=raw-access-token',
+    'tempo://auth-callback?code=pkce-code#refresh_token=raw-refresh-token',
+    'tempo://auth-callback?code=pkce-code#token_type=bearer',
+  ];
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          return { data: { session: { user: { id: 'url-account' } } }, error: null };
+        },
+      },
+    }, async () => {
+      for (const url of callbacks) {
+        const { signInWithOAuth: signIn } = loadAuth({
+          openAuthSessionAsync: async () => ({ type: 'success', url }),
+        });
+        assert.deepStrictEqual(await signIn('apple'), { ok: false, message: 'Sign-in failed. Please try again.' });
+      }
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(exchanges, []);
+  assert.ok(
+    warnings.length === callbacks.length && warnings.every(parts =>
+      parts.length === 1 && parts[0] === '[tempo] OAuth redirect contained raw session token parameters'),
+    'mixed OAuth callbacks log static markers only',
+  );
+});
+
+test('OAuth browser success exchanges only callbacks matching the exact generated return URL route', async () => {
+  const redirects = [
+    { redirectTo: 'tempo://auth-callback', callback: 'tempo://auth-callback?code=tempo-code', code: 'tempo-code' },
+    { redirectTo: 'exp+tempo://auth-callback', callback: 'exp+tempo://auth-callback?code=dev-code', code: 'dev-code' },
+    {
+      redirectTo: 'exp://192.168.1.20:8081/--/auth-callback?release-channel=dev',
+      callback: 'exp://192.168.1.20:8081/--/auth-callback?release-channel=dev&code=expo-go-code',
+      code: 'expo-go-code',
+    },
+  ];
+
+  for (const { redirectTo, callback, code } of redirects) {
+    const exchanges: string[] = [];
+    let requestedRedirect: string | undefined;
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async (request: unknown) => {
+          requestedRedirect = (request as { options: { redirectTo: string } }).options.redirectTo;
+          return { data: { url: 'https://appleid.example/authorize' }, error: null };
+        },
+        exchangeCodeForSession: async (receivedCode: string) => {
+          exchanges.push(receivedCode);
+          return { data: { session: { user: { id: `account-${receivedCode}` } } }, error: null };
+        },
+      },
+    }, async () => {
+      const { signInWithOAuth } = loadAuth({
+        createURL: path => {
+          assert.strictEqual(path, 'auth-callback');
+          return redirectTo;
+        },
+        openAuthSessionAsync: async () => ({ type: 'success', url: callback }),
+      });
+      assert.deepStrictEqual(await signInWithOAuth('apple'), { ok: true, userId: `account-${code}` });
+    });
+    assert.strictEqual(requestedRedirect, redirectTo);
+    assert.deepStrictEqual(exchanges, [code]);
+  }
+});
+
+test('OAuth browser callbacks with a mismatched route or unrelated auth type never mutate session state', async () => {
+  const callbacks = [
+    { redirectTo: 'tempo://auth-callback', url: 'https://auth-callback?code=bad-scheme' },
+    { redirectTo: 'tempo://auth-callback', url: 'evil+tempo://auth-callback?code=bad-protocol' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://wrong-host/auth-callback?code=bad-host' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback.evil?code=suffix-lookalike' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback/extra?code=bad-path' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://user@auth-callback?code=user-info' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback:8080?code=bad-port' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth/callback?code=email-confirmation-route' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://reset-password?code=recovery-route' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback?type=recovery&code=recovery-type' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback?type=signup&code=signup-type' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback?code=hash-signup-type#type=signup' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://auth-callback?type=email_change&code=email-change-type' },
+    { redirectTo: 'tempo://auth-callback', url: 'tempo://other-route?redirect_to=tempo://auth-callback&code=query-cannot-set-route' },
+    { redirectTo: 'tempo://auth-callback', url: 'exp+tempo://auth-callback?code=wrong-configured-scheme' },
+    {
+      redirectTo: 'exp://192.168.1.20:8081/--/auth-callback',
+      url: 'exp://192.168.1.20:8082/--/auth-callback?code=wrong-expo-go-port',
+    },
+    {
+      redirectTo: 'exp://192.168.1.20:8081/--/auth-callback',
+      url: 'exp://192.168.1.20:8081/--/auth-callback-extra?code=wrong-expo-go-path',
+    },
+    {
+      redirectTo: 'exp://192.168.1.20:8081/--/auth-callback',
+      url: 'exp://192.168.1.21:8081/--/auth-callback?code=wrong-expo-go-host',
+    },
+  ];
+  const exchanges: string[] = [];
+  const sessionMutations: string[] = [];
+  const outcomes: unknown[] = [];
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          return { data: { session: { user: { id: 'unexpected-session' } } }, error: null };
+        },
+        setSession: async () => {
+          sessionMutations.push('setSession');
+          return { data: { session: null }, error: null };
+        },
+        verifyOtp: async () => {
+          sessionMutations.push('verifyOtp');
+          return { data: { session: null }, error: null };
+        },
+      },
+    }, async () => {
+      for (const { redirectTo, url } of callbacks) {
+        const { signInWithOAuth } = loadAuth({
+          createURL: () => redirectTo,
+          openAuthSessionAsync: async () => ({ type: 'success', url }),
+        });
+        outcomes.push(await signInWithOAuth('apple'));
+      }
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  assert.deepStrictEqual(exchanges, []);
+  assert.deepStrictEqual(sessionMutations, []);
+  assert.deepStrictEqual(outcomes, callbacks.map(() => ({ ok: false, message: 'Sign-in failed. Please try again.' })));
+  assert.ok(
+    warnings.length === callbacks.length && warnings.every(parts =>
+      parts.length === 1 && parts[0] === '[tempo] OAuth redirect did not match the expected callback route'),
+    'invalid OAuth callback warnings contain static markers only',
+  );
+});
+
+test('Apple browser fallback returns a generic failure for a malformed callback without changing auth state', async () => {
+  const callbackUrl = 'tempo://auth-callback:bad?code=opaque-code';
+  const sessionCalls: string[] = [];
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  let outcome: unknown;
+  try {
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async () => { sessionCalls.push('exchangeCodeForSession'); return { data: { session: null }, error: null }; },
+        setSession: async () => { sessionCalls.push('setSession'); return { data: { session: null }, error: null }; },
+        verifyOtp: async () => { sessionCalls.push('verifyOtp'); return { data: { session: null }, error: null }; },
+      },
+    }, async () => {
+      const { signInWithAppleNative } = loadAuth({
+        os: 'android',
+        openAuthSessionAsync: async () => ({ type: 'success', url: callbackUrl }),
+      });
+      outcome = await signInWithAppleNative();
+      assert.deepStrictEqual(outcome, { ok: false, message: 'Sign-in failed. Please try again.' });
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(sessionCalls, []);
+  assert.doesNotMatch(`${JSON.stringify(outcome)} ${warnings.flat().join(' ')}`, /tempo:\/\/auth-callback:bad|opaque-code/);
 });
 
 test('unverified callback outcomes retain the identity of the session they established', async () => {
@@ -222,30 +591,56 @@ test('unverified PKCE callbacks retain the exchanged session identity', async ()
   }
 });
 
-test('unverified implicit callbacks retain the set session identity', async () => {
-  const client = require('../src/supabase/client');
-  const originalSupabase = client.supabase;
-  const originalConfigured = client.isSupabaseConfigured;
-  client.isSupabaseConfigured = true;
-  client.supabase = {
-    auth: {
-      setSession: async () => ({
-        data: { user: { id: 'account-d' }, session: { user: { id: 'account-d' } } },
-        error: null,
-      }),
-      getUser: async () => ({ data: { user: null }, error: { message: 'verification unavailable' } }),
-    },
+test('raw auth tokens are rejected on every callback route before changing the session', async () => {
+  const calls: string[] = [];
+  let sessionUserId = 'existing-account';
+  const mutateSession = (method: string) => async () => {
+    calls.push(method);
+    sessionUserId = 'url-account';
+    return { data: { session: { user: { id: sessionUserId } } }, error: null };
   };
-
-  try {
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: mutateSession('exchangeCodeForSession'),
+      verifyOtp: mutateSession('verifyOtp'),
+      setSession: mutateSession('setSession'),
+      signOut: async () => { calls.push('signOut'); sessionUserId = ''; return { error: null }; },
+      getUser: async () => {
+        calls.push('getUser');
+        return { data: { user: { id: sessionUserId, email: null, is_anonymous: false } }, error: null };
+      },
+    },
+  }, async () => {
     const { establishSessionFromUrl } = require('../src/supabase/auth');
-    const outcome = await establishSessionFromUrl('tempo://auth/callback#access_token=access&refresh_token=refresh');
-    assert.strictEqual(outcome.ok, false);
-    assert.strictEqual(outcome.sessionUserId, 'account-d');
-  } finally {
-    client.supabase = originalSupabase;
-    client.isSupabaseConfigured = originalConfigured;
-  }
+    const incomplete = { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+    const routes = [
+      'tempo://auth/callback', 'tempo://auth/callback/',
+      'tempo://reset-password', 'tempo://reset-password/',
+      'tempo://auth-callback', 'tempo://auth-callback/',
+      'exp+tempo://auth/callback', 'exp+tempo://auth/callback/',
+      'exp+tempo://reset-password', 'exp+tempo://reset-password/',
+      'exp+tempo://auth-callback', 'exp+tempo://auth-callback/',
+    ];
+    const rawFields = [
+      'access_token=raw-access-token',
+      'refresh_token=raw-refresh-token',
+      'token_type=bearer',
+    ];
+    const validCredentials = ['code=pkce-code', 'token_hash=one-time-hash&type=signup'];
+    const urls: string[] = [];
+    for (const route of routes) {
+      urls.push(`${route}#access_token=raw-access-token&refresh_token=raw-refresh-token`);
+      for (const field of rawFields) {
+        urls.push(`${route}?${field}`, `${route}#${field}`);
+        for (const credential of validCredentials) {
+          urls.push(`${route}?${field}&${credential}`, `${route}?${credential}#${field}`);
+        }
+      }
+    }
+    for (const url of urls) assert.deepStrictEqual(await establishSessionFromUrl(url), incomplete);
+  });
+  assert.deepStrictEqual(calls, []);
+  assert.strictEqual(sessionUserId, 'existing-account');
 });
 
 test('email signup supplies the in-app confirmation redirect', async () => {
@@ -340,13 +735,17 @@ test('verified recovery returns the exact session user required by password upda
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
   const updates: unknown[] = [];
+  const otpRequests: unknown[] = [];
   client.isSupabaseConfigured = true;
   client.supabase = {
     auth: {
-      verifyOtp: async () => ({
-        data: { user: { id: 'account-a' }, session: { user: { id: 'account-a' } } },
-        error: null,
-      }),
+      verifyOtp: async (request: unknown) => {
+        otpRequests.push(request);
+        return {
+          data: { user: { id: 'account-a' }, session: { user: { id: 'account-a' } } },
+          error: null,
+        };
+      },
       getUser: async () => ({ data: { user: { id: 'account-a', email: 'a@example.com' } }, error: null }),
       updateUser: async (value: unknown) => { updates.push(value); return { error: null }; },
     },
@@ -358,10 +757,42 @@ test('verified recovery returns the exact session user required by password upda
     assert.deepStrictEqual(link, { ok: true, kind: 'recovery', userId: 'account-a', email: 'a@example.com' });
     assert.deepStrictEqual(await updatePassword('password123', link.userId), { ok: true });
     assert.deepStrictEqual(updates, [{ password: 'password123' }]);
+    assert.deepStrictEqual(otpRequests, [{ token_hash: 'abc', type: 'recovery' }]);
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;
   }
+});
+
+test('expired PKCE and OTP links fail without returning or logging their credentials', async () => {
+  const calls: string[] = [];
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({
+      auth: {
+        exchangeCodeForSession: async () => {
+          calls.push('exchangeCodeForSession');
+          return { data: { session: null }, error: { message: 'Expired code: expired-pkce-code' } };
+        },
+        verifyOtp: async () => {
+          calls.push('verifyOtp');
+          return { data: { session: null }, error: { message: 'Expired token hash: expired-otp-hash' } };
+        },
+        getUser: async () => { calls.push('getUser'); return { data: { user: null }, error: null }; },
+      },
+    }, async () => {
+      const { establishSessionFromUrl } = require('../src/supabase/auth');
+      const failed = { ok: false, message: 'Could not verify this account link. Request a new link and try again.' };
+      assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth/callback?code=expired-pkce-code'), failed);
+      assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth/callback?type=signup&token_hash=expired-otp-hash'), failed);
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(calls, ['exchangeCodeForSession', 'verifyOtp']);
+  assert.strictEqual(warnings.flat().some(value => /expired-pkce-code|expired-otp-hash/.test(String(value))), false);
 });
 
 test('sign-in distinguishes credentials, rate limits, connectivity, and unknown failures', async () => {
@@ -563,9 +994,10 @@ require.cache[appleAuthPath] = appleAuthStub;
 
 // Loads a private copy of auth.ts with the native modules a test needs. The runner's stubs are fresh
 // per require and lack what auth.ts calls: Platform.OS, Crypto nonces and the browser session.
-function loadAuth({ os = 'ios', openAuthSessionAsync = async () => ({ type: 'cancel' }) }: {
+function loadAuth({ os = 'ios', openAuthSessionAsync = async () => ({ type: 'cancel' }), createURL }: {
   os?: string;
   openAuthSessionAsync?: () => Promise<unknown>;
+  createURL?: (path: string) => string;
 } = {}) {
   const nodeModule = require('module');
   const authPath = require.resolve('../src/supabase/auth');
@@ -582,6 +1014,7 @@ function loadAuth({ os = 'ios', openAuthSessionAsync = async () => ({ type: 'can
       };
     }
     if (request === 'expo-web-browser') return { ...mod, openAuthSessionAsync };
+    if (request === 'expo-linking' && createURL) return { ...mod, createURL };
     return mod;
   };
   delete require.cache[authPath];
@@ -651,6 +1084,187 @@ test('signInWithAppleNative returns the session user id from the browser fallbac
     });
     assert.deepStrictEqual(await signInWithAppleNative(), { ok: true, userId: 'user-abc' });
   });
+});
+
+test('a PKCE code reaching both the browser result and the deep-link listener is exchanged once', async () => {
+  for (const order of ['browser-first', 'listener-first'] as const) {
+    const exchanges: string[] = [];
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          // PKCE codes are single-use: a second exchange of the same code is rejected.
+          if (exchanges.filter(sent => sent === code).length > 1) {
+            return { data: { session: null }, error: { message: 'code already used' } };
+          }
+          return { data: { session: { user: { id: 'account-e' } } }, error: null };
+        },
+        getUser: async () => ({ data: { user: { id: 'account-e', email: 'e@example.com', is_anonymous: false } }, error: null }),
+      },
+    }, async () => {
+      const callbackUrl = 'tempo://auth-callback?code=android-code';
+      const { signInWithOAuth, establishSessionFromUrl } = loadAuth({
+        os: 'android',
+        openAuthSessionAsync: async () => ({ type: 'success', url: callbackUrl }),
+      });
+      const listenerOutcome = { ok: true, kind: 'confirmation', userId: 'account-e', email: 'e@example.com' };
+      const browserOutcome = { ok: true, userId: 'account-e' };
+      if (order === 'browser-first') {
+        assert.deepStrictEqual(await signInWithOAuth('apple'), browserOutcome, order);
+        assert.deepStrictEqual(await establishSessionFromUrl(callbackUrl), listenerOutcome, order);
+      } else {
+        assert.deepStrictEqual(await establishSessionFromUrl(callbackUrl), listenerOutcome, order);
+        assert.deepStrictEqual(await signInWithOAuth('apple'), browserOutcome, order);
+      }
+    });
+    assert.deepStrictEqual(exchanges, ['android-code'], order);
+  }
+});
+
+test('a replayed recovery code is exchanged again and rejected, never answered from a memo', async () => {
+  const exchanges: string[] = [];
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        // PKCE codes are single-use: a second exchange of the same code is rejected.
+        if (exchanges.filter(sent => sent === code).length > 1) {
+          return { data: { session: null, user: null }, error: { message: 'code already used' } };
+        }
+        return { data: { session: { user: { id: 'account-r' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-r', email: 'r@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = loadAuth();
+    const url = 'tempo://reset-password?code=R';
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, true);
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, false);
+  });
+  assert.deepStrictEqual(exchanges, ['R', 'R']);
+});
+
+test('a failed OAuth code exchange is not memoized, so the next delivery of that code exchanges again', async () => {
+  const exchanges: string[] = [];
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        if (exchanges.length === 1) return { data: { session: null, user: null }, error: { message: 'network unavailable' } };
+        return { data: { session: { user: { id: 'account-f' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-f', email: 'f@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = loadAuth();
+    const url = 'tempo://auth-callback?code=retry-code';
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, false);
+    assert.deepStrictEqual(await establishSessionFromUrl(url), { ok: true, kind: 'confirmation', userId: 'account-f', email: 'f@example.com' });
+  });
+  assert.deepStrictEqual(exchanges, ['retry-code', 'retry-code']);
+});
+
+test('a typed replay of an OAuth code is exchanged again, never answered from the memo', async () => {
+  for (const replayUrl of [
+    'tempo://auth-callback?code=C1&type=recovery',
+    'tempo://auth-callback?code=C1&type=signup',
+    'tempo://auth-callback?code=C1#type=email_change',
+    'tempo://auth-callback?code=C1&type=',
+  ]) {
+    const exchanges: string[] = [];
+    await withStubbedClient({
+      auth: {
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          // PKCE codes are single-use: a second exchange of the same code is rejected.
+          if (exchanges.length > 1) return { data: { session: null, user: null }, error: { message: 'code already used' } };
+          return { data: { session: { user: { id: 'account-t' } } }, error: null };
+        },
+        getUser: async () => ({ data: { user: { id: 'account-t', email: 't@example.com', is_anonymous: false } }, error: null }),
+      },
+    }, async () => {
+      const { establishSessionFromUrl } = loadAuth();
+      assert.strictEqual((await establishSessionFromUrl('tempo://auth-callback?code=C1')).ok, true, replayUrl);
+      assert.strictEqual((await establishSessionFromUrl(replayUrl)).ok, false, replayUrl);
+    });
+    assert.deepStrictEqual(exchanges, ['C1', 'C1'], replayUrl);
+  }
+});
+
+test('a rejected OAuth code exchange is forgotten, so the next delivery of that code exchanges again', async () => {
+  const exchanges: string[] = [];
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        if (exchanges.length === 1) throw new Error('network dropped');
+        return { data: { session: { user: { id: 'account-r1' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-r1', email: 'r1@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = loadAuth();
+    const url = 'tempo://auth-callback?code=R1';
+    // The exchange throws, so this call rejects (the test maps that to false); the memo still forgets R1.
+    assert.strictEqual(await establishSessionFromUrl(url).then((outcome: { ok: boolean }) => outcome.ok, () => false), false);
+    assert.deepStrictEqual(await establishSessionFromUrl(url), { ok: true, kind: 'confirmation', userId: 'account-r1', email: 'r1@example.com' });
+  });
+  assert.deepStrictEqual(exchanges, ['R1', 'R1']);
+});
+
+test('two deliveries of one OAuth code while its exchange is in flight share one exchange and one user', async () => {
+  const exchanges: string[] = [];
+  let markExchangeStarted = () => {};
+  const exchangeStarted = new Promise<void>(resolve => { markExchangeStarted = () => resolve(); });
+  let finishExchange = (_value: unknown) => {};
+  const exchangeDone = new Promise<unknown>(resolve => { finishExchange = resolve; });
+  await withStubbedClient({
+    auth: {
+      signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        markExchangeStarted();
+        return exchangeDone;
+      },
+      getUser: async () => ({ data: { user: { id: 'account-d1', email: 'd1@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { signInWithOAuth, establishSessionFromUrl } = loadAuth({
+      openAuthSessionAsync: async () => ({ type: 'success', url: 'tempo://auth-callback?code=D1' }),
+    });
+    const browser = signInWithOAuth('apple');
+    await exchangeStarted;
+    const listener = establishSessionFromUrl('tempo://auth-callback?code=D1');
+    assert.deepStrictEqual(exchanges, ['D1'], 'the second delivery must join the exchange already in flight');
+    finishExchange({ data: { session: { user: { id: 'account-d1' } } }, error: null });
+    assert.deepStrictEqual(await browser, { ok: true, userId: 'account-d1' });
+    assert.deepStrictEqual(await listener, { ok: true, kind: 'confirmation', userId: 'account-d1', email: 'd1@example.com' });
+  });
+});
+
+test('a sign-in whose exchange returns neither a user nor an error gets the generic failure', async () => {
+  await withStubbedClient({
+    auth: {
+      signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+      exchangeCodeForSession: async () => ({ data: { session: null }, error: null }),
+    },
+  }, async () => {
+    const { signInWithOAuth } = loadAuth({
+      openAuthSessionAsync: async () => ({ type: 'success', url: 'tempo://auth-callback?code=N1' }),
+    });
+    assert.deepStrictEqual(await signInWithOAuth('apple'), { ok: false, message: 'Sign-in failed. Please try again.' });
+  });
+});
+
+// Source-text check, since the memo's Map is module-private: it must declare only the user id and error, never a session.
+test('the OAuth code memo declares only the user id and error, never a session', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const lines: string[] = fs.readFileSync(path.join(__dirname, '../src/supabase/auth.ts'), 'utf8').split(/\r?\n/);
+  assert.ok(lines.includes('type CodeExchange = { userId: string | undefined; error: { message: string } | null };'), 'CodeExchange must keep only the user id and error');
+  assert.ok(lines.includes('const codeExchanges = new Map<string, Promise<CodeExchange>>();'), 'the OAuth code memo must store CodeExchange values');
+  assert.ok(lines.includes('  return { userId: data.session?.user.id, error };'), 'exchangeCode must return only the user id and error');
 });
 
 test('reauthenticateWithAppleForDeletion returns the authorization code and leaves the session alone', async () => {

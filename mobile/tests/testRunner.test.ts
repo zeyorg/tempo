@@ -37,3 +37,19 @@ test('a test that throws fails by name without stopping the run', async () => {
   assert.deepStrictEqual(result.failed, ['throws']);
   assert.deepStrictEqual(result.passed, ['passes']);
 });
+
+// Read at load, before any test changes the zone, so this is the host's own offset.
+const hostOffsetMinutes = new Date('2026-10-27T00:00:00Z').getTimezoneOffset();
+
+test('a test that changes the time zone does not leak it into the tests after it', async () => {
+  const offsets: number[] = [];
+  const result = await runQueued(
+    [
+      { name: 'changes the zone', fn: () => { process.env.TZ = 'Etc/GMT+12'; delete process.env.TZ; } },
+      { name: 'reads the zone', fn: () => { offsets.push(new Date('2026-10-27T00:00:00Z').getTimezoneOffset()); } },
+    ],
+    { timeoutMs: 50, log: silent },
+  );
+  assert.deepStrictEqual(result.failed, []);
+  assert.deepStrictEqual(offsets, [hostOffsetMinutes]);
+});

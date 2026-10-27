@@ -1,5 +1,26 @@
-import { shouldQueueAppStoreRating, shouldRequestAppStoreRating } from '../src/shared/lib/rating';
-import { SessionData, UserPreferences } from '../src/shared/types';
+const moduleLoader = require('module') as any;
+const originalModuleLoad = moduleLoader._load;
+const reviewUrls: string[] = [];
+let rejectReviewLink = false;
+moduleLoader._load = (request: string, parent: unknown, isMain: boolean) => {
+  const loaded = originalModuleLoad.call(moduleLoader, request, parent, isMain);
+  if (request !== 'react-native') return loaded;
+  return {
+    ...loaded,
+    Linking: {
+      openURL: async (url: string) => {
+        reviewUrls.push(url);
+        if (rejectReviewLink) throw new Error('App Store unavailable');
+      },
+    },
+  };
+};
+const ratingModulePath = require.resolve('../src/shared/lib/rating');
+delete require.cache[ratingModulePath];
+const { shouldQueueAppStoreRating, shouldRequestAppStoreRating, openAppStoreReviewPage, handleRateTempoPress, shouldShowRateTempoRow } = require(ratingModulePath);
+moduleLoader._load = originalModuleLoad;
+
+import type { SessionData, UserPreferences } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -89,4 +110,66 @@ test('rating prompt waits for the first non-manual qualifying Clean rep after on
   assert.strictEqual(shouldQueueAppStoreRating(clean, [session({ id: 'prior-clean' })], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(manualClean, [], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);
+});
+
+test('the Settings review link passes Tempo’s exact App Store write-review URL to Linking.openURL', async () => {
+  reviewUrls.length = 0;
+  rejectReviewLink = false;
+
+  assert.strictEqual(await openAppStoreReviewPage(), true);
+  assert.deepStrictEqual(reviewUrls, ['itms-apps://itunes.apple.com/app/id6789775308?action=write-review']);
+});
+
+test('the Settings review link preserves its false fallback when opening fails', async () => {
+  reviewUrls.length = 0;
+  rejectReviewLink = true;
+  try {
+    assert.strictEqual(await openAppStoreReviewPage(), false);
+    assert.deepStrictEqual(reviewUrls, ['itms-apps://itunes.apple.com/app/id6789775308?action=write-review']);
+  } finally {
+    rejectReviewLink = false;
+  }
+});
+
+test('the Rate Tempo row renders only on iOS, the one platform where the review link opens', () => {
+  assert.strictEqual(shouldShowRateTempoRow('ios'), true);
+  assert.strictEqual(shouldShowRateTempoRow('android'), false);
+  assert.strictEqual(shouldShowRateTempoRow('web'), false);
+});
+
+test('a failed Rate Tempo open alerts the user even when __DEV__ is off', async () => {
+  const globals = globalThis as any;
+  const hadDev = '__DEV__' in globals;
+  const previousDev = globals.__DEV__;
+  const alerts: string[][] = [];
+  globals.__DEV__ = false;
+  try {
+    await handleRateTempoPress(async () => false, (title: string, message: string) => { alerts.push([title, message]); });
+  } finally {
+    if (hadDev) globals.__DEV__ = previousDev;
+    else delete globals.__DEV__;
+  }
+  assert.deepStrictEqual(alerts, [['Rate Tempo', 'Could not open the App Store review page. Please try again later.']]);
+});
+
+test('a successful Rate Tempo open shows no alert', async () => {
+  const alerts: string[][] = [];
+  await handleRateTempoPress(async () => true, (title: string, message: string) => { alerts.push([title, message]); });
+  assert.deepStrictEqual(alerts, []);
+});
+
+// Source-text wiring check, not a render test: it reads the Settings About block and checks the row and its
+// divider sit behind the iOS gate, and that the row press reaches the review link.
+test('the Settings About block gates Rate Tempo on iOS and wires it to the review link (source-text wiring check)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const settings: string = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+  const start = settings.indexOf('<SettingsLabel>About</SettingsLabel>');
+  const end = settings.indexOf('</Card>', start);
+  assert.ok(start > -1 && end > start, 'the About block must sit before its closing </Card>');
+  const about = settings.slice(start, end);
+  assert.ok(about.includes('{shouldShowRateTempoRow(Platform.OS) && ('), 'the Rate Tempo row is gated on iOS');
+  assert.ok(about.includes('{shouldShowRateTempoRow(Platform.OS) && <View className="my-1 h-px bg-rule" />}'), 'the divider is gated on iOS');
+  assert.ok(about.includes('handleRateTempoPress(openAppStoreReviewPage'), 'the row press calls handleRateTempoPress with the review link');
+  assert.ok(!settings.includes('__DEV__'), 'SettingsScreen must not gate on __DEV__: the About rows must show in every build');
 });

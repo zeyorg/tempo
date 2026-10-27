@@ -20,7 +20,7 @@ import { ensureRepCategories, findCategoryByName } from '../shared/lib/categorie
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
-import { openAppStoreReviewPage } from '../shared/lib/rating';
+import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
@@ -212,6 +212,7 @@ export function SettingsView({
   hasPremiumEntitlement = false,
   revenueCatPlanDetails,
   accountEmail,
+  hasVerifiedAccount,
   onDeleteAccount,
   onSignOut,
   notificationsPermissionBlocked,
@@ -239,6 +240,7 @@ export function SettingsView({
   hasPremiumEntitlement?: boolean;
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   accountEmail?: string | null;
+  hasVerifiedAccount: boolean;
   onDeleteAccount?: () => void | Promise<void>;
   onSignOut?: () => void;
   /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
@@ -258,6 +260,8 @@ export function SettingsView({
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs, hasPremiumEntitlement);
+  const accountStatusCopy = accountEmail ? `Signed in as ${accountEmail}` : 'Signed in to your Tempo account';
+  const accountDeletionTarget = accountEmail || 'your Tempo account';
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
@@ -901,7 +905,7 @@ export function SettingsView({
         More settings below. Scroll for data export and reset.
       </AppText>
 
-      {accountEmail && (onSignOut || onDeleteAccount) && (
+      {hasVerifiedAccount && (onSignOut || onDeleteAccount) && (
         <>
           <SettingsLabel>Account</SettingsLabel>
           <Card className="mb-5">
@@ -924,7 +928,7 @@ export function SettingsView({
                 className="py-3"
               >
                 <Text className="text-sm font-semibold text-ink">Sign out</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">Signed in as {accountEmail}</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">{accountStatusCopy}</Text>
               </MotionPressable>
             )}
             {onDeleteAccount && (
@@ -933,7 +937,7 @@ export function SettingsView({
                   if (deleteLoading) return;
                   Alert.alert(
                     'Delete your account?',
-                    `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
+                    `This permanently deletes ${accountDeletionTarget} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
                     [
                       { text: 'Cancel', style: 'cancel' },
                       {
@@ -978,7 +982,7 @@ export function SettingsView({
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-semibold text-rust">Delete account</Text>
-                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountDeletionTarget} and all synced data.</Text>
                 </View>
               </MotionPressable>
             )}
@@ -1154,29 +1158,27 @@ export function SettingsView({
 
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">
-        <MotionPressable
-          onPress={() => {
-            openAppStoreReviewPage().then(opened => {
-              if (!opened && __DEV__) {
-                Alert.alert('Rate Tempo', 'No App Store listing yet — set IOS_APP_STORE_ID in shared/lib/rating.ts once Tempo has one.');
-              }
-            });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Rate Tempo on the App Store"
-          className="flex-row items-center gap-3 py-3"
-        >
-          <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-            <Star size={16} color="#a37a4f" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-sm font-semibold text-ink">Rate Tempo</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
-          </View>
-        </MotionPressable>
+        {shouldShowRateTempoRow(Platform.OS) && (
+          <MotionPressable
+            onPress={() => {
+              handleRateTempoPress(openAppStoreReviewPage, (title, message) => Alert.alert(title, message));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Rate Tempo on the App Store"
+            className="flex-row items-center gap-3 py-3"
+          >
+            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+              <Star size={16} color="#a37a4f" />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-ink">Rate Tempo</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
+            </View>
+          </MotionPressable>
+        )}
         {onRestorePurchases && (
           <>
-            <View className="my-1 h-px bg-rule" />
+            {shouldShowRateTempoRow(Platform.OS) && <View className="my-1 h-px bg-rule" />}
             <MotionPressable
               onPress={handleRestorePurchases}
               disabled={billingStatus?.status === 'restoring'}

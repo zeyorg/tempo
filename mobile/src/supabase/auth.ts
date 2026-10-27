@@ -63,6 +63,10 @@ function isAnonymousUser(user: User | null | undefined): boolean {
   return user?.is_anonymous === true;
 }
 
+export function isPermanentAuthUser<T extends { id?: string | null; is_anonymous?: boolean }>(user: T | null | undefined): user is T & { id: string } {
+  return user != null && Boolean(user.id) && user.is_anonymous !== true;
+}
+
 /**
  * Create a permanent account. If the current user is anonymous, upgrade them
  * in place (updateUser) so their id — and every session/profile row keyed to
@@ -216,6 +220,32 @@ export async function deleteAccount(authorizationCode?: string): Promise<AuthOut
   );
 }
 
+// The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.
+// shortcut: caches only the user id per OAuth code, for the process lifetime and not cleared on sign-out; upgrade if the cache must be bounded or cleared at sign-out
+type CodeExchange = { userId: string | undefined; error: { message: string } | null };
+const codeExchanges = new Map<string, Promise<CodeExchange>>();
+
+// Keeps only the fields callers read, so no session or token is retained.
+async function exchangeCode(code: string): Promise<CodeExchange> {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  return { userId: data.session?.user.id, error };
+}
+
+// Shared by the OAuth callers only. A failed exchange is dropped so the next delivery of that code can retry it.
+function exchangeCodeOnce(code: string): Promise<CodeExchange> {
+  let exchange = codeExchanges.get(code);
+  if (!exchange) {
+    exchange = exchangeCode(code);
+    codeExchanges.set(code, exchange);
+    exchange.then(({ error }) => { if (error) codeExchanges.delete(code); }, () => codeExchanges.delete(code));
+  }
+  return exchange;
+}
+
+function hasRawSessionTokenParams(query: URLSearchParams, hash: URLSearchParams): boolean {
+  return ['access_token', 'refresh_token', 'token_type'].some(name => query.has(name) || hash.has(name));
+}
+
 export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const redirectTo = Linking.createURL('auth-callback');
@@ -232,6 +262,22 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     return { ok: false, cancelled: true, message: 'Sign-in was cancelled.' };
   }
 
+  let callbackUrl: URL;
+  try {
+    callbackUrl = new URL(result.url);
+  } catch {
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
+  const callbackKind = getAuthCallbackKind(result.url, redirectTo);
+  const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
+  if (callbackKind !== 'confirmation' || callbackUrl.searchParams.has('type') || callbackHash.has('type')) {
+    console.warn('[tempo] OAuth redirect did not match the expected callback route');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
+  if (hasRawSessionTokenParams(callbackUrl.searchParams, callbackHash)) {
+    console.warn('[tempo] OAuth redirect contained raw session token parameters');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
   const returnedParams = Linking.parse(result.url).queryParams ?? {};
   const code = returnedParams.code;
   if (typeof code !== 'string') {
@@ -239,14 +285,18 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     // a generic message. OAuth error redirects carry error/error_description.
     const oauthError = returnedParams.error_description ?? returnedParams.error;
     if (typeof oauthError === 'string') {
-      return authError({ message: oauthError }, 'Sign-in failed. Please try again.');
+      console.warn('[tempo] OAuth redirect returned an error');
+      return { ok: false, message: 'Sign-in failed. Please try again.' };
     }
-    console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
+    console.warn('[tempo] OAuth redirect had no code and no error');
     return { ok: false, message: 'No authorization code returned.' };
   }
-  const { data: exchanged, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
-  if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
-  return { ok: true, userId: exchanged.session.user.id };
+  const { userId, error: exErr } = await exchangeCodeOnce(code);
+  if (exErr || !userId) {
+    console.warn('[tempo] OAuth code exchange failed');
+    return { ok: false, message: 'Sign-in failed. Please try again.' };
+  }
+  return { ok: true, userId };
 }
 
 let _appleAuthMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -340,19 +390,49 @@ export async function isAppleAccount(): Promise<boolean> {
   }
 }
 
-/** Classify recognized callback routes and Supabase auth types. Token/session
- * verification happens separately before navigation. */
-export function getAuthCallbackKind(url: string | null | undefined): AuthCallbackKind | null {
+/** Compare only route fields: OAuth payload query/hash values cannot change the return route. */
+function isSameUrlRoute(url: URL, expected: URL): boolean {
+  return !url.username && !url.password && !expected.username && !expected.password
+    && url.protocol === expected.protocol
+    && url.hostname === expected.hostname
+    && url.port === expected.port
+    && url.pathname === expected.pathname;
+}
+
+/** Classify the app's auth callback routes and Supabase auth types. Token/session
+ * verification happens separately before navigation. OAuth may pass its exact
+ * Linking.createURL return target to cover runtime-specific Expo Go/web URLs. */
+export function getAuthCallbackKind(url: string | null | undefined, oauthRedirectTo?: string): AuthCallbackKind | null {
   if (!url) return null;
-  const u = url.toLowerCase();
-  const queryType = (Linking.parse(url).queryParams?.type as string | undefined)?.toLowerCase();
-  const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
-  const callbackType = queryType ?? new URLSearchParams(hash).get('type')?.toLowerCase();
-  if (callbackType === 'recovery') return 'recovery';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  let exactOAuthRoute = false;
+  if (oauthRedirectTo !== undefined) {
+    try {
+      exactOAuthRoute = isSameUrlRoute(parsed, new URL(oauthRedirectTo));
+    } catch {
+      return null;
+    }
+    if (!exactOAuthRoute) return null;
+  } else if (!['tempo:', 'exp+tempo:'].includes(parsed.protocol.toLowerCase()) || parsed.username || parsed.password || parsed.port) {
+    return null;
+  }
+  const recoveryRoute = parsed.hostname === 'reset-password' && ['', '/'].includes(parsed.pathname);
+  const confirmationRoute = (parsed.hostname === 'auth' && ['/callback', '/callback/'].includes(parsed.pathname))
+    || (parsed.hostname === 'auth-callback' && ['', '/'].includes(parsed.pathname))
+    || exactOAuthRoute;
+  if (!recoveryRoute && !confirmationRoute) return null;
+
+  const queryType = parsed.searchParams.get('type')?.toLowerCase();
+  const hashType = new URLSearchParams(parsed.hash.slice(1)).get('type')?.toLowerCase();
+  const callbackType = queryType ?? hashType;
+  if (callbackType === 'recovery' || recoveryRoute) return 'recovery';
   if (callbackType === 'signup' || callbackType === 'email_change' || callbackType === 'email') return 'confirmation';
-  if (u.includes('reset-password')) return 'recovery';
-  if (u.includes('auth/callback')) return 'confirmation';
-  return null;
+  return 'confirmation';
 }
 
 export function isResetPasswordLink(url: string | null | undefined): boolean {
@@ -360,16 +440,23 @@ export function isResetPasswordLink(url: string | null | undefined): boolean {
 }
 
 /** Turn a recognized Supabase callback into a verified permanent-user session.
- * detectSessionInUrl is off, so PKCE/OTP/implicit tokens are handled here. */
+ * detectSessionInUrl is off, so PKCE/OTP links are handled here. */
 export async function establishSessionFromUrl(url: string): Promise<AuthSessionOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const kind = getAuthCallbackKind(url);
   if (!kind) return { ok: false, message: 'This account link is not recognized.' };
+  const parsed = new URL(url);
+  const hashParams = new URLSearchParams(parsed.hash.slice(1));
+  if (hasRawSessionTokenParams(parsed.searchParams, hashParams)) {
+    return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
+  }
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
+  const oauthRoute = parsed.hostname === 'auth-callback';
+  const typed = parsed.searchParams.has('type') || hashParams.has('type');
   let sessionError: { message: string } | null = null;
   let sessionUserId: string | undefined;
 
-  if (qp.token_hash) {
+  if (qp.token_hash && !oauthRoute) {
     const otpType = qp.type === 'email_change' || qp.type === 'email' || qp.type === 'signup' || qp.type === 'recovery'
       ? qp.type
       : kind === 'recovery' ? 'recovery' : 'signup';
@@ -380,24 +467,19 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(qp.code);
-    sessionUserId = data.session?.user.id;
-    sessionError = error;
+    // Only an untyped OAuth callback shares the memo. signInWithOAuth shares its browser result whatever the type.
+    // A typed callback, or a code on any other route, is exchanged directly, so a repeat is rejected rather than answered from the memo.
+    const exchanged = oauthRoute && !typed ? await exchangeCodeOnce(qp.code) : await exchangeCode(qp.code);
+    sessionUserId = exchanged.userId;
+    sessionError = exchanged.error;
   } else {
-    // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
-    const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
-    const params = new URLSearchParams(hash);
-    const access_token = params.get('access_token');
-    const refresh_token = params.get('refresh_token');
-    if (!access_token || !refresh_token) {
-      return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
-    }
-    const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
-    sessionUserId = data.session?.user.id;
-    sessionError = error;
+    return { ok: false, message: 'This account link is incomplete or expired. Request a new link.' };
   }
 
-  if (sessionError) return authError(sessionError, 'Could not verify this account link. Request a new link and try again.');
+  if (sessionError) {
+    console.warn('[tempo] auth callback verification failed');
+    return { ok: false, message: 'Could not verify this account link. Request a new link and try again.' };
+  }
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous || (sessionUserId && data.user.id !== sessionUserId)) {
     return {

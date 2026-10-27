@@ -173,12 +173,12 @@ test('analytics maps only verified permanent account owners', () => {
     appRoot.indexOf('const cloudSyncAuthorizationRef'),
   );
   const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
-  assert.ok(ownershipVerified.includes('data.user.is_anonymous'));
+  assert.ok(ownershipVerified.includes('!isPermanentAuthUser(data.user)'));
   const ownerGuardIndex = ownershipVerified.indexOf('isAuthOwnerLookupCurrent(');
   const refreshIndex = ownershipVerified.indexOf('refreshAnalyticsIdentity(userId)');
   assert.ok(ownerGuardIndex >= 0);
   assert.ok(refreshIndex > ownerGuardIndex);
-  assert.ok(signIn.includes('data.user.is_anonymous'));
+  assert.ok(signIn.includes('!isPermanentAuthUser(data.user)'));
   assert.ok(signIn.includes('refreshAnalyticsIdentity(userId)'));
 });
 
@@ -537,7 +537,7 @@ test('failed startup getUser results never resolve auth identity as signed out',
   assert.ok(lookup.includes('getOwnerIdFromAuthLookup(data.user, error)'));
   assert.ok(lookup.includes('const lookupStillCurrent = authSessionVersionRef.current === authSessionVersion;'));
   assert.ok(lookup.includes('if (lookupStillCurrent && initialOwnerId !== undefined) observeAuthenticatedOwner(initialOwnerId);'));
-  assert.ok(lookup.includes('authenticatedOwnerIdRef.current === data.user.id'));
+  assert.ok(lookup.includes('authenticatedOwnerIdRef.current === user.id'));
   assert.ok(lookup.includes('if (authSessionVersionRef.current !== authSessionVersion) return;'));
 });
 
@@ -737,7 +737,7 @@ test('auth deep links reconcile the verified callback identity before navigation
   assert.ok(deepLinks.includes('Linking.getInitialURL()'));
   assert.ok(deepLinks.includes("win.addEventListener('tempo:simulate-deeplink'"));
   assert.ok(establishedSession.indexOf('invalidateCloudAuthorization()') < establishedSession.indexOf('await handleSignedIn('));
-  assert.match(appRoot, /const authenticatedOwnerId = session\?\.user[\s\S]*observeAuthenticatedOwner\(authenticatedOwnerId\)[\s\S]*ownerIdRef\.current !== authenticatedOwnerId[\s\S]*invalidateCloudAuthorization\(\)/);
+  assert.match(appRoot, /const authUser = session\?\.user;\s*const authenticatedOwnerId = isPermanentAuthUser\(authUser\) \? authUser\?\.id \?\? null : null;[\s\S]*observeAuthenticatedOwner\(authenticatedOwnerId\)[\s\S]*ownerIdRef\.current !== authenticatedOwnerId[\s\S]*invalidateCloudAuthorization\(\)/);
   assert.doesNotMatch(appRoot, /await establishSessionFromUrl\(url as string\);\s*setScreen\('resetPassword'\)/);
 });
 

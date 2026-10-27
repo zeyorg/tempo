@@ -2,9 +2,8 @@ import { Linking, Platform } from 'react-native';
 import { SessionData, UserPreferences } from '../types';
 import { getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
-// ponytail: Tempo has no App Store Connect listing yet. Fill in the numeric app ID
-// once one exists; until then Part B's Settings row no-ops.
-const IOS_APP_STORE_ID = '';
+// App Store Connect's numeric app ID, not the bundle identifier.
+const IOS_APP_STORE_ID = '6789775308';
 
 const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
 
@@ -75,13 +74,25 @@ export async function requestAppStoreRating(): Promise<void> {
 
 /** Part B: permanent Settings row. Deep-links straight to the write-review page and
  *  never calls requestReview(), which would burn one of Apple's throttled 3/year slots.
- *  Returns false when there's no App Store listing to link to yet. */
+ *  Returns false when the link cannot be opened. */
 export async function openAppStoreReviewPage(): Promise<boolean> {
-  if (!IOS_APP_STORE_ID) return false;
   try {
     await Linking.openURL(`itms-apps://itunes.apple.com/app/id${IOS_APP_STORE_ID}?action=write-review`);
     return true;
   } catch {
     return false;
   }
+}
+
+/** Settings "Rate Tempo" row renders only on iOS: the itms-apps review link does not open elsewhere. */
+export function shouldShowRateTempoRow(platform: string): boolean {
+  return platform === 'ios';
+}
+
+/** Settings "Rate Tempo" row. The failure alert shows in every build, not only __DEV__. */
+export async function handleRateTempoPress(
+  open: () => Promise<boolean>,
+  alert: (title: string, message: string) => void,
+): Promise<void> {
+  if (!(await open())) alert('Rate Tempo', 'Could not open the App Store review page. Please try again later.');
 }

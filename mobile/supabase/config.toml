@@ -41,3 +41,7 @@ verify_jwt = true
 # PURGE_UNVERIFIED_SCHEDULER_SECRET header, checked before any work. Unset secret = 401.
 # Deletes nothing unless the request body sets live: true.
 verify_jwt = false
+
+[functions.revenuecat-webhook]
+# RevenueCat has no Supabase JWT; the handler checks REVENUECAT_WEBHOOK_AUTHORIZATION before processing.
+verify_jwt = false
