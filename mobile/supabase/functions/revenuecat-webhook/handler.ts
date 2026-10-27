@@ -157,8 +157,8 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (eventTimestampMs === null || eventTimestampMs > nowMs + MAX_EVENT_FUTURE_SKEW_MS) {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
-  // shortcut: non-renewing and lifetime purchases carry no expiry, so the table cannot model them, upgrade if Tempo sells them
-  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant would revoke a row; upgrade if those types must change access
+  // shortcut: non-renewing and lifetime purchases can have a null expiration_at_ms, so the table cannot model them; a CANCELLATION with a null expiry whose product maps to tempo_premium returns 400 and is retried by RevenueCat, which stops after 5 retries; upgrade if Tempo sells such a product
+  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant revokes the user's single tempo_premium row even when another product still grants access; SUBSCRIPTION_PAUSED is Google Play only and Tempo is iOS-only, so it is inert today; upgrade if those types must change access
   if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
   // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
   // Unsupported events write nothing, so they are acknowledged before the environment check.
@@ -208,7 +208,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   }
 
   // A customer-support refund ends access at once, whatever its expiry.
-  // shortcut: a refund can leave access valid, so the status check RevenueCat recommends is not done; upgrade to a GET /subscribers check
+  // shortcut: a refund can leave access valid and this still revokes it; upgrade to a GET /subscribers check before any code reads tempo_premium to grant access
   const endsNow = event.type === 'EXPIRATION' || (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT');
   return {
     ok: true,
@@ -262,7 +262,7 @@ export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Da
         failed = true;
       }
     }
-    // shortcut: RevenueCat stops retrying after 5 attempts (about 155 minutes), so a longer outage drops the event unless someone clicks Retry; upgrade to a durable queue if outages can outlast that window
+    // shortcut: RevenueCat stops retrying after 5 retries (at 5, 10, 20, 40 and 80 minutes, 155 minutes in all), so a longer outage drops the event unless someone clicks Retry; upgrade to a durable queue if outages can outlast that window
     if (failed) {
       console.error('[tempo] revenuecat-webhook: entitlement write failed');
       return jsonResponse(503, { error: 'webhook unavailable' });
