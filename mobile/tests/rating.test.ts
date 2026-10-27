@@ -1,5 +1,26 @@
-import { shouldQueueAppStoreRating, shouldRequestAppStoreRating } from '../src/shared/lib/rating';
-import { SessionData, UserPreferences } from '../src/shared/types';
+const moduleLoader = require('module') as any;
+const originalModuleLoad = moduleLoader._load;
+const reviewUrls: string[] = [];
+let rejectReviewLink = false;
+moduleLoader._load = (request: string, parent: unknown, isMain: boolean) => {
+  const loaded = originalModuleLoad.call(moduleLoader, request, parent, isMain);
+  if (request !== 'react-native') return loaded;
+  return {
+    ...loaded,
+    Linking: {
+      openURL: async (url: string) => {
+        reviewUrls.push(url);
+        if (rejectReviewLink) throw new Error('App Store unavailable');
+      },
+    },
+  };
+};
+const ratingModulePath = require.resolve('../src/shared/lib/rating');
+delete require.cache[ratingModulePath];
+const { shouldQueueAppStoreRating, shouldRequestAppStoreRating, openAppStoreReviewPage } = require(ratingModulePath);
+moduleLoader._load = originalModuleLoad;
+
+import type { SessionData, UserPreferences } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -89,4 +110,23 @@ test('rating prompt waits for the first non-manual qualifying Clean rep after on
   assert.strictEqual(shouldQueueAppStoreRating(clean, [session({ id: 'prior-clean' })], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(manualClean, [], {}, true, '1.0.0'), false);
   assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);
+});
+
+test('the Settings review link opens Tempo’s exact App Store write-review URL', async () => {
+  reviewUrls.length = 0;
+  rejectReviewLink = false;
+
+  assert.strictEqual(await openAppStoreReviewPage(), true);
+  assert.deepStrictEqual(reviewUrls, ['itms-apps://itunes.apple.com/app/id6789775308?action=write-review']);
+});
+
+test('the Settings review link preserves its false fallback when opening fails', async () => {
+  reviewUrls.length = 0;
+  rejectReviewLink = true;
+  try {
+    assert.strictEqual(await openAppStoreReviewPage(), false);
+    assert.deepStrictEqual(reviewUrls, ['itms-apps://itunes.apple.com/app/id6789775308?action=write-review']);
+  } finally {
+    rejectReviewLink = false;
+  }
 });

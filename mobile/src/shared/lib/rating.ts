@@ -2,9 +2,8 @@ import { Linking, Platform } from 'react-native';
 import { SessionData, UserPreferences } from '../types';
 import { getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 
-// ponytail: Tempo has no App Store Connect listing yet. Fill in the numeric app ID
-// once one exists; until then Part B's Settings row no-ops.
-const IOS_APP_STORE_ID = '';
+// App Store Connect's numeric app ID, not the bundle identifier.
+const IOS_APP_STORE_ID = '6789775308';
 
 const RATING_COOLDOWN_DAYS = 120; // ~Apple's 3-per-year throttle spread evenly
 
