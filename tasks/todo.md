@@ -697,3 +697,50 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - TEM-322 Apple agreements/tax/banking, TEM-281 legal sign-off, TEM-297 sandbox purchases and TEM-312 device matrix are owner/external gates; prepare steps, do not claim execution.
 - TEM-316 needs a reachable sign-out-during-rep flow before treating its old report as actionable; do not change timer behavior solely for the stale ticket.
 - TEM-130 social proof requires a real public rating; no invented proof or placeholder statistic.
+
+## TEM-305 — Dormant server beta-grant infrastructure (local only)
+
+### Plan
+- [x] Add one account-bound grant table and extend the existing invoker-safe effective-entitlement view with subscription OR valid grant semantics; owner/non-anon reads, service-role-only writes/revocation, no client grant endpoint or seeded cohort.
+- [x] Add pgTAP coverage for table/view grants, owner isolation, anonymous and missing-claim denial, grant expiry/revocation, and subscription/grant OR behavior.
+- [x] Add the authenticated client reader with strict owner/shape/expiry validation and typed unknown/error versus inactive results; do not wire it into AppRoot or change UI/EAS authority.
+- [x] Add runtime reader tests first (RED), then implementation (GREEN); retain webhook and snapshot-order regression coverage.
+- [x] Verify the migration against a cached local PostgreSQL container with `--network none`; update generated types only from that verified local schema.
+- [x] Update `mobile/supabase/README.md` with local-only status and client-cutover gates; run isolated offline `npm ci`, tests, typecheck, and diff checks.
+
+### Boundaries
+- No cohort selection or grant rows beyond transaction-rolled-back synthetic test fixtures; no public grant endpoint.
+- No AppRoot/UI/EAS changes or client-authority cutover while subscriber seeding, beta cohort/duration, and RevenueCat grace response remain unverified.
+- No remote Supabase reads/writes, migrations, secrets, dependency changes, tracker edits, commit, stage, push, PR, or merge.
+
+### Review / verification
+- Offline scratch `npm ci --offline --no-audit --no-fund`: 767 packages installed; patched `react-native-svg@15.15.4` applied. Dependencies are physical under `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-finish/premium-impl/deps`; no `.env` was copied or created.
+- `npm test`: 1,563 passed, 0 failed. Focused entitlement reader tests: 7 passed, 0 failed. Test/typecheck logs are under scratch `tempo-finish/premium-impl/logs/`.
+- Cached local PostgreSQL used `--network none`. Entitlement pgTAP: 60/60; snapshot-order pgTAP regression: 29/29. Both fixtures end in `ROLLBACK`; no grant rows persist.
+- TypeScript: full app-source check via the isolated scratch config and the focused reader/test check both exited 0 with no diagnostics. The scratch config maps only local physical dependencies; no repo config was changed.
+- Generated view row type matches local `information_schema` output (7 columns, timestamp/uuid/bigint types and nullable view fields). Migration and `current_user_entitlements` remain local and undeployed.
+- `git diff --check` is clean. No `AppRoot`, UI, `eas.json`, live provider, tracker, or remote Supabase state was changed or read. Current client authority remains untouched; no grant endpoint/cohort/rows were added.
+- Cutover still requires server credential provisioning, production subscriber reconciliation, approved beta UUID cohort/duration/revocation policy (and local-only tester binding), and verification of the live RevenueCat grace response.
+
+### Future-dated grant activation follow-up
+
+- [x] Cover active subscriptions beside future finite and permanent grants, preserving the finite subscription expiry.
+- [x] Add pgTAP regressions for future finite and permanent grants with active finite/permanent positive controls.
+- [x] Run the new checks against the current migration and confirm the expected RED failures.
+- [x] Add `granted_at <= statement_timestamp()` to every grant-activation aggregate and confirm GREEN.
+- [x] Rerun local PostgreSQL suites, mobile unit tests, lint, and diff hygiene; record exact results.
+
+#### Verification
+
+- RED against the original grant migration: pgTAP plans 64 + 29; assertions 47 (future finite) and 49 (future permanent) failed because each returned active. The existing finite/permanent positive controls passed; fixture rows were present in the authenticated view.
+- GREEN after the predicate fix: 64/64 entitlement assertions and 29/29 snapshot-order assertions passed (93 total). The local PostgreSQL 15 container used `--network none` and `--rm`; test fixtures roll back.
+- `npm test`: 1,563 passed, 0 failed. `npm run lint` and `npm run typecheck:tests` exited 0.
+- No hosted Supabase reads/writes, client cutover, AppRoot/UI/config changes, or beta-policy changes were made.
+
+#### Active subscription beside future grants
+
+- The pgTAP fixtures now first prove both future grants inactive, then add active `user_entitlements` rows for those owners at `to_timestamp(4102444800)`. The future finite grant expires one day later, and its fixture plus the future permanent grant's null expiry are asserted explicitly.
+- Restored-migration GREEN: entitlement suite 70/70 and snapshot-order suite 29/29 (99/99 total). The scratch mutation removed only `granted_at <= statement_timestamp()` from `permanent_grant_active`; assertion 54 (access remains active) passed while assertion 55 (subscription expiry) failed with NULL instead of `2100-01-01 00:00:00+00`. Restoring the migration copy matched the worktree source before GREEN.
+- The future-finite expiry assertion covers the later-expiry boundary; no separate finite-predicate mutation result is claimed.
+- Mobile checks: `npm test` 1,563 passed, 0 failed; `npm run lint` and `npm run typecheck:tests` exited 0.
+- Logs: `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-finish/grant-combined-regression/{mutation-red.log,green.log,npm-test.log,npm-lint.log,npm-typecheck-tests.log}`.

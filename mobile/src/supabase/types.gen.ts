@@ -340,7 +340,18 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      current_user_entitlements: {
+        Row: {
+          entitlement_id: string | null
+          event_timestamp_ms: number | null
+          expires_at: string | null
+          is_active: boolean | null
+          last_event_id: string | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       prune_live_activity_push_tokens: { Args: Record<PropertyKey, never>; Returns: undefined }

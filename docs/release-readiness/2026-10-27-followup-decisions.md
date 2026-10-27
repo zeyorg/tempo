@@ -1,17 +1,20 @@
 # Tempo owner decision packet
 
-> Latest owner responses: [owner answers and publication scope](2026-10-27-owner-answers.md). Android is outside this release scope. Questions below are historical where superseded by that note.
+> Earlier owner responses: [owner answers and publication scope](2026-10-27-owner-answers.md). This checkpoint also records the later end-to-end owner request and supersedes that note for the exact listed actions below. Android is outside this release scope.
 
-**Scope:** owner choices and approvals only. This is a local draft, not legal advice, counsel approval, a deployment request, or authorization to spend EAS build resources. Local source changes and checks are being prepared on `claude/followup-ready-20261027`; main, the website, App Store Connect, vendor settings and hosted backends were not changed by this batch.
+**Scope:** owner choices and approvals only. This is a local decision record, not legal advice or counsel approval. Main is now `e17f2c9`; PR #169 merged and OTA update `40469664872` for development/preview was reported successful. The latest owner request supersedes earlier holds for the exact listed backend deployment, development build, conditional legal publication, and post-disclosure purge deploy/dry run; the gates and exclusions below still apply.
 
 ## Current position
 
-- The app-repo source baseline checked for this packet is `main` at `de39ee289df63f933da855ae9c4a52863712fea8` (short SHA `de39ee2`). It contains Expo `~57.0.31`, React Native `0.86.3`, RevenueCat purchase/restore code, and the unverified-account purge function.
-- Last verified public Privacy Policy and Terms say **13+**. The 16+ direction is recorded, with age-related publication deferred; it is not publication approval. The kept local legal draft is unpublished and says age is not verified at signup.
-- RevenueCat: the client purchase/restore code is in source, and a server-only webhook (`revenuecat-webhook`), its migration, and regression tests are committed locally on `claude/followup-ready-20261027` (29 commits above `main` `de39ee2`). They are not deployed, not connected to RevenueCat, and not used by the app. Client cutover, the owner sandbox check, and release enablement remain gated.
+- The app-repo source baseline is now `main` at `e17f2c9014e2f90f8b6cbb34f608503750b252bb` (PR #169). It contains Expo `~57.0.31`, React Native `0.86.3`, RevenueCat purchase/restore code, the RevenueCat webhook implementation, and the unverified-account purge function.
+- Last verified public Privacy Policy and Terms say **13+**. The 16+ direction is still a draft and does not settle the minimum-age choice. The kept local legal draft is unpublished and says age is not verified at signup. Conditional publication authorization is described below; the age/counsel prerequisites remain open.
+- RevenueCat: the client purchase/restore code and server-only webhook are merged. Hosted readback confirms both RevenueCat migrations are applied; all 29 previously matched history versions still match, RLS is enabled, the view and all three RPCs are invoker, and owner-read/service-role-write grants are verified. The later `20261027090655` grant migration is local-only in a separate Premium lane and was not applied. The `revenuecat-webhook` remains undeployed and the three required RevenueCat server secrets are absent. The earlier pre-apply finding of two local-only migrations/no drift is historical. The latest owner request already authorizes the listed function deployment; client cutover and credential rotation are not authorized by it.
 - Featurebase remains hidden. No account linking/SSO is approved. Public visitor requirements, the selected vendor plan, and moderation controls have not been verified.
-- The 30-day unverified-email rule was already approved. Its disclosure and every execution stage remain held; this packet does **not** ask the owner to approve 30 days again.
-- **Verified at `7401596` (local, final run):** 1,507 unit tests passed, 0 failed (two consecutive runs at `a5de6c5`); lint, test typecheck and Deno `handler.ts` exit 0; 43 of 43 browser tests on port 8194; cached Expo Doctor 21/21. The pgTAP suite passed 33/33 in an isolated Postgres 15 container with fixture Auth roles (last run on the SQL that is still unchanged). This verifies SQL roles and RLS only, not a hosted Supabase or RevenueCat backend.
+- The 30-day unverified-email rule was already approved. Its disclosure is still unpublished; deployment plus one count-only dry run are authorized only after publication. Live deletion and scheduling remain unapproved. This packet does **not** ask the owner to approve 30 days again.
+- **Historical parent verification before PR #169 merge:** 1,554 unit tests, 43 browser tests, and 62 pgTAP assertions in isolated fixtures passed. Root-checkout `npm ci` was recorded complete; this documentation lane did not freshly run it or rerun these checks. No hosted or device result follows from these totals.
+- **Current owner authorization / gates:** the latest end-to-end request includes the listed backend deployment, one iOS development-profile cloud build, legal preparation/publication after the age and counsel prerequisites, and purge deployment plus one count-only dry run only after the disclosure is public. Do not request the same go again. Live deletion, a recurring schedule, and credential rotation are not authorized. The earlier read-only preflight's restrictions applied to that audit lane, not the owner.
+- **iOS build:** one development build is authorized but has not started. The sanitized EAS check found a `test_` key family rather than the `appl_` family required for Apple Sandbox; existing signing remains active. This is a current blocker, not a reason to seek duplicate approval.
+- **Legal:** live pages remain 13+ and lack the 30-day notice; 16+ remains a draft direction with age/counsel prerequisites unsettled. Publication is authorized only after those prerequisites; no publication occurred in this documentation lane.
 - Audit on the current lockfile: 0 critical, 8 high entries, 0 moderate. Those entries come from two advisories with no compatible fix (node-forge, zod). Baseline before the SDK-57 patch updates was 16 entries. See [dependency triage](sdk57-npm-advisory-triage.md). No public launch or native compatibility conclusion follows from these local checks.
 
 
@@ -29,21 +32,21 @@
 
 **Default if unanswered.** Keep the live pages at 13+ and leave the 16+ draft unpublished. Do not change the signup flow or existing accounts.
 
-**Exact approval needed.** Owner confirms either “keep 16+” or “retain 13+” and whether the chosen rule applies immediately to existing accounts; no grandfathering or account action is assumed. If 16+, counsel reviews the final Terms eligibility and Privacy children’s text. Only then may the owner approve edits to the website source. Publishing requires a separate explicit go.
+- **Current gate.** Owner still needs to resolve “keep 16+” versus “retain 13+” and whether any adopted change applies to existing accounts; no grandfathering or account action is assumed. If 16+, counsel must review the final Terms eligibility and Privacy children’s text. The latest owner request already authorizes legal preparation/publication after these prerequisites; do not request the same publication go again. No publication is authorized before the prerequisites are complete.
 
-### 2. Authorize a development build for the RevenueCat sandbox check
+### 2. Development build for the RevenueCat sandbox check — authorized, currently blocked
 
-**Status / evidence.** RevenueCat SDK and purchase/restore paths are in source (`mobile/package.json`, `mobile/src/modules/revenueCat.ts`). `TEM-297` is In Review; its owner-side sandbox purchase/cancel/restore check is still pending. The source reads `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY`; the checked-in `mobile/eas.json` does not show a value, and EAS environment values were not inspected.
+**Status / evidence.** `TEM-297` is In Review; its owner-side sandbox purchase/cancel/restore check is still pending. The latest owner request authorizes one EAS iOS development-profile build for that check. A sanitized EAS check found the development key family is `test_`, not `appl_`; signing remains active and no new build started.
 
-**Recommended first option.** If the parent’s current code review and local verification are green, authorize one EAS iOS **development-profile** build solely for an owner-run Apple Sandbox check. Use a disposable Sandbox tester, not a live purchase or production account.
+**Authorized scope.** One EAS iOS **development-profile** build solely for an owner-run Apple Sandbox check, using a disposable Sandbox tester rather than a live purchase or production account. The authorization is already granted; the current key-family mismatch blocks submission.
 
 **What changes for users/data.** No production account or entitlement should change. The test creates Sandbox purchase events in Apple/RevenueCat test systems and consumes EAS cloud build resources.
 
 **Risk.** An incorrect EAS environment value or profile could make the test inconclusive or select the wrong entitlement behavior. The key value must remain in the owner-controlled EAS environment; do not paste it into chat, a ticket, or these files. The build is a cloud operation.
 
-**Default if unanswered.** No cloud build and no sandbox test. `TEM-297` stays open.
+**Current gate.** Do not start the authorized build until the protected development environment passes the intended App Store-connected key-family check. No duplicate owner go is needed; `TEM-297` remains open pending the actual sandbox check.
 
-**Exact approval needed.** “I authorize one EAS iOS build using the `development` profile and an owner-run Sandbox purchase, cancellation, and restore check; this is not production submission or permission for a live purchase.”
+**Approval status.** The latest end-to-end owner request already authorizes this listed development build and owner-run Sandbox check; do not request it again. This is not production submission or permission for a live purchase.
 
 ### 3. Keep Featurebase hidden; decide a bounded pilot only after access checks
 
@@ -75,19 +78,19 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 **Exact owner action.** The owner arranges counsel review and records the conclusion in `TEM-281`. If counsel recommends a wording or product change, decide that separately; this packet does not pre-approve one.
 
-### 5. Keep the 30-day purge held; require separate approvals for each stage
+### 5. Keep the 30-day purge gated on disclosure; live run and schedule need separate approvals
 
-**Status / evidence.** Owner approval of the 30-day rule is recorded in the October 26 notes. The code is merged but, per the current task record, undeployed and unscheduled. The default request is a dry run; `live: true` is required to delete. The issue’s accepted first-run read/recheck-to-delete race is not reopened here.
+**Status / evidence.** Owner approval of the 30-day rule is recorded. The code is merged; no live purge status was checked in this documentation lane. The default request is a dry run; `live: true` is required to delete. The issue’s accepted first-run read/recheck-to-delete race is not reopened here. The public pages still lack the disclosure.
 
-**Recommended first option.** Do not deploy yet. First settle and publish the approved disclosure. Then request one explicit approval covering deployment plus a first dry run. Review the counts before any live invocation. Get a different explicit approval for a live run, and another for any recurring schedule.
+**Recommended first option.** Keep deployment and the first count-only dry run held until the approved disclosure is public. The latest owner request already authorizes those exact stages after publication; do not ask for the same go again. Review counts before any live invocation. A live run and a recurring schedule each require a separate approval.
 
 **What changes for users/data.** A live run can permanently delete an account only when it has an email, is unverified, has exactly one email identity, and that email identity is more than 30 days old. Verified, anonymous, no-email, missing-identity, and multi-identity accounts are excluded. The code caps a live invocation at 100 candidates. A successful deletion has no application rollback.
 
 **Risk.** Account deletion is irreversible. A stale or unapproved disclosure would be a user-facing mismatch. A schedule would repeat deletion without a person reviewing each run.
 
-**Default if unanswered.** No deploy, no dry run, no live request, no schedule. The approved 30-day threshold stands; do not re-ask it.
+**Current gate.** No deploy or dry-run request before the disclosure is public. The owner has already authorized those steps after that prerequisite. No live request or schedule is authorized. The approved 30-day threshold stands; do not re-ask it.
 
-**Exact approval sequence.** (1) Counsel/disclosure review and publication; (2) explicit owner go for function deployment plus one dry run; (3) after reviewing its counts, separate owner go for a specific live run; (4) separate owner go before creating a schedule. Never combine steps 2–4 into one blanket approval.
+**Approval sequence.** (1) Complete the disclosure/legal prerequisites and publish under the existing owner authorization; (2) deploy the function and make one count-only dry-run request under the existing authorization; (3) after reviewing counts, obtain separate owner approval for a specific live run; (4) obtain separate owner approval before creating any schedule. Never treat stages 3–4 as approved by the deploy/dry-run authorization.
 
 ### 6. Complete App Store Connect items as owner-only launch work
 
@@ -109,7 +112,7 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 **Local implementation.** The new reader requests RevenueCat API v2 subscriptions explicitly filtered to production. Transfers reconcile each distinct supported UUID on both sides; sandbox events make no lookup/write. Failed or ambiguous provider reads return retryably without guessed writes. The app still uses its RevenueCat SDK entitlements, not this table. See `mobile/supabase/README.md` for bounds and ordering limits.
 
-**Remaining gates, not unanswered policy.** Protected provider configuration, approved deployment and a live transfer check. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Concurrent ordering now uses a database sequence and atomic snapshot revision comparison, not per-instance milliseconds. Grace expiry still needs live-provider verification before server entitlement cutover. No provider setting or live entitlement was changed.
+**Remaining gates, not unanswered policy.** Protected provider configuration, completion/readback of the owner-authorized deployment, and a live transfer check. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Concurrent ordering now uses a database sequence and atomic snapshot revision comparison, not per-instance milliseconds. Grace expiry still needs live-provider verification before server entitlement cutover. No provider setting or live entitlement was changed by this decision record.
 
 ### 8. Lifetime or null-expiry purchases
 
@@ -127,7 +130,7 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 **Local implementation.** Support refunds and supported ordinary production lifecycle events use the same bounded production reader as transfers, including missing/misleading event expiry and expiry while another subscription still grants access. Provider failures do not become revocation writes. Database snapshot revisions prevent stale reads from overwriting newer recorded state; the original event timestamp stays metadata. SDK-based client access remains unchanged.
 
-**Remaining gates.** Provider setup, approved deployment and live-refund checks, including real grace-period expiry behavior. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Do not re-present the already-approved refund rule as a question.
+**Remaining gates.** Provider setup, completion/readback of the owner-authorized deployment, and live-refund checks, including real grace-period expiry behavior. Local review fixes and parent automated verification are recorded in `tasks/todo.md`. Do not re-present the already-approved refund rule as a question.
 
 ### 10. Production-only RevenueCat integration
 
