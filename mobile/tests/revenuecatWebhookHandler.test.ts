@@ -319,6 +319,22 @@ test('unknown and unsupported event types are acknowledged but never grant or re
   }
 });
 
+test('an unsupported RevenueCat event without an environment is acknowledged without a write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('TEMPORARY_ENTITLEMENT_GRANT', { environment: undefined }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(await responseBody(response), { status: 'ignored', reason: 'unsupported_event' });
+  assert.deepStrictEqual(writes, []);
+});
+
+test('an unsupported PRODUCTION RevenueCat event is still acknowledged as unsupported without a write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('TEMPORARY_ENTITLEMENT_GRANT'), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(await responseBody(response), { status: 'ignored', reason: 'unsupported_event' });
+  assert.deepStrictEqual(writes, []);
+});
+
 test('a transfer revokes tempo_premium for each UUID source at the transfer event timestamp', async () => {
   const { handler, writes } = harness();
   const response = await post(handler, transferPayload({ transferred_from: [SOURCE_ID] }), EXPECTED_AUTHORIZATION);
@@ -348,6 +364,22 @@ test('a malformed transfer source list fails closed with 400 and no write', asyn
     assert.deepStrictEqual(await responseBody(response), { error: 'invalid transfer sources' });
     assert.deepStrictEqual(writes, []);
   }
+});
+
+test('a sandbox TRANSFER is acknowledged as ignored without a write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, transferPayload({ environment: 'SANDBOX' }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(await responseBody(response), { status: 'ignored', reason: 'sandbox_event' });
+  assert.deepStrictEqual(writes, []);
+});
+
+test('a TRANSFER without an environment fails closed with 400 and no write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, transferPayload({ environment: undefined }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual(await responseBody(response), { error: 'invalid environment' });
+  assert.deepStrictEqual(writes, []);
 });
 
 test('non-UUID transfer sources are ignored with a reason instead of failing the webhook', async () => {

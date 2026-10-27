@@ -156,10 +156,11 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (eventTimestampMs === null || eventTimestampMs > nowMs + MAX_EVENT_FUTURE_SKEW_MS) {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
+  if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
   // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
+  // Unsupported events write nothing, so they are acknowledged before the environment check.
   if (event.environment === 'SANDBOX') return { ok: true, updates: [], reason: 'sandbox_event' };
   if (event.environment !== 'PRODUCTION') return { ok: false, status: 400, error: 'invalid environment' };
-  if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
   if (event.type === 'TRANSFER') return parseTransfer(event, event.id, eventTimestampMs);
 
   if (!Object.prototype.hasOwnProperty.call(event, 'entitlement_ids')) {
