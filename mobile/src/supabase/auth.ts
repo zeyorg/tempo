@@ -221,7 +221,7 @@ export async function deleteAccount(authorizationCode?: string): Promise<AuthOut
 }
 
 // The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.
-// shortcut: caches only the user id and error per OAuth code, for the process lifetime and not cleared on sign-out; upgrade if the cache must be bounded or cleared at sign-out
+// shortcut: caches only the user id per OAuth code, for the process lifetime and not cleared on sign-out; upgrade if the cache must be bounded or cleared at sign-out
 type CodeExchange = { userId: string | undefined; error: { message: string } | null };
 const codeExchanges = new Map<string, Promise<CodeExchange>>();
 
@@ -403,6 +403,7 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
   const qp = (Linking.parse(url).queryParams ?? {}) as Record<string, string | undefined>;
   // The OAuth route takes only a PKCE code; hash tokens or token_hash there would let any app that opens the scheme set a session.
   const oauthRoute = new URL(url).hostname === 'auth-callback';
+  const typed = new URL(url).searchParams.has('type') || new URLSearchParams(new URL(url).hash.slice(1)).has('type');
   let sessionError: { message: string } | null = null;
   let sessionUserId: string | undefined;
 
@@ -417,8 +418,8 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    // Only the OAuth route shares an exchange: a replayed recovery or confirmation code is exchanged again, never answered from the memo.
-    const exchanged = oauthRoute ? await exchangeCodeOnce(qp.code) : await exchangeCode(qp.code);
+    // Only an untyped OAuth callback shares an exchange: a typed or replayed code is exchanged again, never answered from the memo.
+    const exchanged = oauthRoute && !typed ? await exchangeCodeOnce(qp.code) : await exchangeCode(qp.code);
     sessionUserId = exchanged.userId;
     sessionError = exchanged.error;
   } else {

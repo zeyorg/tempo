@@ -820,6 +820,32 @@ test('a failed OAuth code exchange is not memoized, so the next delivery of that
   assert.deepStrictEqual(exchanges, ['retry-code', 'retry-code']);
 });
 
+test('a typed replay of an OAuth code is exchanged again, never answered from the memo', async () => {
+  for (const replayUrl of [
+    'tempo://auth-callback?code=C1&type=recovery',
+    'tempo://auth-callback?code=C1&type=signup',
+    'tempo://auth-callback?code=C1#type=email_change',
+  ]) {
+    const exchanges: string[] = [];
+    await withStubbedClient({
+      auth: {
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          // PKCE codes are single-use: a second exchange of the same code is rejected.
+          if (exchanges.length > 1) return { data: { session: null, user: null }, error: { message: 'code already used' } };
+          return { data: { session: { user: { id: 'account-t' } } }, error: null };
+        },
+        getUser: async () => ({ data: { user: { id: 'account-t', email: 't@example.com', is_anonymous: false } }, error: null }),
+      },
+    }, async () => {
+      const { establishSessionFromUrl } = loadAuth();
+      assert.strictEqual((await establishSessionFromUrl('tempo://auth-callback?code=C1')).ok, true, replayUrl);
+      assert.strictEqual((await establishSessionFromUrl(replayUrl)).ok, false, replayUrl);
+    });
+    assert.deepStrictEqual(exchanges, ['C1', 'C1'], replayUrl);
+  }
+});
+
 // Source-text check, since the memo's Map is module-private: it must declare only the user id and error, never a session.
 test('the OAuth code memo declares only the user id and error, never a session', () => {
   const fs = require('fs');
