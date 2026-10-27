@@ -84,3 +84,16 @@ export async function openAppStoreReviewPage(): Promise<boolean> {
     return false;
   }
 }
+
+/** Settings "Rate Tempo" row renders only on iOS: the itms-apps review link does not open elsewhere. */
+export function shouldShowRateTempoRow(platform: string): boolean {
+  return platform === 'ios';
+}
+
+/** Settings "Rate Tempo" row. The failure alert shows in every build, not only __DEV__. */
+export async function handleRateTempoPress(
+  open: () => Promise<boolean>,
+  alert: (title: string, message: string) => void,
+): Promise<void> {
+  if (!(await open())) alert('Rate Tempo', 'Could not open the App Store review page. Please try again later.');
+}

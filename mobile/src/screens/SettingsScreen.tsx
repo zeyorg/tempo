@@ -20,7 +20,7 @@ import { ensureRepCategories, findCategoryByName } from '../shared/lib/categorie
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
-import { openAppStoreReviewPage } from '../shared/lib/rating';
+import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
 import { formatDurationLabel } from '../shared/lib/dateTime';
 import { Host, Switch } from '@expo/ui';
@@ -1158,29 +1158,27 @@ export function SettingsView({
 
       <SettingsLabel>About</SettingsLabel>
       <Card className="mb-5">
-        <MotionPressable
-          onPress={() => {
-            openAppStoreReviewPage().then(opened => {
-              if (!opened && __DEV__) {
-                Alert.alert('Rate Tempo', 'No App Store listing yet — set IOS_APP_STORE_ID in shared/lib/rating.ts once Tempo has one.');
-              }
-            });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Rate Tempo on the App Store"
-          className="flex-row items-center gap-3 py-3"
-        >
-          <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
-            <Star size={16} color="#a37a4f" />
-          </View>
-          <View className="flex-1">
-            <Text className="text-sm font-semibold text-ink">Rate Tempo</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
-          </View>
-        </MotionPressable>
+        {shouldShowRateTempoRow(Platform.OS) && (
+          <MotionPressable
+            onPress={() => {
+              handleRateTempoPress(openAppStoreReviewPage, (title, message) => Alert.alert(title, message));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Rate Tempo on the App Store"
+            className="flex-row items-center gap-3 py-3"
+          >
+            <View className="h-9 w-9 items-center justify-center rounded-lg border border-rule bg-paper">
+              <Star size={16} color="#a37a4f" />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-ink">Rate Tempo</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">Leave a review on the App Store.</Text>
+            </View>
+          </MotionPressable>
+        )}
         {onRestorePurchases && (
           <>
-            <View className="my-1 h-px bg-rule" />
+            {shouldShowRateTempoRow(Platform.OS) && <View className="my-1 h-px bg-rule" />}
             <MotionPressable
               onPress={handleRestorePurchases}
               disabled={billingStatus?.status === 'restoring'}

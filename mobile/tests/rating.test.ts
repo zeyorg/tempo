@@ -17,7 +17,7 @@ moduleLoader._load = (request: string, parent: unknown, isMain: boolean) => {
 };
 const ratingModulePath = require.resolve('../src/shared/lib/rating');
 delete require.cache[ratingModulePath];
-const { shouldQueueAppStoreRating, shouldRequestAppStoreRating, openAppStoreReviewPage } = require(ratingModulePath);
+const { shouldQueueAppStoreRating, shouldRequestAppStoreRating, openAppStoreReviewPage, handleRateTempoPress, shouldShowRateTempoRow } = require(ratingModulePath);
 moduleLoader._load = originalModuleLoad;
 
 import type { SessionData, UserPreferences } from '../src/shared/types';
@@ -130,3 +130,29 @@ test('the Settings review link preserves its false fallback when opening fails',
     rejectReviewLink = false;
   }
 });
+
+test('the Rate Tempo row renders only on iOS, the one platform where the review link opens', () => {
+  assert.strictEqual(shouldShowRateTempoRow('ios'), true);
+  assert.strictEqual(shouldShowRateTempoRow('android'), false);
+  assert.strictEqual(shouldShowRateTempoRow('web'), false);
+});
+
+test('a failed Rate Tempo open alerts the user even when __DEV__ is off', async () => {
+  const globals = globalThis as any;
+  const previousDev = globals.__DEV__;
+  const alerts: string[][] = [];
+  globals.__DEV__ = false;
+  try {
+    await handleRateTempoPress(async () => false, (title: string, message: string) => { alerts.push([title, message]); });
+  } finally {
+    globals.__DEV__ = previousDev;
+  }
+  assert.deepStrictEqual(alerts, [['Rate Tempo', 'Could not open the App Store review page. Please try again later.']]);
+});
+
+test('a successful Rate Tempo open shows no alert', async () => {
+  const alerts: string[][] = [];
+  await handleRateTempoPress(async () => true, (title: string, message: string) => { alerts.push([title, message]); });
+  assert.deepStrictEqual(alerts, []);
+});
+
