@@ -157,6 +157,8 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (eventTimestampMs === null || eventTimestampMs > nowMs + MAX_EVENT_FUTURE_SKEW_MS) {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
+  // shortcut: non-renewing and lifetime purchases carry no expiry, so the table cannot model them, upgrade if Tempo sells them
+  // shortcut: SUBSCRIPTION_PAUSED and TEMPORARY_ENTITLEMENT_GRANT are ignored, so an EXPIRATION that follows a failed grant would revoke a row; upgrade if those types must change access
   if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
   // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
   // Unsupported events write nothing, so they are acknowledged before the environment check.
@@ -260,6 +262,7 @@ export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Da
         failed = true;
       }
     }
+    // shortcut: RevenueCat stops retrying after 5 attempts (about 155 minutes), so a longer outage drops the event unless someone clicks Retry; upgrade to a durable queue if outages can outlast that window
     if (failed) {
       console.error('[tempo] revenuecat-webhook: entitlement write failed');
       return jsonResponse(503, { error: 'webhook unavailable' });
