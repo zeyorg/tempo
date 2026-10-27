@@ -74,9 +74,8 @@ export async function requestAppStoreRating(): Promise<void> {
 
 /** Part B: permanent Settings row. Deep-links straight to the write-review page and
  *  never calls requestReview(), which would burn one of Apple's throttled 3/year slots.
- *  Returns false when there's no App Store listing to link to yet. */
+ *  Returns false when the link cannot be opened. */
 export async function openAppStoreReviewPage(): Promise<boolean> {
-  if (!IOS_APP_STORE_ID) return false;
   try {
     await Linking.openURL(`itms-apps://itunes.apple.com/app/id${IOS_APP_STORE_ID}?action=write-review`);
     return true;

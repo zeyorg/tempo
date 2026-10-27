@@ -139,13 +139,15 @@ test('the Rate Tempo row renders only on iOS, the one platform where the review 
 
 test('a failed Rate Tempo open alerts the user even when __DEV__ is off', async () => {
   const globals = globalThis as any;
+  const hadDev = '__DEV__' in globals;
   const previousDev = globals.__DEV__;
   const alerts: string[][] = [];
   globals.__DEV__ = false;
   try {
     await handleRateTempoPress(async () => false, (title: string, message: string) => { alerts.push([title, message]); });
   } finally {
-    globals.__DEV__ = previousDev;
+    if (hadDev) globals.__DEV__ = previousDev;
+    else delete globals.__DEV__;
   }
   assert.deepStrictEqual(alerts, [['Rate Tempo', 'Could not open the App Store review page. Please try again later.']]);
 });
@@ -156,3 +158,17 @@ test('a successful Rate Tempo open shows no alert', async () => {
   assert.deepStrictEqual(alerts, []);
 });
 
+// Source-text wiring check, not a render test: it reads the Settings About block and proves the row and its
+// divider sit behind the iOS gate, and that the row press reaches the review link.
+test('the Settings About block gates Rate Tempo on iOS and wires it to the review link (source-text wiring check)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const settings: string = fs.readFileSync(path.join(__dirname, '../src/screens/SettingsScreen.tsx'), 'utf8');
+  const start = settings.indexOf('<SettingsLabel>About</SettingsLabel>');
+  const end = settings.indexOf('</Card>', start);
+  assert.ok(start > -1 && end > start, 'the About block must sit before its closing </Card>');
+  const about = settings.slice(start, end);
+  assert.ok(about.split('shouldShowRateTempoRow(Platform.OS)').length - 1 >= 2, 'the Rate Tempo row and its divider both use the iOS gate');
+  assert.ok(about.includes('handleRateTempoPress(openAppStoreReviewPage'), 'the row press calls handleRateTempoPress with the review link');
+  assert.ok(!about.includes('__DEV__'), 'the About block must not gate on __DEV__');
+});
