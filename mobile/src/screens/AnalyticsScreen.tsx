@@ -806,7 +806,7 @@ function ProfileHeader({
       {accountEmail || hasVerifiedAccount ? (
         <View className="mt-5">
           <Text className="text-xs font-bold uppercase tracking-[1.8px] text-ink-faint">{accountEmail ? 'Signed in as' : 'Signed in'}</Text>
-          <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail ?? 'Tempo account'}</Text>
+          <Text className="mt-1 text-base font-bold text-ink" numberOfLines={1}>{accountEmail || 'Tempo account'}</Text>
           {syncPresentation && SyncStatusIcon ? (
             <View
               accessible

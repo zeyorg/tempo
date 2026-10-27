@@ -50,7 +50,7 @@ test('AppRoot wires verified account actions into Settings, not the Profile', ()
 
 test('Profile distinguishes a verified no-email account from signed-out guests', () => {
   assert.ok(analytics.includes('{accountEmail || hasVerifiedAccount ? ('));
-  assert.ok(analytics.includes("accountEmail ?? 'Tempo account'"));
+  assert.ok(analytics.includes("accountEmail || 'Tempo account'"));
   const profileStart = appRoot.indexOf('<AnalyticsView');
   const profileBlock = appRoot.slice(profileStart, appRoot.indexOf('/>', profileStart));
   assert.ok(profileBlock.includes('hasVerifiedAccount={hasVerifiedAccount}'));
