@@ -112,7 +112,7 @@ test('rating prompt waits for the first non-manual qualifying Clean rep after on
   assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);
 });
 
-test('the Settings review link opens Tempo’s exact App Store write-review URL', async () => {
+test('the Settings review link passes Tempo’s exact App Store write-review URL to Linking.openURL', async () => {
   reviewUrls.length = 0;
   rejectReviewLink = false;
 
