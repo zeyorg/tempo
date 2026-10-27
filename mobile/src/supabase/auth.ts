@@ -220,6 +220,18 @@ export async function deleteAccount(authorizationCode?: string): Promise<AuthOut
   );
 }
 
+// The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.
+// shortcut: codes stay cached for the process lifetime, upgrade if the cache must be bounded
+const codeExchanges = new Map<string, ReturnType<typeof supabase.auth.exchangeCodeForSession>>();
+function exchangeCodeOnce(code: string) {
+  let exchange = codeExchanges.get(code);
+  if (!exchange) {
+    exchange = supabase.auth.exchangeCodeForSession(code);
+    codeExchanges.set(code, exchange);
+  }
+  return exchange;
+}
+
 export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
   const redirectTo = Linking.createURL('auth-callback');
@@ -248,7 +260,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
     return { ok: false, message: 'No authorization code returned.' };
   }
-  const { data: exchanged, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+  const { data: exchanged, error: exErr } = await exchangeCodeOnce(code);
   if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
   return { ok: true, userId: exchanged.session.user.id };
 }
@@ -395,7 +407,7 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(qp.code);
+    const { data, error } = await exchangeCodeOnce(qp.code);
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else {

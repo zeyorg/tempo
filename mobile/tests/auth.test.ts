@@ -741,6 +741,42 @@ test('signInWithAppleNative returns the session user id from the browser fallbac
   });
 });
 
+test('a PKCE code reaching both the browser result and the deep-link listener is exchanged once', async () => {
+  for (const order of ['browser-first', 'listener-first'] as const) {
+    const exchanges: string[] = [];
+    await withStubbedClient({
+      auth: {
+        signInWithOAuth: async () => ({ data: { url: 'https://appleid.example/authorize' }, error: null }),
+        exchangeCodeForSession: async (code: string) => {
+          exchanges.push(code);
+          // PKCE codes are single-use: a second exchange of the same code is rejected.
+          if (exchanges.filter(sent => sent === code).length > 1) {
+            return { data: { session: null }, error: { message: 'code already used' } };
+          }
+          return { data: { session: { user: { id: 'account-e' } } }, error: null };
+        },
+        getUser: async () => ({ data: { user: { id: 'account-e', email: 'e@example.com', is_anonymous: false } }, error: null }),
+      },
+    }, async () => {
+      const callbackUrl = 'tempo://auth-callback?code=android-code';
+      const { signInWithOAuth, establishSessionFromUrl } = loadAuth({
+        os: 'android',
+        openAuthSessionAsync: async () => ({ type: 'success', url: callbackUrl }),
+      });
+      const listenerOutcome = { ok: true, kind: 'confirmation', userId: 'account-e', email: 'e@example.com' };
+      const browserOutcome = { ok: true, userId: 'account-e' };
+      if (order === 'browser-first') {
+        assert.deepStrictEqual(await signInWithOAuth('apple'), browserOutcome, order);
+        assert.deepStrictEqual(await establishSessionFromUrl(callbackUrl), listenerOutcome, order);
+      } else {
+        assert.deepStrictEqual(await establishSessionFromUrl(callbackUrl), listenerOutcome, order);
+        assert.deepStrictEqual(await signInWithOAuth('apple'), browserOutcome, order);
+      }
+    });
+    assert.deepStrictEqual(exchanges, ['android-code'], order);
+  }
+});
+
 test('reauthenticateWithAppleForDeletion returns the authorization code and leaves the session alone', async () => {
   const requests: string[] = [];
   let options: unknown;
