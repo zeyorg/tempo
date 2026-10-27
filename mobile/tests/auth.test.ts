@@ -825,6 +825,7 @@ test('a typed replay of an OAuth code is exchanged again, never answered from th
     'tempo://auth-callback?code=C1&type=recovery',
     'tempo://auth-callback?code=C1&type=signup',
     'tempo://auth-callback?code=C1#type=email_change',
+    'tempo://auth-callback?code=C1&type=',
   ]) {
     const exchanges: string[] = [];
     await withStubbedClient({
@@ -860,7 +861,7 @@ test('a rejected OAuth code exchange is forgotten, so the next delivery of that 
   }, async () => {
     const { establishSessionFromUrl } = loadAuth();
     const url = 'tempo://auth-callback?code=R1';
-    // The rejection may reject this call or fail it; either way the call settles and the memo forgets R1.
+    // The exchange throws, so this call rejects (the test maps that to false); the memo still forgets R1.
     assert.strictEqual(await establishSessionFromUrl(url).then((outcome: { ok: boolean }) => outcome.ok, () => false), false);
     assert.deepStrictEqual(await establishSessionFromUrl(url), { ok: true, kind: 'confirmation', userId: 'account-r1', email: 'r1@example.com' });
   });
@@ -890,7 +891,7 @@ test('two deliveries of one OAuth code while its exchange is in flight share one
     const browser = signInWithOAuth('apple');
     await exchangeStarted;
     const listener = establishSessionFromUrl('tempo://auth-callback?code=D1');
-    assert.strictEqual(exchanges.length, 1, 'the second delivery must join the exchange already in flight');
+    assert.deepStrictEqual(exchanges, ['D1'], 'the second delivery must join the exchange already in flight');
     finishExchange({ data: { session: { user: { id: 'account-d1' } } }, error: null });
     assert.deepStrictEqual(await browser, { ok: true, userId: 'account-d1' });
     assert.deepStrictEqual(await listener, { ok: true, kind: 'confirmation', userId: 'account-d1', email: 'd1@example.com' });
@@ -918,6 +919,7 @@ test('the OAuth code memo declares only the user id and error, never a session',
   const lines: string[] = fs.readFileSync(path.join(__dirname, '../src/supabase/auth.ts'), 'utf8').split(/\r?\n/);
   assert.ok(lines.includes('type CodeExchange = { userId: string | undefined; error: { message: string } | null };'), 'CodeExchange must keep only the user id and error');
   assert.ok(lines.includes('const codeExchanges = new Map<string, Promise<CodeExchange>>();'), 'the OAuth code memo must store CodeExchange values');
+  assert.ok(lines.includes('  return { userId: data.session?.user.id, error };'), 'exchangeCode must return only the user id and error');
 });
 
 test('reauthenticateWithAppleForDeletion returns the authorization code and leaves the session alone', async () => {

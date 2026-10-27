@@ -418,7 +418,8 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    // Only an untyped OAuth callback shares an exchange: a typed or replayed code is exchanged again, never answered from the memo.
+    // Only an untyped OAuth callback shares the memo. signInWithOAuth shares its browser result whatever the type.
+    // A typed callback, or a code on any other route, is exchanged directly, so a repeat is rejected rather than answered from the memo.
     const exchanged = oauthRoute && !typed ? await exchangeCodeOnce(qp.code) : await exchangeCode(qp.code);
     sessionUserId = exchanged.userId;
     sessionError = exchanged.error;
