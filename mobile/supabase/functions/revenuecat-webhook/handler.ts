@@ -127,6 +127,7 @@ function parseTransfer(event: Record<string, unknown>, eventId: string, eventTim
   }
   const ids = sources as string[];
   // shortcut: TRANSFER grants no destination because its documented payload has no entitlement or expiry, upgrade when RevenueCat documents destination fields
+  // shortcut: each source loses its whole tempo_premium, assuming a TRANSFER moves every product, upgrade when the payload lists the transferred products
   const updates: RevenueCatEntitlementUpdate[] = ids
     .filter(id => UUID_PATTERN.test(id))
     .map(id => ({
@@ -171,6 +172,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
     return { ok: false, status: 400, error: 'invalid entitlement ids' };
   }
   // shortcut: null entitlement_ids (product mapping removed) are ignored, so access is not revoked, upgrade when product-mapping removals must revoke
+  // shortcut: events for other entitlements are ignored, so an older tempo_premium row runs to its own expiry, upgrade when a product move must revoke it
   if (!Array.isArray(entitlementIds) || !entitlementIds.includes(REVENUECAT_ENTITLEMENT_ID)) {
     return { ok: true, updates: [], reason: 'not_tempo_entitlement' };
   }
@@ -204,6 +206,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   }
 
   // A customer-support refund ends access at once, whatever its expiry.
+  // shortcut: a CUSTOMER_SUPPORT cancellation revokes without a live status check, upgrade when a refund can leave access valid
   const endsNow = event.type === 'EXPIRATION' || (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT');
   return {
     ok: true,

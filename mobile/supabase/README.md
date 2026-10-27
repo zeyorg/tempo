@@ -66,14 +66,27 @@ Handled subscription events are `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`,
 until the recorded expiry, except a `CUSTOMER_SUPPORT` (refund) cancellation, which
 revokes at once. A `BILLING_ERROR` cancellation is ignored so it cannot shorten grace
 access, and the paired `BILLING_ISSUE` or `EXPIRATION` controls state. Expiration
-revokes immediately. A `BILLING_ISSUE` with no grace expiry is acknowledged without a
+revokes immediately. There is one `tempo_premium` row per user and entitlement, not per
+product, so an `EXPIRATION` for one product also revokes access that another active
+product still grants. A `BILLING_ISSUE` with no grace expiry is acknowledged without a
 write. A `TRANSFER` revokes `tempo_premium` for each UUID in `transferred_from` at the
 event timestamp and grants no destination, because its documented fields carry no
-entitlement or expiry. A `SANDBOX` event is acknowledged without a write. A missing or
-unknown `environment` is rejected with a 400 before any entitlement logic runs. Other
-event types (including `SUBSCRIPTION_PAUSED` and `TEMPORARY_ENTITLEMENT_GRANT`) are
-ignored without a write. Beta grants remain a separate product decision; this code
-grants none.
+entitlement or expiry; the destination user gets no server row until its next lifecycle
+event. A `TRANSFER` without an `environment` field is rejected with a 400 and revokes no
+source. That is a fail-closed default; whether RevenueCat always sends the field is an
+open owner decision. A `SANDBOX` event is acknowledged without a write. For handled event
+types, a missing or unknown `environment` returns 400 and writes nothing; unsupported
+event types are acknowledged first. Other event types (including `SUBSCRIPTION_PAUSED`
+and `TEMPORARY_ENTITLEMENT_GRANT`) are ignored without a write. `NON_RENEWING_PURCHASE`
+(one-time and lifetime purchases that do not auto-renew) is also ignored, so it grants
+nothing. A handled event whose `expiration_at_ms` is null is not ignored: it returns 400
+and writes nothing, so RevenueCat retries it and then stops. Beta grants remain a separate
+product decision; this code grants none.
+
+RevenueCat retries a webhook that does not get a 200 five times, after 5, 10, 20, 40 and
+80 minutes (155 minutes in all), then stops. An outage longer than that drops events
+unless someone uses the Retry button on the RevenueCat webhook page after the function
+recovers.
 
 Run the Node handler and source/schema checks with `npm test` from `mobile/`. The
 pgTAP RLS and RPC suite is `supabase/tests/revenuecat_entitlements.test.sql` and
