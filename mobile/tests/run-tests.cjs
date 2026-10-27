@@ -69,6 +69,10 @@ const TEST_TIMEOUT_MS = 30_000;
 const nativeSetTimeout = globalThis.setTimeout;
 const nativeClearTimeout = globalThis.clearTimeout;
 
+// Captured at load, before any test runs. Restored by assignment after each test: on Node 24
+// `delete process.env.TZ` leaves the zone unchanged, so a test that changes it would leak into the rest.
+const hostTimeZone = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 function withTimeout(promise, name, timeoutMs) {
   let timer;
   const timedOut = new Promise((_, reject) => {
@@ -99,6 +103,8 @@ async function runQueued(tests, { timeoutMs = TEST_TIMEOUT_MS, log = console } =
       failed.push(name);
       log.error(`not ok - ${name}`);
       log.error(error);
+    } finally {
+      process.env.TZ = hostTimeZone;
     }
   }
   return { passed, failed, total: tests.length };
