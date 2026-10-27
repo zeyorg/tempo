@@ -106,7 +106,7 @@ import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMappin
 import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, isAuthOwnerLookupCurrent, isCurrentAuthorizedUser, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
-import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount } from '../supabase/auth';
+import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, isPermanentAuthUser, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import {
   addRevenueCatCustomerInfoUpdateListener,
   getRevenueCatPlanDetails,
@@ -195,10 +195,9 @@ function createFreshSignedOutState(): UserState {
   return { ...createFreshInstallState(), onboardingComplete: true };
 }
 
-// Shared by the auth-state listener and handleSignedIn (TEM-243): a signed-in
-// but anonymous session never counts as a real account identity.
-function emailIfPermanent(user: { email?: string | null; is_anonymous?: boolean } | null | undefined): string | null {
-  return user && !user.is_anonymous ? user.email ?? null : null;
+// Email is display-only; a verified permanent account can have no email.
+function emailIfPermanent(user: { id?: string | null; email?: string | null; is_anonymous?: boolean } | null | undefined): string | null {
+  return isPermanentAuthUser(user) ? user.email ?? null : null;
 }
 
 function getCelebrationOutcome(session: SessionData, status: ReturnType<typeof getRepStatus>): CelebrationOutcome {
@@ -855,6 +854,10 @@ function TempoApp() {
   // before reconciliation, or reconciliation failed offline). Account-scoped
   // destructive actions stay disabled until this is true.
   const [accountVerified, setAccountVerified] = useState(false);
+  const currentAuthenticatedOwnerId = authenticatedOwnerIdRef.current;
+  const hasVerifiedAccount = accountVerified
+    && currentAuthenticatedOwnerId !== null
+    && ownerIdRef.current === currentAuthenticatedOwnerId;
   const [passwordRecoveryUserId, setPasswordRecoveryUserId] = useState<string | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>({ kind: 'idle' });
   // At most one follow-up celebration is ever queued, so a single pending
@@ -1439,7 +1442,7 @@ function TempoApp() {
     if (isAccountBoundaryInProgress()) return;
     const authSessionVersion = authSessionVersionRef.current;
     const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user || data.user.is_anonymous || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
+    if (error || !isPermanentAuthUser(data.user) || ownerIdRef.current !== userId || !isAuthOwnerLookupCurrent(
       userId,
       data.user.id,
       authSessionVersion,
@@ -1448,7 +1451,7 @@ function TempoApp() {
     )) return;
     const email = emailIfPermanent(data.user);
     setAccountEmail(email);
-    setAccountVerified(Boolean(email));
+    setAccountVerified(true);
     void refreshAnalyticsIdentity(userId);
     if (resumeDeferredForOwnershipRef.current) {
       resumeDeferredForOwnershipRef.current = false;
@@ -1503,8 +1506,9 @@ function TempoApp() {
       const initialOwnerId = getOwnerIdFromAuthLookup(data.user, error);
       const lookupStillCurrent = authSessionVersionRef.current === authSessionVersion;
       if (lookupStillCurrent && initialOwnerId !== undefined) observeAuthenticatedOwner(initialOwnerId);
-      const email = error ? null : emailIfPermanent(data.user);
-      if (email && data.user && ownerIdRef.current === data.user.id && authenticatedOwnerIdRef.current === data.user.id) {
+      const user = error ? null : data.user;
+      const email = emailIfPermanent(user);
+      if (isPermanentAuthUser(user) && ownerIdRef.current === user.id && authenticatedOwnerIdRef.current === user.id) {
         setAccountEmail(email);
         setAccountVerified(true);
       } else if (lookupStillCurrent) {
@@ -1519,7 +1523,8 @@ function TempoApp() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       authSessionVersionRef.current += 1;
       const sessionUserId = session?.user.id ?? null;
-      const authenticatedOwnerId = session?.user && !session.user.is_anonymous ? session.user.id : null;
+      const authUser = session?.user;
+      const authenticatedOwnerId = isPermanentAuthUser(authUser) ? authUser?.id ?? null : null;
       const previousAuthOwnerId = previousAuthOwnerIdRef.current;
       previousAuthOwnerIdRef.current = authenticatedOwnerId;
       if (shouldResetAnalyticsIdentity(event, previousAuthOwnerId, authenticatedOwnerId)
@@ -1680,7 +1685,7 @@ function TempoApp() {
     const { data } = await supabase.auth.getUser();
     if (isAccountBoundaryInProgress()) return false;
     if (signInTokenRef.current !== token) return false; // superseded while awaiting getUser()
-    if (!data.user || data.user.is_anonymous || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
+    if (!data.user || !isPermanentAuthUser(data.user) || data.user.id !== userId || (expectedUserId && data.user.id !== expectedUserId)) {
       if (isAccountBoundaryInProgress()) return false;
       invalidateCloudAuthorization();
       await rollbackIncompleteSignIn(token, signedInUserId);
@@ -3250,9 +3255,10 @@ function TempoApp() {
           hasPremiumEntitlement={hasPremiumEntitlement}
           revenueCatPlanDetails={revenueCatPlanDetails}
           accountEmail={accountEmail}
+          hasVerifiedAccount={hasVerifiedAccount}
           onManageSubscriptions={manageRevenueCatSubscriptions}
-          onDeleteAccount={accountVerified ? handleDeleteAccount : undefined}
-          onSignOut={handleSignOut}
+          onDeleteAccount={hasVerifiedAccount ? handleDeleteAccount : undefined}
+          onSignOut={hasVerifiedAccount ? handleSignOut : undefined}
           onBack={() => setScreen('profile')}
           analyticsConsent={analyticsConsent}
           analyticsConsentReady={analyticsConsentReady}
@@ -3630,6 +3636,7 @@ function TempoApp() {
       onOpenSignUp={() => setScreen('signUp')}
       onOpenSignIn={() => setScreen('signIn')}
       accountEmail={accountEmail}
+      hasVerifiedAccount={hasVerifiedAccount}
       syncStatus={cloudSyncStatus}
       onRestorePurchases={handleRestorePurchases}
       hasPremiumEntitlement={hasPremiumEntitlement}

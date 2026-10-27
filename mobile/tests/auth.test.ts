@@ -131,14 +131,51 @@ test('deleteAccount maps not_configured to the unavailable message', async () =>
   });
 });
 
-test('auth callback parser distinguishes recovery from email confirmation links', () => {
+test('permanent auth identity does not require email and rejects anonymous or missing users', () => {
+  const { isPermanentAuthUser } = require('../src/supabase/auth');
+
+  assert.strictEqual(typeof isPermanentAuthUser, 'function');
+  assert.strictEqual(isPermanentAuthUser({ id: 'account-no-email', is_anonymous: false }), true);
+  assert.strictEqual(isPermanentAuthUser({ id: 'anonymous', is_anonymous: true }), false);
+  assert.strictEqual(isPermanentAuthUser({ id: '', is_anonymous: false }), false);
+  assert.strictEqual(isPermanentAuthUser(null), false);
+});
+
+test('auth callback parser recognizes only canonical Tempo routes and preserves recovery precedence', () => {
   const { getAuthCallbackKind } = require('../src/supabase/auth');
 
   assert.strictEqual(getAuthCallbackKind('tempo://reset-password?code=pkce'), 'recovery');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=recovery&token_hash=abc'), 'recovery');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=signup&token_hash=abc'), 'confirmation');
   assert.strictEqual(getAuthCallbackKind('tempo://auth/callback?type=email_change&token_hash=abc'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback?code=oauth'), 'confirmation');
+  assert.strictEqual(getAuthCallbackKind('exp+tempo://auth-callback?code=oauth'), 'confirmation');
   assert.strictEqual(getAuthCallbackKind('tempo://profile'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://profile?type=recovery'), null);
+  assert.strictEqual(getAuthCallbackKind('https://outside.example/auth/callback?type=signup'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://outside.example/auth/callback?type=recovery'), null);
+});
+
+test('OAuth auth-callback fallback without a type verifies the exchanged session', async () => {
+  let exchangedCode: string | undefined;
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchangedCode = code;
+        return { data: { session: { user: { id: 'account-a' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-a', email: null, is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?code=oauth-code'), {
+      ok: true,
+      kind: 'confirmation',
+      userId: 'account-a',
+      email: null,
+    });
+  });
+  assert.strictEqual(exchangedCode, 'oauth-code');
 });
 
 test('unverified callback outcomes retain the identity of the session they established', async () => {

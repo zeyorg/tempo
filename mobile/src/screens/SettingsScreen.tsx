@@ -212,6 +212,7 @@ export function SettingsView({
   hasPremiumEntitlement = false,
   revenueCatPlanDetails,
   accountEmail,
+  hasVerifiedAccount,
   onDeleteAccount,
   onSignOut,
   notificationsPermissionBlocked,
@@ -239,6 +240,7 @@ export function SettingsView({
   hasPremiumEntitlement?: boolean;
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   accountEmail?: string | null;
+  hasVerifiedAccount: boolean;
   onDeleteAccount?: () => void | Promise<void>;
   onSignOut?: () => void;
   /** True when the user wants notifications on but the OS is currently blocking delivery (F-014) -- a runtime observation, not the saved preference itself. */
@@ -258,6 +260,8 @@ export function SettingsView({
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs, hasPremiumEntitlement);
+  const accountStatusCopy = accountEmail ? `Signed in as ${accountEmail}` : 'Signed in to your Tempo account';
+  const accountDeletionTarget = accountEmail || 'your Tempo account';
   const insets = useSafeAreaInsets();
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [paywallContext, setPaywallContext] = useState<'categories' | 'schedule' | 'export'>('categories');
@@ -901,7 +905,7 @@ export function SettingsView({
         More settings below. Scroll for data export and reset.
       </AppText>
 
-      {accountEmail && (onSignOut || onDeleteAccount) && (
+      {hasVerifiedAccount && (onSignOut || onDeleteAccount) && (
         <>
           <SettingsLabel>Account</SettingsLabel>
           <Card className="mb-5">
@@ -924,7 +928,7 @@ export function SettingsView({
                 className="py-3"
               >
                 <Text className="text-sm font-semibold text-ink">Sign out</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">Signed in as {accountEmail}</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">{accountStatusCopy}</Text>
               </MotionPressable>
             )}
             {onDeleteAccount && (
@@ -933,7 +937,7 @@ export function SettingsView({
                   if (deleteLoading) return;
                   Alert.alert(
                     'Delete your account?',
-                    `This permanently deletes ${accountEmail} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
+                    `This permanently deletes ${accountDeletionTarget} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
                     [
                       { text: 'Cancel', style: 'cancel' },
                       {
@@ -978,7 +982,7 @@ export function SettingsView({
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-semibold text-rust">Delete account</Text>
-                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountEmail} and all synced data.</Text>
+                  <Text className="mt-0.5 text-xs text-ink-mute">Permanently deletes {accountDeletionTarget} and all synced data.</Text>
                 </View>
               </MotionPressable>
             )}

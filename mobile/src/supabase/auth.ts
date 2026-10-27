@@ -63,6 +63,10 @@ function isAnonymousUser(user: User | null | undefined): boolean {
   return user?.is_anonymous === true;
 }
 
+export function isPermanentAuthUser<T extends { id?: string | null; is_anonymous?: boolean }>(user: T | null | undefined): user is T & { id: string } {
+  return user != null && Boolean(user.id) && user.is_anonymous !== true;
+}
+
 /**
  * Create a permanent account. If the current user is anonymous, upgrade them
  * in place (updateUser) so their id — and every session/profile row keyed to
@@ -340,19 +344,28 @@ export async function isAppleAccount(): Promise<boolean> {
   }
 }
 
-/** Classify recognized callback routes and Supabase auth types. Token/session
+/** Classify the app's auth callback routes and Supabase auth types. Token/session
  * verification happens separately before navigation. */
 export function getAuthCallbackKind(url: string | null | undefined): AuthCallbackKind | null {
   if (!url) return null;
-  const u = url.toLowerCase();
-  const queryType = (Linking.parse(url).queryParams?.type as string | undefined)?.toLowerCase();
-  const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';
-  const callbackType = queryType ?? new URLSearchParams(hash).get('type')?.toLowerCase();
-  if (callbackType === 'recovery') return 'recovery';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (!['tempo:', 'exp+tempo:'].includes(parsed.protocol.toLowerCase()) || parsed.username || parsed.password || parsed.port) return null;
+  const recoveryRoute = parsed.hostname === 'reset-password' && ['', '/'].includes(parsed.pathname);
+  const confirmationRoute = (parsed.hostname === 'auth' && parsed.pathname === '/callback')
+    || (parsed.hostname === 'auth-callback' && ['', '/'].includes(parsed.pathname));
+  if (!recoveryRoute && !confirmationRoute) return null;
+
+  const queryType = parsed.searchParams.get('type')?.toLowerCase();
+  const hashType = new URLSearchParams(parsed.hash.slice(1)).get('type')?.toLowerCase();
+  const callbackType = queryType ?? hashType;
+  if (callbackType === 'recovery' || recoveryRoute) return 'recovery';
   if (callbackType === 'signup' || callbackType === 'email_change' || callbackType === 'email') return 'confirmation';
-  if (u.includes('reset-password')) return 'recovery';
-  if (u.includes('auth/callback')) return 'confirmation';
-  return null;
+  return 'confirmation';
 }
 
 export function isResetPasswordLink(url: string | null | undefined): boolean {
