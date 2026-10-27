@@ -356,7 +356,7 @@ export function getAuthCallbackKind(url: string | null | undefined): AuthCallbac
   }
   if (!['tempo:', 'exp+tempo:'].includes(parsed.protocol.toLowerCase()) || parsed.username || parsed.password || parsed.port) return null;
   const recoveryRoute = parsed.hostname === 'reset-password' && ['', '/'].includes(parsed.pathname);
-  const confirmationRoute = (parsed.hostname === 'auth' && parsed.pathname === '/callback')
+  const confirmationRoute = (parsed.hostname === 'auth' && ['/callback', '/callback/'].includes(parsed.pathname))
     || (parsed.hostname === 'auth-callback' && ['', '/'].includes(parsed.pathname));
   if (!recoveryRoute && !confirmationRoute) return null;
 

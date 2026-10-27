@@ -154,6 +154,12 @@ test('auth callback parser recognizes only canonical Tempo routes and preserves 
   assert.strictEqual(getAuthCallbackKind('tempo://profile?type=recovery'), null);
   assert.strictEqual(getAuthCallbackKind('https://outside.example/auth/callback?type=signup'), null);
   assert.strictEqual(getAuthCallbackKind('tempo://outside.example/auth/callback?type=recovery'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://reset-password?type=signup'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback?type=recovery&code=x'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback#type=recovery'), 'recovery');
+  assert.strictEqual(getAuthCallbackKind('tempo://user@auth-callback?code=x'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://auth-callback:8080?code=x'), null);
+  assert.strictEqual(getAuthCallbackKind('tempo://auth/callback/'), 'confirmation');
 });
 
 test('OAuth auth-callback fallback without a type verifies the exchanged session', async () => {
@@ -201,6 +207,26 @@ test('the auth-callback route accepts only a code, so hash tokens and token_hash
   });
   assert.strictEqual(setSessionCalls, 0);
   assert.strictEqual(verifyOtpCalls, 0);
+});
+
+test('an OAuth error redirect on the auth-callback route is rejected without any session call', async () => {
+  const calls: string[] = [];
+  const recordCall = (name: string) => async () => { calls.push(name); return { data: { session: null, user: null }, error: null }; };
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: recordCall('exchangeCodeForSession'),
+      verifyOtp: recordCall('verifyOtp'),
+      setSession: recordCall('setSession'),
+      getUser: recordCall('getUser'),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = require('../src/supabase/auth');
+    assert.deepStrictEqual(await establishSessionFromUrl('tempo://auth-callback?error=access_denied&error_description=x'), {
+      ok: false,
+      message: 'This account link is incomplete or expired. Request a new link.',
+    });
+  });
+  assert.deepStrictEqual(calls, []);
 });
 
 test('unverified callback outcomes retain the identity of the session they established', async () => {
