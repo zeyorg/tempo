@@ -221,13 +221,23 @@ export async function deleteAccount(authorizationCode?: string): Promise<AuthOut
 }
 
 // The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.
-// shortcut: codes stay cached for the process lifetime, upgrade if the cache must be bounded
-const codeExchanges = new Map<string, ReturnType<typeof supabase.auth.exchangeCodeForSession>>();
-function exchangeCodeOnce(code: string) {
+// shortcut: caches only the user id and error per OAuth code, for the process lifetime and not cleared on sign-out; upgrade if the cache must be bounded or cleared at sign-out
+type CodeExchange = { userId: string | undefined; error: { message: string } | null };
+const codeExchanges = new Map<string, Promise<CodeExchange>>();
+
+// Keeps only the fields callers read, so no session or token is retained.
+async function exchangeCode(code: string): Promise<CodeExchange> {
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  return { userId: data.session?.user.id, error };
+}
+
+// Shared by the OAuth callers only. A failed exchange is dropped so the next delivery of that code can retry it.
+function exchangeCodeOnce(code: string): Promise<CodeExchange> {
   let exchange = codeExchanges.get(code);
   if (!exchange) {
-    exchange = supabase.auth.exchangeCodeForSession(code);
+    exchange = exchangeCode(code);
     codeExchanges.set(code, exchange);
+    exchange.then(({ error }) => { if (error) codeExchanges.delete(code); }, () => codeExchanges.delete(code));
   }
   return exchange;
 }
@@ -260,9 +270,9 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<SignInOu
     console.warn('[tempo] OAuth redirect had no code and no error:', result.url);
     return { ok: false, message: 'No authorization code returned.' };
   }
-  const { data: exchanged, error: exErr } = await exchangeCodeOnce(code);
-  if (exErr) return authError(exErr, 'Sign-in failed. Please try again.');
-  return { ok: true, userId: exchanged.session.user.id };
+  const { userId, error: exErr } = await exchangeCodeOnce(code);
+  if (exErr || !userId) return authError(exErr ?? { message: 'no user id in the exchange result' }, 'Sign-in failed. Please try again.');
+  return { ok: true, userId };
 }
 
 let _appleAuthMod: any = undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -407,9 +417,10 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {
-    const { data, error } = await exchangeCodeOnce(qp.code);
-    sessionUserId = data.session?.user.id;
-    sessionError = error;
+    // Only the OAuth route shares an exchange: a replayed recovery or confirmation code is exchanged again, never answered from the memo.
+    const exchanged = oauthRoute ? await exchangeCodeOnce(qp.code) : await exchangeCode(qp.code);
+    sessionUserId = exchanged.userId;
+    sessionError = exchanged.error;
   } else {
     // Implicit flow: tokens arrive in the URL hash, which Linking.parse ignores.
     const hash = url.includes('#') ? url.slice(url.indexOf('#') + 1) : '';

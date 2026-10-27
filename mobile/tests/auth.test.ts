@@ -209,7 +209,7 @@ test('the auth-callback route accepts only a code, so hash tokens and token_hash
   assert.strictEqual(verifyOtpCalls, 0);
 });
 
-test('an OAuth error redirect on the auth-callback route is rejected without any session call', async () => {
+test('a URL on the auth-callback route with no code and no tokens is rejected without any session call', async () => {
   const calls: string[] = [];
   const recordCall = (name: string) => async () => { calls.push(name); return { data: { session: null, user: null }, error: null }; };
   await withStubbedClient({
@@ -775,6 +775,59 @@ test('a PKCE code reaching both the browser result and the deep-link listener is
     });
     assert.deepStrictEqual(exchanges, ['android-code'], order);
   }
+});
+
+test('a replayed recovery code is exchanged again and rejected, never answered from a memo', async () => {
+  const exchanges: string[] = [];
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        // PKCE codes are single-use: a second exchange of the same code is rejected.
+        if (exchanges.filter(sent => sent === code).length > 1) {
+          return { data: { session: null, user: null }, error: { message: 'code already used' } };
+        }
+        return { data: { session: { user: { id: 'account-r' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-r', email: 'r@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = loadAuth();
+    const url = 'tempo://reset-password?code=R';
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, true);
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, false);
+  });
+  assert.deepStrictEqual(exchanges, ['R', 'R']);
+});
+
+test('a failed OAuth code exchange is not memoized, so the next delivery of that code exchanges again', async () => {
+  const exchanges: string[] = [];
+  await withStubbedClient({
+    auth: {
+      exchangeCodeForSession: async (code: string) => {
+        exchanges.push(code);
+        if (exchanges.length === 1) return { data: { session: null, user: null }, error: { message: 'network unavailable' } };
+        return { data: { session: { user: { id: 'account-f' } } }, error: null };
+      },
+      getUser: async () => ({ data: { user: { id: 'account-f', email: 'f@example.com', is_anonymous: false } }, error: null }),
+    },
+  }, async () => {
+    const { establishSessionFromUrl } = loadAuth();
+    const url = 'tempo://auth-callback?code=retry-code';
+    assert.strictEqual((await establishSessionFromUrl(url)).ok, false);
+    assert.deepStrictEqual(await establishSessionFromUrl(url), { ok: true, kind: 'confirmation', userId: 'account-f', email: 'f@example.com' });
+  });
+  assert.deepStrictEqual(exchanges, ['retry-code', 'retry-code']);
+});
+
+// Source-text check, since the memo's Map is module-private: it must declare only the user id and error, never a session.
+test('the OAuth code memo declares only the user id and error, never a session', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const source: string = fs.readFileSync(path.join(__dirname, '../src/supabase/auth.ts'), 'utf8');
+  const memo = source.match(/^const codeExchanges = new Map<[^\n]*$/m)?.[0] ?? '';
+  assert.ok(memo.length > 0, 'the OAuth code memo declaration must exist');
+  assert.doesNotMatch(memo, /Session/);
 });
 
 test('reauthenticateWithAppleForDeletion returns the authorization code and leaves the session alone', async () => {
