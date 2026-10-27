@@ -40,3 +40,38 @@ per profile. The publishable key is safe to ship — RLS enforces per-user acces
 - Consider **Pro tier** for point-in-time recovery once real user data exists.
 - Account linking (anon → Sign in with Apple / email) is **deferred** — and when
   built, its entry point is the **Profile screen, not onboarding**.
+
+## RevenueCat entitlement webhook (local preparation)
+
+The `revenuecat-webhook` Edge Function and `20261027012115_revenuecat_entitlements.sql`
+form a server-only preparation path. The app still reads the RevenueCat SDK; this
+work does not change client entitlement behavior or deploy anything.
+
+The function requires these exact runtime variable names:
+
+- `REVENUECAT_WEBHOOK_AUTHORIZATION` — private shared authorization value; configure
+  it as the RevenueCat webhook's `Authorization` header and as an Edge Function secret.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` — used only by the server function
+  to call the atomic entitlement RPC. Never expose the service-role key to the app.
+
+The migration stores only `tempo_premium`. `app_user_id` must be a UUID; aliases
+and `original_app_user_id` are not fallbacks. The owner-only SELECT policy hides
+active rows after `expires_at`, and `current_user_entitlements` is an invoker-safe
+view. The RPC accepts only strictly newer `event_timestamp_ms` values, so retries,
+out-of-order, and equal-time events cannot replace newer state.
+
+Handled subscription events are `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`,
+`SUBSCRIPTION_EXTENDED`, `REFUND_REVERSED`, `CANCELLATION`, `EXPIRATION`, and
+`BILLING_ISSUE` with a non-null grace-period expiry. Cancellation preserves access
+until the recorded expiry; a `BILLING_ERROR` cancellation is ignored so it cannot
+shorten grace access, and the paired `BILLING_ISSUE` or `EXPIRATION` controls state.
+Expiration revokes immediately. A `BILLING_ISSUE` with no grace expiry is acknowledged
+without a write. Other event types (including
+`TRANSFER`, `SUBSCRIPTION_PAUSED`, and `TEMPORARY_ENTITLEMENT_GRANT`) are explicitly
+ignored without a write. A transfer/reconciliation policy and beta grants remain
+separate product decisions; this code grants neither.
+
+Run the Node handler and source/schema checks with `npm test` from `mobile/`. The
+pgTAP RLS and RPC suite is `supabase/tests/revenuecat_entitlements.test.sql` and
+requires an appropriate local Supabase database via `supabase test db`; it has not
+been run as part of this local-only preparation.
