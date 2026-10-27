@@ -356,6 +356,22 @@ test('a transfer grants no destination, since its documented fields carry no ent
   assert.deepStrictEqual(writes.filter(write => write.userId === OWNER_ID), []);
 });
 
+test('a transfer keeps applying later sources after one source write fails, then reports 503', async () => {
+  const FAILING_ID = '44444444-4444-4444-8444-444444444444';
+  const applied: string[] = [];
+  const { handler } = harness({
+    apply: async update => {
+      if (update.userId === FAILING_ID) throw new Error('private database detail');
+      applied.push(update.userId);
+      return true;
+    },
+  });
+  const response = await post(handler, transferPayload({ transferred_from: [FAILING_ID, SOURCE_ID] }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 503);
+  assert.deepStrictEqual(await responseBody(response), { error: 'webhook unavailable' });
+  assert.deepStrictEqual(applied, [SOURCE_ID]);
+});
+
 test('a malformed transfer source list fails closed with 400 and no write', async () => {
   for (const overrides of [{ transferred_from: undefined }, { transferred_from: SOURCE_ID }, { transferred_from: [SOURCE_ID, 7] }]) {
     const { handler, writes } = harness();

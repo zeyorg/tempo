@@ -246,14 +246,21 @@ export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Da
     if (!parsed.ok) return jsonResponse(parsed.status, { error: parsed.error });
     if (parsed.updates.length === 0) return jsonResponse(200, { status: 'ignored', reason: parsed.reason ?? 'unsupported_event' });
 
-    try {
-      // shortcut: same-millisecond events are not applied (the RPC needs a strictly newer event_timestamp_ms), upgrade if RevenueCat ties must resolve by event id
-      let applied = false;
-      for (const update of parsed.updates) applied = (await applyEntitlement(update)) || applied;
-      return jsonResponse(200, { status: applied ? 'applied' : 'stale', ...(parsed.reason ? { reason: parsed.reason } : {}) });
-    } catch {
+    // shortcut: same-millisecond events are not applied (the RPC needs a strictly newer event_timestamp_ms), upgrade if RevenueCat ties must resolve by event id
+    let applied = false;
+    let failed = false;
+    for (const update of parsed.updates) {
+      // Every source is attempted, so a failing one cannot skip the revocations after it.
+      try {
+        applied = (await applyEntitlement(update)) || applied;
+      } catch {
+        failed = true;
+      }
+    }
+    if (failed) {
       console.error('[tempo] revenuecat-webhook: entitlement write failed');
       return jsonResponse(503, { error: 'webhook unavailable' });
     }
+    return jsonResponse(200, { status: applied ? 'applied' : 'stale', ...(parsed.reason ? { reason: parsed.reason } : {}) });
   };
 }
