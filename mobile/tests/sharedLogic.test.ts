@@ -196,29 +196,35 @@ test('stamina advances after enough clean target completions', () => {
 });
 
 test('low capacity recommends recovery', () => {
-  const now = Date.now();
-  const heavySessions = Array.from({ length: 6 }, (_, index) =>
-    session({
-      id: `heavy-${index}`,
-      startTime: now - (index + 1) * 60 * 1000,
-      endTime: now - index * 60 * 1000,
-      mode: 'Intense',
-      targetDurationMinutes: 60,
-      durationSeconds: 60 * 60,
-      rating: {
-        focus: 'Strong',
-        energyAfter: 'Drained',
-        distraction: 'Low',
-      },
-    })
-  );
-  const userState: UserState = {
-    sessions: heavySessions,
-    onboardingComplete: true,
-  };
+  const originalNow = Date.now;
+  try {
+    const now = new Date(2026, 9, 27, 12).getTime();
+    Date.now = () => now;
+    const heavySessions = Array.from({ length: 6 }, (_, index) =>
+      session({
+        id: `heavy-${index}`,
+        startTime: now - (index + 1) * 60 * 1000,
+        endTime: now - index * 60 * 1000,
+        mode: 'Intense',
+        targetDurationMinutes: 60,
+        durationSeconds: 60 * 60,
+        rating: {
+          focus: 'Strong',
+          energyAfter: 'Drained',
+          distraction: 'Low',
+        },
+      })
+    );
+    const userState: UserState = {
+      sessions: heavySessions,
+      onboardingComplete: true,
+    };
 
-  assert.strictEqual(getDailyCapacityRemaining(heavySessions, true), 0);
-  assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
+    assert.strictEqual(getDailyCapacityRemaining(heavySessions, true), 0);
+    assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test('a completed reset of any length clears the repeated-failure recovery trigger', () => {
@@ -274,32 +280,38 @@ test('a reset does not erase the overestimated-last signal from the real last re
 });
 
 test('quick rep stays a focus rep even when recovery is recommended', () => {
-  const now = Date.now();
-  const heavySessions = Array.from({ length: 6 }, (_, index) =>
-    session({
-      id: `quick-heavy-${index}`,
-      startTime: now - (index + 1) * 60 * 1000,
-      endTime: now - index * 60 * 1000,
-      mode: 'Intense',
-      targetDurationMinutes: 60,
-      durationSeconds: 60 * 60,
-      rating: {
-        focus: 'Strong',
-        energyAfter: 'Drained',
-        distraction: 'Low',
-      },
-    })
-  );
-  const userState: UserState = {
-    sessions: heavySessions,
-    onboardingComplete: true,
-  };
+  const originalNow = Date.now;
+  try {
+    const now = new Date(2026, 9, 27, 12).getTime();
+    Date.now = () => now;
+    const heavySessions = Array.from({ length: 6 }, (_, index) =>
+      session({
+        id: `quick-heavy-${index}`,
+        startTime: now - (index + 1) * 60 * 1000,
+        endTime: now - index * 60 * 1000,
+        mode: 'Intense',
+        targetDurationMinutes: 60,
+        durationSeconds: 60 * 60,
+        rating: {
+          focus: 'Strong',
+          energyAfter: 'Drained',
+          distraction: 'Low',
+        },
+      })
+    );
+    const userState: UserState = {
+      sessions: heavySessions,
+      onboardingComplete: true,
+    };
 
-  const quickRep = getQuickRepDefaults(userState, true);
+    const quickRep = getQuickRepDefaults(userState, true);
 
-  assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
-  assert.strictEqual(quickRep.kind, 'focus');
-  assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(heavySessions).currentDurationTarget);
+    assert.strictEqual(getRecommendedSession(userState, true).kind, 'recovery');
+    assert.strictEqual(quickRep.kind, 'focus');
+    assert.strictEqual(quickRep.durationMinutes, getStaminaTracking(heavySessions).currentDurationTarget);
+  } finally {
+    Date.now = originalNow;
+  }
 });
 
 test('quick rep uses stamina target duration when history is thin, Light mode for short sessions', () => {
