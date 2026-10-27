@@ -1,11 +1,13 @@
 # Tempo owner decision packet
 
+> Latest owner responses: [owner answers and publication scope](2026-10-27-owner-answers.md). Android is outside this release scope. Questions below are historical where superseded by that note.
+
 **Scope:** owner choices and approvals only. This is a local draft, not legal advice, counsel approval, a deployment request, or authorization to spend EAS build resources. Local source changes and checks are being prepared on `claude/followup-ready-20261027`; main, the website, App Store Connect, vendor settings and hosted backends were not changed by this batch.
 
 ## Current position
 
 - The app-repo source baseline checked for this packet is `main` at `de39ee289df63f933da855ae9c4a52863712fea8` (short SHA `de39ee2`). It contains Expo `~57.0.31`, React Native `0.86.3`, RevenueCat purchase/restore code, and the unverified-account purge function.
-- The public Privacy Policy and Terms still say **13+**. The 16+ direction is recorded, but the owner later expressed uncertainty; it is not publication approval. The kept local legal draft is still unpublished and says age is not verified at signup.
+- Last verified public Privacy Policy and Terms say **13+**. The 16+ direction is recorded, with age-related publication deferred; it is not publication approval. The kept local legal draft is unpublished and says age is not verified at signup.
 - RevenueCat: the client purchase/restore code is in source, and a server-only webhook (`revenuecat-webhook`), its migration, and regression tests are committed locally on `claude/followup-ready-20261027` (29 commits above `main` `de39ee2`). They are not deployed, not connected to RevenueCat, and not used by the app. Client cutover, the owner sandbox check, and release enablement remain gated.
 - Featurebase remains hidden. No account linking/SSO is approved. Public visitor requirements, the selected vendor plan, and moderation controls have not been verified.
 - The 30-day unverified-email rule was already approved. Its disclosure and every execution stage remain held; this packet does **not** ask the owner to approve 30 days again.
@@ -17,7 +19,7 @@
 
 ### 1. Confirm the minimum age before legal-page changes
 
-**Status / evidence.** The authoritative October 23 decision record says 16+, with counsel confirmation and publication still pending (`tasks/goal-questions.md:216–229`). The newer October 26 notes say the owner was uncertain (`:793–859`). A read-only fetch of the live pages and the separate website source shows 13+ wording. The kept legal draft proposes 16+ and says signup does not collect date of birth or verify age.
+**Status / evidence.** The October 23 decision record says 16+, with counsel confirmation and publication pending (`tasks/goal-questions.md:216–229`). The October 26 notes defer age-related publication (`:804`); they do not establish a reversal of the minimum-age direction. Last verified public pages use 13+. The kept legal draft proposes 16+ and says signup does not collect date of birth or verify age.
 
 **Recommended first option.** Keep 16+ as the draft direction, but treat it as unconfirmed until the owner confirms it and counsel reviews the wording for the markets Tempo serves. Do not add DOB collection or technical age verification as an implied consequence.
 
@@ -155,7 +157,9 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 **Exact approval needed.** Owner approves the change, which needs a device run of the email confirmation and password reset flows.
 
-### 12. Android OAuth device behavior
+### 12. Android OAuth device behavior — excluded from this release
+
+Owner clarified that Tempo is not being built for Android for this release. The checks below are future-platform notes, not current release requirements.
 
 **Status / evidence.** The double-exchange guard is unit-tested only. Device review raised three open points: the browser result and the deep-link listener may both deliver the callback; a successful Android sign-in may show "Email confirmed"; and a denial may show two error alerts.
 
@@ -165,7 +169,7 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 
 ### 13. Rate Tempo row and the live App Store listing
 
-**Status / evidence.** The row opens `itms-apps://…/id6789775308?action=write-review` on iOS only. Apple's public lookup returned nothing, so the listing may not be live. Until it is, the row probably opens a not-found page, and the failure alert does not fire because the URL still opens.
+**Status / evidence.** The iOS row passes the write-review URL for ID `6789775308` to Linking.openURL. The ID matches repository submit profiles and recorded account metadata. The earlier public fetch did not establish Apple's listing status: a third-party extractor error is not an Apple 404 or an empty Apple lookup result. A successfully opened URL alone does not prove the review page is available.
 
 **Recommended first option.** Confirm the ID in App Store Connect and check the write-review page on a release build before release.
 
@@ -187,6 +191,6 @@ For iOS isolation, create a fresh WebView for each visit using a non-persistent 
 - The Day 5 in-app banner remains parked; the downgrade paywall was rejected. Do not revive either as part of this packet.
 - The existing Live Activity scheduler secret stays as-is; no rotation or Vault move is requested.
 - The owner confirmed the 252 no-email anonymous accounts were test installs; no cleanup is requested.
-- TEM-153: current trial/purchase/beta/loading copy was audited and left intact instead of replacing more accurate disclosure with the older generic plan labels. TEM-199: numeric ID `6789775308` was confirmed against both submit profiles and recorded account metadata, wired locally, and covered by URL/error tests. Apple's public lookup returned no result and the public page was 404; the real review-page/device acceptance remains pending. No issue status was changed.
+- TEM-153: current trial/purchase/beta/loading copy was audited and left intact instead of replacing more accurate disclosure with older generic plan labels. TEM-199: numeric ID `6789775308` matches both submit profiles and recorded account metadata, is wired locally, and is covered by URL/error tests. Public listing status was not established; real review-page/device acceptance remains pending. No issue status was changed.
 - The device script at `C:/Users/ZEY/Desktop/Tempo-device-test-script.md` already exists. Reference it; do not rewrite it.
 - TEM-318 and TEM-323 are Done; no changes are proposed.
