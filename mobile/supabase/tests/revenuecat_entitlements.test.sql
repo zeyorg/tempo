@@ -1,5 +1,5 @@
 begin;
-select plan(32);
+select plan(33);
 
 insert into auth.users (id, aud, role, email, created_at, updated_at)
 values
@@ -39,6 +39,14 @@ select ok(
     'EXECUTE'
   ),
   'authenticated cannot execute the atomic writer'
+);
+select ok(
+  not has_function_privilege(
+    'anon',
+    'public.record_revenuecat_entitlement(uuid,boolean,timestamptz,bigint,text)'::regprocedure,
+    'EXECUTE'
+  ),
+  'anon cannot execute the atomic writer'
 );
 
 set local role service_role;
