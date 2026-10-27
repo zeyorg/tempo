@@ -2,7 +2,22 @@
 
 **Audit date:** 2026-10-17 (Asia/Manila)  
 **Audited baseline:** `main` at `996047b9457a85b103464eae58ee18db0eb9b242`  
-**Verdict: NOT READY for public App Store release.** RevenueCat and PostHog are absent; the paywall/trial promise is not backed by purchases; required-reason privacy-manifest coverage and Live Activity extension embedding remain unproven in a generated archive. Source review confirms a separate active-rep cache is not cleared at sign-out, deletion, or account replacement, alongside timer/notification and Live Activity lifecycle gaps. This is an iOS code/readiness audit, not a full App Store Connect audit.
+## Current engineering checkpoint — 2026-10-27
+
+**Not yet verified for public App Store release.** The original audit below is retained as a dated evidence ledger, not a current list of missing code. Do not reopen its old TODOs without checking current source and recorded owner decisions.
+
+- Main `de39ee2` includes RevenueCat purchase/restore integration, the free Level-4 gate, trial messages/reminders, account-deletion fixes, and emergency-surf analytics exclusion. Expo stays on SDK 57; the remaining recommended patch alignment and exact `shell-quote` fix are merged.
+- Parent-run local follow-up baseline at that commit: 1,449 unit tests and 43 Playwright tests passed; lint and test typechecking passed. The most recent retained dependency checks passed online SDK validation and 21/21 Expo Doctor checks. Automated JS/web checks do not establish iOS archive or physical-device behavior.
+- TEM-297 still needs sandbox purchase/restore validation; TEM-322 Apple agreement/tax/banking work is owner-only. TEM-181 is partial: the Day-5 in-app banner is deliberately parked, and native reminders/trial transitions remain device checks. Do not add the rejected downgrade paywall.
+- TEM-305 server follow-through is separate from the merged client SDK. Local preparation does not authorize migration/deployment, client cutover or beta grants. The beta unlock decision remains deferred; the production-vs-beta release gate below still applies.
+- The unverified-account purge code is merged, but deployment, dry run and any live invocation/scheduling remain held. The 30-day policy choice is already recorded; disclosure/legal approval is not implied by a code merge.
+- The website's served policy/terms remain 13+; the 16+ direction is unpublished. See [the legal checklist](legal/pre-launch-checklist.md). Website/App Store publication is separate.
+- Featurebase remains hidden. No new native build, archive inspection, physical-device test, policy publication or live purge is established by this checkpoint. The separately managed analytics/privacy workstream is not re-audited here.
+- Current local follow-up execution and verification are tracked in `tasks/todo.md` under **2026-10-27 autonomous local follow-up**; those changes are not on main until separately approved and published.
+
+## Historical audit findings — 2026-10-17
+
+**Original verdict (historical): NOT READY for public App Store release.** RevenueCat and PostHog were absent; the paywall/trial promise was not backed by purchases; required-reason privacy-manifest coverage and Live Activity extension embedding were unproven in a generated archive. Source review at that baseline found an active-rep cache boundary gap and timer/notification lifecycle gaps. The following sections preserve those original findings and their evidence; they are not current assertions that the fixes remain missing.
 
 ## Priority summary
 

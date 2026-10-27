@@ -628,3 +628,35 @@ Owner authorized committing and pushing to main if verification is good. Preserv
 - [ ] Verify GitHub main and triggered development/preview OTA results; fast-forward the root checkout without disturbing user files.
 
 Main currently auto-publishes OTA to `development` and `preview` only. It does not build a new binary, publish production/beta channels, deploy Supabase functions, schedule purges, or publish website policies. Existing native builds still need replacement to receive native dependency patches.
+
+## 2026-10-27 autonomous local follow-up — active plan
+
+Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner request: do all safe work using subagents and prepare decisions. This plan supersedes older pending-publication checkboxes. No new push/PR/main merge, remote write, policy publication, cloud build, purge deployment/run/schedule or credential handling is authorized in this batch. Local verification and local commits are the deliverable; root and parked worktrees remain untouched.
+
+### Lanes / overlap
+- Auth: `claude/followup-auth-20261027`, port 8191. Owns AppRoot, Settings account controls, Supabase callback classification and their regressions. Preserve caller authorization and account-boundary semantics.
+- Billing backend: `claude/followup-billing-20261027`. Owns new local-only RevenueCat webhook/schema/fixtures and tests. Do not change AppRoot/client entitlement behavior or beta grants; deployment and identity/transfer/beta policy gates remain explicit.
+- Paywall/rating: `claude/followup-paywall-20261027`, port 8192. Audit current CTA against TEM-153 first; fix only confirmed compatible gaps. Own shared paywall/rating helpers and tests, not Settings/AppRoot; confirm recorded store ID before wiring and leave physical/public-listing verification pending.
+- Dependencies: `claude/followup-deps-20261027`, port 8193 if needed. Audit exact lockfile; only evidence-backed compatible patch fixes that preserve online SDK 57 validation. Own manifest/lockfile and dependency report, not application code.
+- Decisions researcher: scratch-only output; reconcile release/legal/Featurebase/build/purge decisions and proposed tracker updates without editing kept drafts, website checkout, or external state.
+- Integration: `claude/followup-ready-20261027`, port 8194. Parent-owned plan, reviewed local changes and final decision packet; no writer overlap.
+
+### Checklist
+- [x] Pin current base; inspect ignored worktree root and available disk; snapshot root status; create isolated lane worktrees without touching parked work.
+- [x] Baseline and execute auth/control/link fixes with RED/GREEN regression tests. Done locally on the integration branch (no-email controls, verified-ownership gating, auth-callback code-only route, typed-callback and memo tests). Android device behavior remains open.
+- [x] Implement and exercise local-only webhook/schema preparation with replay/order/auth/expiry tests; leave client cutover and beta policy blocked. Done locally (isolated pgTAP 33/33, Deno check, unit tests). Not deployed or connected to RevenueCat; owner decisions 7 to 10 in the packet.
+- [x] Audit/finish safe CTA and rating-link work; distinguish obsolete criteria, unpublished listing constraints and actual gaps. Done: CTA copy left as audited; Rate row iOS-only with failure alert and wiring test; App Store listing and device check remain (packet decision 13).
+- [x] Triage all current dependency advisories and apply only safe compatible fixes, if any. Done: safe patch updates applied; 8 high entries remain from two advisories with no compatible fix (node-forge, zod); triage doc and audit evidence committed.
+- [x] Reconcile stale release docs and prepare one evidence-backed decision packet, including exact next commands/approvals and proposed tracker updates. Done: packet refreshed with owner decisions 7 to 13; runbook and tracker reconciliation drafts are in the worktree.
+- [x] Independent spec review, then quality/security review; fix and re-review valid findings. Four review rounds completed; every must-fix item is committed. Remaining items are owner decisions, device checks, or minor test-wording notes.
+- [x] Parent-run full verification on the combined candidate; verify source/test inclusion and root/parked-worktree preservation; deliver decision packet and precise remaining gates. Done at 7401596: 1,507 unit tests, lint, typecheck, Deno, 43/43 browser, Expo Doctor 21/21. Root main unchanged at de39ee2; parked worktrees untouched. Nothing pushed, no PRs, no Linear changes.
+
+### Dispositions / holds
+- TEM-286: account-access code eligible; purge deployment/dry-run/live scheduling still held. No live deletion.
+- TEM-305: server-only local preparation eligible; no remote provisioning, app cutover or beta-access policy changes.
+- TEM-153/TEM-199: eligible for current-code audit and safe fixes; public Store listing and real-device behavior cannot be invented.
+- TEM-299/TEM-273/TEM-313: draft/reconciliation/checklist preparation only; final age, counsel, website/App Store publication and console fields remain owner decisions.
+- TEM-181 Day-5 banner, beta-unlock/grants, TEM-274 calendar, and separately managed analytics-vendor work remain parked. Do not reopen those decisions.
+- TEM-322 Apple agreements/tax/banking, TEM-281 legal sign-off, TEM-297 sandbox purchases and TEM-312 device matrix are owner/external gates; prepare steps, do not claim execution.
+- TEM-316 needs a reachable sign-out-during-rep flow before treating its old report as actionable; do not change timer behavior solely for the stale ticket.
+- TEM-130 social proof requires a real public rating; no invented proof or placeholder statistic.
