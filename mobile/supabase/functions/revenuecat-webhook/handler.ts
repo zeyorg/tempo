@@ -13,6 +13,7 @@ const SUPPORTED_EVENTS = new Set([
   'CANCELLATION',
   'EXPIRATION',
   'BILLING_ISSUE',
+  'TRANSFER',
 ]);
 const CANCELLATION_REASONS = new Set([
   'UNSUBSCRIBE',
@@ -47,7 +48,7 @@ type BodyReadResult =
   | { ok: false; status: number; error: string };
 
 type ParseResult =
-  | { ok: true; update: RevenueCatEntitlementUpdate | null; reason?: string }
+  | { ok: true; updates: RevenueCatEntitlementUpdate[]; reason?: string }
   | { ok: false; status: number; error: string };
 
 function jsonResponse(status: number, body: Record<string, string>): Response {
@@ -118,6 +119,28 @@ function validateReason(event: Record<string, unknown>, key: 'cancel_reason' | '
   return (key === 'cancel_reason' ? CANCELLATION_REASONS : EXPIRATION_REASONS).has(event[key] as string);
 }
 
+// Docs give TRANSFER no entitlement or expiry fields, so only the source side is written.
+function parseTransfer(event: Record<string, unknown>, eventId: string, eventTimestampMs: number): ParseResult {
+  const sources = event.transferred_from;
+  if (!Array.isArray(sources) || !sources.every(id => typeof id === 'string')) {
+    return { ok: false, status: 400, error: 'invalid transfer sources' };
+  }
+  const ids = sources as string[];
+  // shortcut: TRANSFER grants no destination because its documented payload has no entitlement or expiry, upgrade when RevenueCat documents destination fields
+  const updates: RevenueCatEntitlementUpdate[] = ids
+    .filter(id => UUID_PATTERN.test(id))
+    .map(id => ({
+      userId: id.toLowerCase(),
+      entitlementId: REVENUECAT_ENTITLEMENT_ID,
+      isActive: false,
+      expiresAt: new Date(eventTimestampMs).toISOString(),
+      eventTimestampMs,
+      eventId,
+    }));
+  const reason = updates.length < ids.length ? 'non_uuid_transfer_source' : ids.length === 0 ? 'no_transfer_sources' : undefined;
+  return { ok: true, updates, reason };
+}
+
 function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (!isRecord(body) || !isRecord(body.event)) return { ok: false, status: 400, error: 'invalid payload' };
   if (body.api_version !== '1.0') return { ok: false, status: 422, error: 'unsupported api version' };
@@ -133,7 +156,11 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (eventTimestampMs === null || eventTimestampMs > nowMs + MAX_EVENT_FUTURE_SKEW_MS) {
     return { ok: false, status: 400, error: 'invalid event timestamp' };
   }
-  if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, update: null, reason: 'unsupported_event' };
+  // RevenueCat sends SANDBOX or PRODUCTION; a sandbox event must never reach the entitlement writer.
+  if (event.environment === 'SANDBOX') return { ok: true, updates: [], reason: 'sandbox_event' };
+  if (event.environment !== 'PRODUCTION') return { ok: false, status: 400, error: 'invalid environment' };
+  if (!SUPPORTED_EVENTS.has(event.type)) return { ok: true, updates: [], reason: 'unsupported_event' };
+  if (event.type === 'TRANSFER') return parseTransfer(event, event.id, eventTimestampMs);
 
   if (!Object.prototype.hasOwnProperty.call(event, 'entitlement_ids')) {
     return { ok: false, status: 400, error: 'invalid entitlement ids' };
@@ -142,8 +169,9 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   if (entitlementIds !== null && (!Array.isArray(entitlementIds) || !entitlementIds.every(id => typeof id === 'string'))) {
     return { ok: false, status: 400, error: 'invalid entitlement ids' };
   }
+  // shortcut: null entitlement_ids (product mapping removed) are ignored, so access is not revoked, upgrade when product-mapping removals must revoke
   if (!Array.isArray(entitlementIds) || !entitlementIds.includes(REVENUECAT_ENTITLEMENT_ID)) {
-    return { ok: true, update: null, reason: 'not_tempo_entitlement' };
+    return { ok: true, updates: [], reason: 'not_tempo_entitlement' };
   }
 
   if (typeof event.app_user_id !== 'string' || !UUID_PATTERN.test(event.app_user_id)) {
@@ -154,7 +182,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
   }
   // RevenueCat pairs this with BILLING_ISSUE; its grace expiry or EXPIRATION determines access.
   if (event.type === 'CANCELLATION' && event.cancel_reason === 'BILLING_ERROR') {
-    return { ok: true, update: null, reason: 'billing_error_cancellation' };
+    return { ok: true, updates: [], reason: 'billing_error_cancellation' };
   }
 
   let expiresAtMs: number;
@@ -163,7 +191,7 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
       return { ok: false, status: 400, error: 'invalid grace period expiry' };
     }
     if (event.grace_period_expiration_at_ms === null) {
-      return { ok: true, update: null, reason: 'no_grace_period' };
+      return { ok: true, updates: [], reason: 'no_grace_period' };
     }
     const graceExpiry = parseTimestamp(event.grace_period_expiration_at_ms);
     if (graceExpiry === null) return { ok: false, status: 400, error: 'invalid grace period expiry' };
@@ -174,16 +202,19 @@ function parseWebhook(body: unknown, nowMs: number): ParseResult {
     expiresAtMs = expiry;
   }
 
+  // A customer-support refund ends access at once, whatever its expiry.
+  const endsNow = event.type === 'EXPIRATION' || (event.type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT');
   return {
     ok: true,
-    update: {
+    // shortcut: one row per user and entitlement, so overlapping sources cannot coexist, upgrade when a second concurrent source must be modeled
+    updates: [{
       userId: event.app_user_id.toLowerCase(),
       entitlementId: REVENUECAT_ENTITLEMENT_ID,
-      isActive: event.type !== 'EXPIRATION' && expiresAtMs > nowMs,
+      isActive: !endsNow && expiresAtMs > nowMs,
       expiresAt: new Date(expiresAtMs).toISOString(),
       eventTimestampMs,
       eventId: event.id,
-    },
+    }],
   };
 }
 
@@ -212,11 +243,13 @@ export function createRevenueCatWebhookHandler({ env, applyEntitlement, now = Da
     }
     const parsed = parseWebhook(body, nowMs);
     if (!parsed.ok) return jsonResponse(parsed.status, { error: parsed.error });
-    if (!parsed.update) return jsonResponse(200, { status: 'ignored', reason: parsed.reason ?? 'unsupported_event' });
+    if (parsed.updates.length === 0) return jsonResponse(200, { status: 'ignored', reason: parsed.reason ?? 'unsupported_event' });
 
     try {
-      const applied = await applyEntitlement(parsed.update);
-      return jsonResponse(200, { status: applied ? 'applied' : 'stale' });
+      // shortcut: same-millisecond events are not applied (the RPC needs a strictly newer event_timestamp_ms), upgrade if RevenueCat ties must resolve by event id
+      let applied = false;
+      for (const update of parsed.updates) applied = (await applyEntitlement(update)) || applied;
+      return jsonResponse(200, { status: applied ? 'applied' : 'stale', ...(parsed.reason ? { reason: parsed.reason } : {}) });
     } catch {
       console.error('[tempo] revenuecat-webhook: entitlement write failed');
       return jsonResponse(503, { error: 'webhook unavailable' });

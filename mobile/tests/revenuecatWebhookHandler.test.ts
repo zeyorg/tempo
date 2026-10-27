@@ -24,6 +24,7 @@ const supabaseDir = path.join(__dirname, '..', 'supabase');
 const OWNER_ID = '12345678-1234-1234-1234-123456789abc';
 const BASE_NOW = Date.parse('2026-10-27T00:00:00.000Z');
 const EXPECTED_AUTHORIZATION = 'test-webhook-authorization';
+const SOURCE_ID = '33333333-3333-4333-8333-333333333333';
 
 function createHandler(dependencies: HandlerDependencies): WebhookHandler {
   const source = path.join(supabaseDir, 'functions', 'revenuecat-webhook', 'handler.ts');
@@ -43,6 +44,23 @@ function eventPayload(type: string, overrides: Record<string, unknown> = {}, api
       event_timestamp_ms: BASE_NOW - 10_000,
       entitlement_ids: ['tempo_premium'],
       expiration_at_ms: BASE_NOW + 60_000,
+      environment: 'PRODUCTION',
+      ...overrides,
+    },
+  };
+}
+
+// Only the fields the docs list for TRANSFER (common + transferred_from/transferred_to + environment).
+function transferPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    api_version: '1.0',
+    event: {
+      id: 'transfer-event',
+      type: 'TRANSFER',
+      event_timestamp_ms: BASE_NOW - 10_000,
+      environment: 'PRODUCTION',
+      transferred_from: [SOURCE_ID],
+      transferred_to: [OWNER_ID],
       ...overrides,
     },
   };
@@ -113,6 +131,40 @@ test('documented paid lifecycle events write only the exact Tempo entitlement fo
   }
 });
 
+test('sandbox RevenueCat events are acknowledged without an entitlement write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('INITIAL_PURCHASE', { environment: 'SANDBOX' }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(writes, []);
+  assert.deepStrictEqual(await responseBody(response), { status: 'ignored', reason: 'sandbox_event' });
+});
+
+test('production RevenueCat events still apply the Tempo entitlement', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('INITIAL_PURCHASE', { environment: 'PRODUCTION' }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.strictEqual((await responseBody(response)).status, 'applied');
+  assert.strictEqual(writes.length, 1);
+});
+
+test('a missing or non-string RevenueCat environment fails closed without a write', async () => {
+  for (const overrides of [{ environment: undefined }, { environment: null }, { environment: 1 }]) {
+    const { handler, writes } = harness();
+    const response = await post(handler, eventPayload('INITIAL_PURCHASE', overrides), EXPECTED_AUTHORIZATION);
+    assert.strictEqual(response.status, 400);
+    assert.deepStrictEqual(await responseBody(response), { error: 'invalid environment' });
+    assert.deepStrictEqual(writes, []);
+  }
+});
+
+test('an unrecognized RevenueCat environment fails closed without a write', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('INITIAL_PURCHASE', { environment: 'STAGING' }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 400);
+  assert.deepStrictEqual(await responseBody(response), { error: 'invalid environment' });
+  assert.deepStrictEqual(writes, []);
+});
+
 test('expiration revokes access even if its supplied expiry is later than now', async () => {
   const { handler, writes } = harness();
   const response = await post(handler, eventPayload('EXPIRATION'), EXPECTED_AUTHORIZATION);
@@ -137,7 +189,7 @@ test('cancellation retains paid access until its documented expiry', async () =>
   assert.strictEqual(writes[0].expiresAt, new Date(BASE_NOW + 60_000).toISOString());
 });
 
-test('a refunded cancellation follows the provider-adjusted expiry and does not infer access from renewal preference', async () => {
+test('a refunded cancellation does not infer access from renewal preference', async () => {
   const { handler, writes } = harness();
   const response = await post(handler, eventPayload('CANCELLATION', {
     cancel_reason: 'CUSTOMER_SUPPORT',
@@ -145,6 +197,24 @@ test('a refunded cancellation follows the provider-adjusted expiry and does not 
   }), EXPECTED_AUTHORIZATION);
   assert.strictEqual(response.status, 200);
   assert.strictEqual(writes[0].isActive, false);
+});
+
+test('a customer-support refund revokes access at once, even when its expiry is in the future', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, eventPayload('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT' }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.strictEqual(writes.length, 1);
+  assert.strictEqual(writes[0].isActive, false);
+});
+
+test('cancellations other than a refund keep paid access until their expiry', async () => {
+  for (const cancel_reason of ['UNSUBSCRIBE', 'DEVELOPER_INITIATED', 'PRICE_INCREASE', 'UNKNOWN']) {
+    const { handler, writes } = harness();
+    const response = await post(handler, eventPayload('CANCELLATION', { cancel_reason }), EXPECTED_AUTHORIZATION);
+    assert.strictEqual(response.status, 200, cancel_reason);
+    assert.strictEqual(writes.length, 1, cancel_reason);
+    assert.strictEqual(writes[0].isActive, true, cancel_reason);
+  }
 });
 
 test('billing issue with a grace period preserves access through the grace expiry', async () => {
@@ -240,13 +310,62 @@ test('oversized webhook bodies are rejected before any entitlement write', async
 });
 
 test('unknown and unsupported event types are acknowledged but never grant or revoke access', async () => {
-  for (const type of ['TEST', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_PAUSED', 'PRODUCT_CHANGE', 'TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT', 'INVOICE_ISSUANCE', 'FUTURE_EVENT']) {
+  for (const type of ['TEST', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_PAUSED', 'PRODUCT_CHANGE', 'TEMPORARY_ENTITLEMENT_GRANT', 'INVOICE_ISSUANCE', 'FUTURE_EVENT']) {
     const { handler, writes } = harness();
     const response = await post(handler, eventPayload(type), EXPECTED_AUTHORIZATION);
     assert.strictEqual(response.status, 200, type);
     assert.strictEqual((await responseBody(response)).reason, 'unsupported_event', type);
     assert.deepStrictEqual(writes, [], type);
   }
+});
+
+test('a transfer revokes tempo_premium for each UUID source at the transfer event timestamp', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, transferPayload({ transferred_from: [SOURCE_ID] }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(response.status, 200);
+  assert.deepStrictEqual(writes.filter(write => write.userId === SOURCE_ID), [{
+    userId: SOURCE_ID,
+    entitlementId: 'tempo_premium',
+    isActive: false,
+    expiresAt: new Date(BASE_NOW - 10_000).toISOString(),
+    eventTimestampMs: BASE_NOW - 10_000,
+    eventId: 'transfer-event',
+  }]);
+});
+
+test('a transfer grants no destination, since its documented fields carry no entitlement or expiry', async () => {
+  const { handler, writes } = harness();
+  const response = await post(handler, transferPayload({ transferred_from: [SOURCE_ID] }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual((await responseBody(response)).status, 'applied');
+  assert.deepStrictEqual(writes.filter(write => write.userId === OWNER_ID), []);
+});
+
+test('a malformed transfer source list fails closed with 400 and no write', async () => {
+  for (const overrides of [{ transferred_from: undefined }, { transferred_from: SOURCE_ID }, { transferred_from: [SOURCE_ID, 7] }]) {
+    const { handler, writes } = harness();
+    const response = await post(handler, transferPayload(overrides), EXPECTED_AUTHORIZATION);
+    assert.strictEqual(response.status, 400);
+    assert.deepStrictEqual(await responseBody(response), { error: 'invalid transfer sources' });
+    assert.deepStrictEqual(writes, []);
+  }
+});
+
+test('non-UUID transfer sources are ignored with a reason instead of failing the webhook', async () => {
+  const nonUuidOnly = harness();
+  const nonUuidResponse = await post(nonUuidOnly.handler, transferPayload({ transferred_from: ['$RCAnonymousID:abc'] }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(nonUuidResponse.status, 200);
+  assert.deepStrictEqual(await responseBody(nonUuidResponse), { status: 'ignored', reason: 'non_uuid_transfer_source' });
+  assert.deepStrictEqual(nonUuidOnly.writes, []);
+
+  const empty = harness();
+  const emptyResponse = await post(empty.handler, transferPayload({ transferred_from: [] }), EXPECTED_AUTHORIZATION);
+  assert.deepStrictEqual(await responseBody(emptyResponse), { status: 'ignored', reason: 'no_transfer_sources' });
+
+  const mixed = harness();
+  const mixedResponse = await post(mixed.handler, transferPayload({ transferred_from: ['$RCAnonymousID:abc', SOURCE_ID] }), EXPECTED_AUTHORIZATION);
+  assert.strictEqual(mixedResponse.status, 200);
+  assert.deepStrictEqual(await responseBody(mixedResponse), { status: 'applied', reason: 'non_uuid_transfer_source' });
+  assert.deepStrictEqual(mixed.writes.map(write => write.userId), [SOURCE_ID]);
 });
 
 test('repository ordering conflicts are acknowledged as stale and server errors stay generic', async () => {

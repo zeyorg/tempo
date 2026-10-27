@@ -63,13 +63,17 @@ out-of-order, and equal-time events cannot replace newer state.
 Handled subscription events are `INITIAL_PURCHASE`, `RENEWAL`, `UNCANCELLATION`,
 `SUBSCRIPTION_EXTENDED`, `REFUND_REVERSED`, `CANCELLATION`, `EXPIRATION`, and
 `BILLING_ISSUE` with a non-null grace-period expiry. Cancellation preserves access
-until the recorded expiry; a `BILLING_ERROR` cancellation is ignored so it cannot
-shorten grace access, and the paired `BILLING_ISSUE` or `EXPIRATION` controls state.
-Expiration revokes immediately. A `BILLING_ISSUE` with no grace expiry is acknowledged
-without a write. Other event types (including
-`TRANSFER`, `SUBSCRIPTION_PAUSED`, and `TEMPORARY_ENTITLEMENT_GRANT`) are explicitly
-ignored without a write. A transfer/reconciliation policy and beta grants remain
-separate product decisions; this code grants neither.
+until the recorded expiry, except a `CUSTOMER_SUPPORT` (refund) cancellation, which
+revokes at once. A `BILLING_ERROR` cancellation is ignored so it cannot shorten grace
+access, and the paired `BILLING_ISSUE` or `EXPIRATION` controls state. Expiration
+revokes immediately. A `BILLING_ISSUE` with no grace expiry is acknowledged without a
+write. A `TRANSFER` revokes `tempo_premium` for each UUID in `transferred_from` at the
+event timestamp and grants no destination, because its documented fields carry no
+entitlement or expiry. A `SANDBOX` event is acknowledged without a write. A missing or
+unknown `environment` is rejected with a 400 before any entitlement logic runs. Other
+event types (including `SUBSCRIPTION_PAUSED` and `TEMPORARY_ENTITLEMENT_GRANT`) are
+ignored without a write. Beta grants remain a separate product decision; this code
+grants none.
 
 Run the Node handler and source/schema checks with `npm test` from `mobile/`. The
 pgTAP RLS and RPC suite is `supabase/tests/revenuecat_entitlements.test.sql` and
