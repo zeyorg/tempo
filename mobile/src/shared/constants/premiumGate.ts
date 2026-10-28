@@ -13,7 +13,7 @@ export function getPremiumGateCtaLabel(trialDays: number): string {
 export const PREMIUM_GATE_LOCKED_ANALYTICS_TITLE = 'Premium analytics preview';
 
 export const PREMIUM_GATE_LOCKED_ANALYTICS_BODY =
-  'Sample reps preview the training data Premium unlocks: your trends, urge patterns, records, and history.';
+  'Unlock your trends, urge patterns, records, and history.';
 
 export const PREMIUM_GATE_PREVIEW_SECTIONS = ['Return trend', 'Urge timing', 'Records', 'History'] as const;
 
