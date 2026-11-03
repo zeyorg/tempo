@@ -1,5 +1,62 @@
 # TEM-201 Visuals & Imagery Checklist
 
+## Review findings repair (current)
+
+- 2026-11-03 writer investigation: inspected app code indicates same-origin web tabs share storage with separate JS queues; no app-defined native headless writer for the relevant keys was found, which does not prove native cross-runtime safety. AsyncStorage offers no public atomic compare-and-delete. In scratch/recovery-coordinated-prototype-20261103 a real saveUserState call from the recovery callback deadlocked; the attempted coordinated fix and web fail-closed guard were not implemented. Full scratch suite reported 1,885 passed, 8 failed; app and test typechecks passed (subagent reports). Do not integrate. Next: design a two-phase reservation and conditional clear across all participating writers, with explicit web cross-tab/fail-closed semantics and restart tests; preserve existing support-only containment.
+
+- 2026-11-03 recovery continuation: user approved conditional timer cleanup subject to copy testing and review. No fix implemented: isolated tests reproduced deletion preparation overtaking cleanup, callback reentry deadlock, replacement timer removal, and newer primary removal. Design investigation identifies recovery reservation, a rep-queue conditional clear, and coordinated state writes as needed. Separate get/remove operations do not prove safety against an independent runtime; the synthetic direct-map interleaving is not proof of production reachability. See scratch/recovery-reason-4f70116a/baseline.log and scratch/recovery-conditional-20261103; scratch may expire. Next: establish actual runtime writer boundaries and a supported atomic or cross-runtime coordination mechanism before implementing; preserve data and do not enable recovery or deletion based on this prototype.
+
+- 2026-11-03 scratch continuation: sign-in synthetic interleaving reproduces account B cache overwritten during A's pending write (`scratch/signin-cleanup-c3d3ccbcc7`); the fixture injects the switch and does not prove UI reachability. Add guard prototype does not address owner changes during saves or concurrent edits (`scratch/add-old-ec9125d7`); do not integrate. Recovery prototype (`scratch/recovery-coord-f12ef62e`) removes a queue deadlock by moving a callback but still clears a replacement rep and can remove a newer primary after archiving it; do not integrate. Conditional rep clear requires separate approval for the real recovery callback contract. These are test-copy findings, not fixes or device evidence. Scratch files may expire.
+
+- [ ] Reproduce and repair account adoption failure and concurrent-save/copy review issues without losing user data. Status 2026-11-03: copy review fixed, with the narrowed replacement rule and its tests passing. Sign-in still writes the new account cache before cleanup and adopts after a failed cleanup (AppRoot.tsx handleSignedIn). The scratch reorder candidate is unsafe: an account switch during the save adopts account A while B is live, a different-owner edit made during cleanup is lost, and six other tests break. Blocked on the owner-fence design.
+- [ ] Investigate recovery coordination against actual writer boundaries; preserve callback contract and stop repeating failed approaches. Status 2026-11-03: the scratch conditional-clear candidate preserves a replacement rep but requires a recovery callback contract change, which needs approval. The scratch Add candidate lets an old owner's pending write reach disk after an owner change. Not production-ready.
+- [x] Reproduce and repair reminder scheduling failure reporting and trial reminder generation interference; no purchases or provider actions. Status 2026-11-03: fixed. Reminder and trial tests pass in the full run.
+- [ ] Independently review changes, run full tests, lint and test typecheck, and record failures and device limits. Status 2026-11-03: full suite 1,885 passed, 6 failed of 1,891. The six are the four known failures and two intentional red sign-in tests in tests/signInCleanupFailureAdoption.test.ts. Lint and test typecheck exit 0. Device behavior not checked.
+- Decision needed: approve a shared owner-fence design before more production patches, preferably inside TEM-335. Nothing is committed or pushed.
+
+## Release shared-cause repair
+
+- [ ] Trace all state writers and identity boundaries; distinguish shared causes from independent faults.
+- [ ] Test a materially different owner-bound ordered mutation design against the real rep-save reproduction, including failures and account changes.
+- [ ] Test a distinct recovery coordination design against replacement, bypass, availability and interruption cases.
+- [ ] Independently review feasible designs, implement a safe first production slice with regression tests if evidence supports it, and record limitations.
+- [ ] Run focused and applicable full checks; update the release ledger and tracker with actual results.
+
+Review: In progress. Existing recovery containment does not repair the underlying storage races. Preserve all existing work and device data.
+
+## Release recovery and save safety continuation
+
+- [x] Recheck recovery writer boundaries, existing failures and dirty-file ownership; define a bounded, testable safety invariant.
+- [x] Reproduce recovery risk and implement the explicitly approved support-only UI containment, without claiming a storage fix.
+- [x] Run focused regression and adverse ordering checks, then independently review data-preservation and account-boundary consequences.
+- [x] Reassess rep-save, reminder, rating and auth work; record unsafe or previously failed approaches and next steps.
+- [x] Run applicable full checks and record actual results and unresolved native/external gates in the release ledger.
+
+Review: Temporary reset UI containment implemented and independently reviewed; mounted scratch probe passed with mocked native controls. Full test suite: 1,755 passed, 3 failed. Lint, test typecheck and diff check passed. Underlying recovery races, rep-save tag loss, reminders, rating and auth remain open; no safe further narrow candidate was established in this pass. Preserve existing work and backups; do not enable deletion or perform real account or device actions. See `tasks/active-release-goal-ledger.md` for evidence and next steps.
+
+## Policy release continuation
+
+- [ ] Trace RevenueCat deletion identity, retries and ordering; test a safe implementation without disturbing existing work.
+- [ ] Send approved provider questions and verify each receipt; record failed or uncertain submissions.
+- [ ] Reconcile and apply approved App Store privacy changes when authenticated, without submitting the app.
+- [ ] Research remaining legal questions, reconcile the drafts, and verify final changes. Defer builds and device tests.
+
+## Account deletion recovery-copy cleanup
+
+- [x] Reproduce a recovery copy for the deleted account surviving successful deletion; preserve unrelated and unknown-owner copies.
+- [x] Implement owner-scoped cleanup including durable retry, without altering the existing unrelated storage changes.
+- [x] Run regression, full tests and type checks; reconcile the privacy tracker with the verified behavior.
+
+Review: RED reproduced the owned-copy retention; final `npm test` reported 1,580 passed, 0 failed. App and test TypeScript checks passed. Recovery copies with unknown ownership remain; a failure to record server confirmation cannot safely authorize a later cleanup. iPhone and released-build behavior are unverified.
+
+## Account deletion subscription warning
+
+- [x] Add a clear Apple billing warning and subscription management option to the existing deletion confirmations without blocking immediate deletion.
+- [x] Test cancellation, management, and explicit confirmation, and run relevant checks. Preserve unrelated working changes.
+- [x] Record verification and any device testing limits below.
+
+Review: `npm test` passed 1,576 tests; `npm run lint` and `npm run typecheck:tests` passed. Native alerts and Apple's subscription link still require iPhone verification; no iOS device or simulator was available. No live account was deleted.
+
 ## Acceptance Checklist
 
 - [x] TEM-212: Add one shared Focus Tank capacity fill helper in `focusTankBreakdown.ts` that returns tier + color for 60/30 thresholds.

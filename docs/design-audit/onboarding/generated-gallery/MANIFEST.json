@@ -1,0 +1,560 @@
+{
+  "current_count": 8,
+  "history_count": 45,
+  "total_count": 53,
+  "current": [
+    {
+      "relative_path": "current/01-welcome.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_093931_ff5b3642.png",
+      "bytes": 1405480,
+      "width": 853,
+      "height": 1844,
+      "sha256": "329b4a1d91afe3cddb731ec62f75bdf5ed8cc6b536c595e24900b7c3863ee82f",
+      "title": "Welcome",
+      "note": "Protected gradient-and-ring composition; unchanged.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/02-focus-goal.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094644_c342209a.png",
+      "bytes": 1562988,
+      "width": 853,
+      "height": 1844,
+      "sha256": "e307e80abf02758cb3caa7624a48c5441293c75030309c55b1ef1866caa23268",
+      "title": "Focus goal",
+      "note": "Unselected example; Next disabled, Skip available.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/03-training-rhythm.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094715_49b6ae33.png",
+      "bytes": 1519882,
+      "width": 853,
+      "height": 1844,
+      "sha256": "d7826ac1603d8b7c7297ecb36d8d61111d769df39b19024e5a82d1716e5b67be",
+      "title": "Training rhythm",
+      "note": "4× per week selected; reminder not set.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/04-reminder-picker.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_233303_1b50c195.png",
+      "bytes": 1512011,
+      "width": 853,
+      "height": 1844,
+      "sha256": "0be3b25ae707b5fa1b736d5aa5cf789d973dce3f0737e9caba970dc740c82799",
+      "title": "Reminder picker",
+      "note": "Corrected 15-minute wheel and AM/PM labels. Unsaved 9:00 AM draft; reminder remains Not set.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/05-escape-routes.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095324_5e113808.png",
+      "bytes": 1165571,
+      "width": 853,
+      "height": 1844,
+      "sha256": "c77ee7cfc9e0ae3ee95a6d2a147e5c4b4a9ab2860474a3c7dbcc709608f74e81",
+      "title": "Escape routes",
+      "note": "Unselected example. The later archetype illustrates Task switching + Anxiety after selection.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/06-return-centered.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261027_175309_b8f96819.png",
+      "bytes": 1094085,
+      "width": 935,
+      "height": 1683,
+      "sha256": "b014fb5bd4975fa808d97b9ef20e0fb4f309cebbfe970a2aeef4d131281b468a",
+      "title": "Return moment — centered",
+      "note": "Smaller thin circular return symbol; redundant Returned label removed. Centered headline and practice explanation, unchanged Continue. Raster reference, not a verified vector asset.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/07-mind-wanderer.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225331_1839b1a2.png",
+      "bytes": 1340173,
+      "width": 853,
+      "height": 1844,
+      "sha256": "794098bd85f717d32336302cba0104755997aa2edfd20cc0656d0f8951290372",
+      "title": "Focus archetype — Mind-Wanderer",
+      "note": "Accepted shorter blurb; qualified target and zero-state data preserved.",
+      "status": "current selected visual reference"
+    },
+    {
+      "relative_path": "current/08-paywall-production.png",
+      "source": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\generated-gallery\\current\\08-paywall-production.png",
+      "bytes": 1632632,
+      "width": 853,
+      "height": 1844,
+      "sha256": "5a95f57b8d1bd98b79271f56c1a83200f4b6d6aa3c7b4f6e54f933eed496eb3e",
+      "title": "Production paywall",
+      "note": "Production, no trial. Weekly return rate is defined. When urges hit bars show the sample peak as 10 AM · 6 urges; axis labels removed because bar positions were not hour-accurate. Illustrative USD prices.",
+      "status": "current selected visual reference"
+    }
+  ],
+  "history": [
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231210_cff33e2a.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231210_cff33e2a.png",
+      "bytes": 1407828,
+      "width": 853,
+      "height": 1844,
+      "sha256": "a27a321d76674eb5a6b5d9af682f40eb9a1da767f8188ca7ab199de7c02ba539",
+      "title": "Earlier version 20261023_231210_cff33e2a",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231252_50ff8baa.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231252_50ff8baa.png",
+      "bytes": 1347052,
+      "width": 853,
+      "height": 1844,
+      "sha256": "b44c07b878757db9557ecffaecb3b5116cede9284a154ac11de3bc8d02fd1ad2",
+      "title": "Earlier version 20261023_231252_50ff8baa",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231346_d7653511.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231346_d7653511.png",
+      "bytes": 1251556,
+      "width": 853,
+      "height": 1844,
+      "sha256": "7475b6889e62eaeaf53c32aa92e2f2b830180463ea4f122e7f284784dbf084cc",
+      "title": "Earlier version 20261023_231346_d7653511",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231431_3d29a1da.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231431_3d29a1da.png",
+      "bytes": 1226398,
+      "width": 852,
+      "height": 1846,
+      "sha256": "17d385e3d253a189a0acce3ce32ce817e15ea5fd5753910e2141124d15294e88",
+      "title": "Earlier version 20261023_231431_3d29a1da",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231508_91e19f57.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231508_91e19f57.png",
+      "bytes": 1226050,
+      "width": 853,
+      "height": 1844,
+      "sha256": "7f35a4358aca289e72174428a9c705784f25114aafb517ca5e68323e74f2314b",
+      "title": "Earlier version 20261023_231508_91e19f57",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231603_8bfce0e5.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231603_8bfce0e5.png",
+      "bytes": 1251722,
+      "width": 853,
+      "height": 1844,
+      "sha256": "646abda56358f84ea6c008be142b28134d4c2c350a34902bf972a1a4ef839bf7",
+      "title": "Earlier version 20261023_231603_8bfce0e5",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231715_1021f001.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231715_1021f001.png",
+      "bytes": 1385652,
+      "width": 853,
+      "height": 1844,
+      "sha256": "c603058a222dc3f3bc6e79da64a6b5a2260ac84a30aebfc90cbb098ca1b06765",
+      "title": "Earlier version 20261023_231715_1021f001",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231813_91972876.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231813_91972876.png",
+      "bytes": 1167798,
+      "width": 853,
+      "height": 1844,
+      "sha256": "51d72d7176a9adc4659a594a2710cc1083541ab575167b86645b53c35a9e28cc",
+      "title": "Earlier version 20261023_231813_91972876",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231910_17f79f49.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231910_17f79f49.png",
+      "bytes": 1352546,
+      "width": 853,
+      "height": 1844,
+      "sha256": "7a8fd3946d3ea9a9ad33180f61267e163690786f26efe86a37e2a0dc2a587619",
+      "title": "Earlier version 20261023_231910_17f79f49",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_231952_f49320cc.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_231952_f49320cc.png",
+      "bytes": 1076640,
+      "width": 853,
+      "height": 1844,
+      "sha256": "749f3f5e12a4ff2c415803ba17de92a455f61ae1733088d7d227c079e4dfc14e",
+      "title": "Earlier version 20261023_231952_f49320cc",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232053_e225843f.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232053_e225843f.png",
+      "bytes": 1366035,
+      "width": 853,
+      "height": 1844,
+      "sha256": "45f7d7ab195f71e2e7deee7351b8cc8b41aab652b459a74ab9cc35287e37119d",
+      "title": "Earlier version 20261023_232053_e225843f",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232146_641e12fb.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232146_641e12fb.png",
+      "bytes": 1527217,
+      "width": 853,
+      "height": 1844,
+      "sha256": "87db17eed1a08e64010ed82974797564559f5d5d7bf93a73be75d42bb9d3914a",
+      "title": "Earlier version 20261023_232146_641e12fb",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232304_345e0981.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232304_345e0981.png",
+      "bytes": 1352171,
+      "width": 853,
+      "height": 1844,
+      "sha256": "9913e4eb20094947dcfe419adf3d535701396e97f85dd19125f11785563f979f",
+      "title": "Earlier version 20261023_232304_345e0981",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232408_b71eb450.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232408_b71eb450.png",
+      "bytes": 1565686,
+      "width": 853,
+      "height": 1844,
+      "sha256": "d8250dbd7f8fa4af35d2ba24dd2595ec2018d0688f3ffebe9bc1b24d017bee3e",
+      "title": "Earlier version 20261023_232408_b71eb450",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232522_9f0f99a4.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232522_9f0f99a4.png",
+      "bytes": 1343738,
+      "width": 853,
+      "height": 1844,
+      "sha256": "bf9752c2e57322601e891ee7455a516ef47f15e45f61220851c85edfdf703c01",
+      "title": "Earlier version 20261023_232522_9f0f99a4",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232625_acd2123e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232625_acd2123e.png",
+      "bytes": 1409934,
+      "width": 853,
+      "height": 1844,
+      "sha256": "664e047cc124f31c4abad0bc19df6887b030223576441cfc4baefcde64405465",
+      "title": "Earlier version 20261023_232625_acd2123e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232718_4ae3b5b7.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232718_4ae3b5b7.png",
+      "bytes": 1475925,
+      "width": 853,
+      "height": 1844,
+      "sha256": "c4720c1180df50109677600826ce9a5d26deda9cb3b8de7b034e488249025357",
+      "title": "Earlier version 20261023_232718_4ae3b5b7",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261023_232813_4e305c7f.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261023_232813_4e305c7f.png",
+      "bytes": 1572390,
+      "width": 853,
+      "height": 1844,
+      "sha256": "d180f2e1b11891287a92ed7399328d26fb0cec93de2185ff202554f0b687112d",
+      "title": "Earlier version 20261023_232813_4e305c7f",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_093957_b4835ac0.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_093957_b4835ac0.png",
+      "bytes": 1249166,
+      "width": 853,
+      "height": 1844,
+      "sha256": "b4e7cd2f8e71a884cb65266b771d0f404cc364b31e606784a66b0068811cea46",
+      "title": "Earlier version 20261025_093957_b4835ac0",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094024_428e4a48.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094024_428e4a48.png",
+      "bytes": 1204934,
+      "width": 853,
+      "height": 1844,
+      "sha256": "c80bea154f10cc2af6a6e985f33bc3ec82551d911f5eec4f5578cb2694c86e9b",
+      "title": "Earlier version 20261025_094024_428e4a48",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094118_11da477a.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094118_11da477a.png",
+      "bytes": 1262241,
+      "width": 853,
+      "height": 1844,
+      "sha256": "69fb5bb3a0014b019dc157d2fafb5a0f672eb2867bae41c4136f1c97fdd6330f",
+      "title": "Earlier version 20261025_094118_11da477a",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094207_24f65693.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094207_24f65693.png",
+      "bytes": 1116601,
+      "width": 853,
+      "height": 1844,
+      "sha256": "dad1d0fed108d6bcad5131d569c4ae914cf2b094a574176f7f0150590f2d86d9",
+      "title": "Earlier version 20261025_094207_24f65693",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094229_3875389e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094229_3875389e.png",
+      "bytes": 1021438,
+      "width": 853,
+      "height": 1844,
+      "sha256": "dfef944de0fa42b5b214450c3094218f2e02f3c0c6f655d5c0016e57d86a5aeb",
+      "title": "Earlier version 20261025_094229_3875389e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094317_990bfe12.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094317_990bfe12.png",
+      "bytes": 1379450,
+      "width": 853,
+      "height": 1844,
+      "sha256": "a356f239861843a16830a5481be4f13ddd6ca29881570b792e8393c8c8e254f7",
+      "title": "Earlier version 20261025_094317_990bfe12",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094422_d9ee22b4.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094422_d9ee22b4.png",
+      "bytes": 1349448,
+      "width": 853,
+      "height": 1844,
+      "sha256": "aa0a2aebf23ffa1fc772f8e65dd128c627458fa8d08c3203ebc17d06a2c2aa72",
+      "title": "Earlier version 20261025_094422_d9ee22b4",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094455_882545f5.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094455_882545f5.png",
+      "bytes": 1161079,
+      "width": 853,
+      "height": 1844,
+      "sha256": "434a3e8573e7a6875ea8fbe56dc53eea28ba55081bc2be6a4760a63d1c2790dc",
+      "title": "Earlier version 20261025_094455_882545f5",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094749_3416c7a0.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094749_3416c7a0.png",
+      "bytes": 1340348,
+      "width": 853,
+      "height": 1844,
+      "sha256": "6e3ffc846ccef90f668cdb9cc46a56433a2129dc6ee1cba2d0c3fabb5563b340",
+      "title": "Earlier version 20261025_094749_3416c7a0",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094817_632c1684.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094817_632c1684.png",
+      "bytes": 1311735,
+      "width": 853,
+      "height": 1844,
+      "sha256": "b9b7da9c10e180232ec7f882e5c300e9fe2e15398be4ef93db20cb9b488fbe31",
+      "title": "Earlier version 20261025_094817_632c1684",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094843_c8c7316e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094843_c8c7316e.png",
+      "bytes": 1137382,
+      "width": 853,
+      "height": 1844,
+      "sha256": "6ada7fd0e6d43ea028703a203a682b4d0e5c8ccd7421b0143adf0c7e72c014a1",
+      "title": "Earlier version 20261025_094843_c8c7316e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_094924_3509168f.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_094924_3509168f.png",
+      "bytes": 1103188,
+      "width": 853,
+      "height": 1844,
+      "sha256": "c24384d644fef0b174c88648267c6491d840892f9d249ea301fded58d04c2497",
+      "title": "Earlier version 20261025_094924_3509168f",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_095000_74bbe114.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095000_74bbe114.png",
+      "bytes": 1424476,
+      "width": 853,
+      "height": 1844,
+      "sha256": "4c55920fa772147ddf1e1e348f93cef2533fce9796e60a089f7f5fd43287548a",
+      "title": "Earlier version 20261025_095000_74bbe114",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_095042_2c6d9239.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095042_2c6d9239.png",
+      "bytes": 1360902,
+      "width": 853,
+      "height": 1844,
+      "sha256": "3d71e6ac3aee4361e6dd92289bdb1f19835bbbf039b21020ddd891fae25ce823",
+      "title": "Earlier version 20261025_095042_2c6d9239",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_095121_2a810d9e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095121_2a810d9e.png",
+      "bytes": 1430543,
+      "width": 853,
+      "height": 1844,
+      "sha256": "4c4a0e374927da8cc8491e7fe001eaf085c970754fd85f13ab8f9b1f5356669f",
+      "title": "Earlier version 20261025_095121_2a810d9e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_095226_7b0dda68.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095226_7b0dda68.png",
+      "bytes": 1511432,
+      "width": 853,
+      "height": 1844,
+      "sha256": "656f8ff8f6349c94c2b4d551731ab8a4f8d4c3708fe2ddd9868af1b3824f2363",
+      "title": "Earlier version 20261025_095226_7b0dda68",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261025_095252_139b845e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261025_095252_139b845e.png",
+      "bytes": 1487552,
+      "width": 853,
+      "height": 1844,
+      "sha256": "cafc18528f18eaab252d4d6eaee42c57f2b4d5f4f2cde492e1a1d82228e24ca9",
+      "title": "Earlier version 20261025_095252_139b845e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_225054_07316339.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225054_07316339.png",
+      "bytes": 1141305,
+      "width": 935,
+      "height": 1683,
+      "sha256": "91bbc6740f4b0b367fe0c81e152351fada11cc6e6f8028c481ff6371c859d432",
+      "title": "Earlier version 20261026_225054_07316339",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_225159_dbba1695.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225159_dbba1695.png",
+      "bytes": 1277997,
+      "width": 935,
+      "height": 1682,
+      "sha256": "4f12c245e9aff421a196d9b55db327df0f6b9cf295b0603f20f57393364ddc9a",
+      "title": "Earlier version 20261026_225159_dbba1695",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_225602_580d624e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225602_580d624e.png",
+      "bytes": 1456651,
+      "width": 853,
+      "height": 1844,
+      "sha256": "8bb5fe68acd4060c6373e60616f3bae1f712c43dc1c82934979ab13388bd19a6",
+      "title": "Earlier version 20261026_225602_580d624e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_225907_fbeff20e.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225907_fbeff20e.png",
+      "bytes": 1486139,
+      "width": 853,
+      "height": 1844,
+      "sha256": "4da0e0bced0ccb9993837e15199f285060388d4ad4678e82f0d9db89f8b35274",
+      "title": "Earlier version 20261026_225907_fbeff20e",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_233135_f63d0a00.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_233135_f63d0a00.png",
+      "bytes": 1144755,
+      "width": 935,
+      "height": 1683,
+      "sha256": "5b3e1b0bfc2193e5106381f05a9cdb92f5bc2457233d533753bfed0a02fbc5c0",
+      "title": "Earlier version 20261026_233135_f63d0a00",
+      "status": "superseded/alternative; prior return with leveling footer removed; replaced by sage-icon recomposition"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_233526_d3b87a89.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_233526_d3b87a89.png",
+      "bytes": 1583694,
+      "width": 853,
+      "height": 1844,
+      "sha256": "cc8d82d029d23f149dea5790b3fb10c0389f2808da3842de42118d5b2a6660fe",
+      "title": "Earlier version 20261026_233526_d3b87a89",
+      "status": "superseded/alternative; not current production reference"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261026_233741_b8875e6a.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_233741_b8875e6a.png",
+      "bytes": 1685734,
+      "width": 853,
+      "height": 1844,
+      "sha256": "e8badf18a131d73358f596f95b703c9172649b9f5c71e04eaafb61eb740ffec0",
+      "title": "Earlier version 20261026_233741_b8875e6a",
+      "status": "superseded/alternative; prior production paywall with simplified tile; replaced by When urges hit bars"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261027_173034_1a84f014.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261027_173034_1a84f014.png",
+      "bytes": 1029962,
+      "width": 935,
+      "height": 1683,
+      "sha256": "828d21a8bef485706f86aee875ea15f992e4ec4daf9fbab624778151b7278c1f",
+      "title": "Earlier version 20261027_173034_1a84f014",
+      "status": "superseded: oversized undo badge and redundant Returned label"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261027_173056_c7073e6b.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261027_173056_c7073e6b.png",
+      "bytes": 1666307,
+      "width": 853,
+      "height": 1844,
+      "sha256": "e453ec08d815e3c97adb17f10a456156d39fe57d98c45a10496489988ebd96e6",
+      "title": "Earlier version 20261027_173056_c7073e6b",
+      "status": "superseded/alternative; superseded paywall attempt: bars not at correct hour positions"
+    },
+    {
+      "relative_path": "history/openai_codex_gpt-image-2-medium_20261027_173223_cc6cd2c3.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261027_173223_cc6cd2c3.png",
+      "bytes": 1642948,
+      "width": 853,
+      "height": 1844,
+      "sha256": "3af50e8262cebffc3e9a536c43d1b69ad87daecdd4a159ca3bbc961d7934e906",
+      "title": "Earlier version 20261027_173223_cc6cd2c3",
+      "status": "superseded/alternative; superseded paywall attempt: solid bar at wrong hour; axis labels still present"
+    }
+  ],
+  "alternative_return": "history/openai_codex_gpt-image-2-medium_20261026_225054_07316339.png",
+  "scope": "All successful image generations in this chat only; no unrelated cache files or rejected pre-chat concepts.",
+  "references": [
+    {
+      "relative_path": "reference/03-schedule-reference.jpg",
+      "source": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\screenshots\\03-schedule.jpg",
+      "bytes": 156668,
+      "width": 947,
+      "height": 2048,
+      "sha256": "f3f096208bf3447e54faa54e7c14cd69ad15b32b2e49a2f6be9ec3052d6ce124",
+      "description": "Zey-selected onboarding visual reference: the in-app \"A muscle grows on a schedule\" screen (screenshot). Reference only, not a generated mockup."
+    }
+  ]
+}
