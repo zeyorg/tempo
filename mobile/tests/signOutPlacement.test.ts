@@ -24,11 +24,11 @@ test('Settings uses safe generic account copy when a verified account has no ema
   const account = settings.slice(settings.indexOf('<SettingsLabel>Account</SettingsLabel>'), settings.indexOf('hasPremiumEntitlement && onManageSubscriptions'));
   assert.ok(settings.includes("accountEmail ? `Signed in as ${accountEmail}` : 'Signed in to your Tempo account'"));
   assert.ok(settings.includes("accountEmail || 'your Tempo account'"));
-  const deleteTitle = account.indexOf("'Delete your account?'");
-  const deleteStart = account.lastIndexOf('Alert.alert(', deleteTitle);
+  const deleteStart = account.indexOf('confirmAccountDeletion(accountDeletionTarget');
   const deleteEnd = account.indexOf('disabled={deleteLoading}', deleteStart);
   const deleteFlow = account.slice(deleteStart, deleteEnd);
-  assert.strictEqual((deleteFlow.match(/Alert\.alert\(/g) ?? []).length, 2, 'account deletion keeps its two confirmations');
+  assert.ok(deleteStart >= 0 && deleteEnd > deleteStart, 'account deletion uses the confirmation flow');
+  assert.ok(deleteFlow.includes('await onDeleteAccount()'));
 });
 
 test('the Sign out warning says Premium turns off on this phone and the plan stays on the account', () => {

@@ -22,6 +22,7 @@ function memoryBackend(initial: Record<string, string> = {}) {
     values,
     getItem: async (key: string) => values.get(key) ?? null,
     setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
     removeItem: async (key: string) => { values.delete(key); },
   };
 }

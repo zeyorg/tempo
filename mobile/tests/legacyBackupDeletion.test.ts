@@ -1,6 +1,5 @@
-// F-058: an account deletion interrupted after its reset marker is written must still
-// remove the old-cache copy when the local wipe finishes on the next launch. A sign-out
-// interrupted the same way must keep the copy, so the user can still decide about it.
+// F-058: only a confirmed deletion may finish its local wipe on restart.
+// An unconfirmed request preserves the old-cache copy, as does sign-out.
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
@@ -17,6 +16,7 @@ function memoryBackend() {
     async setItem(key: string, value: string) {
       items.set(key, value);
     },
+    getAllKeys: async () => [...items.keys()],
     async removeItem(key: string) {
       items.delete(key);
     },
@@ -33,15 +33,44 @@ async function copyMadeDuringSignIn(backend: ReturnType<typeof memoryBackend>) {
   assert.strictEqual(backend.items.has(BACKUP_KEY), true);
 }
 
-test('an interrupted account deletion removes the old-cache copy when the local wipe finishes on next launch', async () => {
-  const { createUserStateStore } = require('../src/storage/userStateStore');
+test('an unconfirmed deletion keeps the old-cache copy on restart', async () => {
+  const { createUserStateStore, UnconfirmedAccountDeletionError } = require('../src/storage/userStateStore');
   const backend = memoryBackend();
   await copyMadeDuringSignIn(backend);
-  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true });
+  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
+  const before = new Map(backend.items);
 
+  await assert.rejects(createUserStateStore(backend).load(), UnconfirmedAccountDeletionError);
+  assert.deepStrictEqual(backend.items, before);
+});
+
+test('a confirmed deletion preserves the exact old-cache copy when the local wipe finishes on next launch', async () => {
+  const { createUserStateStore, ACCOUNT_RESET_PENDING_KEY } = require('../src/storage/userStateStore');
+  const backend = memoryBackend();
+  await copyMadeDuringSignIn(backend);
+  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
+  const marker = JSON.parse(backend.items.get(ACCOUNT_RESET_PENDING_KEY)!);
+  backend.items.set(ACCOUNT_RESET_PENDING_KEY, JSON.stringify({ ...marker, deletionConfirmed: true }));
+
+  const backup = backend.items.get(BACKUP_KEY);
   await createUserStateStore(backend).load();
 
-  assert.strictEqual(backend.items.has(BACKUP_KEY), false);
+  assert.strictEqual(backend.items.get(BACKUP_KEY), backup);
+  assert.strictEqual(backend.items.has(ACCOUNT_RESET_PENDING_KEY), false);
+});
+
+test('confirmed deletion completion preserves exact backup bytes regardless of backup contents', async () => {
+  const { createUserStateStore, ACCOUNT_RESET_PENDING_KEY } = require('../src/storage/userStateStore');
+  for (const backup of ['{ malformed backup bytes', JSON.stringify({ version: 1, ownerId: 'other-account', legacy: state([rep('other')]) })]) {
+    const backend = memoryBackend();
+    await copyMadeDuringSignIn(backend);
+    backend.items.set(BACKUP_KEY, backup);
+    const store = createUserStateStore(backend);
+    await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
+    await store.completeAccountDeletion(state([]));
+    assert.strictEqual(backend.items.get(BACKUP_KEY), backup);
+    assert.strictEqual(backend.items.has(ACCOUNT_RESET_PENDING_KEY), false);
+  }
 });
 
 test('an interrupted sign-out keeps the old-cache copy', async () => {

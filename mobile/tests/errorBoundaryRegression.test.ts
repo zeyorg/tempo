@@ -15,13 +15,18 @@ test('the first render failure offers one truthful retry without promising resta
   assert.ok(!source.includes('Restarting the app should fix this'));
 });
 
-test('a repeated render failure offers an explicitly confirmed local-data reset', () => {
-  assert.ok(source.includes('Reset Local Data'));
-  assert.match(source, /Alert\.alert\(\s*'Reset local data\?'/);
-  assert.ok(source.includes('clearLocalUserStateForRecovery'));
-  assert.ok(source.includes('saveActiveRep(null)'));
-  assert.ok(source.includes('<Button'));
-  assert.ok(source.includes('accessibilityRole="alert"'));
+test('a repeated render failure offers support without local reset', () => {
+  assert.match(source, /support@focustempo\.app/);
+  assert.match(source, /Do not reset or reinstall/);
+  assert.ok(!source.includes('clearLocalUserStateForRecovery'));
+  assert.ok(!source.includes('saveActiveRep'));
+  assert.ok(!source.includes('Reset Local Data'));
+});
+
+test('unconfirmed account deletion shows support without retry or reset', () => {
+  assert.match(source, /error instanceof UnconfirmedAccountDeletionError/);
+  assert.match(source, /support@focustempo\.app/);
+  assert.match(source, /if \(this\.state\.unconfirmedDeletion\)/);
 });
 
 test('render errors are captured without replacing the existing recovery boundary', () => {

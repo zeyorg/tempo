@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { PersistedActiveRep } from '../shared/lib/activeRepPersistence';
+import { assertNoPendingDeletion, ACCOUNT_RESET_PENDING_KEY, UnconfirmedAccountDeletionError } from './userStateStore';
 
 // Separate key from tempo_user_state (storage/index.ts) -- this is transient,
 // overwritten on nearly every tick of a running rep, and deliberately never
@@ -91,6 +92,11 @@ export function loadActiveRep(): Promise<PersistedActiveRep | null> {
 }
 
 async function writeActiveRep(data: PersistedActiveRep | null): Promise<void> {
+  // shortcut: this check cannot fence a marker written after the read; use a shared recovery transaction when available.
+  const marker = Platform.OS === 'web'
+    ? getWebStorage().getItem(ACCOUNT_RESET_PENDING_KEY)
+    : await AsyncStorage.getItem(ACCOUNT_RESET_PENDING_KEY);
+  assertNoPendingDeletion(marker);
   if (data === null) {
     if (Platform.OS === 'web') {
       getWebStorage().removeItem(STORAGE_KEY);
@@ -116,7 +122,7 @@ async function writeActiveRepWithRetry(data: PersistedActiveRep | null): Promise
       await writeActiveRep(data);
       return;
     } catch (error) {
-      if (retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (error instanceof UnconfirmedAccountDeletionError || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }
@@ -139,7 +145,7 @@ async function writeActiveRepForCurrentOwner(
       await writeActiveRep(data);
       return true;
     } catch (error) {
-      if (retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (error instanceof UnconfirmedAccountDeletionError || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }

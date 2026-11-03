@@ -36,8 +36,8 @@ export async function scheduleTrialReminderWith(N: any, trialStart: Date, trial:
     if (settings.status !== 'granted') return false;
     await N.scheduleNotificationAsync(request);
     return true;
-  } catch (error) {
-    console.warn('[notifications] Failed to schedule the trial reminder', error);
+  } catch {
+    console.warn('[notifications] Failed to schedule the trial reminder');
     return false;
   }
 }
@@ -49,8 +49,8 @@ export async function cancelTrialReminderWith(N: any): Promise<boolean> {
       await N.cancelScheduledNotificationAsync(TRIAL_REMINDER_ID);
     }
     return true;
-  } catch (error) {
-    console.warn('[notifications] Failed to cancel the trial reminder', error);
+  } catch {
+    console.warn('[notifications] Failed to cancel the trial reminder');
     return false;
   }
 }
@@ -60,13 +60,20 @@ async function cancelTrialReminderRecordedNow({ cancel, record }: {
   cancel: () => Promise<boolean>;
   record: (pending: boolean) => Promise<void>;
 }): Promise<boolean> {
+  try {
+    await record(true);
+  } catch (error) {
+    // Best effort cannot survive a crash without a durable marker.
+    try { await cancel(); } catch { /* Preserve the storage failure. */ }
+    throw error;
+  }
   let cancelled = false;
   try {
     cancelled = await cancel();
   } catch {
     // A thrown native failure is the same as a reported cancellation failure and must be retried later.
   }
-  await record(!cancelled);
+  if (cancelled) await record(false);
   return cancelled;
 }
 

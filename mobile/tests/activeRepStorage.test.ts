@@ -251,3 +251,71 @@ test('web active-rep reads and writes report unavailable local storage', async (
     else delete (globalThis as { localStorage?: Storage }).localStorage;
   }
 });
+
+const ACCOUNT_RESET_KEY = 'tempo_account_reset_pending';
+const REP_KEY = 'tempo_active_rep';
+const freshState = { sessions: [], onboardingComplete: false };
+const normalResetMarker = JSON.stringify({ version: 1, status: 'pending', freshState, deletesAccount: false });
+const pendingDeletionMarker = JSON.stringify({ version: 1, status: 'pending', freshState, deletesAccount: true, deletedOwnerId: 'owner-1' });
+
+test('ordinary active-rep saves refuse pending or unreadable deletion markers without retrying after the marker clears', async () => {
+  const values = new Map<string, string>();
+  let writes = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => {
+      const value = values.get(key) ?? null;
+      // The marker clears inside the first 100 ms backoff a retry would have used.
+      if (key === ACCOUNT_RESET_KEY && value !== null) setTimeout(() => values.delete(key), 20);
+      return value;
+    },
+    setItem: async (key, value) => { writes += 1; values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  for (const marker of ['unreadable marker', pendingDeletionMarker]) {
+    values.set(ACCOUNT_RESET_KEY, marker);
+    await assert.rejects(storage.saveActiveRep(snapshot('refused-rep')), /deletion/i);
+    await new Promise<void>(resolve => setTimeout(resolve, 150));
+    assert.strictEqual(values.has(ACCOUNT_RESET_KEY), false);
+  }
+  assert.strictEqual(writes, 0);
+  assert.strictEqual(values.has(REP_KEY), false);
+  await Promise.race([
+    storage.saveActiveRep(snapshot('after-refusal')),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('write queue deadlocked')), 500)),
+  ]);
+  assert.strictEqual((await storage.loadActiveRep())?.sessionConfig.id, 'after-refusal');
+});
+
+test('a deletion marker that appears during write backoff stops the retry before it writes', async () => {
+  const values = new Map<string, string>();
+  let writes = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => {
+      writes += 1;
+      if (writes === 1) {
+        setTimeout(() => values.set(ACCOUNT_RESET_KEY, pendingDeletionMarker), 20);
+        throw new Error('temporary storage failure');
+      }
+      values.set(key, value);
+    },
+    removeItem: async key => { values.delete(key); },
+  });
+  await assert.rejects(storage.saveActiveRep(snapshot('backoff-rep')), /deletion/i);
+  assert.strictEqual(writes, 1);
+  assert.strictEqual(values.has(REP_KEY), false);
+});
+
+test('ordinary active-rep saves are unchanged without a deletion marker or with a normal reset or cancelled marker', async () => {
+  for (const marker of [null, normalResetMarker, JSON.stringify({ version: 1, status: 'cancelled' })]) {
+    const values = new Map<string, string>();
+    if (marker !== null) values.set(ACCOUNT_RESET_KEY, marker);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+    });
+    await storage.saveActiveRep(snapshot('ordinary-rep'));
+    assert.strictEqual((await storage.loadActiveRep())?.sessionConfig.id, 'ordinary-rep');
+  }
+});

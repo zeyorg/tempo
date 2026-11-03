@@ -112,6 +112,58 @@ test('rating prompt waits for the first non-manual qualifying Clean rep after on
   assert.strictEqual(shouldQueueAppStoreRating(clean, [], {}, false, '1.0.0'), false);
 });
 
+test('a later rating request retries a failed StoreReview import', async () => {
+  let imports = 0;
+  let requests = 0;
+  const previousLoad = moduleLoader._load;
+  delete require.cache[ratingModulePath];
+  moduleLoader._load = (request: string, parent: unknown, isMain: boolean) => {
+    if (request === 'expo-store-review') {
+      imports++;
+      if (imports === 1) throw new Error('temporary import failure');
+      return { isAvailableAsync: async () => true, requestReview: async () => { requests++; } };
+    }
+    return previousLoad.call(moduleLoader, request, parent, isMain);
+  };
+  try {
+    const { requestAppStoreRating } = require(ratingModulePath);
+    await requestAppStoreRating();
+    assert.strictEqual(requests, 0);
+    await requestAppStoreRating();
+    assert.strictEqual(imports, 2);
+    assert.strictEqual(requests, 1);
+  } finally {
+    moduleLoader._load = previousLoad;
+    delete require.cache[ratingModulePath];
+  }
+});
+
+test('concurrent rating requests share the pending StoreReview import', async () => {
+  let imports = 0;
+  let requests = 0;
+  const previousLoad = moduleLoader._load;
+  delete require.cache[ratingModulePath];
+  moduleLoader._load = (request: string, parent: unknown, isMain: boolean) => {
+    if (request === 'expo-store-review') {
+      imports++;
+      return { isAvailableAsync: async () => true, requestReview: async () => { requests++; } };
+    }
+    return previousLoad.call(moduleLoader, request, parent, isMain);
+  };
+  try {
+    const { requestAppStoreRating } = require(ratingModulePath);
+    await Promise.all([requestAppStoreRating(), requestAppStoreRating()]);
+    assert.strictEqual(imports, 1);
+    assert.strictEqual(requests, 2);
+    await requestAppStoreRating();
+    assert.strictEqual(imports, 1);
+    assert.strictEqual(requests, 3);
+  } finally {
+    moduleLoader._load = previousLoad;
+    delete require.cache[ratingModulePath];
+  }
+});
+
 test('the Settings review link passes Tempo’s exact App Store write-review URL to Linking.openURL', async () => {
   reviewUrls.length = 0;
   rejectReviewLink = false;

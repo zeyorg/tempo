@@ -18,13 +18,16 @@ export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'F
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
-  type: 'urge' | 'valid';
+  // Legacy-only: AppState pauses remain readable in history; current writers emit urge or valid.
+  type: 'urge' | 'valid' | 'background';
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
+  /** Legacy-only metadata preserved from background pauses; current writers do not emit it. */
+  reason?: 'distraction' | 'valid' | null;
   // True only for an urge reconstructed from memory during stale-recovery
   // rating (RateSessionScreen's "how many urges do you remember" control) --
   // its startTime/durationSeconds are synthesized placeholders, not measured

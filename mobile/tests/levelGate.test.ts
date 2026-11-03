@@ -64,13 +64,13 @@ test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range'
   const appRoot = read('../src/app/AppRoot.tsx');
   const applyStart = appRoot.indexOf('const applyReminderReconciliation = useCallback');
   const applyBlock = appRoot.slice(applyStart, appRoot.indexOf('const applyDailyReminderReconciliation', applyStart));
-  const reconcileStart = appRoot.indexOf('const reconcileNotifications = () => {');
+  const reconcileStart = appRoot.indexOf('const reconcileNotifications = async () => {');
   const reconcileBlock = appRoot.slice(reconcileStart, appRoot.indexOf("const subscription = AppState.addEventListener('change'", reconcileStart));
 
   assert.strictEqual(freeTarget, 45);
   assert.strictEqual(premiumTarget, 60);
   assert.match(applyBlock, /\}, \[recordReminderCancellationOutcome, hasPremiumEntitlement\]\);/);
-  assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions\)\s*\.catch\(/);
+  assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions, getCurrent\)\s*\.catch\(/);
   assert.match(appRoot, /\}, \[applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement\]\);/);
 });
 

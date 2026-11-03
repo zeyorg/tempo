@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import ts from 'typescript';
 
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
@@ -17,6 +18,179 @@ const paywallSheet = upgradePaywallSheet;
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
+
+function appRootCallback(name: string, dependencies: Record<string, unknown>): any {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.Expression | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === name && node.initializer && ts.isCallExpression(node.initializer)) {
+      callback = node.initializer.arguments[0];
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, `missing callback ${name}`);
+  const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  return Function(...Object.keys(dependencies), code)(...Object.values(dependencies));
+}
+
+test('rep save limits consecutive writes to five and throws on exhaustion', () => {
+  const save = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  assert.match(save, /for \(let attempt = 0; attempt < 5; attempt\+\+\) \{[\s\S]*?await saveUserState\(durableState, durableOwnerId\);[\s\S]*?\}\s*throw new Error\('Rep save retry limit reached'\);/);
+});
+
+test('full reconciliation waits for its marker write without changing cancellation outcome on storage failure', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const warnings: unknown[][] = [];
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setPendingReminderCancellation: async () => { await gate; throw new Error('private'); },
+  });
+  const full = appRootCallback('applyReminderReconciliation', {
+    reconcileReminders: async () => false,
+    recordReminderCancellationOutcome: record,
+    hasPremiumEntitlement: false,
+  });
+  let finished = false;
+  const result = full(undefined, []).then((value: boolean) => { finished = true; return value; });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  try {
+    assert.strictEqual(finished, false);
+  } finally {
+    release();
+  }
+  assert.strictEqual(await result, false);
+  assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
+});
+
+test('full cancellation failure followed by daily success retains the retry marker', async () => {
+  let pending = false;
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console,
+    setPendingReminderCancellation: async (value: boolean) => { pending = value; },
+  });
+  const full = appRootCallback('applyReminderReconciliation', {
+    reconcileReminders: async () => false,
+    recordReminderCancellationOutcome: record,
+    hasPremiumEntitlement: false,
+  });
+  const daily = appRootCallback('applyDailyReminderReconciliation', {
+    reconcileDailyReminders: async () => true,
+    recordReminderCancellationOutcome: record,
+  });
+  assert.strictEqual(await full(undefined, []), false);
+  assert.strictEqual(pending, true);
+  assert.strictEqual(await daily(45), true);
+  assert.strictEqual(pending, true);
+});
+
+test('a successful daily refresh does not clear a failed full-cancellation marker', async () => {
+  let pending = true;
+  const daily = appRootCallback('applyDailyReminderReconciliation', {
+    reconcileDailyReminders: async () => true,
+    recordReminderCancellationOutcome: (cancelled: boolean) => { pending = !cancelled; },
+  });
+  assert.strictEqual(await daily(45), true);
+  assert.strictEqual(pending, true);
+});
+
+test('notification primer reconciliation warning omits rejected details', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.Expression | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'NotificationPrimer') {
+      const attribute = node.attributes.properties.find(prop => ts.isJsxAttribute(prop) && prop.name.getText(source) === 'onEnable');
+      if (attribute && ts.isJsxAttribute(attribute) && attribute.initializer && ts.isJsxExpression(attribute.initializer)) callback = attribute.initializer.expression;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, 'missing NotificationPrimer onEnable callback');
+  const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  for (const failure of [new Error('synthetic-private-error'), { message: 'synthetic-private-object' }, 'synthetic-private-string']) {
+    const warnings: unknown[][] = [];
+    const calls: unknown[][] = [];
+    const visibility: boolean[] = [];
+    const state = { preferences: { notificationsEnabled: false, trainingTime: '09:00' }, sessions: [{ id: 'synthetic' }] };
+    let updated = state;
+    let ratings = 0;
+    const scope = {
+      // Fixture stub: generation fencing is outside this warning test.
+      bumpReminderGeneration: () => {},
+      console: { warn: (...args: unknown[]) => warnings.push(args) },
+      setShowNotificationPrimer: (value: boolean) => visibility.push(value),
+      requestNotificationPermission: async () => true,
+      setUserState: (fn: (previous: typeof state) => typeof state) => { updated = fn(state); },
+      applyReminderReconciliation: (...args: unknown[]) => { calls.push(args); return Promise.reject(failure); },
+      userState: state,
+      userStateRef: { current: state }, notificationPreferenceGenerationRef: { current: 0 }, revenueCatAccountGenerationRef: { current: 0 },
+      ownerIdRef: { current: 'a' }, authenticatedOwnerIdRef: { current: 'a' }, isAccountBoundaryInProgress: () => false,
+      withNotificationsEnabled: (s: any) => ({ ...s, preferences: { ...(s.preferences || {}), notificationsEnabled: true } }),
+      fireRatingPromptIfPending: () => { ratings++; },
+    };
+    const enable = Function(...Object.keys(scope), code)(...Object.values(scope));
+    enable();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepStrictEqual(visibility, [false]);
+    assert.deepStrictEqual(updated.preferences, { notificationsEnabled: true, notificationsDeferred: false, trainingTime: '09:00' });
+    assert.deepStrictEqual(calls.map(args => args.slice(0, 2)), [[{ notificationsEnabled: true, trainingTime: '09:00' }, state.sessions]]);
+    assert.strictEqual(typeof calls[0][2], 'function');
+    assert.strictEqual(ratings, 1);
+    assert.deepStrictEqual(warnings, [['[tempo] reminder scheduling after primer enable failed']]);
+  }
+});
+
+test('account exit rollback warnings omit sensitive errors while preserving recovery outcomes', async () => {
+  const warnings: unknown[][] = [];
+  const boundary: boolean[] = [];
+  const pushes: unknown[][] = [];
+  let snapshotFailure = false;
+  let pushFailure = false;
+  const restore = appRootCallback('restoreActiveRepAfterFailedAccountExit', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    restoreActiveRepSnapshotForCurrentOwner: async () => { if (snapshotFailure) throw new Error('private-snapshot-token'); return true; },
+    ownerIdRef: { current: 'owner' }, authenticatedOwnerIdRef: { current: 'owner' },
+    getSyncUserId: async () => 'owner', observeAuthenticatedOwner: () => {},
+    writeActiveRepForCurrentOwner: async () => true,
+    setActiveRepBoundaryInProgress: (value: boolean) => boundary.push(value),
+  });
+  const push = async (...args: unknown[]) => { pushes.push(args); if (pushFailure) throw { message: 'private-push-token' }; };
+  assert.strictEqual(await restore({ ownerId: 'owner' }, 'activity', 'time', push), false);
+  assert.deepStrictEqual(warnings, []);
+  snapshotFailure = true;
+  pushFailure = true;
+  assert.strictEqual(await restore({ ownerId: 'owner' }, 'activity', 'time', push), true);
+  assert.deepStrictEqual(pushes, [['activity', 'time'], ['activity', 'time']]);
+  assert.deepStrictEqual(boundary, [false, false]);
+  assert.deepStrictEqual(warnings, [
+    ['[tempo] active rep snapshot restore failed'],
+    ['[tempo] Live Activity row restore failed'],
+  ]);
+});
+
+test('reminder cancellation marker warning omits sensitive errors and retains marker values', async () => {
+  const warnings: unknown[][] = [];
+  const values: boolean[] = [];
+  let fail = false;
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setPendingReminderCancellation: async (value: boolean) => {
+      values.push(value);
+      if (fail) throw new Error('private-reminder-token');
+    },
+  });
+  record(true);
+  await Promise.resolve();
+  assert.deepStrictEqual(warnings, []);
+  fail = true;
+  record(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepStrictEqual(values, [false, true]);
+  assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
+});
 
 test('AppRoot ends stale and account-boundary Live Activities through the row-deactivating helper', () => {
   assert.ok(appRoot.includes('void endRepLiveActivity(activityId);'), 'account-boundary clear');
@@ -75,8 +249,11 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   assert.ok(!signedIn.includes('setUserState(prev =>'));
-  assert.ok(signedIn.indexOf('setUserState(next)') < signedIn.indexOf('persistUserState(next, userId)'));
-  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted }') < saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(signedIn.includes('setUserStateFromRemote(next)'));
+  assert.ok(signedIn.indexOf('saveUserState(next, userId)') >= 0 && signedIn.indexOf('saveUserState(next, userId)') < signedIn.indexOf('setUserStateFromRemote(next)'));
+  const sync = saveRating.indexOf('syncChallengeProgress(merge.state)');
+  const publish = saveRating.indexOf('setUserStateRaw(durableState)');
+  assert.ok(sync >= 0 && publish > sync);
   assert.ok(saveRating.indexOf('setUserStateRaw(durableState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
 
@@ -97,6 +274,35 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
 
 // TEM-276: analytics consent is restored once at launch. Sign-out, a rolled-back sign-in and
 // account deletion reset the analytics identity only after the account change succeeded.
+test('analytics consent restore warning hides errors and preserves failure and retry state', async () => {
+  const warnings: unknown[][] = [];
+  const ready: boolean[] = [];
+  const errors: (string | null)[] = [];
+  const choices: boolean[] = [];
+  let failure: unknown = new Error('synthetic-private-error');
+  const load = appRootCallback('loadAnalyticsConsent', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setAnalyticsConsentReady: (value: boolean) => ready.push(value),
+    setAnalyticsConsentError: (value: string | null) => errors.push(value),
+    setAnalyticsConsentState: (value: boolean) => choices.push(value),
+    restoreAnalyticsConsent: async () => { if (failure) throw failure; return true; },
+  });
+  for (const thrown of [failure, { message: 'synthetic-private-object' }, 'synthetic-private-string']) {
+    failure = thrown;
+    await load();
+  }
+  assert.deepStrictEqual(warnings, Array(3).fill(['[tempo] analytics consent restore failed']));
+  assert.deepStrictEqual(ready, [false, false, false]);
+  assert.deepStrictEqual(choices, []);
+  assert.deepStrictEqual(errors, Array(3).fill([null, 'Could not load your saved analytics choice. Analytics stays off until we can check it.']).flat());
+  failure = null;
+  await load();
+  assert.deepStrictEqual(ready, [false, false, false, false, true]);
+  assert.deepStrictEqual(choices, [true]);
+  assert.strictEqual(errors[errors.length - 1], null);
+  assert.strictEqual(warnings.length, 3);
+});
+
 test('analytics consent and identity follow launch, sign-out, rollback and account deletion', () => {
   const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
@@ -359,7 +565,8 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
-  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true })') < deletion.indexOf('deleteAccount(authorizationCode)'));
+  const prepareIndex = deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId })');
+  assert.ok(prepareIndex >= 0 && prepareIndex < deletion.indexOf('deleteAccount(authorizationCode)'));
   // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
   assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
@@ -421,6 +628,84 @@ test('failed sign-out and deletion cancel reset markers before awaiting rep roll
       < prepareFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
     assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
       < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  }
+});
+
+async function runDeletionSeam(failing: string) {
+  const start = appRoot.indexOf('    let outcome: Awaited<ReturnType<typeof deleteAccount>>;', appRoot.indexOf('const handleDeleteAccount'));
+  const end = appRoot.indexOf('  }, [applyReminderReconciliation', start);
+  assert.ok(start >= 0 && end > start);
+  const source = ts.transpileModule(`async function run() { ${appRoot.slice(start, end)} }`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const events: string[] = [];
+  const warnings: unknown[][] = [];
+  const marker = 'synthetic-private-marker';
+  const { UnconfirmedAccountDeletionError } = require('../src/storage/userStateStore');
+  const operation = (name: string) => async () => {
+    events.push(name);
+    if (name === failing) throw new Error(marker);
+  };
+  const scope = {
+    // Fixture stub: generation fencing is outside this cleanup test.
+    bumpReminderGeneration: () => {},
+    isInitiatingAccountCurrent: async () => true,
+    deleteAccount: async () => { await operation('request')(); return { ok: true }; },
+    authorizationCode: undefined,
+    cancelLocalAccountReset: operation('cancel'),
+    restoreActiveRepAfterFailedAccountExit: async () => { events.push('restore'); return false; },
+    persisted: null, activityId: null, deactivatedAt: null, restorePush: null,
+    Alert: { alert: (...args: string[]) => events.push(args.join(':')) },
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    clearActiveRepForAccountBoundary: operation('memory'),
+    ownerIdRef: { current: 'synthetic-owner' },
+    invalidateCloudAuthorization: () => events.push('invalidate'),
+    resetAchievementUnlockTracking: () => {}, resetAnalyticsIdentity: () => {},
+    persistenceBarrierRef: { current: { runExact: async (fn: () => Promise<void>) => fn() } },
+    completeLocalAccountDeletion: operation('wipe'),
+    freshState: { preferences: {}, sessions: [] },
+    UnconfirmedAccountDeletionError,
+    setUnreadableUserStateError: (error: unknown) => { assert.ok(error instanceof UnconfirmedAccountDeletionError); events.push('support'); },
+    setUserStateRaw: () => events.push('state'), userStateRef: { current: null },
+    applyReminderReconciliation: operation('reminders'), setTrialWelcomeOwner: operation('trial'),
+    supabase: { auth: { signOut: operation('signout') } },
+    setAccountEmail: () => {}, setAccountVerified: () => {}, navigate: () => {},
+    setActiveRepBoundaryInProgress: () => {},
+  };
+  const run = new Function(...Object.keys(scope), `${source}; return run();`);
+  await run(...Object.values(scope));
+  await Promise.resolve();
+  return { events, warnings, marker };
+}
+
+test('thrown deletion request logs no private data and rolls back the prepared reset', async () => {
+  const { events, warnings, marker } = await runDeletionSeam('request');
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion request failed']]);
+  assert.ok(!JSON.stringify(warnings).includes(marker));
+  assert.ok(events.indexOf('cancel') >= 0 && events.indexOf('cancel') < events.indexOf('restore'));
+  assert.ok(events.some(event => event.includes('Could not delete your account. Please try again.')));
+  assert.ok(!events.includes('wipe'));
+});
+
+test('failed deletion cleanup does not install fresh state or continue account cleanup', async () => {
+  const { events, warnings, marker } = await runDeletionSeam('wipe');
+  assert.ok(events.includes('wipe'));
+  assert.ok(events.includes('support'));
+  for (const step of ['state', 'reminders', 'trial', 'signout']) assert.ok(!events.includes(step), step);
+  assert.deepStrictEqual(warnings, [['[tempo] deleted-account local cleanup needs support']]);
+  assert.ok(!JSON.stringify(warnings).includes(marker));
+});
+
+test('deletion cleanup failures log only fixed messages and continue cleanup', async () => {
+  for (const [failure, message] of [
+    ['memory', '[tempo] deleted-account in-memory active rep cleanup failed'],
+    ['reminders', '[tempo] reminder cancellation after account deletion failed'],
+    ['trial', '[tempo] trial welcome record clear failed'],
+  ]) {
+    const { events, warnings, marker } = await runDeletionSeam(failure);
+    assert.deepStrictEqual(warnings, [[message]], failure);
+    assert.ok(!JSON.stringify(warnings).includes(marker));
+    for (const step of ['memory', 'wipe', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), `${failure}: ${step}`);
   }
 });
 

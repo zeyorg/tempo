@@ -52,16 +52,16 @@ test('stale prompt remains durable until review or discard and both choices clea
   assertInOrder(discard, 'cleanUpActivity()', "navigate('dashboard', 'back')");
   // A failed persist must return before native cleanup or navigation.
   const reviewFailure = review.slice(review.indexOf('catch (error)'), review.indexOf('cleanUpActivity()'));
-  assert.match(reviewFailure, /showActiveRepWriteFailure\(\);\s*return;/);
+  assert.match(reviewFailure, /showActiveRepWriteFailure\(error\);\s*return;/);
   // Discard cleans up only inside the successful write branch.
   assertInOrder(discard, '.then(', 'cleanUpActivity()');
   assertInOrder(discard, 'cleanUpActivity()', '.catch(');
 });
 
 test('recovered manual history cannot trigger the first-live-rep celebration, but does sync challenge progress', () => {
-  assert.match(appRootSource, /const isFirstQualifyingRep =[\s\S]*!savedSession\.isManual/);
+  assert.match(appRootSource, /isFirstQualifyingRep =\s*!savedSession\.isManual\s*&&/);
   // F-087: a recovered stale rep must run the same syncChallengeProgress
   // every other save path already runs, not a hardcoded newlyCompleted: [].
   assert.doesNotMatch(appRootSource, /savedSession\.recoveredFromStaleRep[\s\S]{0,80}newlyCompleted: \[\]/);
-  assert.match(appRootSource, /const \{ state: synced, newlyCompleted \} = syncChallengeProgress\(withSession\)/);
+  assert.match(appRootSource, /const \{ state: synced, newlyCompleted: completed \} = syncChallengeProgress\(merge\.state\)/);
 });

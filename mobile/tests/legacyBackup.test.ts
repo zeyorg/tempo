@@ -65,14 +65,14 @@ test('the prompt explains what Add and Keep do to the old copy', () => {
   const text = prompt().legacyBackupPromptText({ reps: 2, notes: 1 });
   assert.strictEqual(text.title, 'Old data on this phone');
   assert.match(text.message, /Found 2 reps and 1 end-of-day note saved on this phone before you signed in\./);
-  assert.match(text.message, /Add to my account copies only the missing reps and end-of-day notes; the old copy stays on this phone\./);
-  assert.match(text.message, /Keep my account only deletes the old copy from this phone\./);
+  assert.match(text.message, /Add to my account adds only the reps and end-of-day notes it is missing\. The old copies stay on this phone\./);
+  assert.match(text.message, /Keep my account only deletes all old copies from this phone\./);
 });
 
 test('the Keep my account only confirmation warns that the old copy is deleted, not merged', () => {
   const confirmation = prompt().legacyBackupKeepOnlyConfirmationText();
   assert.strictEqual(confirmation.title, 'Keep my account only?');
-  assert.match(confirmation.message, /permanently deletes the old copy from this phone/i);
+  assert.match(confirmation.message, /permanently deletes all old copies from this phone/i);
   assert.match(confirmation.message, /data that was not added to your account/i);
   assert.match(confirmation.message, /account data is not affected/i);
   assert.match(confirmation.message, /can't be undone/i);
@@ -134,7 +134,7 @@ test('legacy Add does not mark the backup kept when the persistence barrier refu
   assert.strictEqual(kept, false);
 });
 
-test('Keep my account only deletes the old copy after confirmation', () => {
+test('Keep my account only deletes all old copies after confirmation', () => {
   const calls: Array<{ title: string; message?: string; buttons?: Array<{ text: string; onPress?: () => void }> }> = [];
   let kept = 0;
   const show = () => prompt().showLegacyBackupPrompt(
@@ -154,6 +154,6 @@ test('Keep my account only deletes the old copy after confirmation', () => {
 
   show();
   calls[2].buttons?.find(button => button.text === 'Keep my account only')?.onPress?.();
-  calls[3].buttons?.find(button => button.text === 'Delete old copy')?.onPress?.();
+  calls[3].buttons?.find(button => button.text === 'Delete all old copies')?.onPress?.();
   assert.strictEqual(kept, 1);
 });
