@@ -130,6 +130,17 @@ export class UnconfirmedAccountDeletionError extends UnreadableUserStateError {
   }
 }
 
+// Reads only the owner field. Malformed bytes return null, so the existing replay path is unchanged.
+function signedInOwnerOf(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as { ownerId?: unknown } | null;
+    const ownerId = parsed?.ownerId;
+    return typeof ownerId === 'string' && ownerId !== '' && ownerId !== 'legacy-unknown' ? ownerId : null;
+  } catch {
+    return null;
+  }
+}
+
 // A save detected that the primary cache changed under it. Terminal: the app must stop retrying and show support text.
 export class UserStateCacheConflictError extends Error {
   readonly name = 'UserStateCacheConflictError';
@@ -718,6 +729,14 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     if (await backend.getItem(key) !== raw) throw new Error('superseded cache verification failed');
   };
 
+  // An interrupted sign-out can leave a reset marker behind. Keep the signed-in cache as a verified copy before the reset replaces it.
+  const archiveSignedInCacheBeforeReset = async (): Promise<void> => {
+    const raw = await backend.getItem(USER_STATE_KEY);
+    if (raw === null || signedInOwnerOf(raw) === null) return;
+    const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
+    if (await backend.getItem(key) !== raw) throw new Error('reset archive verification failed');
+  };
+
   const refusePendingDeletion = async (): Promise<void> => {
     const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
     assertNoPendingDeletion(raw);
@@ -836,6 +855,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         } else if (marker?.status === 'pending') {
           try {
             if (marker.deletesAccount) await checkDeletionOwner(marker);
+            else await archiveSignedInCacheBeforeReset();
             await save(marker.freshState, null, marker.deletesAccount ? resetPending : undefined);
             if (marker.deletesAccount && marker.deletionConfirmed && marker.deletedOwnerId) {
               if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== resetPending) throw new UnconfirmedAccountDeletionError();
@@ -927,7 +947,6 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     async clearForRecovery(clearRep?: () => Promise<void>): Promise<void> {
       if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
-      if (clearRep) await clearRep();
       const archive = async (raw: string): Promise<void> => {
         const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
         if (await backend.getItem(key) !== raw) throw new Error('archive verification failed');
@@ -940,6 +959,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         await archive(raw);
         await backend.removeItem(key);
       }
+      // The active rep is cleared only after every copy is verified, so a failed archive leaves the rep in place.
+      if (clearRep) await clearRep();
       await backend.removeItem(USER_STATE_KEY);
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
       recoveryCleared = true;

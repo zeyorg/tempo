@@ -570,6 +570,36 @@ test('a prepared account reset suppresses stale data after an interrupted destru
   assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
 });
 
+test('an interrupted sign-out keeps the signed-in cache as a verified copy before its reset replaces it', async () => {
+  const { backend, values } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  const primaryBeforeReplay = values.get(USER_STATE_KEY);
+  await store.prepareAccountReset({ ...state, sessions: [] });
+
+  await createUserStateStore(backend).load();
+  const copies = await store.listOwnedArchives('account-a', () => true);
+  assert.strictEqual(copies.length, 1);
+  assert.deepStrictEqual(copies[0].state, state);
+  assert.notStrictEqual(values.get(USER_STATE_KEY), primaryBeforeReplay);
+});
+
+test('an interrupted sign-out replay stops before replacing the cache when its archive cannot be verified', async () => {
+  const { backend, values } = memoryBackend();
+  const store = createUserStateStore(backend);
+  await store.save(state, 'account-a');
+  const primaryBeforeReplay = values.get(USER_STATE_KEY);
+  await store.prepareAccountReset({ ...state, sessions: [] });
+  const failingArchive = { ...backend, setItem: async (key: string, value: string) => {
+    if (key.startsWith(USER_STATE_ARCHIVE_KEY)) throw new Error('archive write failed');
+    return backend.setItem(key, value);
+  } };
+
+  await assert.rejects(createUserStateStore(failingArchive).load());
+  assert.strictEqual(values.get(USER_STATE_KEY), primaryBeforeReplay);
+  assert.ok(values.has(ACCOUNT_RESET_PENDING_KEY));
+});
+
 test('cancelling a prepared reset preserves the prior account cache', async () => {
   const { backend } = memoryBackend();
   const store = createUserStateStore(backend);

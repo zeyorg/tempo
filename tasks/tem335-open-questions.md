@@ -467,3 +467,14 @@ Verified against HEAD `90573a2`. The three tests named in Linear TEM-325 were re
 - Agreed: the TEM-325 callback scenarios (`recovery callback can enter state storage...` and `recovery does not clear a replacement owner rep...`) are impossible in the app. Removal stands, with the reasons above.
 - Agreed: the storage-ordering test is replaced by the app-level preflight-drain check. The open gap, a rep clear queued during the sign-out awaits between `AppRoot.tsx:2188` and `:2221`, is accepted without a test.
 - Linear TEM-325 status left as Backlog. Its other acceptance items are still open.
+
+## Final code review, PR #171 (HEAD e5aba4b vs origin/main 8b46e6d, 169 files)
+
+Three read-only reviews (standards, spec, data safety). Triage:
+
+- **Must-fix, needs owner decision (data loss).** A pending reset marker replayed on load (`userStateStore.ts:836-850`) saves fresh state with `ownerId` null. It does not archive the signed-in account's primary cache first. Scenario: sign-out writes the marker (`AppRoot.tsx:2221`) and the app dies before sign-out completes. On relaunch the account's local-only cache is overwritten. Recommended fix: archive a non-null owner's primary cache before replay, fail closed if archive verification fails, and add a test. Not implemented. Needs approval because it changes reset replay.
+- **Not a defect (spec misreads).** The reviewer said Add merges reps only. Linear TEM-326 says "Add merges missing reps and end-of-day notes only", so the code matches. The reviewer also said "Keep my account only" bulk deletion lacked owner sign-off. Linear says the main copy offers "confirmed Keep my account only", which "performs the specified bulk deletion, including unreviewed copies", so the code matches.
+- **Standards, open.** Unrelated files are in the PR: `docs/legal/*`, `generated-gallery/`, `revisions-2026-10-26/`, `tasks/*`. `supabase/.temp/linked-project.json` is tracked; it holds the project ref and should be untracked and ignored. `react-test-renderer` has no importer. `AppRoot.tsx` grew 3850 to 4408 lines. About 17 `.catch(() => console.warn)` sites drop the error. Hardcoded `rgba(0,0,0,0.5)` at `AppRoot.tsx:4273` and `:4296`. Not changed.
+- **Latent (deletion disabled or no callers).** Deletion does not archive its archive, quarantine, or legacy copies. Recovery clears the rep before archiving the store. A stale deletion marker can make the barrier terminal until restart.
+- **Unverified.** An unfenced active-rep progress write could replace another owner's readable rep if one survived a crash. Not confirmed.
+- **Dead code and unused.** `legacyReviewDialogState.ts`, the unreachable deletion branch, `PauseBlock.reason`, and the duplicate `RepTimeline` background branches.
