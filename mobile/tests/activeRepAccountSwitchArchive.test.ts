@@ -54,6 +54,7 @@ const accountARep = JSON.stringify({
   accumulatedMs: 0, runStartMs: 1000, pauses: [], pauseStart: null, parkedThoughts: [], targetMinutes: 25,
   liveActivityId: null, idleNudgeId: null, leaveMirrorShown: false, leaveStart: null, selectedCategory: null, savedAt: 1000,
 } satisfies PersistedActiveRep);
+const guestRep = accountARep.replace('"account-a"', 'null');
 
 test('switching to another account keeps a readable rep owned by the previous account as a verified copy', async () => {
   const { values, rep } = fixture({ tempo_active_rep: accountARep });
@@ -64,9 +65,8 @@ test('switching to another account keeps a readable rep owned by the previous ac
   assert.strictEqual(values.get('tempo_active_rep'), accountARep);
 });
 
-test('a rep owned by the target account, a guest rep, or a sign-out target is not archived', async () => {
-  const guestRep = accountARep.replace('"account-a"', 'null');
-  for (const [raw, target] of [[accountARep, 'account-a'], [guestRep, 'account-b'], [accountARep, null]] as const) {
+test('a rep owned by the target account or a sign-out target is not archived', async () => {
+  for (const [raw, target] of [[accountARep, 'account-a'], [accountARep, null]] as const) {
     const { values, rep } = fixture({ tempo_active_rep: raw });
     await rep.archiveActiveRepOwnedByOther(target);
     assert.deepStrictEqual(archivedKeys(values), []);
@@ -107,6 +107,30 @@ test("a guest save over another account's rep archives that rep first", async ()
   const { values, rep } = fixture({ tempo_active_rep: accountARep });
   await rep.saveActiveRep({ ...JSON.parse(accountARep), ownerId: null });
   assert.strictEqual(archivedKeys(values).length, 1);
+});
+
+test('signing in keeps a guest rep as a verified copy before the clear', async () => {
+  const { values, rep } = fixture({ tempo_active_rep: guestRep });
+  await rep.archiveActiveRepOwnedByOther('account-b');
+  const keys = archivedKeys(values);
+  assert.strictEqual(keys.length, 1);
+  assert.strictEqual(values.get(keys[0]), guestRep);
+});
+
+test("saving an account's rep over a guest rep archives the guest rep first", async () => {
+  const { values, rep } = fixture({ tempo_active_rep: guestRep });
+  await rep.saveActiveRep(JSON.parse(accountARep));
+  const keys = archivedKeys(values);
+  assert.strictEqual(keys.length, 1);
+  assert.strictEqual(values.get(keys[0]), guestRep);
+  assert.strictEqual(values.get('tempo_active_rep'), accountARep);
+});
+
+test('guest progress saves do not add archive copies', async () => {
+  const { values, rep } = fixture({ tempo_active_rep: guestRep });
+  await rep.saveActiveRep(JSON.parse(guestRep));
+  await rep.saveActiveRep({ ...JSON.parse(guestRep), accumulatedMs: 9000 });
+  assert.deepStrictEqual(archivedKeys(values), []);
 });
 
 test('the account-boundary clear archives another account rep before it clears the rep', () => {

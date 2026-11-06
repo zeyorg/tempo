@@ -158,13 +158,13 @@ async function archiveUnreadableActiveRep(): Promise<void> {
   archiveListeners.forEach(listener => listener());
 }
 
-// Keeps a readable rep owned by a different account as a verified copy before a write or clear replaces it.
+// Keeps a readable rep owned by another account, or by no account, as a verified copy before a write or clear replaces it.
 async function archiveRepOwnedByOther(nextOwner: string | null): Promise<void> {
   const backend = activeRepBackend();
   const current = await backend.getItem(STORAGE_KEY);
   if (current === null || !isReadableActiveRepRaw(current)) return;
   const ownerId = (JSON.parse(current) as PersistedActiveRep).ownerId;
-  if (ownerId === null || ownerId === nextOwner) return;
+  if (ownerId === nextOwner) return;
   await savePreservedCopy(backend, ARCHIVE_KEY, current);
   if (await backend.getItem(STORAGE_KEY) !== current) throw new Error('active rep changed during archival');
 }
@@ -205,7 +205,7 @@ async function writeActiveRep(data: PersistedActiveRep | null, isCurrentOwner?: 
   assertNoPendingDeletion(await readPendingMarker());
   if (isCurrentOwner && !(await ownerStillCurrent(isCurrentOwner))) return false;
   await archiveUnreadableActiveRep();
-  // A save that replaces another account's readable rep keeps that rep as a verified copy first.
+  // A save that replaces a readable rep from another account, or from no account, keeps that rep as a verified copy first.
   if (data !== null) await archiveRepOwnedByOther(data.ownerId);
   if (isCurrentOwner) {
     // The archive read is an await, so ownership and the deletion marker are checked again before the write.

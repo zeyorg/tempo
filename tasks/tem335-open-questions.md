@@ -478,3 +478,9 @@ Three read-only reviews (standards, spec, data safety). Triage:
 - **Latent (deletion disabled or no callers).** Deletion does not archive its archive, quarantine, or legacy copies. Recovery clears the rep before archiving the store. A stale deletion marker can make the barrier terminal until restart.
 - **Unverified.** An unfenced active-rep progress write could replace another owner's readable rep if one survived a crash. Not confirmed.
 - **Dead code and unused.** `legacyReviewDialogState.ts`, the unreachable deletion branch, `PauseBlock.reason`, and the duplicate `RepTimeline` background branches.
+
+## Guest rep at sign-in (2026-11-06, Zey approved)
+- Decision: keep a verified copy of a guest rep (no account) when an account signs in. Zey's approval: "oo keep verified copy and if its good just merge".
+- Code: `mobile/src/storage/activeRep.ts` `archiveRepOwnedByOther` archives any readable rep whose owner differs from the next owner. Sign-out (null target) still keeps no copy.
+- Tests: `mobile/tests/activeRepAccountSwitchArchive.test.ts` 11/11. The two guest-rep tests failed before the fix. Full `npm test` 2142 passed, 0 failed. Lint, test typecheck, and `git diff --check` clean.
+- Merge: approved on green checks. PR #171 is marked ready and squash-merged after this commit is pushed.
