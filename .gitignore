@@ -26,3 +26,6 @@ mobile/certs/*private*.pem
 *.p8
 *.mobileprovision
 test-results/
+
+# Supabase CLI local metadata (project ref, cli cache)
+supabase/.temp/

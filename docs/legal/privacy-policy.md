@@ -1,50 +1,64 @@
 # Tempo Privacy Policy
 
-**Effective date:** July 15, 2026
-**Last updated:** July 18, 2026
+**Effective date:** To be set before publication
+**Last updated:** October 28, 2026
 
-> ⚠️ **Not legal advice.** This policy was drafted to match Tempo's actual data practices, referencing Apple's [User Privacy and Data Use](https://developer.apple.com/app-store/user-privacy-and-data-use/) guidelines, the Philippines' Data Privacy Act of 2012 (RA 10173) and NPC guidance, and GDPR. It has not been reviewed by an attorney — that's a known, accepted gap for now (see [pre-launch-checklist.md](./pre-launch-checklist.md)), not something blocking TestFlight.
+Tempo ("Tempo," "we," "us," or "our") is operated by Vicki Yao, 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines. This Privacy Policy explains what information the Tempo iOS app (the "App") and the focustempo.app website collect, how we use it, who we share it with, and the choices you have.
 
-Tempo ("Tempo," "we," "us," or "our") is operated by Vicki Yao, 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines. This Privacy Policy explains what information the Tempo iOS app (the "App") and the focustempo.app website (including its waitlist) collect, how we use it, who we share it with, and the choices you have.
-
-For purposes of the EU/UK General Data Protection Regulation, Tempo (operated by Vicki Yao) is the **data controller** for the personal data described below.
+Where the EU or UK General Data Protection Regulation applies, Tempo (operated by Vicki Yao) is the **data controller** for the personal data described below. [PRE-PUBLICATION REVIEW: PM-01]
 
 Questions or requests: **support@focustempo.app**
 
-**In short:** we collect your email to run your account (and your waitlist signup, if that's how you found us), your logged reps/urges to run the app itself, and a push token if you turn on notifications. We don't use ads, don't sell your data, and you can delete everything permanently from Settings at any time.
+**In short:** we process your email address and, if you choose email/password sign-in, the password you provide to Supabase Auth; we also handle your reps, urges, and user-entered session goals; in-app feedback we may use to review and improve Tempo; previous website waitlist/beta sign-up information, if any remains; and a Live Activity push token during a rep on a signed-in account. Your logged activity stays on your device until you sign in; after that it also syncs to our backend. When the App connects to Supabase, it also exposes your IP address and request information to Supabase and its network providers. The App may make technical requests before sign-in, including update checks and, in configured builds, RevenueCat requests [PRE-PUBLICATION REVIEW: PM-11]. We use your information for focus-archetype and rep suggestions, website operations, and subscription checks as described below. We do not use your data for third-party ads and do not sell it. PostHog app analytics is not turned on; RevenueCat uses purchase information for subscription analytics. You can delete your account in Settings; backup/provider copies and a separate on-device Apple trial reminder are addressed in Section 4, where some retention details are still being confirmed.
 
 ---
 
 ## 1. Information We Collect
 
-**Account information.** When you create a Tempo account, we collect your email address and an authentication identifier issued by Supabase Auth. If you sign in with Google or Apple, we receive the email and identifier associated with that account — never your Google or Apple password. If you use Sign in with Apple, Apple may also share your name (first and last) with us the first time you sign in; we store it on your account.
+**Account information.** When you create a Tempo account, we collect your email address and an authentication identifier issued by Supabase Auth. When you create or sign in to an account using email and password, you provide both to Supabase Auth; both are required for that method. Without them, you cannot create or access a signed-in account using it. Sign in with Apple is an alternative and requires completing Apple's authorization. For Apple sign-in, we receive the email and identifier associated with that account — never your Apple password. Apple may also share your name (first and last) with us the first time you sign in; we store it on your account.
+
+**Using Tempo before you sign in.** You can use Tempo before signing in; your logged activity stays on your device, and you need a signed-in account to sync it to our backend across devices. The App may also send technical requests before sign-in, including update checks and, in configured builds, RevenueCat requests that may use a RevenueCat-generated random App User ID. If you later sign in, RevenueCat may associate that identifier with your account depending on its identity behavior and settings [PRE-PUBLICATION REVIEW: PM-11]. When you sign up or sign in, your logged activity is uploaded to our backend and kept in sync across your signed-in devices.
+
+**Older data on your device.** When the App replaces an older on-device state whose account owner cannot be identified, it may keep a separate copy of that earlier state on your device. The copy can include activity and other App data described in this section. If a signed-in account is missing reps or end-of-day notes from the copy, the App asks whether to add only those missing items to your account or delete the old copy and keep only the account; adding the items leaves the old copy on the device. If there is nothing missing, no choice may be shown and the copy may still remain. The App's account-deletion flow is intended to remove the copy when deletion completes; retention outside that flow is still being confirmed. [PRE-PUBLICATION REVIEW: PM-13]
+
+**Recovery copies on your device.** If the App encounters unreadable saved data, or needs to preserve an earlier version before adjusting its format, it may keep a separate recovery copy on your device. That copy can include activity and notes and may remain after account deletion. Its retention and removal are still being confirmed. [PRE-PUBLICATION REVIEW: N034]
 
 **Activity data you log in the app.** Tempo's core purpose is tracking your focus practice, so your account stores:
-- Rep and urge sessions — type, mode, duration, outcome, reflection notes, escape routes, ratings, and ritual checklist state
-- Preferences, streaks, active and completed challenges, and shutdown notes
-- Onboarding progress and subscription tier (Free / Pro)
+- Rep and urge sessions — type, mode and focus depth; category and session goal; start and end times, actual and target duration, and outcome; reflection notes and tags, early-end reasons, predicted and actual escape routes, any unlogged-escape choice, ratings, ritual checklist state, pauses, parked thoughts, and, if recorded, when you dismiss a training signal
+- Preferences, including your selected focus goal and focus archetype; custom rep categories (names and colors), streaks, active and completed challenges, shutdown notes, and tomorrow's task
+- Onboarding progress, your onboarding plan choice (weekly, monthly, annual, or free), and subscription tier (Free / Premium)
 
-**Device data.** If you enable notifications, we store a device push token so we can deliver Live Activity updates (e.g., your countdown on the lock screen and Dynamic Island).
+Quick Rep can start without a goal you type; if its recommendation has no goal, the App uses the default label “Focus rep.” In Plan Rep, the Start button remains disabled until the goal field is nonblank. Category selection is optional, and reflection notes and tags are optional when rating a rep. Blank optional categories, notes, and tags are not saved.
 
-**Subscription data.** Tempo Pro is not yet available for purchase. During the current beta/TestFlight period, every account has full access for free and no payment or subscription data is collected. When Tempo Pro launches, it will be billed through Apple's In-App Purchase system and managed via **RevenueCat**, and this section will be updated to describe that data flow before it goes live.
+**Your notes and labels.** Your entries may include labels such as "Anxiety" or "Fatigue" and optional notes or parked thoughts. Depending on what you enter, these may reveal information about your wellbeing or health. Anxiety and Fatigue can also contribute to the focus label described in Section 2. Tempo does not read data from Apple Health or any other health sensor. [PRE-PUBLICATION REVIEW: PM-02]
 
-**Analytics data.** Tempo is not currently using any analytics SDK in its App Store release. If we enable product analytics (we plan to use **PostHog**) in a future version, it will collect device/OS information, app usage events (e.g., which screens you use), and, if you're signed in, may be linked to your account to help us understand usage patterns. We will not use analytics data for advertising or share it with data brokers, and we will update this policy when analytics goes live.
+**Device data.** During a rep on a signed-in account, when Live Activities are available on your device, the App registers a Live Activity push token with our backend. This lets us update the countdown on your lock screen and Dynamic Island, including while the App is in the background. The stored record includes the Live Activity identifier, your account identifier, a random identifier for your install of the App, the push token, the Apple Push Notification service environment (sandbox or production), the rep's start time, target length, and target time, and delivery status fields. The App also stores that stable, random install identifier on your device for Live Activity registration. Account deletion does not clear this install identifier, so it may remain on your device after account deletion. Tempo does not store a separate push token for ordinary app reminders. For a renewing trial that reaches its scheduling step, the App writes a separate device-local identifier linking the reminder to the Tempo account before it tries to schedule a notification. That identifier can remain even if the attempt does not successfully schedule a reminder. A successfully scheduled reminder can show the trial end date and localized renewal price. The reminder identifier is not cleared by account deletion; its retention after a failed scheduling attempt, delivery, or cancellation is still being confirmed (see Section 4). [PRE-PUBLICATION REVIEW: PM-13]
 
-**Website waitlist & beta interest.** If you join Tempo's waitlist or express interest in the beta at focustempo.app, we collect your email address and send it to **Loops**, our email platform, to notify you about launch and beta access — tagged only with a source label and your waitlist/beta group membership, nothing else. If you resubmit a corrected email, your previous entry is deleted automatically. To be removed entirely, email support@focustempo.app.
+**Subscription data.** Premium is an optional auto-renewing subscription in the public App Store release. Some preview or beta builds may provide Premium without charge. Apple may also offer an eligible user a free trial as described in the Terms. In builds where RevenueCat is configured, the App may send an app user identifier to RevenueCat to check for an active Premium entitlement and load App Store pricing. RevenueCat may also receive a RevenueCat-generated random App User ID before sign-in in some configured flows; it may be associated with your account after sign-in depending on RevenueCat's identity behavior and settings. RevenueCat's privacy notice also describes device-type and operating-system information it may receive about app end users; the exact data sent by a Tempo build has not been verified [PRE-PUBLICATION REVIEW: PM-11]. Apple processes Premium purchases through its In-App Purchase system and keeps its own purchase records. [PRE-PUBLICATION REVIEW: PM-03]
 
-**Cookies & website analytics.** focustempo.app does not use cookies. It uses **Vercel Web Analytics**, a cookieless analytics tool: per [Vercel's own privacy documentation](https://vercel.com/docs/analytics/privacy-policy), it identifies visitors with a hash generated per request rather than a cookie, doesn't store your IP address or any personal identifier, and automatically discards session data after 24 hours. It records anonymized page-view events (URL, referrer, approximate location, device/browser type). The Tempo iOS app is a native app, not a website, so cookies don't apply to it either. Loops (Section 3) may use cookies within its own systems, governed by [Loops' own privacy policy](https://loops.so/privacy) — not by us.
+**Analytics data.** Tempo's PostHog app analytics is not turned on in the current App build. RevenueCat also uses subscription and purchase information for its dashboard analytics, as described in its privacy documentation. If we enable PostHog app analytics in a future release, it will be opt-in and processed on the basis of your consent, and this Policy will be updated before collection starts. The planned configuration uses a random analytics identifier and keeps your account identifier, name, email, and free text out of analytics events. A separate server-side record can link that identifier to your account; the link and your account identifier are not sent to PostHog. If you request account deletion and a stored mapping links your account to an analytics identifier, the deletion flow sends that identifier to PostHog for deletion. If PostHog finds no person record, related events that are not attached to a person may remain even if the request is accepted (see Section 4). The planned events cover app activity, screen names, onboarding progress, selected rep and urge actions, paywall interactions, feedback-submission activity, and limited JavaScript error types. The planned event data may also include technical information such as the analytics SDK's name and version, the App's version and build, your operating-system name and version, device type, and a session identifier. Some app-lifecycle events may include the previous App version and build. The planned configuration does not include screen recordings or session replay. Uninstalling the App will not by itself remove analytics events already sent. [PRE-PUBLICATION REVIEW: PM-04]
 
-**What we do not collect:** precise GPS location, health or biometric data, microphone or camera data, or contacts.
+**Feedback.** If you send feedback through the in-app form, we store your message (up to 1,000 characters), the time you sent it, your app version and platform, and the account that sent it. Tempo's developer reads feedback in the Supabase database to review it and improve Tempo. The App cannot read feedback back. Feedback you send through the in-app form is deleted when your account is deleted.
+
+**App network information.** When the App connects to our Supabase backend, Supabase receives your IP address and the request information needed to handle the API call. Its [published API log-field reference](https://supabase.com/docs/guides/observability/log-field-reference) lists possible request and edge-log fields, including IP-related headers, referrer, user-agent, country/location metadata, and request host, method, path, search, and URL. Supabase notes that listed fields may not be present on every event. We have not verified which fields are populated or retained in Tempo's project, whether query values are redacted, or how long the logs are retained. [PRE-PUBLICATION REVIEW: PM-09] [PRE-PUBLICATION REVIEW: PM-13]
+
+**Past website waitlist and beta sign-ups.** The focustempo.app website no longer accepts new waitlist or beta-interest sign-ups. If any information from prior waitlist or beta-interest sign-ups remains, it may be held with Loops until deleted. To ask us to stop any related messages or remove a remaining record, email support@focustempo.app. [PRE-PUBLICATION REVIEW: PM-05] [PRE-PUBLICATION REVIEW: PM-14]
+
+**Website technical data and cookies.** Cloudflare's published Privacy Policy excludes customer-owned websites. The log fields it lists for its own Website Visitors therefore do not establish which request-log fields Cloudflare processes for focustempo.app; Tempo-zone log categories and retention have not been verified. [PRE-PUBLICATION REVIEW: PM-09] The served homepage and both legal pages include Cloudflare's Real User Monitoring (RUM) beacon. When it runs, Cloudflare says it collects current-page browser performance data such as the landing-page URL, page-load and navigation timing, paint metrics, browser-memory measurements where available, referrer, and a page-load identifier, and sends that data to Cloudflare. Cloudflare says the beacon does not access browser storage and discards the source IP at the nearest Cloudflare data center rather than storing it in core databases or logs. The homepage also includes **Vercel Web Analytics**, which records page-view information such as the page visited, the referrer, approximate location, and device and browser information. Vercel's published documentation says visitors are identified by a hash created from each request and that visitor sessions are discarded after 24 hours. Vercel's documentation also says Web Analytics uses no third-party cookies. All three website pages load fonts from **Google Fonts**. When your browser requests a font, Google receives your IP address, the requested font address, your browser and operating system information, and the referring page. Google says it does not use this information to create profiles or for targeted advertising. Google also says the Fonts API does not set or log cookies. [PRE-PUBLICATION REVIEW: PM-06] The Tempo iOS app is a native app, so website cookies do not apply to it either. Loops may use cookies within its own systems, and its own privacy notice applies.
+
+**What we do not collect:** precise GPS location, biometric data, microphone or camera data, or contacts.
 
 ---
 
 ## 2. How We Use Your Information
 
 - Operate and sync your account and activity across your devices
-- Notify you about launch and beta access if you join our website waitlist
-- Deliver push notifications and Live Activity updates you've enabled
-- Diagnose bugs and understand feature usage (once analytics is enabled)
-- Respond to support requests sent to support@focustempo.app
+- Review and improve Tempo using feedback you send through the in-app form
+- Administer any records remaining from past website waitlist or beta sign-ups. [PRE-PUBLICATION REVIEW: PM-05] [PRE-PUBLICATION REVIEW: PM-14]
+- Deliver Live Activity countdown updates during a rep
+- Diagnose bugs and understand feature usage (only once analytics is turned on)
+- Respond to support and privacy requests sent to support@focustempo.app
+- **Personalize the App:** we derive your focus archetype from the counts of your selected escape routes and projected returns from your selected training frequency. The Mind-Wanderer label can be assigned when Fatigue or Anxiety routes outnumber Quick-Slip routes and are at least as numerous as work routes. We suggest your next rep from your logged sessions. These calculations are performed on your device. Your selected focus goal and focus-archetype label are saved in your preferences and sync when you are signed in. [PRE-PUBLICATION REVIEW: PM-07]
 - Comply with legal obligations
 
 We do not use your data to serve you third-party ads, and we do not sell or rent your personal information to anyone.
@@ -53,87 +67,122 @@ We do not use your data to serve you third-party ads, and we do not sell or rent
 
 ## 3. Who We Share Data With
 
-Tempo uses the following service providers, each of which processes data only on our behalf and only as needed to run the App:
+Tempo uses the following providers to operate the App and website. Some services are not currently active, and the table describes the intended data flows when a listed service is used.
 
 | Provider | Purpose | What they receive |
 |---|---|---|
-| **Supabase** | Database, authentication, backend functions (hosted in `ap-southeast-1`, Singapore) | Account and activity data described above |
-| **Resend** | Sends password reset and account verification emails | Your email address and a time-limited reset/verification token |
-| **RevenueCat** *(planned, not yet active)* | Subscription management, once Tempo Pro is purchasable | Subscription/entitlement status, anonymized purchase events |
-| **Apple** | App Store payments, Sign in with Apple, push notifications (APNs) | Payment processing, Apple ID identifier (if used), device push token |
-| **Google** | Google Sign-In | Google account identifier and email (if used) |
-| **PostHog** *(planned, not yet active)* | Product analytics | Device/usage events, account identifier if signed in |
-| **Loops** | Waitlist/beta email notifications from focustempo.app | Email address, source tag, waitlist/beta group membership |
-| **Vercel** | Website hosting and cookieless analytics for focustempo.app | Anonymized page-view events (URL, referrer, approximate location, device/browser type) — no cookies, IP address, or personal identifier |
+| **Supabase** | Database, authentication, and backend functions, including Live Activity update scheduling | Email address and password provided to Supabase Auth for email/password account creation or sign-in, account and activity data described in Section 1, feedback you send, Live Activity push-token records, and App API request IP/metadata [PRE-PUBLICATION REVIEW: PM-09] [PRE-PUBLICATION REVIEW: PM-13] [PRE-PUBLICATION REVIEW: PM-28] [PRE-PUBLICATION REVIEW: PM-30] |
+| **Resend** | Configured as the Supabase Auth email sender for password reset and account verification emails | Your email address and a time-limited reset or verification token. [PRE-PUBLICATION REVIEW: PM-27] |
+| **Apple** | Sign in with Apple, Apple Push Notification service (APNs) for Live Activity updates, and App Store purchases for the Premium subscription | Apple account information you share through Sign in with Apple, the Live Activity push token and update content sent to it, and purchase records handled by Apple |
+| **Expo** | Over-the-air app updates (EAS Update) | Request information needed to check for and download app updates, including your IP address. Expo says EAS Update may also collect operating-system information and a random token used to determine whether an installation has requested an update. [PRE-PUBLICATION REVIEW: PM-08] |
+| **RevenueCat** *(in builds where it is configured)* | Subscription status and App Store pricing | Your app user identifier and subscription or entitlement information; in some configured flows, a RevenueCat-generated random App User ID before sign-in that may be associated with your account after sign-in depending on identity behavior and settings; device-type and operating-system information that RevenueCat may receive about app end users [PRE-PUBLICATION REVIEW: PM-11] [PRE-PUBLICATION REVIEW: PM-28] |
+| **PostHog** *(not enabled)* | App analytics, only if enabled with your consent | No analytics events are sent while analytics is off. If enabled, the data described in Section 1, not account identifiers, names, emails, or free text. If a server-side mapping exists, account deletion sends the stored analytics identifier to PostHog for deletion; see Section 4 for the case where no person record is found. |
+| **Loops** *(for past sign-ups, if any records remain)* | Manage records from previous waitlist/beta sign-ups | Information from previous sign-ups, if any remains [PRE-PUBLICATION REVIEW: PM-05] [PRE-PUBLICATION REVIEW: PM-14] |
+| **Vercel** | Web Analytics on the homepage; its website-hosting role is not confirmed | Page-view and technical information described in Section 1 [PRE-PUBLICATION REVIEW: PM-09] |
+| **Cloudflare** | Network delivery for focustempo.app and the Supabase API edge path; RUM performance measurement when the beacon is active | Website request and log information, Supabase API request metadata, and browser performance data from the RUM beacon as described in Section 1 [PRE-PUBLICATION REVIEW: PM-06] [PRE-PUBLICATION REVIEW: PM-09] [PRE-PUBLICATION REVIEW: PM-13] |
+| **Google Fonts** | Fonts on focustempo.app | IP address, requested font address, browser and operating system information, and referrer |
 
-We do not share your data with these providers for their own marketing purposes, and each is contractually limited to using it only to provide their service to us. Each maintains a standard Data Processing Agreement (DPA) covering GDPR/UK GDPR: [Supabase](https://supabase.com/legal/dpa), [Resend](https://resend.com/legal/dpa), [RevenueCat](https://www.revenuecat.com/dpa), [PostHog](https://posthog.com/dpa), and [Loops](https://loops.so/dpa) (Loops' DPA is accepted automatically by using their service — no separate action needed).
+Provider-specific processing terms and privacy notices may also apply to the services they provide. [PRE-PUBLICATION REVIEW: PM-09]
 
 We may also disclose information if required by law, subpoena, or to protect the rights, property, or safety of Tempo, our users, or others.
+
+If Tempo is involved in a merger, acquisition, or sale of assets, personal information may be transferred to the successor, which must honour this Policy. [PRE-PUBLICATION REVIEW: PM-10]
 
 ---
 
 ## 4. Data Retention & Deletion
 
-You can permanently delete your account and all associated data at any time from **Settings → Delete Account** inside the app. Deletion is:
+**Account deletion.** You can request account deletion from **Settings → Delete account** inside the App. If you signed in with Apple, deletion asks Apple to revoke Tempo's Sign in with Apple authorization. For Apple sign-in, you will be asked to confirm with Apple first. If Apple does not confirm the revocation, deletion still completes. A setup error can stop a deletion attempt. If a later step causes an attempt to fail after Apple revocation was requested, Apple's authorization may already have been revoked. When deletion succeeds, Tempo removes your account and its linked records from its active systems. The App also attempts to clear your local account state and the older on-device copy described in Section 1. If a local deletion step fails, the App records a retry for its next launch; the affected copy may remain until that retry succeeds. The stable install identifier used for Live Activity registration is not cleared by account deletion (see Section 1). If a local Apple trial reminder has been scheduled, account deletion does not cancel it; it can remain on the device to warn you that Apple billing may continue. The device-local identifier associated with that reminder is not cleared by the account-deletion flow. It can also remain if the notification could not be scheduled. Its retention after a failed scheduling attempt, delivery, or cancellation is still being confirmed (see Section 1). This deletion cannot be reversed through the App. Backup, provider-log, and device-backup copies may also remain; their retention and deletion periods are still being confirmed. Deleting your account does not cancel an Apple subscription (see Terms Section 3). Tempo's deletion process does not delete purchase records held by Apple or RevenueCat. In builds where RevenueCat is configured, the account-deletion flow does not request deletion of a RevenueCat customer record. Whether a separate process deletes or retains that record and its associated App User ID is still being confirmed. [PRE-PUBLICATION REVIEW: PM-11] [PRE-PUBLICATION REVIEW: PM-13]
 
-- **Self-serve** — no need to email support
-- **Immediate** — processed the moment you confirm
-- **Permanent** — removes your account, all logged reps/urges, preferences, challenges, and push tokens via cascading deletion, with no recovery period afterward
+**Deleting an individual rep.** When you delete a rep from your history, the App removes the session from the visible list but keeps a deletion record on your device and syncs that record to Supabase when you are signed in, so a stale copy on another device cannot restore it. The record includes the rep's identifier and deletion time and is associated with your account. The source database schema deletes these records when your account is deleted; the migration's production status and any other deletion or retention behavior have not been verified. [PRE-PUBLICATION REVIEW: PM-13]
 
-If you don't delete your account, we retain your data for as long as your account is active, so Tempo can keep working across your devices. Waitlist entries are kept until you unsubscribe, ask us to remove you, or (if Tempo launches and you never engage with onboarding outreach) we clear inactive entries after a reasonable period.
+**Live Activity records.** Tempo's source migrations define a daily cleanup intended to remove a Live Activity push-token record once one day has passed after the earliest of its update being sent, the record being deactivated (for example, when a rep ends or you sign out), or the rep's target time. The cleanup is scheduled once a day, so removal could take up to about a further day if deployed. Production deployment and schedule have not been verified; actual removal timing is unconfirmed. [PRE-PUBLICATION REVIEW: PM-30]
+
+**Analytics.** If a stored mapping links your account to an analytics identifier, Tempo sends that identifier to PostHog before deleting the account; your account identifier and the server-side mapping are not sent to PostHog. PostHog processes deletion requests asynchronously. If PostHog finds a person record, its response must confirm that deletion of the person, events, and recordings is queued before account deletion continues. If PostHog finds no person record, its response may be accepted without confirming that related events were queued; events not attached to a person may remain. If Tempo cannot submit the provider request, account deletion does not complete in that attempt, and you can retry or contact support. [PRE-PUBLICATION REVIEW: PM-12]
+
+**Backups, logs, and device copies.** Copies in backups, provider logs, or device backups may remain after active-system deletion. Supabase lists one day of API and database log access for its Free plan; applicable limits and the actual deletion time for provider copies are still being confirmed. Other provider retention and deletion periods, and whether device backups contain local App data, are still being confirmed. [PRE-PUBLICATION REVIEW: PM-13]
+
+**Past waitlist and beta records.** If we still hold a record from an earlier waitlist or beta-interest sign-up, email support@focustempo.app to ask us to remove it or stop related messages. How long any remaining records stay with Tempo or Loops is still being confirmed. [PRE-PUBLICATION REVIEW: PM-14]
+
+**Unverified accounts.** [PRE-PUBLICATION REVIEW: PM-15] If the account-cleanup rule is deployed, Tempo may delete a non-anonymous account that uses a single email sign-in and whose email identity has remained unverified for more than 30 days after it was created. Each run may delete up to 100 eligible accounts. This rule is not described as active before deployment.
+
+If you do not delete your account, we keep your data for as long as your account is active, so Tempo can keep working across your devices.
 
 ---
 
 ## 5. Your Rights
 
-Depending on where you live, you may have the right to access, correct, export, or delete your personal data, and to object to or restrict certain processing.
+Depending on where you live, you may have the right to access, correct, export, or delete your personal data, to object to or restrict certain processing, and to withdraw consent.
 
-- **Access, correction, deletion:** available directly in the app (Settings), or by emailing support@focustempo.app
-- **EU/UK users (GDPR):** In addition to the rights above, you have the right to data portability, to object to processing based on legitimate interest, and to lodge a complaint with your local supervisory authority (or the Philippines' National Privacy Commission, where we're based).
-  - **Our legal basis for processing:** account and activity data (email, reps, urges, streaks, preferences) — necessary to perform our contract with you (Art. 6(1)(b)); subscription/billing data — necessary to perform our contract and comply with legal obligations (Art. 6(1)(b)/(c)); waitlist/beta email — your consent, withdrawable anytime (Art. 6(1)(a)); analytics data, once enabled — our legitimate interest in understanding how Tempo is used (Art. 6(1)(f)), or your consent where required by law.
-  - **EU representative:** Tempo's EU processing is limited to whatever App Store users opt in from the EU/UK, is not large-scale, and does not involve special-category data — so we rely on the Article 27(2)(a) exemption from appointing a formal EU representative. We'll revisit this if our EU/UK user base grows materially.
-  - **International transfers:** see Section 8.
-- **California users (CCPA/CPRA):** you have the right to know what we collect, delete it, and opt out of "sale" or "sharing" — Tempo does not sell or share personal information as those terms are defined by California law.
+- **Delete your account:** Settings → Delete account, inside the App.
+- **Export your rep history:** Settings → Export rep history. This is a Premium feature. You do not need Premium or the in-app export to make an applicable legal access or portability request by emailing support@focustempo.app.
+- **Access, correction, restriction, objection, and other requests:** email support@focustempo.app. We may request additional information necessary to verify your identity before acting. We will respond within the time required by applicable law. Applicable legal rights requests do not require payment, except where a fee is expressly permitted by law. If we cannot grant a request, we will explain the reason and applicable complaint or appeal options unless the law prevents us from doing so. Where applicable law permits an authorized agent to act for you, we may verify the agent's authority and your identity. We will not discriminate against you for exercising rights protected by applicable law. Depending on where you live, additional rights may apply under local law, and nothing in this Policy limits them. [PRE-PUBLICATION REVIEW: PM-16]
+- **Withdraw consent:** email support@focustempo.app to withdraw consent. Withdrawal does not affect the lawfulness of processing based on consent before withdrawal. If you previously signed up for launch or beta messages, you can also ask us to stop those messages and remove any remaining signup record. If analytics is later enabled, you will be able to turn it off in Settings.
+
+This Policy explains our practices; reading it or accepting the Terms is not, by itself, consent to optional analytics or a substitute for any separate consent required for sensitive information. [PRE-PUBLICATION REVIEW: PM-02] [PRE-PUBLICATION REVIEW: PM-17]
+
+**EU/UK users (GDPR and UK GDPR):** In addition to the rights above, you have the right to data portability, to object to processing where it is based on legitimate interests, and to lodge a complaint with your local supervisory authority (or, for the UK, the Information Commissioner's Office), or with the Philippines' National Privacy Commission, where we are based.
+
+**UK users:** If UK GDPR applies to our processing, you also have the right to make a complaint directly to Tempo under Section 164A of the Data Protection Act 2018 if you believe our handling of your personal data infringes the UK GDPR. You can email support@focustempo.app to make a complaint. We must acknowledge it within 30 days, take appropriate steps without undue delay, keep you informed about progress on the complaint, and tell you the outcome. [PRE-PUBLICATION REVIEW: PM-31]
+
+- **Our legal basis for processing** [PRE-PUBLICATION REVIEW: PM-17]:
+  - Account and activity data (email, reps, urges, streaks, preferences): necessary to perform our contract with you (Art. 6(1)(b)); any separate basis or condition for health-related entries is subject to the review in Section 1.
+  - Any remaining records from past waitlist or beta sign-ups: [PRE-PUBLICATION REVIEW: PM-17]
+  - App analytics, if enabled: your consent, which you can withdraw at any time (Art. 6(1)(a)).
+  - Subscription records for the Premium subscription: necessary to perform our contract with you and to comply with legal obligations (Art. 6(1)(b) and (c)).
+  - Other processing described in Section 1 (Live Activity updates, feedback, personalization, the Apple-provided name, website logs, Google Fonts and Expo update requests, any retained Loops records, RevenueCat checks where configured, and the analytics link record): [PRE-PUBLICATION REVIEW: PM-18]
+- **International transfers:** see Section 8.
+
+**California residents (CCPA/CPRA):** If the California Consumer Privacy Act, as amended by the California Privacy Rights Act, applies to Tempo, you have the right to know what personal information we collect, to correct or delete it, and to opt out of its sale or sharing. Tempo does not sell or share personal information as those terms are defined by California law. [PRE-PUBLICATION REVIEW: PM-19]
 
 ---
 
 ## 6. Security
 
-We use industry-standard measures to protect your data, including encryption in transit (TLS) and Supabase's row-level security policies, which restrict every account's data to that account alone. No system is 100% secure, and we cannot guarantee absolute security.
+Our source defines Supabase row-level security policies intended to limit each account to its own records. Whether these policies and transport protections are configured and deployed in each production service has not been verified. [PRE-PUBLICATION REVIEW: PM-29] Access rules vary by data type and service, and some operations require authorized service access. No system is 100% secure, and we cannot guarantee absolute security.
 
 ---
 
 ## 7. Children's Privacy
 
-Tempo is not directed at children under 13, and we do not knowingly collect personal information from anyone under 13. If you believe a child under 13 has created a Tempo account, contact support@focustempo.app and we will delete it.
+Tempo is intended for people aged 16 or older, and the App Store listing is intended to display a 16+ age rating. The rating helps describe age suitability; it does not verify your age. We do not knowingly collect personal information from anyone under 16. The App does not ask for your date of birth or verify your age at sign-up; by using the App, you represent in the Terms that you meet the 16+ eligibility requirement. If you believe a child under 16 has created a Tempo account, contact support@focustempo.app and we will delete it. [PRE-PUBLICATION REVIEW: PM-20]
 
 ---
 
 ## 8. International Data
 
-Tempo is operated from the Philippines. Your data is stored on Supabase infrastructure in Singapore (`ap-southeast-1`), and may be processed by service providers located in other countries (including the United States, for Apple, Google, Resend, RevenueCat, PostHog, and Loops). If you're in the EU/UK, this means your data leaves the EU/UK when we use these providers. We rely on each provider's Standard Contractual Clauses (SCCs) for this: RevenueCat's DPA explicitly uses SCCs (including the UK Transfer Addendum); Resend is certified under the EU-U.S. Data Privacy Framework and its UK extension; Supabase's, PostHog's, and Loops' DPAs each incorporate SCCs for EU/UK/Swiss transfers.
+Tempo is operated from the Philippines. The App is intended to be available in all App Store countries and regions. Our Supabase project is hosted in Singapore. Supabase may also process information elsewhere for support, security, logs, and other services. Other providers may process information in countries other than the country where you live. Supabase and RevenueCat publish data processing terms that describe safeguards for certain international transfers, including standard contractual clauses where applicable. Which safeguards apply to Tempo's processing and the other provider locations are still being confirmed. [PRE-PUBLICATION REVIEW: PM-21]
 
 ---
 
 ## 9. Philippines Data Privacy Act (RA 10173)
 
-Because Tempo is operated from the Philippines, Republic Act No. 10173 (the Data Privacy Act of 2012) applies directly to us as a **Personal Information Controller**, regardless of where our users are located.
+Because Tempo is operated from the Philippines, the Data Privacy Act of 2012 (Republic Act No. 10173) applies to our processing of personal information.
 
-- **Your rights under RA 10173** mirror the rights described in Section 5 above: access, correction, erasure/blocking, data portability, and the right to lodge a complaint — with the Philippines' National Privacy Commission (NPC) at [privacy.gov.ph](https://privacy.gov.ph).
-- **NPC registration.** Registration with the NPC is mandatory only for organizations that process sensitive personal information (health, government IDs, etc. — not the focus/activity data Tempo collects) of 1,000+ individuals, employ 250+ people, or whose processing otherwise poses a real risk to data subjects' rights. Tempo currently meets none of these thresholds, so we rely on the NPC's sworn-declaration exemption path rather than full registration. **This needs revisiting if Tempo starts collecting sensitive personal information, or grows past roughly 1,000 active users.**
-- **Compliance Officer for Privacy (COP).** RA 10173's implementing rules require every Personal Information Controller, regardless of size, to designate a Compliance Officer for Privacy responsible for data protection compliance. Tempo's Compliance Officer for Privacy is reachable at support@focustempo.app; the officer's name is on file and available to the NPC or to data subjects on request, consistent with NPC guidance that this detail does not need to be published in the public policy text.
+- **Your rights under RA 10173** include the right to be informed about processing and receive the disclosures listed in Section 16(b); reasonable access on demand to the information and items listed in Section 16(c), including its sources, recipients, processing method, disclosure reasons, significant automated decisions, last-access and modification dates, and controller details; to dispute inaccurate information and request correction; to request suspension, withdrawal, blocking, removal, or destruction on the grounds in Section 16(e); to data portability where the legal conditions in Section 18 apply; to lodge a complaint with the National Privacy Commission (NPC) at [privacy.gov.ph](https://privacy.gov.ph); and to seek indemnification for damages in the circumstances provided by law. Where Section 17 applies, a data subject's lawful heirs or assigns may invoke these rights.
+- [PRE-PUBLICATION REVIEW: PM-22]
+- [PRE-PUBLICATION REVIEW: PM-23]
 
 ---
 
 ## 10. Data Breach Notification
 
-If a breach involving your personal data occurs that's likely to cause you real harm (for example, exposing your email or account data through unauthorized access), we will notify the affected individuals and, where required, the National Privacy Commission and/or relevant EU/UK supervisory authority within 72 hours of becoming aware of it, consistent with RA 10173 and GDPR Article 33/34. We'll tell you what happened, what data was involved, and what we're doing about it.
+**Philippines (RA 10173, Section 20(f), and NPC Circular 16-03).** A personal data breach requires notification to the NPC when it involves sensitive personal information, or other information that may be used to enable identity fraud, that is reasonably believed to have been acquired by an unauthorized person, and that is likely to give rise to a real risk of serious harm.
+
+- **To the NPC:** we will notify the NPC within 72 hours after we know, or reasonably believe, that the breach has occurred, based on the information then available. We will submit a full report within five days unless the NPC allows a longer period.
+- **To affected individuals:** we will notify them within 72 hours after we know, or reasonably believe, that the breach has occurred, where the breach meets the test set out above. Notification may be delayed only to the extent necessary to determine the breach's scope, prevent further disclosure, or restore the integrity of our systems. Any additional postponement or exemption requires the NPC's authorization. [PRE-PUBLICATION REVIEW: PM-24]
+
+**EU and UK (GDPR Articles 33 and 34; UK GDPR Articles 33 and 34).**
+- We will notify the relevant supervisory authority (in the UK, the Information Commissioner's Office) without undue delay and, where feasible, within 72 hours after becoming aware of a breach that is likely to result in a risk to people's rights and freedoms.
+- We will tell affected individuals without undue delay where a breach is likely to result in a high risk to their rights and freedoms, subject to the exceptions in the applicable Article 34.
+
+In each case, we will describe what happened, what data was involved, the likely consequences, any assistance we will provide, and what we are doing about it. For a Philippine notice, the designated privacy representative and contact details will be provided here: [PRE-PUBLICATION REVIEW: PM-23]. You can also contact support@focustempo.app. [PRE-PUBLICATION REVIEW: PM-25]
 
 ---
 
 ## 11. Changes to This Policy
 
-We may update this Privacy Policy as Tempo evolves (for example, when analytics or subscriptions go live). We'll update the "Last updated" date above, and for material changes, we'll notify you in the app or by email at least a few days before they take effect.
+We may update this Privacy Policy as Tempo changes, for example if analytics is turned on or subscription processing changes. We will update the "Last updated" date above. For material changes affecting App users, we will notify you in the App or by email before they take effect. For material changes affecting Website visitors, we will provide a prominent notice on the Website before they take effect. A notice or your continued use of the service does not replace any separate consent required by applicable law for changed processing. [PRE-PUBLICATION REVIEW: PM-26]
 
 ---
 
@@ -142,16 +191,3 @@ We may update this Privacy Policy as Tempo evolves (for example, when analytics 
 Tempo, operated by Vicki Yao
 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines
 **support@focustempo.app**
-
----
-
-### Compliance notes (not part of the published policy)
-
-- Referenced Apple's [User Privacy and Data Use](https://developer.apple.com/app-store/user-privacy-and-data-use/) guidelines for required content: what's collected, how it's used, third-party disclosure, retention/deletion, and consent revocation — all present above.
-- This policy's language should match your App Store Connect **App Privacy** (nutrition label) answers exactly. Based on this document, expect to declare: Contact Info (email), User Content (usage data), Identifiers (device ID / account ID), and Purchases (subscription status) — all as "Linked to You," none as "Used to Track You" unless analytics/ad tracking changes.
-- RA 10173 research sourced from the [National Privacy Commission](https://privacy.gov.ph/data-privacy-act/), NPC Circular 2022-04 (registration thresholds), and NPC Circular 16-03 (72-hour breach notification). Re-verified July 17, 2026 — still the current law, no 2026 replacement; the three-track framework (mandatory registration at 1,000+ customers / 250+ employees / risk-based processing, voluntary registration, or sworn-declaration exemption) matches Section 9 as written.
-- Section 9's Compliance Officer for Privacy line was changed July 18, 2026 to remove the personal name from the public-facing text, after verifying with NPC guidance that the COP's name only needs to be registered with the NPC and available on request — not published in the privacy policy itself. GDPR's controller-identity requirement (intro paragraph, data controller line, Section 12 contact block) is a different, stricter requirement — a sole proprietor's actual legal identity, not just a trade name, likely is required there, so those mentions were kept. Full audit of every mention: [personal-name-mentions.md](./personal-name-mentions.md).
-- DPA links verified live as of this draft: [Supabase](https://supabase.com/legal/dpa), [Resend](https://resend.com/legal/dpa), [RevenueCat](https://www.revenuecat.com/dpa), [PostHog](https://posthog.com/dpa), [Loops](https://loops.so/dpa). Loops (Astrodon Corporation, US-based) auto-accepts its DPA on service use and uses SCCs for international transfers, per [Loops' DPA](https://loops.so/dpa) and [privacy policy](https://loops.so/privacy) fetched July 17, 2026.
-- The waitlist integration (`api/loops.js` in the focustempo.app project) was read directly to confirm exactly what's sent to Loops: email address, a static source tag, and waitlist/beta group membership — no name, company, or other fields, even though Loops' own systems can collect more. The site itself loads no tracking scripts (confirmed by inspecting the landing page source), so "no cookies on focustempo.app" is accurate; Loops' own cookie use (session/preference/security/advertising, per their privacy policy) is Loops' own property, not focustempo.app's, and is disclosed as such in Section 1.
-- July 18, 2026 QA pass: reviewed against the `privacy-policy` skill's 14-section standard template and current external best-practice research (TermsFeed, CookieYes, IAPP plain-language guidance). Added: a top-of-document plain-English summary (readability best practice — "if a reader can't understand the key points in 90 seconds, rewrite it"), an explicit standalone Cookies disclosure (was previously folded into the waitlist paragraph), and a waitlist-specific legal basis (consent) in Section 5. Confirmed no AI/automated decision-making disclosure is needed — Tempo's recommendation/streak logic is rule-based, not machine-learning-driven, so the 2026 AI-disclosure best practice doesn't apply here.
-- Remaining action items before general App Store launch (not TestFlight blockers) are tracked in [pre-launch-checklist.md](./pre-launch-checklist.md).

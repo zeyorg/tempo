@@ -1,6 +1,7 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
 import { formatPaywallDate, getBillingDate, getReminderDate, PAYWALL_TRIAL, type TrialTerms } from '../src/shared/constants/paywall';
 import {
   cancelTrialReminderRecorded,
@@ -131,6 +132,25 @@ test('a refused trial reminder is reported as not scheduled, not thrown', async 
   assert.strictEqual(await scheduleTrialReminderWith(notifications, trialStart, trial, testNow), false);
 });
 
+test('trial reminder failures do not log native error details', async () => {
+  const warnings: unknown[][] = [];
+  const previousWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    const notifications = fakeNotifications('granted');
+    notifications.scheduleNotificationAsync = async () => { throw new Error('private synthetic detail'); };
+    assert.strictEqual(await scheduleTrialReminderWith(notifications, trialStart, trial, testNow), false);
+    notifications.getAllScheduledNotificationsAsync = async () => { throw new Error('private synthetic detail'); };
+    assert.strictEqual(await cancelTrialReminderWith(notifications), false);
+    assert.deepStrictEqual(warnings, [
+      ['[notifications] Failed to schedule the trial reminder'],
+      ['[notifications] Failed to cancel the trial reminder'],
+    ]);
+  } finally {
+    console.warn = previousWarn;
+  }
+});
+
 test('cancelling removes only the trial reminder and leaves daily reminders alone', async () => {
   const notifications = fakeNotifications('granted');
   await scheduleTrialReminderWith(notifications, trialStart, trial, testNow);
@@ -190,7 +210,141 @@ test('a trial reminder cancellation that fails is recorded, and a successful one
   await cancelTrialReminderRecorded({ cancel: async () => true, record });
   await cancelTrialReminderRecorded({ cancel: async () => false, record });
 
-  assert.deepStrictEqual(recorded, [false, true]);
+  assert.deepStrictEqual(recorded, [true, false, true]);
+});
+
+test('a failed intent write still attempts cancellation and propagates storage failure', async () => {
+  for (const outcome of ['success', 'failure', 'throw'] as const) {
+    let calls = 0;
+    const writes: boolean[] = [];
+    const storageError = new Error('storage unavailable');
+    await assert.rejects(cancelTrialReminderRecorded({
+      cancel: async () => { calls++; if (outcome === 'throw') throw new Error('native'); return outcome === 'success'; },
+      record: async next => { writes.push(next); throw storageError; },
+    }), error => error === storageError);
+    assert.strictEqual(calls, 1);
+    assert.deepStrictEqual(writes, [true]);
+  }
+});
+
+test('failed intent persistence blocks replacement and the queue continues after failure', async () => {
+  let pending = false;
+  let owner = 'a';
+  let scheduled: string | null = 'a';
+  let failWrite = true;
+  let cancels = 0;
+  const storageError = new Error('storage unavailable');
+  const record = async (next: boolean) => {
+    if (next && failWrite) throw storageError;
+    pending = next;
+  };
+  const options = {
+    isTrial: true, willRenew: true, trial, ownerId: 'b', sameOwner: false,
+    readOwner: async () => owner, readPending: async () => pending,
+    setOwner: async () => { owner = 'b'; },
+    schedule: async () => { scheduled = 'b'; return true; },
+    cancel: async () => { cancels++; scheduled = null; return true; }, record,
+  };
+  await assert.rejects(syncTrialReminderForSubscription(options), error => error === storageError);
+  assert.strictEqual(cancels, 1);
+  assert.strictEqual(scheduled, null);
+  assert.strictEqual(owner, 'a');
+  failWrite = false;
+  await syncTrialReminderForSubscription(options);
+  assert.strictEqual(scheduled, 'b');
+  assert.strictEqual(await retryPendingTrialReminderCancellation({ readPending: options.readPending, cancel: options.cancel, record }), false);
+  assert.strictEqual(scheduled, 'b');
+});
+
+test('interruption after intent persistence leaves a retry for the next operation', async () => {
+  let pending = false;
+  let calls = 0;
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const operation = cancelTrialReminderRecorded({
+    record: async next => { pending = next; },
+    cancel: async () => { calls++; entered(); await gate; return false; },
+  });
+  await started;
+  try {
+    assert.strictEqual(pending, true);
+  } finally {
+    release();
+    await operation;
+  }
+  assert.strictEqual(await retryPendingTrialReminderCancellation({
+    readPending: async () => pending,
+    cancel: async () => { calls++; return true; },
+    record: async next => { pending = next; },
+  }), true);
+  assert.strictEqual(calls, 2);
+  assert.strictEqual(pending, false);
+});
+
+test('a process interruption after the marker write leaves a retry on restart', () => {
+  const script = `
+    const fs = require('fs');
+    const ts = require('typescript');
+    require.extensions['.ts'] = (mod, file) => mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
+    }).outputText, file);
+    const reminder = require(process.argv[1]);
+    if (process.argv[2] === 'interrupt') {
+      reminder.cancelTrialReminderRecorded({
+        record: async value => console.log(JSON.stringify({ marker: value })),
+        cancel: async () => process.exit(23),
+      });
+    } else {
+      let marker = JSON.parse(process.argv[3]).marker;
+      reminder.retryPendingTrialReminderCancellation({
+        readPending: async () => marker,
+        record: async value => { marker = value; },
+        cancel: async () => { console.log('cancelled'); return true; },
+      }).then(result => console.log(JSON.stringify({ result, marker })));
+    }
+  `;
+  const modulePath = path.join(__dirname, '../src/shared/lib/trialReminder.ts');
+  const interrupted = spawnSync(process.execPath, ['-e', script, modulePath, 'interrupt'], { encoding: 'utf8', cwd: path.join(__dirname, '..') });
+  assert.strictEqual(interrupted.status, 23, interrupted.stderr);
+  assert.notStrictEqual(interrupted.stdout.trim(), '', 'the intent must be saved before cancellation starts');
+  const saved = JSON.parse(interrupted.stdout.trim());
+  assert.strictEqual(saved.marker, true);
+  const restarted = spawnSync(process.execPath, ['-e', script, modulePath, 'restart', JSON.stringify(saved)], { encoding: 'utf8', cwd: path.join(__dirname, '..') });
+  assert.strictEqual(restarted.status, 0, restarted.stderr);
+  assert.deepStrictEqual(restarted.stdout.trim().split(/\r?\n/), ['cancelled', '{"result":true,"marker":false}']);
+});
+
+test('a failed clear blocks replacement and a later retry cannot cancel the replacement', async () => {
+  let pending = true;
+  let owner = 'a';
+  let scheduled: string | null = 'a';
+  let failClear = true;
+  let calls = 0;
+  const cancel = async () => { calls++; scheduled = null; return true; };
+  const record = async (next: boolean) => {
+    if (!next && failClear) throw new Error('storage unavailable');
+    pending = next;
+  };
+  const readPending = async () => pending;
+  const options = {
+    isTrial: true, willRenew: true, trial, ownerId: 'b', sameOwner: false,
+    readOwner: async () => owner, readPending,
+    setOwner: async () => { owner = 'b'; },
+    schedule: async () => { scheduled = 'b'; return true; }, cancel, record,
+  };
+  await assert.rejects(syncTrialReminderForSubscription(options));
+  assert.strictEqual(pending, true);
+  assert.strictEqual(scheduled, null);
+  assert.strictEqual(owner, 'a');
+  failClear = false;
+  await syncTrialReminderForSubscription(options);
+  assert.strictEqual(scheduled, 'b');
+  const prior = calls;
+  assert.strictEqual(await retryPendingTrialReminderCancellation({ readPending, cancel, record }), false);
+  assert.strictEqual(calls, prior);
+  assert.strictEqual(scheduled, 'b');
 });
 
 test('a cancelled trial gets a pending reminder again when renewal is re-enabled', async () => {

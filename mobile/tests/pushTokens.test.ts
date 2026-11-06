@@ -13,6 +13,9 @@ const state = {
   deactivatedAt: '2026-10-18T10:00:00.000Z',
   rollbackToken: `eyJ2IjoxfQ.${'b'.repeat(64)}`,
   updateError: null as { message: string } | null,
+  upsertError: null as { message: string } | null,
+  updateRejection: null as Error | null,
+  deviceError: null as Error | null,
   invokeError: null as Error | null,
   sessionError: null as Error | null,
   nativeEnds: [] as string[],
@@ -31,6 +34,7 @@ const supabaseMock = {
           abortSignal(nextSignal: AbortSignal) { signal = nextSignal; state.upsertSignal = nextSignal; return this; },
           then(resolve: (value: unknown) => void, reject: (reason: unknown) => void) {
             const work = (async () => {
+              if (state.upsertError) return { error: state.upsertError };
               const beforeCommit = state.beforeUpsertCommit?.();
               if (signal && beforeCommit) {
                 let onAbort!: () => void;
@@ -72,6 +76,7 @@ const supabaseMock = {
           select: async () => apply(),
           // Awaiting the chain without select() (as cancelLiveActivityPush does) must also apply the update.
           then(resolve: (value: unknown) => void, reject: (reason: unknown) => void) {
+            if (state.updateRejection) return Promise.reject(state.updateRejection).then(resolve, reject);
             return Promise.resolve(this.signal?.aborted ? { error: { message: 'aborted' } } : apply()).then(resolve, reject);
           },
         };
@@ -102,6 +107,7 @@ Module._load = function patchedLoad(request: string, parent: NodeModule | null, 
       return pending ?? state.userId;
     } };
     if (request === '../storage/deviceId') return { getDeviceId: async () => {
+      if (state.deviceError) throw state.deviceError;
       state.afterDeviceLookup?.();
       const pending = state.deviceIdPromise;
       state.deviceIdPromise = null;
@@ -111,7 +117,7 @@ Module._load = function patchedLoad(request: string, parent: NodeModule | null, 
   }
   return originalLoad.call(this, request, parent, isMain);
 };
-let pushTokens;
+let pushTokens: typeof import('../src/supabase/pushTokens');
 try {
   delete require.cache[require.resolve('../src/supabase/pushTokens')];
   pushTokens = require('../src/supabase/pushTokens');
@@ -133,6 +139,9 @@ function reset() {
   state.updates = [];
   state.invocations = [];
   state.updateError = null;
+  state.upsertError = null;
+  state.updateRejection = null;
+  state.deviceError = null;
   state.invokeError = null;
   state.sessionError = null;
   state.nativeEnds = [];
@@ -158,9 +167,9 @@ test('deactivating an already-deactivated row keeps its first deactivation time'
   assert.strictEqual(state.rows[0].sent_at, '2026-10-18T10:00:00.000Z');
 });
 
-test('a failed deactivation is logged and never blocks the native end', async () => {
+test('a failed deactivation logs no backend details and never blocks the native end', async () => {
   reset();
-  state.updateError = { message: 'network down' };
+  state.updateError = { message: 'synthetic-private-backend-detail' };
   const warnings: string[] = [];
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => { warnings.push(args.join(' ')); };
@@ -170,8 +179,39 @@ test('a failed deactivation is logged and never blocks the native end', async ()
     console.warn = originalWarn;
   }
   assert.deepStrictEqual(state.nativeEnds, ['activity-abcdefgh']);
-  assert.ok(warnings.some(text => text.includes('network down')));
+  assert.ok(warnings.some(text => text.includes('failed to cancel live activity push token')));
+  assert.ok(warnings.every(text => !text.includes('synthetic-private-backend-detail')));
   assert.strictEqual(state.rows[0].sent_at, null);
+});
+
+test('Live Activity push failures do not log synthetic exception details', async () => {
+  const secret = ['synthetic', 'private', 'exception', 'detail'].join('-');
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  const registration = { activityId: 'activity-abcdefgh', token: 'a'.repeat(64), virtualStartDate: new Date(1_700_000_000_000), targetMinutes: 25, expectedUserId: 'account-a' };
+  console.warn = (...args: unknown[]) => { warnings.push(args.join(' ')); };
+  try {
+    reset();
+    state.sessionError = new Error(secret);
+    await pushTokens.registerLiveActivityPushToken(registration);
+    await pushTokens.endRepLiveActivity(registration.activityId);
+    reset();
+    state.deviceError = new Error(secret);
+    await pushTokens.registerLiveActivityPushToken(registration);
+    reset();
+    state.upsertError = { message: secret };
+    await pushTokens.registerLiveActivityPushToken(registration);
+    reset();
+    state.updateRejection = new Error(secret);
+    await pushTokens.endRepLiveActivity(registration.activityId);
+    assert.deepStrictEqual(state.nativeEnds, [registration.activityId]);
+    assert.strictEqual(state.rows[0].sent_at, null);
+  } finally {
+    console.warn = originalWarn;
+    reset();
+  }
+  assert.strictEqual(warnings.length, 5);
+  assert.ok(warnings.every(text => !text.includes(secret)));
 });
 
 test('a signed-out rep still ends natively and writes no push row', async () => {

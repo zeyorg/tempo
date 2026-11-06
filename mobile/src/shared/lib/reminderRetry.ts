@@ -1,3 +1,5 @@
+import type { SessionData, UserPreferences } from '../types';
+
 export interface ReminderReconciliationContext<OwnerId, State> {
   ownerId: OwnerId;
   state: State;
@@ -66,22 +68,40 @@ export function createReminderReconciliationQueue<OwnerId, State>({
  * before reconciliation; the queued reconciler then reads the latest complete
  * state for that still-current owner.
  */
-export async function retryPendingReminderCancellation<OwnerId>({
-  stateLoaded,
-  ownerId,
-  getCurrentOwnerId,
-  readPending,
-  reconcile,
-}: {
+type OwnerRetry<OwnerId> = {
   stateLoaded: boolean;
   ownerId: OwnerId;
   getCurrentOwnerId: () => OwnerId;
   readPending: () => Promise<boolean>;
   reconcile: (expectedOwnerId?: OwnerId) => Promise<unknown>;
-}): Promise<boolean> {
-  if (!stateLoaded || getCurrentOwnerId() !== ownerId) return false;
-  if (!(await readPending())) return false;
-  if (getCurrentOwnerId() !== ownerId) return false;
-  await reconcile(ownerId);
-  return true;
+};
+
+type StateRetry = {
+  stateLoaded: boolean;
+  preferences: UserPreferences | undefined;
+  sessions: SessionData[];
+  readPending: () => Promise<boolean>;
+  reconcile: (preferences: UserPreferences | undefined, sessions: SessionData[], getCurrent?: () => { preferences?: UserPreferences; sessions: SessionData[] } | null) => Promise<unknown>;
+  getCurrent?: () => { preferences?: UserPreferences; sessions: SessionData[] } | null;
+};
+
+// The account-scoped queue and the older saved-state reconciliation both use
+// the same durable pending marker, but have distinct ownership fences.
+export function retryPendingReminderCancellation<OwnerId>(options: OwnerRetry<OwnerId>): Promise<boolean>;
+export function retryPendingReminderCancellation(options: StateRetry): Promise<void>;
+export async function retryPendingReminderCancellation<OwnerId>(options: OwnerRetry<OwnerId> | StateRetry): Promise<boolean | void> {
+  if ('getCurrentOwnerId' in options) {
+    const { stateLoaded, ownerId, getCurrentOwnerId, readPending, reconcile } = options;
+    if (!stateLoaded || getCurrentOwnerId() !== ownerId) return false;
+    if (!(await readPending())) return false;
+    if (getCurrentOwnerId() !== ownerId) return false;
+    await reconcile(ownerId);
+    return true;
+  }
+  const { stateLoaded, preferences, sessions, readPending, reconcile, getCurrent } = options;
+  if (!stateLoaded || !(await readPending())) return;
+  const current = getCurrent ? getCurrent() : { preferences, sessions };
+  if (!current) return;
+  if (getCurrent) await reconcile(current.preferences, current.sessions, getCurrent);
+  else await reconcile(current.preferences, current.sessions);
 }

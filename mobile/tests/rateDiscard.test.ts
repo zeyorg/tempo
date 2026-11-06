@@ -26,9 +26,9 @@ test('only an unsaved timer rep with no urge can be discarded from Rate', () => 
 });
 
 test('Rate Back keeps resuming timer reps, and only manual entries confirm before discarding', () => {
-  assert.match(rateSource, /onPress=\{activeSession\.isManual \? \(\) => setConfirmBackVisible\(true\) : onBack\}/);
+  assert.match(rateSource, /activeSession\.isManual \? setConfirmBackVisible\(true\) : onBack\(\)/);
   assert.match(rateSource, /title="Discard this entry\?"/);
-  assert.match(rateSource, /onConfirm=\{\(\) => \{ setConfirmBackVisible\(false\); onBack\(\); \}\}/);
+  assert.match(rateSource, /setConfirmBackVisible\(false\); if \(!submittedRef\.current\) onBack\(\)/);
 });
 
 test('Discard rep is offered only when allowed, confirmed before deleting, and Keep rep leaves it', () => {
@@ -36,7 +36,7 @@ test('Discard rep is offered only when allowed, confirmed before deleting, and K
   assert.match(rateSource, /\{canDiscard && \(/);
   assert.match(rateSource, /title="Discard this rep\?"/);
   assert.match(rateSource, /cancelLabel="Keep rep"/);
-  assert.match(rateSource, /onConfirm=\{\(\) => \{ setConfirmDiscardVisible\(false\); onDiscardRep\(\); \}\}/);
+  assert.match(rateSource, /setConfirmDiscardVisible\(false\); if \(!submittedRef\.current\) onDiscardRep\(\)/);
   assert.match(rateSource, /onCancel=\{\(\) => setConfirmDiscardVisible\(false\)\}/);
 });
 

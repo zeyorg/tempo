@@ -7,7 +7,7 @@ test('deleteAccount returns ok on success', async () => {
   const originalConfigured = client.isSupabaseConfigured;
   client.isSupabaseConfigured = true;
   client.supabase = {
-    functions: { invoke: async () => ({ error: null }) },
+    functions: { invoke: async () => ({ data: { ok: true }, error: null }) },
   };
 
   try {
@@ -81,10 +81,29 @@ async function deleteFailure(body: unknown): Promise<unknown> {
   return outcome;
 }
 
+test('deleteAccount logs no returned response code or provider message', async () => {
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    assert.deepStrictEqual(await deleteFailure({ code: 'sensitive-response-code', message: 'sensitive-response-message' }), {
+      ok: false, message: 'Could not delete your account. Please try again.',
+    });
+    await withStubbedClient({ functions: { invoke: async () => ({ error: { message: 'sensitive-provider-message' } }) } }, async () => {
+      assert.deepStrictEqual(await require('../src/supabase/auth').deleteAccount(), {
+        ok: false, message: 'Could not delete your account. Please try again.',
+      });
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion failed'], ['[tempo] account deletion failed']]);
+});
+
 test('deleteAccount sends the Apple authorization code in the request body', async () => {
   const calls: unknown[][] = [];
   await withStubbedClient({
-    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: null, error: null }; } },
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true }, error: null }; } },
   }, async () => {
     const { deleteAccount } = require('../src/supabase/auth');
     assert.deepStrictEqual(await deleteAccount('code-123'), { ok: true });
@@ -95,7 +114,7 @@ test('deleteAccount sends the Apple authorization code in the request body', asy
 test('deleteAccount sends an empty body when no authorization code is given', async () => {
   const calls: unknown[][] = [];
   await withStubbedClient({
-    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: null, error: null }; } },
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true }, error: null }; } },
   }, async () => {
     const { deleteAccount } = require('../src/supabase/auth');
     assert.deepStrictEqual(await deleteAccount(), { ok: true });
@@ -643,6 +662,25 @@ test('raw auth tokens are rejected on every callback route before changing the s
   assert.strictEqual(sessionUserId, 'existing-account');
 });
 
+test('sign-up failure warns without provider details', async () => {
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({ auth: {
+      getUser: async () => ({ data: { user: null } }),
+      signUp: async () => ({ data: null, error: { message: 'sensitive-signup-error' } }),
+    } }, async () => {
+      assert.deepStrictEqual(await require('../src/supabase/auth').signUpOrLinkEmail('test@example.com', 'test-password'), {
+        ok: false, message: 'Sign-up failed. Please try again.',
+      });
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.deepStrictEqual(warnings, [['[tempo] auth error']]);
+});
+
 test('email signup supplies the in-app confirmation redirect', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
@@ -916,6 +954,54 @@ async function withSignedInDevice(
     client.authStorage = original.storage;
   }
 }
+
+test('sign-out local failure warns without error details', async () => {
+  const client = require('../src/supabase/client');
+  const originalStorage = client.authStorage;
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  let calls = 0;
+  client.authStorage = { removeItem: async () => { throw new Error('sensitive-local-error'); } };
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({ auth: { signOut: async () => {
+      calls += 1;
+      return { error: { message: 'sensitive-server-error' } };
+    } } }, async () => {
+      assert.deepStrictEqual(await require('../src/supabase/auth').signOut(), {
+        ok: false, message: 'Sign-out failed. Please try again.',
+      });
+    });
+  } finally {
+    client.authStorage = originalStorage;
+    console.warn = originalWarn;
+  }
+  assert.strictEqual(calls, 1);
+  assert.deepStrictEqual(warnings, [['[tempo] local sign-out failed'], ['[tempo] auth error']]);
+});
+
+test('sign-out server failure warns without provider details after local success', async () => {
+  const client = require('../src/supabase/client');
+  const originalStorage = client.authStorage;
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  let calls = 0;
+  client.authStorage = { removeItem: async () => {} };
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    await withStubbedClient({ auth: { signOut: async () => {
+      calls += 1;
+      return { error: calls === 1 ? { message: 'sensitive-server-error' } : null };
+    } } }, async () => {
+      assert.deepStrictEqual(await require('../src/supabase/auth').signOut(), { ok: true, serverRevoked: false });
+    });
+  } finally {
+    client.authStorage = originalStorage;
+    console.warn = originalWarn;
+  }
+  assert.strictEqual(calls, 2);
+  assert.deepStrictEqual(warnings, [['[tempo] server sign-out failed; signed out on this device only']]);
+});
 
 test('signOut uses current-session scope and keeps the online sign-out path', async () => {
   const requests: string[] = [];
@@ -1312,6 +1398,31 @@ test('reauthenticateWithAppleForDeletion fails when Apple rejects the request', 
     ok: false,
     message: 'Apple did not confirm your account. Nothing was deleted.',
   });
+});
+
+test('Apple deletion reauthentication logs no provider values and keeps cancellation silent', async () => {
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  const originalSignInAsync = appleAuthentication.signInAsync;
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  try {
+    appleAuthentication.signInAsync = async () => {
+      throw Object.assign(new Error('sensitive-apple-message'), { code: 'sensitive-apple-code' });
+    };
+    assert.deepStrictEqual(await loadAuth().reauthenticateWithAppleForDeletion(), {
+      ok: false, message: 'Apple did not confirm your account. Nothing was deleted.',
+    });
+    appleAuthentication.signInAsync = async () => {
+      throw Object.assign(new Error('sensitive-cancellation-message'), { code: 'ERR_REQUEST_CANCELED' });
+    };
+    assert.deepStrictEqual(await loadAuth().reauthenticateWithAppleForDeletion(), {
+      ok: false, cancelled: true, message: 'Confirmation was cancelled. Nothing was deleted.',
+    });
+  } finally {
+    console.warn = originalWarn;
+    appleAuthentication.signInAsync = originalSignInAsync;
+  }
+  assert.deepStrictEqual(warnings, [['[tempo] Apple deletion confirmation failed']]);
 });
 
 test('reauthenticateWithAppleForDeletion is unavailable off iOS and never calls Apple', async () => {

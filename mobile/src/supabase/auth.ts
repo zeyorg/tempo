@@ -42,11 +42,9 @@ const NOT_CONFIGURED: AuthFailure = {
   message: 'Cloud accounts are unavailable right now. Please try again later.',
 };
 
-// Provider error messages (Supabase/Apple SDKs) aren't meant for end users and
-// shouldn't be rendered verbatim. Log the raw message for debugging, return a
-// generic one for the UI.
-function authError(error: { message: string }, fallback: string): AuthFailure {
-  console.warn('[tempo] auth error:', error.message);
+// Provider error messages may contain sensitive data; return only a generic UI message.
+function authError(_error: { message: string }, fallback: string): AuthFailure {
+  console.warn('[tempo] auth error');
   return { ok: false, message: fallback };
 }
 
@@ -175,11 +173,11 @@ export async function signOut(): Promise<SignOutOutcome> {
     await clearPersistedSession();
     const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
     if (localError) throw localError;
-  } catch (localError) {
-    console.warn('[tempo] local sign-out failed:', localError);
+  } catch {
+    console.warn('[tempo] local sign-out failed');
     return authError(error, 'Sign-out failed. Please try again.');
   }
-  console.warn('[tempo] server sign-out failed; signed out on this device only:', error.message);
+  console.warn('[tempo] server sign-out failed; signed out on this device only');
   return { ok: true, serverRevoked: false };
 }
 
@@ -209,15 +207,17 @@ async function functionErrorCode(error: unknown): Promise<string | undefined> {
  *  Apple accounts pass a fresh authorizationCode from reauthenticateWithAppleForDeletion. */
 export async function deleteAccount(authorizationCode?: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  const { error } = await supabase.functions.invoke('delete-account', {
+  const { data, error } = await supabase.functions.invoke('delete-account', {
     body: authorizationCode ? { authorizationCode } : {},
   });
-  if (!error) return { ok: true };
+  if (!error && data?.ok === true) return { ok: true };
+  if (!error) return { ok: false, message: 'Account deletion could not be confirmed. Contact support@focustempo.app.' };
   const code = await functionErrorCode(error);
-  return authError(
-    { message: code ?? error.message },
-    (code && DELETE_ERROR_MESSAGES.get(code)) || 'Could not delete your account. Please try again.',
-  );
+  console.warn('[tempo] account deletion failed');
+  return {
+    ok: false,
+    message: (code && DELETE_ERROR_MESSAGES.get(code)) || 'Could not delete your account. Please try again.',
+  };
 }
 
 // The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.
@@ -375,7 +375,8 @@ export async function reauthenticateWithAppleForDeletion(): Promise<{ ok: true; 
     if (err?.code === 'ERR_REQUEST_CANCELED') {
       return { ok: false, cancelled: true, message: 'Confirmation was cancelled. Nothing was deleted.' };
     }
-    return authError({ message: `${err?.code ?? 'no code'} ${err?.message ?? ''}`.trim() }, notConfirmed);
+    console.warn('[tempo] Apple deletion confirmation failed');
+    return { ok: false, message: notConfirmed };
   }
 }
 

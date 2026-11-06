@@ -173,6 +173,157 @@ test('foreground refresh never schedules a cancelled trial after cancellation cl
   assert.strictEqual(app.result().scheduled, false);
 });
 
+test('disposed subscription listeners cannot cancel the trial reminder', () => {
+  let cancellations = 0;
+  const dependencies = {
+    disposed: true,
+    isPremiumTrialCancelled: () => true,
+    cancelTrialReminderRecorded: () => { cancellations++; return Promise.resolve(); },
+    cancelTrialReminder: async () => true,
+    setPendingTrialReminderCancellation: async () => {},
+    authIdentityResolvedRef: { current: true },
+    authenticatedOwnerIdRef: { current: 'account-b' },
+    revenueCatAccountGenerationRef: { current: 1 },
+    refreshRevenueCatEntitlement: () => {},
+  };
+  const listener = appCallback('addRevenueCatCustomerInfoUpdateListener(', ').then(removeListener => {', dependencies);
+  listener({});
+  assert.strictEqual(cancellations, 0);
+  dependencies.disposed = false;
+  const activeListener = appCallback('addRevenueCatCustomerInfoUpdateListener(', ').then(removeListener => {', dependencies);
+  activeListener({});
+  assert.strictEqual(cancellations, 1);
+});
+
+test('trial notice check warning omits sensitive errors and still updates entitlement', async () => {
+  const warnings: unknown[][] = [];
+  const entitlements: unknown[] = [];
+  const notices: unknown[] = [];
+  const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) }, PAYWALL_LIVE: false,
+    getRevenueCatPremium: async () => true, getRevenueCatPlanDetails: async () => null,
+    getRevenueCatCustomerInfo: async () => ({}), revenueCatAccountGenerationRef: { current: 1 },
+    authenticatedOwnerIdRef: { current: 'account-b' }, setRevenueCatPlanDetails: () => {},
+    setRevenueCatEntitlement: (value: unknown) => entitlements.push(value), renewingTrialTerms: () => null,
+    premiumPeriod: () => 'trial', cancelledTrialEndsAt: () => null,
+    authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+    announceTrialNotices: async (value: unknown) => { notices.push(value); throw new Error('synthetic-private-notice'); },
+  });
+  await refresh('account-b', 1);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.strictEqual(notices.length, 1);
+  assert.deepStrictEqual(entitlements, [{ ownerId: 'account-b', active: true }]);
+  assert.deepStrictEqual(warnings, [['[tempo] trial notice check failed']]);
+});
+
+test('trial welcome warning omits sensitive errors and preserves purchase result', async () => {
+  const warnings: unknown[][] = [];
+  const owners: unknown[] = [];
+  const plan = { localizedPrice: '$2.99', trialEligible: false };
+  const result = { status: 'purchased', hasPremium: true };
+  const upgrade = appCallback('const handleUpgrade = useCallback(', ', [isAccountBoundaryInProgress, revenueCatPlanDetails', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) }, PAYWALL_LIVE: false,
+    authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+    authenticatedOwnerIdRef: { current: 'account-b' }, revenueCatAccountGenerationRef: { current: 1 },
+    revenueCatPlanDetails: { annual: plan }, getRevenueCatPlanDetails: async () => ({ annual: plan }),
+    setRevenueCatPlanDetails: () => {}, purchaseRevenueCatPlan: async () => result,
+    setRevenueCatEntitlement: () => {}, setTrialWelcomeOwner: async (owner: unknown) => {
+      owners.push(owner); throw { message: 'synthetic-private-welcome' };
+    },
+  });
+  assert.strictEqual(await upgrade('annual'), result);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepStrictEqual(owners, [null]);
+  assert.deepStrictEqual(warnings, [['[tempo] trial welcome record failed']]);
+});
+
+test('trial reminder callbacks never log sensitive async errors', async () => {
+  const marker = 'synthetic-sensitive-provider-storage-marker';
+  const warnings: unknown[][] = [];
+  const logged = { warn: (...args: unknown[]) => warnings.push(args) };
+  const fail = async () => { throw new Error(marker); };
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  const shared = {
+    console: logged,
+    getTrialReminderOwner: async () => null,
+    getPendingTrialReminderCancellation: async () => false,
+    setTrialReminderOwner: async () => {},
+    setPendingTrialReminderCancellation: async () => {},
+    scheduleTrialReminder: async () => true,
+    cancelTrialReminder: async () => true,
+  };
+  const account = appCallback('const cancelTrialReminderAfterAccountChange = useCallback(', ', []);', {
+    ...shared, cancelTrialReminderForAccount: fail,
+  });
+  account('account-b', false);
+  await settle();
+
+  const identity = { current: 'account-b' };
+  const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
+    ...shared, PAYWALL_LIVE: false,
+    getRevenueCatPremium: async () => true,
+    getRevenueCatPlanDetails: async () => ({}),
+    getRevenueCatCustomerInfo: async () => ({ entitlements: { active: { tempo_premium: { latestPurchaseDateMillis: 1 } } } }),
+    revenueCatAccountGenerationRef: { current: 1 }, authenticatedOwnerIdRef: identity, ownerIdRef: identity,
+    setRevenueCatPlanDetails: () => {}, setRevenueCatEntitlement: () => {},
+    renewingTrialTerms: () => ({}), syncTrialReminderForSubscription: fail,
+    announceTrialNotices: async () => {}, premiumPeriod: () => null, cancelledTrialEndsAt: () => null,
+    authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+  });
+  await refresh('account-b', 1);
+  await settle();
+
+  const plan = { localizedPrice: '$2.99', trialEligible: true };
+  const upgrade = appCallback('const handleUpgrade = useCallback(', ', [isAccountBoundaryInProgress, revenueCatPlanDetails', {
+    ...shared, PAYWALL_LIVE: false, authIdentityResolvedRef: { current: true },
+    isAccountBoundaryInProgress: () => false, authenticatedOwnerIdRef: identity,
+    revenueCatAccountGenerationRef: { current: 1 }, revenueCatPlanDetails: { annual: plan },
+    getRevenueCatPlanDetails: async () => ({ annual: plan }), setRevenueCatPlanDetails: () => {},
+    requestNotificationPermission: async () => {}, purchaseRevenueCatPlan: async () => ({ status: 'purchased', trial: {} }),
+    setRevenueCatEntitlement: () => {}, setTrialWelcomeOwner: async () => {}, ownerIdRef: identity,
+    syncTrialReminderForSubscription: fail, setTrialNotice: () => {},
+  });
+  await upgrade('annual');
+  await settle();
+
+  for (const failure of ['retry', 'refresh']) {
+    const foreground = appCallback('const retryTrialReminderOnForeground = useCallback(', ', [isAccountBoundaryInProgress, refreshRevenueCatEntitlement]);', {
+      ...shared, Platform: { OS: 'ios' },
+      retryPendingTrialReminderCancellation: failure === 'retry' ? fail : async () => true,
+      authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+      authenticatedOwnerIdRef: identity, revenueCatAccountGenerationRef: { current: 1 },
+      refreshRevenueCatEntitlement: failure === 'refresh' ? fail : async () => {},
+    });
+    foreground();
+    await settle();
+  }
+
+  let refreshes = 0;
+  const listenerDependencies = {
+    ...shared, disposed: false, isPremiumTrialCancelled: () => true,
+    cancelTrialReminderRecorded: fail, authIdentityResolvedRef: { current: true },
+    authenticatedOwnerIdRef: identity, revenueCatAccountGenerationRef: { current: 1 },
+    refreshRevenueCatEntitlement: () => { refreshes++; },
+  };
+  const listener = appCallback('addRevenueCatCustomerInfoUpdateListener(', ').then(removeListener => {', listenerDependencies);
+  listener({});
+  await settle();
+  assert.strictEqual(refreshes, 1);
+  listenerDependencies.disposed = true;
+  const disposed = appCallback('addRevenueCatCustomerInfoUpdateListener(', ').then(removeListener => {', listenerDependencies);
+  disposed({});
+  await settle();
+  assert.strictEqual(refreshes, 1);
+  assert.deepStrictEqual(warnings, [
+    ['[tempo] trial reminder cancellation failed'],
+    ['[tempo] trial reminder refresh failed'],
+    ['[tempo] trial reminder bookkeeping failed'],
+    ['[tempo] trial reminder cancellation retry failed'],
+    ['[tempo] trial reminder refresh after cancellation retry failed'],
+    ['[tempo] trial reminder cancellation failed'],
+  ]);
+});
+
 test('AppRoot notice validity follows the current owner, generation and resolved account boundary', async () => {
   for (const mode of ['owner', 'generation', 'unresolved', 'switching']) {
     const app = foregroundHarness();

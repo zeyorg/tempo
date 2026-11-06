@@ -28,9 +28,6 @@ function elapsedSecondsOf(pause: PauseBlock, session: SessionData) {
 }
 
 function detailSentence(pause: PauseBlock) {
-  if (pause.type === 'background') {
-    return `Background pause recorded at ${format(pause.startTime, 'h:mm a')}.`;
-  }
   // Recalled urges have a synthesized startTime/durationSeconds placeholder,
   // not a measured event -- never present that fabricated precision as fact (F-046).
   if (pause.recalled) {
@@ -42,6 +39,9 @@ function detailSentence(pause: PauseBlock) {
   if (pause.type === 'valid') {
     const until = format(pause.startTime + pause.durationSeconds * 1000, 'h:mm a');
     return `Manual pause from ${at} to ${until}. Not counted as an urge.`;
+  }
+  if (pause.type === 'background') {
+    return `App was in the background at ${at} for ${formatDuration(pause.durationSeconds)}.`;
   }
   if (typeof pause.returnedToFocusAtElapsedSeconds === 'number') {
     return `Urge fired at ${at}. Returned to focus after ${pause.durationSeconds} seconds.`;
@@ -83,9 +83,9 @@ function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; sessio
           {standalone && dot}
           <Text className="w-11 text-xs text-ink-soft" style={{ fontVariant: ['tabular-nums'] }}>{minutesIn}m in</Text>
           <Text className="flex-1 text-sm text-ink" numberOfLines={1}>
-            {isBackground ? 'Background pause' : isValid ? `Paused, ${formatDuration(pause.durationSeconds)}` : pause.category || 'Urge'}
+            {isValid ? `Paused, ${formatDuration(pause.durationSeconds)}` : isBackground ? 'App backgrounded' : pause.category || 'Urge'}
           </Text>
-          {pause.type === 'urge' && (
+          {!isValid && !isBackground && (
             <View className={`rounded-full px-2 py-0.5 ${isReturned ? 'bg-sage/15' : 'bg-rust/15'}`}>
               <Text className={`text-xs font-semibold ${isReturned ? 'text-sage' : 'text-rust'}`}>
                 {isReturned
@@ -183,7 +183,7 @@ export function RepTimeline({ session }: { session: SessionData }) {
             {pauses.map((pause, index) => {
               const pct = Math.min(100, Math.max(0, (elapsedSecondsOf(pause, session) / durationSeconds) * 100));
               const isReturned = pause.type === 'urge' && typeof pause.returnedToFocusAtElapsedSeconds === 'number';
-              const color = pause.type !== 'urge' ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
+              const color = pause.type === 'valid' || pause.type === 'background' ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
               return (
                 <View
                   key={index}

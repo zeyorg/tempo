@@ -1,9 +1,12 @@
 import { createReminderReconciliationQueue, retryPendingReminderCancellation } from '../src/shared/lib/reminderRetry';
+import type { UserPreferences } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 
+
+const preferences = { notificationsEnabled: true } as UserPreferences;
 
 function recordReconciles() {
   const calls: unknown[][] = [];
@@ -72,6 +75,58 @@ test('a pending reminder cancellation is retried once saved state and its owner 
   });
   assert.strictEqual(beforeLoadRetried, true);
   assert.deepStrictEqual(calls, [['account-a']]);
+});
+
+function deferredPending() {
+  let release!: (pending: boolean) => void;
+  const promise = new Promise<boolean>(resolve => { release = resolve; });
+  return { readPending: () => promise, release };
+}
+
+test('a foreground retry uses the current disabled intent and sessions after a pending read', async () => {
+  const pending = deferredPending();
+  const { calls, reconcile } = recordReconciles();
+  let current = { preferences, sessions: [] as never[] };
+  const retry = retryPendingReminderCancellation({
+    stateLoaded: true, preferences, sessions: [], ...pending, reconcile,
+    getCurrent: () => current,
+  });
+  current = { preferences: { notificationsEnabled: false }, sessions: [{ id: 'new' }] as never[] };
+  pending.release(true);
+  await retry;
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(calls[0].slice(0, 2), [current.preferences, current.sessions]);
+  assert.strictEqual(typeof calls[0][2], 'function');
+  assert.deepStrictEqual((calls[0][2] as () => typeof current)(), current);
+});
+
+test('a foreground retry is discarded after an account switch during a pending read', async () => {
+  const pending = deferredPending();
+  const { calls, reconcile } = recordReconciles();
+  let owner = 'first';
+  const retry = retryPendingReminderCancellation({
+    stateLoaded: true, preferences, sessions: [], ...pending, reconcile,
+    getCurrent: () => owner === 'first' ? { preferences, sessions: [] } : null,
+  });
+  owner = 'second';
+  pending.release(true);
+  await retry;
+  assert.deepStrictEqual(calls, []);
+});
+
+test('a foreground retry with unchanged identity reconciles after a pending read', async () => {
+  const pending = deferredPending();
+  const { calls, reconcile } = recordReconciles();
+  const retry = retryPendingReminderCancellation({
+    stateLoaded: true, preferences, sessions: [], ...pending, reconcile,
+    getCurrent: () => ({ preferences, sessions: [] }),
+  });
+  pending.release(true);
+  await retry;
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(calls[0].slice(0, 2), [preferences, []]);
+  assert.strictEqual(typeof calls[0][2], 'function');
+  assert.deepStrictEqual((calls[0][2] as () => unknown)(), { preferences, sessions: [] });
 });
 
 test('reminders are left alone when no cancellation is pending', async () => {
@@ -222,4 +277,22 @@ test('a failed reminder cancellation is never recorded as successful', async () 
 
   assert.strictEqual(await queue('account-a'), false);
   assert.deepStrictEqual(outcomes, [false]);
+});
+
+test('a foreground retry forwards the live-state callback so reconciliation can re-read state', async () => {
+  const pending = deferredPending();
+  const received: unknown[][] = [];
+  const reconcile = async (...args: unknown[]) => {
+    received.push(args);
+  };
+  const live = { preferences, sessions: [] as never[] };
+  const getCurrent = () => live;
+  const retry = retryPendingReminderCancellation({
+    stateLoaded: true, preferences, sessions: [], ...pending, reconcile, getCurrent,
+  });
+  pending.release(true);
+  await retry;
+  assert.strictEqual(received.length, 1);
+  assert.strictEqual(received[0][2], getCurrent);
+  assert.strictEqual((received[0][2] as () => unknown)(), live);
 });

@@ -104,8 +104,8 @@ export function useCloudSync(
         }
         onOwnershipVerified?.(userId);
       })
-      .catch(err => {
-        console.warn('[tempo] cloud pull failed:', err?.message ?? err);
+      .catch(() => {
+        console.warn('[tempo] cloud pull failed:');
         // Fail closed: write authorization granted to an unfinished adoption is revoked.
         if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
         finishStatusOperation(statusOperation, { kind: 'error' });
@@ -143,12 +143,12 @@ export function useCloudSync(
         }
         pushState(userState, userId)
           .then(() => finishStatusOperation(statusOperation, { kind: 'synced' }))
-          .catch(err => {
-            console.warn('[tempo] cloud push failed:', err?.message ?? err);
+          .catch(() => {
+            console.warn('[tempo] cloud push failed:');
             finishStatusOperation(statusOperation, { kind: 'error' });
           });
-      }).catch(err => {
-        console.warn('[tempo] cloud push owner check failed:', err?.message ?? err);
+      }).catch(() => {
+        console.warn('[tempo] cloud push owner check failed:');
         finishStatusOperation(statusOperation, { kind: 'error' });
       });
     }, PUSH_DEBOUNCE_MS);
@@ -212,8 +212,8 @@ export function useCloudSync(
           }
           onOwnershipVerified?.(result.userId);
         })
-        .catch(err => {
-          console.warn('[tempo] foreground reconcile failed:', err?.message ?? err);
+        .catch(() => {
+          console.warn('[tempo] foreground reconcile failed:');
           // Fail closed: write authorization granted to an unfinished adoption is revoked.
           if (grantedRevision !== null && cloudSyncAuthorization.isCurrentRevision(grantedRevision)) cloudSyncAuthorization.invalidate();
           finishStatusOperation(statusOperation, { kind: 'error' });

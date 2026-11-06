@@ -7,6 +7,11 @@ const ts = require('typescript');
 // via expo-crypto) is testable under plain Node.
 const Module = require('module');
 const originalLoad = Module._load;
+const linkingMock = {
+  calls: [],
+  _validateURL(url) { if (!url) throw new Error('invalid URL'); },
+  openURL(url) { this._validateURL(url); this.calls.push(url); return Promise.resolve(); },
+};
 Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-crypto') {
     return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
@@ -17,6 +22,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'react-native') {
     return {
       Alert: { alert: () => {}, prompt: () => {} },
+      Linking: linkingMock,
       AppState: { addEventListener: () => ({ remove: () => {} }), currentState: 'active' },
       Platform: { OS: 'ios', select: values => values?.ios ?? values?.default },
     };
@@ -127,13 +133,16 @@ async function main() {
 
   const testFiles = fs
     .readdirSync(__dirname)
-    .filter(file => file.endsWith('.test.ts'))
+    .filter(file => file.endsWith('.test.ts') && (!process.env.TEMPO_TEST_FILE || file.includes(process.env.TEMPO_TEST_FILE)))
     .sort();
   for (const file of testFiles) {
     require(path.join(__dirname, file));
   }
 
-  const { passed, failed, total } = await runQueued(queuedTests);
+  const selectedTests = process.env.TEMPO_TEST_NAME
+    ? queuedTests.filter(({ name }) => name.includes(process.env.TEMPO_TEST_NAME))
+    : queuedTests;
+  const { passed, failed, total } = await runQueued(selectedTests);
   console.log(`\n${passed.length} passed, ${failed.length} failed, ${total} total`);
   if (isTestRunSuccessful({ passed, failed, total })) process.exitCode = 0;
 }

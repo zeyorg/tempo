@@ -22,8 +22,10 @@ export async function scheduleGuardedRequest(
   guard: ScheduleGuard,
 ): Promise<boolean> {
   if (!guard.isCurrent()) return false;
-  await N.scheduleNotificationAsync(request);
-  guard.issued.push(request.identifier);
+  // Expo may return a different identifier from the one requested. Cancellation
+  // must target the identifier the native scheduler actually registered.
+  const scheduledId = await N.scheduleNotificationAsync(request);
+  guard.issued.push(typeof scheduledId === 'string' && scheduledId ? scheduledId : request.identifier);
   return guard.isCurrent();
 }
 
@@ -35,6 +37,15 @@ export async function withdrawIssuedRequests(N: any, guard: ScheduleGuard): Prom
     } catch (error) {
       guard.refused = true;
       console.warn('[notifications] Failed to withdraw a superseded reminder', error);
+      // Retain a durable cancellation request: the OS may still deliver a
+      // notification even after the JS account state has changed.
+      try {
+        const storage = (await import('@react-native-async-storage/async-storage')).default;
+        const { recordPendingRecurringCancel } = await import('./pendingNativeCancels');
+        await recordPendingRecurringCancel(storage, identifier);
+      } catch (storageError) {
+        console.warn('[notifications] Failed to record an uncancelled reminder', storageError);
+      }
     }
   }
 }

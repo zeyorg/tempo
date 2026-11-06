@@ -18,6 +18,7 @@ export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'F
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
+  // Legacy-only: AppState pauses remain readable in history; current writers emit urge or valid.
   type: 'urge' | 'valid' | 'background';
   reason?: 'distraction' | 'valid' | null;
   startTime: number;

@@ -1,8 +1,7 @@
 import React from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components';
-import { clearLocalUserStateForRecovery } from '../../storage';
-import { saveActiveRep } from '../../storage/activeRep';
+import { UnconfirmedAccountDeletionError } from '../../storage';
 import { captureAnalyticsException } from '../lib/posthog';
 
 interface ErrorBoundaryProps {
@@ -11,26 +10,24 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  unconfirmedDeletion: boolean;
   retryAttempted: boolean;
-  resetInProgress: boolean;
-  resetError: string | null;
 }
 
 const INITIAL_STATE: ErrorBoundaryState = {
   hasError: false,
+  unconfirmedDeletion: false,
   retryAttempted: false,
-  resetInProgress: false,
-  resetError: null,
 };
 
 // Last-resort net for uncaught render errors. The first failure gets one safe
-// remount; a repeated failure offers an explicit, confirmed local-data reset
-// so corrupted persisted state cannot trap the user in an infinite loop.
+// remount; repeated failures direct the user to support without clearing data.
+// shortcut: local reset is disabled until recovery storage races are fixed.
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = INITIAL_STATE;
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { hasError: true, unconfirmedDeletion: error instanceof UnconfirmedAccountDeletionError };
   }
 
   componentDidCatch(error: unknown, info: { componentStack: string }) {
@@ -42,49 +39,24 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     this.setState({
       hasError: false,
       retryAttempted: true,
-      resetError: null,
     });
-  };
-
-  private resetLocalData = () => {
-    if (Platform.OS === 'web') {
-      const confirmed = globalThis.confirm?.(
-        'Reset local data? This permanently removes reps and settings saved only on this device.',
-      );
-      if (confirmed) void this.performLocalReset();
-      return;
-    }
-    Alert.alert(
-      'Reset local data?',
-      'This permanently removes reps and settings saved only on this device. Signed-in cloud data can return after you sign in again.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset Local Data',
-          style: 'destructive',
-          onPress: () => { void this.performLocalReset(); },
-        },
-      ],
-    );
-  };
-
-  private performLocalReset = async () => {
-    this.setState({ resetInProgress: true, resetError: null });
-    try {
-      await saveActiveRep(null);
-      await clearLocalUserStateForRecovery();
-      this.setState(INITIAL_STATE);
-    } catch (error) {
-      console.error('[ErrorBoundary] Local recovery reset failed:', error);
-      this.setState({
-        resetInProgress: false,
-        resetError: 'Local data could not be reset. Keep Tempo open and try again.',
-      });
-    }
   };
 
   render() {
     if (!this.state.hasError) return this.props.children;
+
+    if (this.state.unconfirmedDeletion) {
+      return (
+        <View style={styles.container} className="bg-paper">
+          <View style={styles.content}>
+            <Text style={styles.title} className="text-ink">Account deletion needs attention</Text>
+            <Text selectable style={styles.body} className="text-ink-mute">
+              Do not reset or reinstall Tempo. Contact support@focustempo.app for help.
+            </Text>
+          </View>
+        </View>
+      );
+    }
 
     const repeatedFailure = this.state.retryAttempted;
     return (
@@ -93,33 +65,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
           <Text style={styles.title} className="text-ink">
             {repeatedFailure ? 'Tempo could not reopen' : 'Something went wrong'}
           </Text>
-          <Text style={styles.body} className="text-ink-mute">
+          <Text selectable style={styles.body} className="text-ink-mute">
             {repeatedFailure
-              ? 'A damaged on-device cache may be blocking startup. You can reset local data to open Tempo again.'
+              ? 'Do not reset or reinstall Tempo. Contact support@focustempo.app for help.'
               : 'Tempo hit an error while opening this screen. Try once more; your saved reps stay on this device.'}
           </Text>
-          {repeatedFailure && (
-            <Text style={styles.warning} className="text-ink-mute">
-              Resetting removes reps and settings saved only on this device. Signed-in cloud data can return after you sign in again.
-            </Text>
-          )}
-          {this.state.resetError && (
-            <Text accessibilityRole="alert" style={styles.error} className="text-rust">
-              {this.state.resetError}
-            </Text>
-          )}
           <View style={styles.actions}>
-            {repeatedFailure ? (
-              <Button
-                variant="danger"
-                disabled={this.state.resetInProgress}
-                onPress={this.resetLocalData}
-              >
-                {this.state.resetInProgress ? 'Resetting...' : 'Reset Local Data'}
-              </Button>
-            ) : (
-              <Button onPress={this.retry}>Try Again</Button>
-            )}
+            <Button onPress={this.retry}>Try Again</Button>
           </View>
         </View>
       </View>
@@ -150,17 +102,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: 'center',
     lineHeight: 22,
-  },
-  warning: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  error: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 20,
   },
   actions: {
     width: '100%',

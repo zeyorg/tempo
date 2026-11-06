@@ -176,6 +176,7 @@ function createPlanPersistenceHarness(rejectAccountASave = false, queueReactStat
     declarationExpression('const persistPlannedReps = ', '\n\n  const handleSavePlannedRep'),
     {
       pendingPlanSavesRef: { current: new Set<Promise<void>>() },
+      activeRepRecoveryStateRef: { current: 'settled' },
       cacheEpochRef: { current: 0 },
       loading: false,
       isAccountBoundaryInProgress: () => false,
@@ -909,6 +910,7 @@ test('planned start returns the tap-time block and only arms accepted plans', ()
     declarationExpression('const handleStartSession = ', '  const handleStartRecommended'),
     {
       loading: false, isAccountBoundaryInProgress: () => false, getStartRepBlock,
+      activeRepRecoveryStateRef: { current: 'settled' },
       ownerIdRef: { current: 'account-a' }, authenticatedOwnerIdRef: auth,
       authIdentityResolvedRef: { current: true }, pendingRepStartSourceRef: { current: '' },
       fireHaptic: () => {}, getDailyCapacityRemaining: () => 100, userState: { sessions: [] },

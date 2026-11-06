@@ -33,6 +33,7 @@ type Options = {
   apiHangs?: boolean;
   posthogTimeoutMs?: number;
   invalidSession?: boolean;
+  authDeleteFailsAfterAttempt?: boolean;
 };
 
 type TestUser = DeleteAccountUser;
@@ -82,6 +83,7 @@ function makeHarness(options: Options = {}) {
           assert.strictEqual(userId, OWNER_ID);
           authDeleteCount += 1;
           events.push('auth-delete');
+          if (options.authDeleteFailsAfterAttempt) throw new Error('synthetic lost response');
           return { error: null };
         },
       },
@@ -205,6 +207,16 @@ test('deletes every mapped analytics ID in API-sized batches before deleting the
   assert.ok(harness.fetchCalls.every(call => new Headers(call.init.headers).get('authorization') === `Bearer ${TEST_PERSONAL_KEY}`));
   assert.deepStrictEqual(harness.events.slice(-5), ['posthog-delete', 'mapping:0', 'mapping:1000', 'mapping:1001', 'auth-delete']);
   assert.strictEqual(harness.authDeleteCount, 1);
+});
+
+test('a server error after the account deletion attempt does not prove no side effects occurred', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, authDeleteFailsAfterAttempt: true });
+  const response = await harness.handler(request());
+  assert.strictEqual(response.status, 500);
+  assert.strictEqual(harness.authDeleteCount, 1);
+  for (const event of ['apple-revoke', 'posthog-delete', 'auth-delete']) assert.ok(harness.events.includes(event));
+  assert.ok(harness.events.indexOf('apple-revoke') < harness.events.indexOf('posthog-delete'));
+  assert.ok(harness.events.indexOf('posthog-delete') < harness.events.indexOf('auth-delete'));
 });
 
 test('deletes mappings added during PostHog cleanup before deleting the Auth user', async () => {

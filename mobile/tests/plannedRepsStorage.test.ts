@@ -10,6 +10,7 @@ function backend() {
     values,
     storage: {
       getItem: async (key: string) => values.get(key) ?? null,
+      getAllKeys: async () => [...values.keys()],
       setItem: async (key: string, value: string) => { values.set(key, value); },
       removeItem: async (key: string) => { values.delete(key); },
     },

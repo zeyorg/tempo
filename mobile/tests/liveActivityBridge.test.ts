@@ -1,5 +1,6 @@
 import assert from 'assert';
 import path from 'path';
+import process from 'process';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 
@@ -7,15 +8,16 @@ const nativeListeners: Array<(event: { activityId: string; token: string }) => v
 const startArguments: unknown[][] = [];
 const startResolvers: Array<(activityId: string | null) => void> = [];
 let removedSubscriptions = 0;
+let nativeFailure = false;
 const nativeModule = {
   isSupported: () => true,
   startActivity: (...args: unknown[]) => {
     startArguments.push(args);
     return new Promise<string | null>(resolve => startResolvers.push(resolve));
   },
-  updateActivity: async () => {},
-  endActivity: async () => {},
-  endOrphanedActivities: async () => {},
+  updateActivity: async () => { if (nativeFailure) throw new Error('private native error'); },
+  endActivity: async () => { if (nativeFailure) throw new Error('private native error'); },
+  endOrphanedActivities: async () => { if (nativeFailure) throw new Error('private native error'); },
   consumePendingAction: () => null,
   addListener: (_eventName: string, listener: (event: { activityId: string; token: string }) => void) => {
     nativeListeners.push(listener);
@@ -37,6 +39,8 @@ Module._load = function liveActivityTestLoad(request: string, parent: { filename
 
 const {
   endLiveActivity,
+  endOrphanedLiveActivities,
+  updateLiveActivity,
   onLiveActivityPushToken,
   startLiveActivity,
 } = require('../src/modules/liveActivity');
@@ -44,6 +48,29 @@ const {
 function emit(event: { activityId: string; token: string }): void {
   nativeListeners.at(-1)?.(event);
 }
+
+test('Live Activity native rejections are handled without logging private error details', async () => {
+  const unhandled: unknown[] = [];
+  const warnings: unknown[][] = [];
+  const onUnhandled = (error: unknown) => unhandled.push(error);
+  const originalWarn = console.warn;
+  process.on('unhandledRejection', onUnhandled);
+  console.warn = (...args: unknown[]) => { warnings.push(args); };
+  nativeFailure = true;
+  try {
+    updateLiveActivity('activity', 10, false, 25, 300);
+    endLiveActivity('activity');
+    endOrphanedLiveActivities(null);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepStrictEqual(unhandled, []);
+    assert.strictEqual(warnings.length, 3);
+    assert.ok(warnings.every(args => !JSON.stringify(args).includes('private native error')));
+  } finally {
+    nativeFailure = false;
+    console.warn = originalWarn;
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
 
 test('Live Activity bridge buffers early tokens, filters unknown IDs, and deduplicates delivery', async () => {
   const received: Array<{ activityId: string; token: string }> = [];

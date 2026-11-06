@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
+import { isActiveRepOwnedByCurrentUser } from '../src/shared/lib/activeRepPersistence';
+import { createReminderReconciliationQueue } from '../src/shared/lib/reminderRetry';
 
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
@@ -18,6 +20,183 @@ const paywallSheet = upgradePaywallSheet;
 const screenTypes = fs.readFileSync(path.join(__dirname, '../src/screens/types.ts'), 'utf8');
 const sessionHelpers = fs.readFileSync(path.join(__dirname, '../src/shared/lib/sessionHelpers.ts'), 'utf8');
 const cloudSync = fs.readFileSync(path.join(__dirname, '../src/supabase/useCloudSync.ts'), 'utf8');
+
+function appRootCallback(name: string, dependencies: Record<string, unknown>): any {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.Expression | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === name && node.initializer && ts.isCallExpression(node.initializer)) {
+      callback = node.initializer.arguments[0];
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, `missing callback ${name}`);
+  const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  return Function(...Object.keys(dependencies), code)(...Object.values(dependencies));
+}
+
+test('rep save limits consecutive writes to five and throws on exhaustion', () => {
+  const save = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
+  assert.match(save, /for \(let attempt = 0; attempt < 5; attempt\+\+\) \{[\s\S]*?await saveUserState\(durableState, durableOwnerId\);[\s\S]*?\}\s*throw new Error\('Rep save retry limit reached'\);/);
+});
+
+test('full reconciliation waits for its marker write without changing cancellation outcome on storage failure', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const warnings: unknown[][] = [];
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setPendingReminderCancellation: async () => { await gate; throw new Error('private'); },
+  });
+  const state = { id: 'live' };
+  const full = createReminderReconciliationQueue({
+    getCurrent: () => ({ ownerId: 'owner', state, ready: true, boundary: false }),
+    reconcile: async () => false,
+    record,
+  });
+  let finished = false;
+  const result = full('owner').then((value: boolean) => { finished = true; return value; });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  try {
+    assert.strictEqual(finished, false);
+  } finally {
+    release();
+  }
+  assert.strictEqual(await result, false);
+  assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
+});
+
+test('whole-set retry marker is cleared only after a successful current reconciliation', async () => {
+  let pending = false;
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console,
+    setPendingReminderCancellation: async (value: boolean) => { pending = value; },
+  });
+  const state = { id: 'latest' };
+  let cancelled = false;
+  const full = createReminderReconciliationQueue({
+    getCurrent: () => ({ ownerId: 'owner', state, ready: true, boundary: false }),
+    reconcile: async () => cancelled,
+    record,
+  });
+  assert.strictEqual(await full('owner'), false);
+  assert.strictEqual(pending, true);
+  cancelled = true;
+  assert.strictEqual(await full('owner'), true);
+  assert.strictEqual(pending, false);
+});
+
+test('a blocked reconciliation cannot clear a previous failed cancellation marker', async () => {
+  let pending = true;
+  let attempted = false;
+  const full = createReminderReconciliationQueue({
+    getCurrent: () => ({ ownerId: 'owner', state: {}, ready: true, boundary: true }),
+    reconcile: async () => { attempted = true; return true; },
+    record: (cancelled: boolean) => { pending = !cancelled; },
+  });
+  assert.strictEqual(await full('owner'), false);
+  assert.strictEqual(attempted, false);
+  assert.strictEqual(pending, true);
+});
+
+test('notification primer reconciliation warning omits rejected details', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.Expression | undefined;
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'NotificationPrimer') {
+      const attribute = node.attributes.properties.find(prop => ts.isJsxAttribute(prop) && prop.name.getText(source) === 'onEnable');
+      if (attribute && ts.isJsxAttribute(attribute) && attribute.initializer && ts.isJsxExpression(attribute.initializer)) callback = attribute.initializer.expression;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, 'missing NotificationPrimer onEnable callback');
+  const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  for (const failure of [new Error('synthetic-private-error'), { message: 'synthetic-private-object' }, 'synthetic-private-string']) {
+    const warnings: unknown[][] = [];
+    const calls: unknown[][] = [];
+    const visibility: boolean[] = [];
+    const state = { preferences: { notificationsEnabled: false, trainingTime: '09:00' }, sessions: [{ id: 'synthetic' }] };
+    let updated = state;
+    let ratings = 0;
+    const scope = {
+      // Fixture stub: generation fencing is outside this warning test.
+      bumpReminderGeneration: () => {},
+      console: { warn: (...args: unknown[]) => warnings.push(args) },
+      setShowNotificationPrimer: (value: boolean) => visibility.push(value),
+      requestNotificationPermission: async () => true,
+      setUserState: (fn: (previous: typeof state) => typeof state) => { updated = fn(state); },
+      applyReminderReconciliation: (...args: unknown[]) => { calls.push(args); return Promise.reject(failure); },
+      userState: state,
+      userStateRef: { current: state }, notificationPreferenceGenerationRef: { current: 0 }, revenueCatAccountGenerationRef: { current: 0 },
+      notificationEnabledRequestGenerationRef: { current: 0 },
+      ownerIdRef: { current: 'a' }, authenticatedOwnerIdRef: { current: 'a' }, isAccountBoundaryInProgress: () => false,
+      withNotificationsEnabled: (s: any) => ({ ...s, preferences: { ...(s.preferences || {}), notificationsEnabled: true } }),
+      fireRatingPromptIfPending: () => { ratings++; },
+    };
+    const enable = Function(...Object.keys(scope), code)(...Object.values(scope));
+    enable();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepStrictEqual(visibility, [false]);
+    assert.deepStrictEqual(updated.preferences, { notificationsEnabled: true, notificationsDeferred: false, trainingTime: '09:00' });
+    assert.deepStrictEqual(calls, [['a']]);
+    assert.strictEqual(ratings, 1);
+    assert.deepStrictEqual(warnings, [['[tempo] reminder reconciliation after primer enable failed']]);
+  }
+});
+
+test('account exit rollback warnings omit sensitive errors while preserving recovery outcomes', async () => {
+  const warnings: unknown[][] = [];
+  const boundary: boolean[] = [];
+  const pushes: unknown[][] = [];
+  let snapshotFailure = false;
+  let pushFailure = false;
+  const restore = appRootCallback('restoreActiveRepAfterFailedAccountExit', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    restoreActiveRepSnapshotForCurrentOwner: async () => { if (snapshotFailure) throw new Error('private-snapshot-token'); return true; },
+    ownerIdRef: { current: 'owner' }, authenticatedOwnerIdRef: { current: 'owner' },
+    getSyncUserId: async () => 'owner', observeAuthenticatedOwner: () => {},
+    writeActiveRepForCurrentOwner: async () => true,
+    schedulePersistenceRetry: () => {},
+    setActiveRepBoundaryInProgress: (value: boolean) => boundary.push(value),
+  });
+  const push = async (...args: unknown[]) => { pushes.push(args); if (pushFailure) throw { message: 'private-push-token' }; };
+  assert.strictEqual(await restore({ ownerId: 'owner' }, 'activity', 'time', push), false);
+  assert.deepStrictEqual(warnings, []);
+  snapshotFailure = true;
+  pushFailure = true;
+  assert.strictEqual(await restore({ ownerId: 'owner' }, 'activity', 'time', push), true);
+  assert.deepStrictEqual(pushes, [['activity', 'time'], ['activity', 'time']]);
+  assert.deepStrictEqual(boundary, [false, false]);
+  assert.deepStrictEqual(warnings, [
+    ['[tempo] active rep snapshot restore failed'],
+    ['[tempo] Live Activity row restore failed'],
+  ]);
+});
+
+test('reminder cancellation marker warning omits sensitive errors and retains marker values', async () => {
+  const warnings: unknown[][] = [];
+  const values: boolean[] = [];
+  let fail = false;
+  const record = appRootCallback('recordReminderCancellationOutcome', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setPendingReminderCancellation: async (value: boolean) => {
+      values.push(value);
+      if (fail) throw new Error('private-reminder-token');
+    },
+  });
+  record(true);
+  await Promise.resolve();
+  assert.deepStrictEqual(warnings, []);
+  fail = true;
+  record(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepStrictEqual(values, [false, true]);
+  assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
+});
 
 test('AppRoot ends stale and account-boundary Live Activities through the row-deactivating helper', () => {
   assert.ok(appRoot.includes('void endRepLiveActivity(activityId);'), 'account-boundary clear');
@@ -76,9 +255,10 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   assert.ok(!signedIn.includes('setUserState(prev =>'));
-  assert.ok(signedIn.indexOf('setUserState(next)') < signedIn.indexOf('persistUserState(next, userId)'));
-  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted }') < saveRating.indexOf('setUserStateAndRef(durableState)'));
-  assert.ok(saveRating.indexOf('setUserStateAndRef(durableState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
+  assert.ok(signedIn.indexOf('await saveUserState(next, userId)') >= 0);
+  assert.ok(signedIn.indexOf('await saveUserState(next, userId)') < signedIn.indexOf('setUserStateFromRemote(next)'));
+  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted: completed }') < saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(saveRating.indexOf('setUserStateRaw(durableState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
 
 test('account reconciliation owns the shared cloud authorization lifecycle', () => {
@@ -98,6 +278,35 @@ test('account reconciliation owns the shared cloud authorization lifecycle', () 
 
 // TEM-276: analytics consent is restored once at launch. Sign-out, a rolled-back sign-in and
 // account deletion reset the analytics identity only after the account change succeeded.
+test('analytics consent restore warning hides errors and preserves failure and retry state', async () => {
+  const warnings: unknown[][] = [];
+  const ready: boolean[] = [];
+  const errors: (string | null)[] = [];
+  const choices: boolean[] = [];
+  let failure: unknown = new Error('synthetic-private-error');
+  const load = appRootCallback('loadAnalyticsConsent', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    setAnalyticsConsentReady: (value: boolean) => ready.push(value),
+    setAnalyticsConsentError: (value: string | null) => errors.push(value),
+    setAnalyticsConsentState: (value: boolean) => choices.push(value),
+    restoreAnalyticsConsent: async () => { if (failure) throw failure; return true; },
+  });
+  for (const thrown of [failure, { message: 'synthetic-private-object' }, 'synthetic-private-string']) {
+    failure = thrown;
+    await load();
+  }
+  assert.deepStrictEqual(warnings, Array(3).fill(['[tempo] analytics consent restore failed']));
+  assert.deepStrictEqual(ready, [false, false, false]);
+  assert.deepStrictEqual(choices, []);
+  assert.deepStrictEqual(errors, Array(3).fill([null, 'Could not load your saved analytics choice. Analytics stays off until we can check it.']).flat());
+  failure = null;
+  await load();
+  assert.deepStrictEqual(ready, [false, false, false, false, true]);
+  assert.deepStrictEqual(choices, [true]);
+  assert.strictEqual(errors[errors.length - 1], null);
+  assert.strictEqual(warnings.length, 3);
+});
+
 test('analytics consent and identity follow launch, sign-out, rollback and account deletion', () => {
   const signedOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
@@ -263,7 +472,7 @@ test('rep_saved is emitted only after durable save and excludes emergency surfs'
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const eventIndex = saveRating.indexOf("track('rep_saved'");
   assert.ok(eventIndex > saveRating.indexOf('if (!persisted) throw new Error'));
-  assert.ok(eventIndex > saveRating.indexOf('setUserStateAndRef(durableState)'));
+  assert.ok(eventIndex > saveRating.indexOf('setUserStateRaw(durableState)'));
   assert.ok(saveRating.includes('if (!savedSession.isEmergencyUrge)'));
   assert.ok(saveRating.includes('durationBucket(savedSession.durationSeconds)'));
   assert.ok(saveRating.includes("status === 'completed' ? 'clean' : status === 'failed' ? 'escaped' : status"));
@@ -357,7 +566,7 @@ test('an earlier AppRoot passive effect cannot roll back a later queued user-sta
   const rawWrites: TestState[] = [];
   const setterStart = appRoot.indexOf('const setUserState = useCallback(');
   const helperStart = appRoot.indexOf('const setUserStateAndRef = useCallback(');
-  const setterEnd = appRoot.indexOf('\n  // Which account', setterStart);
+  const setterEnd = appRoot.indexOf('\n  const notificationPreferenceGenerationRef', setterStart);
   assert.ok(setterStart >= 0 && setterEnd > setterStart, 'AppRoot setter source is available');
   const setterSource = appRoot.slice(helperStart >= 0 && helperStart < setterStart ? helperStart : setterStart, setterEnd);
   const compiledSetter = ts.transpileModule(`${setterSource}\nreturn setUserState;`, {
@@ -452,16 +661,17 @@ test('AppRoot raw state replacement synchronizes the ref before writing React st
   assert.strictEqual(userStateRef.current, loadedState);
   assert.strictEqual(reactState, loadedState);
   assert.strictEqual(rawWriteCount, 1);
-  assert.strictEqual((appRoot.match(/setUserStateRaw\(/g) ?? []).length, 1, 'raw React setter is contained by the ref-aware helper');
+  assert.strictEqual((appRoot.slice(helperStart, helperEnd).match(/setUserStateRaw\(/g) ?? []).length, 1, 'the replacement helper writes React state once');
   const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const adoptionStart = signIn.indexOf('const commitSignInAdoption');
   const adoptionEnd = signIn.indexOf('const rollBackAdoption', adoptionStart);
   const adoption = signIn.slice(adoptionStart, adoptionEnd);
   const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
-  assert.ok(adoption.includes('setUserState(next)'), 'owner adoption uses the ref-aware state wrapper');
+  assert.ok(adoption.includes('setUserStateFromRemote(next)'), 'owner adoption uses the ref-aware remote state wrapper');
   assert.ok(!adoption.includes('userStateRef.current = next;'), 'owner adoption cannot replace its prepared state ref with a stale raw value');
-  assert.ok(signIn.includes('setUserStateAndRef(previousState)'), 'failed owner adoption restores state and ref together');
+  assert.ok(signIn.includes('await reloadSavedState()'), 'an abandoned adoption reloads the persisted owner state through the ref-aware setter');
+  assert.ok(signIn.includes('await rollbackIncompleteSignIn('), 'failed sign-in retains the original owner cache');
   assert.ok(signOut.includes('setUserStateAndRef(freshState)'), 'sign-out replaces state and ref together');
   assert.ok(deletion.includes('setUserStateAndRef(freshState)'), 'account deletion replaces state and ref together');
   const plannedRepSave = appRoot.slice(appRoot.indexOf('const persistPlannedReps'), appRoot.indexOf('const handleSavePlannedRep'));
@@ -484,7 +694,8 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(signOut.includes('runAccountReset(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
-  assert.ok(deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true })') < deletion.indexOf('deleteAccount(authorizationCode)'));
+  const prepareIndex = deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId })');
+  assert.ok(prepareIndex >= 0 && prepareIndex < deletion.indexOf('deleteAccount(authorizationCode)'));
   // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
   assert.ok(deletion.includes('runAccountReset(() => completeLocalAccountDeletion(freshState))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
@@ -547,6 +758,89 @@ test('failed sign-out and deletion cancel reset markers before awaiting rep roll
     assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
       < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
   }
+});
+
+async function runDeletionSeam(failing: string) {
+  const start = appRoot.indexOf('    let outcome: Awaited<ReturnType<typeof deleteAccount>>;', appRoot.indexOf('const handleDeleteAccount'));
+  const end = appRoot.indexOf('  }, [clearActiveRepForAccountBoundary', start);
+  assert.ok(start >= 0 && end > start);
+  const source = ts.transpileModule(`async function run() { ${appRoot.slice(start, end)} }`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const events: string[] = [];
+  const warnings: unknown[][] = [];
+  const marker = 'synthetic-private-marker';
+  const { UnconfirmedAccountDeletionError } = require('../src/storage/userStateStore');
+  const operation = (name: string) => async () => {
+    events.push(name);
+    if (name === failing) throw new Error(marker);
+  };
+  const scope = {
+    // Fixture stub: generation fencing is outside this cleanup test.
+    bumpReminderGeneration: () => {},
+    isInitiatingAccountCurrent: async () => true,
+    deleteAccount: async () => { await operation('request')(); return { ok: true }; },
+    authorizationCode: undefined,
+    cancelLocalAccountReset: operation('cancel'),
+    restoreActiveRepAfterFailedAccountExit: async () => { events.push('restore'); return false; },
+    persisted: null, activityId: null, deactivatedAt: null, restorePush: null,
+    Alert: { alert: (...args: string[]) => events.push(args.join(':')) },
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    clearActiveRepForAccountBoundary: operation('memory'),
+    ownerIdRef: { current: 'synthetic-owner' },
+    invalidateCloudAuthorization: () => events.push('invalidate'),
+    resetAchievementUnlockTracking: () => {}, resetAnalyticsIdentity: () => {},
+    persistenceBarrierRef: { current: { runAccountReset: async (fn: () => Promise<void>) => fn() } },
+    completeLocalAccountDeletion: operation('wipe'),
+    freshState: { preferences: {}, sessions: [] },
+    UnconfirmedAccountDeletionError,
+    cacheEpochRef: { current: 0 },
+    schedulePersistenceRetry: () => events.push('retry'),
+    setUserStateAndRef: () => events.push('state'),
+    reconcileNotificationsAfterAccountReplace: () => {
+      events.push('reminders');
+      if (failing === 'reminders') warnings.push(['[tempo] notification reconciliation after account change failed']);
+    },
+    setTrialWelcomeOwner: operation('trial'),
+    supabase: { auth: { signOut: operation('signout') } },
+    setAccountEmail: () => {}, setAccountVerified: () => {}, navigate: () => {},
+    setActiveRepBoundaryInProgress: () => {},
+  };
+  const run = new Function(...Object.keys(scope), `${source}; return run();`);
+  await run(...Object.values(scope));
+  await Promise.resolve();
+  return { events, warnings, marker };
+}
+
+test('thrown deletion request logs no private data and rolls back the prepared reset', async () => {
+  const { events, warnings, marker } = await runDeletionSeam('request');
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion request failed']]);
+  assert.ok(!JSON.stringify(warnings).includes(marker));
+  assert.ok(events.indexOf('cancel') >= 0 && events.indexOf('cancel') < events.indexOf('restore'));
+  assert.ok(events.some(event => event.includes('Could not delete your account. Please try again.')));
+  assert.ok(!events.includes('wipe'));
+});
+
+test('failed deletion cleanup retains the reset for retry and clears deleted-account state in memory', async () => {
+  const { events, warnings, marker } = await runDeletionSeam('wipe');
+  assert.ok(events.includes('wipe'));
+  for (const step of ['retry', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), step);
+  assert.deepStrictEqual(warnings, [['[tempo] deleted-account local wipe failed; retrying']]);
+  assert.ok(!JSON.stringify(warnings).includes(marker));
+});
+
+test('deletion cleanup failures log only fixed messages and continue cleanup', async () => {
+  for (const [failure, message] of [
+    ['memory', '[tempo] deleted-account in-memory active rep cleanup failed'],
+    ['reminders', '[tempo] notification reconciliation after account change failed'],
+    ['trial', '[tempo] trial welcome record clear failed'],
+  ]) {
+    const { events, warnings, marker } = await runDeletionSeam(failure);
+    assert.deepStrictEqual(warnings, [[message]], failure);
+    assert.ok(!JSON.stringify(warnings).includes(marker));
+    for (const step of ['memory', 'wipe', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), `${failure}: ${step}`);
+  }
+  assert.ok(appRoot.includes("console.warn('[tempo] notification reconciliation after account change failed')"));
 });
 
 test('a failed remote account deletion cancels the prepared wipe and restores the rep', () => {
@@ -772,9 +1066,503 @@ test('failed account-exit rollback verifies cache and live owner before restorin
   assert.ok(restore.indexOf('restoreActiveRepSnapshotForCurrentOwner') < restore.indexOf('restore: () => writeActiveRepForCurrentOwner(persisted)'));
 });
 
+test('startup handles unreadable and missing rep statuses differently', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, 'expected the startup recovery callback');
+  let sweeps = 0;
+  const alerts: string[] = [];
+  const bindings = {
+    getSyncUserId: async () => null,
+    observeAuthenticatedOwner: () => {},
+    authenticatedOwnerIdRef: { current: null },
+    activeRepGenerationRef: { current: 1 }, resumeAttemptGeneration: 1, ownerIdRef: { current: null }, resumeAttemptOwner: null,
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    isAccountBoundarySessionCurrent: () => true,
+    resumeDeferredForOwnershipRef: { current: false },
+    resumeFailureRetryCountRef: { current: 0 },
+    readActiveRepStatus: async () => ({ kind: 'unreadable' }),
+    Alert: { alert: (title: string) => { alerts.push(title); } },
+    endOrphanedLiveActivities: () => { sweeps++; },
+    activeRepRecoveryStateRef: { current: 'checking' as string },
+    unreadableRepNoticeShownRef: { current: false },
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  await fn([{ kind: 'unreadable' }, null]);
+  assert.strictEqual(sweeps, 0);
+  assert.deepStrictEqual(alerts, ['Unfinished rep could not be read']);
+  await fn([{ kind: 'missing' }, null]);
+  assert.strictEqual(sweeps, 1);
+});
+
+for (const change of ['generation', 'owner'] as const) test(`a stale unreadable startup result does not alert after ${change} changes`, async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  let release!: () => void;
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const generation = { current: 1 };
+  const owner: { current: string | null } = { current: null };
+  const alerts: string[] = [];
+  const bindings = {
+    getSyncUserId: async () => { entered(); await held; return null; },
+    observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: null },
+    isAccountBoundarySessionCurrent: () => true, ownerIdRef: owner,
+    activeRepGenerationRef: generation, resumeAttemptGeneration: 1, resumeAttemptOwner: null,
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeDeferredForOwnershipRef: { current: false }, resumeFailureRetryCountRef: { current: 0 },
+    Alert: { alert: (title: string) => { alerts.push(title); } },
+    endOrphanedLiveActivities: () => {}, deferResumeForAuthChange: () => {},
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  const running = fn([{ kind: 'unreadable' }, null]);
+  await started;
+  if (change === 'generation') generation.current++;
+  else owner.current = 'account-b';
+  release();
+  await running;
+  assert.deepStrictEqual(alerts, [], 'a stale recovery attempt must not alert about a replaced rep');
+});
+
+test('startup schedules another recovery attempt when initial auth resolution invalidates an unreadable read', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  const generation = { current: 1 };
+  let retries = 0;
+  // Mirrors AppRoot's observeAuthenticatedOwner: a null-to-account change bumps the generation, a same-owner observation does not.
+  const authOwner = { current: null as string | null };
+  const bindings = {
+    getSyncUserId: async () => 'account-a',
+    observeAuthenticatedOwner: (userId: string | null) => { if (authOwner.current !== userId) { authOwner.current = userId; generation.current++; } },
+    authenticatedOwnerIdRef: authOwner, isAccountBoundarySessionCurrent: () => true,
+    ownerIdRef: { current: 'account-a' }, activeRepGenerationRef: generation, resumeAttemptGeneration: 1,
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeAttemptOwner: 'account-a', resumeDeferredForOwnershipRef: { current: false },
+    resumeFailureRetryCountRef: { current: 0 }, deferResumeForAuthChange: () => { retries++; },
+    readActiveRepStatus: async () => ({ kind: 'unreadable' }), Alert: { alert: () => {} },
+    endOrphanedLiveActivities: () => {},
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  await fn([{ kind: 'unreadable' }, 'account-a']);
+  assert.strictEqual(retries, 1);
+});
+
+test('an exhausted unfinished-rep auth retry exposes the manual retry state without allowing a start', () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'deferResumeForAuthChange'
+      && node.initializer && ts.isArrowFunction(node.initializer)) callback = node.initializer;
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback, 'expected the recovery deferral callback');
+  const recovery = { current: 'checking' };
+  const attempted = { current: true };
+  const deferred = { current: false };
+  let retries = 0;
+  const bindings = {
+    activeRepRecoveryStateRef: recovery,
+    resumeAttemptedRef: attempted,
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeDeferredForOwnershipRef: deferred,
+    resumeFailureRetryCountRef: { current: 1 },
+    setResumeRetryVersion: () => { retries++; },
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  fn();
+  assert.strictEqual(recovery.current, 'failed', 'the start gate must offer Retry after its automatic retry is exhausted');
+  assert.strictEqual(attempted.current, false);
+  assert.strictEqual(deferred.current, true);
+  assert.strictEqual(retries, 0, 'deferral must not create an unbounded automatic retry');
+});
+
+test('startup does not report unreadable data if a later serialized read is missing', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  const alerts: string[] = [];
+  let retries = 0;
+  const bindings = {
+    getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: null },
+    isAccountBoundarySessionCurrent: () => true, ownerIdRef: { current: null }, activeRepGenerationRef: { current: 1 },
+    resumeAttemptGeneration: 1, resumeAttemptOwner: null, resumeDeferredForOwnershipRef: { current: false },
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeFailureRetryCountRef: { current: 0 }, readActiveRepStatus: async () => ({ kind: 'missing' }),
+    deferResumeForAuthChange: () => { retries++; },
+    Alert: { alert: (title: string) => { alerts.push(title); } }, endOrphanedLiveActivities: () => {},
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  await fn([{ kind: 'unreadable' }, null]);
+  assert.deepStrictEqual(alerts, []);
+  assert.strictEqual(retries, 1);
+});
+
+test('a superseded readable or missing startup result never applies its screen or sweep', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  const rep = {
+    version: 1, ownerId: 'account-a', screen: 'rate', sessionConfig: { id: 'old-rep' }, repState: 'running',
+    accumulatedMs: 0, runStartMs: 1000, pauses: [], pauseStart: null, parkedThoughts: [], targetMinutes: 25,
+    liveActivityId: null, idleNudgeId: null, leaveMirrorShown: false, leaveStart: null, selectedCategory: null, savedAt: 1000,
+  };
+  // Runs the checked-in AppRoot callback; `bumpDuringLookup` simulates a rep/boundary change while the live owner lookup is pending.
+  const run = async (status: unknown, bumpDuringLookup: boolean): Promise<string[]> => {
+    let releaseLookup!: () => void;
+    const lookup = new Promise<void>(resolve => { releaseLookup = resolve; });
+    const generation = { current: 1 };
+    const events: string[] = [];
+    const bindings = {
+      getSyncUserId: async () => { await lookup; return 'account-a'; },
+      observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: 'account-a' },
+      isAccountBoundarySessionCurrent: () => true, ownerIdRef: { current: 'account-a' }, activeRepGenerationRef: generation,
+      resumeAttemptGeneration: 1, resumeAttemptOwner: 'account-a', resumeDeferredForOwnershipRef: { current: false },
+      resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+      resumeFailureRetryCountRef: { current: 0 }, deferResumeForAuthChange: () => { events.push('retry'); },
+      Alert: { alert: () => {} }, endOrphanedLiveActivities: () => { events.push('sweep'); },
+      isActiveRepOwnedByCurrentUser, activeRepOwnerRef: { current: undefined as unknown }, userStateRef: { current: { sessions: [] } },
+      setActiveSession: () => { events.push('session'); }, setScreen: (screen: string) => { events.push(`screen:${screen}`); },
+      activeRepRecoveryStateRef: { current: 'checking' as string },
+    };
+    // Evaluate only the checked-in AppRoot callback, never user-provided source.
+    const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+    const running = fn([status, 'account-a']);
+    if (bumpDuringLookup) generation.current++;
+    releaseLookup();
+    await running;
+    return events;
+  };
+  assert.deepStrictEqual(await run({ kind: 'readable', rep }, true), ['retry'], 'a superseded readable result must not navigate');
+  assert.deepStrictEqual(await run({ kind: 'readable', rep }, false), ['session', 'screen:rate'], 'control: an unchanged readable result still resumes');
+  assert.deepStrictEqual(await run({ kind: 'missing' }, true), ['retry'], 'a superseded missing result must not sweep activities');
+  assert.deepStrictEqual(await run({ kind: 'missing' }, false), ['sweep'], 'control: an unchanged missing result still sweeps');
+});
+
+test('startup defers a readable rep when authenticated and cached owners differ without resetting its retry budget', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  const budget = { current: 1 };
+  const events: string[] = [];
+  const bindings = {
+    getSyncUserId: async () => 'account-a', observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: 'account-a' },
+    isAccountBoundarySessionCurrent: (expected: string, observed: string, live: string) => expected === observed && expected === live,
+    ownerIdRef: { current: 'account-b' }, activeRepGenerationRef: { current: 1 }, resumeAttemptGeneration: 1,
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeAttemptOwner: 'account-b', resumeDeferredForOwnershipRef: { current: false }, resumeFailureRetryCountRef: budget,
+    resumeAttemptedRef: { current: true },
+    deferResumeForAuthChange: () => { events.push(`deferred:${budget.current}`); },
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  await fn([{ kind: 'readable', rep: { ownerId: 'account-a' } }, 'account-a']);
+  assert.deepStrictEqual(events, ['deferred:1']);
+});
+
+test('a delayed failed recovery attempt cannot close the gate after a newer attempt succeeds', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect'
+      && ts.isArrowFunction(node.arguments[0])
+      && node.arguments[0].getText(source).includes('Promise.all([readActiveRepStatus(), authOwnerPromise])')) effect = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(effect);
+  let rejectOld!: (error: Error) => void;
+  const oldRead = new Promise<never>((_, reject) => { rejectOld = reject; });
+  let reads = 0;
+  const gate = { current: 'checking' };
+  const attempted = { current: false };
+  const bindings = {
+    loading: false, resumeAttemptedRef: attempted, activeRepRecoveryStateRef: gate,
+    resumeAttemptSequenceRef: { current: 0 },
+    resumeDeferredForOwnershipRef: { current: true }, resumeFailureRetryCountRef: { current: 0 },
+    setResumeRetryVersion: () => {}, isSupabaseConfigured: false,
+    activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
+    readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
+    getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
+    endOrphanedLiveActivities: () => {}, console: { error: () => {}, warn: () => {} },
+  };
+  // Evaluate only the checked-in effect, never user-provided source.
+  const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
+  run();
+  attempted.current = false; // Models a verified-owner callback reopening a deferred check while the old read is pending.
+  run();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(gate.current, 'settled', 'the newer check must complete first');
+  rejectOld(new Error('old read failed'));
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(gate.current, 'settled', 'the older failure must not undo the newer result');
+  assert.strictEqual(attempted.current, true, 'the older failure must not reset the newer attempt latch');
+});
+
+test('a delayed successful recovery attempt cannot repeat cleanup after a newer attempt succeeds', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect'
+      && ts.isArrowFunction(node.arguments[0])
+      && node.arguments[0].getText(source).includes('Promise.all([readActiveRepStatus(), authOwnerPromise])')) effect = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(effect);
+  let releaseOld!: (status: { kind: string }) => void;
+  const oldRead = new Promise<{ kind: string }>(resolve => { releaseOld = resolve; });
+  let reads = 0;
+  let sweeps = 0;
+  const attempted = { current: false };
+  const bindings = {
+    loading: false, resumeAttemptedRef: attempted, activeRepRecoveryStateRef: { current: 'checking' },
+    resumeAttemptSequenceRef: { current: 0 }, resumeDeferredForOwnershipRef: { current: true },
+    resumeFailureRetryCountRef: { current: 0 }, setResumeRetryVersion: () => {}, isSupabaseConfigured: false,
+    activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
+    readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
+    getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
+    endOrphanedLiveActivities: () => { sweeps++; }, console: { error: () => {}, warn: () => {} },
+  };
+  // Evaluate only the checked-in effect, never user-provided source.
+  const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
+  run();
+  attempted.current = false; // Models a verified-owner callback reopening the deferred check.
+  run();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(sweeps, 1, 'the newer missing-result check must complete');
+  releaseOld({ kind: 'missing' });
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(sweeps, 1, 'the older result must not repeat cleanup');
+
+  let releaseLookup!: () => void;
+  let enteredLookup!: () => void;
+  const lookupEntered = new Promise<void>(resolve => { enteredLookup = resolve; });
+  const heldLookup = new Promise<void>(resolve => { releaseLookup = resolve; });
+  let lookups = 0;
+  let lookupSweeps = 0;
+  const secondAttempted = { current: false };
+  const secondBindings = {
+    ...bindings,
+    resumeAttemptedRef: secondAttempted,
+    resumeAttemptSequenceRef: { current: 0 },
+    readActiveRepStatus: async () => ({ kind: 'missing' }),
+    getSyncUserId: async () => { if (++lookups === 1) { enteredLookup(); await heldLookup; } return null; },
+    endOrphanedLiveActivities: () => { lookupSweeps++; },
+  };
+  // Evaluate only the checked-in effect, with a held owner lookup for the old attempt.
+  const runWithLookup = new Function(...Object.keys(secondBindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(secondBindings));
+  runWithLookup();
+  await lookupEntered;
+  secondAttempted.current = false;
+  runWithLookup();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(lookupSweeps, 1, 'the newer attempt must finish while the old lookup is held');
+  releaseLookup();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.strictEqual(lookupSweeps, 1, 'the older lookup must not repeat cleanup');
+});
+
+test('persistent already-saved snapshot clear failure schedules only one automatic recovery retry', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let effect: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect'
+      && ts.isArrowFunction(node.arguments[0])
+      && node.arguments[0].getText(source).includes('Promise.all([readActiveRepStatus(), authOwnerPromise])')) effect = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(effect);
+  let retries = 0;
+  let writes = 0;
+  const gate = { current: 'checking' };
+  const attempted = { current: false };
+  const retryCount = { current: 0 };
+  const rep = { ownerId: null, sessionConfig: { id: 'saved-rep' } };
+  const bindings = {
+    loading: false, resumeAttemptedRef: attempted, activeRepRecoveryStateRef: gate,
+    resumeAttemptSequenceRef: { current: 0 }, resumeDeferredForOwnershipRef: { current: false },
+    resumeFailureRetryCountRef: retryCount, setResumeRetryVersion: () => { retries++; }, isSupabaseConfigured: false,
+    activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
+    readActiveRepStatus: async () => ({ kind: 'readable', rep }), getSyncUserId: async () => null,
+    observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true, isActiveRepOwnedByCurrentUser,
+    activeRepOwnerRef: { current: undefined }, userStateRef: { current: { sessions: [{ id: 'saved-rep' }] } },
+    writeActiveRep: async () => { writes++; throw new Error('storage unavailable'); },
+    console: { error: () => {}, warn: () => {} },
+  };
+  // Evaluate only the checked-in recovery effect, never user-provided source.
+  const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
+  for (let i = 0; i < 3; i++) {
+    run();
+    for (let j = 0; j < 12; j++) await Promise.resolve();
+  }
+  assert.strictEqual(writes, 3, 'each explicitly invoked attempt reaches the fake clear');
+  assert.strictEqual(retries, 1, 'repeated storage failures must not schedule an unbounded automatic retry');
+  assert.strictEqual(gate.current, 'failed');
+  assert.strictEqual(retryCount.current, 1);
+});
+
+test('startup keeps starts blocked until an already-saved rep snapshot is cleared', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  let release!: () => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const recovery = { current: 'checking' };
+  const bindings = {
+    getSyncUserId: async () => 'account-a', observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: 'account-a' },
+    isAccountBoundarySessionCurrent: () => true, ownerIdRef: { current: 'account-a' }, activeRepGenerationRef: { current: 1 },
+    resumeAttemptGeneration: 1, resumeAttemptOwner: 'account-a', resumeDeferredForOwnershipRef: { current: false },
+    resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+    resumeFailureRetryCountRef: { current: 0 }, activeRepRecoveryStateRef: recovery, activeRepOwnerRef: { current: undefined },
+    isActiveRepOwnedByCurrentUser, userStateRef: { current: { sessions: [{ id: 'saved-rep' }] } },
+    writeActiveRep: async () => { started(); await held; },
+    writeActiveRepWithNotice: async () => { started(); await held; },
+  };
+  // Evaluate only the checked-in AppRoot callback, never user-provided source.
+  const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  const running = fn([{ kind: 'readable', rep: { ownerId: 'account-a', sessionConfig: { id: 'saved-rep' } } }, 'account-a']);
+  await entered;
+  assert.strictEqual(recovery.current, 'checking', 'a pending snapshot clear must not unlock starting another rep');
+  release();
+  await running;
+  assert.strictEqual(recovery.current, 'settled');
+  recovery.current = 'checking';
+  bindings.writeActiveRep = async () => { throw new Error('snapshot clear failed'); };
+  // Evaluate the same checked-in callback again with a rejecting fake write.
+  const failing = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+  await assert.rejects(failing([{ kind: 'readable', rep: { ownerId: 'account-a', sessionConfig: { id: 'saved-rep' } } }, 'account-a']), /snapshot clear failed/);
+  assert.strictEqual(recovery.current, 'checking', 'a failed clear must not settle the gate before the recovery catch handles it');
+});
+
+test('start paths wait for the unfinished-rep check before doing anything', () => {
+  const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
+  const gate = startSession.indexOf("activeRepRecoveryStateRef.current !== 'settled'");
+  const guard = startSession.indexOf('const block = loading || isAccountBoundaryInProgress()');
+  assert.ok(gate >= 0 && guard >= 0 && gate < guard, 'handleStartSession must check the recovery gate before its other guards');
+  const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
+  assert.ok(ritualStart.indexOf("activeRepRecoveryStateRef.current !== 'settled'") >= 0, 'Ritual start must check the recovery gate');
+});
+
+test('the unfinished-rep check marks itself checking, settles on terminal outcomes, and reports failures', () => {
+  const recovery = appRoot.slice(appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'), appRoot.indexOf('const handleTimerProgressChange'));
+  assert.match(recovery, /activeRepRecoveryStateRef\.current = 'checking';/);
+  assert.match(recovery, /activeRepRecoveryStateRef\.current = 'failed';/);
+  assert.match(recovery, /activeRepRecoveryStateRef\.current = 'settled';/);
+});
+
+test('a deferred unfinished-rep check keeps starts blocked, while terminal outcomes settle them', async () => {
+  const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback: ts.ArrowFunction | undefined;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'then'
+      && node.expression.expression.getText(source) === 'Promise.all([readActiveRepStatus(), authOwnerPromise])'
+      && ts.isArrowFunction(node.arguments[0])) callback = node.arguments[0];
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  assert.ok(callback);
+  const rep = {
+    version: 1, ownerId: 'account-a', screen: 'rate', sessionConfig: { id: 'old-rep' }, repState: 'running',
+    accumulatedMs: 0, runStartMs: 1000, pauses: [], pauseStart: null, parkedThoughts: [], targetMinutes: 25,
+    liveActivityId: null, idleNudgeId: null, leaveMirrorShown: false, leaveStart: null, selectedCategory: null, savedAt: 1000,
+  };
+  const run = async (status: unknown, boundaryCurrent: boolean): Promise<string> => {
+    const recovery = { current: 'checking' as string };
+    const bindings = {
+      getSyncUserId: async () => 'account-a', observeAuthenticatedOwner: () => {}, authenticatedOwnerIdRef: { current: 'account-a' },
+      isAccountBoundarySessionCurrent: () => boundaryCurrent, ownerIdRef: { current: 'account-a' }, activeRepGenerationRef: { current: 1 },
+      resumeAttemptGeneration: 1, resumeAttemptOwner: 'account-a', resumeDeferredForOwnershipRef: { current: false },
+      resumeAttemptSequenceRef: { current: 1 }, resumeAttemptSequence: 1,
+      resumeFailureRetryCountRef: { current: 0 }, deferResumeForAuthChange: () => {}, Alert: { alert: () => {} },
+      endOrphanedLiveActivities: () => {}, isActiveRepOwnedByCurrentUser, activeRepOwnerRef: { current: undefined as unknown },
+      userStateRef: { current: { sessions: [] } }, setActiveSession: () => {}, setScreen: () => {},
+      writeActiveRepWithNotice: async () => {}, clearActiveRepForAccountBoundary: async () => {},
+      activeRepRecoveryStateRef: recovery,
+    };
+    // Evaluate only the checked-in AppRoot callback, never user-provided source.
+    const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
+    await fn([status, 'account-a']);
+    return recovery.current;
+  };
+  assert.strictEqual(await run({ kind: 'missing' }, true), 'settled');
+  assert.strictEqual(await run({ kind: 'readable', rep }, true), 'settled');
+  assert.strictEqual(await run({ kind: 'missing' }, false), 'checking', 'a deferred check must keep starts blocked');
+});
+
+test('startup distinguishes unreadable active-rep data before sweeping orphaned activities', () => {
+  const recovery = appRoot.slice(appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'), appRoot.indexOf('const handleTimerProgressChange'));
+  assert.match(recovery, /Promise\.all\(\[readActiveRepStatus\(\), authOwnerPromise\]\)/);
+  const unreadable = recovery.indexOf("if (repStatus.kind === 'unreadable')");
+  const sweep = recovery.indexOf('endOrphanedLiveActivities(null)');
+  assert.ok(unreadable >= 0 && unreadable < sweep);
+  assert.match(recovery.slice(unreadable, sweep), /return;/);
+});
+
 test('startup rep recovery rechecks the live owner after storage and auth reads settle', () => {
   const recovery = appRoot.slice(
-    appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'),
+    appRoot.indexOf('Promise.all([readActiveRepStatus(), authOwnerPromise])'),
     appRoot.indexOf('const handleTimerProgressChange'),
   );
   const liveOwnerCheck = recovery.indexOf('await getSyncUserId()');
@@ -787,7 +1575,7 @@ test('startup rep recovery rechecks the live owner after storage and auth reads 
 
 test('a failed startup active-rep read resets the guard so a later effect can retry', () => {
   const recovery = appRoot.slice(
-    appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'),
+    appRoot.indexOf('Promise.all([readActiveRepStatus(), authOwnerPromise])'),
     appRoot.indexOf('const handleTimerProgressChange'),
   );
   const firstCatch = recovery.slice(
@@ -799,7 +1587,7 @@ test('a failed startup active-rep read resets the guard so a later effect can re
   assert.ok(firstCatch.includes('resumeDeferredForOwnershipRef.current = true'));
   assert.ok(!firstCatch.includes('endOrphanedLiveActivities(null)'));
   assert.ok(recovery.includes('resumeRetryVersion'));
-  assert.ok(recovery.includes('}, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRepWithNotice]'));
+  assert.ok(recovery.includes('}, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRep, writeActiveRepWithNotice]'));
 });
 
 // TEM-318: Rate's save applies the Clean guard before the saved status is read. A wiring check,
@@ -813,7 +1601,7 @@ test('Rate save guards Clean with a non-Clean fallback before it reads the saved
 
 test('completed reps become durable before their rate recovery snapshot is cleared', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
-  const resume = appRoot.slice(appRoot.indexOf('Promise.all([loadActiveRep(), authOwnerPromise])'), appRoot.indexOf('const handleTimerProgressChange'));
+  const resume = appRoot.slice(appRoot.indexOf('Promise.all([readActiveRepStatus(), authOwnerPromise])'), appRoot.indexOf('const handleTimerProgressChange'));
   const alreadySavedIdCheck = resume.indexOf('const persistedId = persisted.sessionConfig.id');
   assert.match(saveRating, /const handleSaveRating = async/);
   assert.ok(saveRating.indexOf('const durableOwnerId = ownerIdRef.current') < saveRating.indexOf('runExact('));
@@ -821,11 +1609,11 @@ test('completed reps become durable before their rate recovery snapshot is clear
   assert.ok(alreadySavedIdCheck >= 0 && alreadySavedIdCheck < resume.indexOf("if (persisted.screen === 'rate')"));
   assert.ok(alreadySavedIdCheck < resume.indexOf("if (persisted.screen !== 'timer')"));
   assert.ok(resume.indexOf('userStateRef.current.sessions.some(session => session.id === persistedId)') > alreadySavedIdCheck);
-  assert.ok(resume.indexOf('await writeActiveRepWithNotice(null)', alreadySavedIdCheck) > alreadySavedIdCheck);
+  assert.ok(resume.indexOf('await writeActiveRep(null)', alreadySavedIdCheck) > alreadySavedIdCheck);
 });
 
 test('ordinary local persistence reports failures and retries pending state on foreground', () => {
-  assert.match(appRoot, /persistUserState\(userState, ownerIdRef\.current\)\.catch/);
+  assert.match(appRoot, /persistUserState\(ownerIdRef\.current\)\.catch/);
   assert.match(appRoot, /persistenceBarrierRef\.current\.retry\(\)/);
 });
 
@@ -903,7 +1691,9 @@ test('unrelated preference edits do not reschedule notification work', () => {
   const updateEnd = appRoot.indexOf('const handleExportData', updateStart);
   const update = appRoot.slice(updateStart, updateEnd);
   assert.match(update, /const notificationSettingsChanged = enabledChanged \|\| scheduledRepsChanged \|\| trainingDaysChanged \|\| trainingTimeChanged;/);
-  assert.match(update, /if \(!notificationSettingsChanged \|\| !enabled \|\| !enabledChanged\) return;/);
+  assert.match(update, /if \(!notificationSettingsChanged\) return;/);
+  assert.match(update, /if \(!enabled \|\| !enabledChanged\) \{/);
+  assert.match(update, /void applyReminderReconciliation\(ownerAtChange\)/);
 
   const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
   const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
@@ -1015,7 +1805,8 @@ test('sign-in account adoption commits from active-rep cleanup after its owner g
   const adoption = signIn.indexOf('cloudSyncAuthorizationRef.current.verify(userId)', commit);
   const handlerEnd = signIn.indexOf('const handleStandardSignIn', cleanup);
 
-  assert.ok(commit >= 0 && cleanup > commit && adoption > cleanup);
+  assert.ok(commit >= 0 && cleanup > commit && adoption > commit && adoption < cleanup);
+  assert.match(signIn.slice(commit, cleanup), /ownerIdRef\.current !== previousOwner/);
   assert.doesNotMatch(signIn.slice(cleanup, handlerEnd), /await getSyncUserId\(\)/);
 });
 
@@ -1102,7 +1893,7 @@ test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arr
 test('rating prompt wiring waits for the durable rep save and records its app version', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const durableAt = saveRating.indexOf('await saveUserState(durableState, durableOwnerId)');
-  const saveAt = saveRating.indexOf('setUserStateAndRef(durableState)');
+  const saveAt = saveRating.indexOf('setUserStateRaw(durableState)');
   const queueAt = saveRating.indexOf('shouldQueueAppStoreRating(');
   const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const dashboardTab'));
 

@@ -28,6 +28,12 @@ function sliceFrom(source: string, marker: string, length = 900): string {
   return source.slice(index, index + length);
 }
 
+function assertInOrder(source: string, first: string, second: string): void {
+  const a = source.indexOf(first);
+  const b = source.indexOf(second);
+  assert.ok(a >= 0 && b > a, `expected ${second} after ${first}`);
+}
+
 test('resetAchievementUnlockTracking is declared once and resets both F-099 tracking refs', () => {
   assert.match(
     appRoot,
@@ -55,10 +61,12 @@ test('handleSignedIn adopts tracking for a DIFFERENT account\'s verified sign-in
   const end = appRoot.indexOf('const handleStandardSignIn', start);
   assert.ok(start >= 0 && end > start, 'expected the complete sign-in handler');
   const block = appRoot.slice(start, end);
+  const callback = block.indexOf('const commitSignInAdoption = () => {');
   const cleanup = block.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)');
-  const adoption = block.indexOf('cloudSyncAuthorizationRef.current.verify(userId)');
-  assert.ok(cleanup >= 0 && adoption > cleanup, 'tracking changes only after guarded account cleanup and adoption');
-  assert.match(block, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
+  assert.ok(callback >= 0 && cleanup > callback, 'account cleanup must receive the guarded adoption callback');
+  const adoption = block.slice(callback, cleanup);
+  assertInOrder(adoption, 'if (authFlowGenerationRef.current !== currentAuthFlowToken', 'cloudSyncAuthorizationRef.current.verify(userId)');
+  assertInOrder(adoption, 'cloudSyncAuthorizationRef.current.verify(userId)', 'if (!sameOwner) adoptAchievementUnlockTrackingForNewOwner();');
 });
 
 // Boundary 2 of 5: handleSignOut, replacing local state with the anonymous/local identity.

@@ -10,7 +10,7 @@ import {
   type CacheOwner,
   type UserStateStorageBackend,
 } from '../src/storage/userStateStore';
-import type { UserState } from '../src/shared/types';
+import type { PlannedRep, UserState } from '../src/shared/types';
 import { createCloudSyncAuthorization, isCurrentAuthorizedUser } from '../src/supabase/cloudSyncAuthorization';
 import { mergeState } from '../src/supabase/merge';
 
@@ -50,6 +50,7 @@ const STATE_A0: UserState = { sessions: [], shutdownNotes: [], onboardingComplet
 const STATE_A1: UserState = { sessions: [], shutdownNotes: [], onboardingComplete: true, preferences: { focusGoal: 'a-unsaved-edit' } };
 const STATE_B: UserState = { sessions: [], shutdownNotes: [], onboardingComplete: true, preferences: { focusGoal: 'b-cloud' } };
 const STATE_A_REMOTE: UserState = { sessions: [], shutdownNotes: [], onboardingComplete: true, preferences: { focusGoal: 'a-other-device' } };
+const UNCOMMITTED_PLAN: PlannedRep = { id: 'uncommitted', dayKey: '2026-11-07', goal: 'Draft study notes', durationMinutes: 25, mode: 'Moderate', depth: 'Deep', createdAt: 1000, updatedAt: 1000 };
 
 const valueOf = (state: UserState) => state.preferences?.focusGoal ?? 'none';
 const envelope = (state: UserState, owner: Owner) => JSON.stringify({ version: 2, state, ownerId: owner });
@@ -65,6 +66,8 @@ class MemoryBackend implements UserStateStorageBackend {
     this.failingKey = key;
     this.failuresLeft = times;
   }
+
+  async getAllKeys(): Promise<readonly string[]> { return [...this.values.keys()]; }
 
   async getItem(key: string): Promise<string | null> {
     return this.values.get(key) ?? null;
@@ -113,6 +116,7 @@ function createAccountHarness() {
   const saveAttempts: Array<{ owner: Owner; value: string; ok: boolean }> = [];
   const alerts: string[] = [];
   const warnings: string[] = [];
+  const showActiveRepWriteFailure = (error?: unknown) => { alerts.push(`Storage error: ${String(error ?? '')}`); };
   const disk = { failSaves: 0, pause: null as Promise<void> | null, writesStarted: 0 };
   // The live auth session as Supabase reports it, and the reconciliation the next sign-in returns.
   const session = { userId: 'a' as string | null };
@@ -145,15 +149,17 @@ function createAccountHarness() {
 
   const warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
 
-  const persistUserState = instantiate<(state: UserState, owner: Owner) => Promise<boolean | void>>(
+  const persistUserState = instantiate<(owner: Owner) => Promise<boolean | void>>(
     sliceAppRoot('  const persistUserState = ', '  const schedulePersistenceRetry = ', 'persistUserState'),
     {
       useCallback: identity,
       persistenceBarrierRef,
       ownerIdRef,
+      userStateRef,
       revenueCatAccountGenerationRef,
       isAccountBoundaryInProgress: () => boundaryRef.current,
       saveUserState,
+      showActiveRepWriteFailure,
     },
   );
 
@@ -164,6 +170,7 @@ function createAccountHarness() {
       persistenceRetryTimerRef,
       persistenceRetryCountRef,
       persistenceRetryMountedRef,
+      showActiveRepWriteFailure,
       ownerIdRef,
       activeRepGenerationRef,
       persistenceBarrierRef,
@@ -183,7 +190,7 @@ function createAccountHarness() {
   const flushCommit = () => {
     if (!pendingCommit) return Promise.resolve();
     pendingCommit = null;
-    return persistUserState(userStateRef.current, ownerIdRef.current).catch(() => schedulePersistenceRetry());
+    return persistUserState(ownerIdRef.current).catch(() => schedulePersistenceRetry());
   };
 
   const isCurrentAccountExitOwner = instantiate<(expected: string | null) => Promise<boolean>>(
@@ -225,6 +232,7 @@ function createAccountHarness() {
 
   const sharedDeps = {
     useCallback: identity,
+    showActiveRepWriteFailure,
     ownerIdRef,
     userStateRef,
     authenticatedOwnerIdRef,
@@ -238,22 +246,24 @@ function createAccountHarness() {
     setActiveRepBoundaryInProgress,
     setUserStateAndRef,
     setUserState: setUserStateAndRef,
+    // In React the remote setter updates state and the following commit refreshes the ref.
+    setUserStateFromRemote: (next: UserState | ((previous: UserState) => UserState)) => {
+      setUserStateAndRef(typeof next === 'function' ? next(userStateRef.current) : next);
+    },
     invalidateCloudAuthorization: () => cloudSyncAuthorizationRef.current.invalidate(),
     setCloudSyncStatus: () => {},
     setAccountEmail: () => {},
     setAccountVerified: () => {},
     navigate: () => {},
     schedulePersistenceRetry,
+    saveUserState,
     resetAchievementUnlockTracking: () => {},
     resetAnalyticsIdentity: () => {},
-    // Mirrors the real boundary: the commit runs while the boundary is active, and only then does the boundary end.
+    reconcileNotificationsAfterAccountReplace: () => {},
+    // No active rep exists in this harness. Mirror AppRoot's fast path: commit
+    // directly without raising the account-boundary flag.
     clearActiveRepForAccountBoundary: async (_userId: string | null, _force: boolean, _known: unknown, commit?: () => void) => {
-      boundaryRef.current = true;
-      try {
-        commit?.();
-      } finally {
-        boundaryRef.current = false;
-      }
+      commit?.();
     },
     writeActiveRep: async () => {},
     loadActiveRep: async () => null,
@@ -301,7 +311,7 @@ function createAccountHarness() {
     { ...sharedDeps, setTrialWelcomeOwner: async () => {} },
   );
   const rollbackIncompleteSignIn = instantiate<(token: number, expectedUserId?: string) => Promise<boolean>>(
-    sliceAppRoot('  const rollbackIncompleteSignIn = ', '  // After a successful sign-in', 'rollbackIncompleteSignIn'),
+    sliceAppRoot('  const rollbackIncompleteSignIn = ', '  // Cancels any reminders scheduled for the account/state being replaced', 'rollbackIncompleteSignIn'),
     sharedDeps,
   );
   const handleSignedIn = instantiate<(options?: { expectedUserId?: string; navigateOnSuccess?: boolean; authFlowToken?: number }) => Promise<boolean>>(
@@ -332,6 +342,7 @@ function createAccountHarness() {
       setUserState: (update: (state: UserState) => UserState) => setUserStateAndRef(update(userStateRef.current)),
       saveUserState, isAccountBoundaryInProgress: () => boundaryRef.current,
       schedulePersistenceRetry, Alert: { alert: () => {} }, console: { warn },
+      showActiveRepWriteFailure,
     },
   );
 
@@ -377,7 +388,7 @@ function createAccountHarness() {
     /** Fires scheduled retry timers in order, including timers that the retries schedule themselves. */
     async fireRetryTimers(maxFires = 6) {
       for (let fired = 0; timers.length > 0; fired += 1) {
-        assert.ok(fired < maxFires, 'retry timers did not settle');
+        assert.ok(fired < maxFires, `retry timers did not settle: ${JSON.stringify({ pending: barrier.hasPending(), retained: barrier.hasRetainedFailure(), owner: ownerIdRef.current, auth: session.userId, attempts: saveAttempts, alerts, warnings })}`);
         timers.shift()!.callback();
         await settle();
       }
@@ -486,7 +497,7 @@ test('failed sign-in repairs an in-flight uncommitted plan under the retained ca
   let release!: () => void;
   h.disk.pause = new Promise<void>(resolve => { release = resolve; });
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => h.activeRepGenerationRef.current === generation);
   await settle();
   assert.strictEqual(h.barrier.hasPending(), true, 'the plan write is in flight');
   assert.strictEqual(h.disk.writesStarted, 1, 'the plan reached the storage callback');
@@ -521,7 +532,7 @@ test('failed reconciliation returning to the cache owner retains its pending edi
 });
 
 for (const action of ['sign-out', 'deletion'] as const) {
-  test(`${action} completes its actual boundary handler after an in-flight save fails`, async () => {
+  test(`${action} keeps the account intact while an in-flight save is pending`, async () => {
     const h = createAccountHarness();
     await h.seedCache(STATE_A0, 'a');
     let release!: () => void;
@@ -529,22 +540,23 @@ for (const action of ['sign-out', 'deletion'] as const) {
     h.disk.failSaves = 1;
     h.commitOnly(STATE_A1);
     const inFlightEdit = h.flushCommit();
+    await settle();
     const handler = action === 'sign-out' ? h.handleSignOut() : h.handleDeleteAccount();
-    for (let i = 0; i < 10 && h.ownerIdRef.current !== null; i += 1) await new Promise(resolve => setImmediate(resolve));
-    assert.strictEqual(h.ownerIdRef.current, null, 'handler must reach its reset');
+    await handler;
+    assert.strictEqual(h.ownerIdRef.current, 'a', 'pending changes must keep their account owner');
+    assert.strictEqual(h.userStateRef.current, STATE_A1);
+    assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'));
+    assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), false);
+    assert.match(h.alerts[0], action === 'sign-out' ? /^Still saving:/ : /^Account deletion unavailable:/);
+    h.disk.pause = null;
     release();
     await inFlightEdit;
-    await handler;
-    h.disk.pause = null;
-
-    assert.strictEqual(h.boundaryRef.current, false, 'the boundary ended');
-    assert.strictEqual(h.barrier.hasPending(), false, 'the failed edit was superseded, not retried');
-    assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(FRESH_SIGNED_OUT, null));
-    assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), false, 'the reset marker was cleared');
-    assert.deepStrictEqual(successfulSaves(h), [], 'no account-a write succeeded before or after the reset');
-    assert.deepStrictEqual(h.alerts, []);
+    assert.strictEqual(h.barrier.hasPending(), true, 'the failed write is retained');
     await h.fireRetryTimers();
-    assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(FRESH_SIGNED_OUT, null), 'no stale write after the reset');
+    assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A1, 'a'));
+    assert.deepStrictEqual(successfulSaves(h), ['a:a-unsaved-edit']);
+    assert.strictEqual(h.barrier.hasPending(), false);
+    assert.strictEqual(h.boundaryRef.current, false);
   });
 }
 
@@ -561,11 +573,14 @@ test('a rejected sign-out keeps the cache and unsaved edit, and the edit is writ
   assert.strictEqual(h.boundaryRef.current, false);
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'), 'the disk still holds the saved cache');
   assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), false, 'a cancelled reset leaves no pending marker');
-  assert.deepStrictEqual(h.alerts, ['Sign-out failed: Sign-out failed. Your session was kept.']);
+  assert.deepStrictEqual(h.alerts, ['Still saving: Keep Tempo open until your changes are saved, then try signing out again. If saving does not finish, contact support@focustempo.app.']);
 
   await h.fireRetryTimers();
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A1, 'a'));
   assert.strictEqual(h.barrier.hasPending(), false);
+  await h.handleSignOut();
+  assert.strictEqual(h.ownerIdRef.current, 'a', 'a rejected auth sign-out retains its cache');
+  assert.deepStrictEqual(h.alerts.slice(-1), ['Sign-out failed: Sign-out failed. Your session was kept.']);
 });
 
 test('a failed reset keeps its marker and stays ahead of the fresh-state write that follows it', async () => {
@@ -625,7 +640,7 @@ test('a switch is cancelled when the current account edit cannot be saved, and t
   assert.strictEqual(h.ownerIdRef.current, 'a', 'the cache still belongs to account a');
   assert.strictEqual(h.userStateRef.current, STATE_A1, 'the unsaved edit stays in memory');
   assert.strictEqual(h.alerts.length, 1);
-  assert.match(h.alerts[0], /^Sign-in incomplete: Tempo could not finish saving local data/);
+  assert.match(h.alerts[0], /^Sign-in incomplete: Sign-in could not save your account data/);
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'), 'nothing for account b reached the disk');
 
   await h.fireRetryTimers();
@@ -679,7 +694,7 @@ test('retained cache repairs after auth changes away and back to the same owner'
   const gate = deferred();
   h.disk.pause = gate.promise;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => h.activeRepGenerationRef.current === generation);
   await settle();
   assert.strictEqual(h.disk.writesStarted, 1);
   h.observeAuthSession('b');
@@ -693,25 +708,26 @@ test('retained cache repairs after auth changes away and back to the same owner'
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'));
 });
 
-test('rejected real sign-out repairs a plan whose write crossed the boundary', async () => {
+test('pending plan save blocks sign-out and safely finishes under its original owner', async () => {
   const h = createAccountHarness();
   await h.seedCache(STATE_A0, 'a');
   const gate = deferred();
   h.disk.pause = gate.promise;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => h.activeRepGenerationRef.current === generation);
   await settle();
   assert.strictEqual(h.disk.writesStarted, 1);
   h.signOutOutcome.current = { ok: false, message: 'session retained' };
   await h.handleSignOut();
   assert.strictEqual(h.ownerIdRef.current, 'a');
   assert.strictEqual(h.boundaryRef.current, false);
-  assert.ok(h.activeRepGenerationRef.current > generation);
+  assert.strictEqual(h.activeRepGenerationRef.current, generation, 'the guard must not interrupt the pending plan');
+  assert.match(h.alerts[0], /^Still saving:/);
   h.disk.pause = null;
   gate.release();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, true);
   await settle();
-  assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'));
+  assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope({ ...STATE_A0, plannedReps: [UNCOMMITTED_PLAN] }, 'a'));
 });
 
 test('verified real replacement waits for the running plan then leaves only account b on disk', async () => {
@@ -720,7 +736,7 @@ test('verified real replacement waits for the running plan then leaves only acco
   const gate = deferred();
   h.disk.pause = gate.promise;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => h.activeRepGenerationRef.current === generation);
   await settle();
   h.observeAuthSession('b');
   h.reconciliation.current = { verified: true, userId: 'b', sameOwner: false, remote: STATE_B };
@@ -749,7 +765,7 @@ test('pending repair survives failed sign-in when the cache is retained', async 
   h.disk.pause = write.promise;
   let draftOpen = true;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
   await settle();
   const blocked = h.barrier.runExact(() => blocker.promise);
   draftOpen = false;
@@ -776,7 +792,7 @@ test('sign-in flush waits for repair of the running uncommitted plan', async () 
   const write = deferred();
   h.disk.pause = write.promise;
   let draftOpen = true;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => draftOpen);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => draftOpen);
   await settle();
   h.reconciliation.current = { verified: true, userId: 'a', sameOwner: true, remote: STATE_A_REMOTE };
   const signingIn = h.handleSignedIn({ expectedUserId: 'a' });
@@ -802,7 +818,7 @@ test('auth switch waits for an already-running repair before replacing the cache
   h.disk.pause = write.promise;
   let draftOpen = true;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
   await settle();
   draftOpen = false;
   h.disk.pause = repair.promise;
@@ -827,7 +843,7 @@ test('auth switch waits for an already-running repair before replacing the cache
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_B, 'b'));
 });
 
-test('real reset and later same-owner reuse supersede a pending old-cache repair', async () => {
+test('sign-out waits for pending repair before reset and later same-owner reuse', async () => {
   const h = createAccountHarness();
   await h.seedCache(STATE_A0, 'a');
   const trace = traceExact(h);
@@ -836,7 +852,7 @@ test('real reset and later same-owner reuse supersede a pending old-cache repair
   h.disk.pause = write.promise;
   let draftOpen = true;
   const generation = h.activeRepGenerationRef.current;
-  const saving = h.persistPlannedReps(plans => [...plans, { id: 'uncommitted' }], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
+  const saving = h.persistPlannedReps(plans => [...plans, UNCOMMITTED_PLAN], 'a', () => draftOpen && h.activeRepGenerationRef.current === generation);
   await settle();
   const blocked = h.barrier.runExact(() => blocker.promise);
   draftOpen = false;
@@ -848,12 +864,17 @@ test('real reset and later same-owner reuse supersede a pending old-cache repair
   assert.ok(!trace.includes('3:start'));
   const signingOut = h.handleSignOut();
   await settle();
-  assert.strictEqual(h.ownerIdRef.current, null);
+  assert.strictEqual(h.ownerIdRef.current, 'a', 'the outstanding repair prevents a reset');
+  assert.match(h.alerts[0], /^Still saving:/);
   blocker.release();
   await blocked;
   await signingOut;
   await settle();
-  assert.ok(!trace.includes('3:start'), 'the reset discarded the old repair rather than granting it reused-owner authority');
+  await h.fireRetryTimers();
+  assert.ok(trace.includes('3:end'), 'the original cache repair finished before the reset');
+  assert.strictEqual(h.barrier.hasPending(), false);
+  await h.handleSignOut();
+  assert.strictEqual(h.ownerIdRef.current, null);
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(FRESH_SIGNED_OUT, null));
   const attemptsBeforeReuse = h.saveAttempts.length;
   h.observeAuthSession('a');

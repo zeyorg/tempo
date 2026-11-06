@@ -15,8 +15,9 @@ test('historical background pause appears neutrally and survives reload', async 
   await page.goto('/');
   await page.getByRole('tab', { name: 'Reps', exact: true }).click();
   await page.getByText('Historical background test', { exact: true }).click();
-  await expect(page.getByText('Background pause', { exact: true })).toBeVisible();
-  const pauseRow = page.getByRole('button').filter({ hasText: 'Background pause' });
+  const pauseRow = page.getByRole('button', { name: /App backgrounded/ });
+  await expect(pauseRow).toBeVisible();
+  await expect(page.getByText(/App was in the background at/)).toBeVisible();
   await expect(pauseRow.getByText('Escaped', { exact: true })).toHaveCount(0);
   await expect(pauseRow.getByText('Returned', { exact: true })).toHaveCount(0);
   await page.reload();

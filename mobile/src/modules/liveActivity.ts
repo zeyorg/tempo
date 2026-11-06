@@ -101,14 +101,15 @@ export function updateLiveActivity(
   targetMinutes: number,
   wrapUpBufferSeconds: number,
 ): void {
-  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused, targetMinutes, wrapUpBufferSeconds);
+  getMod()?.updateActivity(activityId, elapsedSeconds, isPaused, targetMinutes, wrapUpBufferSeconds)
+    .catch(() => console.warn('Live Activity update failed'));
 }
 
 export function endLiveActivity(activityId: string): void {
   activeActivityIds.delete(activityId);
   deliveredPushTokens.delete(activityId);
   pendingPushTokenEvents = pendingPushTokenEvents.filter(event => event.activityId !== activityId);
-  getMod()?.endActivity(activityId);
+  getMod()?.endActivity(activityId).catch(() => console.warn('Live Activity end failed'));
   removePushTokenSubscriptionIfIdle();
 }
 
@@ -119,7 +120,7 @@ export function endLiveActivity(activityId: string): void {
 // of them.
 // shortcut: the sweep ends the OS activity but its server push row stays active until target time, so the sender may push once to an ended activity; upgrade by deactivating this device's rows here if a device run shows a visible update.
 export function endOrphanedLiveActivities(keepActivityId: string | null): void {
-  getMod()?.endOrphanedActivities(keepActivityId);
+  getMod()?.endOrphanedActivities(keepActivityId).catch(() => console.warn('Live Activity cleanup failed'));
   for (const activityId of activeActivityIds) {
     if (activityId !== keepActivityId) {
       activeActivityIds.delete(activityId);

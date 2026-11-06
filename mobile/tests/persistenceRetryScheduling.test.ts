@@ -20,7 +20,8 @@ test('persistence retry continues after two failures and stops on success', asyn
     persistenceRetryMountedRef: { current: true },
     ownerIdRef: { current: 'a' },
     activeRepGenerationRef: { current: 0 },
-    persistenceBarrierRef: { current: { hasPending: () => pending, retry: async () => { attempts += 1; if (attempts < 3) throw new Error('failed'); pending = false; return true; } } },
+    persistenceBarrierRef: { current: { hasPending: () => pending, hasTerminalError: () => false, retry: async () => { attempts += 1; if (attempts < 3) throw new Error('failed'); pending = false; return true; } } },
+    showActiveRepWriteFailure: () => {},
     useCallback: (fn: unknown) => fn,
     setTimeout: (callback: () => void, delay: number) => { const timer = { callback, delay }; timers.push(timer); return timer; },
     console: { warn: () => {} },
@@ -51,7 +52,8 @@ function makeRetryHarness() {
     persistenceRetryMountedRef: { current: true },
     ownerIdRef: { current: 'a' },
     activeRepGenerationRef: { current: 0 },
-    persistenceBarrierRef: { current: { hasPending: () => true, retry: async () => { attempts += 1; throw new Error('failed'); } } },
+    persistenceBarrierRef: { current: { hasPending: () => true, hasTerminalError: () => false, retry: async () => { attempts += 1; throw new Error('failed'); } } },
+    showActiveRepWriteFailure: () => {},
     useCallback: (fn: unknown) => fn,
     setTimeout: (callback: () => void, delay: number) => { const timer = { callback, delay }; timers.push(timer); return timer; },
     console: { warn: () => {} },
@@ -108,13 +110,13 @@ test('queued ordinary writes do not write after the cache owner changes', async 
   const barrier = createPersistenceBarrier();
   barrier.markLoadSucceeded();
   const ownerIdRef = { current: 'a' };
-  const activeRepGenerationRef = { current: 0 };
+  const userStateRef = { current: { value: 'initial' } };
   let writes = 0;
-  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'revenueCatAccountGenerationRef', 'isAccountBoundaryInProgress', 'saveUserState', code)(
-    (fn: unknown) => fn, { current: barrier }, ownerIdRef, activeRepGenerationRef, () => false,
+  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'userStateRef', 'saveUserState', code)(
+    (fn: unknown) => fn, { current: barrier }, ownerIdRef, userStateRef,
     async () => { writes += 1; throw new Error('storage failure'); },
-  ) as (state: object, owner: string) => Promise<boolean>;
-  await assert.rejects(persist({}, 'a'));
+  ) as (owner: string) => Promise<boolean>;
+  await assert.rejects(persist('a'));
   ownerIdRef.current = 'b';
   await barrier.retry();
   assert.strictEqual(writes, 1);
@@ -131,12 +133,13 @@ test('queued ordinary writes keep their cache owner across an authentication cha
   barrier.markLoadSucceeded();
   const ownerIdRef = { current: 'a' };
   const revenueCatAccountGenerationRef = { current: 0 };
+  const userStateRef = { current: { value: 'initial' } };
   const owners: string[] = [];
-  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'revenueCatAccountGenerationRef', 'isAccountBoundaryInProgress', 'saveUserState', code)(
-    (fn: unknown) => fn, { current: barrier }, ownerIdRef, revenueCatAccountGenerationRef, () => false,
+  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'userStateRef', 'saveUserState', code)(
+    (fn: unknown) => fn, { current: barrier }, ownerIdRef, userStateRef,
     async (_state: object, owner: string) => { owners.push(owner); if (owners.length === 1) throw new Error('storage failure'); },
-  ) as (state: object, owner: string) => Promise<boolean>;
-  await assert.rejects(persist({}, 'a'));
+  ) as (owner: string) => Promise<boolean>;
+  await assert.rejects(persist('a'));
   // A sign-in attempt to another account and its rollback move the auth generation twice. The cache owner
   // never changes, so the retained edit still belongs to account a and must be saved under account a.
   revenueCatAccountGenerationRef.current += 2;
@@ -155,29 +158,30 @@ test('failed boundary cleanup preserves newest queued state for the same authent
   const barrier = createPersistenceBarrier();
   barrier.markLoadSucceeded();
   const ownerIdRef = { current: 'a' };
-  const activeRepGenerationRef = { current: 0 };
-  const revenueCatAccountGenerationRef = { current: 0 };
-  let boundary = false;
+  const userStateRef = { current: { value: 'old' } };
   let release!: () => void;
+  let began!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { began = resolve; });
   const writes: string[] = [];
-  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'activeRepGenerationRef', 'revenueCatAccountGenerationRef', 'isAccountBoundaryInProgress', 'saveUserState', code)(
-    (fn: unknown) => fn, { current: barrier }, ownerIdRef, activeRepGenerationRef, revenueCatAccountGenerationRef, () => boundary,
-    async (state: { value: string }) => { writes.push(state.value); if (writes.length === 1) { await gate; throw new Error('initial failure'); } },
-  ) as (state: { value: string }, owner: string) => Promise<boolean>;
-  const first = persist({ value: 'old' }, 'a');
+  const persist = new Function('useCallback', 'persistenceBarrierRef', 'ownerIdRef', 'userStateRef', 'saveUserState', code)(
+    (fn: unknown) => fn, { current: barrier }, ownerIdRef, userStateRef,
+    async (state: { value: string }) => {
+      writes.push(state.value);
+      if (writes.length === 1) { began(); await gate; throw new Error('initial failure'); }
+    },
+  ) as (owner: string) => Promise<boolean>;
+  const first = persist('a');
   const failure = assert.rejects(first, /initial failure/);
-  const newest = persist({ value: 'newest' }, 'a');
-  boundary = true;
-  activeRepGenerationRef.current += 1;
+  await started;
+  // Account cleanup failed. The newest edit for the same owner must survive
+  // the earlier write failure and persist after storage recovers.
+  userStateRef.current = { value: 'newest' };
+  const newest = persist('a');
   release();
   await failure;
-  await assert.rejects(barrier.retry(), /boundary/i);
-  assert.strictEqual(barrier.hasPending(), true);
-  boundary = false;
-  activeRepGenerationRef.current += 1;
   await barrier.retry();
   await newest;
-  assert.deepStrictEqual(writes, ['old', 'old', 'newest']);
+  assert.deepStrictEqual(writes, ['old', 'newest', 'newest']);
   assert.strictEqual(barrier.hasPending(), false);
 });

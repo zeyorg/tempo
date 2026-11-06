@@ -31,7 +31,7 @@ test("F-011: account adoption reconciles the complete new owner's reminder state
   const signInEnd = appRoot.indexOf('const handleStandardSignIn', signInStart);
   const signIn = appRoot.slice(signInStart, signInEnd);
   assert.ok(signIn.includes('ownerIdRef.current = userId;'));
-  assert.ok(signIn.includes('setUserState(next);'), 'the wrapper synchronizes the adopted state and operation ref');
+  assert.ok(signIn.includes('setUserStateFromRemote(next);'), 'the wrapper synchronizes the adopted state and operation ref');
   assert.ok(signIn.includes('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)'));
 
   const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
@@ -183,7 +183,9 @@ test('F-145: disabling notifications uses the owner-aware state effect to record
   const end = appRoot.indexOf('const handleExportData', start);
   const update = appRoot.slice(start, end);
   assert.ok(update.includes('setUserState(prev => ({ ...prev, preferences: nextWithHistory }))'));
-  assert.ok(update.includes('if (!notificationSettingsChanged || !enabled || !enabledChanged) return;'));
+  assert.ok(update.includes('if (!notificationSettingsChanged) return;'));
+  assert.ok(update.includes('if (!enabled || !enabledChanged) {'));
+  assert.ok(update.includes('applyReminderReconciliation(ownerAtChange)'), 'disabling reminders immediately queues owner-aware cancellation');
   const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
   const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
   const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
