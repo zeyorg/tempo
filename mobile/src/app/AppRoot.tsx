@@ -83,7 +83,7 @@ import { buildLegacyCopyReview, showLegacyBackupPrompt } from '../shared/lib/leg
 import type { LegacyDialogButton, LegacyDialogPresenter } from '../shared/lib/legacyBackupPrompt';
 import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { hydrateUserStateForApp } from '../shared/lib/userStateHydration';
-import { loadActiveRep, readActiveRepStatus, saveActiveRep as saveActiveRepToStorage, saveActiveRepIfCurrent, subscribeActiveRepArchived } from '../storage/activeRep';
+import { archiveActiveRepOwnedByOther, loadActiveRep, readActiveRepStatus, saveActiveRep as saveActiveRepToStorage, saveActiveRepIfCurrent, subscribeActiveRepArchived } from '../storage/activeRep';
 import {
   buildRecoveredManualSession,
   canStartActiveRepForCurrentOwner,
@@ -1203,6 +1203,7 @@ function TempoApp() {
         let snapshotCompensated = false;
         bumpGeneration();
         try {
+          await archiveActiveRepOwnedByOther(targetOwner);
           const clearedForOwner = await clearActiveRepSnapshotForCurrentOwner({
             expectedOwnerId: expectedAuthenticatedOwner,
             getCacheOwnerId: () => ownerIdRef.current,

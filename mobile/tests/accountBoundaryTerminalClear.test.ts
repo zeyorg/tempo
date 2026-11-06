@@ -26,7 +26,7 @@ export function boundaryHarness(force: boolean, fail: boolean) {
     activeRepGenerationRef: { current: 0 }, latestActiveRepWriteRef: { current: rep },
     activeRepCleanupContextRef: { current: { timerResumeState: null, staleRecovery: null } }, screenRef: { current: 'timer' },
     pendingSessionFromTomorrowsTaskRef: { current: false }, processPendingAuthCallbacksRef: { current: () => {} },
-    getSyncUserId: async () => force ? null : 'new-owner', observeAuthenticatedOwner: () => {}, loadActiveRep: async () => rep,
+    getSyncUserId: async () => force ? null : 'new-owner', observeAuthenticatedOwner: () => {}, loadActiveRep: async () => rep, archiveActiveRepOwnedByOther: async () => {},
     isAccountBoundarySessionCurrent, isActiveRepOwnedByCurrentUser, isActiveRepOwnerKnownAndMatches, shouldPreserveInMemoryActiveRepForAccountBoundary,
     clearActiveRepSnapshotForCurrentOwner, restoreActiveRepSnapshotForCurrentOwner,
     writeActiveRep: async () => { state.clearAttempts++; if (fail) throw new UnconfirmedAccountDeletionError(); },

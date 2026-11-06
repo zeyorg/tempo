@@ -302,7 +302,7 @@ function createHarness(options: Options = {}): any {
     isActiveRepOwnedByCurrentUser,
     isActiveRepOwnerKnownAndMatches,
     shouldPreserveInMemoryActiveRepForAccountBoundary,
-    clearActiveRepSnapshotForCurrentOwner,
+    clearActiveRepSnapshotForCurrentOwner, archiveActiveRepOwnedByOther: async () => {},
     restoreActiveRepSnapshotForCurrentOwner,
     UnconfirmedAccountDeletionError,
   });
