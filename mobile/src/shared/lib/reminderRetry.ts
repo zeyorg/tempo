@@ -16,14 +16,19 @@ export async function retryPendingReminderCancellation({
   sessions,
   readPending,
   reconcile,
+  getCurrent,
 }: {
   stateLoaded: boolean;
   preferences: UserPreferences | undefined;
   sessions: SessionData[];
   readPending: () => Promise<boolean>;
-  reconcile: (preferences: UserPreferences | undefined, sessions: SessionData[]) => Promise<unknown>;
+  reconcile: (preferences: UserPreferences | undefined, sessions: SessionData[], getCurrent?: () => { preferences?: UserPreferences; sessions: SessionData[] } | null) => Promise<unknown>;
+  getCurrent?: () => { preferences?: UserPreferences; sessions: SessionData[] } | null;
 }): Promise<void> {
   if (!stateLoaded) return;
   if (!(await readPending())) return;
-  await reconcile(preferences, sessions);
+  const current = getCurrent ? getCurrent() : { preferences, sessions };
+  if (!current) return;
+  if (getCurrent) await reconcile(current.preferences, current.sessions, getCurrent);
+  else await reconcile(current.preferences, current.sessions);
 }

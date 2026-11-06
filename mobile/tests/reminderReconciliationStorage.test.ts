@@ -38,6 +38,66 @@ const {
   setPendingReminderCancellation,
 } = require('../src/storage/reminderReconciliation');
 
+test('marker writes retain call order even when storage completion is delayed', async () => {
+  activeStore = new Map();
+  const originalSet = AsyncStorageMock.setItem;
+  let release!: () => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  AsyncStorageMock.setItem = async (key, value) => { started(); await gate; await originalSet(key, value); };
+  try {
+    const first = setPendingReminderCancellation(true);
+    await entered;
+    let secondFinished = false;
+    const second = setPendingReminderCancellation(false).then(() => { secondFinished = true; });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.strictEqual(secondFinished, false);
+    release();
+    await Promise.all([first, second]);
+    assert.strictEqual(await getPendingReminderCancellation(), false);
+  } finally {
+    release();
+    AsyncStorageMock.setItem = originalSet;
+  }
+});
+
+test('a pending marker read waits for an earlier failure write', async () => {
+  activeStore = new Map();
+  const originalSet = AsyncStorageMock.setItem;
+  let release!: () => void;
+  let started!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  AsyncStorageMock.setItem = async (key, value) => { started(); await gate; await originalSet(key, value); };
+  try {
+    const write = setPendingReminderCancellation(true);
+    await entered;
+    const read = getPendingReminderCancellation();
+    release();
+    assert.strictEqual(await read, true);
+    await write;
+  } finally {
+    release();
+    AsyncStorageMock.setItem = originalSet;
+  }
+});
+
+test('a rejected marker write leaves prior data and does not poison the next write', async () => {
+  activeStore = new Map();
+  await setPendingReminderCancellation(true);
+  const originalRemove = AsyncStorageMock.removeItem;
+  AsyncStorageMock.removeItem = async () => { throw new Error('storage failure'); };
+  try {
+    await assert.rejects(setPendingReminderCancellation(false), /storage failure/);
+    assert.strictEqual(await getPendingReminderCancellation(), true);
+  } finally {
+    AsyncStorageMock.removeItem = originalRemove;
+  }
+  await setPendingReminderCancellation(false);
+  assert.strictEqual(await getPendingReminderCancellation(), false);
+});
+
 test('the pending-cancellation marker round-trips through device-local storage', async () => {
   activeStore = new Map();
   assert.strictEqual(await getPendingReminderCancellation(), false, 'absent key reads as false');

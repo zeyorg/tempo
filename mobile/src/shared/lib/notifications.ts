@@ -3,28 +3,76 @@ import { ScheduledRep, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
+import { recordPendingRecurringCancel, sweepPendingRecurringCancels } from './pendingNativeCancels';
 
 let cached: any = null;
+let loadingNotifications: Promise<any> | null = null;
 const DAILY_REMINDER_PREFIX = 'tempo-daily-';
 const REP_REMINDER_PREFIX = 'tempo-rep-';
+let reminderGeneration = 0;
+let recurringCancelPending = false;
+
+export function bumpReminderGeneration(): void { reminderGeneration++; }
+
+async function scheduleCurrentReminder(N: any, request: any, generation: number, isCurrent?: () => boolean): Promise<boolean> {
+  if (generation !== reminderGeneration || (isCurrent && !isCurrent())) return false;
+  if (recurringCancelPending && !await sweepPendingRecurringReminderCancels()) return false;
+  if (generation !== reminderGeneration || (isCurrent && !isCurrent())) return false;
+  const id = await N.scheduleNotificationAsync(request);
+  if (generation === reminderGeneration && (!isCurrent || isCurrent())) return true;
+  try {
+    await N.cancelScheduledNotificationAsync(id);
+  } catch {
+    console.warn('[notifications] Failed to cancel stale reminder');
+    recurringCancelPending = true;
+    try {
+      const storage = (await import('@react-native-async-storage/async-storage')).default;
+      await recordPendingRecurringCancel(storage, id);
+    } catch {
+      console.warn('[notifications] Failed to record stale reminder');
+    }
+  }
+  return false;
+}
+
+export async function sweepPendingRecurringReminderCancels(): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
+  const N = await getNotifs();
+  if (!N) return false;
+  const storage = (await import('@react-native-async-storage/async-storage')).default;
+  const cleared = await sweepPendingRecurringCancels(storage, async id => {
+    await N.cancelScheduledNotificationAsync(id);
+    return true;
+  });
+  recurringCancelPending = !cleared;
+  return cleared;
+}
 
 async function getNotifs() {
   if (cached !== null) return cached || null;
-  try {
-    cached = await import('expo-notifications');
-    cached.setNotificationHandler?.({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: false,
-        shouldSetBadge: false,
-      }),
-    });
-  } catch (error) {
-    console.warn('[notifications] Failed to load expo-notifications', error);
-    cached = false;
+  if (!loadingNotifications) {
+    loadingNotifications = (async () => {
+      try {
+        const notifications = await import('expo-notifications');
+        notifications.setNotificationHandler?.({
+          handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: false,
+            shouldSetBadge: false,
+          }),
+        });
+        cached = notifications;
+        return notifications;
+      } catch {
+        console.warn('[notifications] Failed to load expo-notifications');
+        return null;
+      } finally {
+        loadingNotifications = null;
+      }
+    })();
   }
-  return cached || null;
+  return loadingNotifications;
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -137,8 +185,8 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boole
   let scheduled: { identifier: string }[];
   try {
     scheduled = await N.getAllScheduledNotificationsAsync();
-  } catch (error) {
-    console.warn('[notifications] Failed to enumerate scheduled notifications', error);
+  } catch {
+    console.warn('[notifications] Failed to enumerate scheduled notifications');
     return false;
   }
   let allCancelled = true;
@@ -146,8 +194,8 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boole
     if (prefixes.some(prefix => request.identifier.startsWith(prefix))) {
       try {
         await N.cancelScheduledNotificationAsync(request.identifier);
-      } catch (error) {
-        console.warn('[notifications] Failed to cancel a scheduled notification', error);
+      } catch {
+        console.warn('[notifications] Failed to cancel a scheduled notification');
         allCancelled = false;
       }
     }
@@ -159,18 +207,26 @@ export async function scheduleDailyReminders(
   trainedRange: number,
   trainingDays?: number[],
   trainingTime?: string,
-): Promise<void> {
-  if (Platform.OS === 'web') return;
+  generation = reminderGeneration,
+): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
-    await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX]);
-    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
-      await N.scheduleNotificationAsync(request);
-    }
-  } catch (error) {
-    console.warn('[notifications] Failed to schedule daily reminders', error);
+    if (!await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX])) return false;
+  } catch {
+    console.warn('[notifications] Failed to cancel reminders');
+    return false;
   }
+  try {
+    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
+      if (!await scheduleCurrentReminder(N, request, generation)) return false;
+    }
+  } catch {
+    console.warn('[notifications] Failed to schedule daily reminders');
+    return false;
+  }
+  return true;
 }
 
 export function getScheduledRepNotificationContent(rep: ScheduledRep): { title: string; body: string } {
@@ -188,23 +244,32 @@ export async function scheduleRepReminders(
   trainedRange?: number,
   trainingDays?: number[],
   trainingTime?: string,
-): Promise<void> {
-  if (Platform.OS === 'web') return;
+  isCurrent?: () => boolean,
+  generation = reminderGeneration,
+): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N || (isCurrent && !isCurrent())) return false;
   try {
-    await cancelReminderFamilies(N, trainedRange
+    if (!await cancelReminderFamilies(N, trainedRange
       ? [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]
-      : [REP_REMINDER_PREFIX]);
+      : [REP_REMINDER_PREFIX])) return false;
+  } catch {
+    console.warn('[notifications] Failed to cancel reminders');
+    return false;
+  }
+  try {
     if (trainedRange) {
       for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
-        await N.scheduleNotificationAsync(request);
+        if (isCurrent && !isCurrent()) return false;
+        if (!await scheduleCurrentReminder(N, request, generation, isCurrent)) return false;
       }
     }
     for (const rep of reps) {
       if (!rep.enabled) continue;
       for (const day of rep.daysOfWeek) {
-        await N.scheduleNotificationAsync({
+        if (isCurrent && !isCurrent()) return false;
+        if (!await scheduleCurrentReminder(N, {
           identifier: `${REP_REMINDER_PREFIX}${rep.id}-${day}`,
           content: getScheduledRepNotificationContent(rep),
           trigger: {
@@ -213,12 +278,14 @@ export async function scheduleRepReminders(
             hour: rep.hour,
             minute: rep.minute,
           },
-        });
+        }, generation, isCurrent)) return false;
       }
     }
-  } catch (error) {
-    console.warn('[notifications] Failed to schedule rep reminders', error);
+  } catch {
+    console.warn('[notifications] Failed to schedule rep reminders');
+    return false;
   }
+  return true;
 }
 
 // Neutral, non-judgmental idle nudge fired after a rep has run well past its
@@ -237,8 +304,8 @@ async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number): Pro
       },
       trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds, repeats: false },
     });
-  } catch (error) {
-    console.warn('[notifications] Failed to schedule idle wrap-up nudge', error);
+  } catch {
+    console.warn('[notifications] Failed to schedule idle wrap-up nudge');
     return null;
   }
 }
@@ -260,8 +327,8 @@ export async function cancelIdleWrapUpNudge(notificationId: string | null): Prom
   try {
     await N.cancelScheduledNotificationAsync(notificationId);
     return true;
-  } catch (error) {
-    console.warn('[notifications] Failed to cancel idle wrap-up nudge', error);
+  } catch {
+    console.warn('[notifications] Failed to cancel idle wrap-up nudge');
     return false;
   }
 }
@@ -271,6 +338,8 @@ export function createIdleWrapUpNudgeCoordinator({
   schedule,
   scheduleAt,
   cancel,
+  recordOrphan,
+  confirmCancelled,
   now = Date.now,
   onIdChange,
 }: {
@@ -278,11 +347,14 @@ export function createIdleWrapUpNudgeCoordinator({
   schedule: (delaySeconds: number) => Promise<string | null>;
   scheduleAt?: (dueAtMs: number) => Promise<string | null>;
   cancel: (notificationId: string | null) => Promise<boolean>;
+  recordOrphan?: (notificationId: string, dueAtMs: number) => Promise<void>;
+  confirmCancelled?: (notificationId: string) => Promise<void>;
   now?: () => number;
   onIdChange: (notificationId: string | null) => void;
 }) {
   let requestId = initialId;
   let requestDueAt: number | undefined;
+  let recordedOrphanId: string | null = null;
   let desiredDueAt: number | null = null;
   let hasDeclaredDesired = false;
   let mounted = false;
@@ -309,8 +381,24 @@ export function createIdleWrapUpNudgeCoordinator({
       } catch {
         cancelled = false;
       }
+      // shortcut: one immediate retry cannot recover a longer outage, upgrade to durable lifecycle-aware retries if needed.
+      if (!cancelled) {
+        try {
+          cancelled = await cancel(previousId);
+        } catch {
+          cancelled = false;
+        }
+      }
       if (!cancelled) return;
 
+      if (recordedOrphanId === previousId && confirmCancelled) {
+        try {
+          await confirmCancelled(previousId);
+          recordedOrphanId = null;
+        } catch {
+          // Keep the durable record for a later sweep.
+        }
+      }
       if (requestId === previousId) {
         requestId = null;
         requestDueAt = undefined;
@@ -338,6 +426,14 @@ export function createIdleWrapUpNudgeCoordinator({
     // shortcut: a kill between the native schedule and the snapshot write orphans the nudge, upgrade by persisting a generated identifier before scheduling.
     requestId = nextId;
     requestDueAt = dueAt;
+    if (!mounted && recordOrphan) {
+      try {
+        await recordOrphan(nextId, dueAt);
+        recordedOrphanId = nextId;
+      } catch {
+        // Still attempt cancellation if storage is unavailable.
+      }
+    }
     if (!mounted || desiredDueAt !== dueAt) return;
     onIdChange(nextId);
   }
@@ -379,8 +475,8 @@ async function cancelReminderScope(prefixes: string[]): Promise<boolean> {
   if (!N) return false;
   try {
     return await cancelReminderFamilies(N, prefixes);
-  } catch (error) {
-    console.warn('[notifications] Failed to cancel reminders', error);
+  } catch {
+    console.warn('[notifications] Failed to cancel reminders');
     return false;
   }
 }
@@ -396,22 +492,57 @@ export async function cancelDailyReminders(): Promise<boolean> {
 /**
  * Cancels every existing Tempo reminder (both families) and, ONLY if that
  * cancellation is confirmed successful, schedules a fresh set matching
- * `preferences` (F-011). Returns whether cancellation succeeded, independent
- * of whether scheduling happened -- callers use this to durably record
- * whether a retry is needed (F-145). This is the choke point for "replace the
+ * `preferences` (F-011). Returns whether reconciliation succeeded, including
+ * any required scheduling, so callers can record whether a retry is needed
+ * (F-145). This is the choke point for "replace the
  * ENTIRE reminder set," used for account switches, account deletion, and the
- * ordinary enable/disable toggle, so none of them can accidentally interleave
- * an old account's or a stale schedule's requests with a new one's.
+ * ordinary enable/disable toggle. Calls that reach the queue are serialized;
+ * permission callbacks and restarts need separate coordination.
  */
-export async function reconcileReminders(
-  preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined,
+let reminderReconciliation: Promise<unknown> = Promise.resolve();
+
+// shortcut: ordering covers calls in this runtime only, upgrade to owner-bound durable coordination for permission and restart races.
+function queueReminderReconciliation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = reminderReconciliation.then(operation, operation);
+  reminderReconciliation = result.catch(() => {});
+  return result;
+}
+
+type ReminderPreferences = { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined;
+
+export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined): Promise<boolean>;
+export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined, getCurrent: () => { preferences: ReminderPreferences; trainedRange: number | undefined } | null): Promise<boolean | null>;
+export function reconcileReminders(
+  preferences: ReminderPreferences,
   trainedRange: number | undefined,
-): Promise<boolean> {
-  const cancelled = await cancelAllReminders();
-  if (cancelled && preferences?.notificationsEnabled === true) {
-    await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime);
-  }
-  return cancelled;
+  getCurrent?: () => { preferences: ReminderPreferences; trainedRange: number | undefined } | null,
+): Promise<boolean | null> {
+  bumpReminderGeneration();
+  const generation = reminderGeneration;
+  return queueReminderReconciliation(async () => {
+    if (getCurrent) {
+      const current = getCurrent();
+      if (!current) return null;
+      preferences = current.preferences;
+      trainedRange = current.trainedRange;
+    }
+    const cancelled = await cancelAllReminders();
+    if (cancelled && getCurrent) {
+      const current = getCurrent();
+      if (!current) return null;
+      preferences = current.preferences;
+      trainedRange = current.trainedRange;
+    }
+    if (cancelled && preferences?.notificationsEnabled === true) {
+      const isCurrent = getCurrent && (() => {
+        const current = getCurrent();
+        return !!current && current.preferences?.notificationsEnabled === true;
+      });
+      const result = await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime, isCurrent, generation);
+      return isCurrent && !isCurrent() ? null : result;
+    }
+    return cancelled;
+  });
 }
 
 /**
@@ -421,16 +552,19 @@ export async function reconcileReminders(
  * any scheduled-rep reminders completely untouched, and still reports real
  * success/failure so a failure here can feed the same durable retry marker.
  */
-export async function reconcileDailyReminders(
+export function reconcileDailyReminders(
   trainedRange: number,
   trainingDays?: number[],
   trainingTime?: string,
 ): Promise<boolean> {
-  const cancelled = await cancelDailyReminders();
-  if (cancelled) {
-    await scheduleDailyReminders(trainedRange, trainingDays, trainingTime);
-  }
-  return cancelled;
+  const generation = reminderGeneration;
+  return queueReminderReconciliation(async () => {
+    const cancelled = await cancelDailyReminders();
+    if (cancelled) {
+      return scheduleDailyReminders(trainedRange, trainingDays, trainingTime, generation);
+    }
+    return cancelled;
+  });
 }
 
 /** Pure decision for whether Tempo can truthfully claim reminders will arrive --
@@ -463,11 +597,12 @@ export function shouldPromptForNotifications(userState: UserState): boolean {
 export async function scheduleTrialReminder(trialStart: Date, trial: TrialTerms): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   const N = await getNotifs();
+  // Not fenced by reminderGeneration: recurring settings edits must not discard or cancel a trial reminder.
   return N ? scheduleTrialReminderWith(N, trialStart, trial) : false;
 }
 
 export async function cancelTrialReminder(): Promise<boolean> {
   if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  return N ? cancelTrialReminderWith(N) : true;
+  return N ? cancelTrialReminderWith(N) : false;
 }

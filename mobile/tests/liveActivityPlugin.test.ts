@@ -245,6 +245,129 @@ function createFixtureProject(projectPath: string): any {
   return project;
 }
 
+// shortcut: accepts one typed field per line and ordinary quoted strings; upgrade to a Swift parser for other syntax.
+function liveActivityFields(source: string): { outer: string[]; content: string[] } {
+  let depth = 0;
+  let cleaned = "";
+  for (let i = 0; i < source.length; i++) {
+    const pair = source.slice(i, i + 2);
+    if (pair === "/*") { depth++; cleaned += "  "; i++; }
+    else if (pair === "*/" && depth > 0) { depth--; cleaned += "  "; i++; }
+    else if (depth > 0) cleaned += source[i] === "\n" ? "\n" : " ";
+    else if (pair === "//") {
+      const end = source.indexOf("\n", i);
+      if (end === -1) break;
+      cleaned += "\n";
+      i = end;
+    } else if (source[i] === '"') {
+      assert.notStrictEqual(source.slice(i, i + 3), '"""', 'Unsupported Swift multiline string');
+      assert.notStrictEqual(source[i - 1], '#', 'Unsupported Swift raw string');
+      cleaned += source[i];
+      let closed = false;
+      while (++i < source.length) {
+        cleaned += source[i];
+        if (source[i] === '\\' && i + 1 < source.length) {
+          assert.notStrictEqual(source[i + 1], '(', 'Unsupported Swift interpolated string');
+          cleaned += source[++i];
+        } else if (source[i] === '"') { closed = true; break; }
+        else assert.notStrictEqual(source[i], '\n', 'Unsupported Swift multiline string');
+      }
+      assert.ok(closed, 'Unclosed Swift string');
+    } else cleaned += source[i];
+  }
+  assert.strictEqual(depth, 0, "Unclosed Swift block comment");
+  const lines = cleaned.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const starts = lines.flatMap((line, index) => /^public struct TempoLiveActivityAttributes\s*:\s*ActivityAttributes\s*\{$/.test(line) ? [index] : []);
+  assert.strictEqual(starts.length, 1, 'Expected one TempoLiveActivityAttributes declaration');
+  const outer: string[] = [];
+  const content: string[] = [];
+  let scope: 'outer' | 'content' | 'done' = 'outer';
+  let contentCount = 0;
+  for (const line of lines.slice(starts[0] + 1)) {
+    if (line === '}') {
+      scope = scope === 'content' ? 'outer' : 'done';
+      if (scope === 'done') break;
+    } else if (/^public struct ContentState\s*:\s*Codable\s*,\s*Hashable\s*\{$/.test(line) && scope === 'outer') {
+      contentCount++;
+      scope = 'content';
+    } else {
+      const field = line.match(/^(?:(public)\s+)?(var|let)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^=;{}"#\\]+)$/);
+      assert.ok(field, `Unsupported Swift declaration: ${line}`);
+      const type = field[4].trim().replace(/\s+/gu, ' ').replace(/(?<![\p{ID_Continue}]) | (?![\p{ID_Continue}])/gu, '');
+      (scope === 'content' ? content : outer).push(`${field[1] ?? 'internal'} ${field[2]} ${field[3]}:${type}`);
+    }
+  }
+  assert.strictEqual(scope, 'done', 'Unclosed attributes declaration');
+  assert.strictEqual(contentCount, 1, 'Expected one ContentState declaration');
+  assert.ok(outer.length && content.length, 'Both structs must contain fields');
+  return { outer: outer.sort(), content: content.sort() };
+}
+
+test('Live Activity module and widget attributes have matching field names and types', () => {
+  const root = path.resolve(__dirname, '..', 'modules');
+  const moduleSource = fs.readFileSync(path.join(root, 'inline', 'LiveActivity.swift'), 'utf8');
+  const widgetSource: string = fs.readFileSync(path.join(root, 'TempoWidget', 'TempoLiveActivityAttributes.swift'), 'utf8').replace(/\r\n/g, '\n');
+  const moduleFields = liveActivityFields(moduleSource);
+  assert.deepStrictEqual(liveActivityFields(widgetSource), moduleFields);
+  assert.notDeepStrictEqual(liveActivityFields(widgetSource.replace('goal: String', 'goal: Int')), moduleFields);
+  assert.notDeepStrictEqual(liveActivityFields(widgetSource.replace('isPaused: Bool', 'isStopped: Bool')), moduleFields);
+  assert.notDeepStrictEqual(liveActivityFields(widgetSource.replace('  public var goal: String\n', '')), moduleFields);
+  const reordered = widgetSource.replace('  public var goal: String\n  public var repNumber: Int', '  public var repNumber: Int\n  public var goal: String');
+  assert.notStrictEqual(reordered, widgetSource, 'Reorder mutation must change the fixture');
+  assert.deepStrictEqual(liveActivityFields(reordered), moduleFields);
+});
+
+test('Live Activity field visibility must match in both structs', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../modules/TempoWidget/TempoLiveActivityAttributes.swift'), 'utf8');
+  const fields = liveActivityFields(source);
+  for (const declaration of ['public var goal: String', 'public var isPaused: Bool']) {
+    const changed = source.replace(declaration, declaration.replace('public ', ''));
+    assert.notStrictEqual(changed, source);
+    assert.notDeepStrictEqual(liveActivityFields(changed), fields);
+  }
+});
+
+test('Live Activity parser ignores unrelated block comments around either source', () => {
+  for (const file of ['inline/LiveActivity.swift', 'TempoWidget/TempoLiveActivityAttributes.swift']) {
+    const source = fs.readFileSync(path.resolve(__dirname, '../modules', file), 'utf8');
+    const fields = liveActivityFields(source);
+    for (const changed of [`/* unrelated /* nested */ comment // text */\n${source}`, `${source}\n/* unrelated comment */`]) {
+      assert.deepStrictEqual(liveActivityFields(changed), fields);
+    }
+  }
+});
+
+test('Live Activity field types preserve identifier separation but ignore punctuation spacing', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../modules/TempoWidget/TempoLiveActivityAttributes.swift'), 'utf8');
+  const existential = source.replace('goal: String', 'goal: any Foo');
+  const identifier = source.replace('goal: String', 'goal: anyFoo');
+  assert.notDeepStrictEqual(liveActivityFields(existential), liveActivityFields(identifier));
+  const spaced = source.replace('goal: String', 'goal: Dictionary < String , any   Foo >');
+  const compact = source.replace('goal: String', 'goal: Dictionary<String,any Foo>');
+  assert.deepStrictEqual(liveActivityFields(spaced), liveActivityFields(compact));
+});
+
+test('Live Activity parser rejects unsupported multiline and interpolated strings', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../modules/TempoWidget/TempoLiveActivityAttributes.swift'), 'utf8');
+  for (const suffix of ['\nlet text = """\n/*\n"""', '\nlet text = "\\(foo("/*"))"']) {
+    assert.throws(() => liveActivityFields(source + suffix), /Unsupported Swift (multiline|interpolated) string/);
+  }
+  assert.throws(() => liveActivityFields(source.replace('goal: String', 'goal: "String"')), /Unsupported Swift declaration/);
+});
+
+test('Live Activity field mutability must match', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../modules/TempoWidget/TempoLiveActivityAttributes.swift'), 'utf8');
+  assert.notDeepStrictEqual(liveActivityFields(source.replace('public var goal: String', 'public let goal: String')), liveActivityFields(source));
+});
+
+test('Live Activity parser rejects a block-commented declaration', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../modules/TempoWidget/TempoLiveActivityAttributes.swift'), 'utf8');
+  assert.throws(() => liveActivityFields(source.replace('public struct TempoLiveActivityAttributes', '/*\npublic struct TempoLiveActivityAttributes') + '\n*/'), /Expected one TempoLiveActivityAttributes declaration/);
+  const commentedField = source.replace('public var goal: String', '/* public var goal: String */');
+  assert.notStrictEqual(commentedField, source);
+  assert.notDeepStrictEqual(liveActivityFields(commentedField), liveActivityFields(source));
+});
+
 test('Live Activity plugin embeds and versions the widget extension in an Xcode fixture', async () => {
   const mobileRoot = path.resolve(__dirname, '..');
   const scratchRoot = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'tempo-live-activity-'));

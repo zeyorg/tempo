@@ -565,6 +565,68 @@ test('TimerView cancels a nudge that resolves after unmount without publishing s
   assert.strictEqual(runtime.progress.length, writesBeforeResolution, 'late scheduler results cannot publish after unmount');
 }));
 
+test('TimerView retries a failed cancellation after a delayed nudge is paused', async () => withRuntime(async () => {
+  runtime.scheduler.deferSchedules = true;
+  runtime.scheduler.deferCancellations = true;
+  const mount = mountTimer(makeProps({ resumeState: runningResumeState(), idleReminderEnabled: true }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.scheduled.length, 1);
+  pressByLabel(mount.tree, 'Pause');
+  mount.render();
+  runtime.scheduler.scheduled[0].result.resolve('delayed-nudge');
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 1);
+  runtime.scheduler.cancellations[0].result.resolve(false);
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 2, 'a failed cancellation is retried without another render');
+  assert.strictEqual(runtime.scheduler.scheduled.length, 1);
+  runtime.scheduler.cancellations[1].result.resolve(true);
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  mount.unmount();
+}));
+
+test('TimerView bounds failed cancellations and retries persisted ownership after restart', async () => withRuntime(async () => {
+  runtime.scheduler.active.add('persisted-nudge');
+  runtime.scheduler.failCancellation = true;
+  const props = makeProps({ resumeState: runningResumeState({ repState: 'paused', idleNudgeId: 'persisted-nudge' }), idleReminderEnabled: true });
+  const first = mountTimer(props);
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 2);
+  assert.deepStrictEqual([...runtime.scheduler.active], ['persisted-nudge']);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+  first.render();
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 2);
+  first.unmount();
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 4);
+  runtime.scheduler.failCancellation = false;
+  const restarted = mountTimer(props);
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  assert.strictEqual(runtime.progress.at(-1).idleNudgeId, null);
+  assert.strictEqual(runtime.scheduler.scheduled.length, 0);
+  restarted.unmount();
+}));
+
+test('TimerView retries an unmount cancellation without publishing progress', async () => withRuntime(async () => {
+  const mount = mountTimer(makeProps({ resumeState: runningResumeState(), idleReminderEnabled: true }));
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 1);
+  runtime.scheduler.deferCancellations = true;
+  mount.unmount();
+  const writes = runtime.progress.length;
+  await settle();
+  runtime.scheduler.cancellations[0].result.resolve(false);
+  await settle();
+  assert.strictEqual(runtime.scheduler.cancellations.length, 2);
+  runtime.scheduler.cancellations[1].result.resolve(true);
+  await settle();
+  assert.strictEqual(runtime.scheduler.active.size, 0);
+  assert.strictEqual(runtime.progress.length, writes);
+}));
+
 test('TimerView cancels a restored idle nudge when reminders are opted out', async () => withRuntime(async () => {
   runtime.scheduler.active.add('restored-nudge');
   const mount = mountTimer(makeProps({

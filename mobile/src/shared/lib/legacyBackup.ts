@@ -18,7 +18,8 @@ export function missingLegacyItems(
   const deletedRepIds = new Set((account.sessionTombstones ?? []).map(tombstone => tombstone.id));
   const accountNoteIds = new Set((account.shutdownNotes ?? []).map(note => note.id));
   return {
-    reps: legacy.sessions.filter(session => !accountRepIds.has(session.id) && !deletedRepIds.has(session.id)),
+    reps: legacy.sessions.filter(session => !accountRepIds.has(session.id) && !deletedRepIds.has(session.id)
+      && (account.sessionHistoryResetAt === undefined || session.startTime > account.sessionHistoryResetAt)),
     notes: (legacy.shutdownNotes ?? []).filter(note => !accountNoteIds.has(note.id)),
   };
 }

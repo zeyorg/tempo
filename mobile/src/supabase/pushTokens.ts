@@ -97,8 +97,8 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
     const verifiedUserId = await awaitPushPreflight(getSyncUserId(), signal);
     if (signal.aborted || verifiedUserId === PUSH_PREFLIGHT_ABORTED) return;
     userId = verifiedUserId;
-  } catch (error) {
-    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+  } catch {
+    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner.');
     return;
   }
   if (signal.aborted) return;
@@ -110,8 +110,8 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
       const resolvedDeviceId = await awaitPushPreflight(getDeviceId(), signal);
       if (signal.aborted || resolvedDeviceId === PUSH_PREFLIGHT_ABORTED) return;
       deviceId = resolvedDeviceId;
-    } catch (error) {
-      if (!signal.aborted) console.warn('[tempo] failed to load live activity device id:', error instanceof Error ? error.message : error);
+    } catch {
+      if (!signal.aborted) console.warn('[tempo] failed to load live activity device id.');
       return;
     }
     if (signal.aborted) return;
@@ -132,7 +132,7 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
     }).abortSignal(signal);
     if (signal.aborted) return;
     if (error) {
-      console.warn('[tempo] failed to register live activity push token:', error.message);
+      console.warn('[tempo] failed to register live activity push token.');
     } else if (params.isStillCurrent && !params.isStillCurrent()) {
       // A rep that ended mid-upsert was deactivated before this row existed.
       // The upsert may have consumed its deadline, so give the sequential cleanup its own preflight window.
@@ -172,8 +172,8 @@ async function cancelLiveActivityPushNow(activityId: string, signal: AbortSignal
     const verifiedUserId = await awaitPushPreflight(getSyncUserId(), signal);
     if (signal.aborted || verifiedUserId === PUSH_PREFLIGHT_ABORTED) return;
     userId = verifiedUserId;
-  } catch (error) {
-    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner:', error instanceof Error ? error.message : error);
+  } catch {
+    if (!signal.aborted) console.warn('[tempo] failed to verify the live activity push owner.');
     return;
   }
   if (signal.aborted) return;
@@ -187,7 +187,7 @@ async function cancelLiveActivityPushNow(activityId: string, signal: AbortSignal
     .is('sent_at', null)
     .abortSignal(signal);
   if (signal.aborted) return;
-  if (error) console.warn('[tempo] failed to cancel live activity push token:', error.message);
+  if (error) console.warn('[tempo] failed to cancel live activity push token.');
 }
 
 /** Queued deactivation: waits for any pending mutation on this activity, then cancels its push row. */
@@ -199,8 +199,8 @@ export function cancelLiveActivityPush(activityId: string): Promise<void> {
  *  rejects: a failed deactivation is logged, and the native end has already happened. */
 export function endRepLiveActivity(activityId: string): Promise<void> {
   endLiveActivity(activityId);
-  return cancelLiveActivityPush(activityId).catch(error => {
-    console.warn('[tempo] failed to deactivate live activity push row:', error instanceof Error ? error.message : error);
+  return cancelLiveActivityPush(activityId).catch(() => {
+    console.warn('[tempo] failed to deactivate live activity push row.');
   });
 }
 

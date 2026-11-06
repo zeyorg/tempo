@@ -16,6 +16,7 @@ function memoryBackend(options: { failWritesTo?: string } = {}) {
       if (key === options.failWritesTo) throw new Error('disk full');
       items.set(key, value);
     },
+    getAllKeys: async () => [...items.keys()],
     async removeItem(key: string) {
       items.delete(key);
     },
@@ -86,17 +87,19 @@ test('a copy whose items the account already has is kept without asking', async 
   assert.strictEqual(backup.missingReps, 0);
 });
 
-test('completing an account deletion removes the old-cache copy', async () => {
+test('completing an account deletion preserves the old-cache copy of unknown ownership', async () => {
   const { createUserStateStore } = require('../src/storage/userStateStore');
   const backend = memoryBackend();
   seedLegacyCache(backend, [rep('old-1')]);
   const store = createUserStateStore(backend);
   await store.save(state([rep('acct-1')]), 'user-a');
-  assert.strictEqual(backend.items.has(BACKUP_KEY), true);
+  const backup = backend.items.get(BACKUP_KEY);
+  assert.ok(backup);
 
+  await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
   await store.completeAccountDeletion(state([]));
 
-  assert.strictEqual(backend.items.has(BACKUP_KEY), false);
+  assert.strictEqual(backend.items.get(BACKUP_KEY), backup);
 });
 
 test('the copy can be read, marked kept, and cleared, and a damaged copy reads as absent', async () => {

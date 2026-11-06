@@ -1,13 +1,14 @@
 import '../../global.css';
+import { decideRepSavePublication, mergeRepSave } from '../shared/lib/repSaveMerge';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../shared/constants/appVersion';
-import { Alert, AppState, Dimensions, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { BottomNav } from '../components';
+import { BottomNav, Button } from '../components';
 import { NativeTabBar } from '../modules/nativeTabBar';
 import { createId } from '../id';
 import { formatDurationLabel, msUntilNextLocalDay, todayKeyFromTime } from '../shared/lib/dateTime';
@@ -28,7 +29,7 @@ import {
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
-import { cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays } from '../shared/lib/notifications';
+import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels } from '../shared/lib/notifications';
 import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialReminderOwner, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialReminderOwner, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
@@ -64,19 +65,25 @@ import {
   completeLocalAccountReset,
   deleteLegacyBackup,
   keepLegacyBackup,
+  keepLegacyCopy,
+  deleteLegacyCopy,
+  listLegacyCopies,
+  listOwnedUserStateArchives,
   loadLegacyBackup,
   loadUserState,
   prepareLocalAccountReset,
   saveUserState,
   subscribeLegacyBackupCreated,
+  UnconfirmedAccountDeletionError,
+  UserStateCacheConflictError,
   UnreadableUserStateError,
 } from '../storage';
 import { addLegacyItemsToAccount, completeLegacyBackupAdd } from '../shared/lib/legacyBackup';
-import { showLegacyBackupPrompt } from '../shared/lib/legacyBackupPrompt';
+import { buildLegacyCopyReview, showLegacyBackupPrompt } from '../shared/lib/legacyBackupPrompt';
+import type { LegacyDialogButton, LegacyDialogPresenter } from '../shared/lib/legacyBackupPrompt';
 import { createPersistenceBarrier } from '../shared/lib/persistenceBarrier';
 import { hydrateUserStateForApp } from '../shared/lib/userStateHydration';
-import { presentActiveRepWriteFailure } from '../shared/lib/activeRepWriteNotice';
-import { loadActiveRep, saveActiveRep as saveActiveRepToStorage, saveActiveRepIfCurrent } from '../storage/activeRep';
+import { archiveActiveRepOwnedByOther, loadActiveRep, readActiveRepStatus, saveActiveRep as saveActiveRepToStorage, saveActiveRepIfCurrent, subscribeActiveRepArchived } from '../storage/activeRep';
 import {
   buildRecoveredManualSession,
   canStartActiveRepForCurrentOwner,
@@ -106,6 +113,7 @@ import { persistPosthogIdentityMapping } from '../supabase/posthogIdentityMappin
 import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSyncAuthorization } from '../supabase/sync';
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, isAuthOwnerLookupCurrent, isCurrentAuthorizedUser, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
+import { archiveReviewGuard, toArchivedCopyRows } from '../shared/lib/archiveReview';
 import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, isPermanentAuthUser, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount } from '../supabase/auth';
 import {
   addRevenueCatCustomerInfoUpdateListener,
@@ -267,6 +275,10 @@ function useLocalDayKey(): string {
   return dayKey;
 }
 
+// Layers an enabled preference over a mirrored state without writing the mirror.
+const withNotificationsEnabled = (state: UserState) => ({ ...state, preferences: { ...(state.preferences || {}), notificationsEnabled: true } });
+const grantUnlessOptedOut = (state: UserState) => (state.preferences?.notificationsEnabled === false ? state : withNotificationsEnabled(state));
+
 function TempoApp() {
   const [fontsLoaded] = useFonts({
     'SourceSerif4-Regular': require('../../assets/fonts/SourceSerif4-Regular.ttf'),
@@ -311,8 +323,8 @@ function TempoApp() {
     try {
       setAnalyticsConsentState(await restoreAnalyticsConsent());
       setAnalyticsConsentReady(true);
-    } catch (err) {
-      console.warn('[tempo] analytics consent restore failed:', err instanceof Error ? err.message : err);
+    } catch {
+      console.warn('[tempo] analytics consent restore failed');
       setAnalyticsConsentError('Could not load your saved analytics choice. Analytics stays off until we can check it.');
     }
   }, []);
@@ -351,13 +363,17 @@ function TempoApp() {
       nextSemanticEditTime(latestProfileEditClock(previous)),
     )
   ), []);
-  const setUserState = useCallback((action: React.SetStateAction<UserState>) => {
-    setUserStateRaw(previous => {
-      const next = typeof action === 'function' ? action(previous) : action;
-      return prepareUserState(previous, next);
-    });
-  }, [prepareUserState]);
   const userStateRef = useRef(userState);
+  const publishUserState = useCallback((next: UserState) => {
+    userStateRef.current = next;
+    setUserStateRaw(next);
+  }, []);
+  const setUserState = useCallback((action: React.SetStateAction<UserState>) => {
+    const previous = userStateRef.current;
+    const next = typeof action === 'function' ? action(previous) : action;
+    publishUserState(prepareUserState(previous, next));
+  }, [prepareUserState, publishUserState]);
+  const notificationPreferenceGenerationRef = useRef(0);
   // Which account the local cache currently belongs to (TEM-243 guard against
   // one account's data blending into another when signing into a different
   // account on the same device). Null = explicitly local-only; legacy-unknown
@@ -403,7 +419,7 @@ function TempoApp() {
       readOwner: getTrialReminderOwner,
       cancel: cancelTrialReminder,
       record: setPendingTrialReminderCancellation,
-    }).catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+    }).catch(() => console.warn('[tempo] trial reminder cancellation failed'));
   }, []);
   const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
     const [active, planDetails, customerInfo] = await Promise.all([
@@ -430,7 +446,7 @@ function TempoApp() {
           schedule: terms => scheduleTrialReminder(trialStart, terms),
           cancel: cancelTrialReminder,
           record: setPendingTrialReminderCancellation,
-        }).catch(err => console.warn('[tempo] trial reminder refresh failed:', err?.message ?? err));
+        }).catch(() => console.warn('[tempo] trial reminder refresh failed'));
       }
       announceTrialNotices({
         ownerId,
@@ -440,7 +456,7 @@ function TempoApp() {
           && ownerId === authenticatedOwnerIdRef.current
           && generation === revenueCatAccountGenerationRef.current
           && !isAccountBoundaryInProgress(),
-      }).catch(err => console.warn('[tempo] trial notice check failed:', err?.message ?? err));
+      }).catch(() => console.warn('[tempo] trial notice check failed'));
     }
   }, [announceTrialNotices, isAccountBoundaryInProgress]);
   const observeAuthenticatedOwner = useCallback((userId: string | null) => {
@@ -525,7 +541,7 @@ function TempoApp() {
     if (result.status === 'purchased') {
       // The Day 7 welcome follows only the trial this purchase started, so any other purchase clears an earlier record.
       void setTrialWelcomeOwner(result.trial ? ownerId : null)
-        .catch(err => console.warn('[tempo] trial welcome record failed:', err?.message ?? err));
+        .catch(() => console.warn('[tempo] trial welcome record failed'));
     }
     if (result.status === 'purchased' && result.trial) {
       // A fresh reminder replaces any stale one with the same id, so an earlier failed cancellation no longer applies.
@@ -541,7 +557,7 @@ function TempoApp() {
         schedule: terms => scheduleTrialReminder(new Date(), terms),
         cancel: cancelTrialReminder,
         record: setPendingTrialReminderCancellation,
-      }).catch(err => console.warn('[tempo] trial reminder bookkeeping failed:', err?.message ?? err));
+      }).catch(() => console.warn('[tempo] trial reminder bookkeeping failed'));
       setTrialNotice({ kind: 'started' });
     }
     return result;
@@ -592,6 +608,8 @@ function TempoApp() {
   const activeRepWriteSequenceRef = useRef(0);
   const latestActiveRepWriteRef = useRef<PersistedActiveRep | null>(null);
   const activeRepWriteNoticeShownRef = useRef(false);
+  const activeRepTerminalNoticeRef = useRef(false);
+  const [activeRepWriteNotice, setActiveRepWriteNotice] = useState<'retry' | 'support' | null>(null);
   const activeRepWriteRetryActionRef = useRef<() => void>(() => {});
   const writeActiveRepWithNoticeRef = useRef<(data: PersistedActiveRep | null) => Promise<void>>(async () => {});
   const resetActiveRepWriteRetry = useCallback(() => {
@@ -599,23 +617,13 @@ function TempoApp() {
       void writeActiveRepWithNoticeRef.current(latestActiveRepWriteRef.current);
     };
   }, []);
-  const showActiveRepWriteFailure = useCallback(() => {
-    if (activeRepWriteNoticeShownRef.current) return;
+  const showActiveRepWriteFailure = useCallback((error?: unknown) => {
+    const terminal = error instanceof UnconfirmedAccountDeletionError || error instanceof UserStateCacheConflictError;
+    if (activeRepWriteNoticeShownRef.current && activeRepTerminalNoticeRef.current && !terminal) return;
     activeRepWriteNoticeShownRef.current = true;
-    presentActiveRepWriteFailure({
-      isWeb: Platform.OS === 'web',
-      confirm: typeof globalThis.confirm === 'function' ? message => globalThis.confirm(message) : undefined,
-      alert: (title, message, buttons) => Alert.alert(title, message, buttons),
-      onRetry: () => {
-        activeRepWriteNoticeShownRef.current = false;
-        activeRepWriteRetryActionRef.current();
-      },
-      onLater: () => {
-        activeRepWriteNoticeShownRef.current = false;
-        resetActiveRepWriteRetry();
-      },
-    });
-  }, [resetActiveRepWriteRetry]);
+    activeRepTerminalNoticeRef.current = terminal;
+    setActiveRepWriteNotice(terminal ? 'support' : 'retry');
+  }, []);
   const writeActiveRep = useCallback((data: PersistedActiveRep | null) => {
     latestActiveRepWriteRef.current = data;
     const operation = ++activeRepWriteSequenceRef.current;
@@ -637,9 +645,9 @@ function TempoApp() {
       observeAuthenticatedOwner(liveOwnerId);
       return isActiveRepOwnerCurrentForStorageWrite(data.ownerId, ownerIdRef.current, liveOwnerId);
     });
-    if (written && operation === activeRepWriteSequenceRef.current && !activeRepWriteNoticeShownRef.current) {
+    if (written && operation === activeRepWriteSequenceRef.current) {
       latestActiveRepWriteRef.current = data;
-      resetActiveRepWriteRetry();
+      if (!activeRepWriteNoticeShownRef.current) resetActiveRepWriteRetry();
     }
     return written;
   }, [observeAuthenticatedOwner, resetActiveRepWriteRetry]);
@@ -649,23 +657,46 @@ function TempoApp() {
     try {
       await pendingWrite;
     } catch (error) {
-      if (operation !== activeRepWriteSequenceRef.current) return;
+      if (operation !== activeRepWriteSequenceRef.current) {
+        if (error instanceof UnconfirmedAccountDeletionError) showActiveRepWriteFailure(error);
+        return;
+      }
       console.warn('[tempo] active rep snapshot write failed:', error instanceof Error ? error.message : error);
       activeRepWriteRetryActionRef.current = () => {
         void writeActiveRepWithNoticeRef.current(latestActiveRepWriteRef.current);
       };
-      showActiveRepWriteFailure();
+      showActiveRepWriteFailure(error);
     }
   }, [showActiveRepWriteFailure, writeActiveRep]);
   writeActiveRepWithNoticeRef.current = writeActiveRepWithNotice;
   const resumeAttemptedRef = useRef(false);
+  const resumeAttemptSequenceRef = useRef(0);
+  // Starts wait until the unfinished-rep check settles; see the recovery effect below.
+  const activeRepRecoveryStateRef = useRef<'checking' | 'settled' | 'failed'>('checking');
   const resumeDeferredForOwnershipRef = useRef(false);
   const resumeFailureRetryCountRef = useRef(0);
   const [resumeRetryVersion, setResumeRetryVersion] = useState(0);
-  const persistenceBarrierRef = useRef(createPersistenceBarrier());
+  const persistenceBarrierRef = useRef(createPersistenceBarrier(error => error instanceof UnconfirmedAccountDeletionError || error instanceof UserStateCacheConflictError));
+  // Read-only archive review: rows belong to one owner and are dropped once that owner is no longer current.
+  const [archivedCopiesState, setArchivedCopiesState] = useState<{ ownerId: string; rows: { key: string; sessionCount: number }[] } | null>(null);
+  const handleLoadArchivedCopies = useCallback(async () => {
+    const owner = authenticatedOwnerIdRef.current;
+    const isCurrent = archiveReviewGuard(() => authenticatedOwnerIdRef.current, owner, isAccountBoundaryInProgress);
+    if (!isCurrent() || !owner) return;
+    try {
+      const copies = await listOwnedUserStateArchives(owner, isCurrent);
+      if (isCurrent()) setArchivedCopiesState({ ownerId: owner, rows: toArchivedCopyRows(copies) });
+    } catch {
+      if (isCurrent()) Alert.alert('Archived copies unavailable', 'Tempo could not review archived copies right now. Try again after sign-in finishes.');
+    }
+  }, [isAccountBoundaryInProgress]);
   const persistenceRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const persistUserState = useCallback((state: UserState, ownerId: CacheOwner) => (
-    persistenceBarrierRef.current.run(() => saveUserState(state, ownerId))
+  // Owner mismatch resolves instead of rejecting: the stale owner's state is skipped, so no retry is scheduled for it.
+  const persistUserState = useCallback((ownerId: CacheOwner) => (
+    persistenceBarrierRef.current.run(() => {
+      if (ownerId !== ownerIdRef.current) return;
+      return saveUserState(userStateRef.current, ownerId);
+    })
   ), []);
   const schedulePersistenceRetry = useCallback(() => {
     if (persistenceRetryTimerRef.current) return;
@@ -673,65 +704,229 @@ function TempoApp() {
       persistenceRetryTimerRef.current = null;
       persistenceBarrierRef.current.retry().catch(err => {
         console.warn('[tempo] local state retry failed:', err?.message ?? err);
+        if (persistenceBarrierRef.current.hasTerminalError()) showActiveRepWriteFailure(err);
+        else schedulePersistenceRetry();
       });
     }, 1000);
-  }, []);
+  }, [showActiveRepWriteFailure]);
 
   // F-058: when an old unowned cache is copied aside before an account replaces it,
   // ask the account what to do with the copy. Checked after each new copy and once the
   // cache has loaded (this covers a copy made in an earlier session). Shown at most
-  // once per app session; a declined or unanswered copy stays on the phone.
+  // once per adopted owner until the owner changes; an unanswered copy stays on the phone.
   const [legacyBackupCheck, setLegacyBackupCheck] = useState(0);
   const legacyBackupPromptShownRef = useRef(false);
-  useEffect(() => subscribeLegacyBackupCreated(() => setLegacyBackupCheck(count => count + 1)), []);
+  const legacyReviewBusyRef = useRef(0);
+  // App-controlled review dialog: one prompt at a time, drained in order, not dismissable by tapping outside or back.
+  const [legacyDialogQueue, setLegacyDialogQueue] = useState<{ title: string; message: string; buttons: LegacyDialogButton[] }[]>([]);
+  const presentLegacyDialog = useCallback<LegacyDialogPresenter>((title, message, buttons) => {
+    setLegacyDialogQueue(queue => [...queue, { title, message, buttons }]);
+  }, []);
+  // An owner change closes the review dialog and rearms the review so the new owner's copies are listed.
+  const ownerGenerationSeenRef = useRef(revenueCatAccountGenerationRef.current);
+  useEffect(() => {
+    if (ownerGenerationSeenRef.current === revenueCatAccountGenerationRef.current) return;
+    ownerGenerationSeenRef.current = revenueCatAccountGenerationRef.current;
+    setLegacyDialogQueue([]);
+    legacyBackupPromptShownRef.current = false;
+    setLegacyBackupCheck(count => count + 1);
+  }, [activeRepGenerationVersion]);
+  // shortcut: this latch lasts only for this runtime; persist reconciliation state before claiming restart safety.
+  const legacyBackupUncertainRef = useRef(false);
+  // A copy notification while a review is open: the replacement review waits until that dialog is dismissed.
+  const legacyReviewRearmPendingRef = useRef(false);
+  // One unreadable-rep notice per session across startup and archive-listener paths.
+  const unreadableRepNoticeShownRef = useRef(false);
+  const legacyBackupReviewOwnerRef = useRef(ownerIdRef.current);
+  useEffect(() => {
+    if (legacyBackupReviewOwnerRef.current === ownerIdRef.current) return;
+    legacyBackupReviewOwnerRef.current = ownerIdRef.current;
+    legacyBackupPromptShownRef.current = false;
+    setLegacyBackupCheck(count => count + 1);
+  }, [userState, ownerIdRef.current]);
+  useEffect(() => subscribeLegacyBackupCreated(() => {
+    legacyReviewRearmPendingRef.current = true;
+    setLegacyBackupCheck(count => count + 1);
+  }), []);
+  // Shown once per session: the archive can be retried on later writes, and repeating the alert adds nothing.
+  useEffect(() => {
+    return subscribeActiveRepArchived(() => {
+      if (unreadableRepNoticeShownRef.current) return;
+      unreadableRepNoticeShownRef.current = true;
+      Alert.alert(
+        'Unfinished rep could not be read',
+        'Tempo kept a copy of the unfinished rep on this phone, but could not restore it automatically.',
+        [{ text: 'OK' }],
+        { cancelable: false },
+      );
+    });
+  }, []);
   useEffect(() => {
     if (loading || legacyBackupPromptShownRef.current) return;
+    if (legacyBackupUncertainRef.current) return;
+    if (legacyReviewBusyRef.current > 0) { legacyReviewRearmPendingRef.current = true; return; }
     let active = true;
-    loadLegacyBackup()
-      .then(backup => {
+    const finishReviewOperation = () => {
+      legacyReviewBusyRef.current -= 1;
+      if (legacyReviewBusyRef.current === 0 && legacyReviewRearmPendingRef.current) {
+        legacyReviewRearmPendingRef.current = false;
+        legacyBackupPromptShownRef.current = false;
+        setLegacyBackupCheck(count => count + 1);
+      }
+    };
+    const rearmReview = () => {
+      if (!legacyReviewRearmPendingRef.current) return;
+      legacyReviewRearmPendingRef.current = false;
+      legacyBackupPromptShownRef.current = false;
+      setLegacyBackupCheck(count => count + 1);
+    };
+    listLegacyCopies()
+      .then(entries => {
         const signedInOwner = ownerIdRef.current;
-        if (!active || !backup || backup.status !== 'pending') return;
-        if (!signedInOwner || signedInOwner === 'legacy-unknown') return;
-        if (backup.ownerId !== null && backup.ownerId !== signedInOwner) return;
+        if (!active || !signedInOwner || signedInOwner === 'legacy-unknown') return;
+        const reviewAuthGeneration = revenueCatAccountGenerationRef.current;
+        const hasReviewAuth = () => authIdentityResolvedRef.current && authenticatedOwnerIdRef.current === signedInOwner && revenueCatAccountGenerationRef.current === reviewAuthGeneration;
+        if (entries.some(copy => copy.backup && copy.backup.ownerId !== null && copy.backup.ownerId !== signedInOwner)) {
+          legacyBackupPromptShownRef.current = true;
+          const unreadable = entries.filter(copy => copy.backup === null).length;
+          const unreadableWarning = unreadable
+            ? ` ${unreadable} old ${unreadable === 1 ? 'copy cannot' : 'copies cannot'} be read.`
+            : '';
+          presentLegacyDialog('Old data on this phone', `Some old data cannot be reviewed under this account.${unreadableWarning} All old copies stay on this phone for later review.`, [
+            { text: 'OK', onPress: rearmReview },
+          ]);
+          return;
+        }
+        const steps = buildLegacyCopyReview(entries);
+        if (!steps.length) return;
         legacyBackupPromptShownRef.current = true;
-        showLegacyBackupPrompt(backup, {
+        const showStep = (index: number) => {
+          if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner) return;
+          const step = steps[index];
+          if (!step) return;
+          const entry = entries.find(copy => copy.key === step.key);
+          const backup = entry?.backup;
+          if (entry?.index === 0 && backup) {
+            showLegacyBackupPrompt(backup, {
           onAdd: () => {
+            if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner) return;
+            if (!hasReviewAuth()) {
+              presentLegacyDialog('Account not ready', 'The old data was not added because Tempo could not confirm this account. The old copy remains on this phone.', [{ text: 'OK' }]);
+              return;
+            }
+            const authGeneration = reviewAuthGeneration;
+            const isAddCurrent = () => !legacyBackupUncertainRef.current && ownerIdRef.current === signedInOwner && hasReviewAuth();
+            let addConfirmed = false;
+            let saveDispatched = false;
+            let sourceChangedBeforeSave = false;
             const previous = userStateRef.current;
             const next = prepareUserState(previous, addLegacyItemsToAccount(previous, backup.legacy));
             const ownerId = ownerIdRef.current;
-            setUserStateRaw(next);
-            userStateRef.current = next;
+            legacyReviewBusyRef.current += 1;
             completeLegacyBackupAdd(
               next,
-              state => persistenceBarrierRef.current.runExact(() => saveUserState(state, ownerId)),
-              keepLegacyBackup,
-            ).catch(err => {
+              () => persistenceBarrierRef.current.runExact(async () => {
+                let base = previous;
+                let merged = next;
+                while (isAddCurrent() && ownerId === ownerIdRef.current) {
+                  if (userStateRef.current !== base) {
+                    base = userStateRef.current;
+                    merged = prepareUserState(base, addLegacyItemsToAccount(base, backup.legacy));
+                  }
+                  const currentCopy = await loadLegacyBackup();
+                  if (!isAddCurrent() || ownerId !== signedInOwner) return;
+                  if (JSON.stringify(currentCopy) !== JSON.stringify(backup)) {
+                    sourceChangedBeforeSave = !saveDispatched;
+                    return;
+                  }
+                  saveDispatched = true;
+                  await saveUserState(merged, ownerId);
+                  if (!isAddCurrent() || ownerId !== ownerIdRef.current) return;
+                  if (userStateRef.current === base) {
+                    userStateRef.current = merged;
+                    setUserStateRaw(merged);
+                    addConfirmed = true;
+                    return;
+                  }
+                  base = userStateRef.current;
+                  merged = prepareUserState(base, addLegacyItemsToAccount(base, backup.legacy));
+                }
+              }, schedulePersistenceRetry).then(saved => saved && addConfirmed && isAddCurrent() && ownerId === ownerIdRef.current),
+              async () => {
+                if (!isAddCurrent() || JSON.stringify(await loadLegacyBackup()) !== JSON.stringify(backup)) throw new Error('Reviewed legacy copy changed');
+                if (!isAddCurrent()) throw new Error('Review account changed');
+                await keepLegacyBackup(backup, isAddCurrent);
+              },
+            ).then(() => {
+              showStep(index + 1);
+              rearmReview();
+            }).catch(err => {
+              if (sourceChangedBeforeSave && !saveDispatched) { legacyReviewRearmPendingRef.current = true; rearmReview(); return; }
+              if (!saveDispatched && !isAddCurrent()) { rearmReview(); return; }
+              legacyBackupUncertainRef.current = true;
               console.warn('[tempo] legacy backup update failed:', err?.message ?? err);
               if (persistenceBarrierRef.current.hasPending()) schedulePersistenceRetry();
-              Alert.alert(
+              if (!active || ownerIdRef.current !== signedInOwner || revenueCatAccountGenerationRef.current !== authGeneration) return;
+              presentLegacyDialog(
                 'Could not add the old data',
-                'Tempo could not finish saving that choice. The old copy stays on this phone, so nothing is lost. Tap OK to try again.',
-                [{
-                  text: 'OK',
-                  onPress: () => {
-                    legacyBackupPromptShownRef.current = false;
-                    setLegacyBackupCheck(count => count + 1);
-                  },
-                }],
-              );
-            });
-          },
-          onKeepAccountOnly: () => {
-            deleteLegacyBackup().catch(err => {
-              console.warn('[tempo] legacy backup delete failed:', err?.message ?? err);
-              Alert.alert(
-                'Could not delete the old copy',
-                'The old copy may still be on this phone. Your account is unchanged. Reopen Tempo to check or try again.',
+                'Tempo could not confirm whether the old data was added. Keep Tempo open and check your account data. Contact support@focustempo.app if you need help.',
                 [{ text: 'OK' }],
               );
-            });
+            }).finally(finishReviewOperation);
           },
-        });
+          onCancel: () => showStep(index),
+          onKeepAccountOnly: () => {
+            if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner || !hasReviewAuth()) return;
+            legacyReviewBusyRef.current += 1;
+            deleteLegacyBackup(entries, () => !legacyBackupUncertainRef.current && active && ownerIdRef.current === signedInOwner && hasReviewAuth()).then(rearmReview).catch(err => {
+              console.warn('[tempo] legacy backup delete failed:', err?.message ?? err);
+              if (!active || ownerIdRef.current !== signedInOwner || !hasReviewAuth()) return;
+              presentLegacyDialog(
+                'Could not delete the old copies',
+                'Some old copies may still be on this phone. Your account is unchanged. Reopen Tempo to check or try again.',
+                [{ text: 'OK' }],
+              );
+            }).finally(finishReviewOperation);
+          },
+        }, (title, message, buttons) => presentLegacyDialog(title, title === step.title ? step.body : message, buttons.map(button => ({
+          ...button,
+          onPress: () => {
+            if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner) { rearmReview(); return; }
+            button.onPress?.();
+            if (button.text !== 'Add to my account' && button.text !== 'Keep my account only' && button.text !== 'Delete all old copies') rearmReview();
+          },
+        }))));
+            return;
+          }
+          presentLegacyDialog(step.title, step.body, step.options.map(option => ({
+            text: option.label,
+            style: option.confirmation ? 'destructive' as const : 'default' as const,
+            onPress: () => {
+              if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner || option.action === 'later') { rearmReview(); return; }
+              const perform = () => {
+                if (legacyBackupUncertainRef.current || !active || ownerIdRef.current !== signedInOwner || !hasReviewAuth()) { rearmReview(); return; }
+                const isReviewCurrent = () => !legacyBackupUncertainRef.current && active && ownerIdRef.current === signedInOwner && hasReviewAuth();
+                legacyReviewBusyRef.current += 1;
+                const operation = option.action === 'deleteAll' ? deleteLegacyBackup(entries, isReviewCurrent)
+                  : option.action === 'delete' ? deleteLegacyCopy(step.key, backup ?? undefined, isReviewCurrent)
+                  : keepLegacyCopy(step.key, backup ?? undefined, isReviewCurrent);
+                operation.then(() => {
+                if (option.action !== 'deleteAll' && hasReviewAuth()) showStep(index + 1);
+                rearmReview();
+                }).catch(() => {
+                  if (active && ownerIdRef.current === signedInOwner && hasReviewAuth()) presentLegacyDialog('Could not update the old copies', 'Some old copies may still be on this phone. Your account is unchanged. Reopen Tempo to check or try again.', [{ text: 'OK' }]);
+                }).finally(finishReviewOperation);
+              };
+              if (option.confirmation) {
+                presentLegacyDialog(option.confirmation.title, option.confirmation.message, [
+                  { text: 'Cancel', style: 'cancel', onPress: () => { showStep(index); rearmReview(); } },
+                  { text: option.action === 'deleteAll' ? 'Delete all old copies' : 'Delete', style: 'destructive', onPress: perform },
+                ]);
+              } else perform();
+            },
+          })));
+        };
+        showStep(0);
       })
       .catch(err => console.warn('[tempo] legacy backup check failed:', err?.message ?? err));
     return () => {
@@ -840,13 +1035,15 @@ function TempoApp() {
   const notifPrimerPendingRef = useRef(notifPrimerPending);
   useEffect(() => { notifPrimerPendingRef.current = notifPrimerPending; }, [notifPrimerPending]);
   const [showNotificationPrimer, setShowNotificationPrimer] = useState(false);
+  // The celebration can outlive an account switch, so a queued primer carries the owner it was earned under.
+  const notifPrimerPendingOwnerRef = useRef<() => boolean>(() => false);
   // Local, non-persisted, never-synced runtime observation of current OS
   // capability (F-014) -- deliberately NOT part of UserPreferences.
   // notificationsEnabled is the user's saved intent and must never be
   // overwritten just because the OS blocks delivery right now; this is only
   // used to let Settings truthfully explain why reminders aren't arriving.
   const [notificationsPermissionBlocked, setNotificationsPermissionBlocked] = useState(false);
-  const [ratingPromptPending, setRatingPromptPending] = useState(false);
+  const [ratingPromptPending, setRatingPromptPending] = useState<(() => boolean) | null>(null);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -875,10 +1072,6 @@ function TempoApp() {
   useEffect(() => {
     celebrationOverlayActiveRef.current = celebration !== null || levelUpPhase !== 'none' || pendingChallengeCelebration !== null;
   }, [celebration, levelUpPhase, pendingChallengeCelebration]);
-
-  useEffect(() => {
-    userStateRef.current = userState;
-  }, [userState]);
 
   useEffect(() => {
     setHapticsEnabled(userState.preferences?.hapticsEnabled !== false);
@@ -1010,6 +1203,7 @@ function TempoApp() {
         let snapshotCompensated = false;
         bumpGeneration();
         try {
+          await archiveActiveRepOwnedByOther(targetOwner);
           const clearedForOwner = await clearActiveRepSnapshotForCurrentOwner({
             expectedOwnerId: expectedAuthenticatedOwner,
             getCacheOwnerId: () => ownerIdRef.current,
@@ -1027,6 +1221,8 @@ function TempoApp() {
             throw new Error('Authenticated owner changed during active-rep cleanup.');
           }
         } catch (error) {
+          if (error instanceof UnconfirmedAccountDeletionError) showActiveRepWriteFailure(error);
+          if (force && error instanceof UnconfirmedAccountDeletionError) throw error;
           if (!force) {
             try {
               if (snapshotToRestore && !snapshotCompensated) {
@@ -1079,8 +1275,20 @@ function TempoApp() {
       activeRepBoundaryPreflightRef.current = false;
       processPendingAuthCallbacksRef.current();
     }
-  }, [observeAuthenticatedOwner, setActiveRepBoundaryInProgress, writeActiveRep, writeActiveRepForCurrentOwner]);
+  }, [observeAuthenticatedOwner, setActiveRepBoundaryInProgress, showActiveRepWriteFailure, writeActiveRep, writeActiveRepForCurrentOwner]);
 
+  // Shown when a start is tapped before the unfinished-rep check settles.
+  const notifyActiveRepRecoveryPending = () => {
+    if (activeRepRecoveryStateRef.current === 'failed') {
+      Alert.alert(
+        'Could not check for an unfinished rep',
+        'Starting a rep is paused until the check succeeds.',
+        [{ text: 'Retry', onPress: () => setResumeRetryVersion(version => version + 1) }],
+      );
+      return;
+    }
+    Alert.alert('Checking for an unfinished rep', 'Try again in a moment.', [{ text: 'OK' }]);
+  };
   // Resumes a rep/reset that survived a cold relaunch (TEM-251), or -- if
   // there's nothing to resume -- sweeps any Live Activity ActivityKit is
   // still running with no matching persisted session, so an orphan left by a
@@ -1091,12 +1299,17 @@ function TempoApp() {
   useEffect(() => {
     if (loading || resumeAttemptedRef.current) return;
     resumeAttemptedRef.current = true;
+    const resumeAttemptSequence = ++resumeAttemptSequenceRef.current;
+    activeRepRecoveryStateRef.current = 'checking';
     const deferResumeForAuthChange = () => {
+      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       resumeAttemptedRef.current = false;
       resumeDeferredForOwnershipRef.current = true;
       if (resumeFailureRetryCountRef.current === 0) {
         resumeFailureRetryCountRef.current = 1;
         setResumeRetryVersion(version => version + 1);
+      } else {
+        activeRepRecoveryStateRef.current = 'failed';
       }
     };
     const authOwnerPromise = isSupabaseConfigured
@@ -1106,7 +1319,10 @@ function TempoApp() {
         return user && !user.is_anonymous ? user.id : null;
       })
       : Promise.resolve(null);
-    Promise.all([loadActiveRep(), authOwnerPromise]).then(async ([persisted, authenticatedOwner]) => {
+    const resumeAttemptGeneration = activeRepGenerationRef.current;
+    const resumeAttemptOwner = ownerIdRef.current;
+    Promise.all([readActiveRepStatus(), authOwnerPromise]).then(async ([repStatus, authenticatedOwner]) => {
+      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       let liveOwnerId: string | null;
       try {
         liveOwnerId = await getSyncUserId();
@@ -1115,43 +1331,83 @@ function TempoApp() {
         deferResumeForAuthChange();
         return;
       }
+      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       observeAuthenticatedOwner(liveOwnerId);
       if (!isAccountBoundarySessionCurrent(authenticatedOwner, authenticatedOwnerIdRef.current, liveOwnerId)) {
         deferResumeForAuthChange();
         return;
       }
+      if (repStatus.kind === 'unreadable') {
+        // A superseded attempt must not leave the latch set: retry for the settled owner.
+        if (activeRepGenerationRef.current !== resumeAttemptGeneration || ownerIdRef.current !== resumeAttemptOwner) {
+          deferResumeForAuthChange();
+          return;
+        }
+        const currentStatus = await readActiveRepStatus();
+        if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
+        if (currentStatus.kind !== 'unreadable' || activeRepGenerationRef.current !== resumeAttemptGeneration || ownerIdRef.current !== resumeAttemptOwner) {
+          deferResumeForAuthChange();
+          return;
+        }
+        resumeDeferredForOwnershipRef.current = false;
+        resumeFailureRetryCountRef.current = 0;
+        activeRepRecoveryStateRef.current = 'settled';
+        if (!unreadableRepNoticeShownRef.current) {
+          unreadableRepNoticeShownRef.current = true;
+          Alert.alert('Unfinished rep could not be read', 'Tempo could not restore an unfinished rep saved on this phone.', [{ text: 'OK' }]);
+        }
+        return;
+      }
+      // A superseded attempt must not apply its result; retry for the settled owner and generation.
+      if (activeRepGenerationRef.current !== resumeAttemptGeneration || ownerIdRef.current !== resumeAttemptOwner) {
+        deferResumeForAuthChange();
+        return;
+      }
+      const persisted = repStatus.kind === 'readable' ? repStatus.rep : null;
+      if (persisted && authenticatedOwner && authenticatedOwner !== ownerIdRef.current) {
+        deferResumeForAuthChange();
+        return;
+      }
       resumeDeferredForOwnershipRef.current = false;
-      resumeFailureRetryCountRef.current = 0;
       if (!persisted) {
+        resumeFailureRetryCountRef.current = 0;
+        activeRepRecoveryStateRef.current = 'settled';
         endOrphanedLiveActivities(null);
         return;
       }
-      if (authenticatedOwner && authenticatedOwner !== ownerIdRef.current) {
-        resumeAttemptedRef.current = false;
-        resumeDeferredForOwnershipRef.current = true;
-        return;
-      }
       if (!isActiveRepOwnedByCurrentUser(persisted.ownerId, ownerIdRef.current, authenticatedOwner)) {
+        activeRepRecoveryStateRef.current = 'settled';
         await clearActiveRepForAccountBoundary(authenticatedOwner);
+        if (resumeAttemptSequenceRef.current === resumeAttemptSequence) resumeFailureRetryCountRef.current = 0;
         return;
       }
       activeRepOwnerRef.current = persisted.ownerId;
       const persistedId = persisted.sessionConfig.id;
       if (persistedId && userStateRef.current.sessions.some(session => session.id === persistedId)) {
-        await writeActiveRepWithNotice(null);
+        await writeActiveRep(null);
+        if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
+        if (activeRepGenerationRef.current !== resumeAttemptGeneration || ownerIdRef.current !== resumeAttemptOwner) {
+          deferResumeForAuthChange();
+          return;
+        }
+        resumeFailureRetryCountRef.current = 0;
+        activeRepRecoveryStateRef.current = 'settled';
         return;
       }
+      resumeFailureRetryCountRef.current = 0;
       if (persisted.screen === 'rate') {
         // A completed-but-unrated rep (TEM-251 gap): the user finished/left
         // early and reached Rate Session, but the app was killed before they
         // actually saved the rating. Unlike an in-progress timer, this never
         // goes stale -- the completed session is the only record of that rep,
         // so it's always worth surfacing rather than silently discarding.
+        activeRepRecoveryStateRef.current = 'settled';
         setActiveSession(persisted.sessionConfig);
         setScreen('rate');
         return;
       }
       if (persisted.screen !== 'timer') {
+        activeRepRecoveryStateRef.current = 'settled';
         void writeActiveRepWithNotice(null);
         endOrphanedLiveActivities(null);
         return;
@@ -1169,6 +1425,7 @@ function TempoApp() {
         } else {
           endOrphanedLiveActivities(null);
         }
+        activeRepRecoveryStateRef.current = 'settled';
         setStaleRecovery(persisted);
         setScreen('unfinishedRep');
         return;
@@ -1217,13 +1474,16 @@ function TempoApp() {
         leaveStart: persisted.leaveStart,
         selectedCategory: persisted.selectedCategory,
       });
+      activeRepRecoveryStateRef.current = 'settled';
       setScreen('timer');
     }).catch(err => {
+      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       // AsyncStorage.getItem rejecting here is rare but seen on some Android
       // devices -- without this, it's an unhandled rejection that silently
       // drops resume-in-progress-rep logic for this launch (no crash, no
       // stuck screen, just a quietly lost in-flight rep).
       console.error('[AppRoot] active rep recovery failed, skipping resume:', err);
+      activeRepRecoveryStateRef.current = 'failed';
       resumeAttemptedRef.current = false;
       resumeDeferredForOwnershipRef.current = true;
       if (resumeFailureRetryCountRef.current === 0) {
@@ -1231,11 +1491,12 @@ function TempoApp() {
         setResumeRetryVersion(version => version + 1);
       }
     }).catch(error => {
+      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       console.warn('[tempo] active rep recovery deferred:', error instanceof Error ? error.message : error);
       resumeAttemptedRef.current = false;
       resumeDeferredForOwnershipRef.current = true;
     });
-  }, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRepWithNotice]);
+  }, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRep, writeActiveRepWithNotice]);
 
   const handleTimerProgressChange = useCallback((snapshot: TimerProgressSnapshot, generation: number) => {
     if (activeRepBoundaryInProgressRef.current || generation !== activeRepGenerationRef.current) return;
@@ -1289,6 +1550,8 @@ function TempoApp() {
         const repCategories = base.repCategories
           ? normalizeCategoryRecords(base.repCategories)
           : createDefaultCategories();
+        const hydrated = { ...base, repCategories };
+        userStateRef.current = hydrated;
         setUserStateRaw({ ...base, repCategories });
         setLoading(false);
         return;
@@ -1302,7 +1565,9 @@ function TempoApp() {
       // true forever. A storage read failure still leaves persistence closed.
       console.error('[AppRoot] loadUserState failed, falling back to empty state:', result.error);
       const repCategories = createDefaultCategories();
-      setUserStateRaw({ ...EMPTY_STATE, repCategories });
+      const fallback = { ...EMPTY_STATE, repCategories };
+      userStateRef.current = fallback;
+      setUserStateRaw(fallback);
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -1310,12 +1575,13 @@ function TempoApp() {
 
   useEffect(() => {
     if (!loading) {
-      persistUserState(userState, ownerIdRef.current).catch(err => {
+      persistUserState(ownerIdRef.current).catch(err => {
         console.warn('[tempo] local state save failed; retry pending:', err?.message ?? err);
-        schedulePersistenceRetry();
+        if (persistenceBarrierRef.current.hasTerminalError()) showActiveRepWriteFailure(err);
+        else schedulePersistenceRetry();
       });
     }
-  }, [loading, persistUserState, schedulePersistenceRetry, userState]);
+  }, [loading, persistUserState, schedulePersistenceRetry, showActiveRepWriteFailure, userState]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -1340,23 +1606,28 @@ function TempoApp() {
   // device's real retry signal even though this device's stale OS reminders
   // are still live. See mobile/src/storage/reminderReconciliation.ts.
   const recordReminderCancellationOutcome = useCallback((cancelled: boolean) => {
-    setPendingReminderCancellation(!cancelled).catch(err =>
-      console.warn('[tempo] failed to persist reminder-cancellation retry marker:', err?.message ?? err));
+    return setPendingReminderCancellation(!cancelled).catch(() =>
+      console.warn('[tempo] failed to persist reminder-cancellation retry marker'));
   }, []);
 
   // The choke point for "replace the ENTIRE reminder set" (both daily and
   // scheduled-rep families): cancels first, schedules a fresh set only if
   // that cancellation is CONFIRMED successful (via the pure,
-  // independently-tested `reconcileReminders`), and durably records
+  // independently-tested `reconcileReminders`), and attempts to record
   // success/failure so a failure can be retried later instead of silently
   // assumed fixed (F-011/F-145). Used for account switches, account
   // deletion, the ordinary enable/disable toggle, the first-rep bootstrap,
-  // notification-primer enablement, and history reset -- one code path, so
-  // none of them can accidentally interleave a stale schedule with a new one.
-  const applyReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
-    const trainedRange = preferences?.notificationsEnabled === true ? capStaminaForPlan(getStaminaTracking(sessions), isPremiumUser(preferences, hasPremiumEntitlement)).currentDurationTarget : undefined;
-    return reconcileReminders(preferences, trainedRange).then(cancelled => {
-      recordReminderCancellationOutcome(cancelled);
+  // notification-primer enablement, and history reset. Reconciliation calls
+  // are serialized, but delayed permission callbacks can still use stale state.
+  const applyReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[], getCurrent?: () => { preferences?: UserPreferences; sessions: SessionData[] } | null) => {
+    const getRange = (prefs: UserPreferences | undefined, currentSessions: SessionData[]) => prefs?.notificationsEnabled === true ? capStaminaForPlan(getStaminaTracking(currentSessions), isPremiumUser(prefs, hasPremiumEntitlement)).currentDurationTarget : undefined;
+    const trainedRange = getRange(preferences, sessions);
+    const reconciliation = getCurrent ? reconcileReminders(preferences, trainedRange, () => {
+      const current = getCurrent();
+      return current ? { preferences: current.preferences, trainedRange: getRange(current.preferences, current.sessions) } : null;
+    }) : reconcileReminders(preferences, trainedRange);
+    return reconciliation.then(async cancelled => {
+      if (cancelled !== null) await recordReminderCancellationOutcome(cancelled);
       return cancelled;
     });
   }, [recordReminderCancellationOutcome, hasPremiumEntitlement]);
@@ -1366,8 +1637,8 @@ function TempoApp() {
   // scheduled-rep reminders completely untouched, per the same
   // confirmed-cancellation contract.
   const applyDailyReminderReconciliation = useCallback((trainedRange: number, trainingDays?: number[], trainingTime?: string) => {
-    return reconcileDailyReminders(trainedRange, trainingDays, trainingTime).then(cancelled => {
-      recordReminderCancellationOutcome(cancelled);
+    return reconcileDailyReminders(trainedRange, trainingDays, trainingTime).then(async cancelled => {
+      if (!cancelled) await recordReminderCancellationOutcome(false);
       return cancelled;
     });
   }, [recordReminderCancellationOutcome]);
@@ -1380,12 +1651,12 @@ function TempoApp() {
   //    -- only the separate, non-persisted `notificationsPermissionBlocked`
   //    runtime flag is updated, so Settings can truthfully explain blocked
   //    delivery without silently discarding what the user actually asked for.
-  //  - F-145: a prior cancellation failure is durably recorded in device-local
+  //  - F-145: a prior cancellation failure may be recorded in device-local
   //    storage (not synced state); this retries it via
   //    applyReminderReconciliation, which only reschedules once cancellation
   //    is confirmed to have actually succeeded.
   useEffect(() => {
-    const reconcileNotifications = () => {
+    const reconcileNotifications = async () => {
       if (Platform.OS === 'web') return;
       const prefs = userStateRef.current.preferences;
       const enabled = prefs?.notificationsEnabled === true;
@@ -1397,16 +1668,31 @@ function TempoApp() {
         setNotificationsPermissionBlocked(false);
       }
       // Waits for saved state to load successfully; a failed load falls back to empty state (see retryPendingReminderCancellation).
+      const owner = ownerIdRef.current;
+      const authOwner = authenticatedOwnerIdRef.current;
+      const authVersion = authSessionVersionRef.current;
+      const accountGeneration = revenueCatAccountGenerationRef.current;
+      const getCurrent = () => authIdentityResolvedRef.current
+        && !isAccountBoundaryInProgress()
+        && owner === ownerIdRef.current
+        && authOwner === authenticatedOwnerIdRef.current
+        && authVersion === authSessionVersionRef.current
+        && accountGeneration === revenueCatAccountGenerationRef.current
+        && persistenceBarrierRef.current.hasLoadSucceeded()
+        ? userStateRef.current : null;
+      await sweepPendingRecurringReminderCancels().catch(() => console.warn('[tempo] recurring reminder cancellation sweep failed'));
       if (hasPremiumEntitlement && enabled) {
-        applyReminderReconciliation(prefs, userStateRef.current.sessions)
+        applyReminderReconciliation(prefs, userStateRef.current.sessions, getCurrent)
           .catch(err => console.warn('[tempo] reminder reconciliation after Premium entitlement failed:', err?.message ?? err));
       } else {
+        const canRetry = authIdentityResolvedRef.current && !isAccountBoundaryInProgress();
         retryPendingReminderCancellation({
-          stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded(),
+          stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded() && canRetry,
           preferences: prefs,
           sessions: userStateRef.current.sessions,
           readPending: getPendingReminderCancellation,
           reconcile: applyReminderReconciliation,
+          getCurrent,
         }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
       }
       retryPendingTrialReminderCancellation({
@@ -1418,14 +1704,14 @@ function TempoApp() {
           const ownerId = authenticatedOwnerIdRef.current;
           if (ownerId) {
             void refreshRevenueCatEntitlement(ownerId, revenueCatAccountGenerationRef.current)
-              .catch(err => console.warn('[tempo] trial reminder refresh after cancellation retry failed:', err?.message ?? err));
+              .catch(() => console.warn('[tempo] trial reminder refresh after cancellation retry failed'));
           }
         }
-      }).catch(err => console.warn('[tempo] trial reminder cancellation retry failed:', err?.message ?? err));
+      }).catch(() => console.warn('[tempo] trial reminder cancellation retry failed'));
     };
-    reconcileNotifications();
+    void reconcileNotifications().catch(() => console.warn('[tempo] reminder cancellation sweep failed'));
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') reconcileNotifications();
+      if (state === 'active') void reconcileNotifications().catch(() => console.warn('[tempo] reminder cancellation sweep failed'));
     });
     return () => subscription.remove();
   }, [applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement]);
@@ -1473,10 +1759,21 @@ function TempoApp() {
     });
   }, [cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary]);
 
+  // Remote opt-outs must invalidate reminder grants captured earlier. Remote opt-ins must not cancel them.
+  const setUserStateFromRemote = useCallback((update: UserState | ((prev: UserState) => UserState)) => {
+    setUserState(prev => {
+      const next = typeof update === 'function' ? update(prev) : update;
+      if (next.preferences?.notificationsEnabled === false && prev.preferences?.notificationsEnabled !== false) {
+        notificationPreferenceGenerationRef.current += 1;
+      }
+      return next;
+    });
+  }, []);
+
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
   useCloudSync(
     userState,
-    setUserState,
+    setUserStateFromRemote,
     loading,
     ownerIdRef,
     cloudSyncAuthorizationRef.current,
@@ -1560,11 +1857,12 @@ function TempoApp() {
     let disposed = false;
     let unsubscribe = () => {};
     void addRevenueCatCustomerInfoUpdateListener(info => {
+      if (disposed) return;
       if (isPremiumTrialCancelled(info)) {
         void cancelTrialReminderRecorded({ cancel: cancelTrialReminder, record: setPendingTrialReminderCancellation })
-          .catch(err => console.warn('[tempo] trial reminder cancellation failed:', err?.message ?? err));
+          .catch(() => console.warn('[tempo] trial reminder cancellation failed'));
       }
-      if (disposed || !authIdentityResolvedRef.current) return;
+      if (!authIdentityResolvedRef.current) return;
       void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
     }).then(removeListener => {
       if (disposed) removeListener();
@@ -1582,7 +1880,7 @@ function TempoApp() {
   // longer be the one signed in) and must be dropped, not applied.
   const signInTokenRef = useRef(0);
 
-  const rollbackIncompleteSignIn = useCallback(async (token: number, expectedUserId?: string): Promise<boolean> => {
+  const rollbackIncompleteSignIn = useCallback(async (token: number, expectedUserId?: string, saveFailed = false): Promise<boolean> => {
     if (isAccountBoundaryInProgress() || signInTokenRef.current !== token) return false;
     if (expectedUserId) {
       const authorization = cloudSyncAuthorizationRef.current;
@@ -1606,9 +1904,13 @@ function TempoApp() {
     setCloudSyncStatus({ kind: 'error' });
     Alert.alert(
       'Sign-in incomplete',
-      rollback.ok
-        ? 'Your account data could not be verified. Your local reps are safe; check your connection and try signing in again.'
-        : 'Your account data could not be verified, and Tempo could not finish signing out. Your local reps are safe; check your connection and try again.',
+      saveFailed
+        ? (rollback.ok
+          ? 'Sign-in could not save your account data on this phone, so your local data was not replaced. Please try again.'
+          : 'Sign-in could not save your account data, and Tempo could not finish signing out. Your local data was not replaced. Please try again.')
+        : rollback.ok
+          ? 'Your account data could not be verified. Your local reps are safe; check your connection and try signing in again.'
+          : 'Your account data could not be verified, and Tempo could not finish signing out. Your local reps are safe; check your connection and try again.',
     );
     return true;
   }, [invalidateCloudAuthorization, isAccountBoundaryInProgress]);
@@ -1623,6 +1925,7 @@ function TempoApp() {
   // reminders until the prior account's are CONFIRMED cancelled, and durably
   // records failure for the foreground reconciliation effect to retry.
   const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
+    bumpReminderGeneration();
     applyReminderReconciliation(next.preferences, next.sessions)
       .catch(err => console.warn('[tempo] notification reconciliation after account change failed:', err?.message ?? err));
   }, [applyReminderReconciliation]);
@@ -1655,6 +1958,7 @@ function TempoApp() {
       }) ?? undefined;
     }
     if (authFlowGenerationRef.current !== currentAuthFlowToken || isAccountBoundaryInProgress() || signInTokenRef.current !== token || !signedInUserId) return false;
+    const previousOwner = ownerIdRef.current;
     setCloudSyncStatus({ kind: 'syncing' });
     let result;
     try {
@@ -1691,29 +1995,57 @@ function TempoApp() {
       await rollbackIncompleteSignIn(token, signedInUserId);
       return false;
     }
+    const reloadSavedState = async () => {
+      const result = await hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current);
+      if (result.status !== 'loaded') {
+        if (result.status === 'unreadable') setUnreadableUserStateError(result.error);
+        console.warn('[tempo] could not reload saved account state:', result.error);
+        return;
+      }
+      const loaded = result.loaded;
+      const base = loaded?.state || EMPTY_STATE;
+      const repCategories = base.repCategories ? normalizeCategoryRecords(base.repCategories) : createDefaultCategories();
+      const restored = { ...base, repCategories };
+      ownerIdRef.current = loaded?.ownerId ?? null;
+      userStateRef.current = restored;
+      setUserStateRaw(restored);
+    };
+    // The cleanup callback runs only after its final live-owner checks, so
+    // account adoption commits before queued auth callbacks can supersede it.
+    // A different account's state fully replaces local state here -- without
+    // this, the prior account's OS reminders would keep firing while this new,
+    // unrelated account is now signed in (F-011).
+    // Sign-out and deletion keep the trial reminder (Apple still bills the Apple ID); only a switch drops it.
+    let savedState = remote;
+    let savedSource = userStateRef.current;
+    let saved = false;
+    const save = async () => {
+      saved = false;
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token) return;
+      const source = userStateRef.current;
+      const next = sameOwner ? mergeState(source, remote) : remote;
+      await saveUserState(next, userId);
+      savedState = next;
+      savedSource = source;
+      saved = true;
+    };
+    let adopted = false;
     const commitSignInAdoption = () => {
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || ownerIdRef.current !== previousOwner) return;
+      if (sameOwner && userStateRef.current !== savedSource) return;
+      const next = savedState;
+      adopted = true;
       cloudSyncAuthorizationRef.current.verify(userId);
       void refreshAnalyticsIdentity(userId);
       setAccountEmail(emailIfPermanent(data.user));
       setAccountVerified(true);
-      const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;
-      // The cleanup callback runs only after its final live-owner checks, so
-      // account adoption commits before queued auth callbacks can supersede it.
       if (!sameOwner) adoptAchievementUnlockTrackingForNewOwner();
       ownerIdRef.current = userId;
-      setUserState(next);
-      // A different account's state fully replaces local state here -- without
-      // this, the prior account's OS reminders would keep firing while this new,
-      // unrelated account is now signed in (F-011).
-      // Sign-out and deletion keep the trial reminder (Apple still bills the Apple ID); only a switch drops it.
+      setUserStateFromRemote(next);
       if (!sameOwner) {
         reconcileNotificationsAfterAccountReplace(next);
       }
       cancelTrialReminderAfterAccountChange(userId, sameOwner);
-      persistUserState(next, userId).catch(err => {
-        console.warn('[tempo] verified account cache save failed; retry pending:', err?.message ?? err);
-        schedulePersistenceRetry();
-      });
       if (sameOwner) {
         setCloudSyncStatus({ kind: 'syncing' });
         pushState(next, userId)
@@ -1727,16 +2059,53 @@ function TempoApp() {
       }
       if (navigateOnSuccess) navigate('profile', 'back');
     };
-    try {
-      await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption);
-    } catch (error) {
-      console.warn('[tempo] prior account active rep cleanup failed:', error instanceof Error ? error.message : error);
-      if (isAccountBoundaryInProgress()) return false;
-      await rollbackIncompleteSignIn(token, signedInUserId);
-      return false;
+    // A same-owner edit during cleanup invalidates the saved snapshot, not the edit.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
+        await reloadSavedState();
+        return false;
+      }
+      try {
+        if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('A previous local save is pending.');
+        if (!await persistenceBarrierRef.current.runExact(save) || !saved) throw new Error('Local state is not ready to save.');
+      } catch (error) {
+        persistenceBarrierRef.current.discard(save);
+        if (persistenceBarrierRef.current.hasPending()) schedulePersistenceRetry();
+        console.warn('[tempo] verified account cache save failed:', error instanceof Error ? error.message : error);
+        await rollbackIncompleteSignIn(token, signedInUserId, true);
+        return false;
+      }
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
+        await reloadSavedState();
+        return false;
+      }
+      try {
+        await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption);
+      } catch (error) {
+        console.warn('[tempo] prior account active rep cleanup failed:', error instanceof Error ? error.message : error);
+        // shortcut: uses the auth listener's observed owner, not a live session read (the sign-in invariant forbids an await here), so a session read error still adopts; upgrade with a live re-check.
+        if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) {
+          await reloadSavedState();
+          return false;
+        }
+        commitSignInAdoption();
+        if (adopted) setTimeout(() => {
+          if (signInTokenRef.current !== token || ownerIdRef.current !== userId || isAccountBoundaryInProgress()) return;
+          void clearActiveRepForAccountBoundary(userId).catch(retryError => {
+            console.warn('[tempo] prior account active rep cleanup retry failed:', retryError instanceof Error ? retryError.message : retryError);
+          });
+        }, 1000);
+      }
+      if (adopted) return true;
+      if (!sameOwner || userStateRef.current === savedSource) {
+        await reloadSavedState();
+        return false;
+      }
     }
-    return true;
-  }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, persistUserState, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
+    // Continuous edits must not cause an unbounded adoption loop or restore stale memory.
+    setCloudSyncStatus({ kind: 'error' });
+    return false;
+  }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
     await handleSignedIn();
@@ -1776,16 +2145,16 @@ function TempoApp() {
           restore: () => writeActiveRepForCurrentOwner(persisted),
         });
         if (!restored) restoreFailed = true;
-      } catch (error) {
+      } catch {
         restoreFailed = true;
-        console.warn('[tempo] active rep snapshot restore failed:', error instanceof Error ? error.message : error);
+        console.warn('[tempo] active rep snapshot restore failed');
       }
     }
     try {
       if (activityId) await restorePush(activityId, deactivatedAt);
-    } catch (error) {
+    } catch {
       restoreFailed = true;
-      console.warn('[tempo] Live Activity row restore failed:', error instanceof Error ? error.message : error);
+      console.warn('[tempo] Live Activity row restore failed');
     }
     setActiveRepBoundaryInProgress(false);
     return restoreFailed;
@@ -1793,6 +2162,14 @@ function TempoApp() {
 
   const handleSignOut = useCallback(async () => {
     if (isAccountBoundaryInProgress()) return;
+    if (persistenceBarrierRef.current.hasTerminalError()) {
+      Alert.alert('Local data needs attention', 'Tempo cannot save changes. Keep the app open and contact support@focustempo.app.');
+      return;
+    }
+    if (persistenceBarrierRef.current.hasPending()) {
+      Alert.alert('Still saving', 'Keep Tempo open until your changes are saved, then try signing out again. If saving does not finish, contact support@focustempo.app.');
+      return;
+    }
     const initiatingUserId = ownerIdRef.current;
     signInTokenRef.current += 1;
     setActiveRepBoundaryInProgress(true);
@@ -1861,6 +2238,7 @@ function TempoApp() {
         : 'Tempo could not safely prepare local data cleanup. Your rep was restored; try again.');
       return;
     }
+    const latestSnapshotBeforeSignOut = latestActiveRepWriteRef.current;
     try {
       await writeActiveRep(null);
     } catch (error) {
@@ -1876,6 +2254,10 @@ function TempoApp() {
         deactivatedAt,
         restorePush,
       ) || cleanupFailed;
+      if (error instanceof UnconfirmedAccountDeletionError) {
+        showActiveRepWriteFailure(error);
+        return;
+      }
       Alert.alert('Sign-out failed', cleanupFailed
         ? 'Tempo could not safely clear or restore local rep data. Your session was kept. Keep Tempo open and try again.'
         : 'Tempo could not clear the active rep. Your session and rep were left unchanged.');
@@ -1911,9 +2293,17 @@ function TempoApp() {
         : outcome.message);
       return;
     }
-    await clearActiveRepForAccountBoundary(null, true, persisted).catch(err => {
-      console.warn('[tempo] sign-out in-memory active rep cleanup failed:', err?.message ?? err);
-    });
+    try {
+      await clearActiveRepForAccountBoundary(null, true, persisted);
+    } catch (err) {
+      if (err instanceof UnconfirmedAccountDeletionError) {
+        latestActiveRepWriteRef.current = latestSnapshotBeforeSignOut;
+        invalidateCloudAuthorization();
+        Alert.alert('Local data needs attention', 'Sign-out completed, but Tempo could not finish local cleanup. Keep the app open and contact support@focustempo.app.');
+        return;
+      }
+      console.warn('[tempo] sign-out in-memory active rep cleanup failed:', err instanceof Error ? err.message : err);
+    }
     ownerIdRef.current = null;
     // Signing out replaces the account's identity with the anonymous/local
     // state -- reset F-099's live-tracking baseline/sync-observation state
@@ -1921,11 +2311,18 @@ function TempoApp() {
     // still inherit the just-signed-out account's stale tracking.
     resetAchievementUnlockTracking();
     resetAnalyticsIdentity();
-    await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState)).catch(err => {
+    try {
+      await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState));
+    } catch (err) {
+      if (err instanceof UnconfirmedAccountDeletionError) {
+        setActiveRepBoundaryInProgress(false);
+        Alert.alert('Local data needs attention', 'Tempo could not finish local cleanup. Keep the app open and contact support@focustempo.app.');
+        return;
+      }
       // The preflight marker remains durable, so a restart still refuses to
       // reveal the old account cache even if the final replacement fails.
-      console.warn('[tempo] sign-out local cleanup will retry on restart:', err?.message ?? err);
-    });
+      console.warn('[tempo] sign-out local cleanup will retry on restart:', err instanceof Error ? err.message : err);
+    }
     setUserStateRaw(freshState);
     userStateRef.current = freshState;
     // The signed-out state has no reminder preferences, so this cancels the
@@ -1936,10 +2333,16 @@ function TempoApp() {
     setAccountEmail(null);
     setAccountVerified(false);
     setActiveRepBoundaryInProgress(false);
-  }, [clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
+  }, [clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, showActiveRepWriteFailure, writeActiveRep]);
 
   const handleDeleteAccount = useCallback(async () => {
     if (isAccountBoundaryInProgress()) return;
+    // shortcut: deletion is disabled until account switching and recovery writes are fenced end to end.
+    const deletionEnabled = Boolean(false);
+    if (!deletionEnabled) {
+      Alert.alert('Account deletion unavailable', 'Contact support@focustempo.app to request account deletion. Your local data has not been changed.');
+      return;
+    }
     const initiatingUserId = ownerIdRef.current;
     // Re-auth runs before any state change, Live Activity deactivation, or wipe, so a cancel or failure leaves local data untouched.
     let authorizationCode: string | undefined;
@@ -2001,7 +2404,7 @@ function TempoApp() {
 
     const freshState = createFreshInstallState();
     try {
-      await prepareLocalAccountReset(freshState, { deletesAccount: true });
+      await prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId });
     } catch (error) {
       let restoreFailed = false;
       try {
@@ -2046,8 +2449,8 @@ function TempoApp() {
     } else {
       try {
         outcome = await deleteAccount(authorizationCode);
-      } catch (error) {
-        console.warn('[tempo] account deletion request failed:', error instanceof Error ? error.message : error);
+      } catch {
+        console.warn('[tempo] account deletion request failed');
         outcome = { ok: false, message: 'Could not delete your account. Please try again.' };
       }
     }
@@ -2072,8 +2475,8 @@ function TempoApp() {
     // Account + all cloud data are already gone server-side (cascading FKs).
     // Reset local state to fresh-install: prefs synced to this account are
     // gone too, so keeping them locally would be stale, orphaned data.
-    await clearActiveRepForAccountBoundary(null, true, persisted).catch(err => {
-      console.warn('[tempo] deleted-account in-memory active rep cleanup failed:', err?.message ?? err);
+    await clearActiveRepForAccountBoundary(null, true, persisted).catch(() => {
+      console.warn('[tempo] deleted-account in-memory active rep cleanup failed');
     });
     ownerIdRef.current = null;
     // Revoke write authorization with the owner, as sign-out does.
@@ -2084,9 +2487,13 @@ function TempoApp() {
     // account's stale tracking.
     resetAchievementUnlockTracking();
     resetAnalyticsIdentity();
-    await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState)).catch(err => {
-      console.warn('[tempo] deleted-account local wipe will retry on restart:', err?.message ?? err);
-    });
+    try {
+      await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState));
+    } catch {
+      console.warn('[tempo] deleted-account local cleanup needs support');
+      setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+      return;
+    }
     setUserStateRaw(freshState);
     userStateRef.current = freshState;
     // The deleted account's OS reminders otherwise keep firing indefinitely --
@@ -2094,12 +2501,13 @@ function TempoApp() {
     // cancellation, not a reschedule (F-011). Uses applyReminderReconciliation
     // so a failure durably marks the device-local retry marker instead of
     // silently claiming success (F-145).
+    bumpReminderGeneration();
     applyReminderReconciliation(freshState.preferences, freshState.sessions)
-      .catch(err => console.warn('[tempo] reminder cancellation after account deletion failed:', err?.message ?? err));
+      .catch(() => console.warn('[tempo] reminder cancellation after account deletion failed'));
     // The trial reminder stays on deletion: Apple still bills the Apple ID.
-    // The Day 7 record names the deleted account, so nothing on this device keeps its id.
+    // Clear the Day 7 owner; the separate reminder owner may remain for cross-account cleanup.
     void setTrialWelcomeOwner(null)
-      .catch(err => console.warn('[tempo] trial welcome record clear failed:', err?.message ?? err));
+      .catch(() => console.warn('[tempo] trial welcome record clear failed'));
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The
@@ -2390,6 +2798,10 @@ function TempoApp() {
     scheduledRepId?: string,
     source: RepStartSource = 'planned',
   ) => {
+    if (activeRepRecoveryStateRef.current !== 'settled') {
+      notifyActiveRepRecoveryPending();
+      return false;
+    }
     if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(
       ownerIdRef.current,
       authenticatedOwnerIdRef.current,
@@ -2475,6 +2887,7 @@ function TempoApp() {
   };
 
   const ratingOperationGuard = captureActiveRepOperationGuard();
+  const ratingOwnerId = ownerIdRef.current;
   const handleSaveRating = async (
     rating: SessionRating,
     extras?: {
@@ -2493,7 +2906,19 @@ function TempoApp() {
     },
   ) => {
     const isCurrentOperation = ratingOperationGuard;
-    if (!isCurrentOperation()) return;
+    const initialDecision = decideRepSavePublication({
+      writtenOwnerId: ratingOwnerId,
+      currentOwnerId: ownerIdRef.current,
+      boundaryInProgress: isAccountBoundaryInProgress(),
+      memoryChangedSinceMerge: false,
+    });
+    if (initialDecision === 'owner-changed' || initialDecision === 'boundary') {
+      Alert.alert(
+        'Rep save could not be confirmed',
+        'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
+      );
+      return false;
+    }
     if (activeSession) {
       const { updatedPauses, ...restExtras } = extras || {};
       const savedSession = {
@@ -2512,59 +2937,112 @@ function TempoApp() {
       // TEM-318 save-time guard: a refused Clean keeps the stored Finish-grant outcome, or takes the real-return rule.
       savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));
       const status = getRepStatus(savedSession);
-      const shouldMarkOvertimeReassuranceSeen =
-        !userState.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
-      // Detect first qualifying rep (≥60s, not emergency, not recovery, hasFirstRealReturn not yet set)
-      const isFirstQualifyingRep =
-        !savedSession.isManual &&
-        !userState.preferences?.hasFirstRealReturn &&
-        userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60).length === 0 &&
-        !savedSession.isEmergencyUrge &&
-        savedSession.mode !== 'Recovery' &&
-        (savedSession.durationSeconds || 0) >= 60;
-
-      const withSession: UserState = { ...userState, sessions: [...userState.sessions, savedSession] };
-      // A recovered stale rep's actual duration can objectively satisfy an
-      // active challenge just like any other save path -- skipping challenge
-      // sync here left it desynced until some unrelated later action
-      // happened to run syncChallengeProgress (F-087).
-      const { state: synced, newlyCompleted } = syncChallengeProgress(withSession);
-      const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
-        ? {
-            ...synced,
-            preferences: {
-              ...(synced.preferences || {}),
-              ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
-              ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
-            },
-          }
-        : synced;
-      const durableState = prepareUserState(userState, nextState);
-      const durableOwnerId = ownerIdRef.current;
-      let ownerChangedBeforeSave = false;
+      let isFirstQualifyingRep = false;
+      let newlyCompleted: ReturnType<typeof syncChallengeProgress>['newlyCompleted'] = [];
+      const durableOwnerId = ratingOwnerId;
+      let mergeRejected = false;
+      let publicationStopped = false;
+      let transientNoticeShown = false;
       try {
-        const persisted = await persistenceBarrierRef.current.runExact(async () => {
-          // Re-check ownership inside the barrier: a sign-out queued ahead of this save
-          // must not let the rated rep land in the signed-out cache under its old owner.
-          if (ownerIdRef.current !== durableOwnerId) {
-            ownerChangedBeforeSave = true;
+        const save = persistenceBarrierRef.current.runExact(async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            if (!isCurrentOperation()) {
+              publicationStopped = true;
+              return;
+            }
+            const latest = userStateRef.current;
+            const merge = mergeRepSave(userStateRef.current, durableOwnerId, ownerIdRef.current, savedSession);
+            if (merge.status === 'conflict' || merge.status === 'owner-changed') {
+              mergeRejected = true;
+              Alert.alert(
+                'Rep save could not be confirmed',
+                'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
+              );
+              return;
+            }
+            const beforeWrite = decideRepSavePublication({
+              writtenOwnerId: durableOwnerId,
+              currentOwnerId: ownerIdRef.current,
+              boundaryInProgress: isAccountBoundaryInProgress(),
+              memoryChangedSinceMerge: false,
+            });
+            if (beforeWrite === 'owner-changed' || beforeWrite === 'boundary') {
+              mergeRejected = true;
+              Alert.alert(
+                'Rep save could not be confirmed',
+                'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
+              );
+              return;
+            }
+            const shouldMarkOvertimeReassuranceSeen =
+              !latest.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
+            isFirstQualifyingRep =
+              !savedSession.isManual &&
+              !latest.preferences?.hasFirstRealReturn &&
+              latest.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60).length === 0 &&
+              !savedSession.isEmergencyUrge &&
+              savedSession.mode !== 'Recovery' &&
+              (savedSession.durationSeconds || 0) >= 60;
+            const { state: synced, newlyCompleted: completed } = syncChallengeProgress(merge.state);
+            newlyCompleted = completed;
+            const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
+              ? {
+                  ...synced,
+                  preferences: {
+                    ...(synced.preferences || {}),
+                    ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
+                    ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+                  },
+                }
+              : synced;
+            const durableState = prepareUserState(latest, nextState);
+            await saveUserState(durableState, durableOwnerId);
+            if (!isCurrentOperation()) {
+              publicationStopped = true;
+              return;
+            }
+            const publication = decideRepSavePublication({
+              writtenOwnerId: durableOwnerId,
+              currentOwnerId: ownerIdRef.current,
+              boundaryInProgress: isAccountBoundaryInProgress(),
+              memoryChangedSinceMerge: userStateRef.current !== latest,
+            });
+            if (publication === 'owner-changed' || publication === 'boundary') {
+              publicationStopped = true;
+              return;
+            }
+            if (publication === 'merge-again') continue;
+            setUserStateRaw(durableState);
+            userStateRef.current = durableState;
             return;
           }
-          await saveUserState(durableState, durableOwnerId);
+          throw new Error('Rep save retry limit reached');
+        }, () => {
+          schedulePersistenceRetry();
+          // Once per save: RateSession shows the ongoing "Saving rep" notice until this save settles.
+          if (transientNoticeShown) return;
+          transientNoticeShown = true;
+          Alert.alert(
+            'Rep save could not be confirmed',
+            'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
+          );
         });
-        if (!isCurrentOperation() || ownerChangedBeforeSave) return;
+        schedulePersistenceRetry();
+        const persisted = await save;
+        if (mergeRejected || publicationStopped || !isCurrentOperation()) return false;
         if (!persisted) throw new Error('Local persistence is not ready');
       } catch (error) {
-        if (!isCurrentOperation()) return;
+        if (persistenceBarrierRef.current.hasTerminalError()) {
+          showActiveRepWriteFailure(error);
+          return 'blocked';
+        }
         schedulePersistenceRetry();
         Alert.alert(
-          'Rep not saved yet',
-          'Tempo kept this rep on the review screen. Try Save again so it can be stored safely.',
+          'Rep save could not be confirmed',
+          'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
         );
-        return;
+        return false;
       }
-      setUserStateRaw(durableState);
-      userStateRef.current = durableState;
       if (!savedSession.isEmergencyUrge) {
         const duration_bucket = durationBucket(savedSession.durationSeconds);
         if (duration_bucket) {
@@ -2697,36 +3175,35 @@ function TempoApp() {
 
       // Post-first-rep notification primer (TEM-111): queue after celebration dismisses
       if (isFirstQualifyingRep) {
-        const updatedSessions = [...userState.sessions, savedSession];
+        bumpReminderGeneration();
         checkNotificationPermissionGranted().then(alreadyGranted => {
           if (!isCurrentOperation()) return;
-          // The user may have explicitly turned Tempo notifications off after OS
-          // permission was granted -- that explicit opt-out must stick even though
-          // system permission is still technically available (F-012).
-          const explicitlyOptedOut = userState.preferences?.notificationsEnabled === false;
+          const current = userStateRef.current;
+          // OS permission does not override a newer in-app opt-out.
+          const explicitlyOptedOut = current.preferences?.notificationsEnabled === false;
           if (alreadyGranted && !explicitlyOptedOut) {
-            // Already granted — schedule silently, no primer needed. Uses
-            // applyReminderReconciliation (not a bare scheduleRepReminders) so
-            // any scheduled reps saved while notifications were off also get
-            // their OS reminder now instead of staying silently unreminded
-            // (F-013), and so this also goes through the confirmed-cancellation
-            // gate (F-011/F-145). notificationsEnabled is forced true in the
-            // preferences passed here since the setUserState call below hasn't
-            // committed yet at this point in the closure.
-            applyReminderReconciliation(
-              { ...(userState.preferences || {}), notificationsEnabled: true },
-              updatedSessions,
-            ).catch(err => console.warn('[tempo] reminder scheduling after first-rep bootstrap failed:', err?.message ?? err));
-            setUserState(prev => ({
+            const generation = notificationPreferenceGenerationRef.current;
+            const stillCurrent = () => isCurrentOperation() && generation === notificationPreferenceGenerationRef.current;
+            const enabled = withNotificationsEnabled(current);
+            setUserState(prev => !stillCurrent() || prev.preferences?.notificationsEnabled === false ? prev : ({
               ...prev,
               preferences: { ...(prev.preferences || {}), notificationsEnabled: true },
             }));
-          } else if (!alreadyGranted && Platform.OS !== 'web' && !userState.preferences?.notificationsDeferred && !userState.preferences?.notificationsEnabled) {
+            applyReminderReconciliation(
+              enabled.preferences,
+              enabled.sessions,
+              () => stillCurrent() ? grantUnlessOptedOut(userStateRef.current) : null,
+            ).catch(err => console.warn('[tempo] reminder scheduling after first-rep bootstrap failed:', err?.message ?? err));
+          } else if (!alreadyGranted && Platform.OS !== 'web' && !current.preferences?.notificationsDeferred && !current.preferences?.notificationsEnabled) {
             // If the celebration already dismissed by the time this slow, cold
             // expo-notifications import resolves, show the primer immediately
             // instead of queuing it for a later, unrelated rep's celebration to
             // surface it (F-071).
             if (celebrationOverlayActiveRef.current) {
+              const queuedOwnerId = ownerIdRef.current;
+              const queuedAuthOwnerId = authenticatedOwnerIdRef.current;
+              notifPrimerPendingOwnerRef.current = () => !isAccountBoundaryInProgress()
+                && ownerIdRef.current === queuedOwnerId && authenticatedOwnerIdRef.current === queuedAuthOwnerId;
               setNotifPrimerPending(true);
             } else {
               setShowNotificationPrimer(true);
@@ -2741,13 +3218,14 @@ function TempoApp() {
         userState.preferences,
         userState.onboardingComplete,
         APP_VERSION,
-      )) setRatingPromptPending(true);
+      )) setRatingPromptPending(() => ratingOperationGuard);
     }
     // The rating is now saved into userState.sessions -- the persisted 'rate'
     // snapshot (TEM-251) that protected this rep against a force-quit before
     // Save was tapped no longer applies once we get here.
     // The completed session is already durable. Startup detects its id and
     // retries clearing this recovery snapshot if the write still fails.
+    if (!isCurrentOperation()) return;
     await writeActiveRepWithNotice(null);
     if (!isCurrentOperation()) return;
     setActiveSession(null);
@@ -2805,7 +3283,7 @@ function TempoApp() {
   const shellScreens: AppScreen[] = ['dashboard', 'log', 'profile', 'recovery'];
 
   const handleUpdatePreferences = (next: UserPreferences) => {
-    const previous = userState.preferences;
+    const previous = userStateRef.current.preferences;
     // A trainingFrequency change takes effect starting the NEXT calendar week,
     // not retroactively -- historical weeks must keep evaluating against
     // whatever target was actually in effect during them (F-103). Record the
@@ -2826,6 +3304,7 @@ function TempoApp() {
     setUserState(prev => ({ ...prev, preferences: nextWithHistory }));
     const enabled = nextWithHistory.notificationsEnabled === true;
     const enabledChanged = enabled !== (previous?.notificationsEnabled === true);
+    if (!enabled || enabledChanged) notificationPreferenceGenerationRef.current += 1;
     const scheduledRepsChanged = JSON.stringify(nextWithHistory.scheduledReps || []) !== JSON.stringify(previous?.scheduledReps || []);
     // Training days pick which weekdays the daily nudges fire on, so editing
     // them has to cancel and rebuild the reminder family like the other two.
@@ -2836,6 +3315,7 @@ function TempoApp() {
     const trainingTimeChanged = (nextWithHistory.trainingTime || '') !== (previous?.trainingTime || '');
     const notificationSettingsChanged = enabledChanged || scheduledRepsChanged || trainingDaysChanged || trainingTimeChanged;
     if (!notificationSettingsChanged) return;
+    bumpReminderGeneration();
     if (!enabled) {
       // applyReminderReconciliation (not a bare cancelAllReminders()) so a
       // failure here durably marks the device-local retry marker instead of
@@ -2845,9 +3325,19 @@ function TempoApp() {
       return;
     }
     if (enabledChanged) {
+      const generation = notificationPreferenceGenerationRef.current;
+      const accountGeneration = revenueCatAccountGenerationRef.current;
+      const owner = ownerIdRef.current;
+      const authenticatedOwner = authenticatedOwnerIdRef.current;
+      const isCurrent = () => generation === notificationPreferenceGenerationRef.current
+        && accountGeneration === revenueCatAccountGenerationRef.current
+        && owner === ownerIdRef.current
+        && authenticatedOwner === authenticatedOwnerIdRef.current
+        && !isAccountBoundaryInProgress();
       requestNotificationPermission().then(granted => {
+        if (!isCurrent()) return;
         if (!granted) {
-          setUserState(prev => ({
+          setUserState(prev => !isCurrent() ? prev : ({
             ...prev,
             preferences: { ...(prev.preferences || {}), notificationsEnabled: false, notificationsAsked: true },
           }));
@@ -2858,11 +3348,17 @@ function TempoApp() {
         // records a failure -- otherwise a stale reminder from an earlier
         // failed disable could persist alongside the freshly-scheduled set
         // with nothing recorded (F-011/F-145).
-        applyReminderReconciliation(nextWithHistory, userState.sessions);
+        applyReminderReconciliation(userStateRef.current.preferences, userStateRef.current.sessions, () => isCurrent() ? userStateRef.current : null);
       });
       return;
     }
-    applyReminderReconciliation(nextWithHistory, userState.sessions);
+    const owner = ownerIdRef.current;
+    const authenticatedOwner = authenticatedOwnerIdRef.current;
+    const accountGeneration = revenueCatAccountGenerationRef.current;
+    applyReminderReconciliation(nextWithHistory, userState.sessions, () =>
+      owner === ownerIdRef.current && authenticatedOwner === authenticatedOwnerIdRef.current
+      && accountGeneration === revenueCatAccountGenerationRef.current && !isAccountBoundaryInProgress()
+        ? userStateRef.current : null);
   };
 
   const handleExportData = async (format: 'csv' | 'json') => {
@@ -3040,7 +3536,7 @@ function TempoApp() {
           if (!isCurrentOperation()) return;
           console.warn('[tempo] recovered rep review snapshot failed:', error instanceof Error ? error.message : error);
           activeRepWriteRetryActionRef.current = () => { void review(); };
-          showActiveRepWriteFailure();
+          showActiveRepWriteFailure(error);
           return;
         }
         cleanUpActivity();
@@ -3060,7 +3556,7 @@ function TempoApp() {
           if (!isCurrentOperation()) return;
           console.warn('[tempo] unfinished rep discard failed:', error instanceof Error ? error.message : error);
           activeRepWriteRetryActionRef.current = discard;
-          showActiveRepWriteFailure();
+          showActiveRepWriteFailure(error);
         });
       };
       return (
@@ -3186,6 +3682,10 @@ function TempoApp() {
           hasPremiumEntitlement={hasPremiumEntitlement}
           revenueCatPlanDetails={revenueCatPlanDetails}
           onStart={ritual => {
+            if (activeRepRecoveryStateRef.current !== 'settled') {
+              notifyActiveRepRecoveryPending();
+              return;
+            }
             if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(
               ownerIdRef.current,
               authenticatedOwnerIdRef.current,
@@ -3270,6 +3770,9 @@ function TempoApp() {
           isSignedIn={Boolean(authenticatedOwnerIdRef.current)}
           feedbackOwnerId={authenticatedOwnerIdRef.current}
           onSubmitFeedback={handleSubmitFeedback}
+          archivedCopies={archivedCopiesState && archivedCopiesState.ownerId === authenticatedOwnerIdRef.current ? archivedCopiesState.rows : null}
+          onLoadArchivedCopies={() => { void handleLoadArchivedCopies(); }}
+          onHideArchivedCopies={() => setArchivedCopiesState(null)}
         />
       );
     }
@@ -3454,7 +3957,7 @@ function TempoApp() {
                 console.warn('[tempo] active rep discard failed:', error instanceof Error ? error.message : error);
                 setActiveRepBoundaryInProgress(false);
                 activeRepWriteRetryActionRef.current = cancel;
-                showActiveRepWriteFailure();
+                showActiveRepWriteFailure(error);
               });
             };
             cancel();
@@ -3497,7 +4000,7 @@ function TempoApp() {
                 if (!isCurrentOperation()) return;
                 console.warn('[tempo] rated rep discard failed:', error instanceof Error ? error.message : error);
                 activeRepWriteRetryActionRef.current = discard;
-                showActiveRepWriteFailure();
+                showActiveRepWriteFailure(error);
               });
             };
             discard();
@@ -3516,7 +4019,7 @@ function TempoApp() {
                 if (!isCurrentOperation()) return;
                 console.warn('[tempo] rep discard failed:', error instanceof Error ? error.message : error);
                 activeRepWriteRetryActionRef.current = discard;
-                showActiveRepWriteFailure();
+                showActiveRepWriteFailure(error);
               });
             };
             discard();
@@ -3544,13 +4047,17 @@ function TempoApp() {
   // new identity on every unrelated re-render.
   const fireRatingPromptIfPending = useCallback(() => {
     if (!ratingPromptPending) return;
-    setRatingPromptPending(false);
-    setTimeout(() => {
-      requestAppStoreRating();
-      setUserState(prev => ({
+    setRatingPromptPending(null);
+    const isCurrent = ratingPromptPending;
+    // shortcut: the pending request is in memory only; persist an owner-bound retry to survive restart.
+    setTimeout(async () => {
+      if (!isCurrent()) return;
+      const requested = await requestAppStoreRating(isCurrent);
+      if (!requested || !isCurrent()) return;
+      setUserState(prev => isCurrent() ? ({
         ...prev,
         preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now(), ratingPromptedVersion: APP_VERSION },
-      }));
+      }) : prev);
     }, 2000);
   }, [ratingPromptPending]);
 
@@ -3665,10 +4172,14 @@ function TempoApp() {
       });
       return;
     }
-    if (notifPrimerPendingRef.current) {
-      setShowNotificationPrimer(true);
+    // A primer queued for another owner is dropped; this dismissal then behaves as if none was queued.
+    const primerQueued = notifPrimerPendingRef.current;
+    if (primerQueued) {
       notifPrimerPendingRef.current = false;
       setNotifPrimerPending(false);
+    }
+    if (primerQueued && notifPrimerPendingOwnerRef.current()) {
+      setShowNotificationPrimer(true);
     } else if (wasRecovery) {
       // Reset dismiss doesn't chain into level-up/rating prompts.
     } else if (levelUp) {
@@ -3680,8 +4191,8 @@ function TempoApp() {
 
   const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
 
-  // ErrorBoundary provides the existing retry/reset recovery UI. Keep the
-  // persistence barrier closed until the user explicitly resets unreadable data.
+  // ErrorBoundary offers retry and support without resetting unreadable data.
+  // Keep the persistence barrier closed while that data remains unreadable.
   if (unreadableUserStateError) throw unreadableUserStateError;
 
   return (
@@ -3755,32 +4266,79 @@ function TempoApp() {
           fireRatingPromptIfPending();
         }}
       />
+      <Modal transparent visible={activeRepWriteNotice !== null} onRequestClose={() => {
+        activeRepWriteNoticeShownRef.current = false;
+        setActiveRepWriteNotice(null);
+        resetActiveRepWriteRetry();
+      }}>
+        <View accessibilityViewIsModal className="flex-1 justify-center px-6" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View className="rounded-lg bg-paper p-6">
+            <Text accessibilityRole="header" className="mb-3 text-xl font-semibold text-ink">Rep changes not saved</Text>
+            <Text className="mb-6 text-base text-ink">
+              {activeRepWriteNotice === 'support'
+                ? 'Tempo could not save or clear this rep. Keep Tempo open and contact support@focustempo.app for help.'
+                : 'Tempo could not save or clear this rep after several tries. Keep Tempo open and retry.'}
+            </Text>
+            {activeRepWriteNotice === 'retry' && <Button onPress={() => {
+              activeRepWriteNoticeShownRef.current = false;
+              setActiveRepWriteNotice(null);
+              activeRepWriteRetryActionRef.current();
+            }}>Retry</Button>}
+            <Button variant="secondary" onPress={() => {
+              activeRepWriteNoticeShownRef.current = false;
+              setActiveRepWriteNotice(null);
+              resetActiveRepWriteRetry();
+            }}>{activeRepWriteNotice === 'support' ? 'Close' : 'Later'}</Button>
+          </View>
+        </View>
+      </Modal>
       <TrialNoticeBanner notice={trialNotice} onDismiss={dismissTrialNotice} />
+      <Modal transparent visible={legacyDialogQueue.length > 0} animationType="fade" onRequestClose={() => {}}>
+        <View accessibilityViewIsModal className="flex-1 justify-center px-6" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <View className="rounded-lg bg-paper p-6">
+            <Text accessibilityRole="header" className="mb-3 text-xl font-semibold text-ink">{legacyDialogQueue[0]?.title}</Text>
+            <Text className="mb-6 text-base text-ink">{legacyDialogQueue[0]?.message}</Text>
+            {legacyDialogQueue[0]?.buttons.map((button, index) => (
+              <Button key={index} variant={button.style === 'destructive' ? 'danger' : button.style === 'cancel' ? 'secondary' : 'primary'} onPress={() => {
+                setLegacyDialogQueue(queue => queue.slice(1));
+                button.onPress?.();
+              }}>{button.text}</Button>
+            ))}
+          </View>
+        </View>
+      </Modal>
       <NotificationPrimer
         visible={showNotificationPrimer}
         trainingTime={userState.preferences?.trainingTime}
         onEnable={() => {
+          const generation = notificationPreferenceGenerationRef.current;
+          const accountGeneration = revenueCatAccountGenerationRef.current;
+          const owner = ownerIdRef.current;
+          const authenticatedOwner = authenticatedOwnerIdRef.current;
+          const isCurrent = () => generation === notificationPreferenceGenerationRef.current
+            && accountGeneration === revenueCatAccountGenerationRef.current
+            && owner === ownerIdRef.current
+            && authenticatedOwner === authenticatedOwnerIdRef.current
+            && !isAccountBoundaryInProgress();
           setShowNotificationPrimer(false);
+          bumpReminderGeneration();
           requestNotificationPermission().then(granted => {
-            setUserState(prev => ({
-              ...prev,
-              preferences: { ...(prev.preferences || {}), notificationsEnabled: granted, notificationsDeferred: !granted },
-            }));
-            if (granted) {
-              // applyReminderReconciliation (not a bare scheduleRepReminders) so
-              // a scheduled rep saved while notifications were off also gets its
-              // OS reminder here instead of staying silently unreminded (F-013),
-              // and so this also goes through the confirmed-cancellation gate
-              // (F-011/F-145). notificationsEnabled is forced true in the
-              // preferences passed here since the setUserState call above
-              // hasn't committed yet at this point in the closure.
-              applyReminderReconciliation(
-                { ...(userState.preferences || {}), notificationsEnabled: true },
-                userState.sessions,
-              ).catch(err => console.warn('[tempo] reminder scheduling after primer enable failed:', err?.message ?? err));
+            if (isCurrent()) {
+              setUserState(prev => !isCurrent() ? prev : ({
+                ...prev,
+                preferences: { ...(prev.preferences || {}), notificationsEnabled: granted, notificationsDeferred: !granted },
+              }));
+              if (granted) {
+                const enabled = withNotificationsEnabled(userStateRef.current);
+                applyReminderReconciliation(
+                  enabled.preferences,
+                  enabled.sessions,
+                  () => isCurrent() ? withNotificationsEnabled(userStateRef.current) : null,
+                ).catch(() => console.warn('[tempo] reminder scheduling after primer enable failed'));
+              }
             }
             // Wait for the native permission dialog to fully resolve before queuing the
-            // rating prompt, so the two system dialogs can never overlap.
+            // rating prompt, so the two system dialogs can never overlap. Runs on every path.
             fireRatingPromptIfPending();
           });
         }}

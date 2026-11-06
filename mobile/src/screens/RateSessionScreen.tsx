@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { ArrowLeft, BookmarkPlus, Check, Minus, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
@@ -83,7 +83,7 @@ export function RateSession({
       targetDurationMinutes?: number;
       category?: string;
     },
-  ) => void;
+  ) => void | boolean | 'blocked' | Promise<void | boolean | 'blocked'>;
   onBack: () => void;
   onDiscardRep: () => void;
   urgeCategories?: string[];
@@ -310,14 +310,15 @@ export function RateSession({
   // A fast double-tap can fire both presses before onSave's screen change
   // commits, re-running this whole handler against the same pre-update
   // closure -- haptics/sound/notification-scheduling calls inside onSave
-  // aren't idempotent, so a second run double-fires them (F-089). One-shot:
-  // never reset, since a successful save navigates this screen away.
+  // aren't idempotent, so a second run double-fires them (F-089).
   const submittedRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const [saveBlocked, setSaveBlocked] = useState(false);
   const submit = () => {
-    if (submittedRef.current) return;
+    if (submittedRef.current || saveBlocked) return;
     submittedRef.current = true;
     setSubmitting(true);
+    Keyboard.dismiss();
     const primary = routes[0] ?? 'None';
     const pauseSource = isRecoveredRep
       ? [
@@ -336,7 +337,7 @@ export function RateSession({
         : p;
       return edited;
     });
-    onSave(rating, {
+    const result = onSave(rating, {
       outcome: selectedOutcome,
       actualEscapeRoute: primary,
       actualEscapeRoutes: routes.length > 0 ? routes : undefined,
@@ -356,12 +357,33 @@ export function RateSession({
           }
         : {}),
     });
+    void Promise.resolve(result).then(saved => {
+      if (saved === 'blocked') {
+        setSaveBlocked(true);
+        setSubmitting(false);
+        return;
+      }
+      if (saved !== false) return;
+      submittedRef.current = false;
+      setSubmitting(false);
+    }, () => {
+      submittedRef.current = false;
+      setSubmitting(false);
+    });
   };
 
   return (
     <Screen>
+      {submitting && <Text accessibilityLiveRegion="polite" className="mb-4 text-sm text-ink-mute">Saving rep. Retrying if needed. Editing is unavailable until the save completes.</Text>}
+      {saveBlocked && (
+        <View className="mb-4">
+          <Text className="text-sm text-ink-mute">Your changes on this screen are not saved. Keep this screen open if you need them.</Text>
+          <Text selectable className="mt-2 text-sm text-ink-mute">Do not reset or reinstall Tempo. Contact support@focustempo.app for help.</Text>
+        </View>
+      )}
+      <View pointerEvents={submitting || saveBlocked ? 'none' : 'auto'} accessibilityElementsHidden={submitting || saveBlocked} importantForAccessibility={submitting || saveBlocked ? 'no-hide-descendants' : 'auto'}>
       <View className="mb-6 flex-row items-center justify-between">
-        <IconButton icon={ArrowLeft} label="Back" onPress={activeSession.isManual ? () => setConfirmBackVisible(true) : onBack} />
+        <IconButton icon={ArrowLeft} label="Back" disabled={submitting || saveBlocked} onPress={() => { if (!submittedRef.current) activeSession.isManual ? setConfirmBackVisible(true) : onBack(); }} />
         <Text className="text-lg font-bold text-ink">{saveLabel}</Text>
         <View className="h-10 w-10" />
       </View>
@@ -465,7 +487,7 @@ export function RateSession({
       <Button
         onPress={submit}
         variant={isRecovery ? 'teal' : 'primary'}
-        disabled={submitting}
+        disabled={submitting || saveBlocked}
         className="mb-4"
         style={isRecoveredRep ? { backgroundColor: COLORS.ember } : undefined}
       >
@@ -473,7 +495,9 @@ export function RateSession({
       </Button>
       {canDiscard && (
         <MotionPressable
-          onPress={() => setConfirmDiscardVisible(true)}
+          onPress={() => { if (!submittedRef.current) setConfirmDiscardVisible(true); }}
+          disabled={submitting || saveBlocked}
+          accessibilityState={{ disabled: submitting || saveBlocked }}
           accessibilityRole="button"
           accessibilityLabel="Discard rep"
           className="mb-4 items-center justify-center py-3"
@@ -849,7 +873,7 @@ export function RateSession({
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         destructive
-        onConfirm={() => { setConfirmBackVisible(false); onBack(); }}
+        onConfirm={() => { setConfirmBackVisible(false); if (!submittedRef.current) onBack(); }}
         onCancel={() => setConfirmBackVisible(false)}
       />
       <ConfirmSheet
@@ -859,9 +883,10 @@ export function RateSession({
         confirmLabel="Discard rep"
         cancelLabel="Keep rep"
         destructive
-        onConfirm={() => { setConfirmDiscardVisible(false); onDiscardRep(); }}
+        onConfirm={() => { setConfirmDiscardVisible(false); if (!submittedRef.current) onDiscardRep(); }}
         onCancel={() => setConfirmDiscardVisible(false)}
       />
+      </View>
     </Screen>
   );
 }

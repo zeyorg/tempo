@@ -22,16 +22,16 @@ function isReviewEligibleCleanRep(session: SessionData): boolean {
 // body on Hermes (native), which is unrelated to why expo-store-review needs hiding from
 // Metro at all: it already ships a web-safe implementation, so a plain dynamic import works
 // on every platform.
-let cachedModule: any = null;
+let cachedModule: Promise<typeof import('expo-store-review') | null> | null = null;
 
-async function getStoreReview() {
-  if (cachedModule !== null) return cachedModule || null;
-  try {
-    cachedModule = await import('expo-store-review');
-  } catch {
-    cachedModule = false;
+function getStoreReview() {
+  if (!cachedModule) {
+    cachedModule = import('expo-store-review').catch(() => {
+      cachedModule = null;
+      return null;
+    });
   }
-  return cachedModule || null;
+  return cachedModule;
 }
 
 /** Pure gate: has this app version been asked, and has the cooldown elapsed? */
@@ -59,16 +59,18 @@ export function shouldQueueAppStoreRating(
 
 /** Part A: the ambient/passive call. Never wire this to a button tap — Apple explicitly
  *  warns against calling requestReview() in direct response to user interaction. */
-export async function requestAppStoreRating(): Promise<void> {
-  if (Platform.OS === 'web') return;
+export async function requestAppStoreRating(isCurrent: () => boolean = () => true): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   try {
     const StoreReview = await getStoreReview();
-    if (!StoreReview) return;
+    if (!StoreReview || !isCurrent()) return false;
     const available = await StoreReview.isAvailableAsync();
-    if (!available) return;
+    if (!available || !isCurrent()) return false;
     await StoreReview.requestReview();
+    return true;
   } catch {
     // Best-effort enhancement — a failure here should never surface to the user.
+    return false;
   }
 }
 

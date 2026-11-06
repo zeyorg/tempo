@@ -40,6 +40,9 @@ function detailSentence(pause: PauseBlock) {
     const until = format(pause.startTime + pause.durationSeconds * 1000, 'h:mm a');
     return `Manual pause from ${at} to ${until}. Not counted as an urge.`;
   }
+  if (pause.type === 'background') {
+    return `App was in the background at ${at} for ${formatDuration(pause.durationSeconds)}.`;
+  }
   if (typeof pause.returnedToFocusAtElapsedSeconds === 'number') {
     return `Urge fired at ${at}. Returned to focus after ${pause.durationSeconds} seconds.`;
   }
@@ -66,9 +69,10 @@ function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; sessio
   }));
 
   const isValid = pause.type === 'valid';
+  const isBackground = pause.type === 'background';
   const isReturned = pause.type === 'urge' && typeof pause.returnedToFocusAtElapsedSeconds === 'number';
   const minutesIn = Math.floor(elapsedSecondsOf(pause, session) / 60);
-  const dotColor = isValid ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
+  const dotColor = isValid || isBackground ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
   const dot = <View className="h-2.5 w-2.5 rounded-full border-2 border-paper" style={{ backgroundColor: dotColor }} />;
 
   return (
@@ -79,9 +83,9 @@ function TimelineRow({ pause, session, standalone }: { pause: PauseBlock; sessio
           {standalone && dot}
           <Text className="w-11 text-xs text-ink-soft" style={{ fontVariant: ['tabular-nums'] }}>{minutesIn}m in</Text>
           <Text className="flex-1 text-sm text-ink" numberOfLines={1}>
-            {isValid ? `Paused, ${formatDuration(pause.durationSeconds)}` : pause.category || 'Urge'}
+            {isValid ? `Paused, ${formatDuration(pause.durationSeconds)}` : isBackground ? 'App backgrounded' : pause.category || 'Urge'}
           </Text>
-          {!isValid && (
+          {!isValid && !isBackground && (
             <View className={`rounded-full px-2 py-0.5 ${isReturned ? 'bg-sage/15' : 'bg-rust/15'}`}>
               <Text className={`text-xs font-semibold ${isReturned ? 'text-sage' : 'text-rust'}`}>
                 {isReturned
@@ -179,7 +183,7 @@ export function RepTimeline({ session }: { session: SessionData }) {
             {pauses.map((pause, index) => {
               const pct = Math.min(100, Math.max(0, (elapsedSecondsOf(pause, session) / durationSeconds) * 100));
               const isReturned = pause.type === 'urge' && typeof pause.returnedToFocusAtElapsedSeconds === 'number';
-              const color = pause.type === 'valid' ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
+              const color = pause.type === 'valid' || pause.type === 'background' ? COLORS.inkSoft : isReturned ? COLORS.sage : COLORS.rust;
               return (
                 <View
                   key={index}

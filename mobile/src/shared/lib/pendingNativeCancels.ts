@@ -1,0 +1,73 @@
+type Backend = {
+  getItem: (key: string) => Promise<string | null>;
+  setItem: (key: string, value: string) => Promise<unknown>;
+  removeItem: (key: string) => Promise<unknown>;
+  getAllKeys: () => Promise<readonly string[]>;
+};
+
+const RECURRING_PREFIX = 'tempo_pending_recurring_cancel:';
+
+export async function recordPendingRecurringCancel(backend: Backend, id: string): Promise<void> {
+  const key = RECURRING_PREFIX + id;
+  await backend.setItem(key, id);
+  if (await backend.getItem(key) !== id) throw new Error('Pending recurring cancel was not persisted');
+}
+
+export async function sweepPendingRecurringCancels(backend: Backend, cancel: (id: string) => Promise<boolean>): Promise<boolean> {
+  let cleared = true;
+  for (const key of await backend.getAllKeys()) {
+    if (!key.startsWith(RECURRING_PREFIX)) continue;
+    const id = key.slice(RECURRING_PREFIX.length);
+    if (!id || await backend.getItem(key) !== id) continue;
+    try {
+      if (await cancel(id)) await backend.removeItem(key);
+      else cleared = false;
+    } catch {
+      cleared = false;
+    }
+  }
+  return cleared;
+}
+
+const PREFIX = 'tempo_pending_nudge_cancel:';
+// Keep retrying while a delayed notification may still arrive.
+export const NUDGE_CANCEL_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+export async function recordPendingNudgeCancel(backend: Backend, id: string, dueAtMs: number): Promise<void> {
+  const key = PREFIX + id;
+  const value = JSON.stringify({ id, dueAtMs });
+  await backend.setItem(key, value);
+  if (await backend.getItem(key) !== value) throw new Error('Pending nudge cancel was not persisted');
+}
+
+export async function confirmNudgeCancelled(_backend: Backend, _id: string): Promise<void> {
+  // A successful request does not prove that a delayed notification cannot arrive.
+}
+
+export async function sweepPendingNudgeCancels(
+  backend: Backend,
+  cancel: (id: string) => Promise<boolean>,
+  nowMs: number,
+): Promise<void> {
+  for (const key of await backend.getAllKeys()) {
+    if (!key.startsWith(PREFIX)) continue;
+    const value = await backend.getItem(key);
+    if (value === null) continue;
+    let entry: { id: string; dueAtMs: number };
+    try {
+      entry = JSON.parse(value);
+    } catch {
+      continue;
+    }
+    if (!entry || entry.id !== key.slice(PREFIX.length) || !Number.isFinite(entry.dueAtMs)) continue;
+    if (nowMs > entry.dueAtMs + NUDGE_CANCEL_EXPIRY_MS) {
+      await backend.removeItem(key);
+      continue;
+    }
+    try {
+      await cancel(entry.id);
+    } catch {
+      // Leave the record for a later sweep.
+    }
+  }
+}

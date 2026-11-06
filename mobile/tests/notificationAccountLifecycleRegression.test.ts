@@ -27,8 +27,12 @@ function slice(marker: string, length = 900): string {
 // of leaving the prior account's requests scheduled, and must never schedule
 // the new account's reminders except through the cancel-confirmed-first path.
 test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
-  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
-  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;');
+  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*bumpReminderGeneration\(\);\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
+  const start = appRoot.indexOf('const handleSignedIn = useCallback');
+  const end = appRoot.indexOf('const handleStandardSignIn = useCallback', start);
+  assert.ok(start >= 0 && end > start, 'the full sign-in handler must be present');
+  const block = appRoot.slice(start, end);
+  assert.match(block, /const source = userStateRef\.current;\s*const next = sameOwner \? mergeState\(source, remote\) : remote;/);
   assert.match(block, /if \(!sameOwner\) \{\s*reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 
@@ -120,9 +124,9 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 // cross-device behavioral proof.
 test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
   assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
-  const start = appRoot.indexOf('const reconcileNotifications = () => {');
-  const block = appRoot.slice(start, appRoot.indexOf('    reconcileNotifications();', start));
-  assert.match(block, /retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\),\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,/);
+  const start = appRoot.indexOf('const reconcileNotifications = async () => {');
+  const block = appRoot.slice(start, appRoot.indexOf('    void reconcileNotifications().catch(', start));
+  assert.match(block, /const canRetry = authIdentityResolvedRef\.current && !isAccountBoundaryInProgress\(\);\s*retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\) && canRetry,\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,\s*getCurrent,/);
   assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 
@@ -141,7 +145,9 @@ test('F-145: disabling notifications from Settings routes through applyReminderR
 // otherwise a stale reminder from an earlier failed disable could persist
 // alongside a freshly-scheduled set with no failure ever recorded.
 test('F-011/F-145: enabling notifications from Settings also routes through applyReminderReconciliation', () => {
-  const block = slice('requestNotificationPermission().then(granted => {', 1000);
-  assert.match(block, /applyReminderReconciliation\(nextWithHistory, userState\.sessions\);\s*\}\);\s*return;\s*\}\s*applyReminderReconciliation\(nextWithHistory, userState\.sessions\);/);
+  const start = appRoot.indexOf('requestNotificationPermission().then(granted => {');
+  const block = appRoot.slice(start, appRoot.indexOf('  const handleExportData', start));
+  assert.match(block, /applyReminderReconciliation\(userStateRef\.current\.preferences, userStateRef\.current\.sessions, \(\) => isCurrent\(\) \? userStateRef\.current : null\);/);
+  assert.match(block, /applyReminderReconciliation\(nextWithHistory, userState\.sessions, \(\) =>[\s\S]*?\? userStateRef\.current : null\);/);
   assert.doesNotMatch(block, /scheduleRepReminders\(/);
 });

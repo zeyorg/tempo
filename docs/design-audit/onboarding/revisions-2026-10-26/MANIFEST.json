@@ -1,0 +1,46 @@
+{
+  "final_images": [
+    {
+      "filename": "06-return-anchored.png",
+      "path": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\revisions-2026-10-26\\06-return-anchored.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225054_07316339.png",
+      "width": 935,
+      "height": 1683,
+      "bytes": 1141305,
+      "sha256": "91bbc6740f4b0b367fe0c81e152351fada11cc6e6f8028c481ff6371c859d432",
+      "copy_verified": true
+    },
+    {
+      "filename": "06-return-centered.png",
+      "path": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\revisions-2026-10-26\\06-return-centered.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225159_dbba1695.png",
+      "width": 935,
+      "height": 1682,
+      "bytes": 1277997,
+      "sha256": "4f12c245e9aff421a196d9b55db327df0f6b9cf295b0603f20f57393364ddc9a",
+      "copy_verified": true
+    },
+    {
+      "filename": "07-archetype.png",
+      "path": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\revisions-2026-10-26\\07-archetype.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225331_1839b1a2.png",
+      "width": 853,
+      "height": 1844,
+      "bytes": 1340173,
+      "sha256": "794098bd85f717d32336302cba0104755997aa2edfd20cc0656d0f8951290372",
+      "copy_verified": true
+    },
+    {
+      "filename": "08-paywall-production.png",
+      "path": "C:\\Users\\ZEY\\Desktop\\tempo\\docs\\design-audit\\onboarding\\revisions-2026-10-26\\08-paywall-production.png",
+      "source": "C:\\Users\\ZEY\\AppData\\Local\\hermes\\cache\\generated\\images\\openai_codex_gpt-image-2-medium_20261026_225907_fbeff20e.png",
+      "width": 853,
+      "height": 1844,
+      "bytes": 1486139,
+      "sha256": "4da0e0bced0ccb9993837e15199f285060388d4ad4678e82f0d9db89f8b35274",
+      "copy_verified": true
+    }
+  ],
+  "count": 4,
+  "method": "Native Hermes image_generate; byte-identical copies, no raster reconstruction"
+}

@@ -1,4 +1,110 @@
+# TEM-335 local-data continuation
+
+## Current verification queue (2026-11-06)
+
+- [x] Re-run all rate-tag modes: tag, serial and safety pass; the forced boundary case remains red and its ordinary reachability is not established.
+- [x] Verify the sign-out pending-write gate and retry with the real in-memory persistence barrier; the full suite reports 2113 passed, 0 failed, exit 0. This is not native or cross-runtime evidence.
+- [ ] Assess the current rep-save and preserved-copy changes with independent read-only reviews; act on any concrete, reproducible findings before claiming completion.
+- [ ] Resolve or accurately document the remaining boundary and recovery limits without weakening the forced-boundary assertions or enabling deletion.
+
+## Current continuation
+
+Dialog implementation sequence from independent review: first prove notification/operation ordering and stale actions with a simulated lifecycle; then replace all old-copy alerts, confirmations and notices with one existing-style Modal while retaining exact reviewed bytes and confirmation copy. Track busy operations synchronously, coalesce notifications until settlement, and use distinct review, auth and adopted-owner generations. Cover initial auth resolution, auth-only and cache-only A-to-B-to-A, Add-generated notifications, failures and confirmations. The dialog cannot cancel already-dispatched storage operations or prove cross-runtime atomicity. Do not filter foreign copies or add deletion paths.
+
+- [ ] Replace the native-alert copy review with the approved single app-controlled dialog. Reuse `buildLegacyCopyReview` and the existing house modal/button; cover confirmation, mismatch and errors without overlapping dialogs.
+- [ ] Bind review and in-flight Add authority to synchronous owner-transition generations, including both `useCloudSync` adoption assignments and AppRoot hydration, sign-in and sign-out assignments. Test A-to-B-to-A using actual transition callbacks, not only directly flipped refs. Generation guards cannot revoke dispatched writes; preserve existing storage checks and separately test those limits.
+- [ ] Coalesce copy notifications while a dialog or operation is active, wait for the operation to settle, invalidate stale actions, then list copies again. Test Add's own notification, retries, multiple notifications and every confirmation path.
+
+- [x] Read the goal contract and refresh linked Linear issues; preserve the dirty worktree and current safety boundaries.
+- [ ] Trace unreadable active-rep callers and prove a verified-copy design with failure and owner-bound tests before integrating it.
+- [ ] Investigate the rate-tag boundary failure and advance safe TEM-324 work without weakening assertions.
+- [ ] Implement the approved copy-review rearm only with tests for owner changes, notifications and in-flight operations; retain copies.
+- [ ] Run focused and full checks, independently review changes, and record remaining approval and verification gates.
+
+Scope: continue TEM-324, TEM-325, TEM-326 and TEM-331 in the existing authorized worktree. Preserve existing edits and all copies. Account deletion and destructive recovery remain disabled; purchases, legal work, remote writes, installs, commits and devices are excluded. The owner subsequently permitted subagents; use read-only independent review where useful.
+
+- [x] Fetch all four current issues and trace the actual callers before prioritizing synthetic failures.
+- [x] TEM-324: inventory state/snapshot/owner writers and reproduce all four harness modes; record the distinction between forced boundaries and actual callbacks. Full authority cutover remains open.
+- [ ] TEM-324: repair demonstrated safe local-data defects with focused regression-first tests; retain retries, pending-save locks and owner checks.
+- [ ] TEM-325: verify support-only recovery, retained-copy behavior and availability. Record removed synthetic regressions as superseded by the user's test audit, not repaired storage guarantees. Retain archives pending approved policy.
+- [ ] TEM-326: verify stable per-copy review, unreadable deferral, confirmations, save-before-publication, current owner/copy checks and retry preservation; repair demonstrated gaps.
+- [ ] TEM-331: verify disabled deletion and fail-closed unknown outcomes. Repair safe local-only gaps without enabling deletion or touching providers; document dependent server/support/device gates.
+- [x] Verify the scoped repairs with targeted regressions, full mobile suite, lint, app/test typechecks, final diff and independent review. All four issue-level completion gates remain open as recorded below.
+
+## Current acceptance reconciliation
+
+TEM-324 is partial: rep retry/locking exists, but adoption/cross-runtime and full writer coordination are unproven. The optional harness bindings are repaired: tag/serial/safety pass; forced boundary remains red with no verified matching-owner caller path. Same-owner stale adoption during cleanup is repaired for the tested interleaving.
+
+TEM-325 is contained, not implemented as a safe destructive reset. No production caller reaches clearLocalUserStateForRecovery. Earlier issue demands for unchanged synthetic tests were superseded locally by the user's explicit test-by-test rewrite/removal authorization; do not equate the green suite with those historical guarantees.
+
+TEM-326 is partial: per-copy UI and confirmed Add exist. Main prompt callbacks, source-copy identity and marking verification have been repaired; cross-runtime and durable interruption rules remain open. TEM-324 remains an integration dependency for broad concurrent-write guarantees.
+
+TEM-331 remains disabled and depends on TEM-325/TEM-329 plus authoritative server outcome and support gates. No external or device operations are approved.
+
+## Review
+
+Implemented and verified a scoped repair pass. Full suite: 1922 passed, 0 failed; lint/app typecheck and test typecheck pass. Fixed stale copy callbacks and source identity, primary mark verification, distinct replacement rollback, reset/tombstone resurrection, and same-owner stale adoption during cleanup. Independent final review found no new must-fix regression in these repairs. The optional tag/serial/safety modes pass; forced boundary still fails and remains unconfirmed as an app journey. Broader transactional ownership, cross-runtime/restart guarantees and deletion/recovery contracts remain open. See tasks/tem335-local-data-status.md for every criterion and remaining next checks.
+
+---
+
 # TEM-201 Visuals & Imagery Checklist
+
+## Review findings repair (current)
+
+- 2026-11-03 writer investigation: inspected app code indicates same-origin web tabs share storage with separate JS queues; no app-defined native headless writer for the relevant keys was found, which does not prove native cross-runtime safety. AsyncStorage offers no public atomic compare-and-delete. In scratch/recovery-coordinated-prototype-20261103 a real saveUserState call from the recovery callback deadlocked; the attempted coordinated fix and web fail-closed guard were not implemented. Full scratch suite reported 1,885 passed, 8 failed; app and test typechecks passed (subagent reports). Do not integrate. Next: design a two-phase reservation and conditional clear across all participating writers, with explicit web cross-tab/fail-closed semantics and restart tests; preserve existing support-only containment.
+
+- 2026-11-03 recovery continuation: user approved conditional timer cleanup subject to copy testing and review. No fix implemented: isolated tests reproduced deletion preparation overtaking cleanup, callback reentry deadlock, replacement timer removal, and newer primary removal. Design investigation identifies recovery reservation, a rep-queue conditional clear, and coordinated state writes as needed. Separate get/remove operations do not prove safety against an independent runtime; the synthetic direct-map interleaving is not proof of production reachability. See scratch/recovery-reason-4f70116a/baseline.log and scratch/recovery-conditional-20261103; scratch may expire. Next: establish actual runtime writer boundaries and a supported atomic or cross-runtime coordination mechanism before implementing; preserve data and do not enable recovery or deletion based on this prototype.
+
+- 2026-11-03 scratch continuation: sign-in synthetic interleaving reproduces account B cache overwritten during A's pending write (`scratch/signin-cleanup-c3d3ccbcc7`); the fixture injects the switch and does not prove UI reachability. Add guard prototype does not address owner changes during saves or concurrent edits (`scratch/add-old-ec9125d7`); do not integrate. Recovery prototype (`scratch/recovery-coord-f12ef62e`) removes a queue deadlock by moving a callback but still clears a replacement rep and can remove a newer primary after archiving it; do not integrate. Conditional rep clear requires separate approval for the real recovery callback contract. These are test-copy findings, not fixes or device evidence. Scratch files may expire.
+
+- [ ] Reproduce and repair account adoption failure and concurrent-save/copy review issues without losing user data. Status 2026-11-03: copy review fixed, with the narrowed replacement rule and its tests passing. Sign-in still writes the new account cache before cleanup and adopts after a failed cleanup (AppRoot.tsx handleSignedIn). The scratch reorder candidate is unsafe: an account switch during the save adopts account A while B is live, a different-owner edit made during cleanup is lost, and six other tests break. Blocked on the owner-fence design.
+- [ ] Investigate recovery coordination against actual writer boundaries; preserve callback contract and stop repeating failed approaches. Status 2026-11-03: the scratch conditional-clear candidate preserves a replacement rep but requires a recovery callback contract change, which needs approval. The scratch Add candidate lets an old owner's pending write reach disk after an owner change. Not production-ready.
+- [x] Reproduce and repair reminder scheduling failure reporting and trial reminder generation interference; no purchases or provider actions. Status 2026-11-03: fixed. Reminder and trial tests pass in the full run.
+- [ ] Independently review changes, run full tests, lint and test typecheck, and record failures and device limits. Status 2026-11-03: full suite 1,885 passed, 6 failed of 1,891. The six are the four known failures and two intentional red sign-in tests in tests/signInCleanupFailureAdoption.test.ts. Lint and test typecheck exit 0. Device behavior not checked.
+- Decision needed: approve a shared owner-fence design before more production patches, preferably inside TEM-335. Nothing is committed or pushed.
+
+## Release shared-cause repair
+
+- [ ] Trace all state writers and identity boundaries; distinguish shared causes from independent faults.
+- [ ] Test a materially different owner-bound ordered mutation design against the real rep-save reproduction, including failures and account changes.
+- [ ] Test a distinct recovery coordination design against replacement, bypass, availability and interruption cases.
+- [ ] Independently review feasible designs, implement a safe first production slice with regression tests if evidence supports it, and record limitations.
+- [ ] Run focused and applicable full checks; update the release ledger and tracker with actual results.
+
+Review: In progress. Existing recovery containment does not repair the underlying storage races. Preserve all existing work and device data.
+
+## Release recovery and save safety continuation
+
+- [x] Recheck recovery writer boundaries, existing failures and dirty-file ownership; define a bounded, testable safety invariant.
+- [x] Reproduce recovery risk and implement the explicitly approved support-only UI containment, without claiming a storage fix.
+- [x] Run focused regression and adverse ordering checks, then independently review data-preservation and account-boundary consequences.
+- [x] Reassess rep-save, reminder, rating and auth work; record unsafe or previously failed approaches and next steps.
+- [x] Run applicable full checks and record actual results and unresolved native/external gates in the release ledger.
+
+Review: Temporary reset UI containment implemented and independently reviewed; mounted scratch probe passed with mocked native controls. Full test suite: 1,755 passed, 3 failed. Lint, test typecheck and diff check passed. Underlying recovery races, rep-save tag loss, reminders, rating and auth remain open; no safe further narrow candidate was established in this pass. Preserve existing work and backups; do not enable deletion or perform real account or device actions. See `tasks/active-release-goal-ledger.md` for evidence and next steps.
+
+## Policy release continuation
+
+- [ ] Trace RevenueCat deletion identity, retries and ordering; test a safe implementation without disturbing existing work.
+- [ ] Send approved provider questions and verify each receipt; record failed or uncertain submissions.
+- [ ] Reconcile and apply approved App Store privacy changes when authenticated, without submitting the app.
+- [ ] Research remaining legal questions, reconcile the drafts, and verify final changes. Defer builds and device tests.
+
+## Account deletion recovery-copy cleanup
+
+- [x] Reproduce a recovery copy for the deleted account surviving successful deletion; preserve unrelated and unknown-owner copies.
+- [x] Implement owner-scoped cleanup including durable retry, without altering the existing unrelated storage changes.
+- [x] Run regression, full tests and type checks; reconcile the privacy tracker with the verified behavior.
+
+Review: RED reproduced the owned-copy retention; final `npm test` reported 1,580 passed, 0 failed. App and test TypeScript checks passed. Recovery copies with unknown ownership remain; a failure to record server confirmation cannot safely authorize a later cleanup. iPhone and released-build behavior are unverified.
+
+## Account deletion subscription warning
+
+- [x] Add a clear Apple billing warning and subscription management option to the existing deletion confirmations without blocking immediate deletion.
+- [x] Test cancellation, management, and explicit confirmation, and run relevant checks. Preserve unrelated working changes.
+- [x] Record verification and any device testing limits below.
+
+Review: `npm test` passed 1,576 tests; `npm run lint` and `npm run typecheck:tests` passed. Native alerts and Apple's subscription link still require iPhone verification; no iOS device or simulator was available. No live account was deleted.
 
 ## Acceptance Checklist
 

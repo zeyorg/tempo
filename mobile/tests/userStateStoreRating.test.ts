@@ -9,6 +9,7 @@ function memoryBackend(initialState: string) {
     items,
     getItem: async (key: string) => items.get(key) ?? null,
     setItem: async (key: string, value: string) => { items.set(key, value); },
+    getAllKeys: async () => [...items.keys()],
     removeItem: async (key: string) => { items.delete(key); },
   };
 }

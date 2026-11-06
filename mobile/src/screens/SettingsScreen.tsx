@@ -10,6 +10,7 @@ import { createId } from '../id';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
+import { confirmAccountDeletion } from '../shared/lib/accountDeletionConfirmation';
 import { calculateDailyLoad, getDailyCapacityPoints, getLoadFactor } from '../shared/lib/load';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
@@ -227,6 +228,9 @@ export function SettingsView({
   feedbackOwnerId,
   onSubmitFeedback,
   onOpenProductFeedback,
+  archivedCopies,
+  onLoadArchivedCopies,
+  onHideArchivedCopies,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -257,6 +261,9 @@ export function SettingsView({
   feedbackOwnerId: string | null;
   onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
   onOpenProductFeedback?: () => void;
+  archivedCopies?: { key: string; sessionCount: number }[] | null;
+  onLoadArchivedCopies?: () => void;
+  onHideArchivedCopies?: () => void;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs, hasPremiumEntitlement);
@@ -935,38 +942,14 @@ export function SettingsView({
               <MotionPressable
                 onPress={() => {
                   if (deleteLoading) return;
-                  Alert.alert(
-                    'Delete your account?',
-                    `This permanently deletes ${accountDeletionTarget} and everything synced to it: reps, urges, reflections, challenges, and settings. This cannot be undone.`,
-                    [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Continue',
-                        style: 'destructive',
-                        onPress: () => {
-                          Alert.alert(
-                            'Are you sure?',
-                            'Your account and all its data will be permanently deleted. There is no way to recover it.',
-                            [
-                              { text: 'Cancel', style: 'cancel' },
-                              {
-                                text: 'Delete account',
-                                style: 'destructive',
-                                onPress: async () => {
-                                  setDeleteLoading(true);
-                                  try {
-                                    await onDeleteAccount();
-                                  } finally {
-                                    setDeleteLoading(false);
-                                  }
-                                },
-                              },
-                            ],
-                          );
-                        },
-                      },
-                    ],
-                  );
+                  confirmAccountDeletion(accountDeletionTarget, async () => {
+                    setDeleteLoading(true);
+                    try {
+                      await onDeleteAccount();
+                    } finally {
+                      setDeleteLoading(false);
+                    }
+                  });
                 }}
                 disabled={deleteLoading}
                 accessibilityRole="button"
