@@ -62,18 +62,22 @@ test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range'
   const freeTarget = capStaminaForPlan(getStaminaTracking(sessions), false).currentDurationTarget;
   const premiumTarget = capStaminaForPlan(getStaminaTracking(sessions), true).currentDurationTarget;
   const appRoot = read('../src/app/AppRoot.tsx');
-  const applyStart = appRoot.indexOf('const applyReminderReconciliation = useCallback');
-  const applyBlock = appRoot.slice(applyStart, appRoot.indexOf('const applyDailyReminderReconciliation', applyStart));
-  const reconcileStart = appRoot.indexOf('const reconcileNotifications = () => {');
-  const reconcileBlock = appRoot.slice(reconcileStart, appRoot.indexOf("const subscription = AppState.addEventListener('change'", reconcileStart));
+  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
+  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
+  const queue = appRoot.slice(queueStart, queueEnd);
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
+  const effectEnd = appRoot.indexOf(']);', effectStart);
+  const effect = appRoot.slice(effectStart, effectEnd);
 
   assert.strictEqual(freeTarget, 45);
   assert.strictEqual(premiumTarget, 60);
-  assert.match(applyBlock, /\}, \[recordReminderCancellationOutcome, hasPremiumEntitlement\]\);/);
-  assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions\)\s*\.catch\(/);
-  assert.match(appRoot, /\}, \[applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement\]\);/);
+  assert.ok(queue.includes('const premiumAtStart = hasPremiumEntitlementRef.current;'));
+  assert.ok(queue.includes('isPremiumUser(preferences, premiumAtStart)'));
+  assert.ok(queue.includes('hasPremiumEntitlementRef.current === premiumAtStart'));
+  assert.ok(effect.includes('hasPremiumEntitlement'));
+  assert.ok(effect.includes('reconcileNotificationState();'));
 });
-
 test('a free user at Level 5 is displayed at Level 4 with the 45-minute target (boundary above)', () => {
   assert.strictEqual(getStaminaTracking(sessionsAt(5)).level, 5);
   const capped = capStaminaForPlan(getStaminaTracking(sessionsAt(5)), false);
@@ -147,11 +151,19 @@ test('every level display and award site reads the level through capStaminaForPl
     '../src/shared/lib/recommendation.ts',
   ];
   for (const site of sites) {
-    const raw = read(site).match(/(?<!capStaminaForPlan\()getStaminaTracking\(/g) ?? [];
+    const source = read(site);
+    const raw: number[] = [];
+    let searchFrom = 0;
+    while (true) {
+      const callIndex = source.indexOf('getStaminaTracking(', searchFrom);
+      if (callIndex < 0) break;
+      const prefix = source.slice(Math.max(0, callIndex - 120), callIndex).trimEnd();
+      if (!prefix.endsWith('capStaminaForPlan(')) raw.push(callIndex);
+      searchFrom = callIndex + 'getStaminaTracking('.length;
+    }
     assert.deepStrictEqual(raw, [], `${site} still reads the uncapped level`);
   }
 });
-
 test('free users at the cap read the Free tier line on Plan, and Premium at Level 9 keeps the warm-up line', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/screens/PlanSessionScreen.tsx'), 'utf8');
   assert.ok(source.includes('stamina.isMaxLvl && !premium'));

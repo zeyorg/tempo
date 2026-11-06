@@ -1,5 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, DevSettings, Linking, Modal, Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Lightbulb, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -22,12 +23,28 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
-import { formatDurationLabel } from '../shared/lib/dateTime';
+import { formatDurationLabel, type ClockTime } from '../shared/lib/dateTime';
+import { DraggableSheet } from '../shared/components/DraggableSheet';
+import {
+  WEEKLY_TARGET_OPTIONS,
+  effectiveWeeklyTarget,
+  formatReminderTime,
+  formatWeeklyTarget,
+  isValidReminderTimeInput,
+  parseReminderTime,
+  reminderTimeChanged,
+  reminderTimeOrDefault,
+  serializeReminderTime,
+  weeklyTargetChanged,
+} from '../shared/lib/trainingSchedule';
 import { Host, Switch } from '@expo/ui';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { ANALYTICS_CONSENT_UI_ENABLED } from '../shared/constants/posthog';
 import { FEEDBACK_MAX_LENGTH, feedbackBody, feedbackLength, type FeedbackResult } from '../shared/lib/feedback';
 import { isFeaturebaseFeedbackAvailable } from '../shared/lib/featurebase';
+import { confirmDestructive } from '../shared/lib/confirmDestructive';
+import { cancelAllReminders, cancelTrialReminder } from '../shared/lib/notifications';
+import { IS_DEV_BUILD, resetLocalDataForDev } from '../shared/lib/devLocalReset';
 
 // @expo/ui's root import (Host, Switch above) is universal and web-safe, but
 // the swift-ui/modifiers subpath is native-only: its module touches a native
@@ -199,6 +216,116 @@ function FeedbackForm({ feedbackOwnerId, onSubmitFeedback }: {
   );
 }
 
+function clockToDate(time: ClockTime): Date {
+  const date = new Date();
+  date.setHours(time.hour, time.minute, 0, 0);
+  return date;
+}
+
+// Native uses the same 15-minute spinner as onboarding. Web types a 24-hour time.
+// Saving never requests notification permission; the Notifications toggle owns that.
+function ReminderTimeSheet({
+  visible,
+  value,
+  onCancel,
+  onSave,
+}: {
+  visible: boolean;
+  value: string | undefined;
+  onCancel: () => void;
+  onSave: (time: ClockTime) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const compact = height < 760;
+  const isWeb = Platform.OS === 'web';
+  const [nativeTime, setNativeTime] = useState(() => clockToDate(reminderTimeOrDefault(value)));
+  const [webText, setWebText] = useState(() => serializeReminderTime(reminderTimeOrDefault(value)));
+
+  useEffect(() => {
+    if (!visible) return;
+    setNativeTime(clockToDate(reminderTimeOrDefault(value)));
+    setWebText(serializeReminderTime(reminderTimeOrDefault(value)));
+  }, [visible, value]);
+
+  const canSave = !isWeb || isValidReminderTimeInput(webText);
+
+  const save = () => {
+    if (!canSave) return;
+    const time = isWeb
+      ? parseReminderTime(webText)
+      : { hour: nativeTime.getHours(), minute: nativeTime.getMinutes() };
+    if (time) onSave(time);
+  };
+
+  return (
+    <DraggableSheet
+      visible={visible}
+      onClose={onCancel}
+      presentInModal
+      zIndex={95}
+      accessibilityLabel="Dismiss reminder time"
+      backdropColor="rgba(20,14,10,0.5)"
+      sheetClassName="rounded-t-3xl border border-rule bg-paper-lift px-5"
+      sheetStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(20, insets.bottom + 12), backgroundColor: COLORS.paperLift, borderColor: COLORS.rule, borderWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}
+      grip={(
+        <View className="mb-2 flex-row items-center justify-between">
+          <MotionPressable
+            testID="reminder-time-cancel"
+            onPress={onCancel}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel"
+            hitSlop={8}
+            className="min-h-11 w-16 justify-center"
+          >
+            <Text className="text-base font-semibold text-ink-mute">Cancel</Text>
+          </MotionPressable>
+          <Text className="text-lg font-bold text-ink">Reminder time</Text>
+          <MotionPressable
+            testID="reminder-time-save"
+            onPress={save}
+            disabled={!canSave}
+            accessibilityRole="button"
+            accessibilityLabel="Save reminder time"
+            accessibilityState={{ disabled: !canSave }}
+            hitSlop={8}
+            className="min-h-11 w-16 items-end justify-center"
+          >
+            <Text className={`text-base font-bold ${canSave ? 'text-ember' : 'text-ink-faint'}`}>Save</Text>
+          </MotionPressable>
+        </View>
+      )}
+    >
+      <View testID="reminder-time-sheet" className="items-center">
+        {isWeb ? (
+          <View className="items-center py-4">
+            <TextField
+              value={webText}
+              onChangeText={setWebText}
+              placeholder="09:00"
+              accessibilityLabel="Reminder time, 24-hour"
+              maxLength={5}
+              className="w-36 text-center"
+            />
+            <Text className="mt-2 text-xs text-ink-mute">24-hour time, in 15-minute steps.</Text>
+          </View>
+        ) : (
+          <DateTimePicker
+            value={nativeTime}
+            mode="time"
+            display="spinner"
+            minuteInterval={15}
+            onChange={(_, next) => {
+              if (next) setNativeTime(next);
+            }}
+            style={{ height: compact ? 144 : 154, alignSelf: 'stretch' }}
+          />
+        )}
+      </View>
+    </DraggableSheet>
+  );
+}
+
 export function SettingsView({
   userState,
   onUpdatePreferences,
@@ -288,6 +415,7 @@ export function SettingsView({
   const [savedVisible, setSavedVisible] = useState(false);
   const [scheduledStop, setScheduledStop] = useState<ScheduledIntensity>('Moderate');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [reminderTimeOpen, setReminderTimeOpen] = useState(false);
 
   const scheduledReps = prefs.scheduledReps || [];
   const categories = ensureRepCategories(userState);
@@ -346,6 +474,22 @@ export function SettingsView({
       ? trainingDays.filter(d => d !== day)
       : [...trainingDays, day].sort((a, b) => a - b);
     updatePref({ trainingDays: next });
+  };
+
+  const weeklyTarget = effectiveWeeklyTarget(prefs.trainingFrequency);
+  const setWeeklyTarget = (days: number) => {
+    // Changes only the weekly target. The reminder days stay as chosen, and
+    // handleUpdatePreferences records the change for the current week.
+    if (!weeklyTargetChanged(prefs.trainingFrequency, days)) return;
+    updatePref({ trainingFrequency: days });
+  };
+
+  const saveReminderTime = (time: ClockTime) => {
+    setReminderTimeOpen(false);
+    // The Notifications toggle owns permission, so saving a time never prompts.
+    // The reminder reconcile effect rebuilds the morning nudge after this write.
+    if (prefs.morningReminderEnabled !== false && !reminderTimeChanged(prefs.trainingTime, time)) return;
+    updatePref({ trainingTime: serializeReminderTime(time), morningReminderEnabled: true });
   };
 
   const toggleDay = (day: number) => {
@@ -568,6 +712,56 @@ export function SettingsView({
             );
           })}
         </View>
+        <View className="my-4 h-px bg-rule" />
+        <View className="flex-row items-center justify-between">
+          <Text className="text-sm font-semibold text-ink">Weekly target</Text>
+          <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatWeeklyTarget(weeklyTarget)}</Text>
+        </View>
+        <Text className="mt-0.5 text-xs leading-5 text-ink-mute">
+          Days you aim to train each week. Changes apply this week. Reminder days stay as selected above.
+        </Text>
+        <View className="mt-3 flex-row gap-1.5">
+          {WEEKLY_TARGET_OPTIONS.map(days => {
+            const selected = days === weeklyTarget;
+            return (
+              <MotionPressable
+                key={days}
+                testID={`weekly-target-option-${days}`}
+                onPress={() => setWeeklyTarget(days)}
+                accessibilityRole="button"
+                accessibilityLabel={`${days}× / week`}
+                accessibilityState={{ selected }}
+                className={'min-h-11 flex-1 items-center justify-center rounded-lg border ' + (selected ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')}
+              >
+                <Text className={'text-xs font-bold ' + (selected ? 'text-ember' : 'text-ink-faint')}>{days}</Text>
+              </MotionPressable>
+            );
+          })}
+        </View>
+        <View className="my-4 h-px bg-rule" />
+        <MotionPressable
+          testID="reminder-time-row"
+          onPress={() => setReminderTimeOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={prefs.morningReminderEnabled === false ? 'Morning training reminder off' : `Morning training reminder time ${formatReminderTime(prefs.trainingTime)}`}
+          accessibilityHint="Choose when your morning nudge arrives on training days."
+          className="min-h-12 flex-row items-center gap-3"
+        >
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-ink">Reminder time</Text>
+            <Text className="mt-0.5 text-xs text-ink-mute">
+              {prefs.morningReminderEnabled === false ? 'Morning nudge off. Choose a time to turn it on.' : prefs.trainingTime ? 'Morning nudge on each training day.' : 'Default. Morning nudge on each training day.'}
+            </Text>
+          </View>
+          <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{prefs.morningReminderEnabled === false ? 'Off' : formatReminderTime(prefs.trainingTime)}</Text>
+          <ChevronRight size={18} color={COLORS.inkSoft} />
+        </MotionPressable>
+        <Toggle
+          label="Morning training reminder"
+          description="Other nudges are unaffected."
+          value={prefs.morningReminderEnabled !== false}
+          onChange={value => updatePref({ morningReminderEnabled: value })}
+        />
       </Card>
 
       <SettingsLabel>Usual escape routes</SettingsLabel>
@@ -1202,7 +1396,58 @@ export function SettingsView({
           </>
         )}
       </Card>
+
+      {IS_DEV_BUILD && Platform.OS !== 'web' && (
+        <>
+          <SettingsLabel>Developer</SettingsLabel>
+          <Card className="mb-5">
+            <MotionPressable
+              onPress={() => {
+                confirmDestructive({
+                  title: 'Reset local data?',
+                  message: 'Clears all Tempo data saved on this phone and reloads the app. If you are signed in, your account data can sync back.',
+                  confirmLabel: 'Reset',
+                  onConfirm: () => {
+                    void resetLocalDataForDev({
+                      isDevBuild: IS_DEV_BUILD,
+                      isWeb: Platform.OS === 'web',
+                      cancelScheduledReminders: async () => {
+                        await cancelAllReminders();
+                        await cancelTrialReminder();
+                      },
+                      listStorageKeys: () => AsyncStorage.getAllKeys(),
+                      removeStorageKeys: keys => AsyncStorage.multiRemove([...keys]),
+                      reloadApp: () => DevSettings.reload(),
+                      onWarning: (message, error) => console.warn(message, error),
+                    }).catch((error: unknown) => {
+                      const message = error instanceof Error ? error.message : 'Unknown error';
+                      Alert.alert('Reset failed', message);
+                    });
+                  },
+                });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Reset local data"
+              className="min-h-12 flex-row items-center gap-3 py-3"
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-lg border border-rust/40 bg-rust/10">
+                <RotateCcw size={16} color={COLORS.rust} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-semibold text-rust">Reset local data</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Dev builds only. Clears Tempo data on this phone and restarts onboarding.</Text>
+              </View>
+            </MotionPressable>
+          </Card>
+        </>
+      )}
       </Screen>
+      <ReminderTimeSheet
+        visible={reminderTimeOpen}
+        value={prefs.trainingTime}
+        onCancel={() => setReminderTimeOpen(false)}
+        onSave={saveReminderTime}
+      />
       <DurationPickerSheet
         visible={customDurationOpen}
         initialMinutes={draft.durationMinutes}

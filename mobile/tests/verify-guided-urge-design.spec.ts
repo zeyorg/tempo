@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+import path from 'node:path';
+
+test.use({ viewport: { width: 375, height: 812 } });
+test.setTimeout(90000);
+
+test('guided urge keeps the selected route clear and the timer legible', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['127.0.0.1', 'localhost'].includes(url.hostname) || ['data:', 'blob:'].includes(url.protocol)
+      ? route.continue() : route.abort();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: "Let's go" }).click();
+  await page.getByRole('button', { name: 'Deep work' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Phone', exact: true }).click();
+  await page.getByRole('button', { name: /Continue/ }).click();
+  await page.getByRole('button', { name: 'Start my first rep' }).click();
+  await expect(page.getByText('Phone is pulling you away from your rep.')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('An urge hit', { exact: true })).toBeVisible();
+  await expect(page.getByText('When you feel the pull, tap below.')).toBeVisible();
+  const timer = page.getByTestId('guided-urge-timer');
+  await expect(timer).toHaveCSS('opacity', '0.75');
+  await page.screenshot({ path: process.env.TEMPO_SCREENSHOT_DIR ? path.join(process.env.TEMPO_SCREENSHOT_DIR, 'tempo-guided-urge.png') : testInfo.outputPath('urge.png') });
+  await page.getByRole('button', { name: 'I want to escape. Start an urge surf' }).click();
+  await page.getByRole('button', { name: "I'm back" }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByText('The Quick-Slip')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Clean', { exact: true })).toHaveCSS('color', 'rgb(62, 104, 75)');
+  await expect(page.getByText('Returned', { exact: true })).toHaveCSS('color', 'rgb(163, 48, 40)');
+  await expect(page.getByText('Escaped', { exact: true })).toHaveCSS('color', 'rgb(162, 46, 9)');
+  await page.getByText('Escaped', { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: process.env.TEMPO_SCREENSHOT_DIR ? path.join(process.env.TEMPO_SCREENSHOT_DIR, 'tempo-guided-archetype.png') : testInfo.outputPath('archetype.png') });
+});

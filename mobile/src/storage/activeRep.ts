@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { PersistedActiveRep } from '../shared/lib/activeRepPersistence';
+import { isValidSessionPlanReference } from '../shared/lib/plannedReps';
 
 // Separate key from tempo_user_state (storage/index.ts) -- this is transient,
 // overwritten on nearly every tick of a running rep, and deliberately never
@@ -40,6 +41,7 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
     (value.ownerId === undefined || value.ownerId === null || typeof value.ownerId === 'string') &&
     (value.screen === 'timer' || value.screen === 'rate') &&
     isRecord(value.sessionConfig) &&
+    (value.sessionConfig.planReference === undefined || isValidSessionPlanReference(value.sessionConfig.planReference)) &&
     (value.repState === 'running' || value.repState === 'paused' || value.repState === 'urge') &&
     isFiniteNumber(value.accumulatedMs) &&
     value.accumulatedMs >= 0 &&

@@ -26,17 +26,55 @@ function slice(marker: string, length = 900): string {
 // F-011: switching to a different account must reconcile OS reminders instead
 // of leaving the prior account's requests scheduled, and must never schedule
 // the new account's reminders except through the cancel-confirmed-first path.
-test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
-  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
-  const block = slice('const next = sameOwner ? mergeState(userStateRef.current, remote) : remote;');
-  assert.match(block, /if \(!sameOwner\) \{\s*reconcileNotificationsAfterAccountReplace\(next\);/);
+test("F-011: account adoption reconciles the complete new owner's reminder state", () => {
+  const signInStart = appRoot.indexOf('const handleSignedIn');
+  const signInEnd = appRoot.indexOf('const handleStandardSignIn', signInStart);
+  const signIn = appRoot.slice(signInStart, signInEnd);
+  assert.ok(signIn.includes('ownerIdRef.current = userId;'));
+  assert.ok(signIn.includes('setUserState(next);'), 'the wrapper synchronizes the adopted state and operation ref');
+  assert.ok(signIn.includes('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)'));
+
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(reconcile.includes('applyReminderReconciliation(expectedOwnerId)'));
+  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
+  const effectEnd = appRoot.indexOf(']);', effectStart);
+  const effect = appRoot.slice(effectStart, effectEnd);
+  assert.ok(effect.includes('userState.plannedReps'));
+  assert.ok(effect.includes('userState.sessions'));
+  assert.ok(effect.includes('userState.preferences?.notificationsEnabled'));
+  assert.ok(effect.includes('reconcileNotificationState();'));
+
+  const queueStart = appRoot.indexOf('reminderReconciliationQueueRef.current = createReminderReconciliationQueue');
+  const queueEnd = appRoot.indexOf('const applyReminderReconciliation', queueStart);
+  const queue = appRoot.slice(queueStart, queueEnd);
+  assert.ok(queue.includes('ownerId: ownerIdRef.current'));
+  assert.ok(queue.includes('plannedReps: state.plannedReps ?? []'));
+  assert.ok(queue.includes('ownerIdRef.current === ownerId'));
+  assert.ok(queue.includes('userStateRef.current === state'));
 });
 
 // F-011: deleting the account must cancel its reminders through the same
 // confirmed-cancellation path, not just wipe local data.
-test('F-011: deleting the account routes through applyReminderReconciliation', () => {
-  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 500);
-  assert.match(block, /applyReminderReconciliation\(freshState\.preferences, freshState\.sessions\)\s*\.catch\(/);
+test('F-011: deleting an account adopts empty local state and lets the owner-aware queue cancel its reminders', () => {
+  const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
+  const end = appRoot.indexOf('// Deep-link handler', start);
+  const deletion = appRoot.slice(start, end);
+  assert.ok(deletion.includes('ownerIdRef.current = null;'));
+  assert.ok(deletion.includes('setUserStateAndRef(freshState);'));
+
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(reconcile.includes('retryPendingReminderCancellation<CacheOwner>'));
+  assert.ok(reconcile.includes('if (!retried) return applyReminderReconciliation(expectedOwnerId);'));
+  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
+  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
+  const queue = appRoot.slice(queueStart, queueEnd);
+  assert.ok(queue.includes('plannedReps: state.plannedReps ?? []'));
+  assert.ok(queue.includes('sessions: state.sessions'));
+  assert.ok(queue.includes('!isAccountBoundaryInProgress()'));
 });
 
 test('TEM-285: sign-out clears the active-rep snapshot before auth changes and restores it on failure', () => {
@@ -48,14 +86,18 @@ test('TEM-285: sign-out clears the active-rep snapshot before auth changes and r
   const restoreSnapshotIndex = block.indexOf('await restoreActiveRepAfterFailedAccountExit(', failedSignOutIndex);
   const successfulCleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');
   const ownerResetIndex = block.indexOf('ownerIdRef.current = null;');
-  const reconcileIndex = block.indexOf('reconcileNotificationsAfterAccountReplace(freshState)');
+  const freshStateIndex = block.indexOf('setUserStateAndRef(freshState);');
 
   assert.ok(clearSnapshotIndex >= 0 && clearSnapshotIndex < authSignOutIndex, 'do not sign out until the snapshot clear is durable');
   assert.ok(failedSignOutIndex > authSignOutIndex && restoreSnapshotIndex > failedSignOutIndex);
   assert.doesNotMatch(block.slice(failedSignOutIndex, block.indexOf('return;', failedSignOutIndex)), /writeActiveRep\(persisted\)/);
   assert.ok(successfulCleanupIndex > failedSignOutIndex, 'clear in-memory rep state only after sign-out succeeds');
-  assert.ok(ownerResetIndex > failedSignOutIndex);
-  assert.ok(reconcileIndex > ownerResetIndex, 'cancel reminders only after sign-out succeeds');
+  assert.ok(ownerResetIndex > failedSignOutIndex && freshStateIndex > ownerResetIndex);
+
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(reconcile.includes('applyReminderReconciliation(expectedOwnerId)'), 'the state effect owns reminder cleanup after sign-out');
 });
 
 test('TEM-285: account deletion clears locally before the remote delete and restores on failure', () => {
@@ -90,24 +132,25 @@ test('TEM-285: sign-out and deletion freeze timer writes before asynchronous bou
 // F-063: resetting training history must not permanently disable the
 // first-rep notification primer, and must rebuild any already-scheduled
 // reminder copy against the freshly-reset (lower) stamina target.
-test('F-063: clearing data resets the first-rep primer gate and rebuilds stale reminder copy through the confirmed-cancellation gate', () => {
-  const block = slice('const handleClearData = async () => {', 4200);
+test('F-063: clearing data resets the first-rep primer gate and the owner-aware state effect rebuilds reminder copy', () => {
+  const start = appRoot.indexOf('const handleClearData = async () => {');
+  const end = appRoot.indexOf('const handleExportData', start);
+  const block = appRoot.slice(start, end);
   assert.match(block, /hasFirstRealReturn: false,/);
-  assert.match(block, /if \(preferences\?\.notificationsEnabled === true\) \{/);
-  // applyReminderReconciliation (not a bare scheduleRepReminders) so this also
-  // goes through the confirmed-cancellation gate (F-011/F-145).
-  assert.match(block, /applyReminderReconciliation\(preferences, \[\]\)/);
-  assert.doesNotMatch(block, /scheduleRepReminders\(/);
-  // Must read the account's live state (userStateRef), not the `userState`
-  // render closure -- this handler is bound directly as a native Alert.alert
-  // button, which captures whatever closure existed when the confirm dialog
-  // opened, so a plain `userState` read here would silently use stale data if
-  // any other update landed while that dialog was showing.
-  assert.match(block, /const preferences = userStateRef\.current\.preferences;/);
   assert.match(block, /signedInUserId = await getSyncUserId\(\)/);
   assert.match(block, /getSessionHistoryResetScope\(ownerIdRef\.current, signedInUserId\)/);
   assert.match(block, /clearSessionHistory\(prev, Date\.now\(\), \{ syncAcrossDevices: resetScope === 'account' \}\)/);
-  assert.match(block, /setUserState\(prev => \(\{/);
+  assert.ok(block.includes('setUserState(prev => ({'));
+
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
+  const effectEnd = appRoot.indexOf(']);', effectStart);
+  const effect = appRoot.slice(effectStart, effectEnd);
+  assert.ok(effect.includes('userState.sessions'), 'cleared history invalidates reminder reconciliation');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(reconcile.includes('applyReminderReconciliation(expectedOwnerId)'));
+  assert.doesNotMatch(block, /scheduleRepReminders\(/);
 });
 
 // F-145: a durably-recorded cancellation failure must be retried on the next
@@ -118,30 +161,75 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 // device's ordinary preference sync could clear THIS device's real retry
 // signal -- see mobile/tests/reminderReconciliationStorage.test.ts for the
 // cross-device behavioral proof.
-test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
+test('F-145: foreground/mount reconciliation retries a pending cancellation for the captured owner', () => {
   assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
-  const start = appRoot.indexOf('const reconcileNotifications = () => {');
-  const block = appRoot.slice(start, appRoot.indexOf('    reconcileNotifications();', start));
-  assert.match(block, /retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\),\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,/);
-  assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
+  const start = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const end = appRoot.indexOf('const retryTrialReminderOnForeground', start);
+  const block = appRoot.slice(start, end);
+  assert.ok(block.includes('stateLoaded: persistenceBarrierRef.current.hasLoadSucceeded()'));
+  assert.ok(block.includes('ownerId: expectedOwnerId'));
+  assert.ok(block.includes('getCurrentOwnerId: () => ownerIdRef.current'));
+  assert.ok(block.includes('readPending: getPendingReminderCancellation'));
+  assert.ok(block.includes('reconcile: applyReminderReconciliation'));
+  assert.ok(block.includes('if (!retried) return applyReminderReconciliation(expectedOwnerId);'));
+  assert.match(appRoot, /import \{ createReminderReconciliationQueue, retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 
-// F-145: handleUpdatePreferences' disable path and handleDeleteAccount both
-// route through applyReminderReconciliation (not a bare, unchecked
-// cancelAllReminders()) so a failure there is durably recorded instead of
-// silently assumed successful.
-test('F-145: disabling notifications from Settings routes through applyReminderReconciliation', () => {
-  const block = slice("if (!enabled) {", 400);
-  assert.match(block, /if \(enabledChanged\) applyReminderReconciliation\(nextWithHistory, userState\.sessions\);/);
+// F-145: disabling notifications updates saved preference; the global
+// owner-aware state effect then retries a pending cancellation and falls
+// back to reconciliation when none is recorded.
+test('F-145: disabling notifications uses the owner-aware state effect to record and retry cancellation', () => {
+  const start = appRoot.indexOf('const handleUpdatePreferences');
+  const end = appRoot.indexOf('const handleExportData', start);
+  const update = appRoot.slice(start, end);
+  assert.ok(update.includes('setUserState(prev => ({ ...prev, preferences: nextWithHistory }))'));
+  assert.ok(update.includes('if (!notificationSettingsChanged || !enabled || !enabledChanged) return;'));
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const reconcile = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(reconcile.includes('setNotificationsPermissionBlocked(false)'));
+  assert.ok(reconcile.includes('retryPendingReminderCancellation<CacheOwner>'));
+  assert.ok(reconcile.includes('if (!retried) return applyReminderReconciliation(expectedOwnerId);'));
+  assert.doesNotMatch(update, /cancelAllReminders\(/);
 });
 
-// F-011/F-145 follow-up: the enable-toggle path (and the "already enabled,
-// something else changed" fallthrough) must ALSO route through
-// applyReminderReconciliation, not call scheduleRepReminders directly --
-// otherwise a stale reminder from an earlier failed disable could persist
-// alongside a freshly-scheduled set with no failure ever recorded.
-test('F-011/F-145: enabling notifications from Settings also routes through applyReminderReconciliation', () => {
-  const block = slice('requestNotificationPermission().then(granted => {', 1000);
-  assert.match(block, /applyReminderReconciliation\(nextWithHistory, userState\.sessions\);\s*\}\);\s*return;\s*\}\s*applyReminderReconciliation\(nextWithHistory, userState\.sessions\);/);
+// F-011/F-145: explicit enable waits for native permission, then retries the
+// owner-scoped queue. The state effect also reconciles after the preference
+// write, so neither path bypasses cancellation confirmation.
+test('F-011/F-145: enabling notifications from Settings queues reconciliation for the captured owner', () => {
+  const start = appRoot.indexOf('void requestNotificationPermission().then(granted => {');
+  const end = appRoot.indexOf('const handleExportData', start);
+  const block = appRoot.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(block.includes('ownerIdRef.current !== ownerAtChange'));
+  assert.ok(block.includes('notificationEnabledRequestGenerationRef.current !== permissionRequestGeneration'));
+  assert.ok(block.includes('applyReminderReconciliation(ownerAtChange)'));
+  assert.ok(block.includes('setUserState(prev => ({'));
   assert.doesNotMatch(block, /scheduleRepReminders\(/);
+});
+
+// TEM-274 cross-account defect: every reminder family can expose private cache data on the lockscreen,
+// so the entire set must use verified cache/auth ownership and an account-boundary generation.
+test('TEM-274: the whole reminder set is guarded by verified ownership and account-boundary generations', () => {
+  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
+  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
+  assert.ok(queueStart >= 0 && queueEnd > queueStart);
+  const queue = appRoot.slice(queueStart, queueEnd);
+  assert.ok(queue.includes('canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner(ownerIdRef.current, authenticatedOwnerIdRef.current, authIdentityResolvedRef.current)'));
+  assert.ok(queue.includes('const accountGeneration = activeRepGenerationRef.current;'));
+  assert.ok(queue.includes('activeRepGenerationRef.current === accountGeneration'));
+  assert.match(appRoot, /identity: `[^`]*activeRepGenerationRef\.current/);
+});
+
+// TEM-274: a signed-out device resolves identity to null without changing the owner, so the reconcile
+// effect must be told explicitly, or plan reminders stay unscheduled after a cold start.
+test('TEM-274: reminder reconciliation re-runs when identity first resolves, including to signed-out', () => {
+  const observeStart = appRoot.indexOf('const observeAuthenticatedOwner = useCallback(');
+  const observeEnd = appRoot.indexOf('}, [refreshRevenueCatEntitlement]);', observeStart);
+  assert.ok(observeStart >= 0 && observeEnd > observeStart);
+  assert.match(appRoot.slice(observeStart, observeEnd), /if \(!wasResolved\) setIdentityResolutionVersion\(/);
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
+  const effectEnd = appRoot.indexOf(']);', effectStart);
+  assert.ok(appRoot.slice(effectStart, effectEnd).includes('identityResolutionVersion'));
 });

@@ -29,9 +29,10 @@ test('guided rep substitutes the custom "Other" escape-route label', async ({ pa
   // Step 5 — Guided rep: start it, then wait for the scripted urge (fires ~4s
   // after the rep starts) and assert the banner names the real label.
   await page.getByRole('button', { name: 'Start my first rep' }).click();
-  const urgeBanner = page.getByText(/Right now it's/);
+  // Urge copy reads "<route> is pulling you away from your rep."
+  const urgeBanner = page.getByText(/is pulling you away from your rep/);
   await expect(urgeBanner).toBeVisible({ timeout: 10000 });
   await expect(urgeBanner).toContainText('Discord');
-  await expect(page.getByText("Right now it's Other.")).toHaveCount(0);
+  await expect(page.getByText(/Other is pulling you away/)).toHaveCount(0);
   await page.screenshot({ path: 'test-results/f102-guided-rep-other-label.png' });
 });

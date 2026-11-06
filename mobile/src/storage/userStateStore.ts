@@ -1,4 +1,5 @@
 import { UserState } from '../shared/types';
+import { isValidPlannedRep, isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import { createLegacyBackupStore } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
 
@@ -100,7 +101,8 @@ function isScheduledRep(value: unknown): boolean {
 
 function isPauseBlock(value: unknown): boolean {
   return isRecord(value) &&
-    (value.type === 'urge' || value.type === 'valid') &&
+    (value.type === 'urge' || value.type === 'valid' || value.type === 'background') &&
+    (value.reason === undefined || value.reason === null || value.reason === 'distraction' || value.reason === 'valid') &&
     isFiniteNumber(value.startTime) &&
     isFiniteNumber(value.durationSeconds) &&
     isOptionalFieldsValid(value, ['pausedAtElapsedSeconds', 'returnedToFocusAtElapsedSeconds'], isFiniteNumber) &&
@@ -116,6 +118,7 @@ function isParkedThought(value: unknown): boolean {
 
 function isSessionRecord(value: unknown): value is Record<string, unknown> {
   return isRecord(value) &&
+    (value.planReference === undefined || isValidSessionPlanReference(value.planReference)) &&
     (value.pauses === undefined || (Array.isArray(value.pauses) && value.pauses.every(isPauseBlock))) &&
     (value.parkedThoughts === undefined ||
       (Array.isArray(value.parkedThoughts) && value.parkedThoughts.every(isParkedThought)));
@@ -128,7 +131,7 @@ function isUserPreferences(value: unknown): boolean {
     'soundEnabled', 'hapticsEnabled', 'notificationsEnabled', 'notificationsAsked', 'idleReminderEnabled',
     'leaveMirrorEnabled', 'pushPermissionAsked', 'notificationsDeferred', 'hasCompletedWarmup',
     'hasFirstRealReturn', 'achievementHistoryBackfilled', 'hasSeenOvertimeReassurance', 'hasSeenRingCoachmark',
-    'ratingPrompted',
+    'ratingPrompted', 'morningReminderEnabled',
   ];
   const stringKeys = [
     'defaultEscapeRoute', 'customDefaultEscapeRoute', 'onboardingPaywallChoice', 'trainingTime', 'focusGoal',
@@ -170,6 +173,14 @@ function isUserState(value: unknown): value is UserState {
 
   const recordArrayKeys = ['sessionTombstones', 'repCategories', 'shutdownNotes', 'activeChallenges', 'completedChallenges'];
   if (!recordArrayKeys.every(key => value[key] === undefined || isRecordArray(value[key]))) return false;
+  if (value.plannedReps !== undefined) {
+    if (!Array.isArray(value.plannedReps)) return false;
+    const plannedRepIds = new Set<string>();
+    for (const record of value.plannedReps) {
+      if (!isValidPlannedRep(record) || plannedRepIds.has(record.id)) return false;
+      plannedRepIds.add(record.id);
+    }
+  }
 
   const recordKeys = ['tomorrowsTask', 'tomorrowsTaskBeforeShutdown'];
   if (!recordKeys.every(key => value[key] === undefined || isRecord(value[key]))) return false;
@@ -205,6 +216,139 @@ function parseStoredState(saved: string): LoadedUserState {
   // Pre-envelope builds also cannot prove that a cache was never account-linked.
   if (isUserState(parsed)) return { state: parsed, ownerId: 'legacy-unknown' };
   throw new UnreadableUserStateError('unsupported-format');
+}
+
+// Match AppRoot's empty state, with a fixed allowlist covering every UserState key.
+const DIAGNOSTIC_BASELINE: UserState = { sessions: [], shutdownNotes: [], onboardingComplete: false };
+const DIAGNOSTIC_FIELDS: Record<keyof UserState, true> = {
+  sessions: true, sessionTombstones: true, plannedReps: true, sessionHistoryResetAt: true,
+  repCategories: true, onboardingComplete: true, lastShutdownDate: true, shutdownNotes: true,
+  preferences: true, tomorrowsTask: true, tomorrowsTaskBeforeShutdown: true,
+  shutdownUndoOnThisPhone: true, activeChallenges: true, completedChallenges: true, syncMetadata: true,
+};
+
+type DiagnosticJsonType = 'string' | 'number' | 'boolean' | 'null' | 'array' | 'object' | 'undefined';
+type DiagnosticEntry = { index: number; knownType?: boolean } & Record<string, DiagnosticJsonType | number | boolean | undefined>;
+type DiagnosticCollection = { type: DiagnosticJsonType; failingEntryCount?: number; failingEntries?: DiagnosticEntry[] };
+type DiagnosticSession = { index: number; type: DiagnosticJsonType; pauses?: DiagnosticCollection; parkedThoughts?: DiagnosticCollection };
+
+function diagnosticType(value: unknown): DiagnosticJsonType {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  switch (typeof value) {
+    case 'string': return 'string';
+    case 'number': return 'number';
+    case 'boolean': return 'boolean';
+    case 'object': return 'object';
+    default: return 'undefined';
+  }
+}
+
+function diagnosticCollection(value: unknown, keys: readonly string[], valid: (entry: unknown) => boolean, pause: boolean): DiagnosticCollection {
+  const result: DiagnosticCollection = { type: diagnosticType(value) };
+  if (!Array.isArray(value)) return result;
+  const failingEntries: DiagnosticEntry[] = [];
+  let failingEntryCount = 0;
+  value.forEach((entry: unknown, index: number) => {
+    if (valid(entry)) return;
+    failingEntryCount++;
+    if (failingEntries.length >= 5) return;
+    const description: DiagnosticEntry = { index };
+    if (isRecord(entry)) {
+      for (const key of keys) {
+        if (!Object.prototype.hasOwnProperty.call(entry, key)) continue;
+        description[key] = diagnosticType(entry[key]);
+        if (pause && key === 'type') description.knownType = entry[key] === 'urge' || entry[key] === 'valid' || entry[key] === 'background';
+      }
+    }
+    failingEntries.push(description);
+  });
+  result.failingEntryCount = failingEntryCount;
+  result.failingEntries = failingEntries;
+  return result;
+}
+
+function diagnosticSession(session: unknown, index: number): DiagnosticSession {
+  const result: DiagnosticSession = { index, type: diagnosticType(session) };
+  if (!isRecord(session)) return result;
+  if (Object.prototype.hasOwnProperty.call(session, 'pauses')) {
+    result.pauses = diagnosticCollection(session.pauses, ['type', 'startTime', 'durationSeconds', 'pausedAtElapsedSeconds', 'returnedToFocusAtElapsedSeconds', 'category', 'note', 'recalled'], isPauseBlock, true);
+  }
+  if (Object.prototype.hasOwnProperty.call(session, 'parkedThoughts')) {
+    result.parkedThoughts = diagnosticCollection(session.parkedThoughts, ['text', 'capturedAtSeconds'], isParkedThought, false);
+  }
+  return result;
+}
+
+// Temporary developer diagnostic. Invalid pause types are restricted to short lowercase labels.
+export async function diagnoseUserState(backend: Pick<UserStateStorageBackend, 'getItem'>) {
+  const [primary, quarantine, marker] = await Promise.all([
+    backend.getItem(USER_STATE_KEY), backend.getItem(USER_STATE_QUARANTINE_KEY), backend.getItem(ACCOUNT_RESET_PENDING_KEY),
+  ]);
+  const failures: string[] = [];
+  const failedFields: string[] = [];
+  let unknownTopLevelKeys = 0;
+  let failedSession: DiagnosticSession | null = null;
+  let invalidPauses: { count: number; typeLabels: string[]; truncated: boolean } | undefined;
+  const raw = primary ?? quarantine;
+  if (raw !== null) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw) as unknown; } catch { failures.push('malformed-json'); }
+    if (parsed !== undefined) {
+      try { parseStoredState(raw); } catch { failures.push('stored-state'); }
+      const envelope = isRecord(parsed) && ('version' in parsed || 'state' in parsed);
+      if (envelope && isRecord(parsed) && parsed.version !== 1 && parsed.version !== STORAGE_VERSION) failures.push('envelope.version');
+      if (envelope && isRecord(parsed) && ((parsed.version === STORAGE_VERSION && parseOwner(parsed.ownerId) === undefined) || (parsed.version === 1 && 'ownerId' in parsed && parseOwner(parsed.ownerId) === undefined))) failures.push('envelope.ownerId');
+      const value = envelope && isRecord(parsed) ? parsed.state : parsed;
+      if (isRecord(value)) {
+        unknownTopLevelKeys = Object.keys(value).filter(key => !Object.prototype.hasOwnProperty.call(DIAGNOSTIC_FIELDS, key)).length;
+        for (const key of Object.keys(DIAGNOSTIC_FIELDS) as (keyof UserState)[]) {
+          if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+          const saved = value[key];
+          if (isUserState({ ...DIAGNOSTIC_BASELINE, [key]: saved })) continue;
+          const index = Array.isArray(saved)
+            ? saved.findIndex(item => !isUserState({ ...DIAGNOSTIC_BASELINE, [key]: [item] }))
+            : -1;
+          failedFields.push(index >= 0 ? key + '[' + index + ']' : key);
+        }
+        const sessions = value.sessions;
+        if (Array.isArray(sessions)) {
+          const summary = { count: 0, typeLabels: [] as string[], truncated: false };
+          for (const session of sessions) {
+            if (!isRecord(session) || !Array.isArray(session.pauses)) continue;
+            for (const pause of session.pauses) {
+              if (isPauseBlock(pause)) continue;
+              summary.count++;
+              const type = isRecord(pause) ? pause.type : undefined;
+              if (type === 'urge' || type === 'valid') continue;
+              const label = typeof type === 'string' && /^[a-z]{1,20}$/.exec(type)?.[0] === type ? type : 'redacted';
+              if (summary.typeLabels.includes(label)) continue;
+              if (summary.typeLabels.length < 5) summary.typeLabels.push(label);
+              else summary.truncated = true;
+            }
+          }
+          if (summary.count > 0) invalidPauses = summary;
+        }
+        const sessionField = failedFields.find(field => /^sessions\[\d+\]$/.test(field));
+        if (sessionField && Array.isArray(sessions)) {
+          const index = Number(sessionField.slice(9, -1));
+          failedSession = diagnosticSession(sessions[index], index);
+        }
+        if (value.plannedReps !== undefined) {
+          const ids = new Set<string>();
+          if (!Array.isArray(value.plannedReps) || !value.plannedReps.every(item => {
+            if (!isValidPlannedRep(item) || ids.has(item.id)) return false;
+            ids.add(item.id);
+            return true;
+          })) failures.push('state.plannedReps');
+        }
+        if (Array.isArray(sessions) && sessions.some(item => isRecord(item) && item.planReference !== undefined && !isValidSessionPlanReference(item.planReference))) failures.push('state.sessions.planReference');
+        const withoutPlans = { ...value, plannedReps: undefined, sessions: Array.isArray(sessions) ? sessions.map(item => isRecord(item) ? { ...item, planReference: undefined } : item) : sessions };
+        if (!isUserState(withoutPlans)) failures.push('state.base');
+      } else failures.push('state.base');
+    }
+  }
+  return { primaryPresent: primary !== null, quarantinePresent: quarantine !== null, resetMarkerPresent: marker !== null, failures, failedFields, unknownTopLevelKeys, failedSession, ...(invalidPauses ? { invalidPauses } : {}) };
 }
 
 function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMarker | null {

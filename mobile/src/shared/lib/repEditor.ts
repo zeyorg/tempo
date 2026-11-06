@@ -33,6 +33,7 @@ export function splitRepMinutes(minutes: number) {
 function clampPausesToDuration(pauses: PauseBlock[] | undefined, durationSeconds: number): PauseBlock[] | undefined {
   if (!pauses) return pauses;
   return pauses.map(pause => {
+    if (pause.type === 'background') return pause;
     const pausedAt = typeof pause.pausedAtElapsedSeconds === 'number'
       ? Math.min(pause.pausedAtElapsedSeconds, durationSeconds)
       : pause.pausedAtElapsedSeconds;

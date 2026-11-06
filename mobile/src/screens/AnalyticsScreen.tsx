@@ -1,6 +1,5 @@
 import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { Image, Pressable, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -8,7 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { format, startOfDay, subDays } from 'date-fns';
+import { format, startOfDay } from 'date-fns';
 import { formatDurationLabel, timeFromDayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import {
   BadgeCheck,
@@ -31,7 +30,6 @@ import {
   RefreshCw,
   Settings,
   Minus,
-  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
@@ -49,7 +47,7 @@ import { getAchievements, getLatestUnlockedMilestone, getSkillStages, Achievemen
 import { getWeeklyLoadTrend } from '../shared/lib/analytics';
 import { getDailyCapacityPoints, capacityForLevel } from '../shared/lib/load';
 import { getProgressTrend, ProgressTrend, TrendMetric } from '../shared/lib/progressTrend';
-import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
+import { getCalendarCommitmentHits, getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { capStaminaForPlan, getStaminaTracking, isLevelLocked } from '../shared/lib/stamina';
 import { getFocusRepMetrics, getLifetimeTotals } from '../shared/lib/trainingMetrics';
 import { getPersonalRecords, PersonalRecord } from '../shared/lib/personalBests';
@@ -67,22 +65,16 @@ import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/font
 import { ensureRepCategories, getCategoryAnalytics, CategoryAnalyticsRow } from '../shared/lib/categories';
 import { isPremiumUser } from '../shared/lib/premium';
 import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
-import { PremiumAnalyticsPreview } from '../shared/components/PremiumAnalyticsPreview';
-import { PremiumLockedRow, PremiumSignalBadge, PremiumSignalIcon } from '../shared/components/PremiumSignal';
-import { PaywallPlan, PAYWALL_CTA_LABEL } from '../shared/constants/paywall';
+import { PremiumLockedRow, PremiumSignalIcon } from '../shared/components/PremiumSignal';
+import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
-import {
-  PREMIUM_GATE_LOCKED_ANALYTICS_BODY,
-  PREMIUM_GATE_LOCKED_ANALYTICS_TITLE,
-} from '../shared/constants/premiumGate';
+
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import {
   aggregateReturnRateByWeek,
   aggregateReturnRateByWindow,
   getAvgDurationWindow,
-  getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
-  getTrainingDaysInWindow,
 } from '../shared/lib/premiumAnalytics';
 import { COLORS } from '../shared/lib/colors';
 import { track } from '../shared/lib/posthog';
@@ -113,70 +105,11 @@ const MIN_RETURN_RATE_ATTEMPTS = 3;
 const MIN_PATTERN_URGES = 5;
 type ReturnRateTrendRange = 'recent' | 'trend';
 
-function getPreviewReturnRateTrend(): ReturnType<typeof aggregateReturnRateByWeek> {
-  const today = startOfDay(new Date());
-  return [28, 21, 14, 7, 0].map((daysAgo, index) => ({
-    weekStart: startOfDay(subDays(today, daysAgo)).getTime(),
-    returnRate: [0.42, 0.52, 0.61, 0.66, 0.72][index],
-    attempts: [6, 8, 9, 12, 11][index],
-  }));
-}
-
-const PREVIEW_URGE_INSIGHTS: UrgeInsights = {
-  totalUrges: 34,
-  routeShares: [
-    { route: 'Phone', count: 13, share: 0.38 },
-    { route: 'Email', count: 9, share: 0.26 },
-    { route: 'Task switching', count: 7, share: 0.21 },
-    { route: 'Fatigue', count: 5, share: 0.15 },
-  ],
-  topRoute: { route: 'Phone', count: 13, share: 0.38 },
-  averageFirstUrgeMinute: 12,
-  firstUrgeDataPoints: 18,
-  returnRate: 0.68,
-  returnsCount: 17,
-  attemptsCount: 25,
-  hourBuckets: Array.from({ length: 24 }, (_, hour) => ({
-    hour,
-    count: hour === 9 ? 2 : hour === 10 ? 6 : hour === 11 ? 4 : hour === 15 ? 3 : hour === 20 ? 5 : hour === 21 ? 2 : 0,
-  })),
-  peakHour: 10,
-  routeOutcomes: [
-    { route: 'Phone', returned: 7, failed: 6, total: 13 },
-    { route: 'Email', returned: 6, failed: 3, total: 9 },
-    { route: 'Task switching', returned: 5, failed: 2, total: 7 },
-  ],
-  categoryShares: [
-    { category: 'Deep work', count: 14, share: 0.41 },
-    { category: 'School work', count: 11, share: 0.32 },
-    { category: 'Reading', count: 6, share: 0.18 },
-  ],
-  categoryOutcomes: [
-    { category: 'Deep work', returned: 8, failed: 4, total: 12 },
-    { category: 'School work', returned: 6, failed: 5, total: 11 },
-    { category: 'Reading', returned: 5, failed: 1, total: 6 },
-  ],
-};
-
-const PREVIEW_CATEGORY_ANALYTICS: CategoryAnalyticsRow[] = [
-  { label: 'Deep work', color: EMBER, repCount: 18, returnRate: 0.72, returnedCount: 8, attemptsCount: 11 },
-  { label: 'School work', color: TEAL, repCount: 12, returnRate: 0.58, returnedCount: 7, attemptsCount: 12 },
-  { label: 'Reading', color: CLAY, repCount: 9, returnRate: 0.83, returnedCount: 5, attemptsCount: 6 },
-];
-
-const PREVIEW_PERSONAL_RECORDS: PersonalRecord[] = [
-  { kind: 'range', label: 'Trained range', value: '35m' },
-  { kind: 'clean', label: 'Longest clean rep', value: '42m' },
-  { kind: 'returns', label: 'Best comeback day', value: '4' },
-];
-
 const PREVIEW_OUTCOME_SLICES = [
   { key: 'Clean', value: 18, color: TEAL },
   { key: 'Returned', value: 17, color: EMBER },
   { key: 'Escaped', value: 8, color: RUST },
 ];
-
-const PREVIEW_HOURLY_BARS = [0.2, 0.55, 0.78, 0.46, 0.34, 0.68, 0.42];
 
 function clamp(value: number, min = 0, max = 1) {
   return Math.min(max, Math.max(min, value));
@@ -360,10 +293,10 @@ export function AnalyticsView({
   const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions]);
   const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions]);
   const commitmentHits = useMemo(
-    () => premium && trainingFrequency ? getCommitmentHitsLastFourWeeks(userState.sessions, trainingFrequency) : null,
-    [premium, trainingFrequency, userState.sessions],
+    () => premium && trainingFrequency ? getCalendarCommitmentHits(userState.sessions, { targetDays: trainingFrequency, trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory }) : null,
+    [premium, trainingFrequency, userState.sessions, userState.preferences?.trainingFrequencyHistory, dayKey],
   );
-  const trainingDaysThisWeek = useMemo(() => premium ? getTrainingDaysInWindow(userState.sessions) : 0, [premium, userState.sessions]);
+  const trainingDaysThisWeek = consistency.daysTrainedThisWeek;
   const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions]);
   const { categories, categoryAnalytics } = useMemo(() => {
     const categories = premium ? ensureRepCategories(userState) : [];
@@ -1129,20 +1062,28 @@ function LockedPreviewChartDeck() {
       <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
         <View className="mb-2 flex-row items-center justify-between">
           <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">Return rate by week</Text>
-          <Text className="text-base font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
+          <Text className="text-xs font-semibold text-ink-mute">Example</Text>
         </View>
+        <Text className="mb-1 text-xs leading-4 text-ink-mute">Share of reps with an urge that ended in a return</Text>
         <LineChart
           values={[0.42, 0.52, 0.61, 0.66, 0.72]}
-          labels={['May 27', 'Jun 3', 'Jun 10', 'Jun 17', 'Now']}
+          labels={['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5']}
           color={TEAL}
           fillColor={TEAL}
           trackColor={RULE}
           height={102}
         />
+        <View className="mt-1 flex-row justify-between">
+          <Text className="text-xs text-ink-mute">Week 1: 42%</Text>
+          <Text className="text-xs text-ink-mute">Week 5: 72%</Text>
+        </View>
       </View>
 
       <View className="rounded-2xl border border-rule bg-paper px-3 py-3">
-        <Text className="mb-1 text-xs font-bold uppercase tracking-widest text-ink-faint">Urge distribution</Text>
+        <View className="mb-1 flex-row items-center justify-between">
+          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">How reps end</Text>
+          <Text className="text-xs font-semibold text-ink-mute">Example</Text>
+        </View>
         <View className="flex-row items-center gap-3">
           <DonutChart slices={PREVIEW_OUTCOME_SLICES} size={126} innerRadius={38} outerRadius={58}>
             <Text className="text-lg font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>43</Text>
@@ -1175,85 +1116,19 @@ function LockedPreviewChartDeck() {
 function LockedPremiumAnalyticsSection({ onUnlock }: { onUnlock: () => void }) {
   return (
     <View className="mb-5">
-      <SectionHeader title={PREMIUM_GATE_LOCKED_ANALYTICS_TITLE} />
+      <View className="mb-3 flex-row items-center gap-2">
+        <Lock size={19} color={EMBER} />
+        <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Premium Analytics</Text>
+      </View>
+      <Text className="mb-3 text-sm leading-5 text-ink-mute">Example data, not your stats. See how your returns change and how your reps end.</Text>
+      <LockedPreviewChartDeck />
       <MotionPressable
         onPress={onUnlock}
         accessibilityRole="button"
-        accessibilityLabel="Locked Premium analytics preview. Start training with data."
-        className="h-[680px] overflow-hidden rounded-[28px] border border-ember/25 bg-paper-lift"
+        accessibilityLabel="Unlock your analytics"
+        className="min-h-[48px] items-center justify-center rounded-xl bg-ember px-4 py-3"
       >
-        <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
-        <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/10" />
-        {/* Decorative sample charts behind the paywall blur. Hiding them from
-            assistive tech needs BOTH props: importantForAccessibility is
-            Android-only and accessibilityElementsHidden is iOS-only, so with
-            just the former VoiceOver still reached these fake charts. */}
-        <View
-          className="p-3 opacity-75"
-          pointerEvents="none"
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-        >
-          <Card className="mb-3 border-rule bg-paper">
-            <View className="flex-row items-center justify-between gap-3">
-              <View>
-                <Text className="text-xs font-bold uppercase tracking-widest text-ember">Locked analytics preview</Text>
-                <Text className="mt-1 text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body20 }}>Training data, not just stats</Text>
-              </View>
-              <View className="rounded-full border border-rule bg-paper-lift px-2.5 py-1">
-                <Text className="text-xs font-bold text-ink-mute">example</Text>
-              </View>
-            </View>
-          </Card>
-          <LockedPreviewChartDeck />
-          <SectionHeader title="Trends" />
-          <Text className="mb-2 text-xs text-ink-faint">Return rate, duration, and consistency signals from sample reps.</Text>
-          <PremiumTrendsCard
-            premium
-            returnRateTrend30={getPreviewReturnRateTrend()}
-            returnRateTrend90={getPreviewReturnRateTrend()}
-            dataAgeDays={35}
-            durationFourWeeksAgo={22}
-            durationThisWeek={34}
-            onUnlock={onUnlock}
-          />
-          <SectionHeader title="Urge patterns" />
-          {React.createElement(UrgeInsightsCard, { insights: PREVIEW_URGE_INSIGHTS })}
-          <SectionHeader title="History" />
-          <Text className="mb-2 text-xs text-ink-faint">Past reps grouped by route so you can see where training gets spent.</Text>
-          <CategoryAnalyticsCard rows={PREVIEW_CATEGORY_ANALYTICS} premium onUnlock={onUnlock} />
-          <SectionHeader title="Records" />
-          <RecordsCard records={PREVIEW_PERSONAL_RECORDS} />
-          <SectionHeader title="Commitment" />
-          <CommitmentCard premium frequency={4} trainingDaysThisWeek={3} hitsLastFourWeeks={3} onUnlock={onUnlock} />
-        </View>
-        <BlurView
-          intensity={24}
-          tint="light"
-          style={[StyleSheet.absoluteFill, { borderRadius: 28, overflow: 'hidden' }]}
-          pointerEvents="none"
-        >
-          <View className="flex-1 items-center justify-center rounded-[28px] bg-paper/40 px-5">
-            <View
-              className="w-full max-w-[300px] items-center rounded-[28px] border border-rule bg-paper/88 px-5 py-5"
-              style={{ shadowColor: EMBER, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } }}
-            >
-              <View className="mb-3 h-12 w-12 items-center justify-center rounded-full border border-ember/25 bg-paper-lift">
-                <Sparkles size={21} color={EMBER} strokeWidth={2.35} />
-              </View>
-              <Text
-                className="text-center text-ink"
-                style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24 }}
-              >
-                See when and why you escape
-              </Text>
-              <Text className="mt-1 max-w-[250px] text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
-              <View className="mt-3 rounded-full bg-ember px-4 py-2">
-                <Text className="text-xs font-black text-paper">{PAYWALL_CTA_LABEL}</Text>
-              </View>
-            </View>
-          </View>
-        </BlurView>
+        <Text className="text-sm font-bold text-paper">Unlock your analytics</Text>
       </MotionPressable>
     </View>
   );
@@ -1403,7 +1278,7 @@ function CommitmentCard({
     return (
       <PremiumLockedCard
         title="Training commitment"
-        body="Premium compares your stated weekly goal with the last 4 weeks."
+        body="Premium compares your stated weekly goal with the last 4 calendar weeks."
         onUnlock={onUnlock}
       />
     );
@@ -1430,7 +1305,7 @@ function CommitmentCard({
       </View>
       <ProgressBar value={clamp(target > 0 ? trainingDaysThisWeek / target : 1)} color={met ? TEAL : EMBER} track="bg-paper" />
       <Text className="mt-2 text-xs leading-4 text-ink-mute">
-        You committed to {target} days/week. You've hit it {hitsLastFourWeeks ?? 0} of the last 4 weeks.
+        You committed to {target} days/week. You've hit it {hitsLastFourWeeks ?? 0} of the last 4 calendar weeks.
       </Text>
     </Card>
   );
@@ -2166,33 +2041,7 @@ function ProgressEmptyState({ onNavigateToDashboard, onUnlock }: { onNavigateToD
         )}
       </View>
 
-      {onUnlock && (
-        <>
-      <View className="mb-2 flex-row items-center justify-between gap-3">
-        <SectionLabel>{PREMIUM_GATE_LOCKED_ANALYTICS_TITLE}</SectionLabel>
-        <PremiumSignalBadge label="Preview" />
-      </View>
-      <MotionPressable
-        onPress={onUnlock}
-        accessibilityRole="button"
-        accessibilityLabel="Locked Premium analytics preview. Start training with data."
-        className="overflow-hidden rounded-[24px] border border-ember/25 bg-ember/8"
-      >
-        <View className="absolute -left-10 -top-12 h-32 w-32 rounded-full bg-ember/10" />
-        <View className="absolute -bottom-12 -right-8 h-36 w-36 rounded-full bg-sage/12" />
-        <View className="p-3">
-          <PremiumAnalyticsPreview compact />
-          <View className="mt-2 items-center rounded-2xl border border-ember/25 bg-paper/90 px-4 py-4">
-            <Text className="text-center text-base font-black text-ink">See the pattern after your reps stack up</Text>
-            <Text className="mt-1 text-center text-xs leading-5 text-ink-mute">{PREMIUM_GATE_LOCKED_ANALYTICS_BODY}</Text>
-            <View className="mt-3 rounded-full bg-ember px-4 py-2">
-              <Text className="text-xs font-black text-paper">{PAYWALL_CTA_LABEL}</Text>
-            </View>
-          </View>
-        </View>
-      </MotionPressable>
-        </>
-      )}
+      {onUnlock && <LockedPremiumAnalyticsSection onUnlock={onUnlock} />}
     </View>
   );
 }

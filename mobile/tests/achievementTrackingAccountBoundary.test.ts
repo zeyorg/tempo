@@ -51,7 +51,13 @@ test('adoptAchievementUnlockTrackingForNewOwner is declared once, clears the bas
 // every verified/current guard above it has already passed (F-099
 // successful-adoption fix).
 test('handleSignedIn adopts tracking for a DIFFERENT account\'s verified sign-in, not on a same-owner merge', () => {
-  const block = sliceFrom(appRoot, 'const commitSignInAdoption = () => {');
+  const start = appRoot.indexOf('const handleSignedIn');
+  const end = appRoot.indexOf('const handleStandardSignIn', start);
+  assert.ok(start >= 0 && end > start, 'expected the complete sign-in handler');
+  const block = appRoot.slice(start, end);
+  const cleanup = block.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)');
+  const adoption = block.indexOf('cloudSyncAuthorizationRef.current.verify(userId)');
+  assert.ok(cleanup >= 0 && adoption > cleanup, 'tracking changes only after guarded account cleanup and adoption');
   assert.match(block, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
 });
 

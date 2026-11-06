@@ -7,18 +7,38 @@ import Svg, { Path } from 'react-native-svg';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 
-export function Screen({ children, scroll = true, className = '' }: { children: React.ReactNode; scroll?: boolean; className?: string }) {
+export function Screen({
+  children,
+  scroll = true,
+  className = '',
+  contentPaddingHorizontal = 24,
+  contentPaddingBottom = 32,
+  footer,
+}: {
+  children: React.ReactNode;
+  scroll?: boolean;
+  className?: string;
+  contentPaddingHorizontal?: number;
+  contentPaddingBottom?: number;
+  footer?: React.ReactNode;
+}) {
   const body = scroll ? (
-    <Animated.ScrollView
-      style={{ flex: 1 }}
-      contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 14, paddingBottom: 112 }}
-      showsVerticalScrollIndicator={true}
-      indicatorStyle="black"
-    >
-      {children}
-    </Animated.ScrollView>
+    <View className="flex-1">
+      <Animated.ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: contentPaddingHorizontal, paddingTop: 14, paddingBottom: footer ? 16 : 112 }}
+        showsVerticalScrollIndicator={true}
+        indicatorStyle="black"
+      >
+        {children}
+      </Animated.ScrollView>
+      {footer}
+    </View>
   ) : (
-    <View className="flex-1 px-6 pt-8 pb-8">{children}</View>
+    <View className="flex-1">
+      <View className="flex-1 px-6 pt-8" style={{ paddingBottom: contentPaddingBottom }}>{children}</View>
+      {footer}
+    </View>
   );
 
   return <SafeAreaView edges={['top', 'left', 'right']} className={`flex-1 bg-paper ${className}`}>{body}</SafeAreaView>;
@@ -119,6 +139,8 @@ export function TextField({
   accessibilityLabel,
   maxLength,
   className = '',
+  editable = true,
+  textSize = 'sm',
 }: {
   value: string;
   onChangeText: (value: string) => void;
@@ -130,6 +152,10 @@ export function TextField({
   /** F-092: threaded straight to the native TextInput's own maxLength prop. */
   maxLength?: number;
   className?: string;
+  /** Read-only while false, e.g. while a plan save is pending. */
+  editable?: boolean;
+  /** Body text size: title fields use base, everything else keeps sm. */
+  textSize?: 'sm' | 'base';
 }) {
   return (
     <TextInput
@@ -143,7 +169,8 @@ export function TextField({
       textAlignVertical={multiline ? 'top' : 'center'}
       keyboardType={keyboardType}
       maxLength={maxLength}
-      className={`rounded-lg border border-rule bg-paper-lift px-4 py-3 text-sm text-ink ${multiline ? 'min-h-24' : 'h-12'} ${className}`}
+      editable={editable}
+      className={`rounded-lg border border-rule bg-paper-lift px-4 py-3 ${textSize === 'base' ? 'text-base' : 'text-sm'} text-ink ${multiline ? 'min-h-24' : 'h-12'} ${className}`}
     />
   );
 }

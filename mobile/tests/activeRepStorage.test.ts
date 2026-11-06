@@ -73,6 +73,25 @@ test('active-rep save retries transient storage failures, then loads the saved s
   assert.strictEqual((await storage.loadActiveRep())?.sessionConfig.id, 'rep-retried');
 });
 
+test('active-rep snapshot round-trips a strict dated plan reference and rejects malformed references', async () => {
+  const values = new Map<string, string>();
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const planReference = { kind: 'one-off' as const, sourceId: 'plan-1', occurrenceDayKey: '2026-10-27' };
+  const plannedSnapshot = { ...snapshot('rep-with-plan'), sessionConfig: { id: 'rep-with-plan', planReference } };
+  await storage.saveActiveRep(plannedSnapshot);
+  assert.deepStrictEqual((await storage.loadActiveRep())?.sessionConfig.planReference, planReference);
+
+  values.set('tempo_active_rep', JSON.stringify({
+    ...plannedSnapshot,
+    sessionConfig: { id: 'rep-with-plan', planReference: { ...planReference, occurrenceDayKey: '2026-02-30' } },
+  }));
+  assert.strictEqual(await storage.loadActiveRep(), null);
+});
+
 test('active-rep write queue preserves call order and continues after bounded retry failure', async () => {
   const values = new Map<string, string>();
   const attempts: string[] = [];

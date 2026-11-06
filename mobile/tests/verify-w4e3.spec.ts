@@ -35,7 +35,11 @@ test('F-125: scheduled rep row in Analytics ("You" tab) joins days with " / ", n
   });
   await page.goto('/');
   await page.getByRole('tab', { name: 'You' }).click();
-  await expect(page.getByText('Mo / We / Fr')).toBeVisible();
+  // The Analytics scheduled-rep row sits inside the collapsed "Show deeper stats" breakdown. The Dashboard
+  // next-plan preview is mounted in the same pager and can show day lists too, so the positive check matches
+  // the Analytics row's exact text after the breakdown is opened. The negative check stays page-wide.
+  await page.getByRole('button', { name: 'Show deeper stats', exact: true }).click();
+  await expect(page.getByText('Mo / We / Fr', { exact: true })).toBeVisible();
   await expect(page.getByText('Mo · We · Fr')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/f125-scheduled-rep-row.png' });
 });

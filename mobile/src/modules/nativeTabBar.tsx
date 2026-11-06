@@ -9,6 +9,7 @@ type NativeTabBarProps = {
 };
 
 const TAB_SCREENS: readonly NavScreen[] = ['dashboard', 'log', 'recovery', 'profile'];
+const NATIVE_TAB_BAR_HEIGHT = 84;
 
 let nativeView: React.ComponentType<NativeTabBarProps> | null | undefined;
 
@@ -26,6 +27,10 @@ function getNativeView(): React.ComponentType<NativeTabBarProps> | null {
     nativeView = null;
   }
   return nativeView ?? null;
+}
+
+export function nativeTabBarOverlayHeight(): number {
+  return getNativeView() ? NATIVE_TAB_BAR_HEIGHT : 0;
 }
 
 export function NativeTabBar({ screen, onNavigate }: { screen: string; onNavigate: (screen: NavScreen) => void }) {
@@ -53,7 +58,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    height: 84,
+    height: NATIVE_TAB_BAR_HEIGHT,
   },
   tabBar: {
     flex: 1,

@@ -2,12 +2,14 @@
 // No client/RN imports — keep it that way so it stays unit-testable in Node.
 import {
   SessionData,
+  SessionPlanReference,
   UserState,
   UserPreferences,
   ShutdownNote,
   TomorrowsTask,
   ChallengeProgress,
   RepCategory,
+  PlannedRep,
   SessionTombstone,
   SyncMetadata,
 } from '../shared/types';
@@ -20,6 +22,8 @@ import {
   SessionTombstoneRow,
   ProfileInsert,
   ProfileRow,
+  PlannedRepRow,
+  PlannedRepInsert,
 } from './types.gen';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
 
@@ -31,6 +35,8 @@ export function sessionToRow(s: SessionData): Omit<SessionInsert, 'user_id'> {
     mode: s.mode ?? null,
     depth: s.depth ?? null,
     category: s.category ?? null,
+    scheduled_rep_id: s.scheduledRepId ?? null,
+    plan_reference: (s.planReference ?? null) as unknown as SessionInsert['plan_reference'],
     goal: s.goal ?? null,
     start_time: s.startTime ?? null,
     end_time: s.endTime ?? null,
@@ -73,6 +79,8 @@ export function rowToSession(r: SessionRow): SessionData {
     mode: r.mode,
     depth: r.depth,
     category: r.category,
+    scheduledRepId: r.scheduled_rep_id,
+    planReference: r.plan_reference as SessionPlanReference | null,
     goal: r.goal ?? '',
     startTime: r.start_time,
     endTime: r.end_time,
@@ -112,6 +120,43 @@ export function rowToSessionTombstone(row: SessionTombstoneRow): SessionTombston
     id: row.id,
     deletedAt: row.deleted_at,
   };
+}
+
+/** PlannedRep -> dedicated per-record sync row (minus user_id, stamped by sync). */
+export function plannedRepToRow(record: PlannedRep): Omit<PlannedRepInsert, 'user_id'> {
+  return {
+    id: record.id,
+    day_key: record.dayKey,
+    local_time: record.time ?? null,
+    goal: record.goal,
+    duration_minutes: record.durationMinutes,
+    mode: record.mode,
+    depth: record.depth,
+    category: record.category ?? null,
+    predicted_escape_route: record.predictedEscapeRoute ?? null,
+    reminder_enabled: record.reminderEnabled ?? null,
+    created_at_ms: record.createdAt,
+    client_updated_at: record.updatedAt,
+    deleted_at: record.deletedAt ?? null,
+  };
+}
+
+export function rowToPlannedRep(row: PlannedRepRow): PlannedRep {
+  return compact({
+    id: row.id,
+    dayKey: row.day_key,
+    time: row.local_time ?? undefined,
+    goal: row.goal,
+    durationMinutes: row.duration_minutes,
+    mode: row.mode,
+    depth: row.depth,
+    category: row.category ?? undefined,
+    predictedEscapeRoute: row.predicted_escape_route ?? undefined,
+    reminderEnabled: row.reminder_enabled ?? undefined,
+    createdAt: row.created_at_ms,
+    updatedAt: row.client_updated_at,
+    deletedAt: row.deleted_at ?? undefined,
+  } as unknown as PlannedRep);
 }
 
 export function categoryToRow(category: RepCategory): Omit<CategoryInsert, 'user_id'> {

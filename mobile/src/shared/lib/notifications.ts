@@ -1,8 +1,10 @@
 import { Platform } from 'react-native';
-import { ScheduledRep, UserState } from '../types';
+import { PlannedRep, ScheduledRep, SessionData, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
+import { PLAN_REMINDER_PREFIX, reconcilePlanReminderFamilyWith, type PlanReminderReconcileResult } from './planReminders';
+import { createScheduleGuard, scheduleGuardedRequest, withdrawIssuedRequests, type ScheduleGuard } from './scheduleGuard';
 
 let cached: any = null;
 const DAILY_REMINDER_PREFIX = 'tempo-daily-';
@@ -100,11 +102,11 @@ function parseTrainingTime(trainingTime?: string): { hour: number; minute: numbe
   return { hour, minute };
 }
 
-function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[], trainingTime?: string) {
+function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[], trainingTime?: string, morningReminderEnabled?: boolean) {
   const days = normalizeTrainingDays(trainingDays);
   const morningTime = parseTrainingTime(trainingTime);
   const requests = days.flatMap(day =>
-    DAILY_NUDGES.map(nudge => ({
+    DAILY_NUDGES.filter(nudge => morningReminderEnabled !== false || nudge.slot !== 'morning').map(nudge => ({
       identifier: `${DAILY_REMINDER_PREFIX}${nudge.slot}-${day}`,
       content: { title: nudge.title, body: nudge.body(trainedRange) },
       trigger: {
@@ -155,21 +157,38 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boole
   return allCancelled;
 }
 
+// Schedules a batch in order. A pass superseded at any point stops at once and withdraws what it issued,
+// so a request resolving after an owner change can never outlive the pass that scheduled it.
+async function scheduleBatch(
+  N: any,
+  requests: Array<{ identifier: string; content: unknown; trigger: unknown }>,
+  guard: ScheduleGuard,
+): Promise<void> {
+  for (const request of requests) {
+    if (!(await scheduleGuardedRequest(N, request, guard))) {
+      await withdrawIssuedRequests(N, guard);
+      return;
+    }
+  }
+}
+
 export async function scheduleDailyReminders(
   trainedRange: number,
   trainingDays?: number[],
   trainingTime?: string,
-): Promise<void> {
-  if (Platform.OS === 'web') return;
+  guard: ScheduleGuard = createScheduleGuard(),
+  morningReminderEnabled?: boolean,
+): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
-    await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX]);
-    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
-      await N.scheduleNotificationAsync(request);
-    }
+    if (!await cancelReminderFamilies(N, [DAILY_REMINDER_PREFIX])) return false;
+    await scheduleBatch(N, dailyReminderRequests(N, trainedRange, trainingDays, trainingTime, morningReminderEnabled), guard);
+    return !guard.refused;
   } catch (error) {
     console.warn('[notifications] Failed to schedule daily reminders', error);
+    return false;
   }
 }
 
@@ -188,23 +207,23 @@ export async function scheduleRepReminders(
   trainedRange?: number,
   trainingDays?: number[],
   trainingTime?: string,
-): Promise<void> {
-  if (Platform.OS === 'web') return;
+  guard: ScheduleGuard = createScheduleGuard(),
+  morningReminderEnabled?: boolean,
+): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
   const N = await getNotifs();
-  if (!N) return;
+  if (!N) return false;
   try {
-    await cancelReminderFamilies(N, trainedRange
+    if (!await cancelReminderFamilies(N, trainedRange
       ? [DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]
-      : [REP_REMINDER_PREFIX]);
-    if (trainedRange) {
-      for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
-        await N.scheduleNotificationAsync(request);
-      }
-    }
+      : [REP_REMINDER_PREFIX])) return false;
+    const requests: Array<{ identifier: string; content: unknown; trigger: unknown }> = trainedRange
+      ? dailyReminderRequests(N, trainedRange, trainingDays, trainingTime, morningReminderEnabled)
+      : [];
     for (const rep of reps) {
       if (!rep.enabled) continue;
       for (const day of rep.daysOfWeek) {
-        await N.scheduleNotificationAsync({
+        requests.push({
           identifier: `${REP_REMINDER_PREFIX}${rep.id}-${day}`,
           content: getScheduledRepNotificationContent(rep),
           trigger: {
@@ -216,8 +235,11 @@ export async function scheduleRepReminders(
         });
       }
     }
+    await scheduleBatch(N, requests, guard);
+    return !guard.refused;
   } catch (error) {
     console.warn('[notifications] Failed to schedule rep reminders', error);
+    return false;
   }
 }
 
@@ -386,7 +408,7 @@ async function cancelReminderScope(prefixes: string[]): Promise<boolean> {
 }
 
 export async function cancelAllReminders(): Promise<boolean> {
-  return cancelReminderScope([DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
+  return cancelReminderScope([DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX, PLAN_REMINDER_PREFIX]);
 }
 
 export async function cancelDailyReminders(): Promise<boolean> {
@@ -396,22 +418,81 @@ export async function cancelDailyReminders(): Promise<boolean> {
 /**
  * Cancels every existing Tempo reminder (both families) and, ONLY if that
  * cancellation is confirmed successful, schedules a fresh set matching
- * `preferences` (F-011). Returns whether cancellation succeeded, independent
- * of whether scheduling happened -- callers use this to durably record
- * whether a retry is needed (F-145). This is the choke point for "replace the
+ * `preferences` (F-011). Returns false on cancellation or scheduling failure,
+ * so callers can record a retry. Permission denial is not a scheduling failure.
+ * This is the choke point for "replace the
  * ENTIRE reminder set," used for account switches, account deletion, and the
  * ordinary enable/disable toggle, so none of them can accidentally interleave
  * an old account's or a stale schedule's requests with a new one's.
  */
 export async function reconcileReminders(
-  preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined,
+  preferences: { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string; morningReminderEnabled?: boolean } | undefined,
   trainedRange: number | undefined,
+  plans: {
+    plannedReps: PlannedRep[];
+    sessions: SessionData[];
+    isCurrent?: () => boolean;
+    /** Verified-owner proof for the entire private reminder set. Missing or false schedules none. */
+    canScheduleReminderSet?: () => boolean;
+  } = { plannedReps: [], sessions: [] },
 ): Promise<boolean> {
-  const cancelled = await cancelAllReminders();
-  if (cancelled && preferences?.notificationsEnabled === true) {
-    await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime);
+  // Missing verified-owner proof cancels the existing set but rebuilds none of its families.
+  return enqueueNotificationOperation(async () => {
+    const cancelled = await cancelAllReminders();
+    if (!cancelled || preferences?.notificationsEnabled !== true || plans.isCurrent?.() === false) return cancelled;
+    if (plans.canScheduleReminderSet?.() !== true) return cancelled;
+    const N = await getNotifs();
+    if (!N) return false;
+    try {
+      if ((await N.getPermissionsAsync())?.status !== 'granted') return true;
+    } catch (error) {
+      console.warn('[notifications] Failed to check notification permission', error);
+      return false;
+    }
+    const recurring = createScheduleGuard(() =>
+      plans.isCurrent?.() !== false && plans.canScheduleReminderSet?.() === true,
+    );
+    const recurringSucceeded = await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime, recurring, preferences.morningReminderEnabled);
+    // Keep one-off plans inside the same pass guard as recurring and daily reminders.
+    const planResult = await schedulePlanReminderFamily({
+      plannedReps: plans.plannedReps,
+      sessions: plans.sessions,
+      isCurrent: recurring.isCurrent,
+      guard: recurring,
+    }, true);
+    if (!recurring.isCurrent()) {
+      // Superseded during the plan step: withdraw every request this pass issued.
+      const N = await getNotifs();
+      if (N) await withdrawIssuedRequests(N, recurring);
+    }
+    return recurringSucceeded && planResult.cancelled && planResult.failed === 0 && !recurring.refused;
+  });
+}
+
+// Every operation that rebuilds a reminder family runs through this queue, so a
+// plan-only rebuild can never interleave with a full account-level rebuild.
+let notificationOperationQueue: Promise<unknown> = Promise.resolve();
+function enqueueNotificationOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const next = notificationOperationQueue.then(operation, operation);
+  notificationOperationQueue = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+const NO_PLAN_REMINDER_RESULT: PlanReminderReconcileResult = { cancelled: false, scheduled: 0, failed: 0, permissionDenied: false };
+
+// Internal: callers hold the notification queue (never call this from a queued operation's sibling).
+async function schedulePlanReminderFamily(
+  plans: { plannedReps: PlannedRep[]; sessions: SessionData[]; isCurrent?: () => boolean; guard?: ScheduleGuard },
+  enabled: boolean,
+): Promise<PlanReminderReconcileResult> {
+  const N = await getNotifs();
+  if (!N) return NO_PLAN_REMINDER_RESULT;
+  try {
+    return await reconcilePlanReminderFamilyWith(N, { ...plans, now: new Date(), enabled });
+  } catch (error) {
+    console.warn('[notifications] Failed to reconcile planned rep reminders', error);
+    return NO_PLAN_REMINDER_RESULT;
   }
-  return cancelled;
 }
 
 /**
@@ -425,10 +506,11 @@ export async function reconcileDailyReminders(
   trainedRange: number,
   trainingDays?: number[],
   trainingTime?: string,
+  morningReminderEnabled?: boolean,
 ): Promise<boolean> {
   const cancelled = await cancelDailyReminders();
   if (cancelled) {
-    await scheduleDailyReminders(trainedRange, trainingDays, trainingTime);
+    return scheduleDailyReminders(trainedRange, trainingDays, trainingTime, undefined, morningReminderEnabled);
   }
   return cancelled;
 }

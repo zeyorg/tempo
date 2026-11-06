@@ -18,6 +18,7 @@ module.exports = {
         sage: '#5c8567',
         'sage-deep': '#3d6648',
         clay: '#a37a4f',
+        'clay-deep': '#845e3a',
         rust: '#c2380a',
       },
       fontFamily: {

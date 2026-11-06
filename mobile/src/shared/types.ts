@@ -18,7 +18,8 @@ export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'F
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
 export interface PauseBlock {
-  type: 'urge' | 'valid';
+  type: 'urge' | 'valid' | 'background';
+  reason?: 'distraction' | 'valid' | null;
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
@@ -56,6 +57,12 @@ export interface RepCategory {
   deletedAt?: number;
 }
 
+export interface SessionPlanReference {
+  kind: 'one-off' | 'recurring';
+  sourceId: string;
+  occurrenceDayKey: string;
+}
+
 export interface SessionData {
   id: string;
   type: SessionType;
@@ -72,6 +79,8 @@ export interface SessionData {
   category?: string;
   /** ScheduledRep.id this session fulfilled, if started from a due scheduled rep — lets the due-occurrence check see it's already been completed. */
   scheduledRepId?: string;
+  /** Exact one-off or recurring dated occurrence used to start this session. */
+  planReference?: SessionPlanReference;
   isManual?: boolean;
   /** Manual history recovered from an abandoned persisted timer snapshot. */
   recoveredFromStaleRep?: boolean;
@@ -152,6 +161,7 @@ export interface UserPreferences {
   notificationsDeferred?: boolean; // "Not now" on the post-first-rep primer; iOS slot not burned
   // v4 onboarding fields
   trainingTime?: string; // e.g. "09:00", from Screen 2 — used for reminder copy + scheduling
+  morningReminderEnabled?: boolean; // Absent preserves the legacy morning reminder default.
   focusGoal?: string; // the "why" answer (chip value), from Screen 2
   focusArchetype?: FocusArchetypeLabel; // cached derived label from focusArchetype.ts (recomputable)
   hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
@@ -189,6 +199,23 @@ export interface ScheduledRep {
   enabled: boolean;
 }
 
+export interface PlannedRep {
+  id: string;
+  dayKey: string;
+  /** Local 24-hour clock time (HH:mm); absence means any time. */
+  time?: string;
+  goal: string;
+  durationMinutes: number;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+  category?: string;
+  predictedEscapeRoute?: EscapeRoute;
+  reminderEnabled?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+}
+
 export interface TomorrowsTask {
   text: string;
   shutdownDate: string;
@@ -210,6 +237,8 @@ export interface ChallengeProgress {
 export interface UserState {
   sessions: SessionData[];
   sessionTombstones?: SessionTombstone[];
+  /** First-class dated one-off plans with per-record edit clocks and tombstones. */
+  plannedReps?: PlannedRep[];
   /** Account-wide history reset cutoff; synced through the profile row to stop stale devices from restoring older reps. */
   sessionHistoryResetAt?: number;
   repCategories?: RepCategory[];

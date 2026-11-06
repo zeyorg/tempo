@@ -3,6 +3,7 @@ import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { ChevronDown, ChevronRight, RotateCcw, ShieldCheck, Target, X, type LucideIcon } from 'lucide-react-native';
 import { MotionPressable } from './MotionPressable';
 import { PremiumAnalyticsPreview } from './PremiumAnalyticsPreview';
@@ -75,15 +76,15 @@ function PlanRow({ plan, selected, onPress, compact }: { plan: PaywallPlanOption
         onPress={onPress}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
+        className={`flex-row items-center justify-between rounded-xl border px-4 ${compact ? 'py-3.5' : 'py-4'} ${selected ? 'border-ember bg-ember/5' : 'border-rule bg-paper-lift'}`}
       >
         <View className="min-w-0 flex-1 flex-row items-center gap-3">
           <View className={`h-4 w-4 items-center justify-center rounded-full border-2 ${selected ? 'border-ember' : 'border-rule'}`}>
             {selected && <View className="h-2 w-2 rounded-full bg-ember" />}
           </View>
           <View className="min-w-0 flex-1">
-            <Text className={`${compact ? 'text-xs' : 'text-sm'} font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
-            <Text className={`${compact ? 'text-xs' : 'text-sm'} mt-0.5 leading-4 text-ink-mute`}>{plan.billing}</Text>
+            <Text className={`text-sm font-bold ${selected ? 'text-ink' : 'text-ink-mute'}`}>{plan.label}</Text>
+            <Text className="mt-0.5 text-sm text-ink-mute">{plan.billing}</Text>
           </View>
         </View>
         <View className="ml-3 items-end">
@@ -118,7 +119,7 @@ export function FooterLinks({
 }) {
   const restoring = billingStatus?.status === 'restoring';
   return (
-    <View className="mt-1 flex-row items-center justify-center gap-2">
+    <View className="mt-1 flex-row flex-wrap items-center justify-center gap-2">
       {onRestorePurchases && (
         <>
           <MotionPressable accessibilityRole="button" accessibilityState={{ busy: restoring }} disabled={restoring} onPress={onRestorePurchases} hitSlop={8} className="min-h-11 justify-center">
@@ -138,7 +139,7 @@ export function FooterLinks({
   );
 }
 
-export function PaywallContinueButton({ label = 'Continue', onPress, disabled = false, busy = false }: { label?: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
+export function PaywallContinueButton({ label = 'Continue', onPress, disabled = false, busy = false, purchase = false }: { label?: string; onPress: () => void; disabled?: boolean; busy?: boolean; purchase?: boolean }) {
   const reduceMotion = useReducedMotionPreference();
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
 
@@ -158,7 +159,7 @@ export function PaywallContinueButton({ label = 'Continue', onPress, disabled = 
         onPress={onPress}
         style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 16 }}
       >
-        <Text className="text-center text-lg font-bold text-paper" numberOfLines={1}>{label}</Text>
+        <Text className={`text-center text-lg ${purchase ? 'font-semibold' : 'font-bold'} text-paper`} style={{ marginHorizontal: 24 }}>{label}</Text>
         <View style={{ position: 'absolute', right: 20, height: 32, width: 32, alignItems: 'center', justifyContent: 'center' }}>
           <ChevronRight size={23} color={COLORS.paper} strokeWidth={2.7} />
         </View>
@@ -168,8 +169,10 @@ export function PaywallContinueButton({ label = 'Continue', onPress, disabled = 
 }
 
 /**
- * The full paywall UI: header, preview, features, plan selection, CTA, footer.
+ * The full paywall UI: header, preview, features, plan selection, purchase bar, footer.
  * Used in both onboarding (inline scroll) and mid-app (full-screen modal).
+ *
+ * The content scrolls in reference order; the purchase action stays visible.
  */
 export function PaywallView({
   selectedPlan,
@@ -181,6 +184,7 @@ export function PaywallView({
   billingStatus,
   continueLabel,
   revenueCatPlanDetails,
+  includeBottomInset = false,
 }: {
   archetypeLabel?: FocusArchetypeLabel | null;
   selectedPlan: PaywallPlan;
@@ -192,13 +196,15 @@ export function PaywallView({
   billingStatus?: RevenueCatOperationState;
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   continueLabel?: string;
+  includeBottomInset?: boolean;
 }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+
   const reduceMotion = useReducedMotionPreference();
-  const compact = height < 820;
-  const planCompact = compact;
+  const compact = height < 1000;
   const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
+
   const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
   const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
@@ -208,24 +214,23 @@ export function PaywallView({
     selectedOffer?.trialEligible,
     revenueCatPlanDetails?.weekly?.trialEligible,
   );
-  const selectedPlanOption = PAYWALL_PLAN_OPTIONS[selectedPlan];
   const canPurchase = PAYWALL_LIVE || Boolean(selectedOffer?.localizedPrice);
   const canRetryPrice = !PAYWALL_LIVE && revenueCatPlanDetails !== undefined && !selectedOffer?.localizedPrice;
-  const stickyBarHeight = 132 + Math.max(insets.bottom, 12);
 
   return (
     <View className="flex-1 bg-paper">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: stickyBarHeight + 24, paddingHorizontal: 20, paddingTop: 8 }}
+        style={{ flex: 1, minHeight: 0 }}
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 20, paddingTop: 8 }}
         keyboardShouldPersistTaps="handled"
       >
       {/* Header: logo + close */}
-      <View className={`${compact ? 'mb-3' : 'mb-4'} flex-row items-center justify-between`}>
+      <View className={`${compact ? 'mb-2.5' : 'mb-4'} flex-row items-center justify-between`}>
         <View className="flex-row items-center">
           <View
             className="items-center justify-center"
-            style={{ width: compact ? 64 : 80, height: compact ? 64 : 80, marginLeft: -8, marginRight: 0 }}
+            style={{ width: compact ? 56 : 80, height: compact ? 52 : 64, marginLeft: -8, marginRight: 0 }}
           >
             <TempoLogo size={compact ? 34 : 40} />
           </View>
@@ -253,7 +258,7 @@ export function PaywallView({
       </View>
 
       {/* Headline + trial badge */}
-      <View className={compact ? 'mb-3' : 'mb-4'}>
+      <View className={compact ? 'mb-2.5' : 'mb-4'}>
         <Text
           className="text-ink"
           style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24Loose : TYPE_STYLES.body30Tall), paddingBottom: 2 }}
@@ -264,7 +269,7 @@ export function PaywallView({
           {PREMIUM_GATE_SUBHEAD}
         </Text>
         {(PAYWALL_LIVE || selectedOffer?.trialEligible) && (
-          <View className="mt-3 flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4 py-3">
+          <View className={`${compact ? 'mt-2 py-2' : 'mt-3 py-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4`}>
             <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
             <Text className="text-sm font-bold text-sage">{copy.trialBadge}</Text>
             <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
@@ -272,16 +277,16 @@ export function PaywallView({
         )}
       </View>
 
-        <View className={compact ? 'mt-4' : 'mt-5'}>
+        <View className="mt-4">
           <PremiumAnalyticsPreview compact />
         </View>
 
         {/* What you unlock */}
-        <View className={compact ? 'mt-4' : 'mt-5'}>
-          <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">
+        <View className={compact ? 'mt-3.5' : 'mt-5'}>
+          <Text className="mb-2.5 text-xs font-bold uppercase tracking-widest text-ink-faint">
             Premium includes
           </Text>
-          <View className={compact ? 'gap-3' : 'gap-4'}>
+          <View className={compact ? 'gap-2.5' : 'gap-4'}>
             {PREMIUM_GATE_FEATURE_GROUPS.map(feature => {
               const meta = PAYWALL_FEATURE_ICON_META[feature.title];
               return <PaywallFeature key={feature.title} compact={compact} icon={meta.icon} iconColor={meta.iconColor} label={feature.title} detail={feature.detail} />;
@@ -290,20 +295,22 @@ export function PaywallView({
         </View>
 
         {/* Plan selection */}
-        <View className={`${planCompact ? 'mt-4 gap-2' : 'mt-5 gap-3'}`}>
+        <View className={compact ? 'mt-3.5 gap-2' : 'mt-5 gap-3'}>
         {visiblePlans.map((planId, index) => (
           <PaywallEntrance key={planId} index={index} reduceMotion={reduceMotion}>
             <PlanRow
-              plan={PAYWALL_LIVE ? PAYWALL_PLAN_OPTIONS[planId] : {
+              plan={{
                 ...PAYWALL_PLAN_OPTIONS[planId],
-                primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
-                billing: revenueCatPlanDetails?.[planId]
+                badge: PAYWALL_LIVE ? undefined : PAYWALL_PLAN_OPTIONS[planId].badge,
+                primaryPrice: PAYWALL_LIVE ? 'Free' : revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
+                primaryCadence: PAYWALL_LIVE ? '' : PAYWALL_PLAN_OPTIONS[planId].primaryCadence,
+                billing: PAYWALL_LIVE ? 'Free during beta' : revenueCatPlanDetails?.[planId]
                   ? PAYWALL_PLAN_OPTIONS[planId].billing
                   : revenueCatPlanDetails === undefined ? 'Loading App Store price…' : 'App Store price unavailable',
               }}
               selected={selectedPlan === planId}
               onPress={() => onSelectPlan(planId)}
-              compact={planCompact}
+              compact={compact}
             />
           </PaywallEntrance>
         ))}
@@ -312,43 +319,36 @@ export function PaywallView({
             onPress={() => { setShowWeeklyPlan(true); onViewAllPlans?.(); }}
             accessibilityRole="button"
             accessibilityLabel="View all plans"
-            className={`${compact ? 'min-h-10 py-2' : 'min-h-11 py-3'} flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3`}
+            style={{ minHeight: 44 }}
+            className="min-h-11 flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3 py-2"
           >
-            <Text className={`${compact ? 'text-sm' : 'text-sm'} font-bold text-ink-mute`}>View all plans</Text>
+            <Text className="text-sm font-bold text-ink-mute">View all plans</Text>
             <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
           </MotionPressable>
         )}
         </View>
 
-        <View className="mt-3">
-          <Text className="text-center text-xs leading-4 text-ink-faint">
-            {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
-          </Text>
-          {billingStatus && (
-            <Text accessibilityLiveRegion="polite" className="mt-2 text-center text-xs leading-4 text-ink-mute">
-              {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
-            </Text>
-          )}
-          <FooterLinks onRestorePurchases={onRestorePurchases} billingStatus={billingStatus} />
-        </View>
+      <FooterLinks onRestorePurchases={onRestorePurchases} billingStatus={billingStatus} />
+      <Text className="mt-2 text-center text-xs text-ink-mute">
+        {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
+      </Text>
+      {billingStatus && <Text className="mt-2 text-center text-xs text-ink-mute">{getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}</Text>}
       </ScrollView>
 
-      <View
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}
-      >
-        <View className="mb-2 flex-row items-end justify-between gap-3">
-          <View className="min-w-0 flex-1">
-            <Text className="text-sm font-bold text-ink">{selectedPlanOption.label}</Text>
-            <Text className="mt-0.5 text-xs text-ink-mute">{copy.priceSubline}</Text>
-          </View>
-          <View className="flex-row items-baseline gap-0.5">
-            <Text className="text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24, fontVariant: ['tabular-nums'] }}>
-              {PAYWALL_LIVE ? selectedPlanOption.primaryPrice : selectedOffer?.localizedPrice ?? '—'}
-            </Text>
-            <Text className="text-xs text-ink-faint">{selectedPlanOption.primaryCadence}</Text>
-          </View>
-        </View>
+      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
+        <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 0 }} nestedScrollEnabled>
+        {PAYWALL_LIVE && <Text className="mb-1 text-center text-xs text-ink-mute">{copy.priceSubline}</Text>}
+        <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
+          {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
+        </Text>
+        {billingStatus && (
+          <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
+            {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}
+          </Text>
+        )}
+        </ScrollView>
         <PaywallContinueButton
+          purchase
           label={billingStatus?.status === 'refreshing_prices' ? 'Checking price…' : billingStatus?.status === 'purchasing'
             ? 'Starting purchase…'
             : billingStatus?.status === 'pending' ? 'Awaiting approval…' : canRetryPrice ? 'Retry price' : continueLabel ?? copy.ctaLabel}

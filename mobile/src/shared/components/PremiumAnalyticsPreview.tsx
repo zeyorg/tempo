@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { Text, View } from 'react-native';
 import { BarChart3, BookOpenText, RotateCcw, Trophy } from 'lucide-react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { DonutChart } from './Charts';
 import { COLORS } from '../lib/colors';
 import { PREMIUM_GATE_PREVIEW_SECTIONS } from '../constants/premiumGate';
@@ -12,7 +12,8 @@ const RUST = '#c2380a';
 const RULE = '#ddd4c4';
 
 const RETURN_TREND = [0.42, 0.52, 0.61, 0.66, 0.72];
-const URGE_BARS = [5, 10, 7, 15, 20, 14, 18, 24, 34, 42, 52, 32];
+// Hourly example counts from midnight through 11 AM.
+const URGE_BARS = [1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 4];
 const MAX_URGE_BAR = Math.max(...URGE_BARS);
 const URGE_DISTRIBUTION = [
   { key: 'Phone', value: 38, color: EMBER },
@@ -25,7 +26,7 @@ function MiniReturnRateChart({ height }: { height: number }) {
   const gradientId = `premiumPreviewReturnFill-${rawGradientId.replace(/:/g, '')}`;
   const width = 300;
   const padX = 10;
-  const padTop = 6;
+  const padTop = 14;
   const padBottom = 9;
   const innerWidth = width - padX * 2;
   const innerHeight = height - padTop - padBottom;
@@ -54,6 +55,19 @@ function MiniReturnRateChart({ height }: { height: number }) {
       {points.map((point, index) => (
         <Circle key={index} cx={point.x} cy={point.y} r={index === points.length - 1 ? 4.5 : 3} fill={COLORS.sageDeep} />
       ))}
+      {points.map((point, index) => (
+        <SvgText
+          key={`label-${index}`}
+          x={point.x}
+          y={point.y - 8}
+          fill={COLORS.inkMute}
+          fontSize="8"
+          fontWeight="600"
+          textAnchor="middle"
+        >
+          {Math.round(RETURN_TREND[index] * 100)}%
+        </SvgText>
+      ))}
     </Svg>
   );
 }
@@ -68,7 +82,7 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
       pointerEvents="none"
       accessible
       accessibilityRole="summary"
-      accessibilityLabel={`Locked Premium analytics preview showing ${previewSections}.`}
+      accessibilityLabel={`Locked Premium analytics preview with example data showing ${previewSections}.`}
     >
       <View className="absolute -left-8 -top-10 h-24 w-24 rounded-full bg-ember/12" />
       <View className="absolute -bottom-12 -right-6 h-28 w-28 rounded-full bg-sage/12" />
@@ -76,18 +90,22 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
       <View className={`${compact ? 'p-2.5' : 'p-3'}`} pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <View className="mb-1.5 flex-row items-center justify-between gap-3">
           <Text className="text-xs font-bold uppercase tracking-widest text-ember">Locked analytics preview</Text>
-          <Text className="text-xs font-bold text-ink-faint">sample data</Text>
+          <Text className="text-xs font-bold text-ink-mute">Example</Text>
         </View>
 
         <View className="rounded-xl border border-rule bg-paper px-2.5 py-1.5">
-          <View className="mb-0.5 flex-row items-center justify-between gap-4">
-            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-              <RotateCcw size={11} color={SAGE} />
-              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Return trend</Text>
+          <View className="mb-0.5 flex-row items-center gap-1.5">
+            <RotateCcw size={11} color={SAGE} />
+            <View className="min-w-0 flex-1">
+              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Weekly return rate</Text>
+              <Text className="text-xs leading-3 text-ink-mute" numberOfLines={1}>Returned reps / reps with urges</Text>
             </View>
-            <Text className="text-xs font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>72%</Text>
           </View>
-          <MiniReturnRateChart height={compact ? 34 : 64} />
+          <MiniReturnRateChart height={compact ? 42 : 64} />
+          <View className="flex-row justify-between px-1">
+            <Text className="text-[10px] text-ink-faint">4 weeks ago</Text>
+            <Text className="text-[10px] text-ink-faint">This week</Text>
+          </View>
         </View>
 
         <View className="mt-1.5 flex-row gap-1.5">
@@ -95,11 +113,11 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
             <View className="mb-0.5 flex-row items-center justify-between">
               <View className="flex-row items-center gap-1.5">
                 <BarChart3 size={11} color={EMBER} />
-                <Text className="text-xs font-bold text-ink">Urge timing</Text>
+                <Text className="text-xs font-bold text-ink">When urges hit</Text>
               </View>
-              <Text className="text-xs font-semibold text-ember">Peak 9pm</Text>
+              <Text className="text-xs font-semibold text-ember">10 AM · 6 urges</Text>
             </View>
-            <View className="flex-1 flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3">
+            <View className="flex-1 flex-row items-end gap-[2px] rounded-lg bg-paper px-1 pb-0 pt-3" style={{ minHeight: 44 }}>
               {URGE_BARS.map((count, index) => {
                 const isPeak = count === MAX_URGE_BAR;
                 return (
@@ -116,6 +134,10 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
                   </View>
                 );
               })}
+            </View>
+            <View className="flex-row justify-between px-1">
+              <Text className="text-xs text-ink-mute">12 AM</Text>
+              <Text className="text-xs text-ink-mute">11 AM</Text>
             </View>
           </View>
 
@@ -134,9 +156,9 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">
               <Trophy size={11} color={SAGE} />
-              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Records</Text>
+              <Text className="text-xs font-bold text-ink" numberOfLines={1}>Longest clean rep</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-black text-sage" numberOfLines={1}>best streak +3</Text>
+            <Text className="mt-0.5 text-xs font-black text-sage" numberOfLines={1}>42 min</Text>
           </View>
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">

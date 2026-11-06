@@ -45,3 +45,17 @@ test('blurb uses Tempo vocabulary (urge, return, rep, or escape)', () => {
   const hasTempoVocab = tempoWords.some(w => result.blurb.toLowerCase().includes(w));
   assert.ok(hasTempoVocab, `blurb missing Tempo vocabulary: "${result.blurb}"`);
 });
+
+test('archetype blurbs describe selected routes without inventing personal behavior', () => {
+  assert.strictEqual(compute({ escapeRoutes: ['Short-form content'] }).blurb, 'You selected a digital escape route. Practice noticing the urge and returning to your rep.');
+  assert.strictEqual(compute({ escapeRoutes: ['Fatigue'] }).blurb, 'You selected an internal escape route. Practice noticing the urge and returning to your rep.');
+  assert.strictEqual(compute({ escapeRoutes: ['Email'] }).blurb, 'You selected a work-related escape route. Practice noticing the urge and returning to your rep.');
+  assert.strictEqual(compute({ escapeRoutes: ['Other'] }).blurb, 'Your escape route is personal. Use your reps to notice what pulls you away.');
+});
+
+test('skipped escape routes do not imply a route was selected', () => {
+  const expected = 'Use your reps to notice what pulls you away.';
+  assert.strictEqual(compute({ escapeRoutes: [] }).blurb, expected);
+  assert.strictEqual(compute({ escapeRoutes: null }).blurb, expected);
+  assert.strictEqual(compute({}).blurb, expected);
+});

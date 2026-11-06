@@ -6,6 +6,7 @@ import type { LegacyBackup } from './legacyBackupStore';
 import {
   CacheOwner,
   createUserStateStore,
+  diagnoseUserState,
   LoadedUserState,
   UserStateStorageBackend,
 } from './userStateStore';
@@ -52,7 +53,17 @@ export function subscribeLegacyBackupCreated(listener: LegacyBackupListener): ()
 }
 
 export async function loadUserState(): Promise<LoadedUserState | null> {
-  return store.load();
+  try {
+    return await store.load();
+  } catch (error) {
+    if (__DEV__) {
+      void diagnoseUserState(backend).then(
+        result => console.log('[Tempo storage diagnostic]', JSON.stringify(result)),
+        () => console.log('[Tempo storage diagnostic] read-failed'),
+      );
+    }
+    throw error;
+  }
 }
 
 export async function saveUserState(state: UserState, ownerId: CacheOwner = null): Promise<void> {

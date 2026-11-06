@@ -20,25 +20,45 @@ function slice(marker: string, length = 900): string {
 
 // F-012: OS permission being available must not silently re-enable Tempo
 // notifications after the user explicitly turned them off.
-test('F-012: the already-granted first-rep path respects an explicit opt-out', () => {
-  const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>');
-  assert.match(block, /const explicitlyOptedOut = userState\.preferences\?\.notificationsEnabled === false;/);
-  assert.match(block, /if \(alreadyGranted && !explicitlyOptedOut\) \{/);
+test('F-012: the already-granted first-rep path respects current opt-out and request ownership', () => {
+  const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>', 1700);
+  assert.ok(block.includes('const latestPreferences = userStateRef.current.preferences;'));
+  assert.ok(block.includes('const explicitlyOptedOut = latestPreferences?.notificationsEnabled === false;'));
+  assert.ok(block.includes('ownerIdRef.current !== expectedOwnerId'));
+  assert.ok(block.includes('notificationEnabledRequestGenerationRef.current !== requestGeneration'));
+  assert.ok(block.includes('alreadyGranted && !explicitlyOptedOut && latestPreferences?.notificationsEnabled !== true'));
 });
 
 // F-013: both first-rep enablement paths must reconcile existing scheduled
 // reps' OS reminders, not just the daily family -- and (F-011/F-145) must do
 // so through the confirmed-cancellation gate, not a bare scheduleRepReminders.
-test('F-013: the already-granted first-rep path reconciles scheduled-rep reminders through the confirmed-cancellation gate', () => {
+test('F-013: first-rep permission enablement feeds planned reps into the owner-aware reminder queue', () => {
   const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>', 1700);
-  assert.match(block, /applyReminderReconciliation\(\s*\{ \.\.\.\(userState\.preferences \|\| \{\}\), notificationsEnabled: true \},\s*updatedSessions,\s*\)/);
+  assert.ok(block.includes('notificationsEnabled: true'));
   assert.doesNotMatch(block, /scheduleRepReminders\(/);
+
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
+  const effectEnd = appRoot.indexOf(']);', effectStart);
+  const effect = appRoot.slice(effectStart, effectEnd);
+  assert.ok(effect.includes('userState.preferences?.notificationsEnabled'));
+  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
+  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
+  const queue = appRoot.slice(queueStart, queueEnd);
+  assert.ok(queue.includes('plannedReps: state.plannedReps ?? []'));
+  assert.ok(queue.includes('sessions: state.sessions'));
 });
 
-test('F-013: the notification-primer enable path reconciles scheduled-rep reminders through the confirmed-cancellation gate', () => {
+test('F-013: notification-primer enablement reconciles the latest planned reps for its captured owner', () => {
   const block = slice('<NotificationPrimer', 1700);
-  assert.match(block, /applyReminderReconciliation\(\s*\{ \.\.\.\(userState\.preferences \|\| \{\}\), notificationsEnabled: true \},\s*userState\.sessions,\s*\)/);
+  assert.ok(block.includes('ownerIdRef.current !== ownerAtRequest'));
+  assert.ok(block.includes('notificationEnabledRequestGenerationRef.current !== requestGeneration'));
+  assert.ok(block.includes('applyReminderReconciliation(ownerAtRequest)'));
   assert.doesNotMatch(block, /scheduleRepReminders\(/);
+
+  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
+  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
+  assert.ok(appRoot.slice(queueStart, queueEnd).includes('plannedReps: state.plannedReps ?? []'));
 });
 
 // F-014: a permission revoked in system Settings must be reflected in a
@@ -52,14 +72,21 @@ test('F-014: isNotificationDeliveryBlocked is true only when the user wants noti
   assert.strictEqual(isNotificationDeliveryBlocked(false, true), false, 'wants off, OS granted -> nothing to report');
 });
 
-test('F-014: the foreground/mount reconciliation effect never writes notificationsEnabled and instead sets the separate blocked signal', () => {
-  const block = slice('const reconcileNotifications = () => {', 1200);
-  assert.match(block, /if \(Platform\.OS === 'web'\) return;/);
-  assert.match(block, /checkNotificationPermissionGranted\(\)\.then\(granted => \{\s*setNotificationsPermissionBlocked\(isNotificationDeliveryBlocked\(true, granted\)\);/);
-  // The user's saved preference must never be assigned inside this effect --
-  // only the read-only comparisons above should reference notificationsEnabled.
+test('F-014: foreground reconciliation updates only the blocked signal and leaves saved preference untouched', () => {
+  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
+  const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);
+  const block = appRoot.slice(reconcileStart, reconcileEnd);
+  assert.ok(block.includes("Platform.OS === 'web'"));
+  assert.ok(block.includes('checkNotificationPermissionGranted().then(granted =>'));
+  assert.ok(block.includes('setNotificationsPermissionBlocked(isNotificationDeliveryBlocked(latestEnabled, granted))'));
   assert.doesNotMatch(block, /notificationsEnabled: (true|false)/);
-  assert.match(appRoot, /AppState\.addEventListener\('change', state => \{\s*if \(state === 'active'\) reconcileNotifications\(\);/);
+  assert.ok(block.includes('applyReminderReconciliation(expectedOwnerId)'));
+
+  const listenerStart = appRoot.indexOf("const subscription = AppState.addEventListener('change', state => {", reconcileEnd);
+  const listenerEnd = appRoot.indexOf('return () => subscription.remove()', listenerStart);
+  const listener = appRoot.slice(listenerStart, listenerEnd);
+  assert.ok(listener.includes('reconcileNotificationState();'));
+  assert.ok(listener.includes('retryTrialReminderOnForeground();'));
 });
 
 // F-071: if the async permission check resolves after the celebration has

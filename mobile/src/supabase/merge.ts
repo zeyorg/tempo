@@ -8,6 +8,7 @@ import { UserState, UserPreferences, SessionData, SessionTombstone, ShutdownNote
 import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
 import { PAYWALL_LIVE } from '../shared/constants/paywall';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
+import { mergePlannedReps } from '../shared/lib/plannedReps';
 
 /** Union two lists of {id} records, preferring `primary` on id collision. */
 function unionById<T extends { id: string }>(primary: T[] = [], secondary: T[] = []): T[] {
@@ -200,6 +201,7 @@ export function mergeState(local: UserState, remote: UserState, betaUnlock = PAY
       ),
     sessionTombstones,
     sessionHistoryResetAt,
+    plannedReps: mergePlannedReps(local.plannedReps, remote.plannedReps),
     repCategories: mergeRepCategories(local.repCategories, remote.repCategories),
     // Once onboarded on any device, stay onboarded.
     onboardingComplete: local.onboardingComplete || remote.onboardingComplete,
