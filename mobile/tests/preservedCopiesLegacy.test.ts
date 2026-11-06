@@ -66,6 +66,39 @@ test('identical legacy payload stores refreshed account metadata without replaci
   assert.deepStrictEqual(returned, backup);
 });
 
+test('a reused preserved copy is rechecked before reporting preservation', async () => {
+  const values = new Map([['test-existing', 'original bytes']]);
+  let reads = 0;
+  const backend = {
+    getItem: async (key: string) => {
+      const result = values.get(key) ?? null;
+      if (key === 'test-existing' && ++reads === 1) values.set(key, 'replacement bytes');
+      return result;
+    },
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => { values.delete(key); },
+  };
+  await assert.rejects(savePreservedCopy(backend, 'test-existing', 'original bytes'), /verification failed/);
+  assert.strictEqual(values.get('test-existing'), 'replacement bytes');
+});
+
+test('a failed reused-copy readback rejects without changing stored bytes', async () => {
+  const values = new Map([['test-existing-read-error', 'original bytes']]);
+  let reads = 0;
+  const backend = {
+    getItem: async (key: string) => {
+      if (++reads === 2) throw new Error('readback failed');
+      return values.get(key) ?? null;
+    },
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => { values.delete(key); },
+  };
+  await assert.rejects(savePreservedCopy(backend, 'test-existing-read-error', 'original bytes'), /readback failed/);
+  assert.deepStrictEqual([...values.entries()], [['test-existing-read-error', 'original bytes']]);
+});
+
 test('concurrent preserved copies retain both distinct payloads', async () => {
   const values = new Map<string, string>();
   const backend = {

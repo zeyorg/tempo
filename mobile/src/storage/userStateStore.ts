@@ -109,11 +109,30 @@ export class UnreadableUserStateError extends Error {
   }
 }
 
+class PendingResetLoadError extends UnreadableUserStateError {
+  constructor(readonly cause: unknown) {
+    super('unsupported-format');
+    this.message = 'The pending local reset could not be completed.';
+  }
+}
+
+class LocalStorageReadError extends UnreadableUserStateError {
+  constructor(readonly cause: unknown) {
+    super('unsupported-format');
+    this.message = 'Local data could not be read.';
+  }
+}
+
 export class UnconfirmedAccountDeletionError extends UnreadableUserStateError {
   constructor() {
     super('unsupported-format');
     this.message = 'Account deletion is pending or its local marker is unreadable.';
   }
+}
+
+// A save detected that the primary cache changed under it. Terminal: the app must stop retrying and show support text.
+export class UserStateCacheConflictError extends Error {
+  readonly name = 'UserStateCacheConflictError';
 }
 
 export interface UserStateStorageBackend {
@@ -575,10 +594,11 @@ export function assertNoPendingDeletion(raw: string | null): void {
 export function createUserStateStore(backend: UserStateStorageBackend, options: UserStateStoreOptions = {}) {
   const legacyBackups = createLegacyBackupStore(backend);
   // shortcut: quarantine ownership and completeness cannot be proved; preserve it until verified provenance exists.
-  // Owner of the cache as this store last wrote it. Undefined until the first save.
   let recoveryCleared = false;
-  let storedOwner: CacheOwner | undefined;
   let unreadableStateError: UnreadableUserStateError | null = null;
+  let normalizationFailureRaw: string | null = null;
+  let cacheConflictError: Error | null = null;
+  let pendingConflictCopy: string | null = null;
 
   const failForExistingQuarantine = async (raw: string): Promise<never> => {
     let reason: UnreadableUserStateReason = 'unsupported-format';
@@ -592,6 +612,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       }
       else throw error;
     }
+    normalizationFailureRaw = null;
     unreadableStateError = new UnreadableUserStateError(reason, true, diagnostic);
     throw unreadableStateError;
   };
@@ -617,6 +638,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     } catch {
       // The original remains untouched in USER_STATE_KEY if copying is unavailable.
     }
+    normalizationFailureRaw = null;
     unreadableStateError = new UnreadableUserStateError(reason, quarantineCopied, diagnostic);
     throw unreadableStateError;
   };
@@ -626,6 +648,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       const key = await savePreservedCopy(backend, USER_STATE_QUARANTINE_KEY, raw);
       if (await backend.getItem(key) !== raw) throw new Error('backup verification failed');
     } catch {
+      normalizationFailureRaw = raw;
       unreadableStateError = new UnreadableUserStateError('unsupported-format');
       throw unreadableStateError;
     }
@@ -664,12 +687,47 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     }
   };
 
+  const preservePendingConflict = async (): Promise<void> => {
+    if (pendingConflictCopy === null) return;
+    try {
+      const raw = pendingConflictCopy;
+      const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
+      if (await backend.getItem(key) !== raw) throw new Error('copy verification failed');
+      pendingConflictCopy = null;
+      cacheConflictError = new UserStateCacheConflictError('user-state cache changed during save');
+    } catch {
+      cacheConflictError = new UserStateCacheConflictError('user-state cache changed during save; pending copy could not be confirmed');
+    }
+  };
+
+  // TEM-324: a cache owned by another account, or unowned guest data, is kept as a verified copy
+  // before a signed-in save replaces it. Unreadable caches are left to the existing quarantine path.
+  const keepSupersededOwnerCache = async (ownerId: string, previousRaw: string | null, attemptedRaw: string): Promise<void> => {
+    const raw = await backend.getItem(USER_STATE_KEY);
+    if (raw !== previousRaw) {
+      cacheConflictError = new UserStateCacheConflictError('user-state cache changed during save');
+      pendingConflictCopy = attemptedRaw;
+      await preservePendingConflict();
+      if (raw !== null) await parseSavedState(raw);
+      throw cacheConflictError;
+    }
+    const saved = raw === null ? null : await parseSavedState(raw);
+    if (raw === null || saved === null) return;
+    if (saved.ownerId === 'legacy-unknown' || saved.ownerId === ownerId) return;
+    const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
+    if (await backend.getItem(key) !== raw) throw new Error('superseded cache verification failed');
+  };
+
   const refusePendingDeletion = async (): Promise<void> => {
     const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
     assertNoPendingDeletion(raw);
   };
 
   const save = async (state: UserState, ownerId: CacheOwner = null, expectedDeletionMarker?: string): Promise<void> => {
+    if (cacheConflictError) {
+      await preservePendingConflict();
+      throw cacheConflictError;
+    }
     if (expectedDeletionMarker) {
       const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       const marker = raw === null ? null : parseResetMarker(raw);
@@ -683,8 +741,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     // F-058: an old cache with no recorded owner is not overwritten with another
     // owner's data until a copy of it is stored. If the copy fails, the save fails
     // and the old cache stays in place.
-    if (storedOwner === undefined || storedOwner === 'legacy-unknown') {
-      const previousRaw = await backend.getItem(USER_STATE_KEY);
+    const previousRaw = await backend.getItem(USER_STATE_KEY);
+    {
       const previous = previousRaw === null ? null : await parseSavedState(previousRaw);
       if (previousRaw === null) {
         const quarantined = await existingQuarantineRaw();
@@ -705,21 +763,69 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         options.onLegacyBackupCreated?.(backup);
       }
     }
+    if (ownerId !== null && ownerId !== 'legacy-unknown') {
+      await keepSupersededOwnerCache(ownerId, previousRaw, JSON.stringify({ version: STORAGE_VERSION, state, ownerId }));
+    }
     await backend.setItem(USER_STATE_KEY, JSON.stringify({
       version: STORAGE_VERSION,
       state,
       ownerId,
     }));
-    storedOwner = ownerId;
     recoveryCleared = false;
   };
 
   return {
     refusePendingDeletion,
+    async listOwnedArchives(ownerId: string, isCurrent: () => boolean): Promise<{ key: string; state: UserState }[]> {
+      if (!ownerId || ownerId === 'legacy-unknown' || !isCurrent()) throw new Error('Review account changed');
+      const result: { key: string; state: UserState }[] = [];
+      const keys = await listPreservedKeys(backend, USER_STATE_ARCHIVE_KEY);
+      for (const key of keys) {
+        if (!isCurrent()) throw new Error('Review account changed');
+        const raw = await backend.getItem(key);
+        if (!isCurrent()) throw new Error('Review account changed');
+        if (raw === null) continue;
+        try {
+          const parsed = parseStoredState(raw);
+          if (parsed.ownerId === ownerId) result.push({ key, state: parsed.state });
+        } catch (error) {
+          if (!(error instanceof UnreadableUserStateError)) throw error;
+        }
+      }
+      if (!isCurrent()) throw new Error('Review account changed');
+      return result;
+    },
     async load(): Promise<LoadedUserState | null> {
-      const resetPending = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
+      let resetPending: string | null;
+      try {
+        resetPending = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
+      } catch (error) {
+        throw new LocalStorageReadError(error);
+      }
+      if (resetPending !== null) checkUnconfirmedDeletion(resetPending);
+      if (unreadableStateError) {
+        const failedError = unreadableStateError;
+        const marker = resetPending === null ? null : parseResetMarker(resetPending);
+        if (marker?.status === 'pending' && marker.deletesAccount) throw new UnconfirmedAccountDeletionError();
+        const failedRaw = normalizationFailureRaw;
+        if (failedRaw === null) throw failedError;
+        const primary = await backend.getItem(USER_STATE_KEY).catch(error => { throw new LocalStorageReadError(error); });
+        if (primary !== failedRaw) throw failedError;
+        const loaded = await parseSavedState(primary);
+        const latestMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY).catch(error => { throw new LocalStorageReadError(error); });
+        if (latestMarker !== null) {
+          checkUnconfirmedDeletion(latestMarker);
+          const latest = parseResetMarker(latestMarker);
+          if (latest?.status === 'pending' && latest.deletesAccount) throw new UnconfirmedAccountDeletionError();
+        }
+        const latestPrimary = await backend.getItem(USER_STATE_KEY).catch(error => { throw new LocalStorageReadError(error); });
+        if (latestMarker !== resetPending || latestPrimary !== failedRaw ||
+            unreadableStateError !== failedError || normalizationFailureRaw !== failedRaw) throw unreadableStateError ?? failedError;
+        unreadableStateError = null;
+        normalizationFailureRaw = null;
+        if (resetPending === null) return loaded;
+      }
       if (resetPending !== null) {
-        checkUnconfirmedDeletion(resetPending);
         const marker = parseResetMarker(resetPending);
         if (marker?.status === 'cancelled') {
           try {
@@ -727,10 +833,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
           } catch {
             // Safe to retain: the marker still says cancelled on the next load.
           }
-          const saved = await backend.getItem(USER_STATE_KEY);
-          return saved === null ? null : parseSavedState(saved);
-        }
-        if (marker?.status === 'pending') {
+        } else if (marker?.status === 'pending') {
           try {
             if (marker.deletesAccount) await checkDeletionOwner(marker);
             await save(marker.freshState, null, marker.deletesAccount ? resetPending : undefined);
@@ -742,23 +845,25 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
           } catch (error) {
             if (marker.deletesAccount) throw new UnconfirmedAccountDeletionError();
             if (error instanceof UnreadableUserStateError) throw error;
-            // The marker retains the intended replacement for the next launch.
+            throw new PendingResetLoadError(error);
           }
           return { state: marker.freshState, ownerId: null };
+        } else {
+          throw new UnconfirmedAccountDeletionError();
         }
-        throw new UnconfirmedAccountDeletionError();
       }
-      const saved = await backend.getItem(USER_STATE_KEY);
+      const saved = await backend.getItem(USER_STATE_KEY).catch(error => { throw new LocalStorageReadError(error); });
       if (saved !== null) {
         recoveryCleared = false;
         return parseSavedState(saved);
       }
-      const quarantined = await existingQuarantineRaw();
+      const quarantined = await existingQuarantineRaw().catch(error => { throw new LocalStorageReadError(error); });
       if (quarantined !== null && !recoveryCleared) return failForExistingQuarantine(quarantined);
       return null;
     },
     save: (state: UserState, ownerId: CacheOwner = null) => save(state, ownerId),
     async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean; deletedOwnerId?: string } = {}): Promise<void> {
+      if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
       const existingRaw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       const existing = existingRaw === null ? null : parseResetMarker(existingRaw);
@@ -804,6 +909,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async completeAccountDeletion(freshState: UserState): Promise<void> {
+      if (cacheConflictError) throw cacheConflictError;
       const rawMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       const marker = rawMarker === null ? null : parseResetMarker(rawMarker);
       if (marker?.status !== 'pending' || !marker.deletesAccount || !marker.deletedOwnerId) {
@@ -819,6 +925,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async clearForRecovery(clearRep?: () => Promise<void>): Promise<void> {
+      if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
       if (clearRep) await clearRep();
       const archive = async (raw: string): Promise<void> => {
@@ -837,7 +944,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
       recoveryCleared = true;
       unreadableStateError = null;
-      storedOwner = undefined;
+      normalizationFailureRaw = null;
+
     },
   };
 }

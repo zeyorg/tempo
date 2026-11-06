@@ -21,7 +21,7 @@ const oldPath=require('path').join(__dirname,'scope-fixture.txt');
 const old=ts.createSourceFile(oldPath,fs.readFileSync(oldPath,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
 function find(node,name){if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&node.name.text===name&&node.initializer)return node.initializer;return ts.forEachChild(node,n=>find(n,name))}
 function code(node,file){assert.ok(node);return ts.transpileModule('return ('+node.getText(file)+');',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText}
-const saveCode=code(find(app,'handleSaveRating'),app), prefCode=code(find(app,'handleUpdatePreferences'),app), setCode=code(find(app,'setUserState'),app), scopeCode=code(find(old,'scope'),old);
+const saveCode=code(find(app,'handleSaveRating'),app), prefCode=code(find(app,'handleUpdatePreferences'),app), setCode=code(find(app,'setUserState'),app), publishCode=code(find(app,'publishUserState'),app), scopeCode=code(find(old,'scope'),old);
 function bind(src,scope){return Function(...Object.keys(scope),src)(...Object.values(scope))}
 const snapshot={sessions:[],onboardingComplete:true,preferences:{notificationsEnabled:true,trainingDays:[1,2,3],trainingTime:'07:00',hasFirstRealReturn:false,hasSeenOvertimeReassurance:false}};
 const rep={id:'rep-1',type:'Focus',mode:'Moderate',depth:'Deep',startTime:1000000,endTime:1120000,durationSeconds:120,goal:'Focus rep',isManual:false,pauses:[]};
@@ -33,7 +33,7 @@ require.extensions['.tsx']=require.extensions['.ts'];
 const visual=(name)=>function Visual(p){return React.createElement(name,p,p.children)};
 const ui={Button:visual('Button'),Card:visual('Card'),IconButton:visual('IconButton'),Screen:visual('Screen'),StatLabel:visual('StatLabel'),TextField:visual('TextField')};
 const oldLoad=Module._load;Module._load=function(request,parent,main){
- if(request==='react-native')return {Text:visual('Text'),View:visual('View'),Platform:{OS:'ios'}};
+ if(request==='react-native')return {Keyboard:{dismiss:()=>{}},Text:visual('Text'),View:visual('View'),Platform:{OS:'ios'}};
  if(request==='react-native-reanimated')return {__esModule:true,default:{View:visual('AnimatedView')},useSharedValue:v=>React.useRef({value:v}).current,useAnimatedStyle:f=>f(),withSequence:(...a)=>a[0],withSpring:v=>v,withTiming:v=>v};
  if(request==='lucide-react-native')return new Proxy({},{get:(_,k)=>visual(String(k))});
  if(parent?.filename.endsWith('RateSessionScreen.tsx')){
@@ -55,8 +55,9 @@ const timer=setTimeout(()=>{console.error('FAIL timeout 5000ms');process.exit(1)
  function Host(){
   const [userState,setUserStateRaw]=React.useState(snapshot),userStateRef=React.useRef(userState);
   const prepareUserState=React.useCallback((previous,next)=>stampLocalProfileEdits(previous,next,nextSemanticEditTime(latestProfileEditClock(previous))),[]);
-  const setUserState=bind(setCode,{useCallback:React.useCallback,setUserStateRaw,prepareUserState});
-  React.useEffect(()=>{userStateRef.current=userState},[userState]);
+  const publishUserState=bind(publishCode,{useCallback:React.useCallback,userStateRef,setUserStateRaw});
+  const setUserState=bind(setCode,{useCallback:React.useCallback,setUserStateRaw,prepareUserState,userStateRef,publishUserState});
+  // Production publishes the authority ref synchronously, not in a later effect.
   React.useEffect(()=>{const p=barrier.run(()=>storage.saveUserState(userState,ownerIdRef.current));writes.push(p);p.catch(e=>errors.push(e))},[userState]);
   const scope=bind(scopeCode,{snapshot:userState,rep,barrier,saveUserState:storage.saveUserState,pending:[],userStateRef,syncChallengeProgress,nextSemanticEditTime,stampLocalProfileEdits,latestProfileEditClock,reschedules:[]});
   Object.assign(scope,{mergeRepSave,decideRepSavePublication,ownerIdRef,persistenceBarrierRef,setUserStateRaw,userStateRef,userState,prepareUserState,applyDailyReminderReconciliation:()=>Promise.resolve(true)});

@@ -67,7 +67,7 @@ async function delayedSettingsScenario(repeat: boolean) {
     // Fixture stub: generation fencing is outside this permission race test.
     const bumpReminderGeneration = () => {};
     const scope = { bumpReminderGeneration, userState: state, userStateRef, notificationPreferenceGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef,
-      isAccountBoundaryInProgress: () => false, setUserState: (update: any) => updates.push(update),
+      isAccountBoundaryInProgress: () => false, setUserState: (update: any) => { state = update(state); userStateRef.current = state; },
       requestNotificationPermission: () => ++permissionRequests === 1 ? pending : new Promise<boolean>(() => {}), recordTrainingFrequencyChange: () => [],
       applyReminderReconciliation: (preferences: any, sessions: any) => calls.push({ preferences, sessions }) };
     return Function(...Object.keys(scope), permissionCode)(...Object.values(scope));

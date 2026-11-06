@@ -95,11 +95,13 @@ export function Button({
   );
 }
 
-export function IconButton({ icon: Icon, onPress, label }: { icon: LucideIcon; onPress: () => void; label: string }) {
+export function IconButton({ icon: Icon, onPress, label, disabled = false }: { icon: LucideIcon; onPress: () => void; label: string; disabled?: boolean }) {
   return (
     <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       hitSlop={8}
       className="h-11 w-11 items-center justify-center rounded-full border border-rule bg-paper-lift"

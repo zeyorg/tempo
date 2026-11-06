@@ -29,10 +29,20 @@ export function serializeCopy<T>(primary: string, run: () => Promise<T>): Promis
   return operation;
 }
 
-export async function deletePreservedCopies(backend: UserStateStorageBackend, primary: string): Promise<void> {
+export async function deletePreservedCopies(backend: UserStateStorageBackend, primary: string, expected?: readonly { key: string; raw: string | null }[], isCurrent?: () => boolean): Promise<void> {
   return serializeCopy(primary, async () => {
     const keys = await listPreservedKeys(backend, primary);
+    if (expected) {
+      if (keys.length !== expected.length) throw new Error('Reviewed copies changed');
+      for (let index = 0; index < keys.length; index++) {
+        if (keys[index] !== expected[index].key || expected[index].raw === null || await backend.getItem(keys[index]) !== expected[index].raw) {
+          throw new Error('Reviewed copies changed');
+        }
+      }
+    }
+    if (isCurrent && !isCurrent()) throw new Error('Review account changed');
     for (const key of [...keys.filter(key => key !== primary).reverse(), ...keys.filter(key => key === primary)]) {
+      if (isCurrent && !isCurrent()) throw new Error('Review account changed');
       await backend.removeItem(key);
       if (await backend.getItem(key) !== null) throw new Error('preserved copy removal verification failed');
     }
@@ -45,7 +55,10 @@ export async function savePreservedCopyUnlocked(backend: UserStateStorageBackend
     for (const key of keys) {
       const existing = await backend.getItem(key);
       if (existing !== null && matches(existing)) {
-        if (!requirePrimary || keys.includes(primary)) return key;
+        if (!requirePrimary || keys.includes(primary)) {
+          if (await backend.getItem(key) !== existing) throw new Error('preserved copy verification failed');
+          return key;
+        }
         matchingRaw = existing;
         break;
       }

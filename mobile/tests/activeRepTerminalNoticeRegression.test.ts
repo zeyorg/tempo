@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { UnconfirmedAccountDeletionError } from '../src/storage/userStateStore';
+import { UnconfirmedAccountDeletionError, UserStateCacheConflictError } from '../src/storage/userStateStore';
 
 function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promise<boolean> = async () => false, beforeWrite: () => Promise<void> = async () => {}) {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
@@ -28,6 +28,7 @@ function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promi
     Alert: { alert: () => {} },
     console: { warn: () => {} },
     UnconfirmedAccountDeletionError,
+    UserStateCacheConflictError,
   };
   // This evaluates only the checked-in AppRoot callback, never user input.
   const callbacks = new Function(...Object.keys(scope), code)(...Object.values(scope));
@@ -48,6 +49,18 @@ test('superseded terminal refusal shows support without replacing the recovery r
   assert.deepStrictEqual(harness.notices, ['support']);
   assert.strictEqual(harness.latestActiveRepWriteRef.current, rep);
   assert.strictEqual(harness.activeRepWriteRetryActionRef.current, retry);
+});
+
+test('a terminal background save failure shows the support notice instead of only logging', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  assert.match(source, /persistUserState\(ownerIdRef\.current\)\.catch\(err => \{[\s\S]*?if \(persistenceBarrierRef\.current\.hasTerminalError\(\)\) showActiveRepWriteFailure\(err\);/);
+  assert.match(source, /persistenceBarrierRef\.current\.retry\(\)\.catch\(err => \{[\s\S]*?if \(persistenceBarrierRef\.current\.hasTerminalError\(\)\) showActiveRepWriteFailure\(err\);/);
+});
+
+test('a cache conflict shows the terminal support notice instead of a retry', async () => {
+  const harness = createNoticeHarness([new UserStateCacheConflictError('user-state cache changed during save')]);
+  await harness.writeActiveRepWithNotice({ version: 1 });
+  assert.deepStrictEqual(harness.notices, ['support']);
 });
 
 test('terminal rep refusal replaces an open retry notice and preserves the latest rep', async () => {

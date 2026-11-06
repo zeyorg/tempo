@@ -8,6 +8,7 @@ function loadActiveRepModule(storage: {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<void>;
   removeItem: (key: string) => Promise<void>;
+  getAllKeys?: () => Promise<string[]>;
 }, platform: 'ios' | 'web' = 'ios') {
   const previousLoad = Module._load;
   const modulePath = require.resolve('../src/storage/activeRep');
@@ -53,6 +54,301 @@ function snapshot(id: string) {
     savedAt: 1000,
   };
 }
+
+test('a null start time, which NaN or Infinity serializes to, stays readable as before', async () => {
+  const raw = JSON.stringify({ ...snapshot('null-start'), sessionConfig: { id: 'null-start', startTime: null } });
+  const values = new Map([['tempo_active_rep', raw]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const status = await storage.readActiveRepStatus();
+  assert.strictEqual(status.kind, 'readable');
+  assert.strictEqual(status.rep.sessionConfig.startTime, null);
+});
+
+test('a non-numeric start time is unreadable and preserved before replacement', async () => {
+  const raw = JSON.stringify({ ...snapshot('invalid'), sessionConfig: { id: 'invalid', startTime: 'not-a-time' } });
+  const values = new Map([['tempo_active_rep', raw]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+  await storage.saveActiveRep(snapshot('replacement'));
+  assert.ok([...values.entries()].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
+});
+
+test('an array in place of session config is unreadable and preserved before replacement', async () => {
+  const raw = JSON.stringify({ ...snapshot('invalid'), sessionConfig: [] });
+  const values = new Map([['tempo_active_rep', raw]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+  await storage.saveActiveRep(snapshot('replacement'));
+  assert.ok([...values.entries()].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
+  assert.strictEqual(values.get('tempo_active_rep'), JSON.stringify(snapshot('replacement')));
+});
+
+for (const invalid of [null, 'not-an-array', [null], [{ text: 'note', capturedAtSeconds: 'bad' }]]) {
+  test(`invalid session parked thoughts are preserved before replacement: ${JSON.stringify(invalid)}`, async () => {
+    const raw = JSON.stringify({ ...snapshot('invalid'), screen: 'rate', sessionConfig: { id: 'invalid', parkedThoughts: invalid } });
+    const values = new Map([['tempo_active_rep', raw]]);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      getAllKeys: async () => [...values.keys()],
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+    });
+    assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+    await storage.saveActiveRep(snapshot('replacement'));
+    assert.ok([...values.entries()].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
+  });
+}
+
+test('invalid top-level parked thoughts are preserved before replacement', async () => {
+  const raw = JSON.stringify({ ...snapshot('invalid'), parkedThoughts: [null] });
+  const values = new Map([['tempo_active_rep', raw]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+  await storage.saveActiveRep(snapshot('replacement'));
+  assert.ok([...values.entries()].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
+});
+
+for (const location of ['session', 'snapshot'] as const) for (const invalid of [
+  null,
+  {},
+  { type: 'urge', startTime: 'bad', durationSeconds: 1 },
+  { type: 'urge', startTime: 1, durationSeconds: 1, category: null },
+  { type: 'urge', startTime: 1, durationSeconds: 1, recalled: 'yes' },
+]) {
+  test(`invalid ${location} pause ${JSON.stringify(invalid)} is preserved before replacement`, async () => {
+    const rep = snapshot('invalid-pause');
+    const raw = JSON.stringify(location === 'session'
+      ? { ...rep, screen: 'rate', sessionConfig: { ...rep.sessionConfig, pauses: [invalid] } }
+      : { ...rep, pauses: [invalid] });
+    const values = new Map([['tempo_active_rep', raw]]);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      getAllKeys: async () => [...values.keys()],
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+    });
+    assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+    await storage.saveActiveRep(snapshot('replacement'));
+    assert.ok([...values.entries()].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
+  });
+}
+
+test('legacy background pause entries remain readable', async () => {
+  const pause = { type: 'background', startTime: 1000, durationSeconds: 5, reason: null, returnedToFocusAtElapsedSeconds: null };
+  const rep = { ...snapshot('valid-pause'), pauses: [pause], sessionConfig: { id: 'valid-pause', pauses: [pause] } };
+  const values = new Map([['tempo_active_rep', JSON.stringify(rep)]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'readable', rep });
+});
+
+test('valid session parked thoughts remain readable', async () => {
+  const rep = { ...snapshot('valid'), screen: 'rate', sessionConfig: { id: 'valid', parkedThoughts: [{ text: 'note', capturedAtSeconds: 10 }] } };
+  const values = new Map([['tempo_active_rep', JSON.stringify(rep)]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'readable', rep });
+});
+
+test('typed active-rep reads wait for a previously queued write', async () => {
+  const values = new Map<string, string>();
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => {
+      if (key === 'tempo_active_rep') { entered(); await held; }
+      values.set(key, value);
+    },
+    removeItem: async key => { values.delete(key); },
+  });
+  const writing = storage.saveActiveRep(snapshot('queued'));
+  await started;
+  let readSettled = false;
+  const reading = storage.readActiveRepStatus().then((result: unknown) => { readSettled = true; return result; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.strictEqual(readSettled, false);
+  release();
+  await writing;
+  assert.deepStrictEqual(await reading, { kind: 'readable', rep: snapshot('queued') });
+});
+
+test('a queued write waits for a pending typed active-rep read', async () => {
+  const values = new Map<string, string>();
+  let entered!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let blockRead = true;
+  const storage = loadActiveRepModule({
+    getItem: async key => {
+      if (key === 'tempo_active_rep' && blockRead) { blockRead = false; entered(); await held; }
+      return values.get(key) ?? null;
+    },
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const reading = storage.readActiveRepStatus();
+  await started;
+  const writing = storage.saveActiveRep(snapshot('after-read'));
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.strictEqual(values.has('tempo_active_rep'), false);
+  release();
+  assert.deepStrictEqual(await reading, { kind: 'missing' });
+  await writing;
+  assert.strictEqual(values.get('tempo_active_rep'), JSON.stringify(snapshot('after-read')));
+});
+
+test('typed active-rep read propagates storage I/O errors and allows a retry', async () => {
+  let failing = true;
+  const storage = loadActiveRepModule({
+    getItem: async () => { if (failing) throw new Error('fake storage I/O error'); return null; },
+    setItem: async () => {},
+    removeItem: async () => {},
+  });
+  await assert.rejects(storage.readActiveRepStatus(), /fake storage I\/O error/);
+  failing = false;
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'missing' });
+});
+
+for (const raw of ['', '{bad json', JSON.stringify({ ...snapshot('future-rep'), version: 2 })]) {
+  test(`typed active-rep read distinguishes unreadable bytes: ${JSON.stringify(raw)}`, async () => {
+    const values = new Map([['tempo_active_rep', raw]]);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+    });
+    assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+    assert.strictEqual(values.get('tempo_active_rep'), raw);
+    values.delete('tempo_active_rep');
+    assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'missing' });
+    values.set('tempo_active_rep', JSON.stringify(snapshot('valid')));
+    assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'readable', rep: snapshot('valid') });
+  });
+  test(`active-rep read reports unreadable stored bytes as null without changing them: ${JSON.stringify(raw)}`, async () => {
+    const values = new Map([['tempo_active_rep', raw]]);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+    });
+    // Approved contract: null after the bytes are left in place. Replacement and clear archive them first (see the survival tests).
+    assert.strictEqual(await storage.loadActiveRep(), null);
+    assert.strictEqual(values.get('tempo_active_rep'), raw);
+  });
+}
+
+for (const raw of ['', '{bad json', JSON.stringify({ ...snapshot('future'), version: 2 })]) {
+  for (const operation of ['save', 'clear'] as const) {
+    test(`unreadable active-rep bytes survive ${operation}: ${JSON.stringify(raw)}`, async () => {
+      const values = new Map([['tempo_active_rep', raw]]);
+      const hasPreservedCopy = () => [...values.entries()].some(([key, value]) =>
+        key !== 'tempo_active_rep' && key !== 'tempo_account_reset_pending' && value === raw);
+      let mutationWithoutCopy = false;
+      const storage = loadActiveRepModule({
+        getItem: async key => values.get(key) ?? null,
+        getAllKeys: async () => [...values.keys()],
+        setItem: async (key, value) => {
+          if (key === 'tempo_active_rep' && !hasPreservedCopy()) mutationWithoutCopy = true;
+          values.set(key, value);
+        },
+        removeItem: async key => {
+          if (key === 'tempo_active_rep' && !hasPreservedCopy()) mutationWithoutCopy = true;
+          values.delete(key);
+        },
+      });
+      try {
+        await storage.saveActiveRep(operation === 'save' ? snapshot('new') : null);
+      } catch {
+        assert.strictEqual(values.get('tempo_active_rep'), raw);
+      }
+      assert.strictEqual(mutationWithoutCopy, false);
+      assert.ok(values.get('tempo_active_rep') === raw || hasPreservedCopy());
+    });
+  }
+}
+
+test('unreadable active-rep replacement requires verified copy readback', async () => {
+  const raw = '{unreadable rep';
+  const values = new Map([['tempo_active_rep', raw]]);
+  let primaryWrites = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => key === 'tempo_active_rep' || key === 'tempo_account_reset_pending'
+      ? values.get(key) ?? null
+      : null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => {
+      if (key === 'tempo_active_rep') primaryWrites++;
+      values.set(key, value);
+    },
+    removeItem: async key => { values.delete(key); },
+  });
+
+  await assert.rejects(storage.saveActiveRep(snapshot('new')));
+  assert.strictEqual(primaryWrites, 0);
+  assert.strictEqual(values.get('tempo_active_rep'), raw);
+});
+
+test('archiving unreadable active-rep bytes notifies only after a verified copy exists', async () => {
+  const raw = '{unreadable rep';
+  const values = new Map([['tempo_active_rep', raw]]);
+  let notified = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  storage.subscribeActiveRepArchived(() => { notified++; });
+  await storage.saveActiveRep(snapshot('new'));
+  assert.strictEqual(notified, 1);
+  assert.strictEqual([...values.values()].includes(raw), true);
+});
+
+test('readable active-rep replacement does not send the archive notice', async () => {
+  const values = new Map([['tempo_active_rep', JSON.stringify(snapshot('old'))]]);
+  let notified = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    getAllKeys: async () => [...values.keys()],
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  storage.subscribeActiveRepArchived(() => { notified++; });
+  await storage.saveActiveRep(snapshot('new'));
+  assert.strictEqual(notified, 0);
+});
 
 test('active-rep save retries transient storage failures, then loads the saved snapshot', async () => {
   const values = new Map<string, string>();
@@ -140,6 +436,33 @@ test('owner-guarded active-rep rollback rechecks ownership after waiting in the 
     () => cacheOwner === 'owner-1',
   ), true);
   assert.strictEqual((await storage.loadActiveRep())?.sessionConfig.id, 'owner-1-rep');
+});
+
+test('owner-guarded rollback refuses a write if ownership changes while checking the deletion marker', async () => {
+  const values = new Map<string, string>();
+  let markerReadStarted!: () => void;
+  let releaseMarkerRead!: () => void;
+  const started = new Promise<void>(resolve => { markerReadStarted = resolve; });
+  const gate = new Promise<void>(resolve => { releaseMarkerRead = resolve; });
+  let current = true;
+  const storage = loadActiveRepModule({
+    getItem: async key => {
+      if (key === 'tempo_account_reset_pending') {
+        markerReadStarted();
+        await gate;
+      }
+      return values.get(key) ?? null;
+    },
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+
+  const rollback = storage.saveActiveRepIfCurrent(snapshot('old-owner'), () => current);
+  await started;
+  current = false;
+  releaseMarkerRead();
+  assert.strictEqual(await rollback, false);
+  assert.strictEqual(values.has('tempo_active_rep'), false);
 });
 
 test('active-rep reads wait for earlier queued writes before capturing rollback state', async () => {
@@ -257,6 +580,72 @@ const REP_KEY = 'tempo_active_rep';
 const freshState = { sessions: [], onboardingComplete: false };
 const normalResetMarker = JSON.stringify({ version: 1, status: 'pending', freshState, deletesAccount: false });
 const pendingDeletionMarker = JSON.stringify({ version: 1, status: 'pending', freshState, deletesAccount: true, deletedOwnerId: 'owner-1' });
+
+test('a guarded rollback fails closed without retry when its second owner check throws', async () => {
+  const values = new Map<string, string>();
+  let checks = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const result = await storage.saveActiveRepIfCurrent(snapshot('old-owner'), async () => {
+    checks++;
+    if (checks > 1) throw new Error('owner lookup unavailable');
+    return true;
+  });
+  assert.strictEqual(result, false);
+  assert.strictEqual(checks, 2);
+  assert.strictEqual(values.has(REP_KEY), false);
+});
+
+test('guarded rollback preserves the rep when ownership changes during the primary read', async () => {
+  const existing = JSON.stringify(snapshot('existing'));
+  const values = new Map<string, string>([[REP_KEY, existing]]);
+  let readStarted!: () => void;
+  let releaseRead!: () => void;
+  const started = new Promise<void>(resolve => { readStarted = resolve; });
+  const held = new Promise<void>(resolve => { releaseRead = resolve; });
+  let current = true;
+  const storage = loadActiveRepModule({
+    getItem: async key => {
+      if (key === REP_KEY) { readStarted(); await held; }
+      return values.get(key) ?? null;
+    },
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const rollback = storage.saveActiveRepIfCurrent(snapshot('old-owner'), () => current);
+  await started;
+  current = false;
+  releaseRead();
+  assert.strictEqual(await rollback, false);
+  assert.strictEqual(values.get(REP_KEY), existing);
+});
+
+test('guarded rollback refuses a deletion marker created while checking ownership', async () => {
+  const values = new Map<string, string>();
+  let checkStarted!: () => void;
+  let releaseCheck!: () => void;
+  const started = new Promise<void>(resolve => { checkStarted = resolve; });
+  const held = new Promise<void>(resolve => { releaseCheck = resolve; });
+  let checks = 0;
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  const rollback = storage.saveActiveRepIfCurrent(snapshot('old-owner'), async () => {
+    if (++checks === 2) { checkStarted(); await held; }
+    return true;
+  });
+  await started;
+  values.set(ACCOUNT_RESET_KEY, pendingDeletionMarker);
+  releaseCheck();
+  await assert.rejects(rollback, /deletion/i);
+  assert.strictEqual(values.has(REP_KEY), false);
+  assert.strictEqual(values.get(ACCOUNT_RESET_KEY), pendingDeletionMarker);
+});
 
 test('ordinary active-rep saves refuse pending or unreadable deletion markers without retrying after the marker clears', async () => {
   const values = new Map<string, string>();

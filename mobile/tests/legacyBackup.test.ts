@@ -29,6 +29,15 @@ test('missingLegacyItems does not offer back a rep the account deleted', () => {
   assert.deepStrictEqual(missing.reps.map((item: { id: string }) => item.id), ['kept']);
 });
 
+test('old-copy Add does not resurrect reps excluded by an account history reset', () => {
+  const account = state({ sessionHistoryResetAt: 1_000 });
+  const legacy = state({ sessions: [{ ...rep('before'), startTime: 999 }, rep('at-cutoff'), { ...rep('after'), startTime: 1_001 }], shutdownNotes: [note('n1')] });
+  const merged = lib().addLegacyItemsToAccount(account, legacy);
+  assert.deepStrictEqual(merged.sessions.map((item: { id: string }) => item.id), ['after']);
+  assert.deepStrictEqual(merged.shutdownNotes, [note('n1')], 'history reset does not delete end-of-day notes');
+  assert.strictEqual(merged.sessionHistoryResetAt, 1_000);
+});
+
 test('addLegacyItemsToAccount appends the missing items and leaves the rest of the account as it was', () => {
   const account = state({
     sessions: [rep('a')],
@@ -132,6 +141,21 @@ test('legacy Add does not mark the backup kept when the persistence barrier refu
     /not persisted/,
   );
   assert.strictEqual(kept, false);
+});
+
+test('cancelling the primary deletion confirmation returns to review without deleting', () => {
+  const calls: Array<{ buttons?: Array<{ text: string; onPress?: () => void }> }> = [];
+  let cancelled = 0;
+  let deleted = 0;
+  prompt().showLegacyBackupPrompt(
+    { version: 1, status: 'pending', ownerId: 'user-a', savedAt: 1, missingReps: 2, missingNotes: 1, legacy: state() },
+    { onAdd: () => {}, onKeepAccountOnly: () => { deleted++; }, onCancel: () => { cancelled++; } },
+    (_title: string, _message: string, buttons: Array<{ text: string; onPress?: () => void }>) => { calls.push({ buttons }); },
+  );
+  calls[0].buttons?.find(button => button.text === 'Keep my account only')?.onPress?.();
+  calls[1].buttons?.find(button => button.text === 'Cancel')?.onPress?.();
+  assert.strictEqual(cancelled, 1);
+  assert.strictEqual(deleted, 0);
 });
 
 test('Keep my account only deletes all old copies after confirmation', () => {

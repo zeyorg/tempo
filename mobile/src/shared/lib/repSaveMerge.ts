@@ -43,6 +43,11 @@ export function mergeRepSave(
   rep: SessionData,
 ): RepSaveMergeResult {
   if (capturedOwner !== latestOwner) return { status: 'owner-changed' };
+  // Cloud reconciliation can deliver a deletion while a local save is pending.
+  if (latest.sessionTombstones?.some(tombstone => tombstone.id === rep.id)
+    || (latest.sessionHistoryResetAt !== undefined && rep.startTime <= latest.sessionHistoryResetAt)) {
+    return { status: 'conflict' };
+  }
   const existing = latest.sessions.filter(session => session.id === rep.id);
   if (existing.length) {
     return existing.every(session => sameContent(session, rep))

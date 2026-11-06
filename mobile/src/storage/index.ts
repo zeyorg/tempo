@@ -11,7 +11,7 @@ import {
 } from './userStateStore';
 
 export type { CacheOwner, LoadedUserState } from './userStateStore';
-export { UnreadableUserStateError, UnconfirmedAccountDeletionError } from './userStateStore';
+export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UserStateCacheConflictError } from './userStateStore';
 
 function webStorage() {
   const storage = globalThis.localStorage;
@@ -70,6 +70,11 @@ export async function saveUserState(state: UserState, ownerId: CacheOwner = null
   return serializeStorage(() => store.save(state, ownerId));
 }
 
+/** Read-only review of archived copies owned by `ownerId`. Throws when account authority changes mid-read. */
+export async function listOwnedUserStateArchives(ownerId: string, isCurrent: () => boolean) {
+  return serializeStorage(() => store.listOwnedArchives(ownerId, isCurrent));
+}
+
 export async function prepareLocalAccountReset(
   freshState: UserState,
   options: { deletesAccount?: boolean; deletedOwnerId?: string } = {},
@@ -98,10 +103,10 @@ export async function loadLegacyBackup(): Promise<LegacyBackup | null> {
   return serializeStorage(() => legacyBackups.load());
 }
 
-export async function keepLegacyBackup(): Promise<void> {
+export async function keepLegacyBackup(expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
   return serializeStorage(async () => {
     await store.refusePendingDeletion();
-    await legacyBackups.markKept();
+    await legacyBackups.markKept(expected, isCurrent);
   });
 }
 
@@ -113,23 +118,23 @@ export async function hasPendingLegacyCopy(): Promise<boolean> {
   return serializeStorage(() => hasPendingCopy(backend));
 }
 
-export async function keepLegacyCopy(key: string): Promise<void> {
+export async function keepLegacyCopy(key: string, expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
   return serializeStorage(async () => {
     await store.refusePendingDeletion();
-    await keepCopy(backend, key);
+    await keepCopy(backend, key, expected, isCurrent);
   });
 }
 
-export async function deleteLegacyCopy(key: string): Promise<void> {
+export async function deleteLegacyCopy(key: string, expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
   return serializeStorage(async () => {
     await store.refusePendingDeletion();
-    await deleteCopy(backend, key);
+    await deleteCopy(backend, key, expected, isCurrent);
   });
 }
 
-export async function deleteLegacyBackup(): Promise<void> {
+export async function deleteLegacyBackup(expected?: readonly { key: string; raw: string | null }[], isCurrent?: () => boolean): Promise<void> {
   return serializeStorage(async () => {
     await store.refusePendingDeletion();
-    await legacyBackups.clear();
+    await legacyBackups.clear(expected, isCurrent);
   });
 }

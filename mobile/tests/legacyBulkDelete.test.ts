@@ -32,6 +32,93 @@ function bulkFixture() {
   return { primary, values, backend, storage };
 }
 
+test('bulk delete refuses a new copy after the reviewed snapshot', async () => {
+  const { primary, values, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  values.set(`${primary}:preserved:3`, 'late different-owner bytes');
+  const before = [...values];
+  await assert.rejects(storage.deleteLegacyBackup(snapshot), /changed/i);
+  assert.deepStrictEqual([...values], before);
+});
+
+test('bulk delete refuses an unreadable copy replaced after the reviewed snapshot', async () => {
+  const { primary, values, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  values.set(`${primary}:preserved:1`, 'different unreadable bytes');
+  const before = [...values];
+  await assert.rejects(storage.deleteLegacyBackup(snapshot), /changed/i);
+  assert.deepStrictEqual([...values], before);
+});
+
+test('bulk delete preserves every copy when snapshot verification cannot read one', async () => {
+  const { primary, values, backend, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  const before = [...values];
+  const get = backend.getItem;
+  backend.getItem = async key => {
+    if (key === `${primary}:preserved:1`) throw new Error('verification read failed');
+    return get(key);
+  };
+  await assert.rejects(storage.deleteLegacyBackup(snapshot), /verification read failed/);
+  assert.deepStrictEqual([...values], before);
+});
+
+test('queued bulk deletion refuses after the reviewing owner changes', async () => {
+  const { values, backend, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  const before = [...values];
+  let release!: () => void;
+  let started!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const getAllKeys = backend.getAllKeys;
+  backend.getAllKeys = async () => { started(); await paused; return getAllKeys(); };
+  const held = storage.listLegacyCopies();
+  await entered;
+  let current = true;
+  const deleting = storage.deleteLegacyBackup(snapshot, () => current);
+  current = false;
+  release();
+  await held;
+  await assert.rejects(deleting, /account changed/i);
+  assert.deepStrictEqual([...values], before);
+});
+
+test('characterizes a dispatched removal completing after review owner changes', async () => {
+  const { primary, values, backend, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  let release!: () => void;
+  let started!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const remove = backend.removeItem;
+  backend.removeItem = async key => { started(); await paused; await remove(key); };
+  let current = true;
+  const deleting = storage.deleteLegacyBackup(snapshot, () => current);
+  await entered;
+  current = false;
+  release();
+  await assert.rejects(deleting, /account changed/i);
+  assert.strictEqual(values.has(`${primary}:preserved:2`), false, 'the already-dispatched removal still completes');
+  assert.strictEqual(values.get(`${primary}:preserved:1`), 'one');
+  assert.strictEqual(values.get(primary), 'primary');
+});
+
+test('empty reviewed snapshot cannot report success after authority expires', async () => {
+  const { values, storage } = bulkFixture();
+  for (const key of [...values.keys()]) if (key.startsWith(LEGACY_BACKUP_KEY)) values.delete(key);
+  const snapshot = await storage.listLegacyCopies();
+  assert.deepStrictEqual(snapshot, []);
+  await assert.rejects(storage.deleteLegacyBackup(snapshot, () => false), /account changed/i);
+});
+
+test('bulk delete accepts an unchanged reviewed snapshot', async () => {
+  const { primary, values, storage } = bulkFixture();
+  const snapshot = await storage.listLegacyCopies();
+  await storage.deleteLegacyBackup(snapshot);
+  assert.deepStrictEqual([...values.keys()].filter(key => key.startsWith(primary)), []);
+});
+
 test('bulk delete leaves look-alike keys outside the legacy copy family alone', async () => {
   const { primary, values, storage } = bulkFixture();
   const lookalikes = [`${primary}_extra`, `${primary}:preserved:`, `${primary}:preserved:1a`, `${primary}:preserved:-1`, `${primary}:preservedX`];

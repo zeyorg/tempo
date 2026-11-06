@@ -30,7 +30,7 @@ test('post-auth terminal forced clear preserves local state and stops replacemen
     const stored = { ownerId: 'account-a', marker: 'older-rep' };
     const latestActiveRepWriteRef = { current: latest as typeof latest | null };
     const scope = {
-      isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false, runExact: async (fn: () => Promise<void>) => fn() } },
+      isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runExact: async (fn: () => Promise<void>) => fn() } },
       ownerIdRef: { current: 'account-a' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress: () => {},
       isCurrentAccountExitOwner: async () => true, restoreLiveActivityPushAfterFailedSignOut: async () => {},
       activeRepCleanupContextRef: { current: { timerResumeState: null, staleRecovery: null } }, createFreshSignedOutState: () => ({ marker: 'fresh' }),

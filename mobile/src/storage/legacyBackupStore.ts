@@ -57,7 +57,7 @@ export async function listLegacyCopies(backend: UserStateStorageBackend, primary
   const keys = await listPreservedKeys(backend, primary);
   return Promise.all(keys.map(async key => {
     const raw = await backend.getItem(key);
-    return { key, index: copyIndex(primary, key)!, backup: raw === null ? null : parseBackup(raw) };
+    return { key, index: copyIndex(primary, key)!, backup: raw === null ? null : parseBackup(raw), raw };
   }));
 }
 
@@ -72,10 +72,18 @@ async function mutateLegacyCopy(backend: UserStateStorageBackend, key: string, r
     if (await backend.getItem(key) !== updated) throw new Error('legacy copy verification failed');
   } catch (error) {
     try {
-      let current: string | null | undefined;
-      try { current = await backend.getItem(key); } catch { /* Restore when the current bytes cannot be read. */ }
-      if (current !== raw) await backend.setItem(key, raw);
-      if (await backend.getItem(key) !== raw) throw new Error('legacy copy restore verification failed');
+      const current = await backend.getItem(key);
+      if (current !== undefined && current !== null && current !== raw && current !== updated && parseBackup(current)) {
+        // A distinct readable replacement is not this mutation's rollback target.
+        await savePreservedCopyUnlocked(backend, LEGACY_BACKUP_KEY, raw);
+      } else {
+        if (current !== undefined && current !== null && current !== raw && current !== updated) {
+          // An unreadable result could be a replacement, so preserve it before restoring.
+          await savePreservedCopyUnlocked(backend, LEGACY_BACKUP_KEY, current, () => false);
+        }
+        if (current !== raw) await backend.setItem(key, raw);
+        if (await backend.getItem(key) !== raw) throw new Error('legacy copy restore verification failed');
+      }
     } catch (restoreError) {
       throw Object.assign(new Error('legacy copy restore failed'), { errors: [error, restoreError] });
     }
@@ -83,22 +91,26 @@ async function mutateLegacyCopy(backend: UserStateStorageBackend, key: string, r
   }
 }
 
-export async function keepLegacyCopy(backend: UserStateStorageBackend, key: string): Promise<void> {
+export async function keepLegacyCopy(backend: UserStateStorageBackend, key: string, expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
   return serializeCopy(LEGACY_BACKUP_KEY, async () => {
     if (key === LEGACY_BACKUP_KEY || copyIndex(LEGACY_BACKUP_KEY, key) === null) throw new Error('invalid legacy copy');
     const raw = await backend.getItem(key);
     const backup = raw === null ? null : parseBackup(raw);
     if (!backup) throw new Error('unreadable legacy copy');
+    if (expected && JSON.stringify(backup) !== JSON.stringify(expected)) throw new Error('Reviewed legacy copy changed');
     const updated = JSON.stringify({ ...backup, status: 'kept' });
+    if (isCurrent && !isCurrent()) throw new Error('Review account changed');
     await mutateLegacyCopy(backend, key, raw!, updated);
   });
 }
 
-export async function deleteLegacyCopy(backend: UserStateStorageBackend, key: string): Promise<void> {
+export async function deleteLegacyCopy(backend: UserStateStorageBackend, key: string, expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
   return serializeCopy(LEGACY_BACKUP_KEY, async () => {
     if (key === LEGACY_BACKUP_KEY || copyIndex(LEGACY_BACKUP_KEY, key) === null) throw new Error('invalid legacy copy');
     const raw = await backend.getItem(key);
     if (raw === null || !parseBackup(raw)) throw new Error('unreadable legacy copy');
+    if (expected && JSON.stringify(parseBackup(raw)) !== JSON.stringify(expected)) throw new Error('Reviewed legacy copy changed');
+    if (isCurrent && !isCurrent()) throw new Error('Review account changed');
     await mutateLegacyCopy(backend, key, raw, null);
   });
 }
@@ -139,15 +151,18 @@ export function createLegacyBackupStore(backend: UserStateStorageBackend) {
         return JSON.parse(saved) as LegacyBackup;
       });
     },
-    async markKept(): Promise<void> {
+    async markKept(expected?: LegacyBackup, isCurrent?: () => boolean): Promise<void> {
       return serializeCopy(LEGACY_BACKUP_KEY, async () => {
-        const current = await load();
-        if (!current) return;
-        await backend.setItem(LEGACY_BACKUP_KEY, JSON.stringify({ ...current, status: 'kept' }));
+        const raw = await backend.getItem(LEGACY_BACKUP_KEY);
+        const current = raw === null ? null : parseBackup(raw);
+        if (expected && JSON.stringify(current) !== JSON.stringify(expected)) throw new Error('Reviewed legacy copy changed');
+        if (isCurrent && !isCurrent()) throw new Error('Review account changed');
+        if (!current || raw === null) return;
+        await mutateLegacyCopy(backend, LEGACY_BACKUP_KEY, raw, JSON.stringify({ ...current, status: 'kept' }));
       });
     },
-    async clear(): Promise<void> {
-      await deletePreservedCopies(backend, LEGACY_BACKUP_KEY);
+    async clear(expected?: readonly { key: string; raw: string | null }[], isCurrent?: () => boolean): Promise<void> {
+      await deletePreservedCopies(backend, LEGACY_BACKUP_KEY, expected, isCurrent);
     },
   };
 }

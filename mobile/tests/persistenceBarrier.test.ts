@@ -188,3 +188,41 @@ test('an exact write is acknowledged only after its own operation succeeds', asy
   assert.deepStrictEqual(persisted, ['before', 'completed-session', 'later-autosave']);
   assert.strictEqual(exactAcknowledged, true);
 });
+
+test('a retained completion rejects on terminal retry and blocks new submissions', async () => {
+  class TerminalError extends Error {}
+  const barrier = createPersistenceBarrier(error => error instanceof TerminalError);
+  barrier.markLoadSucceeded();
+  let attempts = 0;
+  let notify!: () => void;
+  const failed = new Promise<void>(resolve => { notify = resolve; });
+  const result = barrier.runExact(() => {
+    attempts++;
+    if (attempts === 1) throw new Error('ambiguous write');
+    throw new TerminalError('terminal');
+  }, notify);
+  const rejected = assert.rejects(result, /terminal/);
+  await failed;
+  await assert.rejects(barrier.retry(), /terminal/);
+  await rejected;
+  await assert.rejects(barrier.runExact(() => { attempts++; }), /terminal/);
+  assert.strictEqual(attempts, 2);
+});
+
+test('each failed retry of a retained completion notifies its caller again', async () => {
+  const barrier = createPersistenceBarrier();
+  barrier.markLoadSucceeded();
+  let attempts = 0;
+  const noticesAtAttempt: number[] = [];
+  const result = barrier.runExact(() => {
+    attempts++;
+    if (attempts <= 2) throw new Error(`transient ${attempts}`);
+  }, () => { noticesAtAttempt.push(attempts); });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepStrictEqual(noticesAtAttempt, [1]);
+  await assert.rejects(barrier.retry(), /transient 2/);
+  assert.deepStrictEqual(noticesAtAttempt, [1, 2]);
+  assert.strictEqual(await barrier.retry(), true);
+  assert.strictEqual(await result, true);
+  assert.strictEqual(attempts, 3);
+});

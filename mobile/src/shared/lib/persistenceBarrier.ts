@@ -2,7 +2,7 @@ export interface PersistenceBarrier {
   markLoadSucceeded(): void;
   // Operations must not await this barrier's run, runExact, or retry: they wait on the active operation.
   run(operation: () => void | Promise<void>): Promise<boolean>;
-  runExact(operation: () => void | Promise<void>): Promise<boolean>;
+  runExact(operation: () => void | Promise<void>, onTransientFailure?: (error: unknown) => void): Promise<boolean>;
   discard(operation: () => void | Promise<void>): void;
   retry(): Promise<boolean>;
   hasPending(): boolean;
@@ -17,6 +17,8 @@ interface QueueEntry {
   waiters: Array<{
     resolve: (saved: boolean) => void;
     reject: (error: unknown) => void;
+    onTransientFailure?: (error: unknown) => void;
+    retainUntilSettled?: boolean;
   }>;
 }
 
@@ -44,7 +46,15 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
             terminal = { error };
             queue.forEach(queued => queued.waiters.splice(0).forEach(waiter => waiter.reject(error)));
           } else {
-            entry.waiters.splice(0).forEach(waiter => waiter.reject(error));
+            entry.waiters = entry.waiters.filter(waiter => {
+              if (!waiter.retainUntilSettled) {
+                waiter.reject(error);
+                return false;
+              }
+              const notify = waiter.onTransientFailure;
+              try { notify?.(error); } catch (notificationError) { console.error(notificationError); }
+              return true;
+            });
           }
           return;
         }
@@ -61,6 +71,7 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
   const enqueue = (
     operation: () => void | Promise<void>,
     exact: boolean,
+    onTransientFailure?: (error: unknown) => void,
   ): Promise<boolean> => {
     if (!loadSucceeded) return Promise.resolve(false);
     if (terminal) return Promise.reject(terminal.error);
@@ -73,7 +84,7 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
         tail.operation = operation;
         tail.waiters.push({ resolve, reject });
       } else {
-        queue.push({ operation, exact, waiters: [{ resolve, reject }] });
+        queue.push({ operation, exact, waiters: [{ resolve, reject, onTransientFailure, retainUntilSettled: !!onTransientFailure }] });
       }
     });
     void drain().catch(() => {
@@ -89,8 +100,8 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
     run(operation) {
       return enqueue(operation, false);
     },
-    runExact(operation) {
-      return enqueue(operation, true);
+    runExact(operation, onTransientFailure) {
+      return enqueue(operation, true, onTransientFailure);
     },
     discard(operation) {
       const index = queue.findIndex(entry => entry.exact && entry.operation === operation);

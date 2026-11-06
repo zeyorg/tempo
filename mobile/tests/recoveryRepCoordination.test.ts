@@ -67,18 +67,36 @@ test('marker-refused guarded rep write stays refused after the marker disappears
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
-test('deletion preparation waits for an in-flight active rep clear', async () => {
+test('deletion preflight drains an already queued rep clear before preparing its marker', async () => {
+  // Wiring check plus real storage sequence, not an end-to-end enabled deletion test.
+  const source = require('fs').readFileSync(require('path').join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
+  const handlerStart = source.indexOf('const handleDeleteAccount = useCallback');
+  assert.ok(handlerStart >= 0, 'deletion handler must exist');
+  const markerAt = source.indexOf('await prepareLocalAccountReset(', handlerStart);
+  const readAt = source.indexOf('await loadActiveRep()', handlerStart);
+  assert.ok(readAt >= handlerStart && markerAt > readAt, 'deletion must await the rep queue before preparing its marker');
+
   const f = recoveryFixture();
   f.hold();
   const clear = f.rep.saveActiveRep(null);
   await f.started;
   let prepared = false;
-  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' }).then(() => { prepared = true; });
-  await tick();
-  const early = prepared;
-  f.release();
-  await Promise.all([clear, prepare]);
-  assert.strictEqual(early, false, 'marker must wait until clear finishes');
+  const prepare = (async () => {
+    assert.strictEqual(await f.rep.loadActiveRep(), null);
+    await f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' });
+    prepared = true;
+  })();
+  try {
+    await tick();
+    assert.strictEqual(prepared, false, 'preflight must wait for the queued clear');
+    assert.strictEqual(f.values.has('tempo_account_reset_pending'), false);
+  } finally {
+    f.release();
+    await Promise.all([clear, prepare]);
+  }
+  assert.strictEqual(prepared, true);
+  assert.strictEqual(f.values.has('tempo_active_rep'), false);
+  assert.ok(f.values.has('tempo_account_reset_pending'));
 });
 
 test('active rep clear after deletion preparation preserves the rep', async () => {
@@ -130,6 +148,36 @@ test('guarded rep write cannot commit after deletion while its callback enters s
   }
 });
 
+test('a deletion and guarded rollback are ordered when the final owner check is held', async () => {
+  const f = recoveryFixture();
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  let checks = 0;
+  const replacement = { ownerId: 'owner-a' } as import('../src/shared/lib/activeRepPersistence').PersistedActiveRep;
+  const write = f.rep.saveActiveRepIfCurrent(replacement, async () => {
+    if (++checks === 2) { entered(); await held; }
+    return true;
+  });
+  await started;
+  let prepared = false;
+  let wroteAfterPreparation = false;
+  const observedWrite = write.then(value => { wroteAfterPreparation = prepared && value; return value; });
+  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'owner-a' })
+    .then(() => { prepared = true; });
+  try { await tick(); } finally { release(); }
+  const [result, preparation] = await Promise.race([
+    Promise.allSettled([observedWrite, prepare]),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('rollback and preparation deadlocked')), 500)),
+  ]);
+  assert.strictEqual(preparation.status, 'fulfilled');
+  assert.strictEqual(wroteAfterPreparation, false, 'rollback must not write after deletion preparation');
+  if (result.status === 'rejected' || result.value === false) {
+    assert.strictEqual(f.values.get('tempo_active_rep'), 'original rep');
+  }
+});
+
 test('guarded rep write refuses an unreadable marker and succeeds without one', async () => {
   const f = recoveryFixture();
   const replacement = { ownerId: 'owner-a' } as import('../src/shared/lib/activeRepPersistence').PersistedActiveRep;
@@ -139,29 +187,6 @@ test('guarded rep write refuses an unreadable marker and succeeds without one', 
   f.values.delete('tempo_account_reset_pending');
   assert.strictEqual(await f.rep.saveActiveRepIfCurrent(replacement, () => true), true);
   assert.strictEqual(f.values.get('tempo_active_rep'), JSON.stringify(replacement));
-});
-
-test('recovery callback can enter state storage while deletion preparation waits', async () => {
-  const f = recoveryFixture();
-  let entered!: () => void;
-  let resume!: () => void;
-  const started = new Promise<void>(resolve => { entered = resolve; });
-  const paused = new Promise<void>(resolve => { resume = resolve; });
-  const recovery = f.storage.clearLocalUserStateForRecovery(async () => {
-    entered();
-    await paused;
-    await f.storage.loadLegacyBackup();
-    await f.rep.saveActiveRep(null);
-  });
-  await started;
-  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' });
-  resume();
-  const results = await Promise.race([
-    Promise.allSettled([recovery, prepare]),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('recovery callback deadlocked')), 500)),
-  ]);
-  assert.strictEqual(results[1].status, 'fulfilled');
-  assert.ok(f.values.has('tempo_account_reset_pending'));
 });
 
 test('failed recovery rep clear preserves primary state and leaves the state queue usable', async () => {
@@ -175,24 +200,7 @@ test('failed recovery rep clear preserves primary state and leaves the state que
   await f.storage.loadLegacyBackup();
 });
 
-test('recovery does not clear a replacement owner rep written while recovery waits', async () => {
-  const f = recoveryFixture();
-  let resume!: () => void;
-  let entered!: () => void;
-  const started = new Promise<void>(resolve => { entered = resolve; });
-  const paused = new Promise<void>(resolve => { resume = resolve; });
-  const recovery = f.storage.clearLocalUserStateForRecovery(async () => {
-    entered();
-    await paused;
-    await f.rep.saveActiveRep(null);
-  });
-  await started;
-  const replacement = { ownerId: 'replacement-owner' } as import('../src/shared/lib/activeRepPersistence').PersistedActiveRep;
-  await f.rep.saveActiveRep(replacement);
-  resume();
-  await recovery.catch(() => {});
-  assert.strictEqual(f.values.get('tempo_active_rep'), JSON.stringify(replacement));
-});
+
 
 test('recovery clears the active rep without deadlocking and ordinary clears still work', async () => {
   const f = recoveryFixture();

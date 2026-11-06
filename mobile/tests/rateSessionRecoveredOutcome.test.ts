@@ -91,7 +91,7 @@ Module._load = function rateSessionTestLoad(request: string, parent: any, isMain
   if (parent?.filename && path.resolve(parent.filename) === rateSessionPath) {
     const stubs: Record<string, unknown> = {
       react: ReactShim,
-      'react-native': { Text: 'Text', View: 'View' },
+      'react-native': { Text: 'Text', View: 'View', Keyboard: { dismiss: () => {} } },
       'react-native-reanimated': reanimatedStub,
       'lucide-react-native': iconStubs,
       '../components': componentStubs,
@@ -100,7 +100,7 @@ Module._load = function rateSessionTestLoad(request: string, parent: any, isMain
       '../shared/lib/motion': { motion: { duration: { standard: 200 } }, useReducedMotionPreference: () => false },
       '../shared/lib/colors': { COLORS: colorStubs },
       '../shared/lib/escapeRoutes': { orderEscapeRoutesForPicker: () => ({ usual: [], more: [] }) },
-      '../shared/lib/rateDiscard': { canDiscardRateRep: () => false },
+      '../shared/lib/rateDiscard': require('../src/shared/lib/rateDiscard'),
     };
     if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
   }
@@ -310,6 +310,111 @@ function saveLiveRep(mount: any) {
   assert.ok(save, 'live Rate exposes its save action');
   save.props.onPress();
 }
+
+test('pending save blocks Back and an open discard confirmation until refusal', async () => {
+  let finish!: (result: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { finish = resolve; });
+  let back = 0;
+  let discarded = 0;
+  const mount = mountRateSession({
+    activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
+    onSave: () => pending,
+    onBack: () => { back++; },
+    onDiscardRep: () => { discarded++; },
+  });
+  const backButton = findElement(mount.tree, node => node.type === 'IconButton' && node.props.label === 'Back');
+  const discard = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Discard rep');
+  assert.ok(backButton && discard);
+  discard.props.onPress();
+  mount.render();
+  const sheet = findElement(mount.tree, node => node.type === 'ConfirmSheet' && node.props.title === 'Discard this rep?');
+  assert.ok(sheet && sheet.props.visible);
+  saveLiveRep(mount);
+  backButton.props.onPress();
+  sheet.props.onConfirm();
+  assert.equal(back, 0);
+  assert.equal(discarded, 0);
+  mount.render();
+  assert.equal(findElement(mount.tree, node => node.type === 'IconButton' && node.props.label === 'Back').props.disabled, true);
+  finish(false);
+  await pending;
+  await Promise.resolve();
+  mount.render();
+  const enabledBack = findElement(mount.tree, node => node.type === 'IconButton' && node.props.label === 'Back');
+  assert.equal(enabledBack.props.disabled, false);
+  enabledBack.props.onPress();
+  assert.equal(back, 1);
+});
+
+test('pending save hides editors until the retained submission settles', async () => {
+  let finish!: (value: boolean) => void;
+  const pending = new Promise<boolean>(resolve => { finish = resolve; });
+  const mount = mountRecoveredRate('completed', () => pending);
+  assert.ok(findElement(mount.tree, node => node.props?.accessibilityLabel === 'Rep name'));
+  saveRecoveredRep(mount);
+  mount.render();
+  assert.ok(containsText(mount.tree, 'Saving rep. Retrying if needed. Editing is unavailable until the save completes.'));
+  const locked = findElement(mount.tree, node => node.type === 'View' && node.props?.pointerEvents === 'none');
+  assert.ok(locked, 'pending submission blocks touch input');
+  assert.equal(locked.props.accessibilityElementsHidden, true);
+  assert.equal(locked.props.importantForAccessibility, 'no-hide-descendants');
+  assert.ok(findElement(locked, node => node.props?.accessibilityLabel === 'Rep name'));
+  assert.ok(findElement(locked, node => node.props?.accessibilityLabel === 'Add an urge'));
+  finish(false);
+  await pending;
+  await Promise.resolve();
+  mount.render();
+  assert.ok(findElement(mount.tree, node => node.props?.accessibilityLabel === 'Rep name'));
+});
+
+test('terminal save refusal disables save and gives a safe support path', async () => {
+  let saves = 0;
+  const mount = mountRateSession({
+    activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
+    onSave: () => { saves++; return Promise.resolve('blocked'); },
+    onBack: () => {},
+    onDiscardRep: () => {},
+  });
+  saveLiveRep(mount);
+  await Promise.resolve();
+  await Promise.resolve();
+  mount.render();
+  const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
+  assert.ok(save);
+  assert.equal(save.props.disabled, true);
+  assert.ok(containsText(mount.tree, 'Do not reset or reinstall Tempo. Contact support@focustempo.app for help.'));
+  const back = findElement(mount.tree, node => node.type === 'IconButton' && node.props.label === 'Back');
+  const discard = findElement(mount.tree, node => node.props?.accessibilityLabel === 'Discard rep');
+  assert.ok(back && discard);
+  assert.equal(back.props.disabled, true);
+  assert.equal(discard.props.disabled, true);
+  const lock = findElement(mount.tree, node => node.type === 'View' && node.props?.pointerEvents !== undefined);
+  assert.equal(lock.props.pointerEvents, 'none', 'blocked save keeps editors locked');
+  assert.equal(lock.props.accessibilityElementsHidden, true);
+  assert.equal(lock.props.importantForAccessibility, 'no-hide-descendants');
+  assert.ok(findElement(lock, node => node.type === 'IconButton' && node.props.label === 'Back'), 'Back stays inside the locked region');
+  save.props.onPress();
+  assert.equal(saves, 1);
+});
+
+test('a refused save re-enables Save, and the next tap submits exactly once more', async () => {
+  let saves = 0;
+  const mount = mountRateSession({
+    activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
+    onSave: () => { saves++; return Promise.resolve(false); },
+    onBack: () => {},
+    onDiscardRep: () => {},
+  });
+  saveLiveRep(mount);
+  await Promise.resolve();
+  await Promise.resolve();
+  mount.render();
+  assert.equal(saves, 1);
+  const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
+  assert.equal(save.props.disabled, false);
+  save.props.onPress();
+  assert.equal(saves, 2);
+});
 
 test('trimming a live rep moves the unrecorded-return fallback to the trimmed end before saving', () => {
   let savedExtras: any;

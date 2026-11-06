@@ -76,7 +76,7 @@ test('sign-out terminal refusal before authentication leaves the rep and request
   assert.ok(callback);
   const calls = { support: 0, signout: 0, restore: 0 };
   const scope = {
-    isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false } },
+    isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false } },
     ownerIdRef: { current: 'owner' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress: () => {},
     isCurrentAccountExitOwner: async () => true, restoreLiveActivityPushAfterFailedSignOut: async () => {},
     activeRepCleanupContextRef: { current: { timerResumeState: null, staleRecovery: null } }, createFreshSignedOutState: () => ({}),

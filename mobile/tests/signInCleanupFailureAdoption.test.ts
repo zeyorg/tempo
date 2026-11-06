@@ -1,9 +1,12 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
+import vm from 'vm';
 import ts from 'typescript';
 import { createCloudSyncAuthorization } from '../src/supabase/cloudSyncAuthorization';
+import { mergeState as mergeSignInState } from '../src/supabase/merge';
 import { createPersistenceBarrier } from '../src/shared/lib/persistenceBarrier';
+import { createRepSaveHarness } from './repSaveHarness';
 import { hydrateUserStateForApp } from '../src/shared/lib/userStateHydration';
 import {
   clearActiveRepSnapshotForCurrentOwner,
@@ -11,6 +14,7 @@ import {
   isActiveRepOwnedByCurrentUser,
   isActiveRepOwnerCurrentForStorageWrite,
   isActiveRepOwnerKnownAndMatches,
+  isActiveRepOperationCurrent,
   restoreActiveRepSnapshotForCurrentOwner,
   shouldPreserveInMemoryActiveRepForAccountBoundary,
 } from '../src/shared/lib/activeRepPersistence';
@@ -41,6 +45,23 @@ function appRootCallback(name: string, scope: Record<string, unknown>): any {
   };
   visit(appRootAst);
   assert.strictEqual(matches.length, 1, `expected one useCallback arrow for ${name}`);
+  const code = ts.transpileModule(`return (${matches[0].getText(appRootAst)});`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  return Function(...Object.keys(scope), code)(...Object.values(scope));
+}
+
+function appRootAuthListener(scope: Record<string, unknown>): any {
+  const matches: ts.ArrowFunction[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(appRootAst) === 'supabase.auth.onAuthStateChange') {
+      const callback = node.arguments[0];
+      if (ts.isArrowFunction(callback)) matches.push(callback);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(appRootAst);
+  assert.strictEqual(matches.length, 1, 'expected one auth listener');
   const code = ts.transpileModule(`return (${matches[0].getText(appRootAst)});`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText;
@@ -89,6 +110,7 @@ interface Options {
   failRepWriteOnce?: boolean;
   failRepReadOnce?: boolean;
   duringCleanup?: (h: any) => void;
+  repeatCleanupHook?: boolean;
   duringRepWrite?: (h: any) => void;
 }
 
@@ -104,6 +126,7 @@ function createHarness(options: Options = {}): any {
   const events: string[] = [];
   const timers: Array<{ fn: () => void; ms: number }> = [];
   const storage = new Map<string, string>();
+  const storageWrites: Array<{ key: string; value: string }> = [];
   const rep = { bytes: options.withRep === false ? null : (JSON.stringify(repP) as string | null) };
   const live = { owner: USER_A as string | null };
   const memory = { verified: false, email: null as string | null };
@@ -121,6 +144,7 @@ function createHarness(options: Options = {}): any {
     setItem: async (key: string, value: string) => {
       if (key === USER_STATE_KEY && failSaveWrite) throw new Error('account cache write failed');
       storage.set(key, value);
+      storageWrites.push({ key, value });
     },
     removeItem: async (key: string) => { storage.delete(key); },
   };
@@ -152,7 +176,7 @@ function createHarness(options: Options = {}): any {
     pendingSessionFromTomorrowsTaskRef: ref(false),
   };
 
-  const h: any = { events, timers, storage, rep, live, memory, refs };
+  const h: any = { events, timers, storage, storageWrites, rep, live, memory, refs };
   h.cloudAuthorization = refs.cloudSyncAuthorizationRef.current;
 
   // Fakes for React setters and native or network surfaces that the callbacks call.
@@ -181,7 +205,7 @@ function createHarness(options: Options = {}): any {
   };
   const loadActiveRep = async () => {
     if (cleanupHookPending) {
-      cleanupHookPending = false;
+      cleanupHookPending = options.repeatCleanupHook === true;
       options.duringCleanup?.(h);
     }
     if (failRepReads > 0) {
@@ -213,6 +237,16 @@ function createHarness(options: Options = {}): any {
     activeRepBoundaryInProgressRef: refs.activeRepBoundaryInProgressRef,
     activeRepBoundaryPreflightRef: refs.activeRepBoundaryPreflightRef,
   });
+  h.captureRatingGuard = () => appRootCallback('captureActiveRepOperationGuard', {
+    ownerIdRef: refs.ownerIdRef,
+    activeRepOwnerRef: refs.activeRepOwnerRef,
+    authenticatedOwnerIdRef: refs.authenticatedOwnerIdRef,
+    activeRepGenerationRef: refs.activeRepGenerationRef,
+    isAccountBoundaryInProgress,
+    isActiveRepOperationCurrent,
+  })();
+  h.isAccountBoundaryInProgress = isAccountBoundaryInProgress;
+  h.saveState = (state: any, owner: string) => store.save(state, owner);
   const resetActiveRepWriteRetry = noop;
   const writeActiveRep = appRootCallback('writeActiveRep', {
     latestActiveRepWriteRef: refs.latestActiveRepWriteRef,
@@ -272,6 +306,10 @@ function createHarness(options: Options = {}): any {
     restoreActiveRepSnapshotForCurrentOwner,
     UnconfirmedAccountDeletionError,
   });
+  h.commitCloudOwnerChange = appRootCallback('commitCloudOwnerChange', {
+    clearActiveRepForAccountBoundary,
+    cancelTrialReminderAfterAccountChange: noop,
+  });
 
   h.switchLiveSession = (owner: string | null) => {
     live.owner = owner;
@@ -280,6 +318,24 @@ function createHarness(options: Options = {}): any {
     refs.cloudSyncAuthorizationRef.current.invalidate();
     memory.verified = false;
     memory.email = null;
+  };
+  const authListener = appRootAuthListener({
+    authSessionVersionRef: ref(0),
+    previousAuthOwnerIdRef: ref<string | null>(previousOwner),
+    isPermanentAuthUser,
+    shouldResetAnalyticsIdentity: () => false,
+    isAccountBoundaryInProgress,
+    resetAnalyticsIdentity: noop,
+    observeAuthenticatedOwner,
+    ownerIdRef: refs.ownerIdRef,
+    invalidateCloudAuthorization: () => refs.cloudSyncAuthorizationRef.current.invalidate(),
+    setCloudSyncStatus: (status: { kind: string }) => events.push(`listener-status:${status.kind}`),
+    setAccountEmail: (email: string | null) => { memory.email = email; },
+    setAccountVerified: (verified: boolean) => { memory.verified = verified; },
+  });
+  h.emitSignedIn = (owner: string) => {
+    live.owner = owner;
+    authListener('SIGNED_IN', { user: { id: owner, is_anonymous: false } });
   };
 
   const handleSignedIn = appRootCallback('handleSignedIn', {
@@ -321,7 +377,7 @@ function createHarness(options: Options = {}): any {
       events.push('state:reloaded');
     },
     userStateRef: refs.userStateRef,
-    mergeState: (local: any, remote: any) => ({ ...remote, sessions: [...local.sessions, ...remote.sessions] }),
+    mergeState: mergeSignInState,
     saveUserState: (state: unknown, ownerId: string) => store.save(state as any, ownerId),
     setUserStateFromRemote: (state: unknown) => {
       refs.userStateRef.current = state;
@@ -392,6 +448,377 @@ function assertRefused(result: boolean, h: any, label: string): void {
   assert.deepStrictEqual(h.refs.userStateRef.current.sessions, h.disk().state.sessions, `${label}: memory must match durable state`);
 }
 
+test('same-owner reconciliation of a matching unfinished rep does not create an account boundary', async () => {
+  const h = createHarness({ sameOwner: true, previousOwner: USER_A });
+  const ownedRep = { ...repP, ownerId: USER_A };
+  h.rep.bytes = JSON.stringify(ownedRep);
+  h.refs.activeRepOwnerRef.current = USER_A;
+  h.refs.screenRef.current = 'rate';
+  const result = await h.handleSignedIn({ expectedUserId: USER_A, navigateOnSuccess: false });
+  await flush();
+  assert.strictEqual(result, true);
+  assert.strictEqual(h.cloudAuthorization.isVerifiedFor(USER_A), true);
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.deepStrictEqual(h.disk().state.sessions, [...previousState.sessions, ...accountState.sessions]);
+  assert.deepStrictEqual(h.refs.userStateRef.current.sessions, h.disk().state.sessions);
+  assert.strictEqual(h.rep.bytes, JSON.stringify(ownedRep), 'same-owner cleanup must retain the unfinished rep');
+  assert.strictEqual(h.refs.activeRepGenerationRef.current, 0, 'matching owner must not invalidate the rep operation');
+  assert.strictEqual(h.refs.activeRepBoundaryInProgressRef.current, false);
+  assert.strictEqual(h.timers.length, 0);
+  assert.ok(!h.events.some((event: string) => event.startsWith('screen:') || event.startsWith('navigate:')));
+});
+
+test('same-owner sign-in queued behind a held rep save preserves the rep and a concurrent tag', async () => {
+  const h = createHarness({ sameOwner: true, previousOwner: USER_A });
+  h.rep.bytes = JSON.stringify({ ...repP, ownerId: USER_A, sessionConfig: { id: 'rep-1' } });
+  h.refs.activeRepOwnerRef.current = USER_A;
+  h.refs.screenRef.current = 'rate';
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_A,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => {
+      entered();
+      await held;
+      await h.saveState(state, owner);
+    },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await started;
+  const signingIn = h.handleSignedIn({ expectedUserId: USER_A, navigateOnSuccess: false });
+  let signInSettled = false;
+  void signingIn.then(() => { signInSettled = true; });
+  await flush();
+  assert.ok(h.events.includes('status:syncing'));
+  assert.strictEqual(signInSettled, false, 'sign-in must wait while the rep save is held');
+  assert.strictEqual(h.refs.activeRepGenerationRef.current, 0);
+  const publishUserState = appRootCallback('publishUserState', {
+    userStateRef: h.refs.userStateRef,
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  });
+  const setUserState = appRootCallback('setUserState', {
+    userStateRef: h.refs.userStateRef,
+    publishUserState,
+    prepareUserState: (_previous: unknown, next: unknown) => next,
+  });
+  let tagExpression: ts.Expression | undefined;
+  const findTag = (node: ts.Node): void => {
+    if (ts.isJsxAttribute(node) && node.name.getText(appRootAst) === 'onAddCustomTag'
+      && node.initializer && ts.isJsxExpression(node.initializer)) tagExpression = node.initializer.expression;
+    ts.forEachChild(node, findTag);
+  };
+  findTag(appRootAst);
+  assert.ok(tagExpression);
+  const tagCode = ts.transpileModule(`return (${tagExpression.getText(appRootAst)});`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  Function('setUserState', tagCode)(setUserState)('Novel tag');
+  assert.deepStrictEqual(h.refs.userStateRef.current.preferences.customReflectionTags, ['Novel tag']);
+  release();
+  await saving;
+  assert.strictEqual(await signingIn, true);
+  await flush();
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.ok(h.disk().state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.ok(h.refs.userStateRef.current.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.deepStrictEqual(h.disk().state.preferences.customReflectionTags, ['Novel tag']);
+  assert.deepStrictEqual(h.refs.userStateRef.current.preferences.customReflectionTags, ['Novel tag']);
+  assert.strictEqual(h.refs.activeRepGenerationRef.current, 0);
+  assert.strictEqual(h.refs.activeRepBoundaryInProgressRef.current, false);
+  assert.strictEqual(save.calls.sessionCleared, 1);
+  assert.strictEqual(save.calls.navigations, 1);
+});
+
+test('foreground account change preserves the prior owner rep saved while cleanup runs', async () => {
+  const h = createHarness({ previousOwner: USER_P });
+  h.switchLiveSession(USER_P);
+  h.rep.bytes = JSON.stringify({ ...repP, sessionConfig: { id: 'rep-1' } });
+  h.refs.screenRef.current = 'rate';
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_P, ownerIdRef: h.refs.ownerIdRef, userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef, ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => { entered(); await held; await h.saveState(state, owner); },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await started;
+  h.emitSignedIn(USER_A);
+  await h.commitCloudOwnerChange(USER_A, () => {
+    h.refs.ownerIdRef.current = USER_A;
+    h.refs.userStateRef.current = accountState;
+  });
+  const persist = appRootCallback('persistUserState', {
+    persistenceBarrierRef: h.refs.persistenceBarrierRef, ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef, saveUserState: h.saveState,
+  });
+  const persistA = persist(USER_A);
+  release();
+  await saving;
+  await persistA;
+  const priorOwnerRepRetained = [...h.storage.entries()].some(([key, value]: [string, string]) => {
+    if (key === USER_STATE_KEY) return false;
+    try {
+      const copy = JSON.parse(value);
+      return copy.ownerId === USER_P && copy.state?.sessions?.some((session: { id: string }) => session.id === 'rep-1');
+    } catch { return false; }
+  });
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.ok(!h.disk().state.sessions.some((session: { id: string }) => session.id === 'rep-1'));
+  const priorSnapshotRetained = h.rep.bytes === JSON.stringify({ ...repP, sessionConfig: { id: 'rep-1' } });
+  assert.ok(priorOwnerRepRetained || priorSnapshotRetained, 'the old owner rep bytes must remain on fake storage');
+  assert.strictEqual(save.calls.navigations, 0);
+});
+
+test('foreground cleanup keeps the superseded prior-owner rep as a verified copy', async () => {
+  const h = createHarness({ previousOwner: USER_P });
+  h.switchLiveSession(USER_P);
+  h.rep.bytes = JSON.stringify({ ...repP, sessionConfig: { id: 'rep-1' } });
+  h.refs.screenRef.current = 'rate';
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_P,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => { entered(); await held; await h.saveState(state, owner); },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await started;
+  h.emitSignedIn(USER_A);
+  await h.commitCloudOwnerChange(USER_A, () => {
+    h.refs.ownerIdRef.current = USER_A;
+    h.refs.userStateRef.current = accountState;
+  });
+  assert.strictEqual(h.rep.bytes, null, 'real boundary cleanup clears the fake active rep');
+  const persist = appRootCallback('persistUserState', {
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    saveUserState: h.saveState,
+  });
+  const persistA = persist(USER_A);
+  release();
+  assert.strictEqual(await saving, false);
+  assert.strictEqual(await persistA, true);
+  const writes = h.storageWrites.filter((write: { key: string }) => write.key === USER_STATE_KEY)
+    .map((write: { value: string }) => JSON.parse(write.value));
+  assert.strictEqual(writes[0].ownerId, USER_P);
+  assert.ok(writes[0].state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.ok(!h.disk().state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.ok([...h.storage.entries()].some(([key, value]: [string, string]) => key !== USER_STATE_KEY && JSON.parse(value).ownerId === USER_P && JSON.parse(value).state.sessions.some((s: { id: string }) => s.id === 'rep-1')), 'the superseded owner rep is kept as a verified copy');
+  assert.strictEqual(save.calls.navigations, 0);
+});
+
+function appRootPersistenceEffect(scope: Record<string, unknown>): () => void {
+  const matches: ts.ArrowFunction[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.getText(appRootAst) === 'useEffect'
+      && node.arguments[0] && ts.isArrowFunction(node.arguments[0])
+      && node.arguments[0].getText(appRootAst).includes('persistUserState(ownerIdRef.current)')) {
+      matches.push(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(appRootAst);
+  assert.strictEqual(matches.length, 1);
+  const code = ts.transpileModule(`return (${matches[0].getText(appRootAst)});`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  return Function(...Object.keys(scope), code)(...Object.values(scope));
+}
+
+test('AppRoot persistence effect passes the current owner only after loading', async () => {
+  const calls: Array<string | null> = [];
+  const invoke = (loading: boolean, owner: string | null) => appRootPersistenceEffect({
+    loading, ownerIdRef: ref(owner), persistUserState: async (id: string | null) => { calls.push(id); },
+    schedulePersistenceRetry: () => {},
+  })();
+  invoke(true, USER_P);
+  assert.deepStrictEqual(calls, []);
+  invoke(false, USER_A);
+  assert.deepStrictEqual(calls, [USER_A]);
+});
+
+test('foreground hook keeps the superseded prior-owner rep as a verified copy', async () => {
+  const h = createHarness({ previousOwner: USER_P });
+  h.switchLiveSession(USER_P);
+  h.rep.bytes = JSON.stringify({ ...repP, sessionConfig: { id: 'rep-1' } });
+  h.refs.screenRef.current = 'rate';
+  let foreground: ((status: string) => void) | undefined;
+  const effects: Array<() => unknown> = [];
+  const hookReact = { useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn, useEffect: (fn: () => unknown) => effects.push(fn) };
+  const hookFile = path.join(mobileRoot, 'src/supabase/useCloudSync.ts');
+  const hookCode = ts.transpileModule(fs.readFileSync(hookFile, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const hookModule = { exports: {} as any };
+  const mockRequire = (name: string): unknown => {
+    if (name === 'react') return hookReact;
+    if (name === 'react-native') return { AppState: { addEventListener: (_: string, fn: (status: string) => void) => { foreground = fn; return { remove() {} }; } } };
+    if (name === './client') return { isSupabaseConfigured: true };
+    if (name === './cloudSyncAuthorization') return require('../src/supabase/cloudSyncAuthorization');
+    if (name === './merge') return { mergeState: (state: unknown) => state };
+    if (name === './sync') return {
+      fetchAccountReconciliation: async () => ({ verified: true, userId: USER_P, sameOwner: true, remote: previousState }),
+      reconcileForegroundState: async () => ({ verified: true, userId: USER_A, sameOwner: false, remote: accountState }),
+      getSyncUserId: async () => h.live.owner,
+      resolveForegroundState: (_state: unknown, result: { remote: unknown }) => result.remote,
+      pushState: async () => {},
+    };
+    throw new Error(`Unexpected hook import ${name}`);
+  };
+  vm.runInNewContext(hookCode, { exports: hookModule.exports, module: hookModule, require: mockRequire, console, setTimeout, clearTimeout }, { filename: hookFile });
+  hookModule.exports.useCloudSync(h.refs.userStateRef.current, (update: any) => {
+    h.refs.userStateRef.current = typeof update === 'function' ? update(h.refs.userStateRef.current) : update;
+  }, false, h.refs.ownerIdRef, h.cloudAuthorization, undefined, undefined, undefined, h.commitCloudOwnerChange);
+  effects.forEach(effect => effect());
+  await flush();
+  assert.strictEqual(h.cloudAuthorization.isVerifiedFor(USER_P), true);
+  assert.ok(foreground);
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_P, ownerIdRef: h.refs.ownerIdRef, userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef, ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => { entered(); await held; await h.saveState(state, owner); },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await started;
+  h.emitSignedIn(USER_A);
+  foreground?.('active');
+  await flush();
+  assert.strictEqual(h.refs.ownerIdRef.current, USER_A, 'actual hook must complete owner adoption');
+  assert.strictEqual(h.rep.bytes, null, 'actual boundary cleanup clears the fake snapshot');
+  const persist = appRootCallback('persistUserState', {
+    persistenceBarrierRef: h.refs.persistenceBarrierRef, ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef, saveUserState: h.saveState,
+  });
+  let persistA: Promise<boolean> | undefined;
+  appRootPersistenceEffect({
+    loading: false, ownerIdRef: h.refs.ownerIdRef,
+    persistUserState: (id: string) => { persistA = persist(id); return persistA; },
+    schedulePersistenceRetry: () => { throw new Error('unexpected persistence retry'); },
+  })();
+  assert.ok(persistA, 'AppRoot persistence effect must queue the adopted owner');
+  release();
+  assert.strictEqual(await saving, false);
+  assert.strictEqual(await persistA, true);
+  const writes = h.storageWrites.filter((write: { key: string }) => write.key === USER_STATE_KEY)
+    .map((write: { value: string }) => JSON.parse(write.value));
+  assert.strictEqual(writes[0].ownerId, USER_P);
+  assert.ok(writes[0].state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.ok(!h.disk().state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.ok([...h.storage.entries()].some(([key, value]: [string, string]) => key !== USER_STATE_KEY && JSON.parse(value).ownerId === USER_P && JSON.parse(value).state.sessions.some((s: { id: string }) => s.id === 'rep-1')), 'the superseded owner rep is kept as a verified copy');
+});
+
+test('sign-in keeps the superseded prior-owner rep as a verified copy after a held write', async () => {
+  const h = createHarness({ previousOwner: USER_P });
+  h.switchLiveSession(USER_P);
+  h.rep.bytes = JSON.stringify({ ...repP, sessionConfig: { id: 'rep-1' } });
+  h.refs.activeRepOwnerRef.current = USER_P;
+  h.refs.screenRef.current = 'rate';
+  let release!: () => void;
+  let entered!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_P,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => {
+      entered();
+      await held;
+      await h.saveState(state, owner);
+    },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await started;
+  h.emitSignedIn(USER_A);
+  const signingIn = h.handleSignedIn({ expectedUserId: USER_A, navigateOnSuccess: false });
+  await flush();
+  assert.ok(h.events.includes('status:syncing'));
+  release();
+  assert.strictEqual(await saving, false);
+  assert.strictEqual(await signingIn, true);
+  await flush();
+  const priorOwnerWrites = h.storageWrites.filter((write: { key: string }) => write.key === USER_STATE_KEY)
+    .map((write: { value: string }) => JSON.parse(write.value))
+    .filter((entry: any) => entry.ownerId === USER_P && entry.state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.strictEqual(priorOwnerWrites.length, 1, 'the old owner rep reached the local primary before adoption');
+  assert.ok([...h.storage.entries()].some(([key, value]: [string, string]) => key !== USER_STATE_KEY && JSON.parse(value).ownerId === USER_P && JSON.parse(value).state.sessions.some((s: { id: string }) => s.id === 'rep-1')), 'the superseded owner rep is kept as a verified copy');
+  assert.strictEqual(h.rep.bytes, null, 'the fake active-rep snapshot was cleared during adoption');
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.ok(!h.disk().state.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.ok(!h.refs.userStateRef.current.sessions.some((session: any) => session.id === 'rep-1'));
+  assert.strictEqual(save.calls.sessionCleared, 0);
+  assert.strictEqual(save.calls.navigations, 0);
+});
+
+
+
+test('same-owner sign-in preserves a local preference edit arriving during cleanup', async () => {
+  const { result, h } = await signIn({
+    sameOwner: true,
+    previousOwner: USER_A,
+    withRep: false,
+    duringCleanup: harness => {
+      const latest = harness.refs.userStateRef.current;
+      harness.refs.userStateRef.current = { ...latest, preferences: { ...latest.preferences, soundEnabled: false } };
+    },
+  });
+  assertAdopted(result, h, 'edit during cleanup', [...previousState.sessions, ...accountState.sessions]);
+  assert.strictEqual(h.disk().state.preferences?.soundEnabled, false);
+  assert.strictEqual(h.refs.userStateRef.current.preferences?.soundEnabled, false);
+});
+
+test('continuous edits during sign-in stop after a bounded retry without restoring stale memory', async () => {
+  let edits = 0;
+  const { result, h } = await signIn({
+    sameOwner: true,
+    previousOwner: USER_A,
+    withRep: false,
+    repeatCleanupHook: true,
+    duringCleanup: harness => {
+      edits++;
+      const latest = harness.refs.userStateRef.current;
+      harness.refs.userStateRef.current = { ...latest, preferences: { ...latest.preferences, focusGoal: `edit-${edits}` } };
+    },
+  });
+  assert.strictEqual(result, false, 'do not claim a stable adoption during continuous edits');
+  assert.strictEqual(edits, 5);
+  assert.strictEqual(h.refs.userStateRef.current.preferences.focusGoal, 'edit-5');
+  assert.ok(!h.events.includes('state:adopted'));
+  assert.ok(!h.events.includes('state:reloaded'));
+  assert.ok(!h.events.some((event: string) => event.startsWith('navigate:') || event.startsWith('rollback:')));
+});
+
 test('sign-in cleanup: a clean boundary adopts the saved account and schedules no retry', async () => {
   const { result, h } = await signIn();
   assertAdopted(result, h, 'clean boundary', accountState.sessions);
@@ -429,20 +856,25 @@ test('sign-in cleanup: same-owner re-sign-in adopts the merged state when the cl
   assert.ok(h.events.includes(`push:${USER_A}`), 'same-owner adoption pushes the merged state');
 });
 
-for (const sameOwner of [false, true]) {
-  test(`sign-in cleanup: ${sameOwner ? 'same' : 'different'} owner is not adopted when rep clear fails`, async () => {
-    const previousOwner = sameOwner ? USER_A : USER_P;
-    const { result, h } = await signIn({ sameOwner, previousOwner, failRepWriteOnce: true });
-    assert.strictEqual(result, false, 'cleanup failure must block sign-in adoption');
-    assert.ok(!h.events.includes('state:adopted'), 'account state must not be adopted');
-    assert.strictEqual(h.disk().ownerId, previousOwner, 'the previous owner must remain saved');
-    assert.deepStrictEqual(h.disk().state, previousState, 'the previous local state must remain intact');
-    assert.strictEqual(h.refs.ownerIdRef.current, previousOwner);
-    assert.deepStrictEqual(h.refs.userStateRef.current, previousState);
-    assert.strictEqual(h.rep.bytes, JSON.stringify(repP));
-    assert.ok(h.events.includes('rollback:verify'), 'the existing sign-in error must be shown through rollback');
+test('sign-in cleanup: same-owner reconciliation retains a stale other-owner rep until cleanup retries', async () => {
+  // Cache and rep are separate records: an earlier account adoption can persist
+  // even if clearing the prior owner's rep and its scheduled retry both fail.
+  const { result, h } = await signIn({
+    sameOwner: true,
+    previousOwner: USER_A,
+    failRepWriteOnce: true,
   });
-}
+  const merged = [...previousState.sessions, ...accountState.sessions];
+  assertAdopted(result, h, 'same owner with stale other-owner rep', merged);
+  assert.ok(!h.events.some((event: string) => event.startsWith('rollback')), 'cleanup failure must not roll back the saved account');
+  assert.strictEqual(h.rep.bytes, JSON.stringify(repP), 'retain the stale rep until cleanup succeeds');
+  assert.strictEqual(h.timers.length, 1, 'schedule one cleanup retry');
+  assert.strictEqual(h.timers[0].ms, 1000);
+  assert.ok(h.events.includes(`push:${USER_A}`), 'push the merged same-owner state');
+  await runTimer(h, 0);
+  assert.strictEqual(h.rep.bytes, null, 'retry clears the stale other-owner rep');
+  assertAdopted(result, h, 'same owner after cleanup retry', merged);
+});
 
 test('sign-in cleanup: a save failure rolls back without adopting or touching the old rep', async () => {
   const { result, h } = await signIn({ failSave: true });
@@ -482,4 +914,43 @@ test('sign-in cleanup: another account going live during the rep clear is never 
   });
   assertRefused(result, h, 'owner changed to B during the rep clear');
   assert.strictEqual(h.refs.authenticatedOwnerIdRef.current, USER_B, 'B stays the live session');
+});
+
+test('a stale rep save whose write lands then reports failure keeps its rep when the next account saves', async () => {
+  const h = createHarness({ previousOwner: USER_P });
+  h.switchLiveSession(USER_P);
+  h.refs.screenRef.current = 'rate';
+  const save = createRepSaveHarness({ integration: {
+    ratingOwnerId: USER_P,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ratingOperationGuard: h.captureRatingGuard(),
+    isAccountBoundaryInProgress: h.isAccountBoundaryInProgress,
+    saveUserState: async (state: unknown, owner: string) => {
+      await h.saveState(state, owner);
+      h.refs.ownerIdRef.current = USER_A;
+      throw new Error('write result unknown');
+    },
+    setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
+  } });
+  const saving = save.save();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.strictEqual(await h.refs.persistenceBarrierRef.current.retry(), true);
+  assert.strictEqual(await saving, false);
+  const persist = appRootCallback('persistUserState', {
+    persistenceBarrierRef: h.refs.persistenceBarrierRef,
+    ownerIdRef: h.refs.ownerIdRef,
+    userStateRef: h.refs.userStateRef,
+    saveUserState: h.saveState,
+  });
+  assert.strictEqual(await persist(USER_A), true);
+  const priorOwnerRepRetained = [...h.storage.entries()].some(([key, value]: [string, string]) => {
+    if (key === USER_STATE_KEY) return false;
+    const copy = JSON.parse(value);
+    return copy.ownerId === USER_P && copy.state.sessions.some((session: { id: string }) => session.id === 'rep-1');
+  });
+  assert.ok(priorOwnerRepRetained, 'the landed rep must be kept as a verified copy');
+  assert.strictEqual(h.disk().ownerId, USER_A);
+  assert.strictEqual(save.calls.navigations, 0);
 });

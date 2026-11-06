@@ -29,6 +29,34 @@ function storageFor(backend: ReturnType<typeof fixture>['backend']): typeof impo
   finally { Module._load = original; if (cached) require.cache[path] = cached; else delete require.cache[path]; }
 }
 
+for (const action of ['primary-keep', 'secondary-keep', 'secondary-delete'] as const) {
+  test(`queued ${action} refuses when the review owner changes`, async () => {
+    const { primary, backup, values, backend } = fixture();
+    const key = action === 'primary-keep' ? primary : `${primary}:preserved:1`;
+    const raw = JSON.stringify(backup);
+    values.set(key, raw);
+    const storage = storageFor(backend);
+    const expected = JSON.parse(raw) as import('../src/storage/legacyBackupStore').LegacyBackup;
+    let release!: () => void;
+    let started!: () => void;
+    const paused = new Promise<void>(resolve => { release = resolve; });
+    const entered = new Promise<void>(resolve => { started = resolve; });
+    const getAllKeys = backend.getAllKeys;
+    backend.getAllKeys = async () => { started(); await paused; return getAllKeys(); };
+    const held = storage.listLegacyCopies();
+    await entered;
+    let current = true;
+    const operation = action === 'primary-keep' ? storage.keepLegacyBackup(expected, () => current)
+      : action === 'secondary-keep' ? storage.keepLegacyCopy(key, expected, () => current)
+      : storage.deleteLegacyCopy(key, expected, () => current);
+    current = false;
+    release();
+    await held;
+    await assert.rejects(operation, /account changed/i);
+    assert.strictEqual(values.get(key), raw);
+  });
+}
+
 test('per-copy storage mutations refuse pending account deletion', async () => {
   const { primary, backup, values, backend } = fixture();
   const key = `${primary}:preserved:1`;

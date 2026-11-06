@@ -7,7 +7,12 @@ import type { LegacyItemCounts } from './legacyBackup';
 export interface LegacyBackupChoices {
   onAdd: () => void;
   onKeepAccountOnly: () => void;
+  onCancel?: () => void;
 }
+
+export type LegacyDialogButton = { text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void };
+/** Presents a review prompt. AppRoot supplies its app-controlled dialog; the default is the native alert. */
+export type LegacyDialogPresenter = (title: string, message: string, buttons: LegacyDialogButton[], options?: { cancelable?: boolean }) => void;
 
 /** Plain-language copy for the old-data prompt (F-058). The user decides; nothing is merged silently. */
 export function legacyBackupPromptText(counts: LegacyItemCounts): { title: string; message: string } {
@@ -35,7 +40,7 @@ export function legacyBackupKeepOnlyConfirmationText(): { title: string; message
 export function showLegacyBackupPrompt(
   backup: LegacyBackup,
   choices: LegacyBackupChoices,
-  showAlert: typeof Alert.alert = Alert.alert,
+  showAlert: LegacyDialogPresenter = Alert.alert,
 ): void {
   const counts = { reps: backup.missingReps, notes: backup.missingNotes };
   const { title, message } = legacyBackupPromptText(counts);
@@ -44,19 +49,19 @@ export function showLegacyBackupPrompt(
     message,
     [
       { text: 'Add to my account', onPress: choices.onAdd },
-      { text: 'Keep my account only', style: 'destructive', onPress: () => confirmKeepOnly(choices.onKeepAccountOnly, showAlert) },
+      { text: 'Keep my account only', style: 'destructive', onPress: () => confirmKeepOnly(choices.onKeepAccountOnly, showAlert, choices.onCancel) },
     ],
     { cancelable: false },
   );
 }
 
-function confirmKeepOnly(onKeepAccountOnly: () => void, showAlert: typeof Alert.alert): void {
+function confirmKeepOnly(onKeepAccountOnly: () => void, showAlert: LegacyDialogPresenter, onCancel?: () => void): void {
   const { title, message } = legacyBackupKeepOnlyConfirmationText();
   showAlert(
     title,
     message,
     [
-      { text: 'Cancel', style: 'cancel' },
+      { text: 'Cancel', style: 'cancel', onPress: onCancel },
       { text: 'Delete all old copies', style: 'destructive', onPress: onKeepAccountOnly },
     ],
     { cancelable: false },

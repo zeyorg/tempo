@@ -1,3 +1,52 @@
+# TEM-335 local-data continuation
+
+## Current verification queue (2026-11-06)
+
+- [x] Re-run all rate-tag modes: tag, serial and safety pass; the forced boundary case remains red and its ordinary reachability is not established.
+- [x] Verify the sign-out pending-write gate and retry with the real in-memory persistence barrier; the full suite reports 2113 passed, 0 failed, exit 0. This is not native or cross-runtime evidence.
+- [ ] Assess the current rep-save and preserved-copy changes with independent read-only reviews; act on any concrete, reproducible findings before claiming completion.
+- [ ] Resolve or accurately document the remaining boundary and recovery limits without weakening the forced-boundary assertions or enabling deletion.
+
+## Current continuation
+
+Dialog implementation sequence from independent review: first prove notification/operation ordering and stale actions with a simulated lifecycle; then replace all old-copy alerts, confirmations and notices with one existing-style Modal while retaining exact reviewed bytes and confirmation copy. Track busy operations synchronously, coalesce notifications until settlement, and use distinct review, auth and adopted-owner generations. Cover initial auth resolution, auth-only and cache-only A-to-B-to-A, Add-generated notifications, failures and confirmations. The dialog cannot cancel already-dispatched storage operations or prove cross-runtime atomicity. Do not filter foreign copies or add deletion paths.
+
+- [ ] Replace the native-alert copy review with the approved single app-controlled dialog. Reuse `buildLegacyCopyReview` and the existing house modal/button; cover confirmation, mismatch and errors without overlapping dialogs.
+- [ ] Bind review and in-flight Add authority to synchronous owner-transition generations, including both `useCloudSync` adoption assignments and AppRoot hydration, sign-in and sign-out assignments. Test A-to-B-to-A using actual transition callbacks, not only directly flipped refs. Generation guards cannot revoke dispatched writes; preserve existing storage checks and separately test those limits.
+- [ ] Coalesce copy notifications while a dialog or operation is active, wait for the operation to settle, invalidate stale actions, then list copies again. Test Add's own notification, retries, multiple notifications and every confirmation path.
+
+- [x] Read the goal contract and refresh linked Linear issues; preserve the dirty worktree and current safety boundaries.
+- [ ] Trace unreadable active-rep callers and prove a verified-copy design with failure and owner-bound tests before integrating it.
+- [ ] Investigate the rate-tag boundary failure and advance safe TEM-324 work without weakening assertions.
+- [ ] Implement the approved copy-review rearm only with tests for owner changes, notifications and in-flight operations; retain copies.
+- [ ] Run focused and full checks, independently review changes, and record remaining approval and verification gates.
+
+Scope: continue TEM-324, TEM-325, TEM-326 and TEM-331 in the existing authorized worktree. Preserve existing edits and all copies. Account deletion and destructive recovery remain disabled; purchases, legal work, remote writes, installs, commits and devices are excluded. The owner subsequently permitted subagents; use read-only independent review where useful.
+
+- [x] Fetch all four current issues and trace the actual callers before prioritizing synthetic failures.
+- [x] TEM-324: inventory state/snapshot/owner writers and reproduce all four harness modes; record the distinction between forced boundaries and actual callbacks. Full authority cutover remains open.
+- [ ] TEM-324: repair demonstrated safe local-data defects with focused regression-first tests; retain retries, pending-save locks and owner checks.
+- [ ] TEM-325: verify support-only recovery, retained-copy behavior and availability. Record removed synthetic regressions as superseded by the user's test audit, not repaired storage guarantees. Retain archives pending approved policy.
+- [ ] TEM-326: verify stable per-copy review, unreadable deferral, confirmations, save-before-publication, current owner/copy checks and retry preservation; repair demonstrated gaps.
+- [ ] TEM-331: verify disabled deletion and fail-closed unknown outcomes. Repair safe local-only gaps without enabling deletion or touching providers; document dependent server/support/device gates.
+- [x] Verify the scoped repairs with targeted regressions, full mobile suite, lint, app/test typechecks, final diff and independent review. All four issue-level completion gates remain open as recorded below.
+
+## Current acceptance reconciliation
+
+TEM-324 is partial: rep retry/locking exists, but adoption/cross-runtime and full writer coordination are unproven. The optional harness bindings are repaired: tag/serial/safety pass; forced boundary remains red with no verified matching-owner caller path. Same-owner stale adoption during cleanup is repaired for the tested interleaving.
+
+TEM-325 is contained, not implemented as a safe destructive reset. No production caller reaches clearLocalUserStateForRecovery. Earlier issue demands for unchanged synthetic tests were superseded locally by the user's explicit test-by-test rewrite/removal authorization; do not equate the green suite with those historical guarantees.
+
+TEM-326 is partial: per-copy UI and confirmed Add exist. Main prompt callbacks, source-copy identity and marking verification have been repaired; cross-runtime and durable interruption rules remain open. TEM-324 remains an integration dependency for broad concurrent-write guarantees.
+
+TEM-331 remains disabled and depends on TEM-325/TEM-329 plus authoritative server outcome and support gates. No external or device operations are approved.
+
+## Review
+
+Implemented and verified a scoped repair pass. Full suite: 1922 passed, 0 failed; lint/app typecheck and test typecheck pass. Fixed stale copy callbacks and source identity, primary mark verification, distinct replacement rollback, reset/tombstone resurrection, and same-owner stale adoption during cleanup. Independent final review found no new must-fix regression in these repairs. The optional tag/serial/safety modes pass; forced boundary still fails and remains unconfirmed as an app journey. Broader transactional ownership, cross-runtime/restart guarantees and deletion/recovery contracts remain open. See tasks/tem335-local-data-status.md for every criterion and remaining next checks.
+
+---
+
 # TEM-201 Visuals & Imagery Checklist
 
 ## Review findings repair (current)

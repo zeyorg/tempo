@@ -48,6 +48,31 @@ test('changed owner refuses the merge even on a matching retry', () => {
   assert.deepStrictEqual(merge(latest, 'owner-a', 'owner-b', rep), { status: 'owner-changed' });
 });
 
+test('rep save refuses a rep deleted in the latest account state', () => {
+  const latest = { ...state(), sessionTombstones: [{ id: rep.id, deletedAt: 100 }] };
+  const before = JSON.stringify(latest);
+  assert.deepStrictEqual(merge(latest, 'owner-a', 'owner-a', rep), { status: 'conflict' });
+  assert.strictEqual(JSON.stringify(latest), before);
+});
+
+test('rep save respects the latest account history reset cutoff', () => {
+  const latest = { ...state(), sessionHistoryResetAt: 100 };
+  for (const startTime of [99, 100]) {
+    assert.deepStrictEqual(merge(latest, 'owner-a', 'owner-a', { ...rep, startTime }), { status: 'conflict' });
+  }
+  assert.strictEqual(merge(latest, 'owner-a', 'owner-a', { ...rep, startTime: 101 }).status, 'merged');
+});
+
+test('an unrelated deletion does not block saving a new rep', () => {
+  const latest = { ...state(), sessionTombstones: [{ id: 'another-rep', deletedAt: 100 }] };
+  const result = merge(latest, 'owner-a', 'owner-a', rep);
+  assert.strictEqual(result.status, 'merged');
+  if (result.status === 'merged') {
+    assert.deepStrictEqual(result.state.sessions, [rep]);
+    assert.deepStrictEqual(result.state.sessionTombstones, latest.sessionTombstones);
+  }
+});
+
 test('merging creates a new state without mutating either input', () => {
   const latest = state();
   const inputRep = { ...rep, reflectionTags: [...rep.reflectionTags!] };

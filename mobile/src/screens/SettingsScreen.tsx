@@ -228,6 +228,9 @@ export function SettingsView({
   feedbackOwnerId,
   onSubmitFeedback,
   onOpenProductFeedback,
+  archivedCopies,
+  onLoadArchivedCopies,
+  onHideArchivedCopies,
 }: {
   userState: UserState;
   onUpdatePreferences: (next: UserPreferences) => void;
@@ -258,6 +261,9 @@ export function SettingsView({
   feedbackOwnerId: string | null;
   onSubmitFeedback: (text: string, expectedOwnerId: string) => Promise<FeedbackResult>;
   onOpenProductFeedback?: () => void;
+  archivedCopies?: { key: string; sessionCount: number }[] | null;
+  onLoadArchivedCopies?: () => void;
+  onHideArchivedCopies?: () => void;
 }) {
   const prefs = userState.preferences || {};
   const premium = isPremiumUser(prefs, hasPremiumEntitlement);
