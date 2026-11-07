@@ -46,7 +46,7 @@ export function useCloudSync(
   // Owner cleanup receives the commit callback so state is adopted inside its
   // final synchronous success path, not after another fallible owner check.
   onDifferentAccountAdopted?: () => void,
-  onAccountOwnerChanging?: (userId: string, commit: () => void) => void | Promise<void>,
+  onAccountOwnerChanging?: (userId: string, commit: () => boolean, nextState: UserState) => void | Promise<void>,
 ) {
   const pullStartedRef = useRef(false);
   // Gates all pushes until the first pull has settled, so a fresh device can't
@@ -94,7 +94,7 @@ export function useCloudSync(
             verifiedRevision,
             userId,
             getSyncUserId,
-            commit => onAccountOwnerChanging(userId, commit),
+            commit => onAccountOwnerChanging(userId, commit, remote),
             commitAdoption,
           );
           if (!committed) return;
@@ -202,7 +202,7 @@ export function useCloudSync(
               verifiedRevision,
               result.userId,
               getSyncUserId,
-              commit => onAccountOwnerChanging(result.userId, commit),
+              commit => onAccountOwnerChanging(result.userId, commit, result.remote),
               commitAdoption,
             );
             if (!committed) return;
