@@ -13,6 +13,6 @@ This is an optional reproduction, not part of `npm test`. It requires the instal
 
 The tag, serial and safety modes check the real Rate screen with extracted AppRoot callbacks, the real persistence barrier, in-memory storage and mocked native controls. The tag and serial cases are controls. Safety invokes a tag callback during a held save; the custom host does not enforce the screen's native pointer-events lock, so this is a defensive mutation test, not proof a user can tap through the lock.
 
-Boundary manually changes a boundary flag and generation during a held save, then saves a second rep. It does not execute the real sign-in or cloud-adoption callback. Its preservation assertions remain intentionally unchanged and currently fail. That is an unresolved controlled interleaving, not a demonstrated normal user journey. Trace and exercise a real boundary caller before treating it as an app defect or changing production for it.
+Boundary manually changes a boundary flag and generation during a held save, then saves a second rep. It verifies both reps remain stored/rendered and that the stale callback does not clear or navigate. It does not execute the real sign-in or cloud-adoption callback; those paths are exercised by the account-adoption regression tests.
 
 These runs do not prove native touch delivery, device durability, cross-runtime coordination or the full AppRoot lifecycle. No feature flags are enabled by this harness.

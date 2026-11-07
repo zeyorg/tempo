@@ -75,16 +75,22 @@ export async function commitOwnerChangeAfterCleanup(
   revision: number,
   expectedUserId: string,
   getCurrentUserId: () => Promise<string | null>,
-  cleanup: (commit: () => void) => void | Promise<void>,
-  commit: () => void,
+  cleanup: (commit: () => boolean) => void | Promise<void>,
+  commit: () => boolean | void,
 ): Promise<boolean> {
   if (!await isCurrentAuthorizedUser(authorization, revision, expectedUserId, getCurrentUserId)) return false;
 
   let committed = false;
   await cleanup(() => {
-    if (committed) return;
+    if (committed) return true;
+    // Cleanup may have awaited storage or native work after the initial check.
+    // Only the same verified session may publish the new account state.
+    if (!authorization.isCurrentRevision(revision) || !authorization.isVerifiedFor(expectedUserId)) return false;
+    // The owner can also have changed outside this authorization revision.
+    // Let the actual adoption callback decline without verifying the wrong owner.
+    if (commit() === false) return false;
     committed = true;
-    commit();
+    return true;
   });
   return committed;
 }

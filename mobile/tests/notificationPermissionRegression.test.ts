@@ -139,8 +139,10 @@ function remoteWriterCode(): string {
 function remoteWriterScenario(initialNotificationsEnabled: boolean | undefined) {
   let state: any = { preferences: initialNotificationsEnabled === undefined ? {} : { notificationsEnabled: initialNotificationsEnabled }, sessions: [] };
   const notificationPreferenceGenerationRef = { current: 0 };
+  const userStateRef = { current: state };
   const scope = {
-    setUserState: (update: any) => { state = typeof update === 'function' ? update(state) : update; },
+    userStateRef,
+    setUserStateRaw: (update: any) => { state = update; },
     notificationPreferenceGenerationRef,
   };
   const write = Function(...Object.keys(scope), remoteWriterCode())(...Object.values(scope));

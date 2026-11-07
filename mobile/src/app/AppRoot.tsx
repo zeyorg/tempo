@@ -60,6 +60,7 @@ import {
 } from '../shared/types';
 import {
   type CacheOwner,
+  archiveUserStateSnapshot,
   cancelLocalAccountReset,
   completeLocalAccountDeletion,
   completeLocalAccountReset,
@@ -1111,7 +1112,8 @@ function TempoApp() {
     targetOwner: ActiveRepOwner,
     force = false,
     knownPersisted?: PersistedActiveRep | null,
-    commit?: () => void,
+    commit?: () => boolean | void,
+    prepareCommit?: () => Promise<void>,
   ) => {
     const expectedAuthenticatedOwner = typeof targetOwner === 'string' && targetOwner !== 'legacy-unknown'
       ? targetOwner
@@ -1138,6 +1140,20 @@ function TempoApp() {
         throw new Error('Authenticated owner changed during active-rep cleanup.');
       }
     };
+    const prepareForStableCommit = async (initiallyPrepared?: UserState): Promise<UserState | undefined> => {
+      let preparedSource = initiallyPrepared;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (prepareCommit && preparedSource !== userStateRef.current) {
+          await prepareCommit();
+          preparedSource = userStateRef.current;
+        }
+        // The auth lookup itself yields: an outgoing edit arriving during it
+        // must be archived before the synchronous owner commit can run.
+        await requireCurrentBoundaryOwner();
+        if (!prepareCommit || preparedSource === userStateRef.current) return preparedSource;
+      }
+      throw new Error('Previous account kept changing during adoption.');
+    };
     const boundaryAlreadyInProgress = activeRepBoundaryInProgressRef.current;
     if ((boundaryAlreadyInProgress || activeRepBoundaryPreflightRef.current) && !force) {
       throw new Error('An active account boundary is already in progress.');
@@ -1146,6 +1162,7 @@ function TempoApp() {
       throw new Error('An active-rep owner preflight is already in progress.');
     }
     activeRepBoundaryPreflightRef.current = true;
+    const boundaryCacheOwner = ownerIdRef.current;
     try {
       let persisted: PersistedActiveRep | null;
       try {
@@ -1164,7 +1181,10 @@ function TempoApp() {
       const memoryOnlyRepMatchesTarget = persisted === null &&
         shouldPreserveInMemoryActiveRepForAccountBoundary(memoryOwner, targetOwner, staleRecovery?.ownerId);
       if ((snapshotMatchesTarget && memoryMatchesTarget && recoveryMatchesTarget) || memoryOnlyRepMatchesTarget) {
-        commit?.();
+        if (prepareCommit) {
+          await prepareForStableCommit();
+        }
+        if (commit?.() === false) throw new Error('Account adoption was superseded.');
         return;
       }
 
@@ -1189,6 +1209,24 @@ function TempoApp() {
       }
       await requireCurrentBoundaryOwner();
 
+      // Confirm the outgoing owner's latest edits before clearing the active
+      // rep or navigating away. A failed archive must leave the rep recoverable.
+      let preparedSource: UserState | undefined;
+      if (prepareCommit) {
+        try {
+          preparedSource = await prepareForStableCommit();
+        } catch (error) {
+          if (activityId) {
+            try {
+              await restoreLiveActivityPushAfterFailedAccountChange(activityId, accountChangeRollback);
+            } catch (restoreError) {
+              console.warn('[tempo] Live Activity row rollback failed:', restoreError instanceof Error ? restoreError.message : restoreError);
+            }
+          }
+          throw error;
+        }
+      }
+
       let clearError: unknown;
       const clearSnapshot = force || !snapshotMatchesTarget;
       const bumpGeneration = () => {
@@ -1201,6 +1239,7 @@ function TempoApp() {
           ? latestSnapshot
           : persisted;
         let snapshotCompensated = false;
+        let finalPreparationFailed = false;
         bumpGeneration();
         try {
           await archiveActiveRepOwnedByOther(targetOwner);
@@ -1220,19 +1259,40 @@ function TempoApp() {
             snapshotCompensated = true;
             throw new Error('Authenticated owner changed during active-rep cleanup.');
           }
+          // A local edit can land while clearing the old owner's rep. Archive
+          // that last edit before the owner commit, after the final async clear.
+          if (prepareCommit) {
+            try {
+              preparedSource = await prepareForStableCommit(preparedSource);
+            } catch (error) {
+              finalPreparationFailed = true;
+              throw error;
+            }
+          }
+          if (commit?.() === false) {
+            finalPreparationFailed = true;
+            throw new Error('Account adoption was superseded.');
+          }
         } catch (error) {
           if (error instanceof UnconfirmedAccountDeletionError) showActiveRepWriteFailure(error);
           if (force && error instanceof UnconfirmedAccountDeletionError) throw error;
           if (!force) {
             try {
               if (snapshotToRestore && !snapshotCompensated) {
-                await restoreActiveRepSnapshotForCurrentOwner({
+                const restored = await restoreActiveRepSnapshotForCurrentOwner({
                   snapshotOwner: snapshotToRestore.ownerId,
                   getCacheOwnerId: () => ownerIdRef.current,
                   getObservedOwnerId: () => authenticatedOwnerIdRef.current,
                   getLiveOwnerId: getLiveOwner,
                   restore: () => writeActiveRepForCurrentOwner(snapshotToRestore),
                 });
+                // An outgoing-owner rep is deliberately ineligible for the
+                // current-owner restore guard once sign-in has switched auth.
+                // If a *late* archive failed, the cache still belongs to the
+                // outgoing owner, so restore its snapshot before declining.
+                if (!restored && finalPreparationFailed && ownerIdRef.current === boundaryCacheOwner && await isBoundaryOwnerCurrent()) {
+                  await writeActiveRep(snapshotToRestore);
+                }
               }
             } catch (restoreError) {
               console.warn('[tempo] active rep snapshot rollback failed:', restoreError instanceof Error ? restoreError.message : restoreError);
@@ -1248,6 +1308,7 @@ function TempoApp() {
           clearError = error;
         }
       } else {
+        if (commit?.() === false) throw new Error('Account adoption was superseded.');
         bumpGeneration();
       }
       if (activityId) {
@@ -1267,7 +1328,6 @@ function TempoApp() {
       setPlanDraft(null);
       if (currentScreen === 'timer' || currentScreen === 'rate' || currentScreen === 'unfinishedRep') setScreen('dashboard');
       if (clearError) throw clearError;
-      commit?.();
     } finally {
       if (!boundaryAlreadyInProgress && activeRepBoundaryInProgressRef.current) {
         setActiveRepBoundaryInProgress(false);
@@ -1752,22 +1812,82 @@ function TempoApp() {
     invalidateCloudSyncAuthorization();
   }, []);
 
-  const commitCloudOwnerChange = useCallback((userId: string, commit: () => void) => {
-    return clearActiveRepForAccountBoundary(userId, false, undefined, () => {
-      cancelTrialReminderAfterAccountChange(userId, false);
-      commit();
-    });
+  const commitCloudOwnerChange = useCallback(async (userId: string, commit: () => boolean, nextState: UserState) => {
+    const previousOwner = ownerIdRef.current;
+    let incomingPrimaryAttempted = false;
+    const barrier = persistenceBarrierRef.current;
+    if (barrier.hasRetainedFailure() || !await barrier.runExact(async () => {})) {
+      throw new Error('Previous account changes are not persisted.');
+    }
+    if (ownerIdRef.current !== previousOwner) return;
+    const persistInitialAdoption = async () => {
+      if (barrier.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
+      const archiveInitial = async () => {
+        if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+        await archiveUserStateSnapshot(userStateRef.current, previousOwner);
+      };
+      let prepared: boolean;
+      try {
+        prepared = await barrier.runExact(archiveInitial);
+      } catch (error) {
+        barrier.discard(archiveInitial);
+        throw error;
+      }
+      if (!prepared) throw new Error('Account cache was not durably saved.');
+    };
+    await persistInitialAdoption();
+    const prepareCommit = async () => {
+      if (barrier.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
+      const persistFinalAdoption = async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+          const source = userStateRef.current;
+          await saveUserState(source, previousOwner);
+          await archiveUserStateSnapshot(source, previousOwner);
+          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+          if (source === userStateRef.current) {
+            // The outgoing owner can still edit while the incoming write is pending.
+            incomingPrimaryAttempted = true;
+            await saveUserState(nextState, userId);
+            if (source === userStateRef.current) return;
+          }
+        }
+        throw new Error('Previous account kept changing during adoption.');
+      };
+      let prepared: boolean;
+      try {
+        prepared = await barrier.runExact(persistFinalAdoption);
+      } catch (error) {
+        barrier.discard(persistFinalAdoption);
+        throw error;
+      }
+      if (!prepared) throw new Error('Previous account edits could not be archived.');
+    };
+    try {
+      return await clearActiveRepForAccountBoundary(userId, false, undefined, () => {
+        if (ownerIdRef.current !== previousOwner) return false;
+        if (!commit() || ownerIdRef.current !== userId) return false;
+        cancelTrialReminderAfterAccountChange(userId, false);
+        return true;
+      }, prepareCommit);
+    } finally {
+      // A failed owner/session check may leave the incoming primary on disk even
+      // though the in-memory account never changed. Restore the outgoing owner.
+      if (incomingPrimaryAttempted && ownerIdRef.current === previousOwner) {
+        await saveUserState(userStateRef.current, previousOwner);
+      }
+    }
   }, [cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary]);
 
   // Remote opt-outs must invalidate reminder grants captured earlier. Remote opt-ins must not cancel them.
   const setUserStateFromRemote = useCallback((update: UserState | ((prev: UserState) => UserState)) => {
-    setUserState(prev => {
-      const next = typeof update === 'function' ? update(prev) : update;
-      if (next.preferences?.notificationsEnabled === false && prev.preferences?.notificationsEnabled !== false) {
-        notificationPreferenceGenerationRef.current += 1;
-      }
-      return next;
-    });
+    const previous = userStateRef.current;
+    const next = typeof update === 'function' ? update(previous) : update;
+    if (next.preferences?.notificationsEnabled === false && previous.preferences?.notificationsEnabled !== false) {
+      notificationPreferenceGenerationRef.current += 1;
+    }
+    userStateRef.current = next;
+    setUserStateRaw(next);
   }, []);
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
@@ -1995,7 +2115,14 @@ function TempoApp() {
       await rollbackIncompleteSignIn(token, signedInUserId);
       return false;
     }
+    let incomingPrimaryAttempted = false;
+    const restoreUncommittedIncomingCache = async () => {
+      if (!incomingPrimaryAttempted || ownerIdRef.current !== previousOwner) return;
+      await saveUserState(userStateRef.current, previousOwner);
+      incomingPrimaryAttempted = false;
+    };
     const reloadSavedState = async () => {
+      await restoreUncommittedIncomingCache();
       const result = await hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current);
       if (result.status !== 'loaded') {
         if (result.status === 'unreadable') setUnreadableUserStateError(result.error);
@@ -2021,18 +2148,52 @@ function TempoApp() {
     let saved = false;
     const save = async () => {
       saved = false;
-      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token) return;
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || ownerIdRef.current !== previousOwner) return;
       const source = userStateRef.current;
       const next = sameOwner ? mergeState(source, remote) : remote;
-      await saveUserState(next, userId);
+      if (!sameOwner) await archiveUserStateSnapshot(source, previousOwner);
+      else await saveUserState(next, userId);
       savedState = next;
       savedSource = source;
       saved = true;
     };
+    let prepareCommitFailed = false;
+    const prepareSignInCommit = async () => {
+      if (sameOwner) return;
+      try {
+        if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
+        const persistFinalAdoption = async () => {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+            const prior = userStateRef.current;
+            await saveUserState(prior, previousOwner);
+            await archiveUserStateSnapshot(prior, previousOwner);
+            if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+            if (prior === userStateRef.current) {
+              incomingPrimaryAttempted = true;
+              await saveUserState(savedState, userId);
+              if (prior === userStateRef.current) return;
+            }
+          }
+          throw new Error('Prior account kept changing during adoption.');
+        };
+        let prepared: boolean;
+        try {
+          prepared = await persistenceBarrierRef.current.runExact(persistFinalAdoption);
+        } catch (error) {
+          persistenceBarrierRef.current.discard(persistFinalAdoption);
+          throw error;
+        }
+        if (!prepared) throw new Error('Account cache was not durably saved.');
+      } catch (error) {
+        prepareCommitFailed = true;
+        throw error;
+      }
+    };
     let adopted = false;
     const commitSignInAdoption = () => {
-      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || ownerIdRef.current !== previousOwner) return;
-      if (sameOwner && userStateRef.current !== savedSource) return;
+      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) return false;
+      if (sameOwner && userStateRef.current !== savedSource) return false;
       const next = savedState;
       adopted = true;
       cloudSyncAuthorizationRef.current.verify(userId);
@@ -2058,53 +2219,81 @@ function TempoApp() {
         setCloudSyncStatus({ kind: 'synced' });
       }
       if (navigateOnSuccess) navigate('profile', 'back');
+      return true;
     };
     // A same-owner edit during cleanup invalidates the saved snapshot, not the edit.
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
-        await reloadSavedState();
-        return false;
-      }
-      try {
-        if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('A previous local save is pending.');
-        if (!await persistenceBarrierRef.current.runExact(save) || !saved) throw new Error('Local state is not ready to save.');
-      } catch (error) {
-        persistenceBarrierRef.current.discard(save);
-        if (persistenceBarrierRef.current.hasPending()) schedulePersistenceRetry();
-        console.warn('[tempo] verified account cache save failed:', error instanceof Error ? error.message : error);
-        await rollbackIncompleteSignIn(token, signedInUserId, true);
-        return false;
-      }
-      if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
-        await reloadSavedState();
-        return false;
-      }
-      try {
-        await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption);
-      } catch (error) {
-        console.warn('[tempo] prior account active rep cleanup failed:', error instanceof Error ? error.message : error);
-        // shortcut: uses the auth listener's observed owner, not a live session read (the sign-in invariant forbids an await here), so a session read error still adopts; upgrade with a live re-check.
-        if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) {
+    try {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
           await reloadSavedState();
           return false;
         }
-        commitSignInAdoption();
-        if (adopted) setTimeout(() => {
-          if (signInTokenRef.current !== token || ownerIdRef.current !== userId || isAccountBoundaryInProgress()) return;
-          void clearActiveRepForAccountBoundary(userId).catch(retryError => {
-            console.warn('[tempo] prior account active rep cleanup retry failed:', retryError instanceof Error ? retryError.message : retryError);
-          });
-        }, 1000);
+        try {
+          if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('A previous local save is pending.');
+          if (!await persistenceBarrierRef.current.runExact(save) || !saved) throw new Error('Local state is not ready to save.');
+        } catch (error) {
+          persistenceBarrierRef.current.discard(save);
+          if (persistenceBarrierRef.current.hasPending()) schedulePersistenceRetry();
+          console.warn('[tempo] verified account cache save failed:', error instanceof Error ? error.message : error);
+          await rollbackIncompleteSignIn(token, signedInUserId, true);
+          return false;
+        }
+        if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner) {
+          await reloadSavedState();
+          return false;
+        }
+        try {
+          await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption, prepareSignInCommit);
+        } catch (error) {
+          console.warn('[tempo] prior account active rep cleanup failed:', error instanceof Error ? error.message : error);
+          if (prepareCommitFailed) {
+            await rollbackIncompleteSignIn(token, signedInUserId, true);
+            return false;
+          }
+          // Cleanup may have failed before it read the live session. Check it
+          // again before the fallback adoption, even if no auth event arrived.
+          if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) {
+            await reloadSavedState();
+            return false;
+          }
+          try {
+            let stable = false;
+            for (let retry = 0; retry < 5; retry++) {
+              await prepareSignInCommit();
+              const preparedSource = userStateRef.current;
+              const liveOwner = await getSyncUserId().catch(() => null);
+              if (liveOwner !== userId || authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) return false;
+              if (preparedSource === userStateRef.current) {
+                stable = true;
+                break;
+              }
+            }
+            if (!stable) throw new Error('Previous account kept changing during adoption.');
+          } catch (saveError) {
+            console.warn('[tempo] prior account archive failed:', saveError instanceof Error ? saveError.message : saveError);
+            await rollbackIncompleteSignIn(token, signedInUserId, true);
+            return false;
+          }
+          commitSignInAdoption();
+          if (adopted) setTimeout(() => {
+            if (signInTokenRef.current !== token || ownerIdRef.current !== userId || isAccountBoundaryInProgress()) return;
+            void clearActiveRepForAccountBoundary(userId).catch(retryError => {
+              console.warn('[tempo] prior account active rep cleanup retry failed:', retryError instanceof Error ? retryError.message : retryError);
+            });
+          }, 1000);
+        }
+        if (adopted) return true;
+        if (!sameOwner || userStateRef.current === savedSource) {
+          await reloadSavedState();
+          return false;
+        }
       }
-      if (adopted) return true;
-      if (!sameOwner || userStateRef.current === savedSource) {
-        await reloadSavedState();
-        return false;
-      }
+      // Continuous edits must not cause an unbounded adoption loop or restore stale memory.
+      setCloudSyncStatus({ kind: 'error' });
+      return false;
+    } finally {
+      await restoreUncommittedIncomingCache();
     }
-    // Continuous edits must not cause an unbounded adoption loop or restore stale memory.
-    setCloudSyncStatus({ kind: 'error' });
-    return false;
   }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
@@ -2938,11 +3127,35 @@ function TempoApp() {
       savedSession.outcome = guardCleanOutcome(savedSession.outcome, savedSession, refusedCleanFallback(activeSession.outcome, savedSession));
       const status = getRepStatus(savedSession);
       let isFirstQualifyingRep = false;
+      let shouldMarkOvertimeReassuranceSeen = false;
       let newlyCompleted: ReturnType<typeof syncChallengeProgress>['newlyCompleted'] = [];
       const durableOwnerId = ratingOwnerId;
       let mergeRejected = false;
       let publicationStopped = false;
       let transientNoticeShown = false;
+      // A confirmed write remains part of this owner's history even if the
+      // screen/rep generation changes while AsyncStorage is completing it.
+      // Keep the current memory edits and deletion markers authoritative.
+      const reconcileConfirmedRep = () => {
+        if (ownerIdRef.current !== durableOwnerId) return;
+        const current = userStateRef.current;
+        const merge = mergeRepSave(current, durableOwnerId, ownerIdRef.current, savedSession);
+        if (merge.status !== 'merged' && merge.status !== 'unchanged') return;
+        // The durable save includes progression and first-rep preferences. A
+        // stale screen must retain those effects when it restores the rep into
+        // newer in-memory edits, or a later save could erase them from disk.
+        const { state: synced } = syncChallengeProgress(merge.state);
+        const reconciled = prepareUserState(current, {
+          ...synced,
+          preferences: {
+            ...(synced.preferences || {}),
+            ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
+            ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+          },
+        });
+        userStateRef.current = reconciled;
+        setUserStateRaw(reconciled);
+      };
       try {
         const save = persistenceBarrierRef.current.runExact(async () => {
           for (let attempt = 0; attempt < 5; attempt++) {
@@ -2974,7 +3187,7 @@ function TempoApp() {
               );
               return;
             }
-            const shouldMarkOvertimeReassuranceSeen =
+            shouldMarkOvertimeReassuranceSeen =
               !latest.preferences?.hasSeenOvertimeReassurance && didSessionGoOverTarget(savedSession);
             isFirstQualifyingRep =
               !savedSession.isManual &&
@@ -2998,6 +3211,7 @@ function TempoApp() {
             const durableState = prepareUserState(latest, nextState);
             await saveUserState(durableState, durableOwnerId);
             if (!isCurrentOperation()) {
+              reconcileConfirmedRep();
               publicationStopped = true;
               return;
             }
@@ -3008,6 +3222,7 @@ function TempoApp() {
               memoryChangedSinceMerge: userStateRef.current !== latest,
             });
             if (publication === 'owner-changed' || publication === 'boundary') {
+              if (publication === 'boundary') reconcileConfirmedRep();
               publicationStopped = true;
               return;
             }

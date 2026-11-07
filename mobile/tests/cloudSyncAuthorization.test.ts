@@ -95,6 +95,23 @@ test('account adoption commits only after cleanup finishes and only once', async
   assert.strictEqual(commitCount, 1);
 });
 
+test('an owner change that declines the commit must not report a successful adoption', async () => {
+  const authorization = createCloudSyncAuthorization();
+  authorization.verify('account-b');
+  const revision = authorization.captureRevision();
+  let commitCalls = 0;
+  const committed = await commitOwnerChangeAfterCleanup(
+    authorization,
+    revision,
+    'account-b',
+    async () => 'account-b',
+    async commit => { commit(); },
+    () => { commitCalls += 1; return false; },
+  );
+  assert.strictEqual(commitCalls, 1);
+  assert.strictEqual(committed, false, 'a refused adoption cannot verify the owner');
+});
+
 test('a stale owner prevents account cleanup and adoption commit', async () => {
   const authorization = createCloudSyncAuthorization();
   authorization.verify('account-b');
@@ -112,6 +129,36 @@ test('a stale owner prevents account cleanup and adoption commit', async () => {
 
   assert.strictEqual(committed, false);
   assert.strictEqual(cleanupCount, 0);
+  assert.strictEqual(commitCount, 0);
+});
+
+test('authorization invalidated while cleanup is pending prevents a late commit', async () => {
+  const authorization = createCloudSyncAuthorization();
+  authorization.verify('account-b');
+  const revision = authorization.captureRevision();
+  let finishCleanup!: () => void;
+  let cleanupStarted!: () => void;
+  const cleanupReached = new Promise<void>(resolve => { cleanupStarted = resolve; });
+  const cleanupDelay = new Promise<void>(resolve => { finishCleanup = resolve; });
+  let commitCount = 0;
+
+  const pending = commitOwnerChangeAfterCleanup(
+    authorization,
+    revision,
+    'account-b',
+    async () => 'account-b',
+    async commit => {
+      cleanupStarted();
+      await cleanupDelay;
+      commit();
+    },
+    () => { commitCount += 1; },
+  );
+  await cleanupReached;
+  authorization.invalidate();
+  finishCleanup();
+
+  assert.strictEqual(await pending, false);
   assert.strictEqual(commitCount, 0);
 });
 

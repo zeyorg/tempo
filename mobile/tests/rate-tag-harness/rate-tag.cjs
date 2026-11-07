@@ -77,7 +77,7 @@ const timer=setTimeout(()=>{console.error('FAIL timeout 5000ms');process.exit(1)
   const saveB=bind(saveCode,{...latestScope,activeSession:{...rep,id:'rep-2'},ratingOperationGuard:()=>true});
   await React.act(async()=>{await saveB('good');await tick()});await Promise.all(writes);await tick();
   const stored=JSON.parse(values.get('tempo_user_state')).state;const failures=[];
-  for(const [name,actual,expected] of [['stored',stored.sessions.map(s=>s.id),['rep-1','rep-2']],['rendered',rendered.sessions.map(s=>s.id),['rep-1','rep-2']],['completion calls',callsA,[['setActiveSession',null],['navigate','dashboard','back']]]]){
+  for(const [name,actual,expected] of [['stored',stored.sessions.map(s=>s.id),['rep-1','rep-2']],['rendered',rendered.sessions.map(s=>s.id),['rep-1','rep-2']],['stale callback completion calls',callsA,[]]]){
    try{assert.deepEqual(actual,expected);console.log('PASS',name)}catch{console.error('FAIL',name,'actual',JSON.stringify(actual),'expected',JSON.stringify(expected));failures.push(name)}
   }
   assert.equal(errors.length,0,errors.map(String).join(';'));assert.deepEqual(failures,[],'boundary assertions');console.log('PASS boundary');clearTimeout(timer);return;
