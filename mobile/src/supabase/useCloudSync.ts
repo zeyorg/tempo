@@ -43,9 +43,11 @@ export function useCloudSync(
   onOwnershipVerified?: (userId: string) => void,
   onStatusChange?: (status: CloudSyncStatus) => void,
   // Fired when a verified, current reconciliation adopts a different account.
-  // Owner cleanup receives the commit callback so state is adopted inside its
-  // final synchronous success path, not after another fallible owner check.
-  onDifferentAccountAdopted?: () => void,
+  // Receives the adopted remote state -- for a different owner the adoption is
+  // wholesale, so this is the committed state. Owner cleanup receives the
+  // commit callback so state is adopted inside its final synchronous success
+  // path, not after another fallible owner check.
+  onDifferentAccountAdopted?: (nextState: UserState) => void,
   onAccountOwnerChanging?: (userId: string, commit: () => boolean, nextState: UserState) => void | Promise<void>,
 ) {
   const pullStartedRef = useRef(false);
@@ -83,10 +85,10 @@ export function useCloudSync(
         const verifiedRevision = cloudSyncAuthorization.captureRevision();
         grantedRevision = verifiedRevision;
         const commitAdoption = () => {
-          if (!sameOwner) onDifferentAccountAdopted?.();
           setUserState(prev => (sameOwner ? mergeState(prev, remote) : remote));
           ownerIdRef.current = userId;
           finishStatusOperation(statusOperation, { kind: 'synced' });
+          if (!sameOwner) onDifferentAccountAdopted?.(remote);
         };
         if (ownerIdRef.current !== userId && onAccountOwnerChanging) {
           const committed = await commitOwnerChangeAfterCleanup(
@@ -191,10 +193,10 @@ export function useCloudSync(
           const verifiedRevision = cloudSyncAuthorization.captureRevision();
           grantedRevision = verifiedRevision;
           const commitAdoption = () => {
-            if (!result.sameOwner) onDifferentAccountAdopted?.();
             ownerIdRef.current = result.userId;
             setUserState(prev => resolveForegroundState(prev, result));
             finishStatusOperation(statusOperation, { kind: 'synced' });
+            if (!result.sameOwner) onDifferentAccountAdopted?.(result.remote);
           };
           if (ownerIdRef.current !== result.userId && onAccountOwnerChanging) {
             const committed = await commitOwnerChangeAfterCleanup(

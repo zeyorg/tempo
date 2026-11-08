@@ -44,9 +44,12 @@ test('account replacement bumps before reconciliation', () => {
   assertInOrder(body, 'bumpReminderGeneration();', 'applyReminderReconciliation(');
 });
 
-test('deletion bumps before reconciliation', () => {
+test('deletion routes through the owner-guarded reconciliation after the boundary clears', () => {
   const body = section('const handleDeleteAccount', '// Deep-link handler');
-  assertInOrder(body, 'bumpReminderGeneration();', 'applyReminderReconciliation(freshState.preferences');
+  const boundaryClear = body.lastIndexOf('setActiveRepBoundaryInProgress(false);');
+  const reconcile = body.indexOf('reconcileNotificationsAfterAccountReplace(freshState);');
+  assert.ok(boundaryClear >= 0 && reconcile > boundaryClear, 'deletion must queue after the account boundary clears');
+  assert.doesNotMatch(body, /applyReminderReconciliation\(/);
 });
 
 test('launch and foreground await pending cancellation sweep before reminder reconciliation', () => {

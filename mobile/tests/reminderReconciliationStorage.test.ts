@@ -26,6 +26,7 @@ const AsyncStorageMock = {
   getItem: async (key: string) => (activeStore.has(key) ? activeStore.get(key)! : null),
   setItem: async (key: string, value: string) => { activeStore.set(key, value); },
   removeItem: async (key: string) => { activeStore.delete(key); },
+  getAllKeys: async () => [...activeStore.keys()],
 };
 
 Module._load = function reminderStorageLoad(request: string, parent: unknown, isMain: boolean) {
@@ -35,6 +36,7 @@ Module._load = function reminderStorageLoad(request: string, parent: unknown, is
 
 const {
   getPendingReminderCancellation,
+  hasPendingReminderCancellationInMemory,
   setPendingReminderCancellation,
 } = require('../src/storage/reminderReconciliation');
 
@@ -105,6 +107,42 @@ test('the pending-cancellation marker round-trips through device-local storage',
   assert.strictEqual(await getPendingReminderCancellation(), true);
   await setPendingReminderCancellation(false);
   assert.strictEqual(await getPendingReminderCancellation(), false);
+});
+
+test('a durable marker write failure keeps an in-process retry signal without claiming durability', async () => {
+  activeStore = new Map();
+  await setPendingReminderCancellation(false);
+  const originalSet = AsyncStorageMock.setItem;
+  AsyncStorageMock.setItem = async () => { throw new Error('storage unavailable'); };
+  try {
+    await assert.rejects(setPendingReminderCancellation(true), /storage unavailable/);
+    assert.strictEqual(hasPendingReminderCancellationInMemory(), true, 'the failure must keep retry intent in this process');
+    assert.strictEqual(await getPendingReminderCancellation(), false, 'durable storage itself is unchanged');
+  } finally {
+    AsyncStorageMock.setItem = originalSet;
+  }
+  await setPendingReminderCancellation(true);
+  assert.strictEqual(hasPendingReminderCancellationInMemory(), true);
+  assert.strictEqual(await getPendingReminderCancellation(), true);
+  await setPendingReminderCancellation(false);
+  assert.strictEqual(hasPendingReminderCancellationInMemory(), false);
+  assert.strictEqual(await getPendingReminderCancellation(), false);
+});
+
+test('a failed durable clear keeps the in-process retry signal instead of reporting cleanup', async () => {
+  activeStore = new Map();
+  await setPendingReminderCancellation(true);
+  const originalRemove = AsyncStorageMock.removeItem;
+  AsyncStorageMock.removeItem = async () => { throw new Error('storage unavailable'); };
+  try {
+    await assert.rejects(setPendingReminderCancellation(false), /storage unavailable/);
+    assert.strictEqual(hasPendingReminderCancellationInMemory(), true);
+    assert.strictEqual(await getPendingReminderCancellation(), true, 'the durable marker was not removed');
+  } finally {
+    AsyncStorageMock.removeItem = originalRemove;
+  }
+  await setPendingReminderCancellation(false);
+  assert.strictEqual(hasPendingReminderCancellationInMemory(), false);
 });
 
 // F-011: a failure on one device must never be erased by an unrelated

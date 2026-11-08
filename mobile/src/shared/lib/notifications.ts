@@ -3,7 +3,7 @@ import { ScheduledRep, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
-import { recordPendingRecurringCancel, sweepPendingRecurringCancels } from './pendingNativeCancels';
+import { clearPendingRecurringCancels, recordPendingRecurringCancel, sweepPendingRecurringCancels } from './pendingNativeCancels';
 
 let cached: any = null;
 let loadingNotifications: Promise<any> | null = null;
@@ -11,8 +11,21 @@ const DAILY_REMINDER_PREFIX = 'tempo-daily-';
 const REP_REMINDER_PREFIX = 'tempo-rep-';
 let reminderGeneration = 0;
 let recurringCancelPending = false;
+// Identifiers whose cancellation failed AND whose durable retry record could
+// not be written. Kept in this process so a failed marker write does not turn
+// into silent cleanup; the next sweep retries the cancellation and re-records.
+const unrecordedRecurringCancelIds = new Set<string>();
 
 export function bumpReminderGeneration(): void { reminderGeneration++; }
+
+async function cancelRecurringRequest(N: any, id: string): Promise<boolean> {
+  try {
+    await N.cancelScheduledNotificationAsync(id);
+  } catch {
+    return false;
+  }
+  return await isRecurringRequestGone(N, id);
+}
 
 async function scheduleCurrentReminder(N: any, request: any, generation: number, isCurrent?: () => boolean): Promise<boolean> {
   if (generation !== reminderGeneration || (isCurrent && !isCurrent())) return false;
@@ -20,17 +33,9 @@ async function scheduleCurrentReminder(N: any, request: any, generation: number,
   if (generation !== reminderGeneration || (isCurrent && !isCurrent())) return false;
   const id = await N.scheduleNotificationAsync(request);
   if (generation === reminderGeneration && (!isCurrent || isCurrent())) return true;
-  try {
-    await N.cancelScheduledNotificationAsync(id);
-  } catch {
-    console.warn('[notifications] Failed to cancel stale reminder');
-    recurringCancelPending = true;
-    try {
-      const storage = (await import('@react-native-async-storage/async-storage')).default;
-      await recordPendingRecurringCancel(storage, id);
-    } catch {
-      console.warn('[notifications] Failed to record stale reminder');
-    }
+  if (!await cancelRecurringRequest(N, id)) {
+    console.warn('[notifications] Failed to confirm stale reminder cancellation');
+    await recordRecurringCancelFailures([id]);
   }
   return false;
 }
@@ -40,12 +45,25 @@ export async function sweepPendingRecurringReminderCancels(): Promise<boolean> {
   const N = await getNotifs();
   if (!N) return false;
   const storage = (await import('@react-native-async-storage/async-storage')).default;
-  const cleared = await sweepPendingRecurringCancels(storage, async id => {
-    await N.cancelScheduledNotificationAsync(id);
-    return true;
-  });
-  recurringCancelPending = !cleared;
-  return cleared;
+  const cleared = await sweepPendingRecurringCancels(storage, id => cancelRecurringRequest(N, id));
+  let inMemoryCleared = true;
+  for (const id of [...unrecordedRecurringCancelIds]) {
+    if (await cancelRecurringRequest(N, id)) {
+      unrecordedRecurringCancelIds.delete(id);
+      continue;
+    }
+    inMemoryCleared = false;
+    // Try once more to persist so a restart can recover it; keep it in memory
+    // either way until cancellation is confirmed.
+    try {
+      await recordPendingRecurringCancel(storage, id);
+      unrecordedRecurringCancelIds.delete(id);
+    } catch {
+      // Still unrecorded; the next sweep retries both steps.
+    }
+  }
+  recurringCancelPending = !cleared || !inMemoryCleared;
+  return !recurringCancelPending;
 }
 
 async function getNotifs() {
@@ -178,6 +196,37 @@ function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: numb
   return requests;
 }
 
+// A resolved native cancellation call is not proof the request is gone: iOS
+// forwards the removal and can resolve before it lands, and a concurrent
+// schedule can reuse the identifier. "Confirmed" here means the platform's own
+// scheduled list no longer contains it, which is the strongest evidence the
+// notification API exposes. Anything unconfirmed stays durably queued for the
+// recurring sweep instead of being reported as cleaned up.
+async function isRecurringRequestGone(N: any, identifier: string): Promise<boolean> {
+  try {
+    const remaining = await N.getAllScheduledNotificationsAsync();
+    return !remaining.some((request: { identifier?: string }) => request?.identifier === identifier);
+  } catch {
+    return false;
+  }
+}
+
+async function recordRecurringCancelFailures(identifiers: string[]): Promise<void> {
+  if (identifiers.length === 0) return;
+  recurringCancelPending = true;
+  for (const identifier of identifiers) unrecordedRecurringCancelIds.add(identifier);
+  try {
+    const storage = (await import('@react-native-async-storage/async-storage')).default;
+    for (const identifier of identifiers) {
+      await recordPendingRecurringCancel(storage, identifier);
+      unrecordedRecurringCancelIds.delete(identifier);
+    }
+  } catch {
+    // The in-memory fence still blocks scheduling until a later sweep succeeds.
+    console.warn('[notifications] Failed to record stale reminder');
+  }
+}
+
 // Returns whether every matching request was actually cancelled -- callers that
 // need to know cancellation truly succeeded (not just "didn't throw") depend on
 // this being accurate rather than swallowed (F-011/F-145).
@@ -189,18 +238,47 @@ async function cancelReminderFamilies(N: any, prefixes: string[]): Promise<boole
     console.warn('[notifications] Failed to enumerate scheduled notifications');
     return false;
   }
-  let allCancelled = true;
-  for (const request of scheduled) {
-    if (prefixes.some(prefix => request.identifier.startsWith(prefix))) {
-      try {
-        await N.cancelScheduledNotificationAsync(request.identifier);
-      } catch {
-        console.warn('[notifications] Failed to cancel a scheduled notification');
-        allCancelled = false;
-      }
+  const matching = scheduled.filter(request => prefixes.some(prefix => request.identifier.startsWith(prefix)));
+  const unconfirmed = new Set<string>();
+  for (const request of matching) {
+    try {
+      await N.cancelScheduledNotificationAsync(request.identifier);
+    } catch {
+      console.warn('[notifications] Failed to cancel a scheduled notification');
+      unconfirmed.add(request.identifier);
     }
   }
-  return allCancelled;
+  // Confirm the whole family too: a request that appeared while we were
+  // cancelling, a resolved-but-not-removed request, or an enumeration that
+  // cannot prove removal must not be reported as cleanup, and must keep
+  // retrying until it is actually gone.
+  let confirmed = true;
+  try {
+    const remaining = await N.getAllScheduledNotificationsAsync();
+    for (const request of remaining) {
+      if (prefixes.some(prefix => request.identifier.startsWith(prefix))) unconfirmed.add(request.identifier);
+    }
+  } catch {
+    // Without a successful post-cancel enumeration there is no evidence of
+    // cleanup, even when the pre-cancel set was empty.
+    confirmed = false;
+    for (const request of matching) unconfirmed.add(request.identifier);
+  }
+  if (unconfirmed.size > 0) await recordRecurringCancelFailures([...unconfirmed]);
+  if (confirmed) {
+    const matchingIds = new Set(matching.map(request => request.identifier));
+    for (const id of matchingIds) {
+      if (!unconfirmed.has(id)) unrecordedRecurringCancelIds.delete(id);
+    }
+    try {
+      const storage = (await import('@react-native-async-storage/async-storage')).default;
+      await clearPendingRecurringCancels(storage, id => matchingIds.has(id) && !unconfirmed.has(id));
+    } catch {
+      // A stale record only costs one extra sweep; leave it rather than risk
+      // deleting a record this call did not prove clear.
+    }
+  }
+  return confirmed && unconfirmed.size === 0;
 }
 
 export async function scheduleDailyReminders(
