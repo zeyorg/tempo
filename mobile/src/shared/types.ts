@@ -17,6 +17,18 @@ export type RepOutcome = 'completed' | 'returned' | 'failed';
 export type EscapeRoute = 'None' | 'Phone' | 'Short-form content' | 'Email' | 'Fatigue' | 'Anxiety' | 'Task switching' | 'Other';
 export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climber' | 'Scattered-Starter';
 
+/**
+ * Durable intent to make the one ambient App Store rating request for a rep.
+ * Stored with the owner that earned it so a later account can never spend it.
+ */
+export interface PendingRatingRequest {
+  ownerId: string | null;
+  authenticatedOwnerId: string | null;
+  sessionId: string;
+  appVersion: string;
+  queuedAt: number;
+}
+
 export interface PauseBlock {
   // Legacy-only: AppState pauses remain readable in history; current writers emit urge or valid.
   type: 'urge' | 'valid' | 'background';
@@ -181,6 +193,11 @@ export interface UserPreferences {
   ratingPrompted?: boolean; // set the instant the native rating request is made (TEM-132); no callback confirms it was shown
   ratingPromptedAt?: number; // epoch ms of the last ratingPrompted call; gates the cooldown before it can fire again
   ratingPromptedVersion?: string; // app version in which the native rating request was last made
+  // Owner-bound review intent (TEM-330). Committed inside the same durable state
+  // write as the qualifying rep and cleared only after the native request
+  // resolves, so an interrupted request is retried on the next launch. A retry
+  // can make a duplicate request; that tradeoff is deliberate and recorded.
+  pendingRatingRequest?: PendingRatingRequest;
   // Pro-only: user-edited pre-rep ritual checklist (add/remove/reorder items).
   // Undefined or empty falls back to the default focus ritual checklist.
   customRitualItems?: RitualItem[];

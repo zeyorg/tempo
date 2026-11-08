@@ -1,6 +1,10 @@
 // A first-rep primer is queued while the celebration is on screen. A queued primer must not
-// show for an account other than the one that earned it. Runs the real callbacks extracted from
-// AppRoot.tsx against synthetic owner state. Not a mounted React or native check.
+// show for an account other than the one that earned it, and the celebration it was queued
+// behind must not complete for that other account either. Runs the real callbacks extracted
+// from AppRoot.tsx against synthetic owner state. Not a mounted React or native check.
+//
+// TEM-330: dismissal and completion are bound to the celebration's owner + receipt, so the
+// stale paths below now stop at the owner fence instead of falling through to the rating tail.
 import fs from 'fs';
 import path from 'path';
 
@@ -8,6 +12,7 @@ declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 const ts = require('typescript');
+const { canPresentCelebration, isCelebrationReceiptCurrent } = require('../src/shared/lib/celebrationOwnership');
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
@@ -48,6 +53,22 @@ function session(owner: string) {
   const primerShown: boolean[] = [];
   const setPrimerQueued = (value: boolean) => { primerQueued = value; };
   const setPrimerShown = (value: boolean) => { primerShown.push(value); };
+  let receiptSequence = 0;
+  const nextCelebrationReceipt = (sessionId: string | null) => ({
+    id: ++receiptSequence,
+    ownerId: ownerIdRef.current,
+    authenticatedOwnerId: ownerIdRef.current,
+    sessionId,
+  });
+  let celebration: any = null;
+  let levelUp: any = null;
+  let pendingChallengeCelebration: any = null;
+  const celebrate = () => {
+    celebration = { receipt: nextCelebrationReceipt('rep-1'), outcome: 'completed' };
+    levelUp = null;
+    pendingChallengeCelebration = null;
+  };
+  celebrate();
   const queueScope = {
     isCurrentOperation: () => true,
     userStateRef,
@@ -62,33 +83,48 @@ function session(owner: string) {
     authenticatedOwnerIdRef,
     isAccountBoundaryInProgress: () => boundaryInProgress,
   };
-  const dismissScope = {
-    celebration: { outcome: 'clean' },
-    setCelebration: () => {},
-    pendingChallengeCelebration: null,
-    setPendingChallengeCelebration: () => {},
-    fireHaptic: () => {},
-    playSound: () => {},
-    userStateRef,
-    notifPrimerPendingRef,
-    notifPrimerPendingOwnerRef,
-    setNotifPrimerPending: setPrimerQueued,
-    setShowNotificationPrimer: setPrimerShown,
-    levelUp: null,
-    setLevelUpPhase: () => {},
-    fireRatingPromptIfPending: () => { ratingCalls++; },
-  };
   return {
     ownerIdRef,
     authenticatedOwnerIdRef,
     userStateRef,
     setBoundary: (active: boolean) => { boundaryInProgress = active; },
+    signInAs(nextOwner: string | null) {
+      ownerIdRef.current = nextOwner;
+      authenticatedOwnerIdRef.current = nextOwner;
+    },
+    celebrate,
     queue() {
       bind(queueCallback, { ...queueScope, expectedOwnerId: ownerIdRef.current, requestGeneration: notificationEnabledRequestGenerationRef.current, notificationEnabledRequestGenerationRef })(false);
       notifPrimerPendingRef.current = primerQueued;
     },
-    dismiss() {
-      bind(dismissCallback, dismissScope)();
+    dismiss(receiptId?: number) {
+      bind(dismissCallback, {
+        celebration,
+        setCelebration: (next: any) => { celebration = typeof next === 'function' ? next(celebration) : next; },
+        pendingChallengeCelebration,
+        setPendingChallengeCelebration: (next: any) => { pendingChallengeCelebration = next; },
+        fireHaptic: () => {},
+        playSound: () => {},
+        userStateRef,
+        notifPrimerPendingRef,
+        notifPrimerPendingOwnerRef,
+        setNotifPrimerPending: setPrimerQueued,
+        setShowNotificationPrimer: setPrimerShown,
+        levelUp,
+        setLevelUpPhase: () => {},
+        fireRatingPromptIfPending: () => { ratingCalls++; },
+        nextCelebrationReceipt,
+        ownerIdRef,
+        authenticatedOwnerIdRef,
+        isAccountBoundaryInProgress: () => boundaryInProgress,
+        readCelebrationOwnerState: () => ({
+          ownerId: ownerIdRef.current,
+          authenticatedOwnerId: authenticatedOwnerIdRef.current,
+          boundaryInProgress,
+        }),
+        isCelebrationReceiptCurrent,
+        canPresentCelebration,
+      })(receiptId ?? celebration?.receipt.id);
     },
     primerShown: () => primerShown,
     ratingCalls: () => ratingCalls,
@@ -99,11 +135,10 @@ function session(owner: string) {
 test('a queued primer is dropped when the owner id changes before the celebration dismisses', () => {
   const app = session('a');
   app.queue();
-  app.ownerIdRef.current = 'b';
+  app.signInAs('b');
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), [], 'the primer must not show for the next account');
-  assert.equal(app.primerQueued(), false, 'the stale queued flag is cleared');
-  assert.equal(app.ratingCalls(), 1, 'dismissal follows the no-primer path, so the rating is still decided');
+  assert.equal(app.ratingCalls(), 0, 'a stale celebration never reaches the rating tail');
 });
 
 test('a queued primer is dropped when only the authenticated owner changes before dismissal', () => {
@@ -112,18 +147,29 @@ test('a queued primer is dropped when only the authenticated owner changes befor
   app.authenticatedOwnerIdRef.current = 'b';
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), []);
-  assert.equal(app.primerQueued(), false);
-  assert.equal(app.ratingCalls(), 1);
+  assert.equal(app.ratingCalls(), 0);
 });
 
-test('a queued primer is dropped while an account boundary is in progress at dismissal', () => {
+test('a queued primer is held while an account boundary is in progress at dismissal', () => {
+  const app = session('a');
+  app.queue();
+  app.setBoundary(true);
+  app.dismiss();
+  assert.deepStrictEqual(app.primerShown(), [], 'nothing completes mid-boundary');
+  assert.equal(app.ratingCalls(), 0);
+});
+
+test('a failed boundary that rolls back does not stall the celebration or its primer', () => {
   const app = session('a');
   app.queue();
   app.setBoundary(true);
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), []);
-  assert.equal(app.primerQueued(), false);
-  assert.equal(app.ratingCalls(), 1);
+  // The boundary fails and rolls back to the same owner, so the celebration can finish.
+  app.setBoundary(false);
+  app.dismiss();
+  assert.deepStrictEqual(app.primerShown(), [true]);
+  assert.equal(app.ratingCalls(), 0);
 });
 
 test('a queued primer still shows for the same account, and the rating waits for the primer', () => {
@@ -147,8 +193,8 @@ test('a queued primer still shows for the same account after an unrelated prefer
 test('a primer queued by the next account shows for that account', () => {
   const app = session('a');
   app.queue();
-  app.ownerIdRef.current = 'b';
-  app.authenticatedOwnerIdRef.current = 'b';
+  app.signInAs('b');
+  app.celebrate();
   app.queue();
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), [true]);
@@ -162,4 +208,16 @@ test('a same-account boundary that finishes before dismissal keeps the queued pr
   app.setBoundary(false);
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), [true]);
+});
+
+test('a stale receipt id cannot dismiss the celebration that replaced it', () => {
+  const app = session('a');
+  const staleReceiptId = 1;
+  app.celebrate();
+  app.queue();
+  app.dismiss(staleReceiptId);
+  assert.deepStrictEqual(app.primerShown(), [], 'the superseded callback did nothing');
+  assert.equal(app.ratingCalls(), 0);
+  app.dismiss();
+  assert.deepStrictEqual(app.primerShown(), [true], 'the live receipt still dismisses');
 });

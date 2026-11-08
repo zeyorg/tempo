@@ -60,5 +60,7 @@ test('AppRoot: level-up secondary-reward fold and setLevelUp are one consolidate
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const ifCount = (saveRating.match(/if \(levelUpPayload\)/g) || []).length;
   assert.strictEqual(ifCount, 1);
-  assert.ok(saveRating.indexOf('setLevelUp(levelUpPayload);') < saveRating.indexOf('} else if (newlyCompleted.length > 0) {'));
+  const setLevelUpAt = saveRating.indexOf('setLevelUp({ payload: levelUpPayload, receipt: celebrationReceipt });');
+  assert.ok(setLevelUpAt >= 0, 'the level-up is queued with the rep receipt');
+  assert.ok(setLevelUpAt < saveRating.indexOf('} else if (newlyCompleted.length > 0) {'));
 });

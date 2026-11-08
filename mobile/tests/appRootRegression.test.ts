@@ -1585,7 +1585,12 @@ test('all newly-completed challenges are surfaced, not just the first', () => {
   // Both the staminaLabel-folding path and the queued-celebration path join
   // every newly-completed challenge's name, not just newlyCompleted[0].
   assert.ok(saveRating.includes("newlyCompleted.map(challenge => challenge.name).join(', ')"));
-  assert.ok(saveRating.includes("setPendingChallengeCelebration({ name: newlyCompleted.map(challenge => challenge.name).join(', ') });"));
+  assert.ok(saveRating.includes('setPendingChallengeCelebration({'));
+  assert.ok(saveRating.includes("name: newlyCompleted.map(challenge => challenge.name).join(', '),"));
+  // The follow-up carries the receipt of the rep that earned it (TEM-330).
+  const queueStart = saveRating.indexOf('setPendingChallengeCelebration({');
+  const queue = saveRating.slice(queueStart, saveRating.indexOf('});', queueStart));
+  assert.ok(queue.includes('receipt: celebrationReceipt'), 'the follow-up shares the rep receipt');
   // Guard against regressing back to only ever reading the first completed challenge.
   assert.ok(!saveRating.includes('newlyCompleted[0]'));
 });
@@ -1754,16 +1759,26 @@ test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arr
   assert.ok(deps.includes('hasPremiumEntitlement'));
 });
 
-test('rating prompt wiring waits for the durable rep save and records its app version', () => {
+test('owner-bound rating intent commits with the qualifying rep and survives restart', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const durableAt = saveRating.indexOf('await saveUserState(durableState, durableOwnerId)');
+  const intentAt = saveRating.indexOf('createPendingRatingRequest(');
+  const writeAt = saveRating.indexOf('pendingRatingRequest: pendingRatingIntent');
   const saveAt = saveRating.indexOf('setUserStateRaw(durableState)');
-  const queueAt = saveRating.indexOf('shouldQueueAppStoreRating(');
-  const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const dashboardTab'));
+  const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const startRepBlock'));
 
   assert.ok(saveAt >= 0);
   assert.ok(durableAt >= 0 && durableAt < saveAt, 'local state updates follow durable persistence');
-  assert.ok(queueAt > saveAt, 'rating decision follows the durable save');
+  assert.ok(intentAt >= 0, 'the intent is created inside the rep save');
+  assert.ok(intentAt < durableAt, 'the intent is committed in the same durable write as the rep');
+  assert.ok(writeAt >= 0 && writeAt < durableAt, 'the intent is part of the saved preferences');
+  assert.ok(saveRating.includes('ownerPairForCacheOwner(durableOwnerId)'),
+    'the intent pair is derived from the durable cache owner, never an unsettled auth observation');
+  assert.ok(!saveRating.includes('ratingAuthenticatedOwnerId'));
+  assert.ok(!saveRating.includes('setRatingPromptPending'), 'the intent is no longer memory-only');
+  assert.match(fire, /pendingRatingRequest\?\.sessionId === intent\.sessionId/);
   assert.match(fire, /ratingPromptedVersion: APP_VERSION/);
+  assert.match(fire, /pendingRatingRequest: undefined/);
   assert.match(fire, /}, 2000\);/, 'preserve the post-celebration delay');
+  assert.match(appRoot, /isRestartRatingRetry\(intent, appSessionStartedAtRef\.current\)/);
 });

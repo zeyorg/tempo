@@ -45,7 +45,15 @@ import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation, syncTrialReminderForSubscription } from '../shared/lib/trialReminder';
 import { playSound, preloadSound } from '../shared/lib/sounds';
 import { setHapticsEnabled } from '../shared/lib/haptics';
-import { requestAppStoreRating, shouldQueueAppStoreRating } from '../shared/lib/rating';
+import { requestAppStoreRating, shouldQueueAppStoreRating, shouldRequestAppStoreRating } from '../shared/lib/rating';
+import {
+  canPresentCelebration,
+  isCelebrationReceiptCurrent,
+  resolveCelebrationReceipt,
+  type CelebrationOwnerState,
+  type CelebrationReceipt,
+} from '../shared/lib/celebrationOwnership';
+import { createPendingRatingRequest, isPendingRatingOwnerCurrent, isRestartRatingRetry, ownerPairForCacheOwner, resolvePendingRatingRequest } from '../shared/lib/ratingIntent';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
 import { submitFeedbackForCurrentOwner, type FeedbackResult } from '../shared/lib/feedback';
@@ -55,6 +63,7 @@ import {
   EarlyEndReason,
   EscapeRoute,
   PauseBlock,
+  PendingRatingRequest,
   ReflectionTag,
   RepOutcome,
   RitualItem,
@@ -390,6 +399,11 @@ function TempoApp() {
     setUserStateAndRef(prepared);
   }, [prepareUserState, setUserStateAndRef]);
   const notificationPreferenceGenerationRef = useRef(0);
+  // TEM-330: one in-flight rating request per durable intent, plus the launch
+  // instant that separates "queued this session" from "survived a restart".
+  const ratingRequestInFlightRef = useRef<string | null>(null);
+  const appSessionStartedAtRef = useRef(Date.now());
+  const ratingRestartRetryAttemptedRef = useRef<string | null>(null);
   // Which account the local cache currently belongs to (TEM-243 guard against
   // one account's data blending into another when signing into a different
   // account on the same device). Null = explicitly local-only; legacy-unknown
@@ -1034,6 +1048,8 @@ function TempoApp() {
     cloudSyncObservedSyncingRef.current = true;
   }, []);
   const [activeSession, setActiveSession] = useState<Partial<SessionData> | null>(null);
+  const activeSessionRef = useRef(activeSession);
+  activeSessionRef.current = activeSession;
   // Present only for the one render where AppRoot resumes a rep/reset that
   // survived a cold relaunch (TEM-251) -- seeds TimerView's live in-progress
   // state (pause/urge/target) that `activeSession` alone can't carry, since
@@ -1048,9 +1064,13 @@ function TempoApp() {
   // Ritual's onStart, once the rep truly begins, not at the initial tap.
   const pendingSessionFromTomorrowsTaskRef = useRef(false);
   const pendingRepStartSourceRef = useRef<RepStartSource>('planned');
-  const [celebration, setCelebration] = useState<{ outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
-  const [levelUp, setLevelUp] = useState<LevelUpPayload | null>(null);
+  // Every celebration carries the owner that earned it plus a receipt id, so a
+  // stale timer/press can never dismiss or complete a newer moment (TEM-330).
+  const [celebration, setCelebration] = useState<{ receipt: CelebrationReceipt; outcome: CelebrationOutcome; session?: SessionData; personalBest?: PersonalBest | null; stats?: { durationLabel?: string; urgesHandledLabel?: string; todayCountLabel?: string; staminaLabel?: string; staminaLabelIsLevelProgress?: boolean; levelSegments?: { completed: number; required: number }; personalBestDetected?: boolean } } | null>(null);
+  const [levelUp, setLevelUp] = useState<{ payload: LevelUpPayload; receipt: CelebrationReceipt } | null>(null);
   const [levelUpPhase, setLevelUpPhase] = useState<'none' | 'glow' | 'milestone'>('none');
+  const levelUpReceiptIdRef = useRef<number | null>(null);
+  levelUpReceiptIdRef.current = levelUp?.receipt.id ?? null;
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const dayKey = useLocalDayKey();
@@ -1111,7 +1131,6 @@ function TempoApp() {
   // overwritten just because the OS blocks delivery right now; this is only
   // used to let Settings truthfully explain why reminders aren't arriving.
   const [notificationsPermissionBlocked, setNotificationsPermissionBlocked] = useState(false);
-  const [ratingPromptPending, setRatingPromptPending] = useState<(() => boolean) | null>(null);
   const [transitionType, setTransitionType] = useState<TransitionType>('forward');
   // Email of the current permanent account, or null when anonymous/signed-out.
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
@@ -1128,18 +1147,130 @@ function TempoApp() {
   // At most one follow-up celebration is ever queued, so a single pending
   // value beats a queue class -- but a rep can complete more than one
   // challenge at once (e.g. multi-device sync), so `name` carries every
-  // completed challenge's name, comma-joined.
+  // completed challenge's name, comma-joined. It keeps the receipt of the rep
+  // that earned it so it can never surface for a later owner (TEM-330).
   const [pendingChallengeCelebration, setPendingChallengeCelebration] =
-    useState<{ name: string } | null>(null);
-  // Tracks whether a celebration overlay is currently on screen. The first-rep
-  // permission check that decides whether to show the notification primer is
-  // async and can resolve after the celebration has already dismissed (F-071);
-  // reading this ref lets that resolution show the primer immediately instead
-  // of queuing it for a later, unrelated rep's celebration to surface.
+    useState<{ name: string; receipt: CelebrationReceipt } | null>(null);
+  // Monotonic receipt source. A new id means "a new earned moment", so any
+  // callback captured for the old id is stale by construction.
+  const celebrationReceiptSequenceRef = useRef(0);
+  const nextCelebrationReceipt = useCallback((sessionId: string | null): CelebrationReceipt => {
+    // Derive the observed identity from the durable cache owner. The cache owner
+    // only changes on a committed adoption or reset, so this cannot mint a
+    // half-switched A/null or A/B pair if an auth event lands mid-save.
+    const ownerId = ownerIdRef.current;
+    return {
+      id: ++celebrationReceiptSequenceRef.current,
+      ownerId,
+      authenticatedOwnerId: ownerId === 'legacy-unknown' ? null : ownerId,
+      sessionId,
+    };
+  }, []);
+  const readCelebrationOwnerState = useCallback((): CelebrationOwnerState => ({
+    ownerId: ownerIdRef.current,
+    authenticatedOwnerId: authenticatedOwnerIdRef.current,
+    boundaryInProgress: isAccountBoundaryInProgress(),
+  }), [isAccountBoundaryInProgress]);
+  // The cache owner is the verified owner of local state; the auth owner is the
+  // observed identity. Both must agree before anything earned by one account is
+  // shown, and never while a boundary is mid-transition.
+  const celebrationOwnerState = readCelebrationOwnerState();
+  const celebrationVisible = celebration !== null
+    && canPresentCelebration(celebration.receipt, celebrationOwnerState);
+  const levelUpVisible = levelUp !== null
+    && canPresentCelebration(levelUp.receipt, celebrationOwnerState);
+  const pendingChallengeVisible = pendingChallengeCelebration !== null
+    && canPresentCelebration(pendingChallengeCelebration.receipt, celebrationOwnerState);
+  // Tracks whether a celebration overlay is actually on screen for the current
+  // owner. The first-rep permission check that decides whether to show the
+  // notification primer is async and can resolve after the celebration has
+  // already dismissed (F-071); reading this ref lets that resolution show the
+  // primer immediately instead of queuing it for a later, unrelated rep's
+  // celebration to surface. A celebration hidden for another owner does not
+  // count as active.
   const celebrationOverlayActiveRef = useRef(false);
   useEffect(() => {
-    celebrationOverlayActiveRef.current = celebration !== null || levelUpPhase !== 'none' || pendingChallengeCelebration !== null;
-  }, [celebration, levelUpPhase, pendingChallengeCelebration]);
+    celebrationOverlayActiveRef.current = celebrationVisible
+      || (levelUpVisible && levelUpPhase !== 'none')
+      || pendingChallengeVisible;
+  }, [celebrationVisible, levelUpVisible, levelUpPhase, pendingChallengeVisible]);
+
+  // Settle receipts after an account boundary. A failed sign-out rollback keeps
+  // the earning owner, so the same celebration returns instead of stalling. A
+  // settled adoption that kept the earned rep (guest adoption, same-owner
+  // re-sign-in) rebinds the receipt to the new owner. A replaced account's state
+  // no longer holds that rep, so its celebration is discarded rather than shown
+  // to whoever is signed in now. (TEM-330)
+  useEffect(() => {
+    if (!celebration && !levelUp && !pendingChallengeCelebration) return;
+    const current = readCelebrationOwnerState();
+    if (current.boundaryInProgress) return;
+    const repStillExists = (sessionId: string | null) => sessionId !== null
+      && userStateRef.current.sessions.some(session => session.id === sessionId);
+    const receipts = [
+      celebration?.receipt,
+      levelUp?.receipt,
+      pendingChallengeCelebration?.receipt,
+    ].filter((receipt): receipt is CelebrationReceipt => receipt !== undefined && receipt !== null);
+    const resolved = new Map<number, CelebrationReceipt | null>();
+    for (const receipt of receipts) {
+      if (resolved.has(receipt.id)) continue;
+      const next = resolveCelebrationReceipt(receipt, current, repStillExists(receipt.sessionId));
+      if (!next) {
+        setCelebration(null);
+        setLevelUp(null);
+        setLevelUpPhase('none');
+        setPendingChallengeCelebration(null);
+        // A primer queued behind a discarded celebration must not surface for a
+        // later account that happens to reuse the same owner id.
+        notifPrimerPendingRef.current = false;
+        setNotifPrimerPending(false);
+        return;
+      }
+      resolved.set(receipt.id, next);
+    }
+    const rebind = (receipt: CelebrationReceipt) => resolved.get(receipt.id) ?? receipt;
+    const reboundReceipt = receipts.find(receipt => rebind(receipt) !== receipt);
+    if (reboundReceipt && notifPrimerPendingRef.current) {
+      // The primer was earned by the same moment, so it follows the adopted rep
+      // instead of being dropped by the owner that earned it before adoption.
+      const owner = rebind(reboundReceipt);
+      notifPrimerPendingOwnerRef.current = () => !isAccountBoundaryInProgress()
+        && ownerIdRef.current === owner.ownerId
+        && authenticatedOwnerIdRef.current === owner.authenticatedOwnerId;
+    }
+    if (celebration && rebind(celebration.receipt) !== celebration.receipt) {
+      setCelebration({ ...celebration, receipt: rebind(celebration.receipt) });
+    }
+    if (levelUp && rebind(levelUp.receipt) !== levelUp.receipt) {
+      setLevelUp({ ...levelUp, receipt: rebind(levelUp.receipt) });
+    }
+    if (pendingChallengeCelebration && rebind(pendingChallengeCelebration.receipt) !== pendingChallengeCelebration.receipt) {
+      setPendingChallengeCelebration({ ...pendingChallengeCelebration, receipt: rebind(pendingChallengeCelebration.receipt) });
+    }
+  }, [celebration, levelUp, pendingChallengeCelebration, userState, activeRepGenerationVersion, identityResolutionVersion, accountVerified, readCelebrationOwnerState]);
+
+  // A durable review intent follows the same owner transitions as the
+  // celebration it was earned with. A guest's intent follows an adopted rep, an
+  // intent that no longer matches the cache owner is cleared instead of carried
+  // forward as a dead prompt, and a missing rep clears it (history reset/import).
+  useEffect(() => {
+    const intent = userState.preferences?.pendingRatingRequest;
+    if (!intent) return;
+    const resolution = resolvePendingRatingRequest(intent, {
+      ownerId: ownerIdRef.current,
+      authenticatedOwnerId: authenticatedOwnerIdRef.current,
+      boundaryInProgress: isAccountBoundaryInProgress(),
+    }, userState.sessions.some(session => session.id === intent.sessionId));
+    if (resolution.status === 'keep') return;
+    setUserState(prev => {
+      if (prev.preferences?.pendingRatingRequest?.sessionId !== intent.sessionId) return prev;
+      if (resolution.status === 'clear') {
+        return { ...prev, preferences: { ...(prev.preferences || {}), pendingRatingRequest: undefined } };
+      }
+      return { ...prev, preferences: { ...(prev.preferences || {}), pendingRatingRequest: resolution.intent } };
+    });
+  }, [userState, activeRepGenerationVersion, identityResolutionVersion, accountVerified, isAccountBoundaryInProgress, setUserState]);
 
   useEffect(() => {
     setHapticsEnabled(userState.preferences?.hapticsEnabled !== false);
@@ -3593,6 +3724,7 @@ function TempoApp() {
       let isFirstQualifyingRep = false;
       let shouldMarkOvertimeReassuranceSeen = false;
       let newlyCompleted: ReturnType<typeof syncChallengeProgress>['newlyCompleted'] = [];
+      let pendingRatingIntent: PendingRatingRequest | undefined;
       const durableOwnerId = ratingOwnerId;
       let mergeRejected = false;
       let publicationStopped = false;
@@ -3615,6 +3747,7 @@ function TempoApp() {
             ...(synced.preferences || {}),
             ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
             ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+            ...(pendingRatingIntent ? { pendingRatingRequest: pendingRatingIntent } : {}),
           },
         });
         userStateRef.current = reconciled;
@@ -3662,16 +3795,37 @@ function TempoApp() {
               (savedSession.durationSeconds || 0) >= 60;
             const { state: synced, newlyCompleted: completed } = syncChallengeProgress(merge.state);
             newlyCompleted = completed;
-            const nextState = isFirstQualifyingRep || shouldMarkOvertimeReassuranceSeen
-              ? {
-                  ...synced,
-                  preferences: {
-                    ...(synced.preferences || {}),
-                    ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
-                    ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
-                  },
-                }
-              : synced;
+            // The review intent is decided against the same durable snapshot that
+            // commits the rep, so a confirmed rep always carries its retry intent
+            // and a refused save never leaves one behind. An intent that already
+            // exists (from an earlier attempt) is never overwritten.
+            const shouldQueueRating = shouldQueueAppStoreRating(
+              savedSession,
+              latest.sessions,
+              latest.preferences,
+              latest.onboardingComplete,
+              APP_VERSION,
+            );
+            const existingRatingIntent = latest.preferences?.pendingRatingRequest;
+            pendingRatingIntent = shouldQueueRating && !existingRatingIntent
+              ? createPendingRatingRequest(
+                  ownerPairForCacheOwner(durableOwnerId),
+                  savedSession.id,
+                  APP_VERSION,
+                  Date.now(),
+                )
+              : existingRatingIntent?.ownerId === durableOwnerId
+                ? existingRatingIntent
+                : undefined;
+            const nextState = {
+              ...synced,
+              preferences: {
+                ...(synced.preferences || {}),
+                ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
+                ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
+                ...(pendingRatingIntent ? { pendingRatingRequest: pendingRatingIntent } : {}),
+              },
+            };
             const durableState = prepareUserState(latest, nextState);
             await saveUserState(durableState, durableOwnerId);
             if (!isCurrentOperation()) {
@@ -3755,6 +3909,10 @@ function TempoApp() {
       const summary = getTodaySummary([...userState.sessions, savedSession], savedSession.startTime);
       const stats = getCompletionStats(savedSession, summary.focusCount);
       const outcome = getCelebrationOutcome(savedSession, status);
+      // One receipt for this earned moment. The rep celebration, the queued
+      // level-up and any queued challenge follow-up all share it, so a stale
+      // callback can never complete a later owner's moment (TEM-330).
+      const celebrationReceipt = nextCelebrationReceipt(savedSession.id);
       const detectedPersonalBest = stats.subMinute ? null : detectPersonalBest(userState.sessions, savedSession, premium);
       if (detectedPersonalBest) setTimeout(() => fireHaptic('return'), 360);
 
@@ -3813,17 +3971,21 @@ function TempoApp() {
         // while the rep celebration is still on screen, so it's warm by the time the
         // level-up celebration actually mounts.
         preloadSound('levelUp');
-        setLevelUp(levelUpPayload);
+        setLevelUp({ payload: levelUpPayload, receipt: celebrationReceipt });
       } else if (newlyCompleted.length > 0) {
         // Queue it — do NOT swap the celebration's content on a timer. The
         // RepCompleteCelebration component stays mounted and its ~3.2s dismissal
         // timer keeps running, so replacing the content at 2.5s gave the
         // challenge only ~700ms and skipped its entrance sequence. It is now
         // shown from handleCelebrationDismiss, once the rep celebration is done.
-        setPendingChallengeCelebration({ name: newlyCompleted.map(challenge => challenge.name).join(', ') });
+        setPendingChallengeCelebration({
+          name: newlyCompleted.map(challenge => challenge.name).join(', '),
+          receipt: celebrationReceipt,
+        });
       }
 
       setCelebration({
+        receipt: celebrationReceipt,
         outcome,
         session: savedSession,
         personalBest,
@@ -3878,13 +4040,6 @@ function TempoApp() {
         });
 
       }
-      if (shouldQueueAppStoreRating(
-        savedSession,
-        userState.sessions,
-        userState.preferences,
-        userState.onboardingComplete,
-        APP_VERSION,
-      )) setRatingPromptPending(() => ratingOperationGuard);
     }
     // The rating is now saved into userState.sessions -- the persisted 'rate'
     // snapshot (TEM-251) that protected this rep against a force-quit before
@@ -3938,6 +4093,7 @@ function TempoApp() {
     });
     track('urge_logged', { context: 'outside_rep' });
     setCelebration({
+      receipt: nextCelebrationReceipt(session.id),
       outcome: 'returned',
       stats: {
         durationLabel: `You waited out a ${route} urge for 30s. Nice.`,
@@ -4800,21 +4956,102 @@ function TempoApp() {
   // Memoized (not a plain function) so callers that depend on it as a stable
   // reference -- e.g. RepCompleteCelebration's onDismiss below -- don't get a
   // new identity on every unrelated re-render.
+  //
+  // The intent is durable and owner-bound (TEM-330): it is committed with the
+  // qualifying rep, spent only by the owner that earned it, and cleared only
+  // after the native request resolves. A failed module load or an ambiguous
+  // interruption therefore retries on the next launch. A retry can duplicate a
+  // request that iOS had already accepted; that is the recorded preference.
+  // `requested` means Tempo called StoreReview -- it is not proof a dialog appeared.
   const fireRatingPromptIfPending = useCallback(() => {
-    if (!ratingPromptPending) return;
-    setRatingPromptPending(null);
-    const isCurrent = ratingPromptPending;
-    // shortcut: the pending request is in memory only; persist an owner-bound retry to survive restart.
+    const intent = userStateRef.current.preferences?.pendingRatingRequest;
+    if (!intent) return;
+    // A deleted/reset rep means the qualifying moment is gone; never prompt for it.
+    if (!userStateRef.current.sessions.some(session => session.id === intent.sessionId)) return;
+    const ownerIsCurrent = () => isPendingRatingOwnerCurrent(intent, {
+      ownerId: ownerIdRef.current,
+      authenticatedOwnerId: authenticatedOwnerIdRef.current,
+      boundaryInProgress: isAccountBoundaryInProgress(),
+      authIdentityResolved: authIdentityResolvedRef.current,
+    });
+    if (!ownerIsCurrent()) return;
+    if (!shouldRequestAppStoreRating(userStateRef.current.preferences, APP_VERSION)) {
+      // The account has already been prompted for this version or is inside the
+      // cooldown (possibly synced from another device). Nothing is retryable, so
+      // clear the intent instead of leaving a dead prompt behind.
+      setUserState(prev => prev.preferences?.pendingRatingRequest?.sessionId === intent.sessionId
+        ? { ...prev, preferences: { ...(prev.preferences || {}), pendingRatingRequest: undefined } }
+        : prev);
+      return;
+    }
+    // One in-flight request per intent; the primer and the celebration tail both
+    // call this and must not queue the same request twice.
+    if (ratingRequestInFlightRef.current === intent.sessionId) return;
+    ratingRequestInFlightRef.current = intent.sessionId;
+    // Preserve the old guard's intent: a rep, account transition or celebration
+    // that starts inside the delay makes this request stale.
+    const scheduledGeneration = activeRepGenerationRef.current;
+    const isCurrent = () => ownerIsCurrent()
+      && activeRepGenerationRef.current === scheduledGeneration
+      && activeSessionRef.current === null
+      && !celebrationOverlayActiveRef.current
+      && userStateRef.current.preferences?.pendingRatingRequest?.sessionId === intent.sessionId;
     setTimeout(async () => {
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        ratingRequestInFlightRef.current = null;
+        return;
+      }
+      // A backgrounded app cannot reliably show the system prompt. Leave the
+      // intent in place so a later launch retries it instead of marking it spent.
+      if (AppState.currentState !== 'active') {
+        ratingRequestInFlightRef.current = null;
+        return;
+      }
       const requested = await requestAppStoreRating(isCurrent);
-      if (!requested || !isCurrent()) return;
-      setUserState(prev => isCurrent() ? ({
-        ...prev,
-        preferences: { ...(prev.preferences || {}), ratingPrompted: true, ratingPromptedAt: Date.now(), ratingPromptedVersion: APP_VERSION },
-      }) : prev);
+      if (!requested || !isCurrent()) {
+        // Keep the intent: a failed module load or an unverified owner is
+        // retryable, and a later launch retries it (TEM-330).
+        ratingRequestInFlightRef.current = null;
+        return;
+      }
+      setUserState(prev => {
+        if (prev.preferences?.pendingRatingRequest?.sessionId !== intent.sessionId) return prev;
+        return {
+          ...prev,
+          preferences: {
+            ...(prev.preferences || {}),
+            ratingPrompted: true,
+            ratingPromptedAt: Date.now(),
+            ratingPromptedVersion: APP_VERSION,
+            pendingRatingRequest: undefined,
+          },
+        };
+      });
+      ratingRequestInFlightRef.current = null;
     }, 2000);
-  }, [ratingPromptPending]);
+  }, []);
+
+  // A review intent committed by a previous launch is retried once state has
+  // loaded and the earning owner is verified. An intent queued in this launch is
+  // left to the celebration sequence so the request can never fire before the
+  // celebration that earned it has had its turn.
+  useEffect(() => {
+    if (loading || !introFinished || activeSession) return;
+    const intent = userState.preferences?.pendingRatingRequest;
+    if (!intent) return;
+    if (!isRestartRatingRetry(intent, appSessionStartedAtRef.current)) return;
+    if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) return;
+    if (!userState.sessions.some(session => session.id === intent.sessionId)) return;
+    if (!isPendingRatingOwnerCurrent(intent, {
+      ownerId: ownerIdRef.current,
+      authenticatedOwnerId: authenticatedOwnerIdRef.current,
+      boundaryInProgress: isAccountBoundaryInProgress(),
+      authIdentityResolved: authIdentityResolvedRef.current,
+    })) return;
+    if (ratingRestartRetryAttemptedRef.current === intent.sessionId) return;
+    ratingRestartRetryAttemptedRef.current = intent.sessionId;
+    fireRatingPromptIfPending();
+  }, [loading, introFinished, activeSession, userState, activeRepGenerationVersion, identityResolutionVersion, accountVerified, fireRatingPromptIfPending]);
 
   // Same inputs as handleStartSession's guard, so Home can say why a start is refused.
   const startRepBlock = loading || isAccountBoundaryInProgress()
@@ -4951,17 +5188,27 @@ function TempoApp() {
   // callback's identity) doesn't restart on an unrelated re-render while the
   // celebration is visible -- e.g. the async notification-permission check
   // inside handleSaveRating resolving mid-celebration used to reset the clock.
-  const handleCelebrationDismiss = useCallback(() => {
-    const wasRecovery = celebration?.outcome === 'recovery';
+  // Dismissal is bound to the receipt on screen (TEM-330): a timer, press or
+  // queued callback captured for an older celebration is ignored, and nothing
+  // completes while the earning owner is not the verified current owner. The
+  // sequence itself is unchanged: challenge follow-up, then primer, then
+  // level-up, then the rating tail. A failed boundary that clears re-presents
+  // the celebration, so dismissal is deferred rather than lost.
+  const handleCelebrationDismiss = useCallback((receiptId: number) => {
+    if (!celebration || !isCelebrationReceiptCurrent(receiptId, celebration.receipt.id)) return;
+    if (!canPresentCelebration(celebration.receipt, readCelebrationOwnerState())) return;
+    const wasRecovery = celebration.outcome === 'recovery';
     setCelebration(null);
     // A challenge finished by this same rep waits its turn: show it only now
     // that the rep celebration has had its full display time, so it mounts
     // fresh and gets its own entrance sequence and full duration.
     if (pendingChallengeCelebration) {
+      const challengeReceipt = nextCelebrationReceipt(celebration.receipt.sessionId);
       setPendingChallengeCelebration(null);
       fireHaptic('return');
       playSound('repComplete', userStateRef.current.preferences?.soundEnabled !== false);
       setCelebration({
+        receipt: challengeReceipt,
         outcome: 'challenge',
         stats: { durationLabel: `Challenge: ${pendingChallengeCelebration.name}` },
       });
@@ -4975,16 +5222,43 @@ function TempoApp() {
     }
     if (primerQueued && notifPrimerPendingOwnerRef.current()) {
       setShowNotificationPrimer(true);
+      // The primer takes this moment's turn, so a level-up queued behind it can
+      // never run and must not resurface on a later rep's celebration.
+      if (levelUp) {
+        setLevelUp(null);
+        setLevelUpPhase('none');
+      }
     } else if (wasRecovery) {
       // Reset dismiss doesn't chain into level-up/rating prompts.
-    } else if (levelUp) {
+    } else if (levelUp && levelUp.receipt.id === celebration.receipt.id) {
       setLevelUpPhase('glow');
     } else {
+      // A level-up from an earlier moment must not start here.
+      if (levelUp) {
+        setLevelUp(null);
+        setLevelUpPhase('none');
+      }
       fireRatingPromptIfPending();
     }
-  }, [celebration, levelUp, fireRatingPromptIfPending, pendingChallengeCelebration]);
+  }, [celebration, levelUp, fireRatingPromptIfPending, pendingChallengeCelebration, nextCelebrationReceipt, readCelebrationOwnerState]);
 
-  const handleLevelUpGlowDone = useCallback(() => setLevelUpPhase('milestone'), []);
+  // Completion callbacks carry the same owner + receipt fence, so a late glow or
+  // sheet callback from an earlier celebration cannot advance a newer owner's moment.
+  const handleLevelUpGlowDone = useCallback((receiptId: number) => {
+    if (!isCelebrationReceiptCurrent(receiptId, levelUpReceiptIdRef.current)) return;
+    if (!levelUpVisible) return;
+    setLevelUpPhase('milestone');
+  }, [levelUpVisible]);
+
+  const closeLevelUp = useCallback((receiptId: number, seePath: boolean) => {
+    if (!isCelebrationReceiptCurrent(receiptId, levelUpReceiptIdRef.current)) return;
+    if (!levelUpVisible) return;
+    setLevelUpPhase('none');
+    setLevelUp(null);
+    levelUpReceiptIdRef.current = null;
+    if (seePath) setOpenLadderSignal(s => s + 1);
+    fireRatingPromptIfPending();
+  }, [fireRatingPromptIfPending, levelUpVisible]);
 
   // ErrorBoundary offers retry and support without resetting unreadable data.
   // Keep the persistence barrier closed while that data remains unreadable.
@@ -5031,34 +5305,35 @@ function TempoApp() {
         onCancel={() => setEmergencyOpen(false)}
       />
       <RepCompleteCelebration
-        visible={celebration !== null}
+        key={`celebration-${celebration?.receipt.id ?? 'idle'}`}
+        visible={celebrationVisible}
         outcome={celebration?.outcome || 'completed'}
         session={celebration?.session}
         categories={ensureRepCategories(userState)}
         stats={celebration?.stats}
         personalBest={celebration?.personalBest}
         autoDismissMs={celebration?.stats?.personalBestDetected ? 4200 : undefined}
-        onDismiss={handleCelebrationDismiss}
+        onDismiss={() => {
+          if (celebration) handleCelebrationDismiss(celebration.receipt.id);
+        }}
       />
       <LevelUpCelebration
-        visible={levelUpPhase === 'glow'}
-        payload={levelUp}
-        onDone={handleLevelUpGlowDone}
+        key={`level-up-${levelUp?.receipt.id ?? 'idle'}`}
+        visible={levelUpVisible && levelUpPhase === 'glow'}
+        payload={levelUp?.payload ?? null}
+        onDone={() => {
+          if (levelUp) handleLevelUpGlowDone(levelUp.receipt.id);
+        }}
         soundEnabled={userState.preferences?.soundEnabled !== false}
       />
       <LevelUpSheet
-        visible={levelUpPhase === 'milestone'}
-        payload={levelUp}
+        visible={levelUpVisible && levelUpPhase === 'milestone'}
+        payload={levelUpVisible ? levelUp?.payload ?? null : null}
         onClose={() => {
-          setLevelUpPhase('none');
-          setLevelUp(null);
-          fireRatingPromptIfPending();
+          if (levelUp) closeLevelUp(levelUp.receipt.id, false);
         }}
         onSeePath={() => {
-          setLevelUpPhase('none');
-          setLevelUp(null);
-          setOpenLadderSignal(s => s + 1);
-          fireRatingPromptIfPending();
+          if (levelUp) closeLevelUp(levelUp.receipt.id, true);
         }}
       />
       <Modal transparent visible={activeRepWriteNotice !== null} onRequestClose={() => {

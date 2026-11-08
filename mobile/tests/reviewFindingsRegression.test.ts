@@ -97,7 +97,7 @@ test('#12 a completed challenge is queued and shown from the dismiss handler', (
   // Structural: proves the queued path exists and is drained only after the rep
   // celebration dismisses. Sequencing is asserted by source order, not by
   // running React timers.
-  assert.ok(appRoot.includes('setPendingChallengeCelebration({ name:'));
+  assert.ok(appRoot.includes('setPendingChallengeCelebration({'));
   const dismiss = appRoot.slice(
     appRoot.indexOf('const handleCelebrationDismiss'),
     appRoot.indexOf('const handleLevelUpGlowDone'),
@@ -109,4 +109,6 @@ test('#12 a completed challenge is queued and shown from the dismiss handler', (
   assert.ok(dismiss.includes('setPendingChallengeCelebration(null)'));
   assert.ok(dismiss.includes("outcome: 'challenge'"));
   assert.strictEqual(dismiss.split("outcome: 'challenge'").length - 1, 1);
+  // The follow-up is a new earned moment with its own receipt (TEM-330).
+  assert.ok(dismiss.includes('receipt: challengeReceipt'));
 });
