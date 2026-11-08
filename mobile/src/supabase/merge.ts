@@ -6,7 +6,6 @@
 // offline edit from replacing a newer edit made on another device.
 import { UserState, UserPreferences, SessionData, SessionTombstone, ShutdownNote, ChallengeProgress, RepCategory } from '../shared/types';
 import { isSyntheticDefaultCategoryId } from '../shared/constants/categories';
-import { PAYWALL_LIVE } from '../shared/constants/paywall';
 import { normalizeCategoryRecords } from '../shared/lib/categories';
 import { mergePlannedReps } from '../shared/lib/plannedReps';
 
@@ -111,11 +110,10 @@ function categoryTieKey(category: RepCategory): string {
   ]);
 }
 
-// Production subscriptions use RevenueCat; profile plan choice only unlocks beta builds.
+// Subscriptions come from RevenueCat; the stored plan choice merges like any other preference.
 function mergePreferences(
   local: UserState,
   remote: UserState,
-  betaUnlock: boolean,
 ): {
   preferences: UserState['preferences'];
   preferenceUpdatedAt: NonNullable<UserState['syncMetadata']>['preferenceUpdatedAt'];
@@ -145,16 +143,9 @@ function mergePreferences(
     const localClock = localClocks[key] ?? 0;
     const remoteClock = remoteClocks[key] ?? 0;
     const localOwnsTie = Object.prototype.hasOwnProperty.call(localPreferences ?? {}, key);
-    const preserveBetaUnlock = betaUnlock
-      && key === 'onboardingPaywallChoice'
-      && localPreferences?.onboardingPaywallChoice === 'free'
-      && remotePreferences?.onboardingPaywallChoice !== undefined
-      && remotePreferences.onboardingPaywallChoice !== 'free';
-    const value = preserveBetaUnlock
+    const value = remoteClock > localClock || (remoteClock === localClock && !localOwnsTie)
       ? remotePreferences?.[key]
-      : (remoteClock > localClock || (remoteClock === localClock && !localOwnsTie)
-        ? remotePreferences?.[key]
-        : localPreferences?.[key]);
+      : localPreferences?.[key];
     if (value !== undefined) {
       (merged as Record<keyof UserPreferences, UserPreferences[keyof UserPreferences]>)[key] = value;
     }
@@ -175,7 +166,7 @@ function mergeTomorrowsTask(local: UserState, remote: UserState) {
 }
 
 /** Merge cloud-pulled state into local. Local wins on conflict. */
-export function mergeState(local: UserState, remote: UserState, betaUnlock = PAYWALL_LIVE): UserState {
+export function mergeState(local: UserState, remote: UserState): UserState {
   const sessionTombstones = mergeSessionTombstones(
     local.sessionTombstones,
     remote.sessionTombstones,
@@ -186,7 +177,7 @@ export function mergeState(local: UserState, remote: UserState, betaUnlock = PAY
   const sessionHistoryResetAt = hasSessionHistoryReset
     ? Math.max(local.sessionHistoryResetAt ?? 0, remote.sessionHistoryResetAt ?? 0)
     : undefined;
-  const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote, betaUnlock);
+  const { preferences, preferenceUpdatedAt } = mergePreferences(local, remote);
   const tomorrowsTask = mergeTomorrowsTask(local, remote);
   const completedChallenges = unionById<ChallengeProgress>(
     local.completedChallenges,

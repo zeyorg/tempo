@@ -15,32 +15,23 @@ function block(start: string, end: string): string {
   return appRoot.slice(from, to);
 }
 
-test('a guest purchase signs in with Apple after the beta branch and before any owner-scoped purchase', () => {
+test('a guest purchase signs in with Apple before any owner-scoped purchase', () => {
   const upgrade = block('const handleUpgrade', 'const handleRestorePurchases');
-  const beta = upgrade.indexOf('if (PAYWALL_LIVE) {');
   const identityCheck = upgrade.indexOf('if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress())');
   const gate = upgrade.indexOf('await signInGuestForPurchase()');
   const purchase = upgrade.indexOf('purchaseRevenueCatPlan(ownerId, plan)');
-  assert.ok(beta >= 0 && identityCheck >= 0 && gate >= 0 && purchase >= 0, 'beta branch, identity check, sign-in gate, and purchase must all exist');
-  assert.ok(beta < identityCheck && identityCheck < gate && gate < purchase, 'sign-in gate must sit between the identity check and the purchase');
+  assert.ok(identityCheck >= 0 && gate >= 0 && purchase >= 0, 'identity check, sign-in gate, and purchase must all exist');
+  assert.ok(identityCheck < gate && gate < purchase, 'sign-in gate must sit between the identity check and the purchase');
   assert.match(upgrade, /let ownerId = authenticatedOwnerIdRef\.current;/);
 });
 
-test('the PAYWALL_LIVE beta branch in handleUpgrade is unchanged', () => {
-  const upgrade = block('const handleUpgrade', 'const handleRestorePurchases');
-  assert.match(
-    upgrade,
-    /if \(PAYWALL_LIVE\) \{\s*setUserState\(previous => \(\{\s*\.\.\.previous,\s*preferences: \{ \.\.\.\(previous\.preferences \|\| \{\}\), onboardingPaywallChoice: resolvePaywallChoice\(plan\) \},\s*\}\)\);\s*return;\s*\}/,
-  );
-});
-
-test('a guest restore signs in with Apple only in the real purchase path, before the restore call', () => {
+test('a guest restore signs in with Apple before the restore call', () => {
   const restore = block('const handleRestorePurchases', 'const setActiveRepBoundaryInProgress');
-  const realPathGuard = restore.indexOf('if (!PAYWALL_LIVE && ownerId === null) {');
+  const realPathGuard = restore.indexOf('if (ownerId === null) {');
   const gate = restore.indexOf('await signInGuestForPurchase()');
   const restoreCall = restore.indexOf('restoreRevenueCatPurchases(ownerId)');
-  assert.ok(realPathGuard >= 0 && gate >= 0 && restoreCall >= 0, 'restore needs the real-path guard, the sign-in gate, and the restore call');
-  assert.ok(realPathGuard < gate && gate < restoreCall, 'the gate must run before the restore, in the real purchase path only');
+  assert.ok(realPathGuard >= 0 && gate >= 0 && restoreCall >= 0, 'restore needs the guest guard, the sign-in gate, and the restore call');
+  assert.ok(realPathGuard < gate && gate < restoreCall, 'the gate must run before the restore');
 });
 
 test('a cancelled Apple sign-in returns a cancelled result, not an error', () => {

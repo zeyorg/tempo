@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL, resolvePaywallChoice } from '../src/shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../src/shared/constants/paywall';
 
 declare const test: (name: string, fn: () => void) => void;
 
@@ -23,7 +23,7 @@ test('trial confirmation shows the actual renewal amount and cadence', () => {
 });
 
 test('production paywall copy does not promise a trial without confirmed eligibility', () => {
-  const copy = getPaywallPresentationCopy(false);
+  const copy = getPaywallPresentationCopy();
 
   assert.strictEqual(copy.ctaLabel, 'Continue to purchase');
   assert.strictEqual(copy.confirmationTitle, 'Review your subscription.');
@@ -33,7 +33,7 @@ test('production paywall copy does not promise a trial without confirmed eligibi
 });
 
 test('eligible trial and renewal disclosures use the localized store price', () => {
-  const copy = getPaywallPresentationCopy(false, PAYWALL_TRIAL.trialDays, true);
+  const copy = getPaywallPresentationCopy(PAYWALL_TRIAL.trialDays, true);
 
   assert.strictEqual(copy.ctaLabel, 'Start 7-day free trial');
   assert.strictEqual(copy.trialBadge, '7-day free trial');
@@ -47,14 +47,4 @@ test('paywall trial metadata drives its billing date', () => {
   assert.strictEqual(PAYWALL_TRIAL.trialDays, 7);
   assert.strictEqual(getBillingDate(start).toISOString(), '2026-06-22T10:00:00.000Z');
   assert.strictEqual(formatPaywallDate(new Date('2026-06-22T10:00:00.000Z')), 'Jun 22');
-});
-
-test('the build flag selects the paywall mode while the resolver supports both paths', () => {
-  assert.strictEqual(PAYWALL_LIVE, process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'true');
-  assert.strictEqual(resolvePaywallChoice('annual', false), 'free');
-  assert.strictEqual(resolvePaywallChoice('annual', true), 'annual');
-  assert.strictEqual(resolvePaywallChoice('monthly', true), 'monthly');
-  assert.strictEqual(resolvePaywallChoice('weekly', true), 'weekly');
-  assert.strictEqual(resolvePaywallChoice('free', false), 'free');
-  assert.strictEqual(resolvePaywallChoice('free', true), 'free');
 });

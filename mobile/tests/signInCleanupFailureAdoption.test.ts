@@ -254,7 +254,6 @@ function createHarness(options: Options = {}): any {
     refreshRevenueCatEntitlement: asyncNoop,
     setRevenueCatEntitlement: noop,
     setRevenueCatPlanDetails: noop,
-    PAYWALL_LIVE: false,
     setActiveRepGenerationVersion: noop,
     authenticatedOwnerIdRef: refs.authenticatedOwnerIdRef,
     authIdentityResolvedRef: refs.authIdentityResolvedRef,

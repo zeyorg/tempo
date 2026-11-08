@@ -199,7 +199,7 @@ import { LevelUpSheet } from '../shared/components/LevelUpSheet';
 import { detectPersonalBest, PersonalBest } from '../shared/lib/personalBests';
 import { EmergencyUrgeSheet } from '../shared/components/EmergencyUrgeSheet';
 import { createDefaultCategories } from '../shared/constants/categories';
-import { PAYWALL_LIVE, resolvePaywallChoice, type PaywallPlan } from '../shared/constants/paywall';
+import { type PaywallPlan } from '../shared/constants/paywall';
 import { applyCategoryListEdit, computeCategoryRenameMap, ensureRepCategories, normalizeCategoryRecords } from '../shared/lib/categories';
 import { migrateScheduledRepCategoryNames } from '../shared/lib/scheduledRep';
 import { CategoryManagementView } from '../screens/CategoryManagementScreen';
@@ -432,7 +432,7 @@ function TempoApp() {
   const previousAuthOwnerIdRef = useRef<string | null | undefined>(undefined);
   const authIdentityResolvedRef = useRef(!isSupabaseConfigured);
   const revenueCatAccountGenerationRef = useRef(0);
-  const [revenueCatEntitlement, setRevenueCatEntitlement] = useState<{ ownerId: string | null; active: boolean }>({ ownerId: null, active: false });
+  const [revenueCatEntitlement, setRevenueCatEntitlement] = useState<{ ownerId: string | null; active: boolean; checkFailed?: boolean }>({ ownerId: null, active: false });
   const [revenueCatPlanDetails, setRevenueCatPlanDetails] = useState<RevenueCatPlanDetails | null>();
   const [trialNotice, setTrialNotice] = useState<TrialNotice | null>(null);
   const dismissTrialNotice = useCallback(() => setTrialNotice(null), []);
@@ -445,6 +445,8 @@ function TempoApp() {
   const hasPremiumEntitlement = authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && revenueCatEntitlement.active;
+  const entitlementCheckFailed = revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
+    && Boolean(revenueCatEntitlement.checkFailed);
   const hasPremiumEntitlementRef = useRef(hasPremiumEntitlement);
   hasPremiumEntitlementRef.current = hasPremiumEntitlement;
   const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
@@ -470,14 +472,17 @@ function TempoApp() {
     }).catch(() => console.warn('[tempo] trial reminder cancellation failed'));
   }, []);
   const refreshRevenueCatEntitlement = useCallback(async (ownerId: string | null, generation: number) => {
-    const [active, planDetails, customerInfo] = await Promise.all([
+    const [entitlement, planDetails, customerInfo] = await Promise.all([
       getRevenueCatPremium(ownerId),
-      PAYWALL_LIVE ? Promise.resolve(null) : getRevenueCatPlanDetails(ownerId),
+      getRevenueCatPlanDetails(ownerId),
       getRevenueCatCustomerInfo(ownerId),
     ]);
     if (generation !== revenueCatAccountGenerationRef.current || ownerId !== authenticatedOwnerIdRef.current) return;
     setRevenueCatPlanDetails(planDetails);
-    if (active !== null) setRevenueCatEntitlement({ ownerId, active });
+    // Unknown keeps the last verified state for this owner and only flags a retryable check failure.
+    setRevenueCatEntitlement(previous => entitlement === 'unknown'
+      ? { ownerId, active: previous.ownerId === ownerId && previous.active, checkFailed: true }
+      : { ownerId, active: entitlement === 'active' });
     if (ownerId && customerInfo) {
       const trial = renewingTrialTerms(customerInfo, planDetails);
       if (trial) {
@@ -518,7 +523,7 @@ function TempoApp() {
     authenticatedOwnerIdRef.current = userId;
     revenueCatAccountGenerationRef.current += 1;
     setRevenueCatEntitlement({ ownerId: userId, active: false });
-    setRevenueCatPlanDetails(PAYWALL_LIVE ? null : undefined);
+    setRevenueCatPlanDetails(undefined);
     void refreshRevenueCatEntitlement(userId, revenueCatAccountGenerationRef.current);
     activeRepGenerationRef.current += 1;
     setActiveRepGenerationVersion(version => version + 1);
@@ -541,13 +546,6 @@ function TempoApp() {
     return userId;
   }, [isAccountBoundaryInProgress]);
   const handleUpgrade = useCallback(async (plan: PaywallPlan): Promise<RevenueCatResult | void> => {
-    if (PAYWALL_LIVE) {
-      setUserState(previous => ({
-        ...previous,
-        preferences: { ...(previous.preferences || {}), onboardingPaywallChoice: resolvePaywallChoice(plan) },
-      }));
-      return;
-    }
     if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) {
       return { status: 'error', message: 'Your account is still being prepared. Please try again shortly.' };
     }
@@ -611,12 +609,15 @@ function TempoApp() {
     }
     return result;
   }, [isAccountBoundaryInProgress, revenueCatPlanDetails, setUserState, signInGuestForPurchase]);
+  const handleRetryEntitlementCheck = useCallback(() => {
+    void refreshRevenueCatEntitlement(authenticatedOwnerIdRef.current, revenueCatAccountGenerationRef.current);
+  }, [refreshRevenueCatEntitlement]);
   const handleRestorePurchases = useCallback(async (): Promise<RevenueCatResult> => {
     if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) {
       return { status: 'error', message: 'Your account is still being prepared. Please try again shortly.' };
     }
     let ownerId = authenticatedOwnerIdRef.current;
-    if (!PAYWALL_LIVE && ownerId === null) {
+    if (ownerId === null) {
       const signedInOrResult = await signInGuestForPurchase();
       if (typeof signedInOrResult !== 'string') return signedInOrResult;
       ownerId = signedInOrResult;
@@ -4498,7 +4499,7 @@ function TempoApp() {
               // the cadence chosen here, contradicting onboarding's own Rhythm step (F-062).
               trainingDays: spreadTrainingDays(trainingFrequency),
               ...(defaultRoutes ? buildDefaultEscapeRoutePatch(defaultRoutes) : {}),
-              ...(paywallChoice ? { onboardingPaywallChoice: resolvePaywallChoice(paywallChoice) } : {}),
+              ...(paywallChoice ? { onboardingPaywallChoice: 'free' as const } : {}),
               ...(trainingTime === null
                 ? { trainingTime: undefined, morningReminderEnabled: false }
                 : trainingTime ? { trainingTime, morningReminderEnabled: true } : {}),
@@ -4741,6 +4742,8 @@ function TempoApp() {
           onUpgrade={handleUpgrade}
           onRestorePurchases={handleRestorePurchases}
           hasPremiumEntitlement={hasPremiumEntitlement}
+          entitlementCheckFailed={entitlementCheckFailed}
+          onRetryEntitlementCheck={handleRetryEntitlementCheck}
           revenueCatPlanDetails={revenueCatPlanDetails}
           accountEmail={accountEmail}
           hasVerifiedAccount={hasVerifiedAccount}

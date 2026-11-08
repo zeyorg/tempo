@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 // Level gate: a history that trained to Level 7 must read as Level 4 for a free
-// user (Levels 5-9 locked, existing paywall), and as Level 7 for Premium.
+// user (Levels 5-9 locked, existing paywall). Web E2E has no Premium user, so only the free side runs here.
 // Ladder mirrors STAMINA_LEVELS: [planned minutes, reps to advance] for Levels 1-6.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LEVELS_1_TO_6: Array<[number, number]> = [[15, 2], [20, 3], [30, 3], [45, 4], [60, 5], [75, 5]];
@@ -46,8 +46,8 @@ function softenedSessionsFromLevel5() {
   return sessions;
 }
 
-async function seed(page: Page, plan: 'free' | 'premium', sessions = sessionsAtLevel7()) {
-  await page.addInitScript(({ sessions, plan }) => {
+async function seed(page: Page, sessions = sessionsAtLevel7()) {
+  await page.addInitScript(({ sessions }) => {
     localStorage.setItem('tempo_user_state', JSON.stringify({
       version: 1,
       ownerId: null,
@@ -56,19 +56,19 @@ async function seed(page: Page, plan: 'free' | 'premium', sessions = sessionsAtL
         shutdownNotes: [],
         onboardingComplete: true,
         preferences: {
-          onboardingPaywallChoice: plan === 'free' ? 'free' : 'annual',
+          onboardingPaywallChoice: 'free',
           hasSeenRingCoachmark: true,
         },
       },
     }));
-  }, { sessions, plan });
+  }, { sessions });
 }
 
 test.use({ viewport: { width: 375, height: 812 } });
 test.setTimeout(240_000);
 
 test('free user trained to Level 7 is shown at Level 4 with Levels 5-9 locked', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await page.getByRole('tab', { name: 'You' }).click();
   await expect(page.getByRole('button', { name: /Level 4, free tier max/ })).toBeVisible();
@@ -85,7 +85,7 @@ test('free user trained to Level 7 is shown at Level 4 with Levels 5-9 locked', 
 });
 
 test('the Level 4 Premium message remains the accessible name of its upgrade button', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await page.getByRole('tab', { name: 'You' }).click();
   await page.getByRole('button', { name: /Level 4, free tier max/ }).click();
@@ -94,7 +94,7 @@ test('the Level 4 Premium message remains the accessible name of its upgrade but
 });
 
 test('locked level accessible names include the visible duration target and Premium action', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await page.getByRole('tab', { name: 'You' }).click();
   await page.getByRole('button', { name: /Level 4, free tier max/ }).click();
@@ -103,7 +103,7 @@ test('locked level accessible names include the visible duration target and Prem
 });
 
 test('free user taps the Home ring, then a locked level opens the existing paywall', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await expect(page.getByText('Premium unlocks Levels 5–9')).toBeVisible();
   await page.getByRole('button', { name: 'Level 4 stamina ring. Tap to view level progression.' }).click();
@@ -112,21 +112,8 @@ test('free user taps the Home ring, then a locked level opens the existing paywa
   await page.screenshot({ path: 'test-results/level-gate-paywall.png' });
 });
 
-test('Premium user trained to Level 7 keeps Level 7 with no locked rows', async ({ page }) => {
-  await seed(page, 'premium');
-  await page.goto('/');
-  await page.getByRole('tab', { name: 'You' }).click();
-  const levelCard = page.getByRole('button', { name: /Level 7, .* range\. Open level progression\./ });
-  await expect(levelCard).toBeVisible();
-  await expect(page.getByText(/\/240 pts left today/)).toBeVisible();
-  await levelCard.click();
-  await expect(page.getByText('Level Progression', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Unlock with Premium/ })).toHaveCount(0);
-  await expect(page.getByText('Levels 5–9 are part of Premium.', { exact: true })).toHaveCount(0);
-});
-
 test('free Focus Tank explanation uses the approved Level 4 cap copy', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await page.getByRole('button', { name: "View today's focus load breakdown." }).click();
   await expect(page.getByText("Today's Focus Load", { exact: true })).toBeVisible();
@@ -137,14 +124,14 @@ test('free Focus Tank explanation uses the approved Level 4 cap copy', async ({ 
 });
 
 test('free user softened from Level 5 does not see a Re-earn target at the cap', async ({ page }) => {
-  await seed(page, 'free', softenedSessionsFromLevel5());
+  await seed(page, softenedSessionsFromLevel5());
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Level 4 stamina ring. Tap to view level progression.' })).toBeVisible();
   await expect(page.getByText(/Re-earn/)).toHaveCount(0);
 });
 
 test('free user at the cap reads the tier limit on Plan', async ({ page }) => {
-  await seed(page, 'free');
+  await seed(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Plan session' }).first().click();
   await expect(page.getByText('Free tier tops out at Level 4.', { exact: true })).toBeVisible();

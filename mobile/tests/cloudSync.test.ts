@@ -190,7 +190,7 @@ test('session tombstones round-trip their stable id and deletion clock', () => {
 });
 
 // A selected plan is preference data, not proof of an active RevenueCat entitlement.
-test('mergeState: production keeps a fresh local free choice over a remote plan choice', () => {
+test('mergeState: a fresh local free choice is kept over a remote plan choice', () => {
   const local: UserState = {
     sessions: [],
     onboardingComplete: true,
@@ -201,25 +201,8 @@ test('mergeState: production keeps a fresh local free choice over a remote plan 
     onboardingComplete: true,
     preferences: { onboardingPaywallChoice: 'annual' },
   };
-  const merged = mergeState(local, remote, false);
+  const merged = mergeState(local, remote);
   assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'free');
-});
-
-test('mergeState: beta keeps an account premium unlock when a fresh device chooses free', () => {
-  const local: UserState = {
-    sessions: [],
-    onboardingComplete: true,
-    preferences: { onboardingPaywallChoice: 'free' },
-  };
-  const remote: UserState = {
-    sessions: [],
-    onboardingComplete: true,
-    preferences: { onboardingPaywallChoice: 'annual' },
-  };
-
-  const merged = mergeState(local, remote, true);
-
-  assert.strictEqual(merged.preferences!.onboardingPaywallChoice, 'annual');
 });
 
 test('mergeState: local plan choice still wins a normal field-level tie', () => {

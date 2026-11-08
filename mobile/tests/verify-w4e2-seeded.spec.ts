@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-// Verifies F-081 (Emergency Urge Sheet custom "Other" substitution), F-092
-// (Plan Session goal field 240-char cap), and F-106 (smart default color seed
-// for new categories) against a seeded, onboarding-complete, premium state --
+// Verifies F-081 (Emergency Urge Sheet custom "Other" substitution)
+// and F-092 (Plan Session goal field 240-char cap) against a seeded,
+// onboarding-complete free state --
 // avoiding a slow full onboarding run for findings that don't need it.
 
 test.use({ viewport: { width: 375, height: 812 } });
@@ -66,29 +66,3 @@ test('F-092: Plan Session goal field caps input at 240 characters', async ({ pag
   await page.screenshot({ path: 'test-results/f092-goal-maxlength.png' });
 });
 
-test('F-106: Add Category seeds the first unused palette color, not always the first swatch', async ({ page }) => {
-  await page.getByRole('tab', { name: 'You' }).click();
-  await page.getByRole('button', { name: 'Open settings' }).click();
-  await page.getByRole('button', { name: 'Manage rep categories' }).click();
-  await expect(page.getByText('Rep categories').last()).toBeVisible();
-  await page.getByRole('button', { name: 'Add category' }).click();
-  await expect(page.getByRole('button', { name: 'Color #8c2824' })).toBeVisible();
-
-  // The visual "selected" ring is a dynamic-className detail on a wrapped
-  // Pressable that this dev web build doesn't reliably reflect in computed
-  // style, so verify the actual behavior end-to-end instead: submit the form
-  // and read the persisted category record back out of the same
-  // tempo_user_state localStorage key AppRoot itself reads/writes, confirming
-  // the auto-picked color -- not the palette's first entry #a33028, already
-  // taken by "Work" -- is what actually got saved.
-  await page.getByLabel('New category name').fill('Client work');
-  await page.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText('Client work')).toBeVisible();
-
-  const persisted = await page.evaluate(() => localStorage.getItem('tempo_user_state'));
-  const saved = JSON.parse(persisted ?? '{}');
-  const newCategory = saved.state.repCategories.find((c: { name: string }) => c.name === 'Client work');
-  expect(newCategory).toBeTruthy();
-  expect(newCategory.color).toBe('#8c2824');
-  await page.screenshot({ path: 'test-results/f106-default-color-seed.png' });
-});

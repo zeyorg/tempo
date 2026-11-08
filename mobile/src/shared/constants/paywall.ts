@@ -4,14 +4,6 @@ export const PAYWALL_PLANS = ['annual', 'monthly', 'weekly'] as const;
 export type PaywallPlan = (typeof PAYWALL_PLANS)[number];
 export type PaywallChoice = PaywallPlan | 'free';
 
-// Internal EAS profiles explicitly opt into per-profile beta access; other builds
-// require the active RevenueCat entitlement. EXPO_PUBLIC values are build metadata.
-export const PAYWALL_LIVE = process.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK === 'true';
-
-export function resolvePaywallChoice(plan: PaywallChoice, betaUnlock = PAYWALL_LIVE): PaywallChoice {
-  return betaUnlock ? plan : 'free';
-}
-
 export type PaywallPlanOption = {
   id: PaywallPlan;
   label: string;
@@ -46,43 +38,22 @@ export type PaywallPresentationCopy = {
   exitFootnote: string;
 };
 
-// Keep all paywall state copy in one production model so beta never inherits
-// trial/billing promises and purchase copy cannot drift from PAYWALL_TRIAL.
+// Keep all paywall state copy in one model so purchase copy cannot drift from PAYWALL_TRIAL.
 // The optional arguments make the contract testable with a changed trial
 // length without changing the configured product value.
 export function getPaywallCtaLabel(
-  betaUnlock = PAYWALL_LIVE,
   trialDays: number = PAYWALL_TRIAL.trialDays,
   trialEligible = false,
 ): string {
-  if (betaUnlock) return 'Unlock free for beta';
   return trialEligible ? getPremiumGateCtaLabel(trialDays) : 'Continue to purchase';
 }
 
 export function getPaywallPresentationCopy(
-  betaUnlock = PAYWALL_LIVE,
   trialDays: number = PAYWALL_TRIAL.trialDays,
   trialEligible = false,
   weeklyTrialEligible = false,
 ): PaywallPresentationCopy {
-  const ctaLabel = getPaywallCtaLabel(betaUnlock, trialDays, trialEligible);
-
-  if (betaUnlock) {
-    return {
-      ctaLabel,
-      priceSubline: 'Free during beta · no charge',
-      trialBadge: 'Free for beta testers',
-      confirmationTitle: 'Premium is free during beta.',
-      confirmationSubhead: 'Unlock everything at no cost, with no card required.',
-      confirmationCtaLabel: ctaLabel,
-      confirmationCloseLabel: 'Close Premium confirmation',
-      exitDescription: 'You can keep training for free. Premium is free while Tempo is in beta.',
-      weeklyPlanTitle: 'Unlock Premium during beta',
-      weeklyPlanDetail: () => 'Full Premium access at no charge while Tempo is in beta.',
-      exitCtaLabel: ctaLabel,
-      exitFootnote: 'Premium stays free while Tempo is in beta. No card or billing is required.',
-    };
-  }
+  const ctaLabel = getPaywallCtaLabel(trialDays, trialEligible);
 
   const weeklyPlanDetail = weeklyTrialEligible
     ? (billing: string) => `${trialDays} days free, then ${billing}. Cancel anytime.`
@@ -106,7 +77,7 @@ export function getPaywallPresentationCopy(
       exitDescription,
       weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
       weeklyPlanDetail,
-      exitCtaLabel: getPaywallCtaLabel(betaUnlock, trialDays, weeklyTrialEligible),
+      exitCtaLabel: getPaywallCtaLabel(trialDays, weeklyTrialEligible),
       exitFootnote,
     }
     : {
@@ -120,7 +91,7 @@ export function getPaywallPresentationCopy(
       exitDescription,
       weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
       weeklyPlanDetail,
-      exitCtaLabel: getPaywallCtaLabel(betaUnlock, trialDays, weeklyTrialEligible),
+      exitCtaLabel: getPaywallCtaLabel(trialDays, weeklyTrialEligible),
       exitFootnote,
     };
 }
@@ -163,15 +134,12 @@ export function getPlanPriceLabel(plan: PaywallPlan, localizedPrice = PAYWALL_PL
 // Safe default; trial-specific copy is derived only from RevenueCat eligibility.
 export const PAYWALL_TRIAL_BADGE = getPaywallPresentationCopy().trialBadge;
 
-// Per-plan fine print. Prices stay on the cards (useful beta signal), but the
-// "...after trial" tail has to go: nothing is charged after anything.
+// Per-plan fine print shown under each plan card.
 export function getPlanFinePrint(
   plan: PaywallPlan,
   localizedPrice?: string,
   trialEligible = false,
-  betaUnlock = PAYWALL_LIVE,
 ): string {
-  if (betaUnlock) return 'Free while Tempo is in beta';
   if (!localizedPrice) return 'App Store pricing is unavailable right now';
   const priceLabel = getPlanPriceLabel(plan, localizedPrice);
   // No final period: every caller adds one. Renewal is stated on each purchase surface (Apple 3.1.2).

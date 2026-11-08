@@ -37,6 +37,8 @@ export type RevenueCatResult =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
+export type PremiumEntitlementState = 'active' | 'inactive' | 'unknown';
+
 export type RevenueCatStatus = RevenueCatResult['status'] | 'purchasing' | 'restoring' | 'refreshing_prices';
 export type RevenueCatOperationState = { status: RevenueCatStatus; message?: string } | null;
 export type RevenueCatPlanDetails = Partial<Record<PaywallPlan, {
@@ -201,14 +203,18 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   });
 
-  const getPremium = (userId: string | null): Promise<boolean | null> => enqueue(async () => {
+  // 'unknown' when RevenueCat cannot answer; callers keep the last verified state.
+  // Offline reads follow RevenueCat's own CustomerInfo cache rules (TEM-297).
+  const getPremium = (userId: string | null): Promise<PremiumEntitlementState> => enqueue(async () => {
     try {
       const sdk = await getSdk();
-      if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return false;
-      return hasPremiumEntitlement(await sdk.getCustomerInfo());
+      if (!sdk?.getCustomerInfo) return 'inactive';
+      // A failed identity sync is temporary, so it must not read as a confirmed 'inactive'.
+      if (!(await applyIdentity(sdk, userId))) return 'unknown';
+      return hasPremiumEntitlement(await sdk.getCustomerInfo()) ? 'active' : 'inactive';
     } catch (error) {
       console.warn('RevenueCat entitlement refresh failed', error);
-      return null;
+      return 'unknown';
     }
   });
 

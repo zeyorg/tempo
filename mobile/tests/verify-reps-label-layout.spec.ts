@@ -3,7 +3,6 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 375, height: 812 } });
 
 test('reps filter and locked category keep their text readable', async ({ page }) => {
-  test.skip(process.env.PLAYWRIGHT_BETA_PREMIUM_UNLOCK !== 'false', 'Requires Premium unlock disabled for the locked category state');
   const now = new Date('2026-10-27T10:00:00+08:00');
   await page.clock.setFixedTime(now);
   await page.addInitScript(() => {

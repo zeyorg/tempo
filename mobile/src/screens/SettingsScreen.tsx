@@ -328,6 +328,8 @@ export function SettingsView({
   onRestorePurchases,
   onManageSubscriptions,
   hasPremiumEntitlement = false,
+  entitlementCheckFailed = false,
+  onRetryEntitlementCheck,
   revenueCatPlanDetails,
   accountEmail,
   hasVerifiedAccount,
@@ -359,6 +361,8 @@ export function SettingsView({
   onRestorePurchases?: () => Promise<RevenueCatResult>;
   onManageSubscriptions?: () => Promise<{ status: 'error'; message: string } | undefined>;
   hasPremiumEntitlement?: boolean;
+  entitlementCheckFailed?: boolean;
+  onRetryEntitlementCheck?: () => void;
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   accountEmail?: string | null;
   hasVerifiedAccount: boolean;
@@ -1367,6 +1371,16 @@ export function SettingsView({
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">{billingStatus?.status === 'restoring' ? 'Restoring purchases…' : 'Restore purchases'}</Text>
                 <Text className="mt-0.5 text-xs text-ink-mute">Check purchases made with your Apple ID.</Text>
+                {!billingStatus && entitlementCheckFailed && onRetryEntitlementCheck && (
+                  <Text
+                    onPress={onRetryEntitlementCheck}
+                    accessibilityRole="button"
+                    accessibilityLiveRegion="polite"
+                    className="mt-1 text-xs leading-4 text-ink-mute"
+                  >
+                    {"Couldn't check your subscription. "}<Text className="font-semibold text-ember">Try again</Text>
+                  </Text>
+                )}
                 {billingStatus && (
                   <Text accessibilityLiveRegion="polite" className="mt-1 text-xs leading-4 text-ink-mute">
                     {getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}

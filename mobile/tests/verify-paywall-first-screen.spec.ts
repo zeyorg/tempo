@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Paywall order and scroll access across common viewport sizes.
-const BETA_UNLOCK = process.env.PLAYWRIGHT_BETA_PREMIUM_UNLOCK !== 'false';
 const SEED_FLAG = 'paywall-first-screen-seeded';
 const SEED_KEY = 'tempo_user_state';
 // Envelope the storage layer accepts: version 2, local-only owner, onboarded user.
@@ -20,10 +19,8 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 430, height: 932 },
 ];
-const CTA_NAME = BETA_UNLOCK
-  ? 'Unlock free for beta'
-  : /Continue to purchase|Retry price|Checking price|Start \d+-day free trial/;
-const DISCLOSURE = BETA_UNLOCK ? /Annual plan: Free while Tempo is in beta/ : /Annual plan: App Store pricing is unavailable right now/;
+const CTA_NAME = /Continue to purchase|Retry price|Checking price|Start \d+-day free trial/;
+const DISCLOSURE = /Annual plan: App Store pricing is unavailable right now/;
 
 type Box = { top: number; bottom: number; height: number };
 
@@ -107,7 +104,7 @@ test('selected plan disclosure stays with the purchase action when selection cha
   await page.setViewportSize({ width: 390, height: 844 });
   await openPaywall(page);
   await page.getByRole('button', { name: /Monthly plan/ }).first().click();
-  const message = BETA_UNLOCK ? 'Monthly plan: Free while Tempo is in beta.' : 'Monthly plan: App Store pricing is unavailable right now.';
+  const message = 'Monthly plan: App Store pricing is unavailable right now.';
   const disclosure = page.getByText(message, { exact: true }).last();
   await expect(disclosure).toBeVisible();
   await disclosure.scrollIntoViewIfNeeded();
@@ -122,8 +119,16 @@ test('purchase action stays completely visible while scrolling plans', async ({ 
   await page.setViewportSize({ width: 360, height: 740 });
   await openPaywall(page);
   const cta = page.getByRole('button', { name: CTA_NAME }).first();
-  // Wait for the paywall entrance to finish before reading geometry.
-  await expect.poll(async () => (await box(cta)).bottom).toBeLessThanOrEqual(740);
+  // The production CTA settles after the price lookup resolves and the modal entrance ends, so wait for the
+  // disclosure and for two consecutive reads with the same CTA position before reading geometry.
+  await expect(page.getByText(DISCLOSURE).last()).toBeVisible();
+  let lastTop = Number.NaN;
+  await expect.poll(async () => {
+    const { top, bottom } = await box(cta);
+    const settled = top === lastTop && bottom <= 740;
+    lastTop = top;
+    return settled;
+  }).toBe(true);
   const initial = await box(cta);
   console.log(`CTA initially: top ${initial.top}, bottom ${initial.bottom}, height ${initial.height}`);
   expect(initial.top).toBeGreaterThanOrEqual(0);
@@ -135,11 +140,11 @@ test('purchase action stays completely visible while scrolling plans', async ({ 
   const annual = page.getByRole('button', { name: /Annual plan/ }).first();
   const allPlans = page.getByRole('button', { name: 'View all plans' }).first();
   await monthly.click();
-  await expect(page.getByText(BETA_UNLOCK ? 'Monthly plan: Free while Tempo is in beta.' : 'Monthly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Monthly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
   await allPlans.click();
   const weekly = page.getByRole('button', { name: /Weekly plan/ }).first();
   await weekly.click();
-  await expect(page.getByText(BETA_UNLOCK ? 'Weekly plan: Free while Tempo is in beta.' : 'Weekly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Weekly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
   await annual.click();
   await expect(page.getByText(DISCLOSURE).last()).toBeVisible();
   for (const name of ['Restore purchases', 'Terms', 'Privacy']) {

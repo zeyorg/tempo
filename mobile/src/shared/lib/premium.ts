@@ -1,10 +1,9 @@
 import { UserPreferences } from '../types';
-import { PAYWALL_LIVE } from '../constants/paywall';
 
+// The stored plan preference never grants Premium; only the RevenueCat entitlement does (TEM-297).
 export function isPremiumUser(
-  preferences?: UserPreferences,
+  _preferences?: UserPreferences,
   hasPremiumEntitlement = false,
-  betaUnlock = PAYWALL_LIVE,
 ): boolean {
-  return hasPremiumEntitlement || Boolean(betaUnlock && preferences?.onboardingPaywallChoice && preferences.onboardingPaywallChoice !== 'free');
+  return hasPremiumEntitlement;
 }
