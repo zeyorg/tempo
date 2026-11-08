@@ -2,14 +2,14 @@
 
 **Audit date:** 2026-11-08
 **Baseline:** `origin/main` at `67628d8cec69a593d72d08a7dc52528dd1152310`
-**Mode:** audit only. No app code, store setting, credential, build, deployment, or Linear status (other than this issue) was changed.
+**Mode:** audit only. No app code, store setting, credential, build, deployment, or Linear status was changed, apart from moving this issue and creating TEM-336 at Zey's request.
 
-This document maps every current iOS release blocker to an open Linear issue and the evidence behind it. It does not record a go/no-go. The final go/no-go is Zey's signature, after the two scope decisions below are answered and criterion 3 is completed against live App Store Connect.
+This document maps every current iOS release blocker to an open Linear issue and the evidence behind it. It does not record a go/no-go. The final go/no-go is Zey's signature, after the remaining scope decision below is answered and criterion 3 is completed against live App Store Connect.
 
 Status vocabulary used in the gate map:
 
 - `Blocked`: open, applicable to the recorded launch scope, and not satisfied.
-- `Paused`: explicitly paused by the owner; still gates a paid launch.
+- `Paused`: work explicitly paused by the owner. Paid launch was confirmed on 2026-11-08, so these rows still gate launch.
 - `Done`: merged or decided, with evidence in the repo.
 - `Parked`: decided out of scope unless explicitly reopened.
 - `Open decision`: owner answer required, no ticket yet.
@@ -62,7 +62,7 @@ The name may have referred to that Obsidian note. It is recorded here as unresol
 | Purchases: launch monetization model and RevenueCat product setup | [TEM-278](https://linear.app/tempofocus/issue/TEM-278/decide-the-launch-monetization-model-and-revenuecat-product-setup) | Todo. The recorded paid model, 7-day trial, three plan identifiers, and `tempo_premium` entitlement are decisions, not verification. | Paused |
 | Purchases: purchase, cancel, restore, trial eligibility, and cross-account isolation on a sandbox build | [TEM-297](https://linear.app/tempofocus/issue/TEM-297/integrate-revenuecat-purchases-and-gate-premium-on-the-verified) | In Review. Source integration is present; no owner sandbox run is recorded. | Paused |
 | Purchases: server entitlement from the RevenueCat webhook and the cutover decision | [TEM-305](https://linear.app/tempofocus/issue/TEM-305/verify-premium-entitlements-on-the-server-from-revenuecat-webhooks) | In Review. `docs/legal/policy-work-queue.md` records `revenuecat-webhook` ACTIVE (version 1, JWT verification off) and the three referenced environment names present, by name only. Delivery, authorization match, and entitlement reconciliation are unverified. RevenueCat SDK remains Premium authority. | Paused |
-| Purchases: paused iOS purchase, RevenueCat, and Premium launch readiness | [TEM-334](https://linear.app/tempofocus/issue/TEM-334/paused-verify-ios-purchases-revenuecat-and-premium-launch-readiness) | Backlog, paused by the owner. Consumes TEM-322, TEM-297, TEM-305, and the two scope decisions below. | Paused |
+| Purchases: paused iOS purchase, RevenueCat, and Premium launch readiness | [TEM-334](https://linear.app/tempofocus/issue/TEM-334/paused-verify-ios-purchases-revenuecat-and-premium-launch-readiness) | Backlog, paused by the owner. Paid launch is confirmed, so this gate applies. Consumes TEM-322, TEM-297, TEM-305, and the cutover decision below. | Paused |
 | Analytics: the owner decision that PostHog ships in v1 conflicts with collection hard-off in source | [TEM-280](https://linear.app/tempofocus/issue/TEM-280/decide-the-posthog-privacy-contract-before-any-analytics-event-is) | `tasks/goal-questions.md:60`: decided 2026-10-17 that PostHog ships in v1, opt-in, anonymous, IP discarded, no session replay. `mobile/src/shared/constants/posthog.ts`: `ANALYTICS_CONSENT_UI_ENABLED = false`, `ANALYTICS_COLLECTION_ENABLED = false`. `TEM-276` is Backlog and `TEM-298` is Duplicate. Either complete the privacy gate and the implementation, or record an explicit scope change. | Blocked |
 | Parked: Featurebase product-ideas board | [TEM-321](https://linear.app/tempofocus/issue/TEM-321/featfeedback-add-a-featurebase-product-ideas-board) | `mobile/src/shared/lib/featurebase.ts:7`: `FEATUREBASE_FEEDBACK_ENABLED = false`. Owner decision keeps it hidden, with no identity sync or SSO. | Parked |
 | Parked: Day-5 in-app banner and the one-time downgrade paywall | [TEM-181](https://linear.app/tempofocus/issue/TEM-181/7-day-trial-in-app-prompts-and-copy-for-trial-period) | The banner and downgrade paywall are parked; the downgrade paywall was rejected. The Day-5 push reminder is a different, already-built feature. The four `downgrade` matches in `mobile/src` are rep-quality comments (`types.ts:150`, `RateSessionScreen.tsx:203,207`, `TimerScreen.tsx:700`), not a paywall path. | Parked |
@@ -108,9 +108,10 @@ Completed fields should be recorded in this file and traced to [TEM-313](https:/
 
 ## Decisions owed before a go/no-go
 
-1. **Paid launch, or an explicitly approved free-only scope?** Recommendation: keep the recorded launch scope, so the paid gates apply and TEM-334, TEM-297, TEM-305, TEM-278, TEM-322, and TEM-273 stay in the gate. A free-only release is a scope change and needs its own store and privacy review; it is not implied by the paused purchase work.
-2. **Are server entitlement cutover and beta grants launch requirements, or post-launch?** Recommendation: keep the RevenueCat SDK as Premium authority at launch, and move cutover and beta grants to a separately approved post-launch step with reconciliation, grace-period, and rollout evidence. Record the answer in TEM-305 and TEM-334.
-3. **Signature: the final evidence-linked go/no-go.** Not recorded by this audit. It needs the two answers above, criterion 3, and every applicable `Blocked` row closed or covered by an explicit owner-approved scope change. Ticket closure alone is not evidence.
+1. **Paid launch: decided 2026-11-08.** Zey confirmed the launch is paid. The recorded launch scope stands, so every paid gate applies: TEM-278, TEM-297, TEM-305, TEM-322, TEM-334, and TEM-273. A free-only release would now require an explicit change to this answer, with its own store and privacy review.
+2. **Beta grants: decided 2026-11-08, post-launch.** No beta grants are issued at launch. They move to [TEM-336](https://linear.app/tempofocus/issue/TEM-336/post-launch-issue-beta-premium-grants-to-verified-testers), which stays dormant until a real tester cohort exists. Nothing is granted today, and no feedback cohort is defined.
+3. **Server entitlement cutover: still open.** Plain terms: today the app asks RevenueCat directly whether an account has `tempo_premium`, and RevenueCat's answer unlocks Premium. A cutover would instead have the app ask Tempo's own server, which mirrors RevenueCat through the webhook and stores entitlement rows in Supabase. That makes access depend on webhook delivery, ordering, grace periods, refunds, and the beta grant table, so a missed or out-of-order event could lock out a paying user. Recommendation: keep RevenueCat as Premium authority at launch and treat cutover as a separate post-launch project with reconciliation and rollout evidence. Record the answer in TEM-305 and TEM-334.
+4. **Signature: the final evidence-linked go/no-go.** Not recorded by this audit. It needs the cutover answer, criterion 3, and every applicable `Blocked` row closed or covered by an explicit owner-approved scope change. Ticket closure alone is not evidence.
 
 ## Boundaries and limits
 
