@@ -136,6 +136,28 @@ export function validateActivityDeactivationPayload(
   return { ok: true, value: { activityId, deviceId } };
 }
 
+export type ActivityReleaseInput = ActivityDeactivationInput & { releaseKey: string };
+// 32 random bytes as lowercase hex, minted on the device when the rep starts.
+const RELEASE_KEY_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Offline sign-out (TEM-316): the device keeps a per-activity release key, so it
+ *  can turn off its old row after reconnect with no account session left. */
+export function validateActivityReleasePayload(body: unknown): GuardResult<ActivityReleaseInput> {
+  const base = validateActivityDeactivationPayload(body);
+  if (!base.ok) return base;
+  const { releaseKey } = body as Record<string, unknown>;
+  if (typeof releaseKey !== 'string' || !RELEASE_KEY_PATTERN.test(releaseKey)) {
+    return fail(400, 'invalid releaseKey');
+  }
+  return { ok: true, value: { ...base.value, releaseKey } };
+}
+
+/** SHA-256 hex, matching expo-crypto's digestStringAsync on the device. */
+export async function hashReleaseKey(releaseKey: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(releaseKey));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** A rollback may reactivate only the exact row version this device just deactivated. */
 export function validateActivityRestorePayload(body: unknown): GuardResult<ActivityRestoreInput> {
   if (typeof body !== 'object' || body === null) return fail(400, 'invalid payload');

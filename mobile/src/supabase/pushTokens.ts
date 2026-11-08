@@ -2,6 +2,15 @@ import { supabase, isSupabaseConfigured } from './client';
 import { getSyncUserId } from './sync';
 import { getDeviceId } from '../storage/deviceId';
 import { endLiveActivity } from '../modules/liveActivity';
+import { getLiveActivityReleaseKeyHash } from './liveActivityRelease';
+
+/** The sign-out preflight never reached the server (PostgREST reports status 0 for a failed fetch). */
+export class LiveActivityPushOfflineError extends Error {
+  constructor() {
+    super('Live Activity deactivation could not reach the server.');
+    this.name = 'LiveActivityPushOfflineError';
+  }
+}
 
 /** Sandbox vs production APNs host depends on which provisioning profile the
  *  binary was signed with -- Development profiles get aps-environment:
@@ -116,6 +125,9 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
     }
     if (signal.aborted) return;
     if (params.isStillCurrent && !params.isStillCurrent()) return;
+    const releaseKeyHash = await awaitPushPreflight(getLiveActivityReleaseKeyHash(params.activityId), signal);
+    if (signal.aborted || releaseKeyHash === PUSH_PREFLIGHT_ABORTED) return;
+    if (params.isStillCurrent && !params.isStillCurrent()) return;
     const targetAt = new Date(params.virtualStartDate.getTime() + params.targetMinutes * 60_000);
     markRequestStarted();
     const { error } = await supabase.from('live_activity_push_tokens').upsert({
@@ -129,6 +141,8 @@ async function registerLiveActivityPushTokenNow(params: LiveActivityPushRegistra
       target_at: targetAt.toISOString(),
       sent_at: null,
       apns_status: null,
+      // A storage failure yields no hash; keep any hash the row already has.
+      ...(releaseKeyHash ? { release_key_hash: releaseKeyHash } : {}),
     }).abortSignal(signal);
     if (signal.aborted) return;
     if (error) {
@@ -212,13 +226,14 @@ export async function deactivateLiveActivityPushBeforeSignOut(activityId: string
   if (userId !== expectedUserId) throw new Error('Account changed before Live Activity deactivation.');
 
   const deactivatedAt = new Date().toISOString();
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from('live_activity_push_tokens')
     .update({ sent_at: deactivatedAt })
     .eq('activity_id', activityId)
     .eq('user_id', userId)
     .is('sent_at', null)
     .select('activity_id');
+  if (error && status === 0) throw new LiveActivityPushOfflineError();
   if (error) throw new Error(error.message);
   return data?.length ? deactivatedAt : null;
 }

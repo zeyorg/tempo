@@ -895,6 +895,18 @@ test('sign-out and deletion revalidate the initiating account before remote clea
     assert.ok(finalOwnerCheck > cleanup && finalOwnerCheck < action);
   }
 
+  // TEM-316: offline sign-out queues the release before any state change, discards it on
+  // every rollback (all rollbacks go through restorePush), and flushes only after sign-out succeeds.
+  const queue = signOut.indexOf('await queueLiveActivityRelease(activityId);');
+  assert.ok(queue > signOut.indexOf('await deactivateLiveActivityPushBeforeSignOut(activityId, initiatingUserId)'));
+  assert.ok(queue < signOut.indexOf('await prepareLocalAccountReset(freshState);'), 'queued before local cleanup');
+  assert.ok(signOut.includes('error instanceof LiveActivityPushOfflineError'), 'only an unreachable server takes the offline path');
+  assert.ok(signOut.includes('await hasLiveActivityReleaseKey(activityId)'), 'a row with no key still refuses');
+  assert.ok(signOut.includes('await discardLiveActivityRelease(id);'), 'rollback discards the release');
+  const confirm = signOut.indexOf('void confirmLiveActivityRelease(activityId)');
+  assert.ok(confirm > signOut.indexOf('if (!outcome.ok) {'), 'the release is confirmed only after a successful sign-out');
+  assert.ok(!deletion.includes('queueLiveActivityRelease'), 'account deletion keeps refusing offline');
+
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleStandardSignIn'));
   assert.ok(signedIn.includes('if (isAccountBoundaryInProgress()) return false;'));
   assert.ok(appRoot.includes('if ((boundaryAlreadyInProgress || activeRepBoundaryPreflightRef.current) && !force)'));

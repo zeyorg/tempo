@@ -20,6 +20,12 @@ verify_jwt = true
 # device/activity pair; pre-device rows (device id null) match by activity id alone.
 verify_jwt = true
 
+[functions.release-live-activity-push]
+# Offline sign-out (TEM-316) leaves the device with no session, so no JWT can be
+# presented. The handler's control is the per-activity release key: it must hash
+# to the row's release_key_hash, and it can only turn that one row off.
+verify_jwt = false
+
 [functions.send-live-activity-push]
 # pg_cron has no user session, so it cannot present a JWT and the platform gate
 # cannot be the control here. Authorization is instead the server-only
