@@ -101,6 +101,7 @@ function session(owner: string) {
     levelUpState: () => levelUp,
     pendingChallengeState: () => pendingChallengeCelebration,
     celebrationReceiptId: () => celebration?.receipt.id ?? null,
+    celebrationOutcome: () => celebration?.outcome ?? null,
     queue() {
       bind(queueCallback, { ...queueScope, expectedOwnerId: ownerIdRef.current, requestGeneration: notificationEnabledRequestGenerationRef.current, notificationEnabledRequestGenerationRef })(false);
       notifPrimerPendingRef.current = primerQueued;
@@ -258,4 +259,28 @@ test('a challenge queued for a different moment is discarded instead of surfaced
   assert.equal(app.pendingChallengeState(), null, 'the foreign follow-up is cleared');
   assert.equal(app.celebrationReceiptId(), null, 'no challenge celebration is mounted');
   assert.equal(app.ratingCalls(), 1);
+});
+
+test('a challenge queued for the dismissed moment is shown next, and the rating waits', () => {
+  const app = session('a');
+  const momentReceiptId = app.celebrationReceiptId();
+  app.setPendingChallenge(momentReceiptId);
+  app.dismiss();
+  assert.equal(app.pendingChallengeState(), null, 'the queue drains exactly once');
+  assert.equal(app.celebrationOutcome(), 'challenge', 'the follow-up mounts as its own moment');
+  assert.notEqual(app.celebrationReceiptId(), momentReceiptId, 'the follow-up gets a fresh receipt');
+  assert.equal(app.ratingCalls(), 0, 'the rating waits for the follow-up');
+});
+
+test('a primer queued for this rep takes its turn and clears the level-up it displaced', () => {
+  // Pre-existing sequencing: the primer wins over the level-up. The trade-off is
+  // now explicit and tested instead of leaving the level-up to resurface later.
+  const app = session('a');
+  app.setLevelUp(app.celebrationReceiptId());
+  app.queue();
+  app.dismiss();
+  assert.deepStrictEqual(app.primerShown(), [true]);
+  assert.ok(!app.phaseChanges().includes('glow'), 'the displaced level-up does not run');
+  assert.equal(app.levelUpState(), null, 'and it cannot resurface on a later rep');
+  assert.equal(app.ratingCalls(), 0, 'the rating waits for the primer');
 });

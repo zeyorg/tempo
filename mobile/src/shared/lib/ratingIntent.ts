@@ -76,7 +76,7 @@ export function selectPendingRatingIntentForSave({
   appVersion: string;
   now: number;
 }): PendingRatingRequest | undefined {
-  if (existing && existing.ownerId === savedOwnerId) return existing;
+  if (existing && existing.ownerId === savedOwnerId && isVerifiedCelebrationOwner(existing)) return existing;
   if (!shouldQueue) return undefined;
   return createPendingRatingRequest(ownerPairForCacheOwner(savedOwnerId), sessionId, appVersion, now);
 }

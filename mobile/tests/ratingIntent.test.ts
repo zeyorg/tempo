@@ -379,6 +379,16 @@ test('rating intent: save selection keeps an own intent, drops a foreign one, an
   }, 'a foreign intent is replaced by this qualifying rep\'s own intent');
   assert.equal(selectPendingRatingIntentForSave({ ...base, existing: foreign, shouldQueue: false }), undefined,
     'a foreign intent is dropped when this rep does not qualify');
+  assert.deepStrictEqual(selectPendingRatingIntentForSave({
+    ...base,
+    existing: { ...intentFor('a'), authenticatedOwnerId: null },
+  }), {
+    ownerId: 'a',
+    authenticatedOwnerId: 'a',
+    sessionId: 'rep-new',
+    appVersion: APP_VERSION,
+    queuedAt: 5_000,
+  }, 'a malformed half-switched intent is replaced, never kept as unspendable');
   assert.deepStrictEqual(selectPendingRatingIntentForSave({ ...base, existing: undefined }), {
     ownerId: 'a',
     authenticatedOwnerId: 'a',

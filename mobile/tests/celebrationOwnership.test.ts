@@ -191,5 +191,12 @@ test('celebration settlement: a boundary holds every decision, and an empty set 
     { status: 'keep' },
     'the caller can rely on the pure rule, not only its own early return',
   );
+  // A foreign guest receipt mid-boundary is held, not discarded: the boundary has
+  // not committed either owner yet.
+  const guestMoment = receipt(2, null, 'rep-2', null);
+  assert.deepStrictEqual(
+    settleCelebrationMoments([guestMoment], ownerState('b', { boundaryInProgress: true }), () => true),
+    { status: 'keep' },
+  );
   assert.deepStrictEqual(settleCelebrationMoments([], ownerState('a'), () => true), { status: 'keep' });
 });
