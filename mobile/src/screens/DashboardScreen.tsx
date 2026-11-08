@@ -24,7 +24,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS, type ScheduledRepIntensity, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
@@ -804,13 +804,8 @@ function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit
   );
 }
 
-type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
-const INTENSITY_STOPS: { stop: ScheduledIntensity; mode: SessionMode; depth: 'Deep' | 'Shallow' }[] = [
-  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
-  { stop: 'Light', mode: 'Light', depth: 'Deep' },
-  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
-  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
-];
+type ScheduledIntensity = ScheduledRepIntensity;
+const INTENSITY_STOPS = SCHEDULED_REP_INTENSITY_STOPS;
 const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
 export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {

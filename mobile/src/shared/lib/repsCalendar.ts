@@ -230,7 +230,7 @@ export function getRepCalendarMarkers(
   return markers;
 }
 
-/** The dashboard looks ahead only to the next weekly recurrence, but considers every future one-off. */
+/** The dashboard looks seven days ahead for recurrences, and considers every future one-off. */
 export function getDashboardNextPlan({
   plannedReps = [],
   scheduledReps = [],

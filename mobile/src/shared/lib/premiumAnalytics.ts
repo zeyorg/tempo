@@ -71,14 +71,6 @@ export function getTrainingDaysInWindow(sessions: SessionData[], weeksAgo = 0, n
   ).size;
 }
 
-export function getCommitmentHitsLastFourWeeks(sessions: SessionData[], frequency: number, now = Date.now()): number {
-  let hits = 0;
-  for (let i = 0; i < 4; i++) {
-    if (getTrainingDaysInWindow(sessions, i, now) >= frequency) hits += 1;
-  }
-  return hits;
-}
-
 export function getEarliestSessionDayOffset(sessions: SessionData[], now = Date.now()): number {
   const earliest = sessions.reduce<number | null>((min, session) => (
     min === null ? session.startTime : Math.min(min, session.startTime)

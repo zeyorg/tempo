@@ -912,6 +912,7 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - New series persist `startsOnDayKey`; legacy series without one only project from today, so no history is invented and no migration is written.
 - Recurring start setup now carries the template's saved escape route.
 - Training-frequency changes again take effect next local Monday with DST-safe arithmetic; display and streak evaluate the same effective target; unused `migratePendingTrainingFrequency` removed.
-- Unit suite: 2441 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean. Full Expo web E2E: 96 passed, 4 gated skips; focused reps/training E2E rerun on the final commit: 28 passed, 1 skip.
+- Unit suite: 2462 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean. Full Expo web E2E on the merged commit: 96 passed, 4 gated skips; focused reps/training E2E after the cleanup commit: 28 passed, 1 skip.
 - Independent Standards and Spec review at f4e28fc found: commitment card used the pending target, Settings said "this week", weekday edits still back-projected misses, and series edits erased saved escape routes. All four were fixed; the targeted re-review confirmed them end-to-end and raised two coverage gaps, which are now pinned by tests.
+- Cleanup pass deduplicated the scheduled-rep intensity scale across both editors and removed the dead `getCommitmentHitsLastFourWeeks` duplicate. The remaining series escape-route authoring UI is an open product decision, and the inherited branch-wide diff cannot be reduced without discarding the candidate.
 - Still unverified: native device flows, real notification delivery, hosted multi-device sync, hosted Supabase migration.

@@ -2,7 +2,6 @@ import {
   aggregateReturnRateByWeek,
   aggregateReturnRateByWindow,
   getAvgDurationWindow,
-  getCommitmentHitsLastFourWeeks,
   getEarliestSessionDayOffset,
   getTrainingDaysInWindow,
 } from '../src/shared/lib/premiumAnalytics';
@@ -89,21 +88,6 @@ test('premium analytics: duration windows exclude sub-60s reps', () => {
 
   assert.strictEqual(avgNow, 40);
   assert.strictEqual(avgPast, 20);
-});
-
-test('premium analytics: commitment counts last 4 rolling weeks that meet frequency', () => {
-  const now = new Date(2026, 0, 29, 12).getTime();
-  const sessions = [
-    session({ startTime: now - DAY_MS }),
-    session({ startTime: now - 2 * DAY_MS }),
-    session({ startTime: now - 8 * DAY_MS }),
-    session({ startTime: now - 9 * DAY_MS }),
-    session({ startTime: now - 16 * DAY_MS }),
-    session({ startTime: now - 24 * DAY_MS }),
-    session({ startTime: now - 25 * DAY_MS }),
-  ];
-
-  assert.strictEqual(getCommitmentHitsLastFourWeeks(sessions, 2, now), 3);
 });
 
 test('premium analytics: earliest session offset caps historical navigation', () => {

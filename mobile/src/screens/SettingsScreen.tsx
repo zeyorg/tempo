@@ -20,7 +20,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
-import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS as SCHEDULED_INTENSITY_STOPS, type ScheduledRepIntensity } from '../shared/lib/scheduledRep';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
@@ -69,18 +69,7 @@ function getTintModifier(color: string): any[] | undefined { // eslint-disable-l
 }
 
 const DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
-type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
-
-const SCHEDULED_INTENSITY_STOPS: {
-  stop: ScheduledIntensity;
-  mode: SessionMode;
-  depth: 'Deep' | 'Shallow';
-}[] = [
-  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
-  { stop: 'Light', mode: 'Light', depth: 'Deep' },
-  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
-  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
-];
+type ScheduledIntensity = ScheduledRepIntensity;
 
 function SettingsLabel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <StatLabel className={`text-xs text-ink-mute ${className}`}>{children}</StatLabel>;

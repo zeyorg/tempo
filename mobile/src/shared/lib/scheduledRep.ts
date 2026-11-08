@@ -1,6 +1,20 @@
-import { ScheduledRep, SessionData } from '../types';
+import { ScheduledRep, SessionData, SessionMode } from '../types';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+/** The single intensity scale both scheduled-rep editors offer. */
+export type ScheduledRepIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
+
+export const SCHEDULED_REP_INTENSITY_STOPS: ReadonlyArray<{
+  stop: ScheduledRepIntensity;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+}> = [
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
+];
 
 // Exact timestamp (ms) of `rep`'s currently-active occurrence, checking both
 // today's and yesterday's calendar-day slot so a late-night schedule's 0-60
