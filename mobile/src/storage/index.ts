@@ -7,11 +7,12 @@ import {
   CacheOwner,
   createUserStateStore,
   LoadedUserState,
+  PrepareRecoveryOptions,
   UserStateStorageBackend,
 } from './userStateStore';
 
 export type { CacheOwner, LoadedUserState } from './userStateStore';
-export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UserStateCacheConflictError } from './userStateStore';
+export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, UserStateCacheConflictError } from './userStateStore';
 
 function webStorage() {
   const storage = globalThis.localStorage;
@@ -99,8 +100,24 @@ export async function completeLocalAccountDeletion(freshState: UserState): Promi
   return serializeStorage(() => store.completeAccountDeletion(freshState));
 }
 
-export async function clearLocalUserStateForRecovery(clearRep?: () => Promise<void>): Promise<void> {
-  return serializeStorage(() => store.clearForRecovery(clearRep));
+/**
+ * Clears local state only after archiving every source, and only while the
+ * caller's trusted owner, the observed bytes, the recovery marker and the
+ * in-process state generation still match. The optional callback runs outside
+ * the state queue so it may re-enter any storage export; it receives the durable
+ * recovery marker, which is the authority an active-rep clear must present.
+ *
+ * The two queue turns are not one transaction: a writer in another runtime can
+ * change storage between them. That outcome is detected at commit and reported
+ * as `UnconfirmedLocalRecoveryError`, with the marker left in place.
+ */
+export async function clearLocalUserStateForRecovery(
+  clearRep?: (recoveryMarker: string) => Promise<void>,
+  options: PrepareRecoveryOptions = {},
+): Promise<void> {
+  const snapshot = await serializeStorage(() => store.prepareRecovery(options));
+  if (clearRep) await clearRep(snapshot.marker);
+  await serializeStorage(() => store.finishRecovery(snapshot));
 }
 
 export async function loadLegacyBackup(): Promise<LegacyBackup | null> {

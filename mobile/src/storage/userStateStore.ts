@@ -7,6 +7,67 @@ export const USER_STATE_KEY = 'tempo_user_state';
 export const USER_STATE_QUARANTINE_KEY = 'tempo_user_state_quarantine';
 export const USER_STATE_ARCHIVE_KEY = 'tempo_user_state_archive';
 export const ACCOUNT_RESET_PENDING_KEY = 'tempo_account_reset_pending';
+export const LOCAL_RECOVERY_PENDING_KEY = 'tempo_local_recovery_pending';
+
+export class UnconfirmedLocalRecoveryError extends Error {
+  readonly name = 'UnconfirmedLocalRecoveryError';
+  constructor() {
+    super('Local recovery is unconfirmed; keep all data and contact support.');
+  }
+}
+
+/**
+ * A source whose exact bytes are archived before recovery removes anything.
+ * `ownerId` is the identity observed in the envelope at prepare time; `readable`
+ * is false for bytes no envelope could be parsed from. Observations are only
+ * trusted for deletion when they still match at commit time and, where the
+ * caller supplied a `expectedOwnerId`, when they agree with that trusted value.
+ * Unreadable bytes have no provable owner; they are removed only because an
+ * exact, separately keyed archive of them was verified first.
+ */
+export interface RecoverySource {
+  key: string;
+  raw: string;
+  readable: boolean;
+  ownerId: string | null;
+}
+
+export interface RecoverySnapshot {
+  marker: string;
+  accountMarker: string | null;
+  primary: RecoverySource | null;
+  quarantine: RecoverySource[];
+  archives: RecoverySource[];
+  generation: number;
+}
+
+export interface PrepareRecoveryOptions {
+  /**
+   * Owner the caller is authorized to recover. A readable primary or quarantine
+   * copy owned by anyone else aborts before the marker is written. Omit only
+   * when no trusted owner is known; unknown provenance is never invented.
+   */
+  expectedOwnerId?: string | null;
+}
+
+// Records only what the serialized envelope proves. Malformed or future bytes are `readable: false`.
+function observeSource(key: string, raw: string): RecoverySource {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isRecord(parsed) || !('state' in parsed)) return { key, raw, readable: false, ownerId: null };
+    const owner = parsed.ownerId;
+    if (owner === null || owner === undefined) return { key, raw, readable: true, ownerId: null };
+    if (typeof owner === 'string') return { key, raw, readable: true, ownerId: owner === 'legacy-unknown' ? null : owner };
+  } catch {
+    // Unreadable bytes are archived, never attributed.
+  }
+  return { key, raw, readable: false, ownerId: null };
+}
+
+function assertExpectedOwner(source: RecoverySource, expectedOwnerId: string | null): void {
+  if (!source.readable) return;
+  if (source.ownerId !== expectedOwnerId) throw new UnconfirmedLocalRecoveryError();
+}
 
 const STORAGE_VERSION = 2;
 const RESET_MARKER_VERSION = 1;
@@ -610,6 +671,11 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
   let normalizationFailureRaw: string | null = null;
   let cacheConflictError: Error | null = null;
   let pendingConflictCopy: string | null = null;
+  let stateGeneration = 0;
+
+  const refuseUnconfirmedRecovery = async (): Promise<void> => {
+    if (await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== null) throw new UnconfirmedLocalRecoveryError();
+  };
 
   const failForExistingQuarantine = async (raw: string): Promise<never> => {
     let reason: UnreadableUserStateReason = 'unsupported-format';
@@ -738,11 +804,14 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
   };
 
   const refusePendingDeletion = async (): Promise<void> => {
+    await refuseUnconfirmedRecovery();
     const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
     assertNoPendingDeletion(raw);
   };
 
   const save = async (state: UserState, ownerId: CacheOwner = null, expectedDeletionMarker?: string): Promise<void> => {
+    stateGeneration++;
+    await refuseUnconfirmedRecovery();
     if (cacheConflictError) {
       await preservePendingConflict();
       throw cacheConflictError;
@@ -833,6 +902,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       return result;
     },
     async load(): Promise<LoadedUserState | null> {
+      await refuseUnconfirmedRecovery();
       let resetPending: string | null;
       try {
         resetPending = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
@@ -901,6 +971,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     },
     save: (state: UserState, ownerId: CacheOwner = null) => save(state, ownerId),
     async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean; deletedOwnerId?: string } = {}): Promise<void> {
+      stateGeneration++;
       if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
       const existingRaw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
@@ -918,6 +989,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       await backend.setItem(ACCOUNT_RESET_PENDING_KEY, marker);
     },
     async cancelAccountReset(): Promise<void> {
+      stateGeneration++;
+      await refuseUnconfirmedRecovery();
       const current = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       checkUnconfirmedDeletion(current);
       const existing = current === null ? null : parseResetMarker(current);
@@ -943,10 +1016,12 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       }
     },
     async completeAccountReset(freshState: UserState): Promise<void> {
+      await refuseUnconfirmedRecovery();
       await save(freshState, null);
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async completeAccountDeletion(freshState: UserState): Promise<void> {
+      await refuseUnconfirmedRecovery();
       if (cacheConflictError) throw cacheConflictError;
       const rawMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       const marker = rawMarker === null ? null : parseResetMarker(rawMarker);
@@ -962,29 +1037,98 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       // The legacy copy's ownerId identifies the sign-in, not the copied data's owner.
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
-    async clearForRecovery(clearRep?: () => Promise<void>): Promise<void> {
+    async prepareRecovery(options: PrepareRecoveryOptions = {}): Promise<RecoverySnapshot> {
       if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
-      const archive = async (raw: string): Promise<void> => {
-        const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
-        if (await backend.getItem(key) !== raw) throw new Error('archive verification failed');
+      const accountMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
+      const primaryRaw = await backend.getItem(USER_STATE_KEY);
+      const primary = primaryRaw === null ? null : observeSource(USER_STATE_KEY, primaryRaw);
+      // Trusted authority is checked before anything is written or archived.
+      if (primary !== null && options.expectedOwnerId !== undefined) assertExpectedOwner(primary, options.expectedOwnerId);
+      const quarantine: RecoverySnapshot['quarantine'] = [];
+      const archive = async (source: RecoverySource): Promise<void> => {
+        const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, source.raw);
+        if (await backend.getItem(key) !== source.raw) throw new Error('archive verification failed');
       };
-      const primary = await backend.getItem(USER_STATE_KEY);
       if (primary !== null) await archive(primary);
       for (const key of await listPreservedKeys(backend, USER_STATE_QUARANTINE_KEY)) {
         const raw = await backend.getItem(key);
         if (raw === null) throw new Error('quarantine copy missing');
-        await archive(raw);
-        await backend.removeItem(key);
+        const source = observeSource(key, raw);
+        if (options.expectedOwnerId !== undefined) assertExpectedOwner(source, options.expectedOwnerId);
+        await archive(source);
+        quarantine.push(source);
       }
-      // The active rep is cleared only after every copy is verified, so a failed archive leaves the rep in place.
-      if (clearRep) await clearRep();
-      await backend.removeItem(USER_STATE_KEY);
-      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+      if (await backend.getItem(USER_STATE_KEY) !== primaryRaw || await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== accountMarker) {
+        throw new UnconfirmedLocalRecoveryError();
+      }
+      const archives: RecoverySnapshot['archives'] = [];
+      for (const key of await listPreservedKeys(backend, USER_STATE_ARCHIVE_KEY)) {
+        const raw = await backend.getItem(key);
+        if (raw === null) throw new UnconfirmedLocalRecoveryError();
+        archives.push(observeSource(key, raw));
+      }
+      // Durable marker makes a crash or ambiguous remove fail closed on next launch.
+      const marker = JSON.stringify({ version: 1, token: `${Date.now()}:${Math.random()}` });
+      await backend.setItem(LOCAL_RECOVERY_PENDING_KEY, marker);
+      if (await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== marker) throw new UnconfirmedLocalRecoveryError();
+      return { marker, accountMarker, primary, quarantine, archives, generation: stateGeneration };
+    },
+    async finishRecovery(snapshot: RecoverySnapshot): Promise<void> {
+      // Bytes are re-derived at commit time, not trusted from prepare. Cross-runtime
+      // compare-and-delete is not available from AsyncStorage, so this sequence is
+      // check-then-remove: a writer that bypasses this runtime can still land between
+      // the final check and removeItem. Any mismatch leaves the durable marker on.
+      const confirm = async (): Promise<void> => {
+        if (stateGeneration !== snapshot.generation
+          || await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== snapshot.marker
+          || await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== snapshot.accountMarker
+          || await backend.getItem(USER_STATE_KEY) !== (snapshot.primary?.raw ?? null)) throw new UnconfirmedLocalRecoveryError();
+        const quarantineKeys = await listPreservedKeys(backend, USER_STATE_QUARANTINE_KEY);
+        const archiveKeys = await listPreservedKeys(backend, USER_STATE_ARCHIVE_KEY);
+        if (quarantineKeys.join('\0') !== snapshot.quarantine.map(copy => copy.key).join('\0')
+          || archiveKeys.join('\0') !== snapshot.archives.map(copy => copy.key).join('\0')) throw new UnconfirmedLocalRecoveryError();
+        for (const copy of [...snapshot.quarantine, ...snapshot.archives]) {
+          const current = await backend.getItem(copy.key);
+          if (current !== copy.raw) throw new UnconfirmedLocalRecoveryError();
+          // The recorded identity must still describe the bytes present at commit.
+          if (copy.readable) {
+            const observedNow = observeSource(copy.key, current);
+            if (!observedNow.readable || observedNow.ownerId !== copy.ownerId) throw new UnconfirmedLocalRecoveryError();
+          }
+        }
+      };
+      await confirm();
+      // Every disappearing source has a verified, separately keyed archive.
+      // Recheck each source immediately before removal.
+      for (const copy of snapshot.quarantine) {
+        if (await backend.getItem(copy.key) !== copy.raw || await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== snapshot.marker) throw new UnconfirmedLocalRecoveryError();
+        await backend.removeItem(copy.key);
+        if (await backend.getItem(copy.key) !== null) throw new UnconfirmedLocalRecoveryError();
+      }
+      if (await backend.getItem(USER_STATE_KEY) !== (snapshot.primary?.raw ?? null) || await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== snapshot.marker) {
+        throw new UnconfirmedLocalRecoveryError();
+      }
+      if (snapshot.primary !== null) {
+        await backend.removeItem(USER_STATE_KEY);
+        if (await backend.getItem(USER_STATE_KEY) !== null) throw new UnconfirmedLocalRecoveryError();
+      }
+      if (snapshot.accountMarker !== null) {
+        if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== snapshot.accountMarker) throw new UnconfirmedLocalRecoveryError();
+        await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+        if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== null) throw new UnconfirmedLocalRecoveryError();
+      }
+      await backend.removeItem(LOCAL_RECOVERY_PENDING_KEY);
+      if (await backend.getItem(LOCAL_RECOVERY_PENDING_KEY) !== null) throw new UnconfirmedLocalRecoveryError();
       recoveryCleared = true;
       unreadableStateError = null;
       normalizationFailureRaw = null;
-
+    },
+    async clearForRecovery(clearRep?: (recoveryMarker: string) => Promise<void>): Promise<void> {
+      const snapshot = await this.prepareRecovery();
+      // The callback runs outside every queue; it may re-enter state or rep storage.
+      if (clearRep) await clearRep(snapshot.marker);
+      await this.finishRecovery(snapshot);
     },
   };
 }

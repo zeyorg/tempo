@@ -1,8 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { PersistedActiveRep } from '../shared/lib/activeRepPersistence';
-import { assertNoPendingDeletion, ACCOUNT_RESET_PENDING_KEY, UnconfirmedAccountDeletionError } from './userStateStore';
+import {
+  assertNoPendingDeletion,
+  ACCOUNT_RESET_PENDING_KEY,
+  LOCAL_RECOVERY_PENDING_KEY,
+  UnconfirmedAccountDeletionError,
+  UnconfirmedLocalRecoveryError,
+} from './userStateStore';
 import { savePreservedCopy } from './preservedCopies';
+import { noteRepWriteAttempt, repWriteVersion, serializeRep } from './repCoordination';
 
 // Separate key from tempo_user_state (storage/index.ts) -- this is transient,
 // overwritten on nearly every tick of a running rep, and deliberately never
@@ -92,10 +99,18 @@ export type ActiveRepReadStatus =
   | { kind: 'unreadable' }
   | { kind: 'readable'; rep: PersistedActiveRep };
 
+async function readActiveRepRaw(): Promise<string | null> {
+  return Platform.OS === 'web' ? getWebStorage().getItem(STORAGE_KEY) : AsyncStorage.getItem(STORAGE_KEY);
+}
+
+async function readLocalRecoveryMarker(): Promise<string | null> {
+  return Platform.OS === 'web'
+    ? getWebStorage().getItem(LOCAL_RECOVERY_PENDING_KEY)
+    : AsyncStorage.getItem(LOCAL_RECOVERY_PENDING_KEY);
+}
+
 async function readActiveRepFromStorage(): Promise<ActiveRepReadStatus> {
-  const saved = Platform.OS === 'web'
-    ? getWebStorage().getItem(STORAGE_KEY)
-    : await AsyncStorage.getItem(STORAGE_KEY);
+  const saved = await readActiveRepRaw();
   if (saved === null) return { kind: 'missing' };
   try {
     const parsed = JSON.parse(saved) as unknown;
@@ -115,9 +130,7 @@ async function readActiveRepFromStorage(): Promise<ActiveRepReadStatus> {
 }
 
 export function readActiveRepStatus(): Promise<ActiveRepReadStatus> {
-  const result = writeChain.then(readActiveRepFromStorage);
-  writeChain = result.then(() => undefined, () => undefined);
-  return result;
+  return serializeRep(readActiveRepFromStorage);
 }
 
 export async function loadActiveRep(): Promise<PersistedActiveRep | null> {
@@ -202,6 +215,12 @@ async function ownerStillCurrent(isCurrentOwner: OwnerCheck): Promise<boolean> {
 
 // shortcut: a marker or owner change after the final check is not fenced; use a shared recovery transaction when available.
 async function writeActiveRep(data: PersistedActiveRep | null, isCurrentOwner?: OwnerCheck): Promise<boolean> {
+  // A durable local-recovery marker means an operator-approved recovery is in
+  // flight. Ordinary rep writes must not race it or replace the rep it observed.
+  // The recovery clear uses clearActiveRepForRecovery below, not this path.
+  if (await readLocalRecoveryMarker() !== null) throw new UnconfirmedLocalRecoveryError();
+  // Only after the fence: a refused attempt must not invalidate the recovery observation.
+  noteRepWriteAttempt();
   assertNoPendingDeletion(await readPendingMarker());
   if (isCurrentOwner && !(await ownerStillCurrent(isCurrentOwner))) return false;
   await archiveUnreadableActiveRep();
@@ -238,7 +257,9 @@ async function writeActiveRepWithRetry(data: PersistedActiveRep | null): Promise
       await writeActiveRep(data);
       return;
     } catch (error) {
-      if (error instanceof UnconfirmedAccountDeletionError || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (error instanceof UnconfirmedAccountDeletionError
+        || error instanceof UnconfirmedLocalRecoveryError
+        || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }
@@ -257,7 +278,9 @@ async function writeActiveRepForCurrentOwner(data: PersistedActiveRep, isCurrent
     try {
       return await writeActiveRep(data, isCurrentOwner);
     } catch (error) {
-      if (error instanceof UnconfirmedAccountDeletionError || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (error instanceof UnconfirmedAccountDeletionError
+        || error instanceof UnconfirmedLocalRecoveryError
+        || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }
@@ -265,15 +288,70 @@ async function writeActiveRepForCurrentOwner(data: PersistedActiveRep, isCurrent
 
 // Every call is chained so a terminal save/clear waits behind progress writes
 // and an older snapshot cannot resurrect a completed rep on the next launch.
-let writeChain: Promise<void> = Promise.resolve();
+
+/**
+ * What recovery saw before it began. The exact bytes and the in-process write
+ * version both have to match at commit time; identical bytes alone are not proof
+ * that no writer ran (ABA), so a failed or ambiguous write still invalidates it.
+ */
+export interface ActiveRepRecoveryObservation {
+  raw: string | null;
+  /** Parsed owner of the observed bytes, or null when there is no rep or no readable owner. */
+  ownerId: string | null;
+  version: number;
+  settled: 'pending' | 'cleared' | 'empty';
+}
+
+export function observeActiveRepForRecovery(): Promise<ActiveRepRecoveryObservation> {
+  return serializeRep(async () => {
+    const raw = await readActiveRepRaw();
+    let ownerId: string | null = null;
+    if (raw !== null) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (isPersistedActiveRep(parsed)) ownerId = parsed.ownerId ?? 'legacy-unknown';
+      } catch {
+        // Unreadable bytes have no owner to preserve; they are still matched byte-for-byte.
+      }
+    }
+    return { raw, ownerId, version: repWriteVersion(), settled: raw === null ? 'empty' : 'pending' };
+  });
+}
+
+/**
+ * Removes only the rep that recovery observed, and only while the durable
+ * recovery marker still matches. The observed bytes are archived and verified
+ * first, so an interrupted clear never destroys them. A replacement rep, a
+ * changed marker, or any rep write attempt since the observation throws and
+ * leaves both the rep and the marker in place.
+ *
+ * This is a single-runtime check-then-remove; a writer in another runtime can
+ * still land between the final read and the removal. Call it only from
+ * `clearLocalUserStateForRecovery`'s callback, which passes the durable marker.
+ */
+export function clearActiveRepForRecovery(
+  observed: ActiveRepRecoveryObservation,
+  recoveryMarker: string,
+): Promise<void> {
+  return serializeRep(async () => {
+    if (observed.settled === 'cleared' || observed.settled === 'empty') return;
+    if (await readLocalRecoveryMarker() !== recoveryMarker) throw new UnconfirmedLocalRecoveryError();
+    if (repWriteVersion() !== observed.version) throw new UnconfirmedLocalRecoveryError();
+    if (await readActiveRepRaw() !== observed.raw) throw new UnconfirmedLocalRecoveryError();
+    const backend = activeRepBackend();
+    await savePreservedCopy(backend, ARCHIVE_KEY, observed.raw as string);
+    // Archival is an await: recheck the exact bytes and the write version before removal.
+    if (await readActiveRepRaw() !== observed.raw || repWriteVersion() !== observed.version) {
+      throw new UnconfirmedLocalRecoveryError();
+    }
+    await backend.removeItem(STORAGE_KEY);
+    if (await backend.getItem(STORAGE_KEY) !== null) throw new UnconfirmedLocalRecoveryError();
+    observed.settled = 'cleared';
+  });
+}
 
 export function saveActiveRep(data: PersistedActiveRep | null): Promise<void> {
-  const result = writeChain.then(() => writeActiveRepWithRetry(data));
-  // The chain itself must never reject, or every write queued after a single
-  // failure would silently stop applying -- callers that care about this
-  // specific write's outcome still get the real result via the returned promise.
-  writeChain = result.catch(() => undefined);
-  return result;
+  return serializeRep(() => writeActiveRepWithRetry(data));
 }
 
 /** Queue a rollback snapshot and re-check ownership after any earlier writes settle. */
@@ -281,7 +359,5 @@ export function saveActiveRepIfCurrent(
   data: PersistedActiveRep,
   isCurrentOwner: () => boolean | Promise<boolean>,
 ): Promise<boolean> {
-  const result = writeChain.then(() => writeActiveRepForCurrentOwner(data, isCurrentOwner));
-  writeChain = result.then(() => undefined, () => undefined);
-  return result;
+  return serializeRep(() => writeActiveRepForCurrentOwner(data, isCurrentOwner));
 }
