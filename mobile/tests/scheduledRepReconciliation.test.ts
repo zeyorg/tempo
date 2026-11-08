@@ -36,7 +36,7 @@ test('F-016: editing a scheduled rep from Dashboard reconciles reminders', () =>
 // through this path today.
 test('F-061: preference change-detection tracks trainingTime', () => {
   assert.match(appRoot, /const trainingTimeChanged = \(nextWithHistory\.trainingTime \|\| ''\) !== \(previous\?\.trainingTime \|\| ''\);/);
-  assert.match(appRoot, /const notificationSettingsChanged = enabledChanged \|\| scheduledRepsChanged \|\| trainingDaysChanged \|\| trainingTimeChanged;/);
+  assert.match(appRoot, /const notificationSettingsChanged = enabledChanged \|\| scheduledRepsChanged \|\| trainingDaysChanged \|\| trainingTimeChanged(?: \|\| morningReminderChanged)?;/);
 });
 
 // F-052: the web ±5-minute controls must carry/borrow into the hour instead

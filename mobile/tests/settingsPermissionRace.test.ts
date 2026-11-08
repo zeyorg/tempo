@@ -17,9 +17,8 @@ async function settingsPermissionScenario(change: 'none' | 'disable' | 'owner', 
   let state: any = { preferences: { notificationsEnabled: false }, sessions: [] };
   let resolvePermission!: (value: boolean) => void;
   const pending = new Promise<boolean>(resolve => { resolvePermission = resolve; });
-  const calls: Array<{ owner: string | null; enabled: boolean }> = [];
+  const calls: boolean[] = [];
   const notificationPreferenceGenerationRef = { current: 0 };
-  const notificationEnabledRequestGenerationRef = { current: 0 };
   const revenueCatAccountGenerationRef = { current: 0 };
   const authenticatedOwnerIdRef = { current: 'owner-a' };
   const ownerIdRef = { current: 'owner-a' };
@@ -28,13 +27,11 @@ async function settingsPermissionScenario(change: 'none' | 'disable' | 'owner', 
     // Fixture stub: generation fencing is outside this permission race test.
     const bumpReminderGeneration = () => {};
     const scope = { bumpReminderGeneration,
-      userState: state, userStateRef, notificationPreferenceGenerationRef, notificationEnabledRequestGenerationRef, revenueCatAccountGenerationRef,
+      userState: state, userStateRef, notificationPreferenceGenerationRef, revenueCatAccountGenerationRef,
       authenticatedOwnerIdRef, ownerIdRef, isAccountBoundaryInProgress: () => false,
       setUserState: (update: any) => { state = update(state); userStateRef.current = state; },
       requestNotificationPermission: () => pending,
-      applyReminderReconciliation: async (owner: string | null) => {
-        calls.push({ owner, enabled: userStateRef.current.preferences.notificationsEnabled });
-      },
+      applyReminderReconciliation: (prefs: any) => { calls.push(prefs.notificationsEnabled); },
       recordTrainingFrequencyChange: () => [],
     };
     Function(...Object.keys(scope), permissionCode)(...Object.values(scope))(preferences);
@@ -58,7 +55,6 @@ async function delayedSettingsScenario(repeat: boolean) {
   let state: any = { preferences: { notificationsEnabled: false, trainingDays: [1] }, sessions: [] };
   const userStateRef = { current: state };
   const notificationPreferenceGenerationRef = { current: 0 };
-  const notificationEnabledRequestGenerationRef = { current: 0 };
   const revenueCatAccountGenerationRef = { current: 0 };
   const ownerIdRef = { current: 'a' };
   const authenticatedOwnerIdRef = { current: 'a' };
@@ -70,10 +66,10 @@ async function delayedSettingsScenario(repeat: boolean) {
   const render = () => {
     // Fixture stub: generation fencing is outside this permission race test.
     const bumpReminderGeneration = () => {};
-    const scope = { bumpReminderGeneration, userState: state, userStateRef, notificationPreferenceGenerationRef, notificationEnabledRequestGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef,
+    const scope = { bumpReminderGeneration, userState: state, userStateRef, notificationPreferenceGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef,
       isAccountBoundaryInProgress: () => false, setUserState: (update: any) => { state = update(state); userStateRef.current = state; },
-      requestNotificationPermission: () => { permissionRequests++; return pending; }, recordTrainingFrequencyChange: () => [],
-      applyReminderReconciliation: async (owner: string | null) => calls.push({ owner, preferences: userStateRef.current.preferences, sessions: userStateRef.current.sessions }) };
+      requestNotificationPermission: () => ++permissionRequests === 1 ? pending : new Promise<boolean>(() => {}), recordTrainingFrequencyChange: () => [],
+      applyReminderReconciliation: (preferences: any, sessions: any) => calls.push({ preferences, sessions }) };
     return Function(...Object.keys(scope), permissionCode)(...Object.values(scope));
   };
   const flush = () => { for (const update of updates.splice(0)) state = update(state); userStateRef.current = state; };
@@ -96,7 +92,7 @@ async function delayedSettingsScenario(repeat: boolean) {
 
 test('Settings delayed grant uses current training days and sessions', async () => {
   const { calls } = await delayedSettingsScenario(false);
-  assert.deepEqual(calls, [{ owner: 'a', preferences: { notificationsEnabled: true, trainingDays: [3] }, sessions: [{ id: 'new-rep' }] }]);
+  assert.deepEqual(calls, [{ preferences: { notificationsEnabled: true, trainingDays: [3] }, sessions: [{ id: 'new-rep' }] }]);
 });
 
 test('Settings repeated enable before rerender keeps the permission request valid', async () => {
@@ -108,19 +104,19 @@ test('Settings repeated enable before rerender keeps the permission request vali
 test('Settings permission grant schedules an ordinary enable', async () => {
   const result = await settingsPermissionScenario('none', true);
   assert.equal(result.state.preferences.notificationsEnabled, true);
-  assert.deepEqual(result.calls, [{ owner: 'owner-a', enabled: true }]);
+  assert.deepEqual(result.calls, [true]);
 });
 
 test('Settings ignores a permission grant after a newer disable', async () => {
   const result = await settingsPermissionScenario('disable', true);
   assert.equal(result.state.preferences.notificationsEnabled, false);
-  assert.deepEqual(result.calls, [{ owner: 'owner-a', enabled: false }]);
+  assert.deepEqual(result.calls, [false]);
 });
 
 test('Settings ignores a permission denial after a newer disable', async () => {
   const result = await settingsPermissionScenario('disable', false);
   assert.deepEqual(result.state.preferences, { notificationsEnabled: false });
-  assert.deepEqual(result.calls, [{ owner: 'owner-a', enabled: false }]);
+  assert.deepEqual(result.calls, [false]);
 });
 
 test('Settings ignores a permission denial after switching owners', async () => {

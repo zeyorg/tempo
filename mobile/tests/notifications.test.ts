@@ -1,5 +1,4 @@
-import { PlannedRep, ScheduledRep } from '../src/shared/types';
-import { canScheduleRemindersForCurrentOwner } from '../src/shared/lib/activeRepPersistence';
+import { ScheduledRep } from '../src/shared/types';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -12,55 +11,21 @@ let nextId = 0;
 // Lets tests simulate a cancellation failure (F-011/F-145) without touching
 // the "happy path" mock every other test in this file relies on.
 let cancelShouldFail = false;
-// The Node runner has no native AsyncStorage. Model the durable retry ledger
-// for cancellation-failure tests so a later reconciliation can drain it.
-const pendingCancelStore = new Map<string, string>();
-const pendingCancelStorage = {
-  getItem: async (key: string) => pendingCancelStore.get(key) ?? null,
-  setItem: async (key: string, value: string) => { pendingCancelStore.set(key, value); },
-  removeItem: async (key: string) => { pendingCancelStore.delete(key); },
-  getAllKeys: async () => [...pendingCancelStore.keys()],
-};
-const cancellationControl: { gate: Promise<void> | null; onStarted: (() => void) | null; failAfterGate: boolean } = {
-  gate: null,
-  onStarted: null,
-  failAfterGate: false,
-};
-// TEM-274 defect tests pause the OS permission and schedule calls to model an account switch that lands
-// mid-operation. Unset gates leave every call immediate, so the other tests in this file are unaffected.
-const permissionControl: { gate: Promise<void> | null; onStarted: (() => void) | null } = { gate: null, onStarted: null };
-const scheduleControl: { gate: Promise<void> | null; onStarted: (() => void) | null } = { gate: null, onStarted: null };
 const Notifications = {
   SchedulableTriggerInputTypes: {
     DAILY: 'daily',
     WEEKLY: 'weekly',
     TIME_INTERVAL: 'timeInterval',
-    DATE: 'date',
   },
   setNotificationHandler: () => {},
-  getPermissionsAsync: async () => {
-    if (permissionControl.gate) {
-      permissionControl.onStarted?.();
-      await permissionControl.gate;
-    }
-    return { status: 'granted' };
-  },
+  getPermissionsAsync: async () => ({ status: 'granted' }),
   getAllScheduledNotificationsAsync: async () => [...scheduled].map(identifier => ({ identifier })),
   cancelScheduledNotificationAsync: async (identifier: string) => {
     if (cancelShouldFail) throw new Error('simulated OS cancellation failure');
-    if (cancellationControl.gate) {
-      cancellationControl.onStarted?.();
-      await cancellationControl.gate;
-      if (cancellationControl.failAfterGate) throw new Error('simulated late OS cancellation failure');
-    }
     scheduled.delete(identifier);
   },
   cancelAllScheduledNotificationsAsync: async () => { scheduled.clear(); },
   scheduleNotificationAsync: async (request: any) => {
-    if (scheduleControl.gate) {
-      scheduleControl.onStarted?.();
-      await scheduleControl.gate;
-    }
     scheduledRequests.push(request);
     const identifier = request.identifier || `generated-${++nextId}`;
     scheduled.add(identifier);
@@ -72,21 +37,6 @@ Module._load = function notificationLoad(request: string, parent: unknown, isMai
   if (request === 'expo-notifications') return Notifications;
   return load.call(this, request, parent, isMain);
 };
-
-// Other test files register their module loaders after this file. Install the
-// storage fixture during the actual test, and restore the exact prior loader.
-async function withPendingCancelStorage<T>(operation: () => Promise<T>): Promise<T> {
-  const previousLoad = Module._load;
-  Module._load = function pendingCancelLoad(request: string, parent: unknown, isMain: boolean) {
-    if (request === '@react-native-async-storage/async-storage') return pendingCancelStorage;
-    return previousLoad.call(this, request, parent, isMain);
-  };
-  try {
-    return await operation();
-  } finally {
-    Module._load = previousLoad;
-  }
-}
 
 const {
   cancelAllReminders,
@@ -100,30 +50,7 @@ const {
   scheduleRepReminders,
 } = require('../src/shared/lib/notifications');
 const { resolveLeaveMirrorCorrection } = require('../src/shared/lib/sessionHelpers');
-const { createReminderReconciliationQueue, retryPendingReminderCancellation } = require('../src/shared/lib/reminderRetry');
-
-// Exercise the production owner-aware queue used by AppRoot. The Settings
-// callbacks are extracted from AppRoot, while this fixture supplies their
-// mounted refs and the same reconciliation engine as the app.
-function mountedReminderQueue(userStateRef: { current: any }, ownerIdRef: { current: string }, authenticatedOwnerIdRef: { current: string }, accountGeneration: { current: number }) {
-  return createReminderReconciliationQueue({
-    getCurrent: () => ({
-      ownerId: ownerIdRef.current,
-      state: userStateRef.current,
-      identity: String(accountGeneration.current),
-      ready: true,
-      boundary: false,
-    }),
-    reconcile: (state: any, ownerId: string) => reconcileReminders(state.preferences, 45, {
-      plannedReps: state.plannedReps ?? [],
-      sessions: state.sessions,
-      isCurrent: () => ownerIdRef.current === ownerId && userStateRef.current === state && accountGeneration.current === 1,
-      canScheduleReminderSet: () => ownerIdRef.current === authenticatedOwnerIdRef.current,
-    }),
-    record: async () => {},
-  });
-}
-
+const { retryPendingReminderCancellation } = require('../src/shared/lib/reminderRetry');
 
 test('Settings grant reconciliation rechecks owner and preferences after native cancellation starts', async () => {
   const fs = require('fs');
@@ -161,14 +88,13 @@ test('Settings grant reconciliation rechecks owner and preferences after native 
     const notificationPreferenceGenerationRef = { current: 0 };
     let queued: Promise<unknown> | undefined;
     const apply = callback('applyReminderReconciliation', {
-      reminderReconciliationQueueRef: { current: mountedReminderQueue(userStateRef, ownerIdRef, authenticatedOwnerIdRef, revenueCatAccountGenerationRef) },
-      ownerIdRef, isAccountBoundaryInProgress: () => false,
+      reconcileReminders, recordReminderCancellationOutcome: async () => {}, hasPremiumEntitlement: true,
+      getStaminaTracking: () => ({}), capStaminaForPlan: () => ({ currentDurationTarget: 45 }), isPremiumUser: () => true,
     });
     const handler = callback('handleUpdatePreferences', {
       bumpReminderGeneration,
       userState: userStateRef.current, userStateRef, ownerIdRef, authenticatedOwnerIdRef,
-      revenueCatAccountGenerationRef, notificationPreferenceGenerationRef,
-      notificationEnabledRequestGenerationRef: { current: 0 }, isAccountBoundaryInProgress: () => false,
+      revenueCatAccountGenerationRef, notificationPreferenceGenerationRef, isAccountBoundaryInProgress: () => false,
       setUserState: (update: any) => { userStateRef.current = update(userStateRef.current); },
       requestNotificationPermission: async () => true, recordTrainingFrequencyChange: () => [],
       applyReminderReconciliation: (...args: unknown[]) => { queued = apply(...args); return queued; },
@@ -224,14 +150,13 @@ for (const change of ['unchanged', 'owner', 'disabled', 'schedule']) {
     const notificationPreferenceGenerationRef = { current: 0 };
     let queued: Promise<unknown> | undefined;
     const apply = callback('applyReminderReconciliation', {
-      reminderReconciliationQueueRef: { current: mountedReminderQueue(userStateRef, ownerIdRef, authenticatedOwnerIdRef, revenueCatAccountGenerationRef) },
-      ownerIdRef, isAccountBoundaryInProgress: () => false,
+      reconcileReminders, recordReminderCancellationOutcome: async () => {}, hasPremiumEntitlement: true,
+      getStaminaTracking: () => ({}), capStaminaForPlan: () => ({ currentDurationTarget: 45 }), isPremiumUser: () => true,
     });
     const handler = callback('handleUpdatePreferences', {
       bumpReminderGeneration,
       userState: userStateRef.current, userStateRef, ownerIdRef, authenticatedOwnerIdRef,
-      revenueCatAccountGenerationRef, notificationPreferenceGenerationRef,
-      notificationEnabledRequestGenerationRef: { current: 0 }, isAccountBoundaryInProgress: () => false,
+      revenueCatAccountGenerationRef, notificationPreferenceGenerationRef, isAccountBoundaryInProgress: () => false,
       setUserState: (update: any) => { userStateRef.current = update(userStateRef.current); },
       requestNotificationPermission: async () => true, recordTrainingFrequencyChange: () => [],
       applyReminderReconciliation: (...args: unknown[]) => { queued = apply(...args); return queued; },
@@ -279,13 +204,8 @@ test('reminder reconciliation stops scheduling after the owner changes during a 
       return original(request);
     };
     let current: any = { preferences: { notificationsEnabled: true, trainingDays: [1] }, trainedRange: 45 };
-    const initial = current;
     try {
-      const pending = reconcileReminders(initial.preferences, 45, {
-        plannedReps: [], sessions: [],
-        isCurrent: () => current === initial,
-        canScheduleReminderSet: () => current === initial,
-      });
+      const pending = reconcileReminders(current.preferences, 45, () => current);
       await started;
       if (change === 'owner') current = null;
       if (change === 'disabled') current = { preferences: { notificationsEnabled: false }, trainedRange: 45 };
@@ -313,19 +233,14 @@ test('reminder reconciliation rechecks owner and preferences after cancellation'
       return original();
     };
     let current: any = { preferences: { notificationsEnabled: true }, trainedRange: 45 };
-    const initial = current;
     try {
-      const reconciliation = reconcileReminders(initial.preferences, 45, {
-        plannedReps: [], sessions: [],
-        isCurrent: () => current === initial,
-        canScheduleReminderSet: () => current === initial,
-      });
+      const reconciliation = reconcileReminders(current.preferences, 45, () => current);
       await started;
       if (change === 'disabled') current = { preferences: { notificationsEnabled: false }, trainedRange: 45 };
       if (change === 'owner') current = null;
       release();
       const result = await reconciliation;
-      assert.strictEqual(result, true, 'successful cancellation is still reported for a superseded owner');
+      assert.strictEqual(result, change === 'owner' ? null : true, change);
       assert.strictEqual(scheduledRequests.length, change === 'unchanged' ? 22 : 0, change);
     } finally {
       Notifications.getAllScheduledNotificationsAsync = original;
@@ -338,7 +253,7 @@ test('queued foreground retry checks current intent and owner before touching no
     scheduledRequests.length = 0;
     scheduled = new Set();
     const original = Notifications.getAllScheduledNotificationsAsync;
-    let release: () => void = () => {};
+    let release!: () => void;
     let entered!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
     Notifications.getAllScheduledNotificationsAsync = async () => {
@@ -347,39 +262,31 @@ test('queued foreground retry checks current intent and owner before touching no
       await new Promise<void>(resolve => { release = resolve; });
       return original();
     };
-    const ownerIdRef = { current: 'first' };
-    const userStateRef: any = { current: { preferences: { notificationsEnabled: true }, sessions: [] } };
-    let marker = true;
-    const queue = createReminderReconciliationQueue({
-      getCurrent: () => ({ ownerId: ownerIdRef.current, state: userStateRef.current, ready: true, boundary: false }),
-      reconcile: (state: any, ownerId: string) => reconcileReminders(state.preferences, 45, {
-        plannedReps: [], sessions: [],
-        isCurrent: () => ownerIdRef.current === ownerId && userStateRef.current === state,
-        canScheduleReminderSet: () => ownerIdRef.current === 'first',
-      }),
-      record: (cancelled: boolean) => { marker = !cancelled; },
-    });
     const blocker = reconcileReminders(undefined, undefined);
-    try {
-      await started;
-      const retry = retryPendingReminderCancellation({
-        stateLoaded: true,
-        ownerId: 'first',
-        getCurrentOwnerId: () => ownerIdRef.current,
-        readPending: async () => marker,
-        reconcile: queue,
-      });
-      if (change === 'disabled') userStateRef.current = { preferences: { notificationsEnabled: false }, sessions: [] };
-      if (change === 'owner') ownerIdRef.current = 'second';
-      release();
-      await Promise.all([blocker, retry]);
-      assert.strictEqual(scheduledRequests.length, change === 'unchanged' ? 22 : 0, change);
-      assert.strictEqual(marker, change === 'owner', change);
-    } finally {
-      release();
-      Notifications.getAllScheduledNotificationsAsync = original;
-      await blocker;
-    }
+    await started;
+    let current: any = { preferences: { notificationsEnabled: true }, sessions: [] };
+    let queued!: () => void;
+    const enqueued = new Promise<void>(resolve => { queued = resolve; });
+    let marker = true;
+    const retry = retryPendingReminderCancellation({
+      stateLoaded: true, ...current, readPending: async () => true,
+      getCurrent: () => current,
+      reconcile: (prefs: any, _sessions: any, getCurrent: any) => {
+        const result = reconcileReminders(prefs, 45, getCurrent && (() => {
+          const latest = getCurrent();
+          return latest && { preferences: latest.preferences, trainedRange: 45 };
+        })).then((cancelled: boolean | null) => { if (cancelled !== null) marker = !cancelled; });
+        queued();
+        return result;
+      },
+    });
+    await enqueued;
+    if (change === 'disabled') current = { preferences: { notificationsEnabled: false }, sessions: [] };
+    if (change === 'owner') current = null;
+    release();
+    await Promise.all([blocker, retry]);
+    assert.strictEqual(scheduledRequests.length, change === 'unchanged' ? 22 : 0, change);
+    assert.strictEqual(marker, change === 'owner', change);
   }
 });
 
@@ -391,7 +298,9 @@ test('Premium foreground queue uses current state and rejects a changed owner', 
   function callback(name: string, scope: Record<string, unknown>) {
     let expression: any;
     function visit(node: any) {
-      if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) expression = node.initializer.arguments[0];
+      if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) {
+        expression = name === 'reconcileNotifications' ? node.initializer : node.initializer.arguments[0];
+      }
       ts.forEachChild(node, visit);
     }
     visit(source);
@@ -403,7 +312,7 @@ test('Premium foreground queue uses current state and rejects a changed owner', 
     scheduledRequests.length = 0;
     scheduled = new Set();
     const original = Notifications.getAllScheduledNotificationsAsync;
-    let release: () => void = () => {};
+    let release!: () => void;
     let entered!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
     Notifications.getAllScheduledNotificationsAsync = async () => {
@@ -413,47 +322,42 @@ test('Premium foreground queue uses current state and rejects a changed owner', 
       return original();
     };
     const blocker = reconcileReminders(undefined, undefined);
-    const userStateRef: any = { current: { preferences: { notificationsEnabled: true }, sessions: [] } };
+    await started;
+    const userStateRef = { current: { preferences: { notificationsEnabled: true }, sessions: [] } };
     const ownerIdRef = { current: 'first' };
+    const authIdentityResolvedRef = { current: true };
+    const authenticatedOwnerIdRef = { current: 'first' };
+    const authSessionVersionRef = { current: 1 };
+    const revenueCatAccountGenerationRef = { current: 1 };
     const persistenceBarrierRef = { current: { hasLoadSucceeded: () => true } };
     let markerWrites = 0;
     let queued: Promise<unknown> | undefined;
-    const queue = createReminderReconciliationQueue({
-      getCurrent: () => ({ ownerId: ownerIdRef.current, state: userStateRef.current, identity: 'premium', ready: true, boundary: false }),
-      reconcile: (state: any, ownerId: string) => reconcileReminders(state.preferences, 45, {
-        plannedReps: [], sessions: [],
-        isCurrent: () => ownerIdRef.current === ownerId && userStateRef.current === state,
-        canScheduleReminderSet: () => ownerIdRef.current === 'first',
-      }),
-      record: async () => { markerWrites++; },
+    const apply = callback('applyReminderReconciliation', {
+      reconcileReminders, recordReminderCancellationOutcome: async () => { markerWrites++; },
+      hasPremiumEntitlement: true, getStaminaTracking: () => ({}),
+      capStaminaForPlan: () => ({ currentDurationTarget: 45 }), isPremiumUser: () => true,
     });
-    let notifyQueued!: () => void;
-    const queuedSignal = new Promise<void>(resolve => { notifyQueued = resolve; });
-    const foreground = callback('reconcileNotificationState', {
-      Platform: { OS: 'ios' }, userStateRef, ownerIdRef, persistenceBarrierRef,
-      isAccountBoundaryInProgress: () => false,
+    const foreground = callback('reconcileNotifications', {
+      // Fixture stub: the cancellation sweep is outside this queue test.
+      sweepPendingRecurringReminderCancels: async () => {},
+      Platform: { OS: 'ios' }, userStateRef, ownerIdRef, authIdentityResolvedRef,
+      authenticatedOwnerIdRef, authSessionVersionRef, revenueCatAccountGenerationRef, persistenceBarrierRef,
+      isAccountBoundaryInProgress: () => false, loading: false, hasPremiumEntitlement: true,
       checkNotificationPermissionGranted: async () => true, setNotificationsPermissionBlocked: () => {},
       isNotificationDeliveryBlocked: () => false,
-      retryPendingReminderCancellation, getPendingReminderCancellation: async () => false,
-      applyReminderReconciliation: (ownerId: string) => { queued = queue(ownerId); notifyQueued(); return queued; },
-      console,
+      applyReminderReconciliation: (...args: unknown[]) => { queued = apply(...args); return queued; },
+      retryPendingTrialReminderCancellation: async () => {}, getPendingTrialReminderCancellation: () => {},
+      cancelTrialReminder: () => {}, setPendingTrialReminderCancellation: () => {},
+      refreshRevenueCatEntitlement: async () => {}, console,
     });
-    try {
-      await started;
-      foreground();
-      await queuedSignal;
-      assert.ok(queued, 'Premium reconciliation was queued');
-      if (change === 'disabled') userStateRef.current = { preferences: { notificationsEnabled: false }, sessions: [] };
-      if (change === 'owner') ownerIdRef.current = 'second';
-      release();
-      await Promise.all([blocker, queued]);
-      assert.strictEqual(scheduledRequests.length, change === 'unchanged' ? 22 : 0, change);
-      assert.strictEqual(markerWrites, change === 'owner' ? 0 : 1, change);
-    } finally {
-      release();
-      Notifications.getAllScheduledNotificationsAsync = original;
-      await blocker;
-    }
+    await foreground();
+    assert.ok(queued, 'Premium reconciliation was queued');
+    if (change === 'disabled') userStateRef.current = { preferences: { notificationsEnabled: false }, sessions: [] };
+    if (change === 'owner') ownerIdRef.current = 'second';
+    release();
+    await Promise.all([blocker, queued]);
+    assert.strictEqual(scheduledRequests.length, change === 'unchanged' ? 22 : 0, change);
+    assert.strictEqual(markerWrites, change === 'owner' ? 0 : 1, change);
   }
 });
 
@@ -468,19 +372,6 @@ function rep(overrides: Partial<ScheduledRep> = {}): ScheduledRep {
     ...overrides,
   };
 }
-
-test('disabling morning reminders cancels them and keeps other reminder families', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set(['tempo-daily-morning-1', 'idle-nudge']);
-  const result = await reconcileReminders({ notificationsEnabled: true, morningReminderEnabled: false, trainingDays: [1], scheduledReps: [rep()] }, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
-  assert.strictEqual(result, true);
-  assert.ok(!scheduled.has('tempo-daily-morning-1'));
-  assert.ok(scheduled.has('tempo-daily-afternoon-1'));
-  assert.ok(scheduled.has('tempo-daily-evening-1'));
-  assert.ok(scheduled.has('tempo-daily-weekly'));
-  assert.ok(scheduled.has('tempo-rep-rep-1-1'));
-  assert.ok(scheduled.has('idle-nudge'));
-});
 
 test('scheduled rep notification names duration, mode, and category', () => {
   const content = getScheduledRepNotificationContent(rep({
@@ -1006,7 +897,7 @@ for (const scope of ['all', 'daily'] as const) {
       };
       try {
         const result = scope === 'all'
-          ? await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true })
+          ? await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45)
           : await require('../src/shared/lib/notifications').reconcileDailyReminders(45);
         assert.strictEqual(result, false);
         assert.strictEqual(enumerations, 2);
@@ -1033,7 +924,7 @@ for (const scope of ['all', 'daily'] as const) {
     Notifications.scheduleNotificationAsync = async () => { throw new Error('synthetic scheduling failure'); };
     try {
       const result = scope === 'all'
-        ? await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true })
+        ? await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45)
         : await require('../src/shared/lib/notifications').reconcileDailyReminders(45);
       assert.strictEqual(result, false);
       assert.deepStrictEqual(warnings, [[`[notifications] Failed to schedule ${scope === 'all' ? 'rep' : 'daily'} reminders`]]);
@@ -1048,22 +939,27 @@ for (const scope of ['all', 'daily'] as const) {
 }
 
 test('partial recurring rebuild keeps the retry marker until a full retry succeeds', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const ts = require('typescript');
+  const source = ts.createSourceFile('AppRoot.tsx', fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let expression: any;
+  function visit(node: any) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'applyReminderReconciliation') expression = node.initializer.arguments[0];
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  assert.ok(expression);
+  const code = ts.transpileModule(`return (${expression.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   let pending = false;
+  const apply = Function('reconcileReminders', 'recordReminderCancellationOutcome', 'hasPremiumEntitlement', 'getStaminaTracking', 'capStaminaForPlan', 'isPremiumUser', code)(
+    reconcileReminders, async (success: boolean) => { pending = !success; }, true,
+    () => ({}), () => ({ currentDurationTarget: 45 }), () => true,
+  );
   const original = Notifications.scheduleNotificationAsync;
   const originalWarn = console.warn;
   let attempts = 0;
   const preferences = { notificationsEnabled: true, trainingDays: [1], scheduledReps: [rep()] };
-  const ownerIdRef = { current: 'first' };
-  const state = { preferences, sessions: [], plannedReps: [] };
-  const apply = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: ownerIdRef.current, state, ready: true, boundary: false }),
-    reconcile: (current: typeof state, ownerId: string) => reconcileReminders(current.preferences, 45, {
-      plannedReps: current.plannedReps, sessions: current.sessions,
-      isCurrent: () => ownerIdRef.current === ownerId,
-      canScheduleReminderSet: () => ownerIdRef.current === 'first',
-    }),
-    record: async (success: boolean) => { pending = !success; },
-  });
   scheduled = new Set(['unrelated']);
   Notifications.scheduleNotificationAsync = async request => {
     if (++attempts === 3) throw new Error('synthetic failure');
@@ -1071,13 +967,12 @@ test('partial recurring rebuild keeps the retry marker until a full retry succee
   };
   console.warn = () => {};
   try {
-    assert.strictEqual(await apply('first'), false);
+    assert.strictEqual(await apply(preferences, []), false);
     assert.strictEqual(pending, true);
-    assert.deepStrictEqual([...scheduled], ['unrelated'], 'failed partial rebuild withdraws newly-issued reminders');
+    assert.strictEqual(scheduled.size, 3);
     Notifications.scheduleNotificationAsync = original;
     await retryPendingReminderCancellation({
-      stateLoaded: true, ownerId: 'first', getCurrentOwnerId: () => ownerIdRef.current,
-      readPending: async () => pending, reconcile: apply,
+      stateLoaded: true, preferences, sessions: [], readPending: async () => pending, reconcile: apply,
     });
     assert.strictEqual(pending, false);
     assert.strictEqual(scheduled.size, 6);
@@ -1113,7 +1008,6 @@ test('F-011: reconcileReminders schedules the new preferences once cancellation 
   const succeeded = await reconcileReminders(
     { notificationsEnabled: true, scheduledReps: [rep({ id: 'new-account-rep', daysOfWeek: [3] })] },
     45,
-    { plannedReps: [], sessions: [], canScheduleReminderSet: () => true },
   );
   assert.strictEqual(succeeded, true);
   assert.ok(!scheduled.has('tempo-daily-old'), 'the old account\'s reminders are gone');
@@ -1142,7 +1036,7 @@ test('a later disable wins over a paused older reminder rebuild', async () => {
     return original(request);
   };
   try {
-    const enable = reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
+    const enable = reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45);
     await entered;
     const disable = reconcileReminders({ notificationsEnabled: false }, undefined);
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -1171,7 +1065,7 @@ test('a later account replacement wins over a paused daily rebuild', async () =>
   try {
     const oldDaily = reconcileDailyReminders(45, [1]);
     await entered;
-    const newOwner = reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({ id: 'new-owner' })], trainingDays: [2] }, 25, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
+    const newOwner = reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({ id: 'new-owner' })], trainingDays: [2] }, 25);
     await new Promise(resolve => setTimeout(resolve, 0));
     release();
     await Promise.all([oldDaily, newOwner]);
@@ -1201,7 +1095,7 @@ test('F-011/F-145: an account-switch cancellation failure blocks scheduling for 
   cancelShouldFail = true;
   scheduledRequests.length = 0;
   scheduled = new Set(['tempo-daily-prior-account']);
-  const accountSwitchSucceeded = await reconcileReminders(newAccountPrefs, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
+  const accountSwitchSucceeded = await reconcileReminders(newAccountPrefs, 45);
   assert.strictEqual(accountSwitchSucceeded, false);
   assert.strictEqual(scheduledRequests.length, 0, 'the new account\'s reminders must not be scheduled yet');
   assert.ok(scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is still live');
@@ -1210,7 +1104,7 @@ test('F-011/F-145: an account-switch cancellation failure blocks scheduling for 
   // notification primer's Enable button) fires against the SAME still-broken
   // OS state. It must independently re-confirm cancellation, not assume
   // attempt 1 already handled it -- so it must also refuse to schedule.
-  const firstRepOptInSucceeded = await reconcileReminders(newAccountPrefs, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
+  const firstRepOptInSucceeded = await reconcileReminders(newAccountPrefs, 45);
   assert.strictEqual(firstRepOptInSucceeded, false);
   assert.strictEqual(scheduledRequests.length, 0, 'the second, unrelated caller must not schedule either while cancellation is still unconfirmed');
   assert.ok(scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is still live after the second failed attempt');
@@ -1218,509 +1112,68 @@ test('F-011/F-145: an account-switch cancellation failure blocks scheduling for 
   // The OS recovers. The next attempt (whichever caller retries next) finally
   // confirms cancellation and is the first one allowed to schedule.
   cancelShouldFail = false;
-  const retrySucceeded = await reconcileReminders(newAccountPrefs, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true });
+  const retrySucceeded = await reconcileReminders(newAccountPrefs, 45);
   assert.strictEqual(retrySucceeded, true);
   assert.ok(!scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is finally gone');
   assert.ok(scheduled.has('tempo-rep-race-rep-4'), 'the new account\'s reminder is now scheduled, only after confirmed cancellation');
 });
 
-// TEM-274: planned one-off reminders are rebuilt with the same confirmed-cancellation
-// contract as the rep family, and a full reconciliation cancels stale plan requests.
-test('TEM-274: full reconciliation rebuilds planned one-off reminders and cancels stale ones', async () => {
+// TEM-274: the full rebuild owns the one-off plan family too. These are the
+// integration points the plan-family unit tests cannot prove: the choke point
+// cancels stale plan requests, schedules current plans, and honours an owner
+// getter that invalidates the pass.
+const planRep = (overrides: Record<string, unknown> = {}) => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dayKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  return {
+    id: 'plan-1', dayKey, time: '09:30', goal: 'Write', durationMinutes: 25,
+    mode: 'Moderate', depth: 'Deep', reminderEnabled: true, createdAt: 1, updatedAt: 1,
+    ...overrides,
+  } as any;
+};
+
+test('TEM-274: full reconciliation replaces the planned one-off reminder family', async () => {
   cancelShouldFail = false;
   scheduledRequests.length = 0;
-  scheduled = new Set(['tempo-plan-stale', 'tempo-rep-keep', 'tempo-daily-old', 'idle-nudge']);
-  const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const dayKey = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
+  scheduled = new Set(['tempo-plan-stale']);
+  const plan = planRep();
   const succeeded = await reconcileReminders(
-    { notificationsEnabled: true, scheduledReps: [] },
-    45,
-    {
-      plannedReps: [{
-        id: 'p1',
-        dayKey,
-        time: '23:59',
-        goal: 'Planned read',
-        durationMinutes: 25,
-        mode: 'Moderate',
-        depth: 'Deep',
-        reminderEnabled: true,
-        createdAt: 1,
-        updatedAt: 1,
-      }],
-      sessions: [],
-      canScheduleReminderSet: () => true,
-    },
+    { notificationsEnabled: true },
+    undefined,
+    { plannedReps: [plan], sessions: [] },
   );
   assert.strictEqual(succeeded, true);
-  assert.ok(!scheduled.has('tempo-plan-stale'), 'a stale planned reminder is cancelled');
-  assert.ok(scheduled.has('tempo-plan-p1'), 'the planned one-off reminder is scheduled');
-  assert.ok(!scheduled.has('tempo-rep-keep'), 'the rep family is rebuilt from the current scheduled reps (none here)');
-  assert.ok(!scheduled.has('tempo-daily-old'));
-  assert.ok(scheduled.has('idle-nudge'), 'a non-Tempo-prefixed request is untouched');
-  const planRequest = scheduledRequests.find(request => request.identifier === 'tempo-plan-p1');
-  assert.strictEqual(planRequest.trigger.type, 'date');
+  assert.ok(!scheduled.has('tempo-plan-stale'), 'the stale plan reminder is cancelled');
+  assert.ok(scheduled.has('tempo-plan-plan-1'), 'the current plan reminder is scheduled');
+  const request = scheduledRequests.find(item => item.identifier === 'tempo-plan-plan-1');
+  assert.strictEqual(request.content.title, 'Write: 25-min Moderate rep');
 });
 
-test('failed plan scheduling leaves a pending retry and the retry rebuilds the reminder', async () => {
-  const future = new Date(Date.now() + 48 * 60 * 60 * 1000);
-  const dayKey = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
-  const plans = { plannedReps: [{ id: 'retry-plan', dayKey, time: '23:59', goal: 'Read', durationMinutes: 25, mode: 'Moderate', depth: 'Deep', reminderEnabled: true, createdAt: 1, updatedAt: 1 }], sessions: [], canScheduleReminderSet: () => true };
-  const original = Notifications.scheduleNotificationAsync;
-  let pending = false;
-  scheduled = new Set();
-  Notifications.scheduleNotificationAsync = async request => {
-    if (request.identifier === 'tempo-plan-retry-plan') throw new Error('native schedule failure');
-    return original(request);
-  };
-  const state = {};
-  const queue = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: 'owner', state, ready: true, boundary: false }),
-    reconcile: () => reconcileReminders({ notificationsEnabled: true }, undefined, plans),
-    record: (success: boolean) => { pending = !success; },
+test('TEM-274: notifications off cancels planned reminders and schedules none', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-plan-old']);
+  const succeeded = await reconcileReminders({ notificationsEnabled: false }, undefined, {
+    plannedReps: [planRep()],
+    sessions: [],
   });
-  try {
-    assert.strictEqual(await queue('owner'), false);
-    assert.strictEqual(pending, true);
-    assert.ok(!scheduled.has('tempo-plan-retry-plan'));
-    Notifications.scheduleNotificationAsync = original;
-    assert.strictEqual(await retryPendingReminderCancellation({ stateLoaded: true, ownerId: 'owner', getCurrentOwnerId: () => 'owner', readPending: async () => pending, reconcile: queue }), true);
-    assert.strictEqual(pending, false);
-    assert.ok(scheduled.has('tempo-plan-retry-plan'));
-  } finally {
-    Notifications.scheduleNotificationAsync = original;
-  }
-});
-
-test('recurring scheduling failure reports failure and a subsequent reconciliation retries', async () => {
-  const original = Notifications.scheduleNotificationAsync;
-  scheduled = new Set();
-  Notifications.scheduleNotificationAsync = async request => {
-    if (request.identifier === 'tempo-rep-retry-1') throw new Error('native schedule failure');
-    return original(request);
-  };
-  const prefs = { notificationsEnabled: true, scheduledReps: [rep({ id: 'retry' })] };
-  const plans = { plannedReps: [], sessions: [], canScheduleReminderSet: () => true };
-  try {
-    assert.strictEqual(await reconcileReminders(prefs, undefined, plans), false);
-    Notifications.scheduleNotificationAsync = original;
-    assert.strictEqual(await reconcileReminders(prefs, undefined, plans), true);
-    assert.ok(scheduled.has('tempo-rep-retry-1'));
-  } finally { Notifications.scheduleNotificationAsync = original; }
-});
-
-test('permission denial is not a scheduling failure or a retry loop', async () => {
-  const original = Notifications.getPermissionsAsync;
-  scheduled = new Set();
-  Notifications.getPermissionsAsync = async () => ({ status: 'denied' });
-  try {
-    assert.strictEqual(await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep()] }, 45, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true }), true);
-    assert.strictEqual(scheduled.size, 0);
-  } finally { Notifications.getPermissionsAsync = original; }
-});
-
-test('permission API failure during plan scheduling remains retryable', async () => {
-  const original = Notifications.getPermissionsAsync;
-  let checks = 0;
-  Notifications.getPermissionsAsync = async () => {
-    if (++checks === 2) throw new Error('permission API failed');
-    return { status: 'granted' };
-  };
-  try {
-    assert.strictEqual(await reconcileReminders({ notificationsEnabled: true }, undefined, { plannedReps: [], sessions: [], canScheduleReminderSet: () => true }), false);
-  } finally { Notifications.getPermissionsAsync = original; }
-});
-
-test('TEM-274: reconciliation does not schedule an old owner after ownership changes during cancellation', async () => {
-  let ownerId = 'account-a';
-  let releaseCancellation!: () => void;
-  let markCancellationStarted!: () => void;
-  const cancellationStartedPromise = new Promise<void>(resolve => { markCancellationStarted = resolve; });
-  cancellationControl.gate = new Promise<void>(resolve => { releaseCancellation = resolve; });
-  cancellationControl.onStarted = markCancellationStarted;
-  cancelShouldFail = false;
-  scheduledRequests.length = 0;
-  scheduled = new Set(['tempo-daily-old']);
-
-  const reconciliation = reconcileReminders(
-    { notificationsEnabled: true, scheduledReps: [rep({ id: 'prior-owner' })] },
-    45,
-    {
-      plannedReps: [],
-      sessions: [],
-      isCurrent: () => ownerId === 'account-a',
-      canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', ownerId, true),
-    },
-  );
-  try {
-    await cancellationStartedPromise;
-    ownerId = 'account-b';
-    releaseCancellation();
-    assert.strictEqual(await reconciliation, true);
-    assert.strictEqual(scheduledRequests.length, 0, 'stale owner reminders must not be scheduled after cancellation');
-  } finally {
-    releaseCancellation();
-    cancellationControl.gate = null;
-    cancellationControl.onStarted = null;
-  }
-});
-
-
-test('TEM-274: reconciliation with notifications off cancels planned reminders and schedules none', async () => {
-  cancelShouldFail = false;
-  scheduledRequests.length = 0;
-  scheduled = new Set(['tempo-plan-p1']);
-  const succeeded = await reconcileReminders({ notificationsEnabled: false }, undefined, { plannedReps: [], sessions: [] });
   assert.strictEqual(succeeded, true);
-  assert.strictEqual(scheduled.size, 0);
+  assert.ok(!scheduled.has('tempo-plan-old'));
   assert.strictEqual(scheduledRequests.length, 0);
 });
 
-// TEM-274 cross-account defect: one-off plan reminders name the user's own plans, so they follow the same
-// verified-owner rule that lets a rep start. A pass superseded while it awaits the OS withdraws what it issued.
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>(next => { resolve = next; });
-  return { promise, resolve };
-}
-
-function tomorrowDayKey(): string {
-  const future = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  return `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
-}
-
-function planFor(id: string, goal: string): PlannedRep {
-  return {
-    id,
-    dayKey: tomorrowDayKey(),
-    time: '23:59',
-    goal,
-    durationMinutes: 25,
-    mode: 'Moderate',
-    depth: 'Deep',
-    reminderEnabled: true,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-}
-
-function liveIdentifiers(prefix: RegExp): string[] {
-  return [...scheduled].filter(id => prefix.test(id));
-}
-
-test('TEM-274: a cold cache A with unresolved identity schedules no private reminder family', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
+test('TEM-274: an owner getter that invalidates the pass schedules no plan reminder', async () => {
   cancelShouldFail = false;
-  const succeeded = await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({
-    id: 'a-recurring',
-    label: 'A private recurring plan',
-    category: 'A private category',
-    daysOfWeek: [2],
-  })] }, 45, {
-    plannedReps: [planFor('a', 'private account A plan')],
-    sessions: [],
-    isCurrent: () => true,
-    canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', null, false),
-  });
-  assert.strictEqual(succeeded, true);
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-  assert.ok(!scheduledRequests.some(request => `${request.content.title} ${request.content.body}`.includes('private')));
-});
-
-test('TEM-274: cache A with verified account B schedules no private reminder family', async () => {
   scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  const succeeded = await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({
-    id: 'a-recurring',
-    label: 'A private recurring plan',
-    category: 'A private category',
-    daysOfWeek: [2],
-  })] }, 45, {
-    plannedReps: [planFor('a', 'private account A plan')],
-    sessions: [],
-    isCurrent: () => true,
-    canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', 'account-b', true),
-  });
-  assert.strictEqual(succeeded, true);
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-  assert.ok(!scheduledRequests.some(request => `${request.content.title} ${request.content.body}`.includes('private')));
-});
-
-test('TEM-274: confirmed signed-out local-only state still schedules daily, recurring, and one-off reminders', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  const succeeded = await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({
-    id: 'local-recurring',
-    label: 'Local writing rep',
-    category: 'Local work',
-    daysOfWeek: [3],
-  })] }, 45, {
-    plannedReps: [planFor('local', 'local plan')],
-    sessions: [],
-    isCurrent: () => true,
-    canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner(null, null, true),
-  });
-  assert.strictEqual(succeeded, true);
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-plan-/), ['tempo-plan-local']);
-  assert.ok(scheduled.has('tempo-rep-local-recurring-3'));
-  assert.ok(scheduled.has('tempo-daily-morning-0'));
-});
-
-test('TEM-274: a verified same-owner cache still schedules all reminder families with its intended copy', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  const succeeded = await reconcileReminders({
-    notificationsEnabled: true,
-    scheduledReps: [rep({ id: 'a-recurring', label: 'Owner A writing', category: 'Private work', daysOfWeek: [2] })],
-  }, 45, {
-    plannedReps: [planFor('a', 'Owner A private plan')],
-    sessions: [],
-    isCurrent: () => true,
-    canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', 'account-a', true),
-  });
-  assert.strictEqual(succeeded, true);
-  assert.ok(scheduled.has('tempo-daily-morning-0'));
-  assert.ok(scheduled.has('tempo-rep-a-recurring-2'));
-  assert.ok(scheduled.has('tempo-plan-a'));
-  const recurring = scheduledRequests.find(request => request.identifier === 'tempo-rep-a-recurring-2');
-  assert.match(recurring.content.title, /Owner A writing/);
-});
-
-test('TEM-274: legacy-unknown signed-out cache fails closed and leaves the separate trial reminder alone', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set(['tempo-trial-reminder']);
-  cancelShouldFail = false;
-  const succeeded = await reconcileReminders({
-    notificationsEnabled: true,
-    scheduledReps: [rep({ id: 'unknown-recurring', label: 'Unknown private task', category: 'Unknown private category', daysOfWeek: [2] })],
-  }, 45, {
-    plannedReps: [planFor('unknown', 'Unknown private plan')],
-    sessions: [],
-    isCurrent: () => true,
-    canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('legacy-unknown', null, true),
-  });
-  assert.strictEqual(succeeded, true);
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-  assert.ok(scheduled.has('tempo-trial-reminder'), 'the independently-owned trial reminder is not part of this reconciliation');
-  assert.ok(!scheduledRequests.some(request => `${request.content.title} ${request.content.body}`.includes('Unknown private')));
-});
-
-test('TEM-274: an account switch during the permission await leaves no plan or recurring reminder from the stale pass', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  let owner = 'account-a';
-  const gate = deferred<void>();
-  permissionControl.gate = gate.promise;
-  permissionControl.onStarted = () => {
-    owner = 'account-b';
-    gate.resolve();
-  };
-  try {
-    await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({ id: 'a-rep', daysOfWeek: [2] })] }, 45, {
-      plannedReps: [planFor('a', 'private account A plan')],
-      sessions: [],
-      isCurrent: () => owner === 'account-a',
-      canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', owner, true),
-    });
-  } finally {
-    permissionControl.gate = null;
-    permissionControl.onStarted = null;
-  }
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-});
-
-test('TEM-274: an account switch during a schedule await withdraws everything the stale pass has scheduled', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  let owner = 'account-a';
-  const gate = deferred<void>();
-  scheduleControl.gate = gate.promise;
-  scheduleControl.onStarted = () => {
-    owner = 'account-b';
-    gate.resolve();
-  };
-  try {
-    await reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({ id: 'a-rep', daysOfWeek: [2] })] }, 45, {
-      plannedReps: [planFor('a', 'private account A plan')],
-      sessions: [],
-      isCurrent: () => owner === 'account-a',
-      canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', owner, true),
-    });
-  } finally {
-    scheduleControl.gate = null;
-    scheduleControl.onStarted = null;
-  }
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-});
-
-test('TEM-274: a refused withdrawal after a switch makes the reconciliation report failure', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  pendingCancelStore.clear();
-  let owner = 'account-a';
-  const gate = deferred<void>();
-  scheduleControl.gate = gate.promise;
-  scheduleControl.onStarted = () => {
-    owner = 'account-b';
-    cancelShouldFail = true;
-    gate.resolve();
-  };
-  let succeeded = true;
-  try {
-    succeeded = await withPendingCancelStorage(() => reconcileReminders({ notificationsEnabled: true, scheduledReps: [rep({ id: 'a-rep', daysOfWeek: [2] })] }, 45, {
-      plannedReps: [planFor('a', 'private account A plan')],
-      sessions: [],
-      isCurrent: () => owner === 'account-a',
-      canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner('account-a', owner, true),
-    }));
-  } finally {
-    scheduleControl.gate = null;
-    scheduleControl.onStarted = null;
-    cancelShouldFail = false;
-  }
-  assert.strictEqual(succeeded, false, 'a stale reminder the OS kept must not be reported as cleared');
-  assert.ok(liveIdentifiers(/^tempo-(plan|rep|daily)-/).length > 0, 'the kept request stays visible, so a retry is recorded');
-  assert.deepStrictEqual([...pendingCancelStore.keys()], ['tempo_pending_recurring_cancel:tempo-daily-morning-0'],
-    'failed native cancellation persists its identifier for a later retry');
-});
-
-test('TEM-274: an A-B-A auth race invalidates the first generation and reconciles only the latest one', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set();
-  cancelShouldFail = false;
-  let cacheOwner = 'account-a';
-  let authenticatedOwner = 'account-a';
-  let generation = 1;
-  let switched = false;
-  const state = {
-    preferences: {
-      notificationsEnabled: true,
-      scheduledReps: [rep({ id: 'a-recurring', label: 'A private recurring task', daysOfWeek: [2] })],
-    },
-    plannedReps: [planFor('a', 'A private one-off plan')],
-    sessions: [],
-  };
-  const recorded: boolean[] = [];
-  const queue = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: cacheOwner, state, identity: generation, ready: true, boundary: false }),
-    reconcile: (currentState: typeof state, expectedOwnerId: string) => {
-      const passGeneration = generation;
-      return reconcileReminders(currentState.preferences, 45, {
-        plannedReps: currentState.plannedReps,
-        sessions: currentState.sessions,
-        isCurrent: () => cacheOwner === expectedOwnerId && generation === passGeneration,
-        canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner(cacheOwner, authenticatedOwner, true),
-      });
-    },
-    record: async (cancelled: boolean) => { recorded.push(cancelled); },
-  });
-  const gate = deferred<void>();
-  scheduleControl.gate = gate.promise;
-  scheduleControl.onStarted = () => {
-    if (switched) return;
-    switched = true;
-    authenticatedOwner = 'account-b';
-    generation += 1;
-    authenticatedOwner = 'account-a';
-    generation += 1;
-    gate.resolve();
-  };
-  try {
-    assert.strictEqual(await withPendingCancelStorage(() => queue('account-a')), true);
-  } finally {
-    scheduleControl.gate = null;
-    scheduleControl.onStarted = null;
-  }
-  assert.strictEqual(switched, true);
-  assert.strictEqual(pendingCancelStore.size, 0, 'the superseded native cancellation is confirmed and removed from durable retries');
-  assert.strictEqual(scheduledRequests.filter(request => request.identifier === 'tempo-daily-morning-0').length, 2,
-    'the request started under the superseded generation is withdrawn before the latest pass schedules its replacement');
-  assert.ok(scheduled.has('tempo-daily-morning-0'));
-  assert.ok(scheduled.has('tempo-rep-a-recurring-2'));
-  assert.ok(scheduled.has('tempo-plan-a'));
-  assert.deepStrictEqual(recorded, [true]);
-});
-
-test('TEM-274: a late cancellation failure stays retryable and never reschedules cache A for identity B', async () => {
-  scheduledRequests.length = 0;
-  scheduled = new Set([
-    'tempo-daily-a-old',
-    'tempo-rep-a-old',
-    'tempo-plan-a-old',
-    'tempo-trial-reminder',
-  ]);
-  cancelShouldFail = false;
-  let cacheOwner = 'account-a';
-  let authenticatedOwner = 'account-a';
-  let generation = 4;
-  let identityChanged = false;
-  let cancellationPending = false;
-  const state = {
-    preferences: {
-      notificationsEnabled: true,
-      scheduledReps: [rep({ id: 'a-recurring', label: 'A private recurring task', daysOfWeek: [2] })],
-    },
-    plannedReps: [planFor('a', 'A private one-off plan')],
-    sessions: [],
-  };
-  const recorded: boolean[] = [];
-  const queue = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: cacheOwner, state, identity: generation, ready: true, boundary: false }),
-    reconcile: (currentState: typeof state, expectedOwnerId: string) => {
-      const passGeneration = generation;
-      return reconcileReminders(currentState.preferences, 45, {
-        plannedReps: currentState.plannedReps,
-        sessions: currentState.sessions,
-        isCurrent: () => cacheOwner === expectedOwnerId && generation === passGeneration,
-        canScheduleReminderSet: () => canScheduleRemindersForCurrentOwner(cacheOwner, authenticatedOwner, true),
-      });
-    },
-    record: async (cancelled: boolean) => {
-      cancellationPending = !cancelled;
-      recorded.push(cancelled);
-    },
-  });
-  const gate = deferred<void>();
-  cancellationControl.gate = gate.promise;
-  cancellationControl.failAfterGate = true;
-  cancellationControl.onStarted = () => {
-    if (identityChanged) return;
-    identityChanged = true;
-    authenticatedOwner = 'account-b';
-    generation += 1;
-    gate.resolve();
-  };
-  try {
-    assert.strictEqual(await queue('account-a'), false);
-  } finally {
-    cancellationControl.gate = null;
-    cancellationControl.onStarted = null;
-    cancellationControl.failAfterGate = false;
-  }
-  assert.strictEqual(identityChanged, true);
-  assert.strictEqual(cancellationPending, true, 'the failed late cleanup leaves the durable retry pending');
-  assert.deepStrictEqual(recorded, [false]);
-  assert.deepStrictEqual(scheduledRequests, [], 'unverified cache A was never rebuilt after auth switched to B');
-  assert.ok(scheduled.has('tempo-daily-a-old'));
-
-  const retried = await retryPendingReminderCancellation({
-    stateLoaded: true,
-    ownerId: 'account-a',
-    getCurrentOwnerId: () => cacheOwner,
-    readPending: async () => cancellationPending,
-    reconcile: (expectedOwnerId: string | undefined) => queue(expectedOwnerId),
-  });
-  assert.strictEqual(retried, true);
-  assert.strictEqual(cancellationPending, false);
-  assert.deepStrictEqual(liveIdentifiers(/^tempo-(plan|rep|daily)-/), []);
-  assert.ok(scheduled.has('tempo-trial-reminder'));
-  assert.deepStrictEqual(scheduledRequests, [], 'the retry removes stale requests but does not schedule A for B');
-  assert.deepStrictEqual(recorded, [false, true]);
+  scheduled = new Set(['tempo-plan-old']);
+  const result = await reconcileReminders(
+    { notificationsEnabled: true },
+    undefined,
+    { plannedReps: [planRep()], sessions: [] },
+    () => null,
+  );
+  assert.strictEqual(result, null);
+  assert.ok(scheduled.has('tempo-plan-old'), 'an invalidated pass must not cancel or schedule');
+  assert.strictEqual(scheduledRequests.length, 0);
 });

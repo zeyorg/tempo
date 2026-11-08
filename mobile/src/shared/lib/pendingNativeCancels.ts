@@ -29,6 +29,23 @@ export async function sweepPendingRecurringCancels(backend: Backend, cancel: (id
   return cleared;
 }
 
+/**
+ * Drops retry records for identifiers a caller has just confirmed absent.
+ * Without this, a record written for an earlier failure can outlive the
+ * cancellation it was protecting across a restart and later cancel a freshly
+ * scheduled reminder that reused the same stable daily identifier.
+ */
+export async function clearPendingRecurringCancels(
+  backend: Backend,
+  cleared: (id: string) => boolean,
+): Promise<void> {
+  for (const key of await backend.getAllKeys()) {
+    if (!key.startsWith(RECURRING_PREFIX)) continue;
+    const id = key.slice(RECURRING_PREFIX.length);
+    if (id && cleared(id)) await backend.removeItem(key);
+  }
+}
+
 const PREFIX = 'tempo_pending_nudge_cancel:';
 // Keep retrying while a delayed notification may still arrive.
 export const NUDGE_CANCEL_EXPIRY_MS = 24 * 60 * 60 * 1000;

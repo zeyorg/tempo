@@ -120,6 +120,13 @@ export async function reconcilePlanReminderFamilyWith(
     return { cancelled: true, scheduled: 0, failed: 0, permissionDenied: false };
   }
 
+  // No dated plans means no permission work is needed; an unavailable
+  // permission API must not turn an empty family into a retry-worthy failure.
+  const requests = buildPlanReminderRequests(N, input);
+  if (requests.length === 0) {
+    return { cancelled: true, scheduled: 0, failed: 0, permissionDenied: false };
+  }
+
   let granted = false;
   try {
     granted = (await N.getPermissionsAsync())?.status === 'granted';
@@ -132,7 +139,7 @@ export async function reconcilePlanReminderFamilyWith(
 
   let scheduled = 0;
   let failed = 0;
-  for (const request of buildPlanReminderRequests(N, input)) {
+  for (const request of requests) {
     try {
       if (!(await scheduleGuardedRequest(N, request, guard))) break;
       scheduled += 1;

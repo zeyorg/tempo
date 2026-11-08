@@ -40,6 +40,22 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-web-browser') {
     return { maybeCompleteAuthSession: () => {}, openAuthSessionAsync: async () => ({ type: 'cancel' }) };
   }
+  if (request === '@react-native-async-storage/async-storage') {
+    // The real package reaches for `window` and throws under plain Node. An
+    // in-memory store keeps native-cancellation retry records testable.
+    const store = new Map();
+    const asyncStorage = {
+      getItem: async key => store.get(key) ?? null,
+      setItem: async (key, value) => { store.set(key, String(value)); },
+      removeItem: async key => { store.delete(key); },
+      getAllKeys: async () => [...store.keys()],
+      clear: async () => { store.clear(); },
+      multiGet: async keys => keys.map(key => [key, store.get(key) ?? null]),
+      multiSet: async pairs => { for (const [key, value] of pairs) store.set(key, String(value)); },
+      multiRemove: async keys => { for (const key of keys) store.delete(key); },
+    };
+    return { __esModule: true, default: asyncStorage, ...asyncStorage };
+  }
   if (request === 'expo-secure-store') {
     const store = new Map();
     return {

@@ -1,7 +1,7 @@
 // Regression test for F-006: reminder copy includes a trained range derived
-// from the current saved sessions and Premium entitlement. The owner-aware
-// reconciliation queue recomputes that range when either changes and passes
-// both one-off and recurring reps through the confirmed-cancellation gate.
+// from the current saved sessions and Premium entitlement. TEM-327's owner-fenced
+// reconciliation recomputes that range from the live snapshot before scheduling,
+// and the same pass carries one-off and recurring reps.
 // AppRoot cannot render in this test runner, so the wiring is checked here;
 // queue and notification behavior are covered by reminderRetry.test.ts and
 // notifications.test.ts.
@@ -23,24 +23,31 @@ test('F-006: owner-aware reminder reconciliation recomputes trained range from t
   const sessions = sessionsAt(5);
   const freeTarget = capStaminaForPlan(getStaminaTracking(sessions), false).currentDurationTarget;
   const premiumTarget = capStaminaForPlan(getStaminaTracking(sessions), true).currentDurationTarget;
-  const queueStart = appRoot.indexOf('reconcile: (state, ownerId) => {');
-  const queueEnd = appRoot.indexOf('record: recordReminderCancellationOutcome', queueStart);
-  const queue = appRoot.slice(queueStart, queueEnd);
-  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
-  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
-  const effectEnd = appRoot.indexOf(']);', effectStart);
-  const effect = appRoot.slice(effectStart, effectEnd);
+
+  const callbackStart = appRoot.indexOf('const applyReminderReconciliation = useCallback(');
+  const callbackEnd = appRoot.indexOf('const applyDailyReminderReconciliation', callbackStart);
+  assert.ok(callbackStart >= 0 && callbackEnd > callbackStart, 'the reconciliation callback must exist');
+  const reconcile = appRoot.slice(callbackStart, callbackEnd);
+
+  // The copy's range is derived from the sessions snapshot, never from a
+  // captured scalar, and the caller's live getter re-derives it after any
+  // native await.
+  assert.ok(reconcile.includes('getStaminaTracking(currentSessions)'));
+  assert.ok(reconcile.includes('isPremiumUser(prefs, hasPremiumEntitlement)'));
+  assert.ok(reconcile.includes('trainedRange: getRange(current.preferences, current.sessions)'));
+  // Both reminder families travel in the same owner-fenced pass.
+  assert.ok(reconcile.includes('plansFor(current.sessions, current.plannedReps)'));
+  assert.ok(reconcile.includes('sessions: currentSessions'));
+  assert.doesNotMatch(reconcile, /scheduleDailyReminders\(/);
+
+  const effectStart = appRoot.indexOf('const reconcileNotifications = async () => {');
+  const depsStart = appRoot.indexOf('}, [applyReminderReconciliation, isAccountBoundaryInProgress', effectStart);
+  const depsEnd = appRoot.indexOf(']);', depsStart);
+  assert.ok(effectStart >= 0 && depsStart > effectStart && depsEnd > depsStart, 'the mount/foreground effect must exist');
+  const deps = appRoot.slice(depsStart, depsEnd);
+  assert.ok(deps.includes('userState.sessions'));
+  assert.ok(deps.includes('userState.plannedReps'));
 
   assert.strictEqual(freeTarget, 45);
   assert.strictEqual(premiumTarget, 60);
-  assert.ok(queue.includes('getStaminaTracking(state.sessions)'));
-  assert.ok(queue.includes('isPremiumUser(preferences, premiumAtStart)'));
-  assert.ok(queue.includes('return reconcileReminders(preferences, trainedRange, {'));
-  assert.ok(queue.includes('plannedReps: state.plannedReps ?? []'));
-  assert.ok(queue.includes('sessions: state.sessions'));
-  assert.ok(queue.includes('hasPremiumEntitlementRef.current === premiumAtStart'));
-  assert.ok(effect.includes('userState.sessions'));
-  assert.ok(effect.includes('hasPremiumEntitlement'));
-  assert.ok(effect.includes('reconcileNotificationState();'));
-  assert.doesNotMatch(queue, /scheduleDailyReminders\(/);
 });

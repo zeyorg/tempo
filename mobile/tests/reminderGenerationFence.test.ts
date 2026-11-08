@@ -23,6 +23,7 @@ async function withScheduler(run: (api: any, fake: any) => Promise<void>) {
     getAllKeys: async () => [...data.keys()],
   };
   let failCancel = false;
+  let silentCancel = false;
   let release!: () => void;
   let entered!: () => void;
   const paused = new Promise<void>(resolve => { release = resolve; });
@@ -31,13 +32,21 @@ async function withScheduler(run: (api: any, fake: any) => Promise<void>) {
   const fake = {
     scheduled, calls, cancelled, store, data, started, release,
     setFailCancel: (value: boolean) => { failCancel = value; },
+    setSilentCancel: (value: boolean) => { silentCancel = value; },
     setPause: () => { pause = true; },
     advanceTimers: () => { while (timers.length) timers.shift()!(); },
     SchedulableTriggerInputTypes: { WEEKLY: 'weekly' },
     setNotificationHandler: () => {},
     getPermissionsAsync: async () => ({ status: 'granted' }),
     getAllScheduledNotificationsAsync: async () => [...scheduled].map(identifier => ({ identifier })),
-    cancelScheduledNotificationAsync: async (id: string) => { cancelled.push(id); if (failCancel) throw new Error('cancel failed'); scheduled.delete(id); },
+    cancelScheduledNotificationAsync: async (id: string) => {
+      cancelled.push(id);
+      if (failCancel) throw new Error('cancel failed');
+      // A resolved native call does not prove removal; exercise the platform
+      // evidence path where the request is still present afterwards.
+      if (silentCancel) return;
+      scheduled.delete(id);
+    },
     scheduleNotificationAsync: async (request: any) => {
       calls.push(request.identifier);
       if (pause) { pause = false; entered(); await paused; }
@@ -114,6 +123,93 @@ test('failed stale cancel remains until a successful recurring sweep', async () 
     assert.ok([...fake.data.keys()].some((key: string) => key.includes(fake.calls[0])), 'failed cancellation must be recorded');
     fake.setFailCancel(false);
     await api.sweepPendingRecurringReminderCancels();
+    assert.strictEqual(fake.data.size, 0);
+    assert.ok(!fake.scheduled.has(fake.calls[0]));
+  });
+});
+
+test('a cancellation that resolves without removing the request stays unconfirmed and queued', async () => {
+  await withScheduler(async (api, fake) => {
+    fake.scheduled.add('tempo-daily-old');
+    fake.setSilentCancel(true);
+    assert.strictEqual(await api.cancelAllReminders(), false, 'a resolved call is not proof of removal');
+    assert.ok([...fake.data.keys()].some((key: string) => key.includes('tempo-daily-old')), 'unconfirmed removal must keep retry intent');
+    fake.setSilentCancel(false);
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), true);
+    assert.strictEqual(fake.data.size, 0);
+    assert.ok(!fake.scheduled.has('tempo-daily-old'));
+  });
+});
+
+test('a family cancellation rejection records every stuck request and the sweep clears them', async () => {
+  await withScheduler(async (api, fake) => {
+    fake.scheduled.add('tempo-daily-old');
+    fake.scheduled.add('tempo-rep-old');
+    fake.setFailCancel(true);
+    assert.strictEqual(await api.cancelAllReminders(), false);
+    assert.strictEqual(fake.data.size, 2, 'each stuck request keeps its own durable retry record');
+    fake.setFailCancel(false);
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), true);
+    assert.strictEqual(fake.data.size, 0);
+    assert.ok(!fake.scheduled.has('tempo-daily-old'));
+    assert.ok(!fake.scheduled.has('tempo-rep-old'));
+  });
+});
+
+test('a failed confirmation enumeration is never reported as cleanup', async () => {
+  await withScheduler(async (api, fake) => {
+    fake.scheduled.add('tempo-daily-old');
+    const originalList = fake.getAllScheduledNotificationsAsync;
+    let enumerations = 0;
+    fake.getAllScheduledNotificationsAsync = async () => {
+      if (++enumerations === 2) throw new Error('synthetic enumeration failure');
+      return originalList();
+    };
+    assert.strictEqual(await api.cancelAllReminders(), false, 'no platform list means no proof of removal');
+    assert.ok([...fake.data.keys()].some((key: string) => key.includes('tempo-daily-old')));
+    fake.getAllScheduledNotificationsAsync = originalList;
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), true);
+    assert.strictEqual(fake.data.size, 0);
+    assert.ok(!fake.scheduled.has('tempo-daily-old'));
+  });
+});
+
+test('a failed retry-intent write keeps the in-memory fence until a sweep can recover it', async () => {
+  await withScheduler(async (api, fake) => {
+    fake.scheduled.add('tempo-daily-old');
+    const originalSet = fake.store.setItem;
+    fake.store.setItem = async () => { throw new Error('storage failure'); };
+    fake.setFailCancel(true);
+    assert.strictEqual(await api.cancelAllReminders(), false);
+    assert.strictEqual(fake.data.size, 0, 'the durable record could not be written');
+    // Remove the id from the platform list so the family gate succeeds; only
+    // the in-memory fence can keep scheduling blocked now.
+    fake.scheduled.delete('tempo-daily-old');
+    assert.strictEqual(await api.scheduleDailyReminders(45), false, 'the in-memory fence must keep blocking scheduling');
+    // Restore storage while the OS still refuses cancellation: the sweep must
+    // re-record the stuck id and keep the fence up.
+    fake.store.setItem = originalSet;
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), false);
+    assert.ok([...fake.data.keys()].some((key: string) => key.includes('tempo-daily-old')), 'the sweep re-recorded the id');
+    fake.setFailCancel(false);
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), true);
+    assert.strictEqual(fake.data.size, 0);
+    assert.strictEqual(await api.scheduleDailyReminders(45), true);
+  });
+});
+
+test('a late schedule whose cancellation resolves without removal is queued and swept', async () => {
+  await withScheduler(async (api, fake) => {
+    fake.setPause();
+    const older = api.reconcileReminders({ notificationsEnabled: true }, 45);
+    await fake.started;
+    api.bumpReminderGeneration();
+    fake.setSilentCancel(true);
+    fake.release();
+    await older;
+    assert.ok([...fake.data.keys()].some((key: string) => key.includes(fake.calls[0])), 'unconfirmed stale removal must be recorded');
+    fake.setSilentCancel(false);
+    assert.strictEqual(await api.sweepPendingRecurringReminderCancels(), true);
     assert.strictEqual(fake.data.size, 0);
     assert.ok(!fake.scheduled.has(fake.calls[0]));
   });

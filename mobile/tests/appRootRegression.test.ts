@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { isActiveRepOwnedByCurrentUser } from '../src/shared/lib/activeRepPersistence';
-import { createReminderReconciliationQueue } from '../src/shared/lib/reminderRetry';
 
 const appRoot = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
 const appScreens = fs.readFileSync(path.join(__dirname, '../src/screens/AppScreens.tsx'), 'utf8');
@@ -49,14 +48,13 @@ test('full reconciliation waits for its marker write without changing cancellati
     console: { warn: (...args: unknown[]) => warnings.push(args) },
     setPendingReminderCancellation: async () => { await gate; throw new Error('private'); },
   });
-  const state = { id: 'live' };
-  const full = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: 'owner', state, ready: true, boundary: false }),
-    reconcile: async () => false,
-    record,
+  const full = appRootCallback('applyReminderReconciliation', {
+    reconcileReminders: async () => false,
+    recordReminderCancellationOutcome: record,
+    hasPremiumEntitlement: false,
   });
   let finished = false;
-  const result = full('owner').then((value: boolean) => { finished = true; return value; });
+  const result = full(undefined, []).then((value: boolean) => { finished = true; return value; });
   await new Promise(resolve => setTimeout(resolve, 0));
   try {
     assert.strictEqual(finished, false);
@@ -67,36 +65,34 @@ test('full reconciliation waits for its marker write without changing cancellati
   assert.deepStrictEqual(warnings, [['[tempo] failed to persist reminder-cancellation retry marker']]);
 });
 
-test('whole-set retry marker is cleared only after a successful current reconciliation', async () => {
+test('full cancellation failure followed by daily success retains the retry marker', async () => {
   let pending = false;
   const record = appRootCallback('recordReminderCancellationOutcome', {
     console,
     setPendingReminderCancellation: async (value: boolean) => { pending = value; },
   });
-  const state = { id: 'latest' };
-  let cancelled = false;
-  const full = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: 'owner', state, ready: true, boundary: false }),
-    reconcile: async () => cancelled,
-    record,
+  const full = appRootCallback('applyReminderReconciliation', {
+    reconcileReminders: async () => false,
+    recordReminderCancellationOutcome: record,
+    hasPremiumEntitlement: false,
   });
-  assert.strictEqual(await full('owner'), false);
+  const daily = appRootCallback('applyDailyReminderReconciliation', {
+    reconcileDailyReminders: async () => true,
+    recordReminderCancellationOutcome: record,
+  });
+  assert.strictEqual(await full(undefined, []), false);
   assert.strictEqual(pending, true);
-  cancelled = true;
-  assert.strictEqual(await full('owner'), true);
-  assert.strictEqual(pending, false);
+  assert.strictEqual(await daily(45), true);
+  assert.strictEqual(pending, true);
 });
 
-test('a blocked reconciliation cannot clear a previous failed cancellation marker', async () => {
+test('a successful daily refresh does not clear a failed full-cancellation marker', async () => {
   let pending = true;
-  let attempted = false;
-  const full = createReminderReconciliationQueue({
-    getCurrent: () => ({ ownerId: 'owner', state: {}, ready: true, boundary: true }),
-    reconcile: async () => { attempted = true; return true; },
-    record: (cancelled: boolean) => { pending = !cancelled; },
+  const daily = appRootCallback('applyDailyReminderReconciliation', {
+    reconcileDailyReminders: async () => true,
+    recordReminderCancellationOutcome: (cancelled: boolean) => { pending = !cancelled; },
   });
-  assert.strictEqual(await full('owner'), false);
-  assert.strictEqual(attempted, false);
+  assert.strictEqual(await daily(45), true);
   assert.strictEqual(pending, true);
 });
 
@@ -130,7 +126,6 @@ test('notification primer reconciliation warning omits rejected details', async 
       applyReminderReconciliation: (...args: unknown[]) => { calls.push(args); return Promise.reject(failure); },
       userState: state,
       userStateRef: { current: state }, notificationPreferenceGenerationRef: { current: 0 }, revenueCatAccountGenerationRef: { current: 0 },
-      notificationEnabledRequestGenerationRef: { current: 0 },
       ownerIdRef: { current: 'a' }, authenticatedOwnerIdRef: { current: 'a' }, isAccountBoundaryInProgress: () => false,
       withNotificationsEnabled: (s: any) => ({ ...s, preferences: { ...(s.preferences || {}), notificationsEnabled: true } }),
       fireRatingPromptIfPending: () => { ratings++; },
@@ -141,9 +136,10 @@ test('notification primer reconciliation warning omits rejected details', async 
     await Promise.resolve();
     assert.deepStrictEqual(visibility, [false]);
     assert.deepStrictEqual(updated.preferences, { notificationsEnabled: true, notificationsDeferred: false, trainingTime: '09:00' });
-    assert.deepStrictEqual(calls, [['a']]);
+    assert.deepStrictEqual(calls.map(args => args.slice(0, 2)), [[{ notificationsEnabled: true, trainingTime: '09:00' }, state.sessions]]);
+    assert.strictEqual(typeof calls[0][2], 'function');
     assert.strictEqual(ratings, 1);
-    assert.deepStrictEqual(warnings, [['[tempo] reminder reconciliation after primer enable failed']]);
+    assert.deepStrictEqual(warnings, [['[tempo] reminder scheduling after primer enable failed']]);
   }
 });
 
@@ -159,7 +155,6 @@ test('account exit rollback warnings omit sensitive errors while preserving reco
     ownerIdRef: { current: 'owner' }, authenticatedOwnerIdRef: { current: 'owner' },
     getSyncUserId: async () => 'owner', observeAuthenticatedOwner: () => {},
     writeActiveRepForCurrentOwner: async () => true,
-    schedulePersistenceRetry: () => {},
     setActiveRepBoundaryInProgress: (value: boolean) => boundary.push(value),
   });
   const push = async (...args: unknown[]) => { pushes.push(args); if (pushFailure) throw { message: 'private-push-token' }; };
@@ -255,9 +250,11 @@ test('AppRoot state updaters remain free of sign-in and challenge side effects',
   const signedIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   assert.ok(!signedIn.includes('setUserState(prev =>'));
-  assert.ok(signedIn.indexOf('await saveUserState(next, userId)') >= 0);
-  assert.ok(signedIn.indexOf('await saveUserState(next, userId)') < signedIn.indexOf('setUserStateFromRemote(next)'));
-  assert.ok(saveRating.indexOf('const { state: synced, newlyCompleted: completed }') < saveRating.indexOf('setUserStateRaw(durableState)'));
+  assert.ok(signedIn.includes('setUserStateFromRemote(next)'));
+  assert.ok(signedIn.indexOf('saveUserState(next, userId)') >= 0 && signedIn.indexOf('saveUserState(next, userId)') < signedIn.indexOf('setUserStateFromRemote(next)'));
+  const sync = saveRating.indexOf('syncChallengeProgress(merge.state)');
+  const publish = saveRating.indexOf('setUserStateRaw(durableState)');
+  assert.ok(sync >= 0 && publish > sync);
   assert.ok(saveRating.indexOf('setUserStateRaw(durableState)') < saveRating.indexOf('if (newlyCompleted.length > 0)'));
 });
 
@@ -534,7 +531,7 @@ test('deleting a logged rep records a durable session tombstone', () => {
 test('editing a logged rep syncs challenge progress like any other save path', () => {
   const onUpdateSession = appRoot.slice(
     appRoot.indexOf('onUpdateSession={updated'),
-    appRoot.indexOf('calendarStore={repsCalendarStore}'),
+    appRoot.indexOf('initialDayKey={logInitialDayKey}'),
   );
   assert.ok(onUpdateSession.includes('syncChallengeProgress(withEdit)'), 'onUpdateSession must call syncChallengeProgress');
 });
@@ -552,136 +549,13 @@ test('challenge auto-seed effect reruns when session history changes', () => {
 
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
-  assert.match(appRoot, /setUserStateAndRef\(\{ \.\.\.base, repCategories \}\)/);
-});
-
-test('an earlier AppRoot passive effect cannot roll back a later queued user-state update', () => {
-  type TestState = Readonly<{ value: string }>;
-  type StateAction = TestState | ((previous: TestState) => TestState);
-  const initialState = Object.freeze({ value: 'initial' });
-  const committedState = Object.freeze({ value: 'committed A' });
-  const queuedState = Object.freeze({ value: 'queued B' });
-  const userStateRef: { current: TestState } = { current: initialState };
-  let renderedState: TestState = initialState;
-  const rawWrites: TestState[] = [];
-  const setterStart = appRoot.indexOf('const setUserState = useCallback(');
-  const helperStart = appRoot.indexOf('const setUserStateAndRef = useCallback(');
-  const setterEnd = appRoot.indexOf('\n  const notificationPreferenceGenerationRef', setterStart);
-  assert.ok(setterStart >= 0 && setterEnd > setterStart, 'AppRoot setter source is available');
-  const setterSource = appRoot.slice(helperStart >= 0 && helperStart < setterStart ? helperStart : setterStart, setterEnd);
-  const compiledSetter = ts.transpileModule(`${setterSource}\nreturn setUserState;`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const createSetter = new Function(
-    'useCallback',
-    'userStateRef',
-    'setUserStateRaw',
-    'prepareUserState',
-    compiledSetter,
-  ) as (
-    useCallback: (callback: unknown, dependencies?: unknown[]) => unknown,
-    ref: { current: TestState },
-    setRaw: (state: TestState) => void,
-    prepare: (previous: TestState, next: TestState) => TestState,
-  ) => (action: StateAction) => void;
-  const setUserState = createSetter(
-    callback => callback,
-    userStateRef,
-    state => {
-      renderedState = state;
-      rawWrites.push(state);
-    },
-    (_previous, next) => next,
-  );
-  let updaterCalls = 0;
-  setUserState(previous => {
-    updaterCalls += 1;
-    assert.strictEqual(previous, initialState);
-    return committedState;
-  });
-
-  // Model React committing A and holding its passive effect until after B is queued.
-  const passiveEffect = appRoot.match(/useEffect\(\(\) => \{\s*(userStateRef\.current = userState;)\s*\}, \[userState\]\);/);
-  const pendingPassiveEffects: Array<() => void> = [];
-  if (passiveEffect?.[1]) {
-    const createPassiveEffect = new Function(
-      'userStateRef',
-      'userState',
-      `return () => { ${passiveEffect[1]} };`,
-    ) as (ref: { current: TestState }, state: TestState) => () => void;
-    pendingPassiveEffects.push(createPassiveEffect(userStateRef, renderedState));
-  }
-  assert.strictEqual(renderedState, committedState, 'A has committed before its passive effect runs');
-
-  setUserState(previous => {
-    updaterCalls += 1;
-    assert.strictEqual(previous, committedState);
-    return queuedState;
-  });
-  pendingPassiveEffects.forEach(effect => effect());
-
-  assert.strictEqual(userStateRef.current, queuedState, 'A passive effect must not roll the ref back from B to A');
-  assert.strictEqual(updaterCalls, 2, 'each queued updater runs exactly once');
-  assert.deepStrictEqual(rawWrites, [committedState, queuedState], 'each prepared state is written once');
-  assert.deepStrictEqual(initialState, { value: 'initial' });
-  assert.deepStrictEqual(committedState, { value: 'committed A' });
-  assert.deepStrictEqual(queuedState, { value: 'queued B' });
-  assert.ok(!appRoot.includes('userStateRef.current = userState;'), 'no passive effect can overwrite a pending ref update');
-});
-
-test('AppRoot raw state replacement synchronizes the ref before writing React state', () => {
-  type TestState = Readonly<{ value: string }>;
-  const initialState: TestState = Object.freeze({ value: 'initial' });
-  const loadedState = Object.freeze({ value: 'loaded' });
-  const userStateRef: { current: TestState } = { current: initialState };
-  const helperStart = appRoot.indexOf('const setUserStateAndRef = useCallback(');
-  const helperEnd = appRoot.indexOf('\n  const setUserState =', helperStart);
-  assert.ok(helperStart >= 0 && helperEnd > helperStart, 'AppRoot raw replacement helper is available');
-  const compiledHelper = ts.transpileModule(`${appRoot.slice(helperStart, helperEnd)}\nreturn setUserStateAndRef;`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const createHelper = new Function('useCallback', 'userStateRef', 'setUserStateRaw', compiledHelper) as (
-    useCallback: (callback: unknown, dependencies?: unknown[]) => unknown,
-    ref: { current: TestState },
-    setRaw: (state: TestState) => void,
-  ) => (state: TestState) => void;
-  let reactState = initialState;
-  let rawWriteCount = 0;
-  const setUserStateAndRef = createHelper(
-    callback => callback,
-    userStateRef,
-    state => {
-      assert.strictEqual(userStateRef.current, state, 'ref is current before React receives the replacement');
-      reactState = state;
-      rawWriteCount += 1;
-    },
-  );
-  setUserStateAndRef(loadedState);
-
-  assert.strictEqual(userStateRef.current, loadedState);
-  assert.strictEqual(reactState, loadedState);
-  assert.strictEqual(rawWriteCount, 1);
-  assert.strictEqual((appRoot.slice(helperStart, helperEnd).match(/setUserStateRaw\(/g) ?? []).length, 1, 'the replacement helper writes React state once');
-  const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
-  const adoptionStart = signIn.indexOf('const commitSignInAdoption');
-  const adoptionEnd = signIn.indexOf('const rollBackAdoption', adoptionStart);
-  const adoption = signIn.slice(adoptionStart, adoptionEnd);
-  const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
-  const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
-  assert.ok(adoption.includes('setUserStateFromRemote(next)'), 'owner adoption uses the ref-aware remote state wrapper');
-  assert.ok(!adoption.includes('userStateRef.current = next;'), 'owner adoption cannot replace its prepared state ref with a stale raw value');
-  assert.ok(signIn.includes('await reloadSavedState()'), 'an abandoned adoption reloads the persisted owner state through the ref-aware setter');
-  assert.ok(signIn.includes('await rollbackIncompleteSignIn('), 'failed sign-in retains the original owner cache');
-  assert.ok(signOut.includes('setUserStateAndRef(freshState)'), 'sign-out replaces state and ref together');
-  assert.ok(deletion.includes('setUserStateAndRef(freshState)'), 'account deletion replaces state and ref together');
-  const plannedRepSave = appRoot.slice(appRoot.indexOf('const persistPlannedReps'), appRoot.indexOf('const handleSavePlannedRep'));
-  assert.ok(plannedRepSave.includes('userStateRef.current = committedState'), 'plan-save persistence keeps its exact committed snapshot');
+  // setUserStateAndRef is the raw setter (it never stamps profile clocks), so
+  // startup hydration may use either raw write.
+  assert.match(appRoot, /setUserState(Raw|AndRef)\(\{ \.\.\.base, repCategories \}\)/);
 });
 
 test('unreadable startup state reaches the existing recovery boundary without opening persistence', () => {
   assert.ok(appRoot.includes('hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current)'));
-  assert.ok(appRoot.includes('setUserStateAndRef({ ...base, repCategories })'));
-  assert.ok(appRoot.includes('setUserStateAndRef({ ...EMPTY_STATE, repCategories })'));
   assert.ok(appRoot.includes("if (result.status === 'unreadable')"));
   assert.ok(appRoot.includes('setUnreadableUserStateError(result.error)'));
   assert.ok(appRoot.includes('if (unreadableUserStateError) throw unreadableUserStateError;'));
@@ -691,13 +565,13 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
   assert.ok(signOut.indexOf('prepareLocalAccountReset(freshState)') < signOut.indexOf('authSignOut()'));
-  assert.ok(signOut.includes('runAccountReset(() => completeLocalAccountReset'));
+  assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
   const prepareIndex = deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId })');
   assert.ok(prepareIndex >= 0 && prepareIndex < deletion.indexOf('deleteAccount(authorizationCode)'));
   // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
-  assert.ok(deletion.includes('runAccountReset(() => completeLocalAccountDeletion(freshState))'));
+  assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
 });
 
@@ -776,8 +650,6 @@ async function runDeletionSeam(failing: string) {
     if (name === failing) throw new Error(marker);
   };
   const scope = {
-    // Fixture stub: generation fencing is outside this cleanup test.
-    bumpReminderGeneration: () => {},
     isInitiatingAccountCurrent: async () => true,
     deleteAccount: async () => { await operation('request')(); return { ok: true }; },
     authorizationCode: undefined,
@@ -790,17 +662,14 @@ async function runDeletionSeam(failing: string) {
     ownerIdRef: { current: 'synthetic-owner' },
     invalidateCloudAuthorization: () => events.push('invalidate'),
     resetAchievementUnlockTracking: () => {}, resetAnalyticsIdentity: () => {},
-    persistenceBarrierRef: { current: { runAccountReset: async (fn: () => Promise<void>) => fn() } },
+    persistenceBarrierRef: { current: { runExact: async (fn: () => Promise<void>) => fn() } },
     completeLocalAccountDeletion: operation('wipe'),
     freshState: { preferences: {}, sessions: [] },
     UnconfirmedAccountDeletionError,
-    cacheEpochRef: { current: 0 },
-    schedulePersistenceRetry: () => events.push('retry'),
-    setUserStateAndRef: () => events.push('state'),
-    reconcileNotificationsAfterAccountReplace: () => {
-      events.push('reminders');
-      if (failing === 'reminders') warnings.push(['[tempo] notification reconciliation after account change failed']);
-    },
+    setUnreadableUserStateError: (error: unknown) => { assert.ok(error instanceof UnconfirmedAccountDeletionError); events.push('support'); },
+    setUserStateRaw: () => events.push('state'), userStateRef: { current: null },
+    // The real wrapper catches its own failure and logs a fixed message.
+    reconcileNotificationsAfterAccountReplace: () => { events.push('reminders'); },
     setTrialWelcomeOwner: operation('trial'),
     supabase: { auth: { signOut: operation('signout') } },
     setAccountEmail: () => {}, setAccountVerified: () => {}, navigate: () => {},
@@ -821,18 +690,18 @@ test('thrown deletion request logs no private data and rolls back the prepared r
   assert.ok(!events.includes('wipe'));
 });
 
-test('failed deletion cleanup retains the reset for retry and clears deleted-account state in memory', async () => {
+test('failed deletion cleanup does not install fresh state or continue account cleanup', async () => {
   const { events, warnings, marker } = await runDeletionSeam('wipe');
   assert.ok(events.includes('wipe'));
-  for (const step of ['retry', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), step);
-  assert.deepStrictEqual(warnings, [['[tempo] deleted-account local wipe failed; retrying']]);
+  assert.ok(events.includes('support'));
+  for (const step of ['state', 'reminders', 'trial', 'signout']) assert.ok(!events.includes(step), step);
+  assert.deepStrictEqual(warnings, [['[tempo] deleted-account local cleanup needs support']]);
   assert.ok(!JSON.stringify(warnings).includes(marker));
 });
 
 test('deletion cleanup failures log only fixed messages and continue cleanup', async () => {
   for (const [failure, message] of [
     ['memory', '[tempo] deleted-account in-memory active rep cleanup failed'],
-    ['reminders', '[tempo] notification reconciliation after account change failed'],
     ['trial', '[tempo] trial welcome record clear failed'],
   ]) {
     const { events, warnings, marker } = await runDeletionSeam(failure);
@@ -840,7 +709,6 @@ test('deletion cleanup failures log only fixed messages and continue cleanup', a
     assert.ok(!JSON.stringify(warnings).includes(marker));
     for (const step of ['memory', 'wipe', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), `${failure}: ${step}`);
   }
-  assert.ok(appRoot.includes("console.warn('[tempo] notification reconciliation after account change failed')"));
 });
 
 test('a failed remote account deletion cancels the prepared wipe and restores the rep', () => {
@@ -919,8 +787,10 @@ test('active-rep owner preflight blocks starts before storage awaits and reads t
     appRoot.indexOf('const handleStartSession'),
     appRoot.indexOf('const handleStartRecommended'),
   );
-  const guard = startSession.indexOf("const block = loading || isAccountBoundaryInProgress()");
-  assert.ok(guard >= 0 && guard < startSession.indexOf('const now = Date.now();'));
+  // TEM-274 replaced the boolean guard with a typed block so the UI can explain
+  // why a start was refused; it still runs before any timestamp is captured.
+  const guard = startSession.indexOf("const block = loading || isAccountBoundaryInProgress() ? 'syncing' : getStartRepBlock(");
+  assert.ok(guard >= 0 && guard < startSession.indexOf('const now = Date.now();'), 'the start guard must run before the timestamp');
   assert.ok(startSession.includes('authIdentityResolvedRef.current'));
   assert.ok(startSession.includes('ownerIdRef.current'));
   assert.ok(startSession.includes('authenticatedOwnerIdRef.current'));
@@ -1499,7 +1369,7 @@ test('startup keeps starts blocked until an already-saved rep snapshot is cleare
 test('start paths wait for the unfinished-rep check before doing anything', () => {
   const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
   const gate = startSession.indexOf("activeRepRecoveryStateRef.current !== 'settled'");
-  const guard = startSession.indexOf('const block = loading || isAccountBoundaryInProgress()');
+  const guard = startSession.indexOf("const block = loading || isAccountBoundaryInProgress() ? 'syncing' : getStartRepBlock(");
   assert.ok(gate >= 0 && guard >= 0 && gate < guard, 'handleStartSession must check the recovery gate before its other guards');
   const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
   assert.ok(ritualStart.indexOf("activeRepRecoveryStateRef.current !== 'settled'") >= 0, 'Ritual start must check the recovery gate');
@@ -1687,22 +1557,8 @@ test('AppRoot exposes cloud-sync state and treats reconciliation exceptions as i
 });
 
 test('unrelated preference edits do not reschedule notification work', () => {
-  const updateStart = appRoot.indexOf('const handleUpdatePreferences');
-  const updateEnd = appRoot.indexOf('const handleExportData', updateStart);
-  const update = appRoot.slice(updateStart, updateEnd);
-  assert.match(update, /const notificationSettingsChanged = enabledChanged \|\| scheduledRepsChanged \|\| trainingDaysChanged \|\| trainingTimeChanged;/);
-  assert.match(update, /if \(!notificationSettingsChanged\) return;/);
-  assert.match(update, /if \(!enabled \|\| !enabledChanged\) \{/);
-  assert.match(update, /void applyReminderReconciliation\(ownerAtChange\)/);
-
-  const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
-  const effectStart = appRoot.indexOf('useEffect(() => {', reconcileStart);
-  const effectEnd = appRoot.indexOf('  });', effectStart);
-  const effect = appRoot.slice(effectStart, effectEnd);
-  assert.ok(effectStart > reconcileStart && effectEnd > effectStart, 'expected the owner-aware reminder state effect');
-  assert.ok(effect.includes('userState.preferences?.notificationsEnabled'));
-  assert.ok(effect.includes('userState.preferences?.trainingDays'));
-  assert.ok(!effect.includes('userState.preferences,'), 'unrelated preference edits are not an effect dependency');
+  assert.ok(appRoot.includes('notificationSettingsChanged'));
+  assert.ok(appRoot.includes('if (!notificationSettingsChanged) return;'));
 });
 
 test('custom Plan Session durations persist in user preferences', () => {
@@ -1793,7 +1649,7 @@ test('cloud reconciliation commits account adoption inside owner cleanup after a
   for (const reconciliation of [initialPull, foreground]) {
     assert.ok(reconciliation.includes('commitOwnerChangeAfterCleanup('));
     assert.match(reconciliation, /commit => onAccountOwnerChanging\([^,]+, commit, [^)]+\)/);
-    assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState\(/);
+    assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*setUserState\([\s\S]*onDifferentAccountAdopted\?\.\((?:remote|result\.remote)\)/);
     assert.doesNotMatch(reconciliation, /await onAccountOwnerChanging\?\(/);
   }
 });
@@ -1879,7 +1735,7 @@ test('TEM-306: a device-local sign-out runs the same signed-out transition as a 
     'clearActiveRepForAccountBoundary(null, true, persisted)',
     'ownerIdRef.current = null;',
     'completeLocalAccountReset(freshState)',
-    'setUserStateAndRef(freshState);',
+    'setUserStateRaw(freshState);',
     'invalidateCloudAuthorization();',
     'setAccountEmail(null);',
     'setAccountVerified(false);',

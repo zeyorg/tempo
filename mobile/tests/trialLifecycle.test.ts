@@ -20,11 +20,7 @@ function appCallback(start: string, end: string, dependencies: Record<string, an
   return new Function(...Object.keys(dependencies), `${compiled}\nreturn callback;`)(...Object.values(dependencies));
 }
 
-function foregroundHarness(
-  unavailable: 'customer info' | 'plan details' = 'customer info',
-  hasPremiumEntitlement = false,
-  pendingReminderCancellation = false,
-) {
+function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'customer info', hasPremiumEntitlement = false) {
   const identity = { current: 'account-b' as string | null };
   const resolved = { current: true };
   const generation = { current: 1 };
@@ -37,7 +33,6 @@ function foregroundHarness(
   let cancels = 0;
   let reminderReconciliations = 0;
   let reminderRetries = 0;
-  let reminderCancellationPending = pendingReminderCancellation;
   const notices: Array<{ isCurrent?: () => boolean }> = [];
   const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
     PAYWALL_LIVE: false,
@@ -69,59 +64,39 @@ function foregroundHarness(
     premiumPeriod,
     cancelledTrialEndsAt,
   });
-  const reconcileNotifications = appCallback(
-    'const reconcileNotificationState = useCallback(',
-    ', [applyReminderReconciliation, isAccountBoundaryInProgress]);',
-    {
-      Platform: { OS: 'ios' },
-      persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
-      isAccountBoundaryInProgress: () => switching,
-      ownerIdRef: identity,
-      userStateRef: { current: { preferences: { notificationsEnabled: true }, sessions: [], plannedReps: [] } },
-      checkNotificationPermissionGranted: async () => true,
-      isNotificationDeliveryBlocked: () => false,
-      setNotificationsPermissionBlocked: () => {},
-      retryPendingReminderCancellation: async ({ stateLoaded, ownerId, getCurrentOwnerId, readPending, reconcile }: {
-        stateLoaded: boolean;
-        ownerId: string | null;
-        getCurrentOwnerId: () => string | null;
-        readPending: () => Promise<boolean>;
-        reconcile: (expectedOwnerId?: string | null) => Promise<unknown>;
-      }) => {
-        if (!stateLoaded || getCurrentOwnerId() !== ownerId || !await readPending() || getCurrentOwnerId() !== ownerId) return false;
-        reminderRetries += 1;
-        await reconcile(ownerId);
-        reminderCancellationPending = false;
-        return true;
-      },
-      getPendingReminderCancellation: async () => reminderCancellationPending,
-      applyReminderReconciliation: async () => { reminderReconciliations += 1; return true; },
-    },
-  );
-  const retryTrialReminderOnForeground = appCallback(
-    'const retryTrialReminderOnForeground = useCallback(',
-    ', [isAccountBoundaryInProgress, refreshRevenueCatEntitlement]);',
-    {
-      Platform: { OS: 'ios' },
-      retryPendingTrialReminderCancellation,
-      getPendingTrialReminderCancellation: async () => pending,
-      cancelTrialReminder: async () => { scheduled = false; cancels += 1; return true; },
-      setPendingTrialReminderCancellation: async (next: boolean) => { pending = next; },
-      authIdentityResolvedRef: resolved,
-      authenticatedOwnerIdRef: identity,
-      revenueCatAccountGenerationRef: generation,
-      isAccountBoundaryInProgress: () => switching,
-      refreshRevenueCatEntitlement: refresh,
-    },
-  );
+  const foreground = appCallback('const reconcileNotifications = ', ';\n    void reconcileNotifications().catch(', {
+    // Fixture stub: recurring cancellation is outside this trial test.
+    sweepPendingRecurringReminderCancels: async () => {},
+    Platform: { OS: 'ios' },
+    userStateRef: { current: { preferences: { notificationsEnabled: true } } },
+    hasPremiumEntitlement,
+    checkNotificationPermissionGranted: async () => true,
+    isNotificationDeliveryBlocked: () => false,
+    setNotificationsPermissionBlocked: () => {},
+    loading: false,
+    persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
+    retryPendingReminderCancellation: async () => { reminderRetries += 1; },
+    getPendingReminderCancellation: async () => false,
+    applyReminderReconciliation: async () => { reminderReconciliations += 1; },
+    retryPendingTrialReminderCancellation,
+    getPendingTrialReminderCancellation: async () => pending,
+    cancelTrialReminder: async () => { scheduled = false; cancels += 1; return true; },
+    setPendingTrialReminderCancellation: async (next: boolean) => { pending = next; },
+    authIdentityResolvedRef: resolved,
+    isAccountBoundaryInProgress: () => switching,
+    ownerIdRef: identity,
+    authSessionVersionRef: { current: 1 },
+    authenticatedOwnerIdRef: identity,
+    revenueCatAccountGenerationRef: generation,
+    refreshRevenueCatEntitlement: refresh,
+  });
   return {
     identity, resolved, generation, notices,
     switchAccount: () => { switching = true; },
     recover: () => { available = true; },
     cancelTrial: () => { willRenew = false; },
     foreground: async () => {
-      reconcileNotifications();
-      retryTrialReminderOnForeground();
+      await foreground();
       await new Promise<void>(resolve => setImmediate(resolve));
     },
     result: () => ({ pending, scheduled, refreshes, cancels }),
@@ -129,25 +104,39 @@ function foregroundHarness(
   };
 }
 
-test('enabled notifications retry a pending reminder-cancellation marker on foreground', async () => {
-  const app = foregroundHarness('customer info', false, true);
-  await app.foreground();
-
-  assert.deepStrictEqual(app.reminderResult(), {
-    reminderReconciliations: 1,
-    reminderRetries: 1,
+test('rejected foreground sweep still runs trial cancellation recovery', async () => {
+  const warnings: unknown[][] = [];
+  let trialRetries = 0;
+  const identity = { current: 'account-b' };
+  const foreground = appCallback('const reconcileNotifications = ', ';\n    void reconcileNotifications().catch(', {
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    sweepPendingRecurringReminderCancels: async () => { throw new Error('private sweep detail'); },
+    Platform: { OS: 'ios' }, userStateRef: { current: { preferences: {} } },
+    hasPremiumEntitlement: false, setNotificationsPermissionBlocked: () => {}, loading: false,
+    persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
+    retryPendingReminderCancellation: async () => {}, getPendingReminderCancellation: async () => false,
+    applyReminderReconciliation: async () => {},
+    retryPendingTrialReminderCancellation: async () => { trialRetries++; },
+    getPendingTrialReminderCancellation: async () => false, cancelTrialReminder: async () => true,
+    setPendingTrialReminderCancellation: async () => {}, authIdentityResolvedRef: { current: true },
+    isAccountBoundaryInProgress: () => false, ownerIdRef: identity, authSessionVersionRef: { current: 1 },
+    authenticatedOwnerIdRef: identity, revenueCatAccountGenerationRef: { current: 1 },
+    refreshRevenueCatEntitlement: async () => {},
   });
+  await assert.doesNotReject(() => foreground());
+  assert.strictEqual(trialRetries, 1);
+  assert.deepStrictEqual(warnings, [['[tempo] recurring reminder cancellation sweep failed']]);
 });
 
 for (const premium of [false, true]) {
-  test(`foreground preserves trial recovery alongside owner-aware reminders for ${premium ? 'Premium' : 'free'} users`, async () => {
+  test(`foreground preserves trial recovery alongside ${premium ? 'Premium reminder refresh' : 'free reminder retry'}`, async () => {
     const app = foregroundHarness('customer info', premium);
     app.recover();
     await app.foreground();
     assert.deepStrictEqual(app.result(), { pending: false, scheduled: true, refreshes: 1, cancels: 1 });
     assert.deepStrictEqual(app.reminderResult(), {
-      reminderReconciliations: 1,
-      reminderRetries: 0,
+      reminderReconciliations: premium ? 1 : 0,
+      reminderRetries: premium ? 0 : 1,
     });
   });
 }
@@ -287,14 +276,21 @@ test('trial reminder callbacks never log sensitive async errors', async () => {
   await settle();
 
   for (const failure of ['retry', 'refresh']) {
-    const foreground = appCallback('const retryTrialReminderOnForeground = useCallback(', ', [isAccountBoundaryInProgress, refreshRevenueCatEntitlement]);', {
-      ...shared, Platform: { OS: 'ios' },
+    const foreground = appCallback('const reconcileNotifications = ', ';\n    void reconcileNotifications().catch(', {
+      // Fixture stub: recurring cancellation is outside this warning test.
+      sweepPendingRecurringReminderCancels: async () => {},
+      ...shared, Platform: { OS: 'ios' }, userStateRef: { current: { preferences: {} } },
+      hasPremiumEntitlement: false, setNotificationsPermissionBlocked: () => {}, loading: false,
+      persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
+      retryPendingReminderCancellation: async () => {}, getPendingReminderCancellation: async () => false,
+      applyReminderReconciliation: async () => {},
       retryPendingTrialReminderCancellation: failure === 'retry' ? fail : async () => true,
       authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+      ownerIdRef: identity, authSessionVersionRef: { current: 1 },
       authenticatedOwnerIdRef: identity, revenueCatAccountGenerationRef: { current: 1 },
       refreshRevenueCatEntitlement: failure === 'refresh' ? fail : async () => {},
     });
-    foreground();
+    await foreground();
     await settle();
   }
 

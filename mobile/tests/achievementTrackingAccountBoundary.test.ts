@@ -80,18 +80,24 @@ test('handleDeleteAccount resets tracking before replacing local state with a fr
 test('useCloudSync initial-pull adoption is committed from the account-cleanup callback', () => {
   const block = sliceFrom(useCloudSyncSource, 'const { remote, userId, sameOwner } = result;');
   assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(userId, commit, remote\)[\s\S]*commitAdoption/);
-  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
+  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*setUserState\([\s\S]*ownerIdRef\.current = userId;[\s\S]*if \(!sameOwner\) onDifferentAccountAdopted\?\.\(remote\)/);
 });
 
 test('useCloudSync foreground adoption is committed from the account-cleanup callback', () => {
   const block = sliceFrom(useCloudSyncSource, "const sub = AppState.addEventListener('change', status => {", 2500);
   assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(result\.userId, commit, result\.remote\)[\s\S]*commitAdoption/);
-  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!result\.sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
+  assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*setUserState\([\s\S]*if \(!result\.sameOwner\) onDifferentAccountAdopted\?\.\(result\.remote\)/);
 });
 
-test('AppRoot wires adoptAchievementUnlockTrackingForNewOwner (not the bare reset) into useCloudSync\'s onDifferentAccountAdopted parameter', () => {
+test('AppRoot wires the reminder-aware adoption handler into useCloudSync\'s onDifferentAccountAdopted parameter', () => {
   const block = sliceFrom(appRoot, 'useCloudSync(', 700);
-  assert.match(block, /adoptAchievementUnlockTrackingForNewOwner,/);
+  assert.match(block, /handleDifferentAccountAdopted,/);
+  const handler = appRoot.slice(
+    appRoot.indexOf('const handleDifferentAccountAdopted = useCallback'),
+    appRoot.indexOf('const setUserStateFromRemote = useCallback'),
+  );
+  assert.match(handler, /adoptAchievementUnlockTrackingForNewOwner\(\);/);
+  assert.match(handler, /reconcileNotificationsAfterAccountReplace\(next\);/);
 });
 
 test('AppRoot wires account-owned active-rep cleanup before cloud-owner adoption', () => {

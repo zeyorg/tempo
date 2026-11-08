@@ -242,7 +242,7 @@ for (const fault of ['none', 'write', 'readback', 'auth'] as const) test(`sign-o
   let authAttempts = 0;
   const handler = signOutCallback({
     isAccountBoundaryInProgress: () => false,
-    persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runAccountReset: async (operation: () => Promise<void>) => { await operation(); return true; } } },
+    persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runExact: async () => true } },
     ownerIdRef: { current: 'account-a' }, signInTokenRef: { current: 0 },
     setActiveRepBoundaryInProgress: () => {}, isCurrentAccountExitOwner: async () => true,
     restoreLiveActivityPushAfterFailedSignOut: async () => {},
@@ -260,7 +260,7 @@ for (const fault of ['none', 'write', 'readback', 'auth'] as const) test(`sign-o
       return { ok: true };
     },
     clearActiveRepForAccountBoundary: async () => {}, resetAchievementUnlockTracking: () => {},
-    resetAnalyticsIdentity: () => {}, completeLocalAccountReset: async () => {}, setUserStateAndRef: () => {},
+    resetAnalyticsIdentity: () => {}, completeLocalAccountReset: async () => {}, setUserStateRaw: () => {},
     userStateRef: { current: {} }, reconcileNotificationsAfterAccountReplace: () => {},
     invalidateCloudAuthorization: () => {}, setCloudSyncStatus: () => {}, setAccountEmail: () => {}, setAccountVerified: () => {},
     Alert: { alert: () => {} }, console: { warn: () => {} }, UnconfirmedAccountDeletionError,
@@ -272,11 +272,10 @@ for (const fault of ['none', 'write', 'readback', 'auth'] as const) test(`sign-o
   else assert.ok([...values].some(([key, value]) => key.startsWith('tempo_active_rep_archive') && value === raw));
 });
 
-test('sign-out installs the fresh account view and schedules retry when post-auth local cleanup fails', async () => {
+test('sign-out does not replace in-memory state when local cleanup hits a terminal deletion error', async () => {
   for (const fail of [false, true]) {
     let cleanupReached = false;
     let installed = false;
-    let retried = false;
     const oldState = { current: { marker: 'unsaved' } };
     const handler = signOutCallback({
       isAccountBoundaryInProgress: () => false,
@@ -296,10 +295,9 @@ test('sign-out installs the fresh account view and schedules retry when post-aut
       clearActiveRepForAccountBoundary: async () => {},
       resetAchievementUnlockTracking: () => {},
       resetAnalyticsIdentity: () => {},
-      persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runAccountReset: async (operation: () => Promise<void>) => { cleanupReached = true; if (fail) throw new UnconfirmedAccountDeletionError(); await operation(); return true; } } },
+      persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runExact: async () => { cleanupReached = true; if (fail) throw new UnconfirmedAccountDeletionError(); return true; } } },
       completeLocalAccountReset: async () => {},
-      setUserStateAndRef: (next: { marker: string }) => { installed = true; oldState.current = next; },
-      schedulePersistenceRetry: () => { retried = true; },
+      setUserStateRaw: () => { installed = true; },
       userStateRef: oldState,
       reconcileNotificationsAfterAccountReplace: () => {},
       invalidateCloudAuthorization: () => {},
@@ -312,9 +310,8 @@ test('sign-out installs the fresh account view and schedules retry when post-aut
     });
     await handler();
     assert.strictEqual(cleanupReached, true);
-    assert.strictEqual(installed, true);
-    assert.strictEqual(oldState.current.marker, 'fresh');
-    assert.strictEqual(retried, fail);
+    assert.strictEqual(installed, !fail);
+    assert.strictEqual(oldState.current.marker, fail ? 'unsaved' : 'fresh');
   }
 });
 

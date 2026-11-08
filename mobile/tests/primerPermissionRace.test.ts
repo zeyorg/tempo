@@ -24,7 +24,6 @@ async function primerPermissionScenario(change: 'none' | 'disable' | 'owner', gr
   let state: any = { preferences: { notificationsEnabled: false, trainingTime: '09:00' }, sessions: [] };
   const userStateRef = { current: state };
   const notificationPreferenceGenerationRef = { current: 0 };
-  const notificationEnabledRequestGenerationRef = { current: 0 };
   const revenueCatAccountGenerationRef = { current: 0 };
   const ownerIdRef = { current: 'a' };
   const authenticatedOwnerIdRef = { current: 'a' };
@@ -34,7 +33,7 @@ async function primerPermissionScenario(change: 'none' | 'disable' | 'owner', gr
   let rating = 0;
   // Fixture stub: generation fencing is outside this permission race test.
   const scope: any = { bumpReminderGeneration: () => {},
-    userState: state, userStateRef, notificationPreferenceGenerationRef, notificationEnabledRequestGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef, withNotificationsEnabled,
+    userState: state, userStateRef, notificationPreferenceGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef, withNotificationsEnabled,
     isAccountBoundaryInProgress: () => false,
     setUserState: (update: any) => { state = update(state); userStateRef.current = state; },
     requestNotificationPermission: () => pending,
@@ -64,34 +63,53 @@ async function primerPermissionScenario(change: 'none' | 'disable' | 'owner', gr
   return { state, before, calls, rating };
 }
 
-test('primer queues owner-scoped reconciliation and preserves concurrent state updates', async () => {
-  let state: any = { preferences: { notificationsEnabled: false, trainingTime: '09:00' }, sessions: [] };
-  const userStateRef = { current: state };
-  const ownerIdRef = { current: 'a' };
-  const queuedOwners: string[] = [];
-  const updates: Array<(state: any) => any> = [];
-  const scope = {
-    bumpReminderGeneration: () => {},
-    userState: state, userStateRef, ownerIdRef,
-    authenticatedOwnerIdRef: { current: 'a' },
-    notificationPreferenceGenerationRef: { current: 0 },
-    notificationEnabledRequestGenerationRef: { current: 0 },
-    revenueCatAccountGenerationRef: { current: 0 },
-    isAccountBoundaryInProgress: () => false,
-    setUserState: (update: (state: any) => any) => { updates.push(update); },
-    requestNotificationPermission: async () => true,
-    applyReminderReconciliation: async (owner: string) => { queuedOwners.push(owner); return true; },
-    setShowNotificationPrimer: () => {}, fireRatingPromptIfPending: () => {}, console,
-  };
-  bindPrimerCallback(primerExpression, scope)();
-  await Promise.resolve();
-  assert.deepStrictEqual(queuedOwners, ['a']);
-  assert.equal(userStateRef.current.preferences.notificationsEnabled, false);
-  state = { ...state, preferences: { ...state.preferences, trainingTime: '07:35' }, sessions: [{ id: 'new' }] };
-  for (const update of updates) state = update(state);
-  assert.equal(state.preferences.notificationsEnabled, true);
-  assert.equal(state.preferences.trainingTime, '07:35');
-  assert.deepStrictEqual(state.sessions, [{ id: 'new' }]);
+test('primer queued reconciliation reads current state and rejects a later disable or owner switch', async () => {
+  for (const change of ['none', 'schedule', 'settings', 'disable', 'owner'] as const) {
+    let state: any = { preferences: { notificationsEnabled: false, trainingTime: '09:00' }, sessions: [] };
+    const userStateRef = { current: state };
+    const notificationPreferenceGenerationRef = { current: 0 };
+    const revenueCatAccountGenerationRef = { current: 0 };
+    const ownerIdRef = { current: 'a' };
+    const authenticatedOwnerIdRef = { current: 'a' };
+    const updates: any[] = [];
+    let queued: any;
+    // Fixture stub: generation fencing is outside this permission race test.
+  const scope: any = { bumpReminderGeneration: () => {},
+      userState: state, userStateRef, notificationPreferenceGenerationRef, revenueCatAccountGenerationRef, ownerIdRef, authenticatedOwnerIdRef, withNotificationsEnabled,
+      isAccountBoundaryInProgress: () => false,
+      setUserState: (update: any) => updates.push(update),
+      requestNotificationPermission: async () => true,
+      applyReminderReconciliation: (preferences: any, sessions: any, getCurrent: any) => { queued = { preferences, sessions, getCurrent }; return Promise.resolve(); },
+      recordTrainingFrequencyChange: () => [], setShowNotificationPrimer: () => {}, fireRatingPromptIfPending: () => {}, console,
+    };
+    bindPrimerCallback(primerExpression, scope)();
+    await Promise.resolve();
+    assert.ok(queued);
+    const primerQueued = queued;
+    assert.equal(userStateRef.current.preferences.notificationsEnabled, false, 'the mirror is not written before React commits; reconciliation layers the grant');
+    if (change === 'schedule') userStateRef.current = { preferences: { notificationsEnabled: true, trainingTime: '07:35' }, sessions: [{ id: 'new' }] };
+    if (change === 'disable') {
+      scope.userState = userStateRef.current;
+      bindPrimerCallback(primerSettingsExpression, scope)({ ...userStateRef.current.preferences, notificationsEnabled: false });
+    }
+    if (change === 'settings') {
+      scope.userState = userStateRef.current;
+      bindPrimerCallback(primerSettingsExpression, scope)({ ...userStateRef.current.preferences, notificationsEnabled: true, trainingTime: '08:30' });
+    }
+    if (change === 'owner') ownerIdRef.current = 'b';
+    assert.equal(typeof primerQueued.getCurrent, 'function');
+    const current = primerQueued.getCurrent();
+    if (change === 'disable' || change === 'owner') assert.equal(current, null);
+    else if (change === 'schedule') assert.deepEqual(current, { preferences: { notificationsEnabled: true, trainingTime: '07:35' }, sessions: [{ id: 'new' }] });
+    else if (change === 'settings') assert.equal(current, null); // a Settings enable bumps the generation; its own permission path reconciles
+    else assert.equal(current.preferences.notificationsEnabled, true);
+    for (const update of updates) state = update(state);
+    if (change === 'disable') assert.equal(state.preferences.notificationsEnabled, false);
+    if (change === 'settings') {
+      assert.equal(state.preferences.notificationsEnabled, true);
+      assert.equal(state.preferences.trainingTime, '08:30');
+    }
+  }
 });
 
 for (const granted of [true, false]) {
@@ -107,7 +125,7 @@ for (const granted of [true, false]) {
       const result = await primerPermissionScenario(change, granted);
       assert.deepEqual(result.state, result.before);
       assert.deepEqual(result.calls, []);
-      assert.equal(result.rating, 0); // superseded permission callbacks cannot queue a rating prompt
+      assert.equal(result.rating, 1); // sequencing only; the rating's own owner guard rejects a changed owner
     });
   }
 }

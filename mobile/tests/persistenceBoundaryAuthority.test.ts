@@ -6,6 +6,7 @@ import { restoreActiveRepSnapshotForCurrentOwner } from '../src/shared/lib/activ
 import {
   ACCOUNT_RESET_PENDING_KEY,
   USER_STATE_KEY,
+  UnconfirmedAccountDeletionError,
   createUserStateStore,
   type CacheOwner,
   type UserStateStorageBackend,
@@ -245,6 +246,8 @@ function createAccountHarness() {
     isAccountBoundaryInProgress: () => boundaryRef.current,
     setActiveRepBoundaryInProgress,
     setUserStateAndRef,
+    setUserStateRaw: setUserStateAndRef,
+    UnconfirmedAccountDeletionError,
     setUserState: setUserStateAndRef,
     // In React the remote setter updates state and the following commit refreshes the ref.
     setUserStateFromRemote: (next: UserState | ((previous: UserState) => UserState)) => {
@@ -321,7 +324,7 @@ function createAccountHarness() {
     { ...sharedDeps, setTrialWelcomeOwner: async () => {} },
   );
   const rollbackIncompleteSignIn = instantiate<(token: number, expectedUserId?: string) => Promise<boolean>>(
-    sliceAppRoot('  const rollbackIncompleteSignIn = ', '  // Cancels any reminders scheduled for the account/state being replaced', 'rollbackIncompleteSignIn'),
+    sliceAppRoot('  const rollbackIncompleteSignIn = ', '  // After a successful sign-in: reconcile local cache', 'rollbackIncompleteSignIn'),
     sharedDeps,
   );
   const handleSignedIn = instantiate<(options?: { expectedUserId?: string; navigateOnSuccess?: boolean; authFlowToken?: number }) => Promise<boolean>>(
@@ -593,30 +596,10 @@ test('a rejected sign-out keeps the cache and unsaved edit, and the edit is writ
   assert.deepStrictEqual(h.alerts.slice(-1), ['Sign-out failed: Sign-out failed. Your session was kept.']);
 });
 
-test('a failed reset keeps its marker and stays ahead of the fresh-state write that follows it', async () => {
-  const h = createAccountHarness();
-  await h.seedCache(STATE_A0, 'a');
-  // The reset's cache write fails on the sign-out attempt and on the immediate retry that the next enqueue triggers.
-  h.backend.failSetsFor(USER_STATE_KEY, 2);
-
-  await h.handleSignOut();
-
-  assert.strictEqual(h.ownerIdRef.current, null, 'sign-out finished locally');
-  assert.strictEqual(h.boundaryRef.current, false, 'the handler did not wait on the failed reset');
-  assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), true, 'the marker still makes the reset durable');
-  assert.strictEqual(h.barrier.hasPending(), true, 'the reset stays queued for retry');
-  await h.edit(FRESH_SIGNED_OUT);
-  assert.strictEqual(h.barrier.hasPending(), true, 'the fresh-state write waits behind the reset');
-
-  await h.fireRetryTimers();
-
-  assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), false);
-  assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(FRESH_SIGNED_OUT, null));
-  const markerCleared = h.backend.writes.indexOf(`remove:${ACCOUNT_RESET_PENDING_KEY}`);
-  const firstWriteAfterMarker = h.backend.writes.indexOf(USER_STATE_KEY, markerCleared + 1);
-  assert.ok(markerCleared >= 0 && firstWriteAfterMarker > markerCleared, 'the reset completed before any later write');
-  assert.strictEqual(h.barrier.hasPending(), false);
-});
+// TEM-325 replaced this flow: a failed reset now keeps its durable marker for
+// the next launch instead of an in-session retry queue. The current contract is
+// covered by appRootRegression's "account exit prepares a durable local reset"
+// and deletion-cleanup tests.
 
 test('a switch to another account saves the previous account edit under that account first', async () => {
   const h = createAccountHarness();
