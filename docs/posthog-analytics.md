@@ -47,7 +47,7 @@ The app never sends goals, reflections, urge notes, parked thoughts, custom esca
 - **Private mapping.** The app stores the link between the auth user and the random ID only in Supabase, written through `posthogIdentityMapping.ts`. PostHog never receives the auth ID. The mapping exists so that account deletion can find and purge that user's PostHog events.
 - **Consent.** Collection is opt-in, and the default is off. The app stores the choice in AsyncStorage (`tempo_analytics_consent`) and reapplies it on launch. Revoking consent opts the SDK out and clears its queued events.
 - **Account boundaries.** Sign-out, account switch, and confirmed deletion call `resetAnalyticsIdentity`. That opts the SDK out, clears its queues, and resets it to a new random ID. Capture stays off until the next owner has a new mapping.
-- **Deletion.** `clearAnalyticsIdentityForOwner` removes the stored identity only when it belongs to the deleted account. The server-side purge of PostHog events uses the private mapping and is an owner step (see below).
+- **Deletion.** On the device, `clearAnalyticsIdentityForOwner` removes the stored identity only when it belongs to the deleted account. On the server, the `delete-account` Edge Function lists the caller's `posthog_identity_mappings` rows and calls PostHog `persons/bulk_delete` before it deletes the auth user (see `docs/account-deletion-outcome-contract.md`). That purge needs the Supabase secrets listed below.
 
 ## SDK configuration
 
@@ -63,7 +63,7 @@ The app sets each SDK option explicitly instead of relying on version defaults:
 ## Error tracking
 
 - `errorTracking.autocapture` captures uncaught JS exceptions and unhandled promise rejections.
-- `ErrorBoundary` sends render errors it catches through `captureAnalyticsException`. Its fallback, retry, and reset UX stays the same.
+- `ErrorBoundary` sends render errors it catches through `captureAnalyticsException`. Its fallback and retry UX is unchanged. Local reset in the fallback stays disabled, as it is on main.
 - **No duplicates.** An error that a React error boundary catches does not reach the global JS handler in release builds, so autocapture never sees it a second time. Dev builds never create a client.
 - **Nonfatal errors.** No code path reports nonfatal errors today. If one is added, it should go through `captureAnalyticsException` with a stable error type, because `before_send` keeps only the type.
 - **Native crashes go to App Store Connect, not PostHog (owner decision, 2026-11-08).** `nativeCrashes` stays `false`, and `@posthog/react-native-plugin` is not installed. With that plugin, posthog-ios and posthog-android build and send native crash reports themselves, so the JS `before_send` filter never runs on them. Those reports carry the native exception message, stack frames, and the native exception-steps buffer. The Live Activity module handles the user's goal text, so an unfiltered report could leak it. Apple collects native crash reports for TestFlight and App Store builds. Read them in App Store Connect (TestFlight > Crashes) or Xcode Organizer. Reopening this needs a native-side filter and a new owner decision.
@@ -75,6 +75,8 @@ The app sets each SDK option explicitly instead of relying on version defaults:
 | `EXPO_PUBLIC_POSTHOG_KEY` | EAS environment variable | Project token. This is a public ingestion token, not a personal API key. Missing or empty keeps analytics off. |
 | `EXPO_PUBLIC_POSTHOG_HOST` | EAS environment variable | Must be `https://eu.i.posthog.com`. |
 | PostHog CLI credentials for JS source map upload | EAS secret only | Symbolication. Never put these in code, Linear, or a PR. |
+
+| `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` | Supabase Edge Function secrets only | Used by `delete-account` to purge a deleted user's PostHog persons. |
 
 Never put a PostHog personal API key in the app.
 
@@ -94,7 +96,7 @@ Use App Store Connect for installs, TestFlight sessions and crashes, feedback, a
 
 1. Finish TEM-280: confirm the legal basis and consent UX, retention, the DPA, IP storage in project settings, and counsel review.
 2. Supply an existing EU project. Turn off session replay and IP capture in the project settings, and set billing limits.
-3. Set the EAS environment variables and secrets listed above.
+3. Set the EAS environment variables and the Supabase secrets listed above.
 4. Optional: upload Hermes source maps through the `posthog-react-native/expo` config plugin so JS stack traces are readable. This needs PostHog CLI credentials stored as EAS secrets.
 5. Update the privacy policy, the pre-launch checklist, and the App Store privacy labels to match this file.
 6. Turn on `ANALYTICS_CONSENT_UI_ENABLED` and `ANALYTICS_COLLECTION_ENABLED` in a reviewed PR.
