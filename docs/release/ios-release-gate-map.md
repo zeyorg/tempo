@@ -2,9 +2,9 @@
 
 **Audit date:** 2026-11-08
 **Baseline:** `origin/main` at `67628d8cec69a593d72d08a7dc52528dd1152310`
-**Mode:** audit only. No app code, store setting, credential, build, deployment, or Linear status was changed, apart from moving this issue and creating TEM-336 at Zey's request.
+**Mode:** audit only. No app code, store setting, credential, build, deployment, or Linear status was changed, apart from moving this issue and creating TEM-336 at Zey's request. App Store Connect was read only.
 
-This document maps every current iOS release blocker to an open Linear issue and the evidence behind it. It does not record a go/no-go. The final go/no-go is Zey's signature, after the remaining scope decision below is answered and criterion 3 is completed against live App Store Connect.
+This document maps every current iOS release blocker to an open Linear issue and the evidence behind it. It does not record a go/no-go. The final go/no-go is Zey's signature, after criterion 3 (read 2026-11-08) and every applicable blocker is closed or covered by an explicit owner-approved scope change.
 
 Status vocabulary used in the gate map:
 
@@ -12,6 +12,7 @@ Status vocabulary used in the gate map:
 - `Paused`: work explicitly paused by the owner. Paid launch was confirmed on 2026-11-08, so these rows still gate launch.
 - `Done`: merged or decided, with evidence in the repo.
 - `Parked`: decided out of scope unless explicitly reopened.
+- `Post-launch`: decided outside the launch gate. Still tracked, not required for release.
 - `Open decision`: owner answer required, no ticket yet.
 
 ## Scope and tracker reconciliation
@@ -26,7 +27,7 @@ The issue set is the Linear team **Tempo** plus `tasks/active-release-goal-ledge
 
 The name may have referred to that Obsidian note. It is recorded here as unresolved rather than reconstructed, and no source was invented for it. If a real Tempo Active tracker exists, it should be linked here before the next gate review.
 
-**Issue inventory at audit time:** 10 open issues carry a gate row, 6 paused purchase issues carry gate rows, 4 parked items are confirmed out of scope, and 4 issues are `Duplicate` or otherwise not counted. The merged commits between `8404341` and `67628d8` are reconciled in `tasks/active-release-goal-ledger.md`.
+**Issue inventory at audit time:** 11 issues carry a blocked row, 5 paused gates and 1 post-launch gate also appear, 4 parked items are confirmed out of scope, and 4 issues are `Duplicate` or otherwise not counted. The merged commits between `8404341` and `67628d8` are reconciled in `tasks/active-release-goal-ledger.md`.
 
 ## Gate map
 
@@ -52,8 +53,9 @@ The name may have referred to that Obsidian note. It is recorded here as unresol
 | Native build: privacy manifest and Live Activity extension must be present in the candidate archive | [TEM-332](https://linear.app/tempofocus/issue/TEM-332/verify-the-reconciled-ios-release-candidate-and-native-device-flows) | `mobile/app.json` declares `NSPrivacyAccessedAPICategoryUserDefaults` with reason `CA92.1`. `mobile/modules/inline/LiveActivity.swift` and `mobile/modules/TempoWidget/` are source only; archive membership is unverified. | Blocked |
 | Device verification: Live Activity and notification matrix on an approved development build | [TEM-312](https://linear.app/tempofocus/issue/TEM-312/run-the-live-activity-and-notification-device-matrix-on-a-development) | Backlog. Five checks: first push token, restored paused frame, one rescheduled nudge, no old nudge after relaunch, no pushes after completion. Requires build, device model, iOS version, and build number per result. | Blocked |
 | Device verification: core rep loop, save and reopen, auth links, Apple and Google sign-in, and the Rate Tempo row | [TEM-332](https://linear.app/tempofocus/issue/TEM-332/verify-the-reconciled-ios-release-candidate-and-native-device-flows) | Backlog. The Rate Tempo row depends on a working public App Store page; the owner note in `tasks/owner-open-items.md` section 3 records no public lookup result as of 2026-10-27. | Blocked |
-| App Store: current listing, category, age rating, content rights, availability, build, and DSA | [TEM-313](https://linear.app/tempofocus/issue/TEM-313/track-app-store-connect-answers-and-go-live-steps-for-owner-run-items) | Criterion 3 of this audit is pending; the field list is in "Criterion 3" below. The 2026-10-29 and 2026-10-22 observations are historical and are not assumed to hold. | Blocked |
-| App Store: Paid Apps Agreement, DSA trader status, tax, and banking | [TEM-322](https://linear.app/tempofocus/issue/TEM-322/apple-finish-paid-apps-agreement-dsa-tax-and-banking-before-tempo) | Backlog, owner-only. Last recorded state (2026-10-22): Paid Apps Agreement "New", trader status not done, tax not done, banking not done. Historical, not current. | Paused |
+| App Store: current listing, category, age rating, content rights, availability, price, and build | [TEM-313](https://linear.app/tempofocus/issue/TEM-313/track-app-store-connect-answers-and-go-live-steps-for-owner-run-items) | Read 2026-11-08: subtitle, promotional text, description, keywords, support URL, marketing URL, and copyright are all empty; no primary or secondary category; age rating not set; content rights not set; availability not set; no app price; no build attached. Full observation table in "Criterion 3" below. | Blocked |
+| App Store: Paid Apps Agreement, DSA trader status, tax, and banking | [TEM-322](https://linear.app/tempofocus/issue/TEM-322/apple-finish-paid-apps-agreement-dsa-tax-and-banking-before-tempo) | Read 2026-11-08: Free Apps Agreement active (Oct 20 2026 to Jun 30 2027) with a new agreement available; Paid Apps Agreement not signed and blocked on legal entity updates; DSA trader status incomplete; no tax or banking section presented. Owner-only; billing paused. | Paused |
+| App Store: the updated Apple Developer Program License Agreement must be accepted before any submission | [TEM-322](https://linear.app/tempofocus/issue/TEM-322/apple-finish-paid-apps-agreement-dsa-tax-and-banking-before-tempo) | Read 2026-11-08: Apple shows the agreement was updated and says the Account Holder must review and accept it before updating existing apps or submitting new apps. This blocks submission even before a price or build exists. | Blocked |
 | App Store: Standard EULA or a plain-text custom EULA | [TEM-273](https://linear.app/tempofocus/issue/TEM-273/add-custom-eula-text-to-app-store-connect-once-revenuecattempo-pro) | Backlog. The current console selection is unknown. A custom EULA must be plain text with no Markdown or internal markers; a URL is not the custom EULA field. | Paused |
 | App Store: export and encryption declaration must match the shipped build | [TEM-284](https://linear.app/tempofocus/issue/TEM-284/confirm-the-encryption-export-declaration-matches-the-shipped-code) | Done. `docs/export-compliance-encryption.md` supports `ITSAppUsesNonExemptEncryption: false` in `mobile/app.json`. The App Store Connect questionnaire answer is still owner-entered under TEM-313. | Done |
 | Legal and privacy: published policy and App Privacy answers must match real data flows | [TEM-299](https://linear.app/tempofocus/issue/TEM-299/align-the-published-privacy-policy-and-app-store-privacy-answers-with) | Backlog. Separately owned by the legal workstream; `docs/legal/policy-work-queue.md` records the current gaps. No legal drafting or publication is done under TEM-333. | Blocked |
@@ -61,7 +63,7 @@ The name may have referred to that Obsidian note. It is recorded here as unresol
 | Legal and privacy: counsel review of the Anxiety and Fatigue categories and health-adjacent notes | [TEM-281](https://linear.app/tempofocus/issue/TEM-281/get-legal-review-of-the-anxiety-and-fatigue-escape-route-categories) | Todo. Separately owned. The historical archived review is not counsel approval. | Blocked |
 | Purchases: launch monetization model and RevenueCat product setup | [TEM-278](https://linear.app/tempofocus/issue/TEM-278/decide-the-launch-monetization-model-and-revenuecat-product-setup) | Todo. The recorded paid model, 7-day trial, three plan identifiers, and `tempo_premium` entitlement are decisions, not verification. | Paused |
 | Purchases: purchase, cancel, restore, trial eligibility, and cross-account isolation on a sandbox build | [TEM-297](https://linear.app/tempofocus/issue/TEM-297/integrate-revenuecat-purchases-and-gate-premium-on-the-verified) | In Review. Source integration is present; no owner sandbox run is recorded. | Paused |
-| Purchases: server entitlement from the RevenueCat webhook and the cutover decision | [TEM-305](https://linear.app/tempofocus/issue/TEM-305/verify-premium-entitlements-on-the-server-from-revenuecat-webhooks) | In Review. `docs/legal/policy-work-queue.md` records `revenuecat-webhook` ACTIVE (version 1, JWT verification off) and the three referenced environment names present, by name only. Delivery, authorization match, and entitlement reconciliation are unverified. RevenueCat SDK remains Premium authority. | Paused |
+| Purchases: server entitlement webhook and cutover | [TEM-305](https://linear.app/tempofocus/issue/TEM-305/verify-premium-entitlements-on-the-server-from-revenuecat-webhooks) | Decided 2026-11-08: RevenueCat stays the source of truth and there is no server entitlement cutover for launch. The webhook exists and `docs/legal/policy-work-queue.md` records it ACTIVE (version 1, JWT verification off), but nothing in the launch build depends on it. Kept for a possible post-launch step. | Post-launch |
 | Purchases: paused iOS purchase, RevenueCat, and Premium launch readiness | [TEM-334](https://linear.app/tempofocus/issue/TEM-334/paused-verify-ios-purchases-revenuecat-and-premium-launch-readiness) | Backlog, paused by the owner. Paid launch is confirmed, so this gate applies. Consumes TEM-322, TEM-297, TEM-305, and the cutover decision below. | Paused |
 | Analytics: the owner decision that PostHog ships in v1 conflicts with collection hard-off in source | [TEM-280](https://linear.app/tempofocus/issue/TEM-280/decide-the-posthog-privacy-contract-before-any-analytics-event-is) | `tasks/goal-questions.md:60`: decided 2026-10-17 that PostHog ships in v1, opt-in, anonymous, IP discarded, no session replay. `mobile/src/shared/constants/posthog.ts`: `ANALYTICS_CONSENT_UI_ENABLED = false`, `ANALYTICS_COLLECTION_ENABLED = false`. `TEM-276` is Backlog and `TEM-298` is Duplicate. Either complete the privacy gate and the implementation, or record an explicit scope change. | Blocked |
 | Parked: Featurebase product-ideas board | [TEM-321](https://linear.app/tempofocus/issue/TEM-321/featfeedback-add-a-featurebase-product-ideas-board) | `mobile/src/shared/lib/featurebase.ts:7`: `FEATUREBASE_FEEDBACK_ENABLED = false`. Owner decision keeps it hidden, with no identity sync or SSO. | Parked |
@@ -87,31 +89,47 @@ Additional policy note: the trial-reminder owner identifier retained after delet
 - **Live purge stays parked.** The 30-day rule is decided; purge is undeployed and unscheduled, and the disclosure is unpublished. No live deletion, count-only dry run, or schedule is authorized here.
 - **Trial access stays, with no downgrade paywall.** Recorded in `tasks/owner-open-items.md` section 5 and in the TEM-181 comments. The trial is 7 days (`mobile/src/shared/constants/paywall.ts:25`). The remaining trial gate is the copy and device check in TEM-181, not a downgrade path.
 
-## Criterion 3: App Store Connect (pending in this session)
+## Criterion 3: App Store Connect (read 2026-11-08)
 
-Criterion 3 requires the current console state. This session had no connected browser, so nothing was read. Zey was asked to connect a signed-in App Store Connect tab; the browser route stayed disconnected, and no sign-in was attempted here. Do not reuse the 2026-10-29 or 2026-10-22 observations as current values. The exact fields needed from a signed-in App Store Connect session:
+Read-only in the owner's signed-in session. No setting was changed, no account was created, and no credential value was read. These are point-in-time observations; recheck them before submission.
 
-1. **App record:** app name, Apple ID, bundle ID, SKU, primary language, and the app's current state.
-2. **Listing:** name, subtitle, description, keywords, support URL, marketing URL, and privacy policy URL.
-3. **Category:** primary category and secondary category.
-4. **Age rating:** the configured rating and the current questionnaire answers.
-5. **Content rights:** the third-party content declaration.
-6. **Encryption and export:** the `ITSAppUsesNonExemptEncryption` answer and any uploaded documentation, compared with `mobile/app.json`.
-7. **Privacy:** every App Privacy answer (data type, linked or not, used for tracking or not) and whether it matches the published policy and `docs/legal/policy-work-queue.md`.
-8. **EULA:** Standard Apple EULA or custom, and if custom, the exact stored text.
-9. **Availability:** countries and regions, preorder state, release mode (manual or automatic), and phased release.
-10. **Build:** the attached build number, version, export-compliance state, and TestFlight status. Compare with `buildNumber` 17 in source.
-11. **DSA:** trader status, the displayed contact details, and the verification state.
-12. **App Review information:** review notes, demo account or access instructions, and contact details. Do not create an account or change a setting.
+| Field | Observed 2026-11-08 | Gate |
+|---|---|---|
+| App record | Tempo: Focus Trainer, Apple ID 6789775308, bundle and SKU both `com.tempo.focustrainer` | None |
+| Version state | iOS App 1.0, Prepare for Submission | None |
+| Primary language | English (U.S.) | None |
+| Subtitle, promotional text, description, keywords | All empty | Blocked, TEM-313 |
+| Support URL, marketing URL, copyright | All empty | Blocked, TEM-313 |
+| Primary and secondary category | Neither selected | Blocked, TEM-313 |
+| Age rating | Not set ("Set Up Age Ratings") | Blocked, TEM-313 |
+| Content rights | Not set ("Set Up Content Rights Information") | Blocked, TEM-313 |
+| License agreement | Apple's Standard License Agreement | Decided, no custom EULA |
+| App Privacy | Published 4 months ago. Policy URL `https://focustempo.app/privacy.html`. Five data types, all linked and used for App Functionality: Other User Content, User ID, Name, Device ID, Email Address. No Purchase History. No user privacy choices URL. | Blocked, TEM-299 (N035) |
+| Availability | Not set ("Set Up Availability") | Blocked, TEM-313 |
+| Price schedule | Not set ("Add Pricing") | Blocked, TEM-313 and TEM-322 |
+| Build | No build attached ("Add Build"); encryption documentation not uploaded | Blocked, TEM-332 |
+| App Review | Sign-in required is on; notes empty; contact fields not verified | Blocked, TEM-332 |
+| Release mode | Automatically release after App Review. A date value is present (Nov 8, 2026, 7:00 PM local). | Owner confirms before submission, TEM-332 |
+| DSA trader status | Incomplete ("Complete Compliance Requirements") | Blocked, TEM-322 |
+| Agreements | Free Apps Agreement active, Oct 20 2026 to Jun 30 2027, with a new agreement available. Paid Apps Agreement not signed; the page says to update legal entity information first. | Blocked, TEM-322 |
+| Apple Developer Program License Agreement | Updated and not yet accepted. Apple says the Account Holder must accept it before updating existing apps or submitting new apps. | Blocked, TEM-322 |
+| Tax and banking | No tax or banking section is presented on the current Business page. Not established as complete. | Blocked, TEM-322 |
+| App Store server notifications | Production and sandbox URLs not set | Post-launch, TEM-305 |
 
-Completed fields should be recorded in this file and traced to [TEM-313](https://linear.app/tempofocus/issue/TEM-313/track-app-store-connect-answers-and-go-live-steps-for-owner-run-items) or [TEM-322](https://linear.app/tempofocus/issue/TEM-322/apple-finish-paid-apps-agreement-dsa-tax-and-banking-before-tempo), not duplicated as new issues.
+What this means:
+
+- The listing cannot be submitted in this state. Empty metadata, no category, no age rating, no content rights, no availability, no price, and no build are separately observable.
+- The App Privacy label is the current live label, not a historical note. It still omits Purchase History.
+- An individual legal entity is present in the Philippines. The address and phone are deliberately not recorded here.
+- Tax, banking, and the app-specific shared secret were not verifiable from the page and are not marked complete.
+- These observations belong to TEM-313 and TEM-322. Do not open duplicate issues for them.
 
 ## Decisions owed before a go/no-go
 
 1. **Paid launch: decided 2026-11-08.** Zey confirmed the launch is paid. The recorded launch scope stands, so every paid gate applies: TEM-278, TEM-297, TEM-305, TEM-322, TEM-334, and TEM-273. A free-only release would now require an explicit change to this answer, with its own store and privacy review.
 2. **Beta grants: decided 2026-11-08, post-launch.** No beta grants are issued at launch. They move to [TEM-336](https://linear.app/tempofocus/issue/TEM-336/post-launch-issue-beta-premium-grants-to-verified-testers), which stays dormant until a real tester cohort exists. Nothing is granted today, and no feedback cohort is defined.
-3. **Server entitlement cutover: still open.** Plain terms: today the app asks RevenueCat directly whether an account has `tempo_premium`, and RevenueCat's answer unlocks Premium. A cutover would instead have the app ask Tempo's own server, which mirrors RevenueCat through the webhook and stores entitlement rows in Supabase. That makes access depend on webhook delivery, ordering, grace periods, refunds, and the beta grant table, so a missed or out-of-order event could lock out a paying user. Recommendation: keep RevenueCat as Premium authority at launch and treat cutover as a separate post-launch project with reconciliation and rollout evidence. Record the answer in TEM-305 and TEM-334.
-4. **Signature: the final evidence-linked go/no-go.** Not recorded by this audit. It needs the cutover answer, criterion 3, and every applicable `Blocked` row closed or covered by an explicit owner-approved scope change. Ticket closure alone is not evidence.
+3. **Server entitlement cutover: decided 2026-11-08, no cutover.** Zey chose to keep RevenueCat as the source of truth. The app keeps asking RevenueCat directly for `tempo_premium`, and no server entitlement authority is introduced. The webhook and its tables stay dormant for a possible later step. This removes TEM-305 from the launch gate; it is recorded as post-launch.
+4. **Signature: the final evidence-linked go/no-go.** Not recorded by this audit. It needs criterion 3 completed and every applicable `Blocked` row closed or covered by an explicit owner-approved scope change. Ticket closure alone is not evidence. Criterion 3 was read on 2026-11-08; the results are below and they are worse than a formality.
 
 ## Boundaries and limits
 
