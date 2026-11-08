@@ -33,3 +33,12 @@
 - Commit, push, open the PR, link it, comment on TEM-325, move it to the team review state (not Done).
 - Record the still-open archive-retention decision (no policy invented; archives retained).
 
+## 2026-11-08 — verification complete
+
+- `npm test` (from `mobile/`): **2176 passed, 0 failed, 2176 total**. This includes `tem325RecoveryOwnership.test.ts` (12 new tests), the recovery rep/boundary/storage coordination suites, preservation, ErrorBoundary and terminal-notice regression suites.
+- `npm run lint` (`tsc --noEmit`): pass, no output.
+- `npm run typecheck:tests` (`tsc --noEmit -p tsconfig.tests.json`): pass, no output.
+- Rate-tag harness: `tag`, `serial`, `safety` and `boundary` all PASS (single run; boundary prints stored/rendered/stale-callback/boundary PASS).
+- One test-fixture change disclosed for review: `recoveryPartialResetWarning.test.ts` now injects its removal failure on the primary removal (which recovery still performs) instead of the account-reset marker removal (which recovery only performs when it observed a marker). Both original assertions are unchanged.
+- Bunched commits: `c96036c` (source), `7bbf2c0` (tests), `95a1266` (task docs). Remaining: push, PR, link, Linear comment + review state.
+
