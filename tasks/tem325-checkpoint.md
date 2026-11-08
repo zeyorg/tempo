@@ -42,3 +42,11 @@
 - One test-fixture change disclosed for review: `recoveryPartialResetWarning.test.ts` now injects its removal failure on the primary removal (which recovery still performs) instead of the account-reset marker removal (which recovery only performs when it observed a marker). Both original assertions are unchanged.
 - Bunched commits: `c96036c` (source), `7bbf2c0` (tests), `95a1266` (task docs). Remaining: push, PR, link, Linear comment + review state.
 
+## 2026-11-08 — shipped for review
+
+- Pushed `t3/tem-325` (head `7f1be63`) and opened draft PR https://github.com/zeyorg/tempo/pull/174 against `main`; linked in T3.
+- TEM-325 moved to **In Review** (workflow state exists in the Tempo team). Not Done. PR not merged.
+- Linear comment posted with the change summary, evidence and the open retention decision.
+- Working tree clean. No CI checks are configured on the branch (`gh pr checks` reports none).
+- Next: Zey verifies, decides archive retention, then merge. TEM-331/TEM-333 remain blocked on that decision.
+
