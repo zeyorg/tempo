@@ -31,10 +31,12 @@ function createNative() {
     failCancellations: (on: boolean) => { failCancels = on; },
     holdScheduleResolutions: (on: boolean) => { holdResolutions = on; },
     releaseScheduleResolutions: () => { for (const release of held.splice(0)) release(); },
-    schedule: (_notificationId: string, _delaySeconds: number): Promise<string | null> => {
-      pending.add(_notificationId);
-      if (!holdResolutions) return Promise.resolve(_notificationId);
-      return new Promise<string | null>(resolve => held.push(() => resolve(_notificationId)));
+    schedule: (delaySeconds: number, notificationId?: string): Promise<string | null> => {
+      const id = notificationId ?? `idle-${pending.size + 1}`;
+      void delaySeconds;
+      pending.add(id);
+      if (!holdResolutions) return Promise.resolve(id);
+      return new Promise<string | null>(resolve => held.push(() => resolve(id)));
     },
     cancel: async (id: string | null): Promise<boolean> => {
       if (id === null) return true;
@@ -68,8 +70,7 @@ function mountTimer(
     initialId,
     createId,
     recordPending: (id: string, dueAtMs: number) => ledger.recordPendingNudgeCancel(store, id, dueAtMs),
-    scheduleWithId: native.schedule,
-    schedule: async () => null,
+    schedule: native.schedule,
     cancel: native.cancel,
     now: native.now,
     onIdChange: id => { durable.record = { screen: 'timer', idleNudgeId: id }; },

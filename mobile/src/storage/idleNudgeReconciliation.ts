@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { recordPendingNudgeCancel, sweepPendingNudgeCancels } from '../shared/lib/pendingNativeCancels';
+import { recordPendingNudgeCancel, sweepPendingNudgeCancels, type Backend } from '../shared/lib/pendingNativeCancels';
 
 // Device-local, deliberately owner-free (like reminderReconciliation.ts). The OS
 // scheduler belongs to this install, not to a signed-in account: a nudge left
@@ -8,12 +8,6 @@ import { recordPendingNudgeCancel, sweepPendingNudgeCancels } from '../shared/li
 // must never be able to erase device A's only recovery record by syncing a
 // preference. Ownership is fenced by the unique per-rep notification ID, not
 // by an account field.
-type Backend = {
-  getItem: (key: string) => Promise<string | null>;
-  setItem: (key: string, value: string) => Promise<unknown>;
-  removeItem: (key: string) => Promise<unknown>;
-  getAllKeys: () => Promise<readonly string[]>;
-};
 
 const webBackend: Backend = {
   getItem: async key => globalThis.localStorage?.getItem(key) ?? null,
@@ -46,14 +40,16 @@ export function recordPendingIdleNudgeCancel(notificationId: string, dueAtMs: nu
 }
 
 /**
- * Retries every unexpired cancellation record. Records are retained until the
- * 24-hour idle-only expiry (NUDGE_CANCEL_EXPIRY_MS) even after a cancellation
- * reports success, because a delayed request that already left the scheduler
- * may still be delivered.
+ * Retries every unexpired cancellation record except the IDs a current or
+ * in-flight rep still owns. Records are retained until the 24-hour idle-only
+ * expiry (NUDGE_CANCEL_EXPIRY_MS) even after a cancellation reports success,
+ * because a delayed request that already left the scheduler may still be
+ * delivered.
  */
 export function sweepPendingIdleNudgeCancels(
   nowMs: number,
   cancel: (notificationId: string) => Promise<boolean>,
+  keepIds: readonly string[] = [],
 ): Promise<void> {
-  return sweepPendingNudgeCancels(getBackend(), cancel, nowMs);
+  return sweepPendingNudgeCancels(getBackend(), cancel, nowMs, keepIds);
 }

@@ -25,11 +25,11 @@ test('the reserved nudge id is published before the native schedule resolves', a
     initialId: null,
     createId: () => 'reserved-1',
     recordPending: async (id: string, dueAtMs: number) => { records.push({ id, dueAtMs }); },
-    scheduleWithId: (id: string) => {
+    schedule: (delaySeconds: number, id?: string) => {
+      assert.strictEqual(delaySeconds, 1);
       assert.strictEqual(id, 'reserved-1');
       return nativeSchedule.promise;
     },
-    schedule: async () => { throw new Error('legacy schedule must not run'); },
     cancel: async (id: string | null) => { cancels.push(id); return true; },
     now: () => 1_000,
     onIdChange: (id: string | null) => published.push(id),
@@ -55,8 +55,7 @@ test('a rep that ends during reservation never reaches the OS', async () => {
     initialId: null,
     createId: () => 'reserved-1',
     recordPending: () => record.promise,
-    scheduleWithId: async (id: string) => { scheduled.push(id); return id; },
-    schedule: async () => { scheduled.push('legacy'); return 'legacy'; },
+    schedule: async (delaySeconds: number, id?: string) => { scheduled.push(id ?? 'legacy'); return id ?? 'legacy'; },
     cancel: async () => true,
     now: () => 1_000,
     onIdChange: () => {},
@@ -77,8 +76,7 @@ test('a nudge is not scheduled when its durable identity cannot be recorded', as
     initialId: null,
     createId: () => 'reserved-1',
     recordPending: async () => { throw new Error('storage unavailable'); },
-    scheduleWithId: async () => { scheduled++; return 'reserved-1'; },
-    schedule: async () => { scheduled++; return 'legacy'; },
+    schedule: async () => { scheduled++; return 'reserved-1'; },
     cancel: async () => true,
     now: () => 1_000,
     onIdChange: () => {},
@@ -97,7 +95,6 @@ test('a platform that mints its own id still owns and records the real request',
     initialId: null,
     createId: () => 'reserved-1',
     recordPending: async (id: string) => { records.push(id); },
-    scheduleWithId: async () => 'native-9',
     schedule: async () => 'native-9',
     cancel: async (id: string | null) => { cancels.push(id); return true; },
     now: () => 1_000,

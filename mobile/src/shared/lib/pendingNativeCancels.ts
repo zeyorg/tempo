@@ -1,4 +1,4 @@
-type Backend = {
+export type Backend = {
   getItem: (key: string) => Promise<string | null>;
   setItem: (key: string, value: string) => Promise<unknown>;
   removeItem: (key: string) => Promise<unknown>;
@@ -68,6 +68,7 @@ export async function sweepPendingNudgeCancels(
   backend: Backend,
   cancel: (id: string) => Promise<boolean>,
   nowMs: number,
+  keepIds: readonly string[] = [],
 ): Promise<void> {
   for (const key of await backend.getAllKeys()) {
     if (!key.startsWith(PREFIX)) continue;
@@ -80,6 +81,9 @@ export async function sweepPendingNudgeCancels(
       continue;
     }
     if (!entry || entry.id !== key.slice(PREFIX.length) || !Number.isFinite(entry.dueAtMs)) continue;
+    // A current or in-flight rep owns its own request. Sweeping it here would
+    // cancel the reminder for the rep the user is still running.
+    if (keepIds.includes(entry.id)) continue;
     if (nowMs > entry.dueAtMs + NUDGE_CANCEL_EXPIRY_MS) {
       await backend.removeItem(key);
       continue;

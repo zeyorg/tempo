@@ -270,15 +270,13 @@ const timerScreenImports: Record<string, () => any> = {
       cancelIdleWrapUpNudge: (id: string | null) => runtime.cancelNudge(id),
       // TEM-328: reserve the same id this harness's scheduler would mint, so
       // the existing nudge-1/nudge-2 expectations still describe the request.
-      createIdleWrapUpNudgeId: () => `nudge-${runtime.scheduler.nextId + 1}`,
-      scheduleIdleWrapUpNudgeWithId: (id: string, delay: number) => { runtime.scheduler.nextId++; return runtime.scheduleNudge(delay, id); },
-      scheduleIdleWrapUpNudgeAtWithId: (id: string, dueAtMs: number) => { runtime.scheduler.nextId++; return runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000), id); },
+      createIdleWrapUpNudgeId: () => `nudge-${++runtime.scheduler.nextId}`,
       replaceIdleWrapUpNudge: async (id: string | null, delay: number) => {
         if (!await runtime.cancelNudge(id)) return id;
         return runtime.scheduleNudge(delay);
       },
-      scheduleIdleWrapUpNudge: (delay: number) => runtime.scheduleNudge(delay),
-      scheduleIdleWrapUpNudgeAt: (dueAtMs: number) => runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000)),
+      scheduleIdleWrapUpNudge: (delay: number, id?: string) => runtime.scheduleNudge(delay, id),
+      scheduleIdleWrapUpNudgeAt: (dueAtMs: number, id?: string) => runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000), id),
     };
   },
   '../storage/idleNudgeReconciliation': () => ({ recordPendingIdleNudgeCancel: async () => {} }),
