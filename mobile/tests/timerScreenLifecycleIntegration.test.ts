@@ -81,10 +81,10 @@ function resetRuntime() {
     active: new Set(), scheduled: [], cancellations: [], deferSchedules: false,
     deferCancellations: false, failCancellation: false, nextId: 0,
   };
-  runtime.scheduleNudge = (delay: number) => {
+  runtime.scheduleNudge = (delay: number, reservedId?: string) => {
     const result = deferred<string | null>();
     runtime.scheduler.scheduled.push({ delay, result });
-    const id = `nudge-${++runtime.scheduler.nextId}`;
+    const id = reservedId ?? `nudge-${++runtime.scheduler.nextId}`;
     if (runtime.scheduler.deferSchedules) {
       return result.promise.then(resolvedId => {
         if (resolvedId) runtime.scheduler.active.add(resolvedId);
@@ -268,6 +268,11 @@ const timerScreenImports: Record<string, () => any> = {
     return {
       ...actual,
       cancelIdleWrapUpNudge: (id: string | null) => runtime.cancelNudge(id),
+      // TEM-328: reserve the same id this harness's scheduler would mint, so
+      // the existing nudge-1/nudge-2 expectations still describe the request.
+      createIdleWrapUpNudgeId: () => `nudge-${runtime.scheduler.nextId + 1}`,
+      scheduleIdleWrapUpNudgeWithId: (id: string, delay: number) => { runtime.scheduler.nextId++; return runtime.scheduleNudge(delay, id); },
+      scheduleIdleWrapUpNudgeAtWithId: (id: string, dueAtMs: number) => { runtime.scheduler.nextId++; return runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000), id); },
       replaceIdleWrapUpNudge: async (id: string | null, delay: number) => {
         if (!await runtime.cancelNudge(id)) return id;
         return runtime.scheduleNudge(delay);
@@ -276,6 +281,7 @@ const timerScreenImports: Record<string, () => any> = {
       scheduleIdleWrapUpNudgeAt: (dueAtMs: number) => runtime.scheduleNudge(Math.ceil((dueAtMs - runtime.now) / 1000)),
     };
   },
+  '../storage/idleNudgeReconciliation': () => ({ recordPendingIdleNudgeCancel: async () => {} }),
   '../shared/lib/activeRepPersistence': () => ({ mergeLiveActivityId: (snapshot: any, id: string | null) => ({ ...snapshot, liveActivityId: id }) }),
   // The real module: the comeback line banks on the same minimum and helper scoring uses.
   '../shared/lib/trainingMetrics': () => trainingMetrics,

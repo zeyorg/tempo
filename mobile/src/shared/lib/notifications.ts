@@ -4,6 +4,7 @@ import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
 import { clearPendingRecurringCancels, recordPendingRecurringCancel, sweepPendingRecurringCancels } from './pendingNativeCancels';
+import { createId } from '../../id';
 import { reconcilePlanReminderFamilyWith } from './planReminders';
 
 let cached: any = null;
@@ -371,9 +372,23 @@ export async function scheduleRepReminders(
   return true;
 }
 
+const IDLE_NUDGE_ID_PREFIX = 'tempo-idle-nudge-';
+
+/**
+ * Reserves the native request identifier before it is handed to the OS.
+ * expo-notifications returns the identifier we pass, so this is the same ID the
+ * scheduler would otherwise generate -- but it now exists while the schedule
+ * promise is still unresolved, which is the only window in which a finish,
+ * leave, discard, or account boundary can cancel the request it is about to
+ * own. Without a reserved ID that window has no name for the request.
+ */
+export function createIdleWrapUpNudgeId(): string {
+  return IDLE_NUDGE_ID_PREFIX + createId();
+}
+
 // Neutral, non-judgmental idle nudge fired after a rep has run well past its
 // target unattended. Informational only — never implies the user escaped.
-async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number): Promise<string | null> {
+async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number, identifier?: string): Promise<string | null> {
   if (Platform.OS === 'web') return null;
   const N = await getNotifs();
   if (!N) return null;
@@ -381,6 +396,7 @@ async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number): Pro
   if (!Number.isFinite(delaySeconds) || delaySeconds <= 0) return null;
   try {
     return await N.scheduleNotificationAsync({
+      ...(identifier ? { identifier } : {}),
       content: {
         title: 'Your rep is still running',
         body: 'Open Tempo when you want to wrap it up.',
@@ -393,34 +409,71 @@ async function scheduleIdleWrapUpNudgeWithDelay(resolveDelay: () => number): Pro
   }
 }
 
-export function scheduleIdleWrapUpNudge(delaySeconds: number): Promise<string | null> {
-  return scheduleIdleWrapUpNudgeWithDelay(() => delaySeconds);
+export function scheduleIdleWrapUpNudge(delaySeconds: number, identifier?: string): Promise<string | null> {
+  return scheduleIdleWrapUpNudgeWithDelay(() => delaySeconds, identifier);
 }
 
 // Re-evaluate after loading expo-notifications so import latency cannot move
 // an absolute focus deadline later than intended (or schedule it in the past).
-export function scheduleIdleWrapUpNudgeAt(dueAtMs: number): Promise<string | null> {
-  return scheduleIdleWrapUpNudgeWithDelay(() => Math.ceil((dueAtMs - Date.now()) / 1000));
+export function scheduleIdleWrapUpNudgeAt(dueAtMs: number, identifier?: string): Promise<string | null> {
+  return scheduleIdleWrapUpNudgeWithDelay(() => Math.ceil((dueAtMs - Date.now()) / 1000), identifier);
+}
+
+export function scheduleIdleWrapUpNudgeWithId(identifier: string, delaySeconds: number): Promise<string | null> {
+  return scheduleIdleWrapUpNudge(delaySeconds, identifier);
+}
+
+export function scheduleIdleWrapUpNudgeAtWithId(identifier: string, dueAtMs: number): Promise<string | null> {
+  return scheduleIdleWrapUpNudgeAt(dueAtMs, identifier);
+}
+
+/**
+ * Resolves whether the request is still in the platform's scheduled list.
+ * `undefined` means the platform cannot enumerate; `null` means enumeration was
+ * attempted but failed, so there is no evidence either way.
+ */
+async function isIdleNudgeStillScheduled(N: any, notificationId: string): Promise<boolean | null | undefined> {
+  if (typeof N.getAllScheduledNotificationsAsync !== 'function') return undefined;
+  try {
+    const scheduled = await N.getAllScheduledNotificationsAsync();
+    if (!Array.isArray(scheduled)) return null;
+    return scheduled.some((request: { identifier?: string } | null) => request?.identifier === notificationId);
+  } catch {
+    return null;
+  }
 }
 
 export async function cancelIdleWrapUpNudge(notificationId: string | null): Promise<boolean> {
   if (!notificationId || Platform.OS === 'web') return true;
   const N = await getNotifs();
   if (!N) return false;
+  let dispatched = false;
   try {
     await N.cancelScheduledNotificationAsync(notificationId);
-    return true;
+    dispatched = true;
   } catch {
     console.warn('[notifications] Failed to cancel idle wrap-up nudge');
-    return false;
   }
+  // iOS resolves a cancellation after dispatch, not after removal (F-011). Only
+  // the platform's own scheduled list proves the request is gone; a resolved
+  // call alone must never be reported as cleanup, and a rejected call is a
+  // failure even if the request looks absent.
+  if (!dispatched) return false;
+  const stillScheduled = await isIdleNudgeStillScheduled(N, notificationId);
+  if (stillScheduled === undefined) return true;
+  if (stillScheduled === null) return false;
+  return !stillScheduled;
 }
 
 export function createIdleWrapUpNudgeCoordinator({
   initialId,
   schedule,
   scheduleAt,
+  scheduleWithId,
+  scheduleAtWithId,
+  createId: createNotificationId,
   cancel,
+  recordPending,
   recordOrphan,
   confirmCancelled,
   now = Date.now,
@@ -429,7 +482,11 @@ export function createIdleWrapUpNudgeCoordinator({
   initialId: string | null;
   schedule: (delaySeconds: number) => Promise<string | null>;
   scheduleAt?: (dueAtMs: number) => Promise<string | null>;
+  scheduleWithId?: (notificationId: string, delaySeconds: number) => Promise<string | null>;
+  scheduleAtWithId?: (notificationId: string, dueAtMs: number) => Promise<string | null>;
+  createId?: () => string;
   cancel: (notificationId: string | null) => Promise<boolean>;
+  recordPending?: (notificationId: string, dueAtMs: number) => Promise<void>;
   recordOrphan?: (notificationId: string, dueAtMs: number) => Promise<void>;
   confirmCancelled?: (notificationId: string) => Promise<void>;
   now?: () => number;
@@ -496,20 +553,67 @@ export function createIdleWrapUpNudgeCoordinator({
     const delaySeconds = Math.ceil((dueAt - now()) / 1000);
     if (!Number.isFinite(delaySeconds) || delaySeconds <= 0) return;
 
+    // Reserve the native identity BEFORE the OS call, so every rep-ending path
+    // (finish, leave, discard, stale recovery, account boundary) can name and
+    // cancel the request even while the schedule promise is still unresolved.
+    const reservedId = createNotificationId && (scheduleWithId || scheduleAtWithId)
+      ? createNotificationId()
+      : null;
+    if (reservedId) {
+      if (recordPending) {
+        try {
+          await recordPending(reservedId, dueAt);
+        } catch {
+          // No durable owner means an orphaned OS request would be
+          // unrecoverable after a kill. Do not create one.
+          return;
+        }
+      }
+      // The rep can end while the reservation is being persisted.
+      if (!mounted || desiredDueAt !== dueAt) return;
+      requestId = reservedId;
+      requestDueAt = dueAt;
+      onIdChange(reservedId);
+    }
+
     let nextId: string | null = null;
     try {
-      nextId = scheduleAt ? await scheduleAt(dueAt) : await schedule(delaySeconds);
+      if (reservedId && scheduleAtWithId) nextId = await scheduleAtWithId(reservedId, dueAt);
+      else if (reservedId && scheduleWithId) nextId = await scheduleWithId(reservedId, delaySeconds);
+      else nextId = scheduleAt ? await scheduleAt(dueAt) : await schedule(delaySeconds);
     } catch {
+      // A throwing transport may still have dispatched the request; keep the
+      // reserved identity so the queued reconciliation can cancel it.
       return;
     }
-    if (!nextId) return;
+    if (!nextId) {
+      if (reservedId && requestId === reservedId) {
+        requestId = null;
+        requestDueAt = undefined;
+        if (mounted && desiredDueAt === dueAt) onIdChange(null);
+      }
+      return;
+    }
+
+    if (reservedId && nextId !== reservedId) {
+      // The platform ignored the supplied identifier. The reservation stays in
+      // the durable ledger for a later sweep, while the real request is
+      // recorded and adopted here before it can be orphaned.
+      if (recordPending) {
+        try {
+          await recordPending(nextId, dueAt);
+        } catch {
+          try { await cancel(nextId); } catch { /* best effort */ }
+          return;
+        }
+      }
+    }
 
     // Keep ownership internally so the next serialized generation can cancel
     // this request, but never publish a superseded ID to progress persistence.
-    // shortcut: a kill between the native schedule and the snapshot write orphans the nudge, upgrade by persisting a generated identifier before scheduling.
     requestId = nextId;
     requestDueAt = dueAt;
-    if (!mounted && recordOrphan) {
+    if (!mounted && recordOrphan && !reservedId) {
       try {
         await recordOrphan(nextId, dueAt);
         recordedOrphanId = nextId;

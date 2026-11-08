@@ -48,6 +48,9 @@ export async function clearPendingRecurringCancels(
 
 const PREFIX = 'tempo_pending_nudge_cancel:';
 // Keep retrying while a delayed notification may still arrive.
+// TEM-328 open owner decision: 24 hours is a lead proposal, not an approved
+// policy. Indefinite retention (retry until removal is confirmed) is the
+// conservative alternative. Do not change this value without the owner.
 export const NUDGE_CANCEL_EXPIRY_MS = 24 * 60 * 60 * 1000;
 
 export async function recordPendingNudgeCancel(backend: Backend, id: string, dueAtMs: number): Promise<void> {

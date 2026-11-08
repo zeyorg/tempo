@@ -328,6 +328,7 @@ function createHarness(options: Options = {}): any {
     endRepLiveActivity: asyncNoop,
     endOrphanedLiveActivities: noop,
     cancelIdleWrapUpNudge: noop,
+    sweepPendingIdleNudgeCancels: asyncNoop,
     setActiveSession: noop,
     setTimerResumeState: noop,
     setStaleRecovery: noop,

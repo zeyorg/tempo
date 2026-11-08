@@ -30,6 +30,7 @@ import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/pr
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
+import { sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
 import { getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { isReminderOwnerCurrent, ReminderOwnerSnapshot } from '../shared/lib/reminderOwnership';
 import { createPlannedRep, editPlannedRep, migratePlannedRepCategoryNames, removePlannedRep, type PlannedRepInput } from '../shared/lib/plannedReps';
@@ -1530,7 +1531,14 @@ function TempoApp() {
       }
       if (clearSnapshot) endOrphanedLiveActivities(null);
       if (clearSnapshot && persisted?.idleNudgeId) {
-        cancelIdleWrapUpNudge(persisted.idleNudgeId);
+        void cancelIdleWrapUpNudge(persisted.idleNudgeId);
+      }
+      if (clearSnapshot) {
+        // The cleared rep record may have been the only in-app reference to its
+        // nudge. The device-local ledger still names it, so an account switch,
+        // sign-out, or deletion retries here instead of waiting for a launch.
+        void sweepPendingIdleNudgeCancels(Date.now(), cancelIdleWrapUpNudge)
+          .catch(() => console.warn('[tempo] idle nudge cancellation sweep failed'));
       }
       activeRepOwnerRef.current = undefined;
       setActiveSession(null);
@@ -1595,7 +1603,14 @@ function TempoApp() {
       : Promise.resolve(null);
     const resumeAttemptGeneration = activeRepGenerationRef.current;
     const resumeAttemptOwner = ownerIdRef.current;
-    Promise.all([readActiveRepStatus(), authOwnerPromise]).then(async ([repStatus, authenticatedOwner]) => {
+    // Idle wrap-up nudges left behind by a previous process are only named by
+    // the durable ledger once their rep record is gone. Sweep before resuming,
+    // so a nudge this launch schedules can never be mistaken for a stale
+    // record, and so a failed boundary cancellation is retried once per launch.
+    const runResumeAfterIdleSweep = async () => {
+      await sweepPendingIdleNudgeCancels(Date.now(), cancelIdleWrapUpNudge)
+        .catch(() => console.warn('[tempo] idle nudge cancellation sweep failed'));
+      Promise.all([readActiveRepStatus(), authOwnerPromise]).then(async ([repStatus, authenticatedOwner]) => {
       if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
       let liveOwnerId: string | null;
       try {
@@ -1770,6 +1785,8 @@ function TempoApp() {
       resumeAttemptedRef.current = false;
       resumeDeferredForOwnershipRef.current = true;
     });
+    };
+    void runResumeAfterIdleSweep();
   }, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRep, writeActiveRepWithNotice]);
 
   const handleTimerProgressChange = useCallback((snapshot: TimerProgressSnapshot, generation: number) => {

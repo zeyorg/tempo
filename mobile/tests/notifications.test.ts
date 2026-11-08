@@ -41,8 +41,10 @@ Module._load = function notificationLoad(request: string, parent: unknown, isMai
 const {
   cancelAllReminders,
   cancelIdleWrapUpNudge,
+  createIdleWrapUpNudgeId,
   replaceIdleWrapUpNudge,
   scheduleIdleWrapUpNudgeAt,
+  scheduleIdleWrapUpNudgeWithId,
   getScheduledRepNotificationContent,
   reconcileReminders,
   bumpReminderGeneration,
@@ -527,6 +529,36 @@ test('absolute idle-nudge deadlines are rechecked after notification loading', a
     assert.strictEqual(scheduledRequests.at(-1).trigger.seconds, 5);
   } finally {
     Date.now = originalNow;
+  }
+});
+
+test('TEM-328: a pre-reserved idle nudge keeps the same identifier at the OS', async () => {
+  scheduledRequests.length = 0;
+  scheduled = new Set();
+  const id = createIdleWrapUpNudgeId();
+  assert.match(id, /^tempo-idle-nudge-/);
+  assert.strictEqual(await scheduleIdleWrapUpNudgeWithId(id, 90), id);
+  assert.strictEqual(scheduledRequests.at(-1).identifier, id);
+  assert.ok(scheduled.has(id));
+  assert.strictEqual(await cancelIdleWrapUpNudge(id), true);
+  assert.ok(!scheduled.has(id));
+});
+
+test('TEM-328: a resolved cancellation that did not remove the request is not reported as cleanup', async () => {
+  scheduled = new Set(['stuck-nudge']);
+  const originalCancel = Notifications.cancelScheduledNotificationAsync;
+  const originalList = Notifications.getAllScheduledNotificationsAsync;
+  try {
+    // iOS resolves cancelScheduledNotificationAsync after dispatch -- the
+    // request can still be in the platform's list when the promise settles.
+    Notifications.cancelScheduledNotificationAsync = async () => {};
+    assert.strictEqual(await cancelIdleWrapUpNudge('stuck-nudge'), false);
+
+    Notifications.getAllScheduledNotificationsAsync = async () => { throw new Error('enumeration failed'); };
+    assert.strictEqual(await cancelIdleWrapUpNudge('stuck-nudge'), false, 'unconfirmed removal must not be claimed');
+  } finally {
+    Notifications.cancelScheduledNotificationAsync = originalCancel;
+    Notifications.getAllScheduledNotificationsAsync = originalList;
   }
 });
 

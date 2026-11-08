@@ -1205,7 +1205,7 @@ test('a delayed failed recovery attempt cannot close the gate after a newer atte
     activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
     readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
     getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
-    endOrphanedLiveActivities: () => {}, console: { error: () => {}, warn: () => {} },
+    endOrphanedLiveActivities: () => {}, sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true, console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in effect, never user-provided source.
   const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
@@ -1243,7 +1243,7 @@ test('a delayed successful recovery attempt cannot repeat cleanup after a newer 
     activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
     readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
     getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
-    endOrphanedLiveActivities: () => { sweeps++; }, console: { error: () => {}, warn: () => {} },
+    endOrphanedLiveActivities: () => { sweeps++; }, sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true, console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in effect, never user-provided source.
   const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
@@ -1310,6 +1310,8 @@ test('persistent already-saved snapshot clear failure schedules only one automat
     observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true, isActiveRepOwnedByCurrentUser,
     activeRepOwnerRef: { current: undefined }, userStateRef: { current: { sessions: [{ id: 'saved-rep' }] } },
     writeActiveRep: async () => { writes++; throw new Error('storage unavailable'); },
+    sweepPendingIdleNudgeCancels: async () => {},
+    cancelIdleWrapUpNudge: async () => true,
     console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in recovery effect, never user-provided source.
