@@ -40,6 +40,28 @@ async function seedFirstRepUser(page: Page) {
   } });
 }
 
+async function seedScheduledRepUser(page: Page) {
+  await page.addInitScript(({ key, value }) => {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  }, { key: STORAGE_KEY, value: {
+    version: 1,
+    state: {
+      onboardingComplete: true,
+      repCategories: [],
+      preferences: {
+        hasFirstRealReturn: true,
+        pushPermissionAsked: true,
+        notificationsAsked: true,
+        scheduledReps: [{
+          id: 'sched-1', hour: 9, minute: 0, daysOfWeek: [1, 3, 5],
+          durationMinutes: 25, mode: 'Moderate', depth: 'Deep', label: 'Deep work block', enabled: true,
+        }],
+      },
+      sessions: [],
+    },
+  } });
+}
+
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
 test('custom duration supports cancel and hours-plus-minutes confirmation', async ({ page }) => {
@@ -92,14 +114,17 @@ test('first-rep custom duration opens as a full-screen-root overlay', async ({ p
   await page.screenshot({ path: 'tests/artifacts/duration-picker-first-rep-375x812.png', fullPage: true });
 });
 
+// Adding a scheduled rep is Premium-only and web has no Premium, so this reaches the same editor through Edit.
 test('scheduled-rep custom duration cancels cleanly and confirms a long duration', async ({ page }) => {
-  await seedReturningUser(page);
+  await seedScheduledRepUser(page);
   await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
 
   await page.getByRole('tab', { name: 'You' }).click();
   await page.getByRole('button', { name: 'Open settings' }).click();
-  await page.getByRole('button', { name: 'Add scheduled rep' }).click();
-  await expect(page.getByText('Add scheduled rep', { exact: true }).last()).toBeVisible();
+  // Dashboard also mounts Edit scheduled rep buttons; only the Settings row pairs Edit with Delete.
+  const settingsRow = page.locator('div').filter({ has: page.getByRole('button', { name: 'Delete scheduled rep' }) }).last();
+  await settingsRow.getByRole('button', { name: 'Edit scheduled rep' }).click();
+  await expect(page.getByText('Edit scheduled rep', { exact: true }).last()).toBeVisible();
 
   const custom = page.getByRole('button', { name: 'Custom…', exact: true });
   await custom.scrollIntoViewIfNeeded();

@@ -37,21 +37,15 @@ async function homeSignals(page: Page) {
 
 async function youSignals(page: Page) {
   await page.getByRole('tab', { name: 'You' }).click();
-  await expect(page.getByText('1 handled', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Show deeper stats' }).click();
-  await expect(page.getByText('Your urges', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 urge total', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 of 1 returned', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '8 AM: 1 urge', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: '10 AM: 0 urges', exact: true })).toHaveCount(1);
+  // Web has no Premium, so You shows the free return-loop card. A counted emergency surf would read "returned reps".
+  await expect(page.getByText('The return loop', { exact: true })).toBeVisible();
+  await expect(page.getByText('returned rep', { exact: true })).toBeVisible();
+  await expect(page.getByText('returned reps', { exact: true })).toHaveCount(0);
 
   return {
-    handled: await page.getByText('1 handled', { exact: true }).innerText(),
-    totalUrges: await page.getByText('1 urge total', { exact: true }).innerText(),
-    routeOutcome: await page.getByText('1 of 1 returned', { exact: true }).count(),
-    phoneRoute: await page.getByText('Phone', { exact: true }).count(),
+    returnedLabel: await page.getByText('returned rep', { exact: true }).innerText(),
+    returnedLabelCount: await page.getByText('returned rep', { exact: true }).count(),
     emergencyRoute: await page.getByText('Other', { exact: true }).count(),
-    emergencyHour: await page.getByRole('button', { name: '10 AM: 0 urges', exact: true }).count(),
   };
 }
 
