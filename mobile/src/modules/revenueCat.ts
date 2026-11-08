@@ -208,7 +208,9 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
   const getPremium = (userId: string | null): Promise<PremiumEntitlementState> => enqueue(async () => {
     try {
       const sdk = await getSdk();
-      if (!sdk?.getCustomerInfo || !(await applyIdentity(sdk, userId))) return 'inactive';
+      if (!sdk?.getCustomerInfo) return 'inactive';
+      // A failed identity sync is temporary, so it must not read as a confirmed 'inactive'.
+      if (!(await applyIdentity(sdk, userId))) return 'unknown';
       return hasPremiumEntitlement(await sdk.getCustomerInfo()) ? 'active' : 'inactive';
     } catch (error) {
       console.warn('RevenueCat entitlement refresh failed', error);

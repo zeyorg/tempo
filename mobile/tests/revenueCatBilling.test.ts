@@ -260,9 +260,9 @@ test('offline, RevenueCat already holds this account: Premium is read from its c
   assert.ok(!calls.some(call => call.startsWith('logIn')));
 });
 
-test('offline, RevenueCat holds a different account: Premium stays off for this account', async () => {
+test('offline, RevenueCat holds a different account: the check is unknown, never active, for this account', async () => {
   const { sdk } = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
-  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), 'inactive');
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), 'unknown');
 });
 
 test('a purchase that fails on the network reports a retryable error and grants no Premium', async () => {
