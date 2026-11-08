@@ -50,3 +50,12 @@
 - Working tree clean. No CI checks are configured on the branch (`gh pr checks` reports none).
 - Next: Zey verifies, decides archive retention, then merge. TEM-331/TEM-333 remain blocked on that decision.
 
+## 2026-11-08 — code review fixes
+
+- Full two-axis review of `780b6b0...bbe9fef` (Standards + Spec) found no documented-standard violations; actionable findings were addressed in `c028162` and `8fe119f`.
+- Fixed: the observed rep is gated on the caller's trusted `expectedOwnerId` before archival or removal; `clearForRecovery` forwards `PrepareRecoveryOptions`; the account marker is read once and asserted from that same value (no adopt-and-delete window); the four terminal-error predicates collapse into `isTerminalStorageError`; the three platform readers collapse into `readKey`; the `index.ts` cross-runtime comment now disclaims compare-and-delete instead of overclaiming.
+- Fixed (follow-up): legacy rep ownership now normalizes to null like a legacy state copy, so signed-out recovery can clear a legacy rep while account recovery refuses it; the active-rep backend reuses `readKey`.
+- Restored/extended tests: failed quarantine removal leaves bytes and marker intact, account-marker removal failure is reported, restart after the rep clear but before state finish, rep-owner refusal for another account / ownerless / legacy, and the store wrapper forwarding the owner.
+- Targeted confirmation review of `bbe9fef...c028162`: all six fix claims CONFIRMED; no regressions; one residual nit (duplicated reader) fixed in the follow-up.
+- Still not fixed by design: archive retention/removal policy (owner decision) and the "rep appears after an empty observation survives recovery" judgement call (nothing is deleted or misattributed).
+
