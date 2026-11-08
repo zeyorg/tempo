@@ -549,7 +549,9 @@ test('challenge auto-seed effect reruns when session history changes', () => {
 
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
-  assert.match(appRoot, /setUserStateRaw\(\{ \.\.\.base, repCategories \}\)/);
+  // setUserStateAndRef is the raw setter (it never stamps profile clocks), so
+  // startup hydration may use either raw write.
+  assert.match(appRoot, /setUserState(Raw|AndRef)\(\{ \.\.\.base, repCategories \}\)/);
 });
 
 test('unreadable startup state reaches the existing recovery boundary without opening persistence', () => {
@@ -785,8 +787,10 @@ test('active-rep owner preflight blocks starts before storage awaits and reads t
     appRoot.indexOf('const handleStartSession'),
     appRoot.indexOf('const handleStartRecommended'),
   );
-  const guard = startSession.indexOf('if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(');
-  assert.ok(guard >= 0 && guard < startSession.indexOf('const now = Date.now();'));
+  // TEM-274 replaced the boolean guard with a typed block so the UI can explain
+  // why a start was refused; it still runs before any timestamp is captured.
+  const guard = startSession.indexOf("const block = loading || isAccountBoundaryInProgress() ? 'syncing' : getStartRepBlock(");
+  assert.ok(guard >= 0 && guard < startSession.indexOf('const now = Date.now();'), 'the start guard must run before the timestamp');
   assert.ok(startSession.includes('authIdentityResolvedRef.current'));
   assert.ok(startSession.includes('ownerIdRef.current'));
   assert.ok(startSession.includes('authenticatedOwnerIdRef.current'));
@@ -1365,7 +1369,7 @@ test('startup keeps starts blocked until an already-saved rep snapshot is cleare
 test('start paths wait for the unfinished-rep check before doing anything', () => {
   const startSession = appRoot.slice(appRoot.indexOf('const handleStartSession'), appRoot.indexOf('const handleStartRecommended'));
   const gate = startSession.indexOf("activeRepRecoveryStateRef.current !== 'settled'");
-  const guard = startSession.indexOf('if (loading || isAccountBoundaryInProgress() || !canStartActiveRepForCurrentOwner(');
+  const guard = startSession.indexOf("const block = loading || isAccountBoundaryInProgress() ? 'syncing' : getStartRepBlock(");
   assert.ok(gate >= 0 && guard >= 0 && gate < guard, 'handleStartSession must check the recovery gate before its other guards');
   const ritualStart = appRoot.slice(appRoot.indexOf('onStart={ritual =>'), appRoot.indexOf('onBack={() => {', appRoot.indexOf('onStart={ritual =>')));
   assert.ok(ritualStart.indexOf("activeRepRecoveryStateRef.current !== 'settled'") >= 0, 'Ritual start must check the recovery gate');

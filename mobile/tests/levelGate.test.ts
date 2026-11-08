@@ -71,7 +71,9 @@ test('a RevenueCat unlock re-reconciles opted-in reminders at the Premium range'
   assert.strictEqual(premiumTarget, 60);
   assert.match(applyBlock, /\}, \[recordReminderCancellationOutcome, hasPremiumEntitlement\]\);/);
   assert.match(reconcileBlock, /if \(hasPremiumEntitlement && enabled\) \{\s*applyReminderReconciliation\(prefs, userStateRef\.current\.sessions, getCurrent\)\s*\.catch\(/);
-  assert.match(appRoot, /\}, \[applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement\]\);/);
+  // TEM-274 adds plan/preference inputs to the same effect so plan edits and
+  // reminder controls re-run the owner-fenced pass.
+  assert.match(appRoot, /\}, \[applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement(?:,[^\]]*)?\]\);/);
 });
 
 test('a free user at Level 5 is displayed at Level 4 with the 45-minute target (boundary above)', () => {

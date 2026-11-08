@@ -2,6 +2,7 @@ import {
   isActiveRepOperationCurrent,
   isActiveRepOwnedByCurrentUser,
   canStartActiveRepForCurrentOwner,
+  canScheduleRemindersForCurrentOwner,
   getActiveRepOwnerForNewSession,
   LEGACY_LOCAL_ACTIVE_REP_OWNER,
   getOwnerIdFromAuthLookup,
@@ -54,6 +55,15 @@ test('new reps wait for resolved auth and matching cache ownership', () => {
   assert.strictEqual(canStartActiveRepForCurrentOwner(null, null, true), true);
   assert.strictEqual(canStartActiveRepForCurrentOwner('legacy-unknown', null, true), true);
   assert.strictEqual(canStartActiveRepForCurrentOwner('account-a', null, true), false);
+});
+
+test('reminders require verified cache ownership but preserve explicit local-only scheduling', () => {
+  assert.strictEqual(canScheduleRemindersForCurrentOwner('account-a', null, false), false);
+  assert.strictEqual(canScheduleRemindersForCurrentOwner('account-a', 'account-b', true), false);
+  assert.strictEqual(canScheduleRemindersForCurrentOwner('account-a', 'account-a', true), true);
+  assert.strictEqual(canScheduleRemindersForCurrentOwner(null, null, true), true);
+  assert.strictEqual(canScheduleRemindersForCurrentOwner('legacy-unknown', null, true), false);
+  assert.strictEqual(canScheduleRemindersForCurrentOwner('legacy-unknown', 'account-a', true), false);
 });
 
 test('active rep: legacy snapshots with unknown ownership are never resumed', () => {

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, SharedValue, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, HeartCrack, Info, LogOut, Plus, RotateCcw, ShieldCheck, Target, TrendingUp, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3, Plus, RotateCcw, ShieldCheck, Target, X } from 'lucide-react-native';
 import { AppText, Button, IconButton, Screen, TextField } from '../components';
 import { ESCAPE_ROUTES, GUIDED_REP_ENABLED } from '../shared/constants/session';
 import { EscapeRoute, FocusArchetypeLabel } from '../shared/types';
@@ -19,12 +19,12 @@ import { fireHaptic } from '../shared/lib/haptics';
 import { ONBOARDING_STEP_IDS } from '../shared/constants/posthog';
 import { durationBucket, track } from '../shared/lib/posthog';
 import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
-import { useReducedMotionPreference } from '../shared/lib/motion';
+import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
-import RNSlider from '@react-native-community/slider';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 import { COLORS } from '../shared/lib/colors';
+import { formatReminderTime } from '../shared/lib/trainingSchedule';
 
 const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
@@ -32,43 +32,8 @@ const RUST = '#c2380a';
 const SAGE = '#5c8567';
 const CLAY = '#a37a4f';
 const RULE = '#ddd4c4';
+const ONBOARDING_HEADING_FONT = DISPLAY_FONT_BOLD;
 
-function Pill<T extends string>({
-  value,
-  label,
-  active,
-  onPress,
-}: {
-  value: T;
-  label?: string;
-  active: boolean;
-  onPress: (value: T) => void;
-}) {
-  const selScale = useSharedValue(1);
-  useEffect(() => {
-    if (active) {
-      selScale.value = withSequence(
-        withSpring(1.04, { damping: 10, stiffness: 300 }),
-        withTiming(1, { duration: 220 }),
-      );
-    }
-  }, [active, selScale]);
-  const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
-  const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
-  const text = active ? 'text-ember' : 'text-ink-mute';
-  return (
-    <Animated.View style={selStyle}>
-      <MotionPressable
-        onPress={() => onPress(value)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        className={'rounded-lg border px-3 py-2 ' + box}
-      >
-        <Text className={'text-sm font-semibold ' + text}>{label ?? value}</Text>
-      </MotionPressable>
-    </Animated.View>
-  );
-}
 
 type OnboardingSelectionMode = 'single-select' | 'multi-select';
 
@@ -87,49 +52,50 @@ function OnboardingSelectionRow({
   onPress,
   iconActiveColor = EMBER,
   iconInactiveColor = COLORS.inkSoft,
+  testID,
 }: {
   label: string;
   detail?: string;
   active: boolean;
   selectionMode: OnboardingSelectionMode;
-  Icon: OnboardingRowIcon;
+  Icon?: OnboardingRowIcon;
   onPress: () => void;
   iconActiveColor?: string;
   iconInactiveColor?: string;
+  testID?: string;
 }) {
-  const indicatorBox = selectionMode === 'single-select' ? 'rounded-full border-2' : 'rounded-md border';
-  const inactiveIndicator = selectionMode === 'single-select' ? 'border-rule bg-paper' : 'border-rule bg-paper';
-  const activeIndicator = selectionMode === 'single-select' ? 'border-ember bg-paper' : 'border-ember bg-ember';
+  const isOther = selectionMode === 'multi-select' && label === 'Other';
 
   return (
     <MotionPressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ selected: active }}
-      className={`min-h-[68px] flex-row items-center rounded-[14px] border px-4 py-3 ${
-        active ? 'border-ember bg-ember/10' : 'border-rule bg-paper-lift'
-      }`}
+      testID={testID}
+      className={`flex-row items-center border-b border-rule px-1 py-3 ${detail ? 'min-h-[76px]' : 'min-h-[58px]'}`}
     >
-      <View
-        className={`mr-3 h-9 w-9 items-center justify-center rounded-xl border ${
-          active ? 'border-ember/30 bg-ember/10' : 'border-rule/80 bg-paper'
-        }`}
-      >
-        <Icon size={18} color={active ? iconActiveColor : iconInactiveColor} strokeWidth={2} />
-      </View>
+      {isOther && Icon ? (
+        <View className="mr-3 h-7 w-7 items-center justify-center rounded-full border border-ink-soft">
+          <Icon size={17} color={active ? iconActiveColor : iconInactiveColor} strokeWidth={1.8} />
+        </View>
+      ) : null}
       <View className="min-w-0 flex-1">
-        <Text className={`text-lg font-bold leading-[22px] ${active ? 'text-ember' : 'text-ink'}`} numberOfLines={detail ? 1 : 2}>
+        <Text className="text-base font-semibold leading-5 text-ink" numberOfLines={detail ? 2 : 1}>
           {label}
         </Text>
         {detail ? (
-          <Text className="mt-1 text-xs leading-4 text-ink-mute" numberOfLines={1}>
+          <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={2}>
             {detail}
           </Text>
         ) : null}
       </View>
-      <View className={`ml-3 h-6 w-6 items-center justify-center ${indicatorBox} ${active ? activeIndicator : inactiveIndicator}`}>
-        {active && selectionMode === 'single-select' ? <View className="h-2.5 w-2.5 rounded-full bg-ember" /> : null}
-        {active && selectionMode === 'multi-select' ? <Check size={13} color="#fff" strokeWidth={2.8} /> : null}
+      <View
+        className={`ml-4 h-6 w-6 items-center justify-center border-2 ${selectionMode === 'single-select' ? 'rounded-full' : 'rounded-[5px]'} ${active && selectionMode === 'multi-select' ? 'bg-ember' : ''}`}
+        style={{ borderColor: active ? EMBER : '#6a625e' }}
+      >
+        {active && selectionMode === 'single-select' ? <View className="h-3 w-3 rounded-full bg-ember" /> : null}
+        {active && selectionMode === 'multi-select' ? <Check size={14} color="#fff" strokeWidth={2.8} /> : null}
       </View>
     </MotionPressable>
   );
@@ -149,8 +115,8 @@ function EscapeRouteRow({
       label={value}
       active={active}
       selectionMode="multi-select"
-      Icon={LogOut}
       onPress={() => onPress(value)}
+      testID={`onboarding-route-${value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
     />
   );
 }
@@ -170,6 +136,7 @@ function OtherRouteButton({
       Icon={Plus}
       onPress={() => onPress('Other')}
       iconInactiveColor={COLORS.inkSoft}
+      testID="onboarding-route-other"
     />
   );
 }
@@ -193,9 +160,8 @@ function GoalOptionRow({
       detail={detail}
       active={active}
       selectionMode="single-select"
-      Icon={Target}
       onPress={() => onPress(value)}
-      iconInactiveColor={CLAY}
+      testID={`onboarding-goal-${value}`}
     />
   );
 }
@@ -251,6 +217,25 @@ function trackPaywallEvent(name: PaywallAnalyticsEventName, details?: PaywallAna
   if (__DEV__) console.info('[tempo.paywall]', payload);
 }
 
+function OnboardingStepEnter({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  const reduceMotion = useReducedMotionPreference();
+  const progress = useSharedValue(enabled ? 0 : 1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * 8 }],
+  }));
+
+  useEffect(() => {
+    if (!enabled || reduceMotion) {
+      progress.value = 1;
+    } else {
+      progress.value = withTiming(1, { duration: 280, easing: motion.easing.out });
+    }
+  }, [enabled, reduceMotion]);
+
+  return <Animated.View style={[{ flex: 1, minHeight: 0 }, animatedStyle]}>{children}</Animated.View>;
+}
+
 // Steps: 1=Hook, 2=Goal, 3=Rhythm, 4=EscapeRoutes, 5=GuidedRep, 6=BaselineReveal, 7=Paywall
 // Step 5 (guided rep) is gated by GUIDED_REP_ENABLED — when off, step 4 skips to step 6.
 export function Onboarding({
@@ -264,7 +249,7 @@ export function Onboarding({
     trainingFrequency: number,
     defaultRoutes?: EscapeRoute[],
     paywallChoice?: PaywallChoice,
-    trainingTime?: string,
+    trainingTime?: string | null,
     focusGoal?: string,
     focusArchetypeLabel?: FocusArchetypeLabel,
     hasCompletedWarmup?: boolean,
@@ -278,11 +263,11 @@ export function Onboarding({
   hasPremiumEntitlement: boolean;
 }) {
   const { height: windowHeight } = useWindowDimensions();
-  const escapeCompact = windowHeight < 780;
   const welcomeCompact = windowHeight < 740;
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [trainingFrequency, setTrainingFrequency] = useState<number | null>(3);
-  const [trainingTime, setTrainingTime] = useState<string | undefined>(undefined);
+  const [trainingTimeChoice, setTrainingTimeChoice] = useState<string | null | undefined>(undefined);
+  const [showTrainingTimePicker, setShowTrainingTimePicker] = useState(false);
   const [focusGoal, setFocusGoal] = useState<string | undefined>(undefined);
   const [escapeRoutes, setEscapeRoutes] = useState<EscapeRoute[]>([]);
   const toggleEscapeRoute = (r: EscapeRoute) =>
@@ -320,23 +305,7 @@ export function Onboarding({
   // only when enabled; when off, step 4 routes straight to the reveal (one fewer dot).
   const progressSteps = GUIDED_REP_ENABLED ? ([2, 3, 4, 5, 6] as const) : ([2, 3, 4, 6] as const);
 
-  // Light entrance on the value screens (2-4) so the flow feels alive, not just the
-  // welcome. Immersive/result steps (1,5,6,7) own their own motion. ponytail: one shared
-  // driver re-fired on step change beats wrapping every screen.
   const reduceMotion = useReducedMotionPreference();
-  const stepEnter = useSharedValue(1);
-  const stepEnterStyle = useAnimatedStyle(() => ({
-    opacity: stepEnter.value,
-    transform: [{ translateY: (1 - stepEnter.value) * 10 }],
-  }));
-  useEffect(() => {
-    if (reduceMotion || step < 2 || step > 4) {
-      stepEnter.value = 1;
-      return;
-    }
-    stepEnter.value = 0;
-    stepEnter.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
-  }, [step, reduceMotion, stepEnter]);
 
   const calculatingOpacity = useSharedValue(0);
   const baselineScrollRef = useRef<ScrollView>(null);
@@ -416,7 +385,7 @@ export function Onboarding({
       trainingFrequency ?? 3,
       escapeRoutes.length > 0 ? escapeRoutes : undefined,
       choice,
-      trainingTime,
+      trainingTimeChoice,
       focusGoal,
       archetypeResult.label,
       warmupCompleted || undefined,
@@ -541,14 +510,9 @@ export function Onboarding({
           <WelcomeAtmosphere compact={welcomeCompact} />
         </View>
       )}
-    <Screen scroll={false} className={step === 1 ? 'bg-transparent' : ''}>
+    <Screen scroll={false} contentPaddingBottom={step === 7 && !showTrialConfirmation ? 0 : 32} className={step === 1 ? 'bg-transparent' : ''}>
       <View className={step === 7 ? 'flex-1' : 'flex-1 justify-between'}>
-        <Animated.View
-          style={[
-            step === 7 ? { flex: 1, minHeight: 0 } : step === 6 || step === 5 || step === 4 || step === 1 ? { flex: 1, minHeight: 0 } : undefined,
-            step >= 2 && step <= 4 ? stepEnterStyle : undefined,
-          ]}
-        >
+        <OnboardingStepEnter key={step} enabled={step >= 2 && step <= 4}>
           {/* Back on the value screens and the reveal (6); the guided rep (5)
               is immersive, no chrome. back()'s own step-6 special case
               already routes correctly (to 4 with the guided rep disabled, to
@@ -577,22 +541,19 @@ export function Onboarding({
 
           {/* Step 2 — Goal ("Why are you training focus?") */}
           {step === 2 && (
-            <View className="pt-4">
-              <View className="mb-8">
-                <View className="mb-6 h-12 w-12 items-center justify-center rounded-full border border-ember/30 bg-ember/10">
-                  <Target size={24} color={EMBER} strokeWidth={1.9} />
-                </View>
+            <ScrollView testID="onboarding-step-goal" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+              <View className="mb-7">
                 <Text
                   className="text-ink"
-                  style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 12 }}
+                  style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40, marginBottom: 12 }}
                 >
                   {'Why are you\ntraining focus?'}
                 </Text>
-                <AppText className="text-base leading-7 text-ink-mute">
-                  One answer frames everything that follows.
+                <AppText className="text-base leading-6 text-ink-mute">
+                  Choose the main reason you want to train focus.
                 </AppText>
               </View>
-              <View className="gap-3">
+              <View>
                 {GOAL_OPTIONS.map(({ value, label, detail }) => (
                   <GoalOptionRow
                     key={value}
@@ -604,73 +565,55 @@ export function Onboarding({
                   />
                 ))}
               </View>
-            </View>
+            </ScrollView>
           )}
 
           {/* Step 3 — Rhythm (cadence + training time) */}
           {step === 3 && (
-            <View className="pt-4">
-              <View className="mb-6 flex-row items-start gap-4">
-                <View className="mt-1 h-[52px] w-[52px] items-center justify-center rounded-full border border-sage/30 bg-sage/10">
-                  <RotateCcw size={26} color={SAGE} strokeWidth={1.9} />
-                </View>
-                <View className="min-w-0 flex-1">
-                  <Text
-                    className="text-ink"
-                    style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body30, marginBottom: 8 }}
-                  >
-                    {'A muscle grows\non a schedule.'}
-                  </Text>
-                  <AppText className="text-base leading-6 text-ink-mute">
-                    Pick your training rhythm.
-                  </AppText>
-                </View>
+            <ScrollView testID="onboarding-step-rhythm" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+              <View className="mb-8">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
+                >
+                  {'A muscle grows\non a schedule.'}
+                </Text>
+                <AppText className="mt-2 text-base leading-6 text-ink-mute">
+                  Pick your training rhythm.
+                </AppText>
               </View>
 
-              <Text className="mb-1.5 text-base font-bold text-ink">How often will you train?</Text>
-              <AppText className="mb-4 text-sm leading-6 text-ink-mute">
+              <Text className="mb-1 text-base font-bold text-ink">How often will you train?</Text>
+              <AppText className="mb-4 text-sm leading-5 text-ink-mute">
                 We'll use this to set your rep targets.
               </AppText>
-              <FrequencySlider value={trainingFrequency} onChange={setTrainingFrequency} />
+              <FrequencyPicker value={trainingFrequency} onChange={setTrainingFrequency} />
 
-              <View className="mt-8 mb-6 h-px bg-rule" />
-
-              <Text className="mb-1.5 text-base font-bold text-ink">When do you usually start?</Text>
-              <AppText className="mb-4 text-sm leading-6 text-ink-mute">
-                For your training reminder. Optional.
-              </AppText>
-              <TrainingTimeSlider value={trainingTime} onChange={setTrainingTime} />
-            </View>
+              <View className="mt-14">
+                <Text className="text-base font-bold text-ink">When do you usually start?</Text>
+                <AppText className="mt-1 text-sm leading-5 text-ink-mute">
+                  For your training reminder. Optional.
+                </AppText>
+                <TrainingTimeRow value={trainingTimeChoice} onPress={() => setShowTrainingTimePicker(true)} />
+              </View>
+            </ScrollView>
           )}
 
-          {/* Step 4 — Escape routes (with "minute 7" intro above the header) */}
+          {/* Step 4 — Escape routes */}
           {step === 4 && (
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
-              <View className={`${escapeCompact ? 'mb-2 px-3 py-2' : 'mb-3 px-4 py-3'} rounded-xl border border-rust/30 bg-rust/10`}>
-                <View className="flex-row items-center gap-3">
-                  <View className={`${escapeCompact ? 'h-8 w-8' : 'h-10 w-10'} items-center justify-center rounded-full border border-rust/30 bg-paper`}>
-                    <LogOut size={escapeCompact ? 18 : 21} color="#c2380a" />
-                  </View>
-                  <View className="min-w-0 flex-1">
-                    <Text
-                      className="text-ink"
-                      style={{ fontFamily: DISPLAY_FONT_BOLD, ...(escapeCompact ? TYPE_STYLES.body20 : TYPE_STYLES.body24), paddingBottom: 2 }}
-                    >
-                      What pulls you out?
-                    </Text>
-                    {!escapeCompact && (
-                      <AppText className="mt-1 text-xs leading-4 text-ink-mute">
-                        Tempo will pre-fill your urge sheet.
-                      </AppText>
-                    )}
-                  </View>
-                </View>
+            <ScrollView testID="onboarding-step-routes" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+              <View className="mb-5">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
+                >
+                  What pulls you out?
+                </Text>
+                <AppText className="mt-2 text-base leading-6 text-ink-mute">
+                  Tempo will pre-fill your urge sheet.
+                </AppText>
               </View>
-              <View className="mb-2 flex-row items-baseline justify-between">
-                <Text className="text-base font-bold text-ink">Your escape routes</Text>
-                <Text className="text-xs font-semibold text-ink-faint">Select all that apply</Text>
-              </View>
-              <View className="mb-2 gap-3">
+              <View>
                 {shuffledEscapeRoutes.map(item => (
                   <EscapeRouteRow
                     key={item}
@@ -727,6 +670,7 @@ export function Onboarding({
             // ponytail: negate Screen's px-6 pt-8 so PaywallView owns its own padding
             <View style={{ flex: 1, marginHorizontal: -24, marginTop: -32 }}>
               <PaywallView
+                includeBottomInset
                 archetypeLabel={archetypeResult.label}
                 selectedPlan={selectedPlan}
                 onSelectPlan={handleSelectPlan}
@@ -772,7 +716,7 @@ export function Onboarding({
             </ScrollView>
           )}
 
-        </Animated.View>
+        </OnboardingStepEnter>
 
         {/* CTAs per step */}
         {step === 1 && (
@@ -806,7 +750,9 @@ export function Onboarding({
           </View>
         )}
         {step === 6 && (
-          <Button onPress={next}>Continue →</Button>
+          <View style={{ marginTop: 12 }}>
+            <Button onPress={next}>Continue →</Button>
+          </View>
         )}
         {/* Step 7 CTAs are now inside the ScrollView above */}
 
@@ -824,6 +770,17 @@ export function Onboarding({
         )}
       </View>
     </Screen>
+    {step === 3 && (
+      <TrainingTimePickerSheet
+        visible={showTrainingTimePicker}
+        value={trainingTimeChoice}
+        onCancel={() => setShowTrainingTimePicker(false)}
+        onSave={nextValue => {
+          setTrainingTimeChoice(nextValue);
+          setShowTrainingTimePicker(false);
+        }}
+      />
+    )}
     {step === 7 && showExitDrawer && (
       <PaywallExitDrawer
         selectedPlan={selectedPlan}
@@ -890,7 +847,7 @@ function CalculatingOverlay({
     <View className="flex-1 items-center justify-center gap-4 px-8" style={{ backgroundColor: PAPER }}>
       <Text
         className="mb-4 text-center text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
+        style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...TYPE_STYLES.body24Loose }}
       >
         Building your Focus Baseline...
       </Text>
@@ -931,23 +888,23 @@ function FocusBaselineReveal({
   const [showCalc, setShowCalc] = useState(false);
   const freq = trainingFrequency ?? 3;
   const freqDisplay = fmtFreq(freq);
-  const returns = archetypeResult.projectedReturns;
+
   const goalLabel = GOAL_OPTIONS.find(g => g.value === focusGoal)?.label ?? null;
 
   return (
-    <View className="pt-4">
+    <View>
       {/* Archetype reveal — hero moment */}
-      <View className="mb-6">
-        <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">
+      <View className="mb-3">
+        <Text className="mb-2 text-sm text-ink-mute">
           Your focus archetype
         </Text>
         <Text
           className="text-ink"
-          style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40 }}
+          style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 30, lineHeight: 36 }}
         >
           The {archetypeResult.label}
         </Text>
-        <AppText className="mt-3 text-sm leading-[21px] text-ink-mute">
+        <AppText className="mt-2 text-sm leading-5 text-ink-mute">
           {archetypeResult.blurb}
         </AppText>
 
@@ -964,86 +921,61 @@ function FocusBaselineReveal({
 
       </View>
 
-      {/* Projection — stat + descriptor */}
-      <View className="mb-6 rounded-2xl border border-ember/20 bg-ember/6 px-5 py-4">
-        <View className="mb-1 flex-row items-end gap-2">
-          <Text
-            className="text-ember"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display40, fontVariant: ['tabular-nums'] }}
-          >
-            ~{returns}
-          </Text>
-          <Text className="mb-1 text-base font-semibold text-ember/80">returns</Text>
-        </View>
-        <Text className="text-sm font-semibold leading-5 text-ink">
-          possible in your first month training {freqDisplay}.
-        </Text>
-        <AppText className="mt-1.5 text-xs leading-4 text-ink-faint">
-          A target, not a promise. Going over never penalizes you or ends the rep for you.
-        </AppText>
-        <AppText className="mt-1 text-xs leading-[15px] text-ink-faint">
-          Roughly {Math.round(returns / 4)} per week on your schedule.
+      {/* Training target */}
+      <View className="mb-3 rounded-xl border border-ember/20 bg-ember/6 px-4 py-3">
+        <Text className="text-sm font-semibold text-ink">Your training target</Text>
+        <Text className="mt-1 text-xl font-bold text-ink">{freqDisplay}</Text>
+        <AppText className="mt-1 text-sm leading-5 text-ink-mute">
+          Every return is a chance to practice focus.
         </AppText>
       </View>
 
       {/* Training profile — zero-state chrome */}
-      <View className="mb-5 rounded-2xl border border-rule bg-paper-lift">
-        <View className="border-b border-rule px-5 py-3">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ink-faint">
+      <View className="mb-2 rounded-xl border border-rule bg-paper-lift">
+        <View className="border-b border-rule px-4 py-2">
+          <Text className="text-sm font-semibold text-ink">
             Your training profile
           </Text>
         </View>
 
         {/* Focus Tank row */}
-        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-ember/10">
-            <Target size={19} color={EMBER} strokeWidth={1.9} />
-          </View>
+        <View className="flex-row items-center justify-between gap-4 border-b border-rule px-4 py-2">
           <View className="min-w-0 flex-1">
-            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Focus Tank</Text>
+            <Text className="text-sm font-semibold text-ink-mute">Focus Tank</Text>
             <Text className="mt-0.5 text-base font-bold text-ink">Level 1</Text>
-            <AppText className="mt-0.5 text-xs leading-[15px] text-ink-mute">
+            <AppText className="mt-0.5 text-sm leading-5 text-ink-mute">
               Your daily focus budget. Reps spend it, rest refills it.
             </AppText>
           </View>
-          {/* Tank bar — full at the start of each day */}
-          <View className="items-end gap-1">
-            <View className="h-2 w-24 overflow-hidden rounded-full bg-paper">
-              <View className="h-full w-full rounded-full bg-ember/25" />
-            </View>
-            <Text className="text-xs text-ink-mute">full to start</Text>
-          </View>
+
         </View>
 
         {/* Return loop row */}
-        <View className="flex-row items-center gap-4 border-b border-rule px-5 py-4">
-          <View className="h-10 w-10 items-center justify-center rounded-xl bg-sage/10">
-            <RotateCcw size={19} color={SAGE} strokeWidth={1.9} />
-          </View>
+        <View className="flex-row items-center justify-between gap-4 border-b border-rule px-4 py-2">
           <View className="min-w-0 flex-1">
-            <Text className="text-xs font-bold uppercase tracking-wide text-ink-faint">Return loop</Text>
+            <Text className="text-sm font-semibold text-ink-mute">Return loop</Text>
             <Text className="mt-0.5 text-base font-bold text-ink">0 returns</Text>
           </View>
-          <AppText className="max-w-[100px] text-right text-xs leading-[17px] text-ink-mute">
+          <AppText className="max-w-[120px] text-right text-sm leading-5 text-ink-mute">
             First comeback lands here.
           </AppText>
         </View>
 
         {/* How reps end — vocabulary */}
-        <View className="px-5 py-4">
-          <Text className="mb-3 text-xs font-bold uppercase tracking-wide text-ink-faint">
+        <View className="px-4 py-2">
+          <Text className="mb-2 text-sm font-semibold text-ink">
             How reps end
           </Text>
-          <View className="gap-3">
-            <RepEndRow color={SAGE} label="Clean" detail="You held focus the whole rep." empty />
-            <RepEndRow color={EMBER} label="Returned" detail="You felt the pull and came back." empty />
-            <RepEndRow color={RUST} label="Escaped" detail="You left and didn't return." empty />
+          <View className="gap-2">
+            <RepEndRow color={SAGE} textColor="#3e684b" label="Clean" detail="You held focus the whole rep." empty />
+            <RepEndRow color={EMBER} textColor={EMBER} label="Returned" detail="You felt the pull and came back." empty />
+            <RepEndRow color={RUST} textColor="#a22e09" label="Escaped" detail="You left and didn't return." empty />
           </View>
         </View>
       </View>
 
       {/* Footer note */}
-      <AppText className="mb-5 text-center text-xs leading-[17px] text-ink-faint">
+      <AppText className="mb-2 text-center text-sm leading-5 text-ink-mute">
         This fills in as you train.
       </AppText>
 
@@ -1061,9 +993,8 @@ function FocusBaselineReveal({
         accessibilityRole="button"
         accessibilityLabel="How we calculated this"
         accessibilityState={{ expanded: showCalc }}
-        className="mb-4 min-h-12 flex-row items-center gap-2 self-center rounded-xl border border-rule bg-paper-lift px-4"
+        className="mb-4 min-h-12 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-4"
       >
-        <Info size={14} color={COLORS.inkSoft} strokeWidth={2} />
         <Text className="text-sm font-semibold text-ink-mute">How we calculated this</Text>
         {showCalc ? (
           <ChevronUp size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
@@ -1088,11 +1019,13 @@ function FocusBaselineReveal({
 
 function RepEndRow({
   color,
+  textColor,
   label,
   detail,
   empty,
 }: {
   color: string;
+  textColor: string;
   label: string;
   detail: string;
   empty?: boolean;
@@ -1104,15 +1037,14 @@ function RepEndRow({
         style={{ backgroundColor: `${color}${empty ? '18' : '22'}` }}
       >
         <Text
-          className="text-xs font-bold"
-          style={{ color, opacity: empty ? 0.55 : 1, minWidth: 58, textAlign: 'center' }}
+          className="text-sm font-bold"
+          style={{ color: textColor, minWidth: 58, textAlign: 'center' }}
         >
           {label}
         </Text>
       </View>
       <AppText
-        className="min-w-0 flex-1 pt-0.5 text-xs leading-[18px]"
-        style={{ color: COLORS.inkSoft, opacity: empty ? 0.7 : 1 }}
+        className="min-w-0 flex-1 pt-0.5 text-sm leading-5 text-ink-mute"
       >
         {detail}
       </AppText>
@@ -1123,8 +1055,8 @@ function RepEndRow({
 function CalcRow({ label, value }: { label: string; value: string }) {
   return (
     <View className="flex-row items-start gap-2">
-      <Text className="w-24 text-xs font-bold text-ink-faint">{label}</Text>
-      <AppText className="min-w-0 flex-1 text-xs leading-4 text-ink-mute">{value}</AppText>
+      <Text className="w-24 text-sm font-bold text-ink-mute">{label}</Text>
+      <AppText className="min-w-0 flex-1 text-sm leading-5 text-ink-mute">{value}</AppText>
     </View>
   );
 }
@@ -1168,7 +1100,7 @@ function PaywallExitDrawer({
       backdropColor="rgba(27, 22, 18, 0.28)"
       sheetClassName="rounded-t-[28px] border-t border-rule bg-paper px-6 pt-1 shadow-sm"
       sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
-      accessibilityLabel="Continue with free access"
+      accessibilityLabel="Back to plans"
     >
       <View className={`${compact ? 'gap-3' : 'gap-4'} pb-4`}>
         <View className="flex-row items-start justify-between gap-3">
@@ -1176,7 +1108,7 @@ function PaywallExitDrawer({
             <Text className="text-xs font-bold uppercase tracking-widest text-sage">Premium is optional</Text>
             <Text
               className="mt-1 text-ink"
-              style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
+              style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body24 : TYPE_STYLES.body30) }}
             >
               Want a smaller first step?
             </Text>
@@ -1212,9 +1144,9 @@ function PaywallExitDrawer({
               </View>
               <View className="items-end">
                 <Text className="text-xl text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
-                  {PAYWALL_LIVE ? weeklyPlan.primaryPrice : weeklyOffer?.localizedPrice ?? '—'}
+                  {PAYWALL_LIVE ? 'Free' : weeklyOffer?.localizedPrice ?? '—'}
                 </Text>
-                <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>
+                {!PAYWALL_LIVE && <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>}
               </View>
             </View>
           </MotionPressable>
@@ -1232,25 +1164,25 @@ function PaywallExitDrawer({
             </MotionPressable>
           ) : null}
           <MotionPressable
-            onPress={onContinueFree}
-            accessibilityRole="button"
-            accessibilityLabel="Continue with free access"
-            className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
-          >
-            <Text className="text-sm font-bold text-ink-mute">Continue with free access</Text>
-          </MotionPressable>
-          <MotionPressable
             onPress={onReturnToPlans}
             accessibilityRole="button"
             accessibilityLabel="See annual and monthly plans"
-            className="items-center justify-center px-4 py-1"
+            className="min-h-[48px] items-center justify-center rounded-xl border border-rule bg-paper-lift px-4 py-3"
           >
-            <Text className="text-sm font-bold text-ink-faint">See annual and monthly plans</Text>
+            <Text className="text-sm font-bold text-ink-mute">See annual and monthly plans</Text>
+          </MotionPressable>
+          <MotionPressable
+            onPress={onContinueFree}
+            accessibilityRole="button"
+            accessibilityLabel="Continue with free access"
+            className="min-h-[48px] items-center justify-center px-4 py-1"
+          >
+            <Text className="text-sm font-bold text-ink-mute">Continue with free access</Text>
           </MotionPressable>
         </View>
 
         <Text className="text-center text-xs leading-4 text-ink-faint">
-          {copy.exitFootnote}
+          {onChooseWeekly ? copy.exitFootnote : 'Continue with free access, or review the available plans.'}
         </Text>
       </View>
     </DraggableSheet>
@@ -1379,7 +1311,7 @@ function TrialConfirmationStep({
 
       <Text
         className="text-ink"
-        style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
+        style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32), paddingBottom: 2 }}
       >
         {copy.confirmationTitle}
       </Text>
@@ -1544,75 +1476,211 @@ function TrainingProfileCell({
 
 // ─── Rhythm Screen Controls ───────────────────────────────────────────────────
 
-function FrequencySlider({
+function FrequencyPicker({
   value,
   onChange,
 }: {
   value: number | null;
-  onChange: (v: number) => void;
+  onChange: (value: number) => void;
 }) {
+  const { width } = useWindowDimensions();
   const days = value ?? 3;
   const label = days === 7 ? 'Daily' : `${days}× / week`;
+  const optionGapClass = width < 360 ? 'gap-[3px]' : 'gap-2';
+
   return (
     <View>
-      <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-sm text-ink-mute">1× / week</Text>
-        <Text className="text-lg font-bold text-ember">{label}</Text>
-        <Text className="text-sm text-ink-mute">Daily</Text>
+      <View className="mb-3 flex-row items-center">
+        <Text className="flex-1 text-sm text-ink-mute">1× / week</Text>
+        <Text className="flex-1 text-center text-base font-bold text-ink">{label}</Text>
+        <Text className="flex-1 text-right text-sm text-ink-mute">Daily</Text>
       </View>
-      <RNSlider
-        minimumValue={1}
-        maximumValue={7}
-        step={1}
-        value={days}
-        onValueChange={(v) => onChange(Math.round(v))}
-        minimumTrackTintColor={EMBER}
-        maximumTrackTintColor={RULE}
-        thumbTintColor={EMBER}
-        style={{ marginHorizontal: -8 }}
-      />
-      <View className="mt-1 flex-row justify-between px-1">
-        {[1, 2, 3, 4, 5, 6, 7].map(d => (
-          <Text
-            key={d}
-            className="text-xs"
-            style={{ color: days === d ? EMBER : COLORS.ruleSoft, fontWeight: days === d ? '700' : '400' }}
-          >
-            {d}
-          </Text>
-        ))}
+      <View className={`flex-row ${optionGapClass}`}>
+        {[1, 2, 3, 4, 5, 6, 7].map(day => {
+          const selected = days === day;
+          const optionLabel = `${day}× / week`;
+          return (
+            <MotionPressable
+              key={day}
+              testID={`frequency-option-${day}`}
+              onPress={() => onChange(day)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={optionLabel}
+              accessibilityState={{ selected }}
+              className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${selected ? 'bg-ember' : 'bg-paper-lift'}`}
+            >
+              <Text className={`text-base font-medium ${selected ? 'text-paper' : 'text-ink'}`}>{day}</Text>
+            </MotionPressable>
+          );
+        })}
       </View>
     </View>
   );
 }
 
-function TrainingTimeSlider({
-  value,
-  onChange,
-}: {
-  value: string | undefined;
-  onChange: (v: string) => void;
-}) {
-  const date = new Date();
-  if (value) {
-    const [h, m] = value.split(':').map(Number);
-    date.setHours(h, m, 0, 0);
-  } else {
-    date.setHours(9, 0, 0, 0);
-  }
+function TrainingTimeRow({ value, onPress }: { value: string | null | undefined; onPress: () => void }) {
   return (
-    <DateTimePicker
-      value={date}
-      mode="time"
-      display="spinner"
-      minuteInterval={15}
-      onChange={(_, d) => {
-        if (!d) return;
-        const h = d.getHours().toString().padStart(2, '0');
-        const m = d.getMinutes().toString().padStart(2, '0');
-        onChange(`${h}:${m}`);
-      }}
-    />
+    <MotionPressable
+      testID="onboarding-reminder-row"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={value === null ? 'No morning training reminder' : `Training reminder ${formatTrainingTime(value)}`}
+      accessibilityHint="Choose an optional time for your training reminder."
+      className="mt-4 min-h-[52px] flex-row items-center justify-between rounded-xl bg-paper-lift px-4"
+    >
+      <Text className="text-base text-ink">{value === null ? 'No morning training reminder' : formatTrainingTime(value)}</Text>
+      <ChevronRight size={20} color={COLORS.inkSoft} strokeWidth={2} />
+    </MotionPressable>
+  );
+}
+
+function parseTrainingTime(value?: string): Date {
+  const date = new Date();
+  const match = value?.match(/^([0-9]{1,2}):([0-9]{2})$/);
+  const hours = match ? Number(match[1]) : 9;
+  const minutes = match ? Number(match[2]) : 0;
+  if (hours > 23 || minutes > 59) {
+    date.setHours(9, 0, 0, 0);
+  } else {
+    date.setHours(hours, minutes, 0, 0);
+  }
+  return date;
+}
+
+function serializeTrainingTime(date: Date): string {
+  return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+}
+
+function isValidTrainingTime(value: string): boolean {
+  const match = value.match(/^([0-9]{2}):([0-9]{2})$/);
+  if (!match) return false;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours <= 23 && minutes <= 59 && minutes % 15 === 0;
+}
+
+function formatTrainingTime(value?: string): string {
+  if (!value) return formatReminderTime();
+  const [hours, minutes] = value.split(':').map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours > 23 || minutes > 59) return 'Not set';
+  const hour = hours % 12 || 12;
+  const meridiem = hours >= 12 ? 'PM' : 'AM';
+  return `${hour}:${minutes.toString().padStart(2, '0')} ${meridiem}`;
+}
+
+function TrainingTimePickerSheet({
+  visible,
+  value,
+  onCancel,
+  onSave,
+}: {
+  visible: boolean;
+  value: string | null | undefined;
+  onCancel: () => void;
+  onSave: (value: string | null) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const compact = height < 760;
+  const [draftTime, setDraftTime] = useState(() => parseTrainingTime(value ?? undefined));
+  const [webDraftTime, setWebDraftTime] = useState(() => serializeTrainingTime(parseTrainingTime(value ?? undefined)));
+  const [noReminder, setNoReminder] = useState(value === null);
+
+  useEffect(() => {
+    if (!visible) return;
+    setDraftTime(parseTrainingTime(value ?? undefined));
+    setWebDraftTime(serializeTrainingTime(parseTrainingTime(value ?? undefined)));
+    setNoReminder(value === null);
+  }, [visible, value]);
+
+  return (
+    <DraggableSheet
+      visible={visible}
+      onClose={onCancel}
+      accessibilityLabel="Dismiss reminder picker"
+      backdropColor="rgba(30, 23, 20, 0.46)"
+      sheetClassName="rounded-t-[24px] border-t border-rule bg-paper-lift px-5 pt-1"
+      sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
+      grip={(
+        <View className="flex-row items-center justify-between border-b border-rule px-1 pb-3 pt-2">
+          <MotionPressable
+            testID="reminder-picker-cancel"
+            onPress={onCancel}
+            accessibilityRole="button"
+            hitSlop={8}
+            className="min-h-11 w-14 justify-center"
+          >
+            <Text className="text-base text-ember">Cancel</Text>
+          </MotionPressable>
+          <Text className="min-w-0 flex-1 text-center text-base font-semibold text-ink">
+            When do you usually start?
+          </Text>
+          <MotionPressable
+            testID="reminder-picker-save"
+            onPress={() => onSave(noReminder ? null : Platform.OS === 'web' ? webDraftTime : serializeTrainingTime(draftTime))}
+            accessibilityRole="button"
+            disabled={!noReminder && Platform.OS === 'web' && !isValidTrainingTime(webDraftTime)}
+            hitSlop={8}
+            className="min-h-11 w-14 items-end justify-center"
+          >
+            <Text className={`text-base font-semibold ${!noReminder && Platform.OS === 'web' && !isValidTrainingTime(webDraftTime) ? 'text-ink-faint' : 'text-ember'}`}>Save</Text>
+          </MotionPressable>
+        </View>
+      )}
+    >
+      <View testID="reminder-picker-sheet" className="px-1">
+        <MotionPressable
+          testID="reminder-picker-no-reminder"
+          onPress={() => setNoReminder(selected => !selected)}
+          accessibilityRole="button"
+          accessibilityLabel="No morning training reminder"
+          accessibilityState={{ selected: noReminder }}
+          className="mt-4 min-h-12 flex-row items-center justify-between rounded-xl bg-paper px-4"
+        >
+          <Text className="text-base text-ink">No morning training reminder</Text>
+          <View
+            className={`h-6 w-6 items-center justify-center rounded-full border-2 ${noReminder ? 'bg-ember' : 'bg-transparent'}`}
+            style={{ borderColor: noReminder ? EMBER : '#6a625e' }}
+          >
+            {noReminder ? <Check size={14} color="#fff" strokeWidth={2.8} /> : null}
+          </View>
+        </MotionPressable>
+        <Text className="mt-2 text-xs leading-5 text-ink-mute">Other nudges are unaffected.</Text>
+        <View className="my-3 h-px bg-rule" />
+        {Platform.OS === 'web' ? (
+          <View className="items-center py-4">
+            <Text className="text-sm font-semibold text-ink">Choose a time</Text>
+            <TextField
+              value={webDraftTime}
+              onChangeText={nextTime => {
+                setWebDraftTime(nextTime);
+                setNoReminder(false);
+              }}
+              placeholder="09:00"
+              keyboardType="default"
+              accessibilityLabel="Training reminder time"
+              maxLength={5}
+              className="mt-2 w-36 text-center"
+            />
+            <Text className="mt-2 text-xs text-ink-mute">24-hour time, in 15-minute steps.</Text>
+          </View>
+        ) : (
+          <DateTimePicker
+            value={draftTime}
+            mode="time"
+            display="spinner"
+            minuteInterval={15}
+            onChange={(_, nextTime) => {
+              if (!nextTime) return;
+              setDraftTime(nextTime);
+              setNoReminder(false);
+            }}
+            style={{ height: compact ? 144 : 154, alignSelf: 'stretch' }}
+          />
+        )}
+      </View>
+    </DraggableSheet>
   );
 }
 
@@ -1735,7 +1803,13 @@ function GuidedRep({
     transform: [{ translateY: (1 - ctaReveal.value) * 8 }],
   }));
   useEffect(() => {
-    if (phase !== 'returned' || reduceMotion) return;
+    if (phase !== 'returned') return;
+    if (reduceMotion) {
+      // The preference resolves asynchronously, so explicitly sync both gates to the final state.
+      ctaReveal.value = 1;
+      setCtaReady(true);
+      return;
+    }
     ctaReveal.value = withDelay(1300, withTiming(1, { duration: 400, easing: Easing.out(Easing.cubic) }));
     const id = setTimeout(() => setCtaReady(true), 1300);
     return () => clearTimeout(id);
@@ -1778,7 +1852,7 @@ function GuidedRep({
     if (phase !== 'urge') return;
     const easeOut = Easing.bezier(0.23, 1, 0.32, 1);
     if (reduceMotion) {
-      repDim.value = 0.4;
+      repDim.value = 0.75;
       banner.value = 1;
       flash.value = 0.08; // gentle persistent tint, no flash motion
       return;
@@ -1788,7 +1862,7 @@ function GuidedRep({
       withTiming(0.94, { duration: 90, easing: easeOut }),
       withTiming(1.0, { duration: 260, easing: easeOut }),
     );
-    repDim.value = withTiming(0.4, { duration: 340, easing: easeOut });
+    repDim.value = withTiming(0.75, { duration: 340, easing: easeOut });
     // The urge floods in, then settles to a faint tint that stays for the beat.
     flash.value = withSequence(
       withTiming(0.22, { duration: 140, easing: easeOut }),
@@ -1871,7 +1945,7 @@ function GuidedRep({
           <Text className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Warm-up</Text>
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.display32, paddingBottom: 2 }}
+            style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...TYPE_STYLES.display32, paddingBottom: 2 }}
           >
             {"Let's do your first\nrep together."}
           </Text>
@@ -1927,20 +2001,15 @@ function GuidedRep({
               up top, no dead gap. The copy names what's happening: a distraction pulling you off. */}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
             <Animated.View style={[bannerStyle, { alignItems: 'center', marginBottom: 26 }]}>
-              <View className="flex-row items-center justify-center gap-2">
-                <HeartCrack size={18} color={EMBER} strokeWidth={2.2} />
-                <Text className="text-xs font-semibold uppercase tracking-wide text-ember">An urge hit</Text>
-              </View>
-              <Text className="mt-2 max-w-[300px] text-center text-xl font-semibold leading-7 text-ink">
-                A distraction is pulling you off your rep.
-              </Text>
-              <Text className="mt-1.5 text-center text-sm leading-5 text-ink-mute">
-                Right now it's {primaryRoute}.
+              <Text className="text-center text-2xl font-semibold text-ink">An urge hit</Text>
+              <Text className="mt-2 max-w-[300px] text-center text-sm leading-5 text-ink-mute">
+                {primaryRoute} is pulling you away from your rep.
               </Text>
             </Animated.View>
 
             {/* The calm rep, now dimmed and jolted: it destabilizes but does not vanish. */}
             <Animated.View
+              testID="guided-urge-timer"
               style={[ringJoltStyle, repDimStyle, { width: 300, height: 300, alignItems: 'center', justifyContent: 'center' }]}
             >
               <GuidedProgressRing elapsed={elapsed} targetSeconds={GUIDED_REP_TARGET} haloPhase={haloPhase} />
@@ -1953,15 +2022,11 @@ function GuidedRep({
             </Animated.View>
           </View>
 
-          {/* The teachable move: recognize the pull, choose to surf it. In the tutorial this is the
-              focal point, so the button is filled and arrowed, not the subtle ghost of the live timer. */}
+          {/* The filled action makes the tutorial's next step clear. */}
           <View style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
-            <Text className="mb-2 text-center text-sm leading-6 text-ink-mute">
-              Press this when you feel the pull.
+            <Text className="mb-3 text-center text-sm leading-6 text-ink-mute">
+              When you feel the pull, tap below.
             </Text>
-            <View className="mb-1 items-center">
-              <ChevronDown size={22} color={EMBER} strokeWidth={2.6} />
-            </View>
             <Animated.View style={escapePulseStyle}>
               <MotionPressable
                 onPress={startSurf}
@@ -2043,28 +2108,23 @@ function GuidedRep({
       )}
 
       {phase === 'returned' && (
-        <Animated.View style={[enterStyle, { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }]}>
-          <View className="mb-5 h-16 w-16 items-center justify-center rounded-full bg-sage/15">
-            <Check size={30} color={SAGE} strokeWidth={2.4} />
-          </View>
-          <Text
-            className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...TYPE_STYLES.body24Loose }}
-          >
-            You came back.
-          </Text>
-          <AppText className="mt-3 max-w-[300px] text-center text-sm leading-5 text-ink-mute">
-            That's the loop. We'll count the real one when you start training.
-          </AppText>
-          {/* Leveling hook: ties the rep just done to the payoff. The next screen's Focus Tank pays it off. */}
-          <View className="mt-5 max-w-[320px] flex-row items-start gap-2.5 rounded-2xl border border-rule bg-paper-lift px-4 py-3">
-            <TrendingUp size={18} color={EMBER} strokeWidth={2} />
-            <AppText className="min-w-0 flex-1 text-sm leading-[19px] text-ink-mute">
-              A training rep you finish, or come back to, levels you up.
+        <Animated.View testID="guided-return-ack" style={[enterStyle, { flex: 1, paddingHorizontal: 12 }]}>
+          <View className="flex-1 items-center justify-center">
+            <View className="mb-6 h-20 w-20 items-center justify-center rounded-full bg-sage/15">
+              <RotateCcw size={38} color={SAGE} strokeWidth={1.9} />
+            </View>
+            <Text
+              className="text-center text-ink"
+              style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', fontSize: 34, lineHeight: 40 }}
+            >
+              You came back.
+            </Text>
+            <AppText className="mt-3 max-w-[300px] text-center text-base leading-6 text-ink-mute">
+              That's the loop. We'll count the real one when you start training.
             </AppText>
           </View>
           <Animated.View
-            style={[ctaRevealStyle, { width: '100%', maxWidth: 320, marginTop: 28 }]}
+            style={[ctaRevealStyle, { width: '100%', maxWidth: 320, alignSelf: 'center' }]}
             pointerEvents={ctaReady ? 'auto' : 'none'}
           >
             <Button onPress={onComplete}>Continue</Button>
@@ -2310,7 +2370,7 @@ function WelcomeHero({ reduceMotion }: { reduceMotion: boolean }) {
         <Animated.View style={headlineStyle} className="items-center">
           <Text
             className="text-center text-ink"
-            style={{ fontFamily: DISPLAY_FONT_BOLD, ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32) }}
+            style={{ fontFamily: ONBOARDING_HEADING_FONT, fontWeight: '700', ...(compact ? TYPE_STYLES.body30 : TYPE_STYLES.display32) }}
           >
             {'Focus is a muscle.\nTrain it like one.'}
           </Text>

@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { commitOwnerChangeAfterCleanup, createCloudSyncAuthorization } from '../src/supabase/cloudSyncAuthorization';
 import { mergeState as mergeSignInState } from '../src/supabase/merge';
 import { createPersistenceBarrier } from '../src/shared/lib/persistenceBarrier';
+import { awaitPendingPlanSaves } from '../src/shared/lib/pendingPlanSaves';
 import { createRepSaveHarness } from './repSaveHarness';
 import { hydrateUserStateForApp } from '../src/shared/lib/userStateHydration';
 import {
@@ -189,6 +190,7 @@ function createHarness(options: Options = {}): any {
     processPendingAuthCallbacksRef: ref<() => void>(() => {}),
     authFlowGenerationRef: ref(0),
     signInTokenRef: ref(0),
+    pendingPlanSavesRef: ref(new Set<Promise<void>>()),
     incomingPrimaryWriteRef: ref<{ token: number } | null>(null),
     persistenceBarrierRef: ref(barrier),
     userStateRef: ref<any>(previousState),
@@ -332,6 +334,7 @@ function createHarness(options: Options = {}): any {
     pendingSessionFromTomorrowsTaskRef: refs.pendingSessionFromTomorrowsTaskRef,
     setPendingSession: noop,
     setPlanDraft: noop,
+    setPlanRepDraft: noop,
     setScreen: recordSetter('screen'),
     processPendingAuthCallbacksRef: refs.processPendingAuthCallbacksRef,
     isAccountBoundarySessionCurrent,
@@ -346,6 +349,8 @@ function createHarness(options: Options = {}): any {
     clearActiveRepForAccountBoundary,
     cancelTrialReminderAfterAccountChange: noop,
     persistenceBarrierRef: refs.persistenceBarrierRef,
+    pendingPlanSavesRef: refs.pendingPlanSavesRef,
+    awaitPendingPlanSaves,
     ownerIdRef: refs.ownerIdRef,
     userStateRef: refs.userStateRef,
     archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),
@@ -383,6 +388,8 @@ function createHarness(options: Options = {}): any {
     authFlowGenerationRef: refs.authFlowGenerationRef,
     isAccountBoundaryInProgress,
     signInTokenRef: refs.signInTokenRef,
+    pendingPlanSavesRef: refs.pendingPlanSavesRef,
+    awaitPendingPlanSaves,
     incomingPrimaryWriteRef: refs.incomingPrimaryWriteRef,
     getSyncUserId,
     console: { warn: (...args: unknown[]) => events.push(`warn:${args.map(a => (a instanceof Error ? a.message : String(a))).join(' ')}`) },
@@ -566,13 +573,13 @@ test('same-owner sign-in queued behind a held rep save preserves the rep and a c
   assert.ok(h.events.includes('status:syncing'));
   assert.strictEqual(signInSettled, false, 'sign-in must wait while the rep save is held');
   assert.strictEqual(h.refs.activeRepGenerationRef.current, 0);
-  const publishUserState = appRootCallback('publishUserState', {
+  const setUserStateAndRef = appRootCallback('setUserStateAndRef', {
     userStateRef: h.refs.userStateRef,
     setUserStateRaw: (state: unknown) => { h.refs.userStateRef.current = state; },
   });
   const setUserState = appRootCallback('setUserState', {
     userStateRef: h.refs.userStateRef,
-    publishUserState,
+    setUserStateAndRef,
     prepareUserState: (_previous: unknown, next: unknown) => next,
   });
   let tagExpression: ts.Expression | undefined;

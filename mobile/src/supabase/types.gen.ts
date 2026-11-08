@@ -213,6 +213,63 @@ export type Database = {
         }
         Relationships: []
       }
+      planned_reps: {
+        Row: {
+          id: string
+          user_id: string
+          day_key: string
+          local_time: string | null
+          goal: string
+          duration_minutes: number
+          mode: string
+          depth: string
+          category: string | null
+          predicted_escape_route: string | null
+          reminder_enabled: boolean | null
+          created_at_ms: number
+          client_updated_at: number
+          deleted_at: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          user_id: string
+          day_key: string
+          local_time?: string | null
+          goal: string
+          duration_minutes: number
+          mode: string
+          depth: string
+          category?: string | null
+          predicted_escape_route?: string | null
+          reminder_enabled?: boolean | null
+          created_at_ms: number
+          client_updated_at: number
+          deleted_at?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          day_key?: string
+          local_time?: string | null
+          goal?: string
+          duration_minutes?: number
+          mode?: string
+          depth?: string
+          category?: string | null
+          predicted_escape_route?: string | null
+          reminder_enabled?: boolean | null
+          created_at_ms?: number
+          client_updated_at?: number
+          deleted_at?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       session_tombstones: {
         Row: {
           created_at: string
@@ -243,6 +300,8 @@ export type Database = {
           actual_escape_route: string | null
           actual_escape_routes: Json | null
           category: string | null
+          scheduled_rep_id: string | null
+          plan_reference: Json | null
           client_updated_at: number
           created_at: string
           depth: string | null
@@ -276,6 +335,8 @@ export type Database = {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
           category?: string | null
+          scheduled_rep_id?: string | null
+          plan_reference?: Json | null
           client_updated_at?: number
           created_at?: string
           depth?: string | null
@@ -307,6 +368,8 @@ export type Database = {
         Update: {
           actual_escape_route?: string | null
           actual_escape_routes?: Json | null
+          scheduled_rep_id?: string | null
+          plan_reference?: Json | null
           category?: string | null
           client_updated_at?: number
           created_at?: string
@@ -364,6 +427,7 @@ export type Database = {
         Returns: number
       }
       upsert_sessions_lww: { Args: { p_sessions: Json }; Returns: number }
+      upsert_planned_reps_lww: { Args: { p_planned_reps: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never
@@ -508,5 +572,7 @@ export type SessionTombstoneRow = Tables<'session_tombstones'>;
 export type SessionTombstoneInsert = TablesInsert<'session_tombstones'>;
 export type CategoryRow = Tables<'rep_categories'>;
 export type CategoryInsert = TablesInsert<'rep_categories'>;
+export type PlannedRepRow = Tables<'planned_reps'>;
+export type PlannedRepInsert = TablesInsert<'planned_reps'>;
 export type ProfileRow = Tables<'profiles'>;
 export type ProfileInsert = TablesInsert<'profiles'>;

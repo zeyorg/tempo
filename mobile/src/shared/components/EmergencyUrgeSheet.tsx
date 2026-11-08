@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { ESCAPE_ROUTES } from '../constants/session';
 import { EscapeRoute, UserPreferences } from '../types';
 import { MotionPressable } from './MotionPressable';
 import { DISPLAY_FONT, TYPE_STYLES } from '../lib/fonts';
-import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
+import { DraggableSheet } from './DraggableSheet';
 
 const EMERGENCY_BREATH_DURATION_MS = 2000;
 const EMERGENCY_URGE_SECONDS = 30;
@@ -35,6 +36,8 @@ export function EmergencyUrgeSheet({
   onCancel: () => void;
 }) {
   const reduceMotion = useReducedMotionPreference();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const initial: EscapeRoute = defaultRoute && defaultRoute !== 'None' ? defaultRoute : 'Phone';
   const [route, setRoute] = useState<EscapeRoute>(initial);
   const [seconds, setSeconds] = useState(EMERGENCY_URGE_SECONDS);
@@ -102,14 +105,13 @@ export function EmergencyUrgeSheet({
   const customOtherLabel = preferences?.customDefaultEscapeRoute?.trim() || 'Other';
 
   return (
-    <BottomSheet
-      index={visible ? 0 : -1}
-      enableDynamicSizing
-      enablePanDownToClose
-      backgroundStyle={{ backgroundColor: '#fbfaf7' }}
+    <DraggableSheet
+      visible={visible}
       onClose={onCancel}
+      presentInModal
+      sheetStyle={{ backgroundColor: '#fdf8f0', borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
     >
-      <BottomSheetView style={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+      <ScrollView style={{ maxHeight: Math.max(0, height - insets.top - 60) }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(24, insets.bottom + 12) }}>
         <View className="mb-3 flex-row items-center justify-between">
           <Text className="text-lg font-bold text-ink">Emergency urge</Text>
           <MotionPressable onPress={onCancel} className="rounded-lg border border-rule px-3 py-1" accessibilityRole="button">
@@ -161,7 +163,7 @@ export function EmergencyUrgeSheet({
             {surfReady ? 'Save the win' : `Save urge${elapsed > 0 ? ` · ${elapsed}s` : ''}`}
           </Text>
         </MotionPressable>
-      </BottomSheetView>
-    </BottomSheet>
+      </ScrollView>
+    </DraggableSheet>
   );
 }

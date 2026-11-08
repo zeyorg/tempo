@@ -42,25 +42,24 @@ export function compute({ frequency, focusGoal, escapeRoutes }: ArchetypeInput):
 
   // Archetype: deterministic mapping
   // "Other" carries no signal — only named routes drive the label.
-  const hasNamedRoutes = quickCount + mindCount + workCount > 0;
+
   let label: FocusArchetypeLabel;
   let blurb: string;
 
   if (quickCount >= 1 && quickCount >= mindCount && quickCount >= workCount) {
     label = 'Quick-Slip';
-    blurb = 'Most urges arrive in the first 6 minutes. Phone-driven exits are your signature escape route.';
+    blurb = 'You selected a digital escape route. Practice noticing the urge and returning to your rep.';
   } else if (mindCount >= 1 && mindCount >= quickCount && mindCount >= workCount) {
     label = 'Mind-Wanderer';
-    blurb = 'Your urges often start as fatigue or anxiety. The drift pulls focus before you notice it.';
+    blurb = 'You selected an internal escape route. Practice noticing the urge and returning to your rep.';
   } else if (workCount >= 1 && workCount >= quickCount && workCount >= mindCount) {
     label = 'Steady-Climber';
-    blurb = 'Your escapes tend to feel productive. Email and task switches are the hardest urges to catch.';
+    blurb = 'You selected a work-related escape route. Practice noticing the urge and returning to your rep.';
   } else {
     label = 'Scattered-Starter';
-    // "Other only" or no named routes — don't treat this as a failure state
-    blurb = hasNamedRoutes
-      ? 'Your urge pattern is still forming. A few reps will reveal your signature drift.'
-      : 'Your escape is personal. Tempo will learn your drift pattern from your first few reps.';
+    blurb = routes.includes('Other')
+      ? 'Your escape route is personal. Use your reps to notice what pulls you away.'
+      : 'Use your reps to notice what pulls you away.';
   }
 
   return { label, baselineScore, projectedReturns, blurb };

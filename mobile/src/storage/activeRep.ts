@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { PersistedActiveRep } from '../shared/lib/activeRepPersistence';
+import { isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import {
   assertNoPendingDeletion,
   ACCOUNT_RESET_PENDING_KEY,
@@ -68,6 +69,7 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
     (value.ownerId === undefined || value.ownerId === null || typeof value.ownerId === 'string') &&
     (value.screen === 'timer' || value.screen === 'rate') &&
     isRecord(value.sessionConfig) &&
+    (value.sessionConfig.planReference === undefined || isValidSessionPlanReference(value.sessionConfig.planReference)) &&
     // null is how NaN or Infinity serializes; HEAD resumed it via the startTime ?? savedAt fallback.
     (value.sessionConfig.startTime === undefined || isNullableFiniteNumber(value.sessionConfig.startTime)) &&
     (value.sessionConfig.parkedThoughts === undefined || isParkedThoughts(value.sessionConfig.parkedThoughts)) &&

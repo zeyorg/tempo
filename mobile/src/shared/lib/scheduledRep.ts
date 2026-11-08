@@ -1,6 +1,20 @@
-import { ScheduledRep, SessionData } from '../types';
+import { ScheduledRep, SessionData, SessionMode } from '../types';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+/** The single intensity scale both scheduled-rep editors offer. */
+export type ScheduledRepIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
+
+export const SCHEDULED_REP_INTENSITY_STOPS: ReadonlyArray<{
+  stop: ScheduledRepIntensity;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+}> = [
+  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
+  { stop: 'Light', mode: 'Light', depth: 'Deep' },
+  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
+  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
+];
 
 // Exact timestamp (ms) of `rep`'s currently-active occurrence, checking both
 // today's and yesterday's calendar-day slot so a late-night schedule's 0-60
@@ -91,6 +105,43 @@ export function removeScheduledRep(reps: ScheduledRep[], id: string | null): Sch
   if (!id) return reps;
   if (!reps.some(rep => rep.id === id)) return reps;
   return reps.filter(rep => rep.id !== id);
+}
+
+/** The earliest date a series may claim for `weekday`, never before the series itself. */
+export function getScheduledRepWeekdayStart(rep: ScheduledRep, weekday: number, todayDayKey: string): string {
+  const seriesStart = rep.startsOnDayKey ?? todayDayKey;
+  const weekdayStart = rep.weekdayStartsOn?.[String(weekday)];
+  return weekdayStart !== undefined && weekdayStart > seriesStart ? weekdayStart : seriesStart;
+}
+
+/**
+ * Keep each weekday's history honest when a series is edited. A day added now
+ * starts now, a day the series already had keeps its existing history, and a
+ * removed day forgets its stamp so re-adding it later starts fresh.
+ */
+export function withScheduledRepWeekdayStarts(
+  previous: ScheduledRep | undefined,
+  next: ScheduledRep,
+  todayDayKey: string,
+): ScheduledRep {
+  if (!previous) return next;
+  const hadDay = new Set(previous.daysOfWeek);
+  const starts: Record<string, string> = {};
+  for (const day of next.daysOfWeek) {
+    const key = String(day);
+    const kept = previous.weekdayStartsOn?.[key];
+    if (kept !== undefined) starts[key] = kept;
+    else if (!hadDay.has(day)) starts[key] = todayDayKey;
+  }
+  if (Object.keys(starts).length === 0) {
+    if (next.weekdayStartsOn === undefined) return next;
+    const { weekdayStartsOn: _removed, ...rest } = next;
+    return rest;
+  }
+  const existing = next.weekdayStartsOn ?? {};
+  const alreadyCurrent = Object.keys(starts).length === Object.keys(existing).length &&
+    Object.keys(starts).every(key => existing[key] === starts[key]);
+  return alreadyCurrent ? next : { ...next, weekdayStartsOn: starts };
 }
 
 export function formatScheduledRepTime(rep: ScheduledRep): string {

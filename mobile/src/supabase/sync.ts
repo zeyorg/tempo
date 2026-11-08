@@ -3,6 +3,8 @@ import { supabase, isSupabaseConfigured } from './client';
 import {
   categoryToRow,
   rowToCategory,
+  plannedRepToRow,
+  rowToPlannedRep,
   sessionToRow,
   sessionTombstoneToRow,
   rowToSession,
@@ -10,7 +12,7 @@ import {
   stateToProfile,
   profileToState,
 } from './mapper';
-import { CategoryRow, SessionRow, SessionTombstoneRow, ProfileRow } from './types.gen';
+import { CategoryRow, SessionRow, SessionTombstoneRow, ProfileRow, PlannedRepRow } from './types.gen';
 import { mergeState } from './merge';
 import type { CacheOwner } from '../storage/userStateStore';
 
@@ -52,6 +54,25 @@ export function invalidateCloudSyncAuthorization(): void {
 
 type IdentifiedPull = { remote: UserState; userId: string };
 
+async function pullPlannedReps(userId: string, pullGeneration: number): Promise<PlannedRepRow[] | null> {
+  const rows: PlannedRepRow[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    if (generation !== pullGeneration || await getSyncUserId() !== userId || generation !== pullGeneration) return null;
+    let query = supabase.from('planned_reps').select('*').eq('user_id', userId).order('id', { ascending: true }).limit(1000);
+    if (cursor !== undefined) query = query.gt('id', cursor);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    if (generation !== pullGeneration) return null;
+    if (!data) throw new Error('Cloud planned reps pull returned no data.');
+    if (data.length === 0) return rows;
+    const lastId = data[data.length - 1].id;
+    if (cursor !== undefined && lastId === cursor) throw new Error('Cloud planned reps pagination did not advance.');
+    rows.push(...data);
+    cursor = lastId;
+  }
+}
+
 async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
   const pullGeneration = ++generation;
   const userId = await getSyncUserId();
@@ -62,6 +83,7 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
     { data: sessionRows, error: sessionsError },
     { data: tombstoneRows, error: tombstonesError },
     { data: categoryRows, error: categoriesError },
+    plannedRepRows,
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     // Explicit order: without it Postgres may return rows in any order, and
@@ -69,6 +91,7 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
     supabase.from('sessions').select('*').eq('user_id', userId).order('start_time', { ascending: true }),
     supabase.from('session_tombstones').select('*').eq('user_id', userId).order('deleted_at', { ascending: true }),
     supabase.from('rep_categories').select('*').eq('user_id', userId).order('sort_order', { ascending: true }),
+    pullPlannedReps(userId, pullGeneration),
   ]);
 
   // Treat a read error as "unknown", not "empty cloud", so the caller keeps
@@ -83,6 +106,7 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
     );
   }
 
+  if (!plannedRepRows) return null;
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession: Partial<Omit<UserState, 'sessions'>> = profile
     ? profileToState(profile as ProfileRow)
@@ -98,6 +122,7 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
     repCategories: categoryRows && categoryRows.length > 0
       ? categoryRows.map(row => rowToCategory(row as CategoryRow))
       : nonSession.repCategories,
+    plannedReps: (plannedRepRows ?? []).map(row => rowToPlannedRep(row as PlannedRepRow)),
   };
   return { remote, userId };
 }
@@ -143,6 +168,14 @@ async function performPush(state: UserState, ownerId: string): Promise<void> {
     const rows = state.repCategories.map(category => ({ ...categoryToRow(category), user_id: userId }));
     const { error } = await runWithTransactionRetry(() =>
       supabase.rpc('upsert_rep_categories_lww', { p_categories: rows })
+    );
+    if (error) throw new Error(error.message);
+  }
+
+  if (state.plannedReps && state.plannedReps.length > 0) {
+    const rows = state.plannedReps.map(record => ({ ...plannedRepToRow(record), user_id: userId }));
+    const { error } = await runWithTransactionRetry(() =>
+      supabase.rpc('upsert_planned_reps_lww', { p_planned_reps: rows })
     );
     if (error) throw new Error(error.message);
   }

@@ -1,9 +1,10 @@
 import { Platform } from 'react-native';
-import { ScheduledRep, UserState } from '../types';
+import { PlannedRep, ScheduledRep, SessionData, UserState } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
 import { clearPendingRecurringCancels, recordPendingRecurringCancel, sweepPendingRecurringCancels } from './pendingNativeCancels';
+import { reconcilePlanReminderFamilyWith } from './planReminders';
 
 let cached: any = null;
 let loadingNotifications: Promise<any> | null = null;
@@ -166,11 +167,13 @@ function parseTrainingTime(trainingTime?: string): { hour: number; minute: numbe
   return { hour, minute };
 }
 
-function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[], trainingTime?: string) {
+function dailyReminderRequests(N: any, trainedRange: number, trainingDays?: number[], trainingTime?: string, morningReminderEnabled?: boolean) {
   const days = normalizeTrainingDays(trainingDays);
   const morningTime = parseTrainingTime(trainingTime);
   const requests = days.flatMap(day =>
-    DAILY_NUDGES.map(nudge => ({
+    // The morning nudge is its own opt-in; keeping it out leaves the other
+    // daily nudges untouched (TEM-274 reminder controls).
+    DAILY_NUDGES.filter(nudge => morningReminderEnabled !== false || nudge.slot !== 'morning').map(nudge => ({
       identifier: `${DAILY_REMINDER_PREFIX}${nudge.slot}-${day}`,
       content: { title: nudge.title, body: nudge.body(trainedRange) },
       trigger: {
@@ -286,6 +289,7 @@ export async function scheduleDailyReminders(
   trainingDays?: number[],
   trainingTime?: string,
   generation = reminderGeneration,
+  morningReminderEnabled?: boolean,
 ): Promise<boolean> {
   if (Platform.OS === 'web') return true;
   const N = await getNotifs();
@@ -297,7 +301,7 @@ export async function scheduleDailyReminders(
     return false;
   }
   try {
-    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
+    for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime, morningReminderEnabled)) {
       if (!await scheduleCurrentReminder(N, request, generation)) return false;
     }
   } catch {
@@ -324,6 +328,7 @@ export async function scheduleRepReminders(
   trainingTime?: string,
   isCurrent?: () => boolean,
   generation = reminderGeneration,
+  morningReminderEnabled?: boolean,
 ): Promise<boolean> {
   if (Platform.OS === 'web') return true;
   const N = await getNotifs();
@@ -338,7 +343,7 @@ export async function scheduleRepReminders(
   }
   try {
     if (trainedRange) {
-      for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime)) {
+      for (const request of dailyReminderRequests(N, trainedRange, trainingDays, trainingTime, morningReminderEnabled)) {
         if (isCurrent && !isCurrent()) return false;
         if (!await scheduleCurrentReminder(N, request, generation, isCurrent)) return false;
       }
@@ -560,6 +565,8 @@ async function cancelReminderScope(prefixes: string[]): Promise<boolean> {
 }
 
 export async function cancelAllReminders(): Promise<boolean> {
+  // The one-off plan family is cancelled by the plan reconciliation itself so
+  // it can confirm removal and remain independently retryable.
   return cancelReminderScope([DAILY_REMINDER_PREFIX, REP_REMINDER_PREFIX]);
 }
 
@@ -586,40 +593,102 @@ function queueReminderReconciliation<T>(operation: () => Promise<T>): Promise<T>
   return result;
 }
 
-type ReminderPreferences = { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string } | undefined;
+type ReminderPreferences = { notificationsEnabled?: boolean; scheduledReps?: ScheduledRep[]; trainingDays?: number[]; trainingTime?: string; morningReminderEnabled?: boolean } | undefined;
 
-export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined): Promise<boolean>;
-export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined, getCurrent: () => { preferences: ReminderPreferences; trainedRange: number | undefined } | null): Promise<boolean | null>;
+/** The dated one-off plans whose reminders are part of the same rebuild. */
+export interface ReminderPlans {
+  plannedReps: PlannedRep[];
+  sessions: SessionData[];
+}
+
+export interface ReminderSnapshot {
+  preferences: ReminderPreferences;
+  trainedRange: number | undefined;
+  plans: ReminderPlans;
+}
+
+const NO_REMINDER_PLANS: ReminderPlans = { plannedReps: [], sessions: [] };
+
+export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined, plans?: ReminderPlans): Promise<boolean>;
+export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined, getCurrent: () => ReminderSnapshot | null): Promise<boolean | null>;
+export function reconcileReminders(preferences: ReminderPreferences, trainedRange: number | undefined, plans: ReminderPlans, getCurrent: () => ReminderSnapshot | null): Promise<boolean | null>;
 export function reconcileReminders(
   preferences: ReminderPreferences,
   trainedRange: number | undefined,
-  getCurrent?: () => { preferences: ReminderPreferences; trainedRange: number | undefined } | null,
+  plansOrGetter?: ReminderPlans | (() => ReminderSnapshot | null),
+  getCurrent?: () => ReminderSnapshot | null,
 ): Promise<boolean | null> {
+  let plans: ReminderPlans = typeof plansOrGetter === 'function'
+    ? NO_REMINDER_PLANS
+    : plansOrGetter ?? NO_REMINDER_PLANS;
+  const readSnapshot = typeof plansOrGetter === 'function' ? plansOrGetter : getCurrent;
   bumpReminderGeneration();
   const generation = reminderGeneration;
   return queueReminderReconciliation(async () => {
-    if (getCurrent) {
-      const current = getCurrent();
+    // Re-read before cancelling and again before scheduling: a queued or
+    // delayed pass must never schedule for a newer owner's state.
+    const readCurrent = (): ReminderSnapshot | null => {
+      if (!readSnapshot) return { preferences, trainedRange, plans };
+      const current = readSnapshot();
       if (!current) return null;
       preferences = current.preferences;
       trainedRange = current.trainedRange;
-    }
+      if (current.plans) plans = current.plans;
+      return current;
+    };
+    if (!readCurrent()) return null;
     const cancelled = await cancelAllReminders();
-    if (cancelled && getCurrent) {
-      const current = getCurrent();
-      if (!current) return null;
-      preferences = current.preferences;
-      trainedRange = current.trainedRange;
+    if (!cancelled) return false;
+    if (!readCurrent()) return null;
+
+    const enabled = preferences?.notificationsEnabled === true;
+    const isCurrent = readSnapshot && ((): boolean => {
+      const current = readSnapshot();
+      return !!current && current.preferences?.notificationsEnabled === true;
+    });
+    if (enabled) {
+      const remindersScheduled = await scheduleRepReminders(
+        preferences!.scheduledReps || [],
+        trainedRange,
+        preferences!.trainingDays,
+        preferences!.trainingTime,
+        isCurrent,
+        generation,
+        preferences!.morningReminderEnabled,
+      );
+      if (isCurrent && !isCurrent()) return null;
+      if (!remindersScheduled) {
+        // The retry will rebuild the whole set; make sure a stale plan family
+        // is not left live in the meantime.
+        const N = await getNotifs();
+        if (N) {
+          await reconcilePlanReminderFamilyWith(N, {
+            plannedReps: [],
+            sessions: plans.sessions,
+            now: new Date(),
+            enabled: false,
+            isCurrent: () => generation === reminderGeneration && (!isCurrent || isCurrent()),
+          });
+        }
+        return false;
+      }
     }
-    if (cancelled && preferences?.notificationsEnabled === true) {
-      const isCurrent = getCurrent && (() => {
-        const current = getCurrent();
-        return !!current && current.preferences?.notificationsEnabled === true;
-      });
-      const result = await scheduleRepReminders(preferences.scheduledReps || [], trainedRange, preferences.trainingDays, preferences.trainingTime, isCurrent, generation);
-      return isCurrent && !isCurrent() ? null : result;
-    }
-    return cancelled;
+
+    const N = await getNotifs();
+    if (!N) return false;
+    // The plan family is cancelled here even when notifications are off, so a
+    // disable or account replacement never leaves a one-off plan reminder live.
+    const planResult = await reconcilePlanReminderFamilyWith(N, {
+      plannedReps: plans.plannedReps,
+      sessions: plans.sessions,
+      now: new Date(),
+      enabled,
+      isCurrent: () => generation === reminderGeneration && (!isCurrent || isCurrent()),
+    });
+    // A disable legitimately flips notificationsEnabled to false; the owner
+    // check only invalidates a pass that was supposed to schedule.
+    if (enabled && isCurrent && !isCurrent()) return null;
+    return planResult.cancelled && planResult.failed === 0;
   });
 }
 
@@ -634,12 +703,13 @@ export function reconcileDailyReminders(
   trainedRange: number,
   trainingDays?: number[],
   trainingTime?: string,
+  morningReminderEnabled?: boolean,
 ): Promise<boolean> {
   const generation = reminderGeneration;
   return queueReminderReconciliation(async () => {
     const cancelled = await cancelDailyReminders();
     if (cancelled) {
-      return scheduleDailyReminders(trainedRange, trainingDays, trainingTime, generation);
+      return scheduleDailyReminders(trainedRange, trainingDays, trainingTime, generation, morningReminderEnabled);
     }
     return cancelled;
   });

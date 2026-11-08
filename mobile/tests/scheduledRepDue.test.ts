@@ -2,8 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import {
   getDueScheduledRep,
+  getScheduledRepWeekdayStart,
   isScheduledRepDueNow,
   sortScheduledReps,
+  withScheduledRepWeekdayStarts,
 } from '../src/shared/lib/scheduledRep';
 import { ScheduledRep, SessionData } from '../src/shared/types';
 
@@ -139,4 +141,38 @@ test('F-054: Dashboard schedule edit modal rejects a zero-day save', () => {
     dashboardSource,
     /const save = \(\) => \{\s*if \(draft\.daysOfWeek\.length === 0\) \{\s*Alert\.alert\('Pick at least one day'/,
   );
+});
+
+// Both day-editing surfaces must route through the same helper: an edit that
+// adds a weekday cannot back-project it, and saving must not erase a series'
+// saved escape route.
+test('both series editors stamp added weekdays and preserve a saved escape route', () => {
+  assert.match(settingsSource, /withScheduledRepWeekdayStarts\(/);
+  assert.match(dashboardSource, /onSave\(withScheduledRepWeekdayStarts\(/);
+  assert.doesNotMatch(settingsSource, /escapeRoute: undefined/);
+  assert.doesNotMatch(dashboardSource, /escapeRoute: undefined/);
+});
+
+test('a weekday added to an existing series starts on the day it was added', () => {
+  const previous = makeRep({ daysOfWeek: [1], startsOnDayKey: '2026-10-05' });
+  const added = withScheduledRepWeekdayStarts(previous, { ...previous, daysOfWeek: [1, 3] }, '2026-10-20');
+  assert.strictEqual(added.weekdayStartsOn?.['3'], '2026-10-20', 'the new Wednesday begins today');
+  assert.strictEqual(added.weekdayStartsOn?.['1'], undefined, 'the existing Monday keeps the series start');
+  assert.strictEqual(getScheduledRepWeekdayStart(added, 1, '2026-11-01'), '2026-10-05');
+  assert.strictEqual(getScheduledRepWeekdayStart(added, 3, '2026-11-01'), '2026-10-20');
+
+  // A kept stamp survives an unrelated edit.
+  const moved = withScheduledRepWeekdayStarts(added, { ...added, hour: 10, daysOfWeek: [1, 3] }, '2026-10-25');
+  assert.strictEqual(moved.weekdayStartsOn?.['3'], '2026-10-20');
+
+  // Removing the day drops its stamp, so re-adding it later starts fresh.
+  const removed = withScheduledRepWeekdayStarts(moved, { ...moved, daysOfWeek: [1] }, '2026-10-26');
+  assert.strictEqual(removed.weekdayStartsOn, undefined);
+  const readded = withScheduledRepWeekdayStarts(removed, { ...removed, daysOfWeek: [1, 3] }, '2026-10-27');
+  assert.strictEqual(readded.weekdayStartsOn?.['3'], '2026-10-27');
+});
+
+test('a legacy series with no start day uses today as its projectable floor', () => {
+  const legacy = makeRep();
+  assert.strictEqual(getScheduledRepWeekdayStart(legacy, 2, '2026-10-27'), '2026-10-27');
 });

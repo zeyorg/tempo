@@ -36,6 +36,7 @@ function bind(node: any, scope: Record<string, unknown>) {
 // dismissal is visible to both callbacks. React syncs the flag ref after the queued state commits.
 function session(owner: string) {
   const ownerIdRef = { current: owner as string | null };
+  const notificationEnabledRequestGenerationRef = { current: 0 };
   const authenticatedOwnerIdRef = { current: owner as string | null };
   const userStateRef = { current: { preferences: {} as Record<string, unknown>, sessions: [] as unknown[] } };
   const notifPrimerPendingRef = { current: false };
@@ -83,7 +84,7 @@ function session(owner: string) {
     userStateRef,
     setBoundary: (active: boolean) => { boundaryInProgress = active; },
     queue() {
-      bind(queueCallback, queueScope)(false);
+      bind(queueCallback, { ...queueScope, expectedOwnerId: ownerIdRef.current, requestGeneration: notificationEnabledRequestGenerationRef.current, notificationEnabledRequestGenerationRef })(false);
       notifPrimerPendingRef.current = primerQueued;
     },
     dismiss() {

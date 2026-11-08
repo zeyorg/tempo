@@ -8,11 +8,9 @@ const logSource = fs.readFileSync(path.join(__dirname, '../src/screens/LogScreen
 const recoverySource = fs.readFileSync(path.join(__dirname, '../src/screens/RecoveryScreen.tsx'), 'utf8');
 const analyticsSource = fs.readFileSync(path.join(__dirname, '../src/screens/AnalyticsScreen.tsx'), 'utf8');
 
-test('log follows updated day navigation props after its first mount', () => {
-  // The Log now takes an exact date key rather than an array offset, and
-  // resolves it against the rolling window so older dates still land right.
-  assert.match(logSource, /resolveDayKeySelection\(initialDayKey, LOG_DAY_WINDOW, now\)/);
-  assert.match(logSource, /\}, \[initialDayKey\]\);/);
+test('log subscribes to calendar selection without a delayed drill-down effect', () => {
+  assert.match(logSource, /useSyncExternalStore\(calendarStore\.subscribe, calendarStore\.getSnapshot/);
+  assert.doesNotMatch(logSource, /initialDayKey/);
 });
 
 test('log derives its day window from the shared day key, not a mount-only clock', () => {

@@ -32,6 +32,7 @@ export function PremiumLockedRow({
   onPress,
   accessibilityLabel,
   className = '',
+  stacked = false,
 }: {
   title: string;
   detail: string;
@@ -39,25 +40,26 @@ export function PremiumLockedRow({
   onPress: () => void;
   accessibilityLabel: string;
   className?: string;
+  stacked?: boolean;
 }) {
   return (
     <MotionPressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      className={`flex-row items-center justify-between rounded-xl border border-ember/30 bg-ember/8 px-4 py-3 ${className}`}
+      className={`${stacked ? 'items-start' : 'flex-row items-center justify-between'} rounded-xl border border-ember/30 bg-ember/8 px-4 py-3 ${className}`}
     >
-      <View className="flex-1 flex-row items-center gap-3 pr-3">
+      <View className={stacked ? 'flex-row items-start gap-3' : 'flex-1 flex-row items-center gap-3 pr-3'}>
         <PremiumSignalIcon size={16} />
         <View className="flex-1">
           <View className="mb-0.5 flex-row items-center gap-2">
             <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
             <PremiumSignalBadge />
           </View>
-          <Text className="text-xs leading-5 text-ink-mute" numberOfLines={2}>{detail}</Text>
+          <Text className="text-xs leading-5 text-ink-mute" numberOfLines={stacked ? undefined : 2}>{detail}</Text>
         </View>
       </View>
-      <View className="flex-row items-center gap-1.5">
+      <View className={stacked ? 'ml-[46px] mt-2 flex-row items-center gap-1.5' : 'flex-row items-center gap-1.5'}>
         <Text className="text-xs font-black text-ember" numberOfLines={1}>{actionLabel}</Text>
         <ChevronRight size={15} color={EMBER} strokeWidth={2.3} />
       </View>

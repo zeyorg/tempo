@@ -17,6 +17,30 @@ test('premium analytics gate copy is Tempo-specific and outcome focused', () => 
   assert.strictEqual(getPremiumGateCtaLabel(7), 'Start 7-day free trial');
 });
 
+test('analytics preview describes the return rate as a ratio of reps', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PremiumAnalyticsPreview.tsx'), 'utf8');
+  assert.ok(source.includes('Returned reps / reps with urges'));
+  assert.ok(!source.includes('Returns + urge attempts'));
+});
+
+test('analytics preview urge example agrees with its 10 AM peak label', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PremiumAnalyticsPreview.tsx'), 'utf8');
+  const match = source.match(/const URGE_BARS = \[([^\]]+)\]/);
+  assert.ok(match, 'example urge bars must be present');
+  const counts = match[1].split(',').map(value => Number(value.trim()));
+  assert.strictEqual(counts.length, 12);
+  assert.strictEqual(counts[10], 6);
+  assert.strictEqual(Math.max(...counts), counts[10]);
+  assert.ok(source.includes('10 AM · 6 urges'));
+  assert.ok(source.includes('>Example</Text>'));
+});
+
+test('analytics preview labels the time range of its hourly example', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PremiumAnalyticsPreview.tsx'), 'utf8');
+  assert.ok(source.includes('>12 AM</Text>'));
+  assert.ok(source.includes('>11 AM</Text>'));
+});
+
 test('premium analytics gate groups match locked analytics acceptance criteria', () => {
   assert.deepStrictEqual(
     PREMIUM_GATE_FEATURE_GROUPS,
@@ -28,7 +52,7 @@ test('premium analytics gate groups match locked analytics acceptance criteria',
   assert.deepStrictEqual(PREMIUM_GATE_PREVIEW_SECTIONS, ['Return trend', 'Urge timing', 'Records', 'History']);
 });
 
-test('paywall leads with proof, then plans, while keeping purchase action pinned', () => {
+test('paywall keeps the preview before plans and the disclosure with the purchase action', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/shared/components/PaywallView.tsx'), 'utf8');
   const benefitsIndex = source.indexOf('Premium includes');
   const previewIndex = source.indexOf('<PremiumAnalyticsPreview compact />');
@@ -36,9 +60,16 @@ test('paywall leads with proof, then plans, while keeping purchase action pinned
 
   assert.ok(previewIndex < benefitsIndex);
   assert.ok(previewIndex < plansIndex);
-  assert.ok(source.includes("position: 'absolute', left: 0, right: 0, bottom: 0"));
-  assert.ok(source.includes("primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
-  assert.ok(source.includes("PAYWALL_LIVE ? selectedPlanOption.primaryPrice : selectedOffer?.localizedPrice ?? '—'"));
+  assert.ok(!source.includes('!compact && <View'));
+  assert.ok(!source.includes('compact && <View className="mt-3">'));
+  assert.ok(!source.includes('plan={PAYWALL_LIVE ? PAYWALL_PLAN_OPTIONS[planId]'));
+  assert.ok(source.includes('style={{ flex: 1, minHeight: 0 }}'));
+  assert.ok(source.indexOf('</ScrollView>') < source.indexOf('<PaywallContinueButton', plansIndex));
+  assert.ok(source.includes("revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
+  assert.ok(source.includes('PAYWALL_PLAN_OPTIONS[selectedPlan].label'));
+  assert.ok(source.includes('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)'));
+  assert.ok(source.lastIndexOf('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)') > source.indexOf('</ScrollView>'));
+  assert.ok(source.lastIndexOf('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)') < source.indexOf('<PaywallContinueButton', plansIndex));
   assert.ok(!source.includes('Your ${archetypeLabel} training map.'));
 });
 

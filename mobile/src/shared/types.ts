@@ -20,14 +20,13 @@ export type FocusArchetypeLabel = 'Quick-Slip' | 'Mind-Wanderer' | 'Steady-Climb
 export interface PauseBlock {
   // Legacy-only: AppState pauses remain readable in history; current writers emit urge or valid.
   type: 'urge' | 'valid' | 'background';
+  reason?: 'distraction' | 'valid' | null;
   startTime: number;
   durationSeconds: number;
   pausedAtElapsedSeconds?: number;
   returnedToFocusAtElapsedSeconds?: number;
   category?: string;
   note?: string;
-  /** Legacy-only metadata preserved from background pauses; current writers do not emit it. */
-  reason?: 'distraction' | 'valid' | null;
   // True only for an urge reconstructed from memory during stale-recovery
   // rating (RateSessionScreen's "how many urges do you remember" control) --
   // its startTime/durationSeconds are synthesized placeholders, not measured
@@ -59,6 +58,12 @@ export interface RepCategory {
   deletedAt?: number;
 }
 
+export interface SessionPlanReference {
+  kind: 'one-off' | 'recurring';
+  sourceId: string;
+  occurrenceDayKey: string;
+}
+
 export interface SessionData {
   id: string;
   type: SessionType;
@@ -75,6 +80,8 @@ export interface SessionData {
   category?: string;
   /** ScheduledRep.id this session fulfilled, if started from a due scheduled rep — lets the due-occurrence check see it's already been completed. */
   scheduledRepId?: string;
+  /** Exact one-off or recurring dated occurrence used to start this session. */
+  planReference?: SessionPlanReference;
   isManual?: boolean;
   /** Manual history recovered from an abandoned persisted timer snapshot. */
   recoveredFromStaleRep?: boolean;
@@ -155,6 +162,7 @@ export interface UserPreferences {
   notificationsDeferred?: boolean; // "Not now" on the post-first-rep primer; iOS slot not burned
   // v4 onboarding fields
   trainingTime?: string; // e.g. "09:00", from Screen 2 — used for reminder copy + scheduling
+  morningReminderEnabled?: boolean; // Absent preserves the legacy morning reminder default.
   focusGoal?: string; // the "why" answer (chip value), from Screen 2
   focusArchetype?: FocusArchetypeLabel; // cached derived label from focusArchetype.ts (recomputable)
   hasCompletedWarmup?: boolean; // set when the guided rep (Screen 4) finishes
@@ -189,7 +197,37 @@ export interface ScheduledRep {
   category?: string;
   label?: string;
   escapeRoute?: EscapeRoute;
+  /**
+   * Local YYYY-MM-DD of the day this series began. Projections never claim an
+   * occurrence before it, so a newly created series cannot fabricate past
+   * misses. Absent on legacy records whose true start is unknown; those series
+   * only project from the current day forward.
+   */
+  startsOnDayKey?: string;
+  /**
+   * Local YYYY-MM-DD each weekday ('0'..'6') joined the series. Adding a
+   * weekday later must not claim that weekday's earlier dates as missed plans.
+   * Days without an entry use `startsOnDayKey`.
+   */
+  weekdayStartsOn?: Record<string, string>;
   enabled: boolean;
+}
+
+export interface PlannedRep {
+  id: string;
+  dayKey: string;
+  /** Local 24-hour clock time (HH:mm); absence means any time. */
+  time?: string;
+  goal: string;
+  durationMinutes: number;
+  mode: SessionMode;
+  depth: 'Deep' | 'Shallow';
+  category?: string;
+  predictedEscapeRoute?: EscapeRoute;
+  reminderEnabled?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
 }
 
 export interface TomorrowsTask {
@@ -213,6 +251,8 @@ export interface ChallengeProgress {
 export interface UserState {
   sessions: SessionData[];
   sessionTombstones?: SessionTombstone[];
+  /** First-class dated one-off plans with per-record edit clocks and tombstones. */
+  plannedReps?: PlannedRep[];
   /** Account-wide history reset cutoff; synced through the profile row to stop stale devices from restoring older reps. */
   sessionHistoryResetAt?: number;
   repCategories?: RepCategory[];

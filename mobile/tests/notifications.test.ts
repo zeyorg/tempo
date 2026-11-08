@@ -18,6 +18,7 @@ const Notifications = {
     TIME_INTERVAL: 'timeInterval',
   },
   setNotificationHandler: () => {},
+  getPermissionsAsync: async () => ({ status: 'granted' }),
   getAllScheduledNotificationsAsync: async () => [...scheduled].map(identifier => ({ identifier })),
   cancelScheduledNotificationAsync: async (identifier: string) => {
     if (cancelShouldFail) throw new Error('simulated OS cancellation failure');
@@ -1115,4 +1116,64 @@ test('F-011/F-145: an account-switch cancellation failure blocks scheduling for 
   assert.strictEqual(retrySucceeded, true);
   assert.ok(!scheduled.has('tempo-daily-prior-account'), 'the prior account\'s reminder is finally gone');
   assert.ok(scheduled.has('tempo-rep-race-rep-4'), 'the new account\'s reminder is now scheduled, only after confirmed cancellation');
+});
+
+// TEM-274: the full rebuild owns the one-off plan family too. These are the
+// integration points the plan-family unit tests cannot prove: the choke point
+// cancels stale plan requests, schedules current plans, and honours an owner
+// getter that invalidates the pass.
+const planRep = (overrides: Record<string, unknown> = {}) => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const dayKey = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  return {
+    id: 'plan-1', dayKey, time: '09:30', goal: 'Write', durationMinutes: 25,
+    mode: 'Moderate', depth: 'Deep', reminderEnabled: true, createdAt: 1, updatedAt: 1,
+    ...overrides,
+  } as any;
+};
+
+test('TEM-274: full reconciliation replaces the planned one-off reminder family', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-plan-stale']);
+  const plan = planRep();
+  const succeeded = await reconcileReminders(
+    { notificationsEnabled: true },
+    undefined,
+    { plannedReps: [plan], sessions: [] },
+  );
+  assert.strictEqual(succeeded, true);
+  assert.ok(!scheduled.has('tempo-plan-stale'), 'the stale plan reminder is cancelled');
+  assert.ok(scheduled.has('tempo-plan-plan-1'), 'the current plan reminder is scheduled');
+  const request = scheduledRequests.find(item => item.identifier === 'tempo-plan-plan-1');
+  assert.strictEqual(request.content.title, 'Write: 25-min Moderate rep');
+});
+
+test('TEM-274: notifications off cancels planned reminders and schedules none', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-plan-old']);
+  const succeeded = await reconcileReminders({ notificationsEnabled: false }, undefined, {
+    plannedReps: [planRep()],
+    sessions: [],
+  });
+  assert.strictEqual(succeeded, true);
+  assert.ok(!scheduled.has('tempo-plan-old'));
+  assert.strictEqual(scheduledRequests.length, 0);
+});
+
+test('TEM-274: an owner getter that invalidates the pass schedules no plan reminder', async () => {
+  cancelShouldFail = false;
+  scheduledRequests.length = 0;
+  scheduled = new Set(['tempo-plan-old']);
+  const result = await reconcileReminders(
+    { notificationsEnabled: true },
+    undefined,
+    { plannedReps: [planRep()], sessions: [] },
+    () => null,
+  );
+  assert.strictEqual(result, null);
+  assert.ok(scheduled.has('tempo-plan-old'), 'an invalidated pass must not cancel or schedule');
+  assert.strictEqual(scheduledRequests.length, 0);
 });

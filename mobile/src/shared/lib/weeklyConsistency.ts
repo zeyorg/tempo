@@ -40,10 +40,35 @@ function startOfLocalWeek(date: Date) {
   return weekStart.getTime();
 }
 
+// Stored entries are local Monday midnight instants. Map them to the nearest
+// UTC Monday to recover the original calendar week without the original zone.
+const UTC_MONDAY = Date.UTC(1970, 0, 5);
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+function historyWeekKey(timestamp: number) {
+  return timestamp === 0 ? Number.NEGATIVE_INFINITY : UTC_MONDAY + Math.round((timestamp - UTC_MONDAY) / WEEK_MS) * WEEK_MS;
+}
+function localWeekKey(timestamp: number) {
+  const date = new Date(timestamp);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 function previousLocalWeekStart(weekStart: number) {
   const previous = new Date(weekStart);
   previous.setDate(previous.getDate() - 7);
   return previous.getTime();
+}
+
+// The calendar week boundary a change made "now" should take effect from --
+// always the NEXT week, never the current one (F-103's approved decision).
+// Must use local calendar-date arithmetic (setDate), not raw millisecond
+// addition: adding a fixed 7*24h to a Monday 00:00 local time lands on Monday
+// 01:00 local time across a US spring-forward DST transition, since that week
+// is actually only 167 hours long. setDate operates on local calendar fields
+// and is DST-safe, matching previousLocalWeekStart's existing approach.
+function nextLocalWeekStart(now: number): number {
+  const start = new Date(startOfLocalWeek(new Date(now)));
+  start.setDate(start.getDate() + 7);
+  return start.getTime();
 }
 
 function localCalendarDayOffset(from: number, to: number) {
@@ -60,19 +85,6 @@ function localCalendarDayOffset(from: number, to: number) {
 export function normalizeTrainingFrequency(value: number | undefined): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_TRAINING_FREQUENCY;
   return Math.min(7, Math.max(1, Math.round(value)));
-}
-
-// The calendar week boundary a change made "now" should take effect from --
-// always the NEXT week, never the current one (F-103's approved decision).
-// Must use local calendar-date arithmetic (setDate), not raw millisecond
-// addition: adding a fixed 7*24h to a Monday 00:00 local time lands on Monday
-// 01:00 local time across a US spring-forward DST transition, since that week
-// is actually only 167 hours long. setDate operates on local calendar fields
-// and is DST-safe, matching previousLocalWeekStart's existing approach.
-function nextLocalWeekStart(now: number): number {
-  const start = new Date(startOfLocalWeek(new Date(now)));
-  start.setDate(start.getDate() + 7);
-  return start.getTime();
 }
 
 // Appends a trainingFrequency change to history (F-103). On the very first
@@ -93,11 +105,10 @@ export function recordTrainingFrequencyChange(
   // Two changes made within the same calendar week both compute the same
   // "next Monday" effective date. Appending a second entry with a duplicate
   // key would leave a same-key tie for resolveTargetDaysForWeek's sort to
-  // break, which (being a stable sort over insertion order) would pick the
-  // FIRST, superseded change instead of the truly final one. Overwrite the
-  // existing same-week entry in place instead, so there's never a duplicate
-  // key to tie-break (F-103 review follow-up).
-  const withoutSameWeekEntry = existing.filter(entry => entry.effectiveFromWeekStart !== effectiveFromWeekStart);
+  // break, which would pick the FIRST, superseded change instead of the truly
+  // final one. Overwrite the existing same-effective-week entry instead, so
+  // there is never a duplicate key to tie-break (F-103 review follow-up).
+  const withoutSameWeekEntry = existing.filter(entry => historyWeekKey(entry.effectiveFromWeekStart) !== historyWeekKey(effectiveFromWeekStart));
   return [...withoutSameWeekEntry, { effectiveFromWeekStart, targetDays: normalizeTrainingFrequency(nextTargetDays) }];
 }
 
@@ -112,8 +123,8 @@ function resolveTargetDaysForWeek(
 ): number {
   if (history.length === 0) return currentTargetDays;
   const applicable = [...history]
-    .filter(entry => entry.effectiveFromWeekStart <= weekStart)
-    .sort((a, b) => b.effectiveFromWeekStart - a.effectiveFromWeekStart)[0];
+    .filter(entry => historyWeekKey(entry.effectiveFromWeekStart) <= localWeekKey(weekStart))
+    .sort((a, b) => historyWeekKey(b.effectiveFromWeekStart) - historyWeekKey(a.effectiveFromWeekStart))[0];
   return applicable ? normalizeTrainingFrequency(applicable.targetDays) : currentTargetDays;
 }
 
@@ -139,8 +150,10 @@ export function getWeeklyConsistency(
   const daysTrainedThisWeek = weeks.get(weekStart)?.size ?? 0;
   const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, startOfLocalDay(anchor)) + 1));
 
-  // Each historical week is evaluated against whatever target was actually in
-  // effect during it (F-103), not the current target applied retroactively.
+  // Every week -- including the current one -- is evaluated against whatever
+  // target was actually in effect during it (F-103). A change recorded this
+  // week is effective from next Monday, so this week still shows and evaluates
+  // the previous target.
   const targetForWeek = (ws: number) => resolveTargetDaysForWeek(ws, targetDays, trainingFrequencyHistory);
   let consecutiveConsistentWeeks = 0;
   let cursor = daysTrainedThisWeek >= targetForWeek(weekStart) ? weekStart : previousLocalWeekStart(weekStart);
@@ -148,7 +161,8 @@ export function getWeeklyConsistency(
     consecutiveConsistentWeeks++;
   }
 
-  const weeklyLabel = `This week: ${daysTrainedThisWeek}/${targetDays}`;
+  const currentWeekTarget = targetForWeek(weekStart);
+  const weeklyLabel = `This week: ${daysTrainedThisWeek}/${currentWeekTarget}`;
   const consistencyRun = consecutiveConsistentWeeks >= 2
     ? `${consecutiveConsistentWeeks} weeks consistent`
     : null;
@@ -156,9 +170,29 @@ export function getWeeklyConsistency(
   return {
     daysTrainedThisWeek,
     daysElapsedThisWeek,
-    targetDays,
+    targetDays: currentWeekTarget,
     consecutiveConsistentWeeks,
     label: consistencyRun ? `${weeklyLabel}. ${consistencyRun}` : weeklyLabel,
     compactLabel: weeklyLabel,
   };
+}
+
+
+export function getCalendarCommitmentHits(
+  sessions: SessionData[],
+  { targetDays, now = Date.now(), trainingFrequencyHistory = [] }: WeeklyConsistencyOptions,
+): number {
+  const currentWeek = startOfLocalWeek(new Date(now));
+  const weeks = trainedDaysByWeek(sessions.filter(session => session.startTime <= now));
+  let cursor = currentWeek;
+  let hits = 0;
+  for (let i = 0; i < 4; i++) {
+    // Same effective-date resolution as getWeeklyConsistency, so the calendar
+    // commitment and the consistency streak can never disagree about a week's
+    // target.
+    const target = resolveTargetDaysForWeek(cursor, normalizeTrainingFrequency(targetDays), trainingFrequencyHistory);
+    if ((weeks.get(cursor)?.size ?? 0) >= target) hits++;
+    cursor = previousLocalWeekStart(cursor);
+  }
+  return hits;
 }

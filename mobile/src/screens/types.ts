@@ -15,4 +15,5 @@ export type AppScreen =
   | 'signUp'
   | 'signIn'
   | 'resetPassword'
-  | 'categoryManagement';
+  | 'categoryManagement'
+  | 'planRep';

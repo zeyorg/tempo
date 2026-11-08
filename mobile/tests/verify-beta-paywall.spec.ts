@@ -17,7 +17,7 @@ test('internal beta paywall promises free access without a fake trial', async ({
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'You' }).click();
+  await page.getByRole('tab', { name: 'You', exact: true }).click();
   await page.getByRole('button', { name: 'Upgrade to Premium' }).focus();
   await page.keyboard.press('Enter');
 

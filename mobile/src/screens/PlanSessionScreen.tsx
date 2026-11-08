@@ -14,6 +14,7 @@ import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { createId } from '../id';
+import { getLocalDayKey } from '../shared/lib/calendar';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
 import { getPlanSessionEffortIconNames } from '../shared/lib/planSessionEffortIcons';
@@ -278,6 +279,8 @@ export function PlanSession({
       mode: current.mode,
       depth: current.depth,
       category: activeSelectedCategory || undefined,
+      // The series begins today: the calendar must not invent earlier misses.
+      startsOnDayKey: getLocalDayKey(),
       enabled: true,
     };
     onScheduleRep?.(rep);

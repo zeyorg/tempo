@@ -1,18 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { START_BLOCK_COPY, type StartRepBlock } from '../shared/lib/startRepGate';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Slider from '@react-native-community/slider';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Activity, BookmarkPlus, Calendar, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, Dumbbell, Eye, HeartPulse, SlidersHorizontal, Tag, Target, Undo, Waves, X, Zap } from 'lucide-react-native';
 import { LucideIcon } from 'lucide-react-native';
 import { format, formatDistanceToNow } from 'date-fns';
 import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { formatDuration } from '../shared/lib/format';
+
 import { track } from '../shared/lib/posthog';
 import { getRepStatus, getUrgeCount, canSaveAsClean } from '../shared/lib/trainingMetrics';
 import { getSessionProgressSignals } from '../shared/lib/achievements';
+import { RepsCalendarButton, RepsFilterButton, RepsWeekStrip, RepsScopeToggle, ShowPlannedToggle, RepsMonthSheet, RepSectionHeading, RepsSectionNote, PlanRow, CompletedRow, PlanRepButton, PlanActionSheet } from './components/RepsCalendarParts';
+import { ScheduledRepEditModal } from './DashboardScreen';
+import { addCalendarDays, dayKeyToLocalNoonDate, getLocalDayKey, getWeekDayKeys, resolveMonthSheetAnchor } from '../shared/lib/calendar';
+import { buildRepCalendarSections, getRepCalendarMarkers, type PlanCalendarEntry, type RepCalendarSection, type RepsCalendarState } from '../shared/lib/repsCalendar';
+import type { CalendarSelectionStore } from '../shared/lib/calendarSelectionStore';
+import { createPendingInteraction, interactionTiming } from '../shared/lib/interactionTiming';
 import { RepTimeline } from '../shared/components/RepTimeline';
+import { DraggableSheet } from '../shared/components/DraggableSheet';
+import { nativeTabBarOverlayHeight } from '../modules/nativeTabBar';
 import {
-  LOG_DAY_WINDOW,
+
   LOG_DURATION_FILTERS,
   LOG_DURATION_FILTER_LABELS,
   LOG_EFFORT_FILTERS,
@@ -27,7 +38,7 @@ import {
   LogFilter,
   LogOutcomeFilter,
   canStepPinnedDay,
-  dayKeyForOffset,
+
   dayLabelForKey,
   filterLogSessionsForDay,
   formatDurationFilterLabel,
@@ -37,7 +48,7 @@ import {
   stepDayViewNewer,
   stepDayViewOlder,
 } from '../shared/lib/logFilters';
-import { daysAgoForDayKey, resolveDayKeySelection, timeFromDayKey } from '../shared/lib/dateTime';
+import { daysAgoForDayKey, timeFromDayKey } from '../shared/lib/dateTime';
 import { getEarliestSessionDayOffset } from '../shared/lib/premiumAnalytics';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
@@ -46,11 +57,11 @@ import { ensureRepCategories, matchesCategoryFilter, UNCATEGORISED_LABEL } from 
 import { isPremiumUser } from '../shared/lib/premium';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
-import { ReflectionTag, RepCategory, RepOutcome, SessionData, UserState } from '../shared/types';
+import { PlannedRep, ReflectionTag, RepCategory, RepOutcome, ScheduledRep, SessionData, UserState } from '../shared/types';
 import { getModeLabel, REFLECTION_TAGS } from '../shared/constants/session';
 import { RepCard } from '../shared/components/RepCard';
 import { LogStat, MetricCard } from './components/ScreenParts';
-import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
+import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { applyRepEdits, splitRepMinutes } from '../shared/lib/repEditor';
@@ -106,31 +117,63 @@ function getSignalMeta(signal: string): { icon: LucideIcon; color: string } {
   return { icon: Eye, color: COLORS.inkSoft };
 }
 
+// Day headings for the Day view. Pure local-calendar formatting; never serializes through UTC.
+function formatRepsDayHeading(dayKey: string, todayDayKey: string): string {
+  const date = dayKeyToLocalNoonDate(dayKey);
+  if (dayKey === todayDayKey) return `Today, ${format(date, 'MMMM d')}`;
+  if (dayKey === addCalendarDays(todayDayKey, -1)) return `Yesterday, ${format(date, 'MMMM d')}`;
+  return format(date, 'EEEE, MMMM d');
+}
+
 export function LogView({
   userState,
   onDeleteSession,
   onUpdateSession,
   dayKey,
-  initialDayKey = null,
+
   onUpgrade,
   onRestorePurchases,
   hasPremiumEntitlement = false,
   revenueCatPlanDetails,
   onManageCategories,
+  calendarStore,
+  onPlanRep,
+  onEditPlan,
+  onRemovePlan,
+  onStartPlan,
+  startRepBlock,
+  onSignIn,
+  onSaveScheduledRep,
 }: {
   userState: UserState;
   onDeleteSession: (id: string) => void;
   onUpdateSession: (session: SessionData) => void;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
   dayKey?: string;
-  /** Exact local date (YYYY-MM-DD) to open on, e.g. from an Analytics bar tap. */
-  initialDayKey?: string | null;
+
   onUpgrade?: (plan: PaywallPlan) => Promise<RevenueCatResult | void>;
   onRestorePurchases?: () => Promise<RevenueCatResult>;
   hasPremiumEntitlement?: boolean;
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
   onManageCategories?: () => void;
+  calendarStore: CalendarSelectionStore;
+  onPlanRep: (dayKey: string) => void;
+  onEditPlan: (rep: PlannedRep) => void;
+  onRemovePlan: (rep: PlannedRep) => void;
+  onStartPlan: (entry: PlanCalendarEntry) => { started: boolean; block: StartRepBlock | null };
+  startRepBlock: StartRepBlock | null;
+  onSignIn: () => void;
+  onSaveScheduledRep: (rep: ScheduledRep) => void;
 }) {
+  const calendarState = useSyncExternalStore(calendarStore.subscribe, calendarStore.getSnapshot, calendarStore.getSnapshot);
+  const onCalendarStateChange = calendarStore.set;
+  const [calendarTiming] = useState(() => createPendingInteraction<RepsCalendarState>(interactionTiming));
+  useLayoutEffect(() => {
+    const unsubscribe = calendarStore.subscribe(() => calendarTiming.observe(calendarStore.getSnapshot()));
+    return () => { unsubscribe(); calendarTiming.cancel(); };
+  }, [calendarStore, calendarTiming]);
+  useLayoutEffect(() => { calendarTiming.commit(calendarState); }, [calendarState, calendarTiming]);
+  const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState<SessionData | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editGoal, setEditGoal] = useState('');
@@ -146,48 +189,24 @@ export function LogView({
   const [tagFilter, setTagFilter] = useState<ReflectionTag[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const [dayView, setDayView] = useState<LogDayView>(0);
-  // Set only when the requested date falls outside the rolling 7-day window;
-  // that day is then rendered on its own instead of being clamped into range.
-  const [pinnedDayKey, setPinnedDayKey] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const reduceMotion = useReducedMotionPreference();
-  const repCardEntering = (index: number) =>
-    FadeIn.delay(reduceMotion ? motion.duration.instant : Math.min(index, 5) * LOG_REP_CARD_STAGGER_MS)
-      .duration(reduceMotion ? motion.duration.instant : motion.duration.fast);
+  const [showPlanned, setShowPlanned] = useState(true);
+  const [monthOpen, setMonthOpen] = useState(false);
+  const [monthAnchorDayKey, setMonthAnchorDayKey] = useState(calendarState.selectedDayKey);
+  const monthFollowsToday = useRef(false);
+  const [actionEntry, setActionEntry] = useState<PlanCalendarEntry | null>(null);
+  const [startFailure, setStartFailure] = useState<{ entry: PlanCalendarEntry; block: StartRepBlock } | null>(null);
+  const startPlan = (entry: PlanCalendarEntry) => {
+    const result = onStartPlan(entry);
+    setStartFailure(result.block ? { entry, block: result.block } : null);
+  };
+  const [seriesEditing, setSeriesEditing] = useState<ScheduledRep | null>(null);
   const categories = useMemo(() => ensureRepCategories(userState), [userState]);
   const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const categoryMatcher = useMemo(
     () => (session: SessionData, filter: string | null) => matchesCategoryFilter(session, categories, filter),
     [categories],
   );
-  // Anchor the 7-day window to the shared local-day key rather than a
-  // mount-only timestamp, so the window and its Today/Yesterday labels roll
-  // over with the rest of the app at midnight. Local noon of that day keeps the
-  // anchor inside the intended day even across a DST shift.
-  const now = useMemo(
-    () => (dayKey ? timeFromDayKey(dayKey) : Date.now()),
-    [dayKey],
-  );
-
-  useEffect(() => {
-    // Cleared (e.g. the user navigated away from the tab): back to today.
-    if (!initialDayKey) {
-      setPinnedDayKey(null);
-      setDayView(0);
-      return;
-    }
-    const selection = resolveDayKeySelection(initialDayKey, LOG_DAY_WINDOW, now);
-    if ('offset' in selection) {
-      setPinnedDayKey(null);
-      setDayView(selection.offset);
-    } else {
-      setPinnedDayKey(selection.pinnedDayKey);
-    }
-    // `now` is intentionally excluded: re-resolving on a midnight rollover
-    // would silently slide an explicitly requested date to a new offset.
-  }, [initialDayKey]);
-
   const toggleTag = (tag: ReflectionTag) =>
     setTagFilter(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]);
 
@@ -205,14 +224,23 @@ export function LogView({
       .filter(Boolean).length,
     [filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter],
   );
+  const activeFilterSummary = useMemo(() => [
+    filter !== 'all' ? LOG_FILTER_LABELS[filter] : null,
+    outcomeFilter !== 'any' ? LOG_OUTCOME_FILTER_LABELS[outcomeFilter] : null,
+    durationFilter !== 'any' ? formatDurationFilterLabel(durationFilter) : null,
+    effortFilter !== 'any' ? LOG_EFFORT_FILTER_LABELS[effortFilter] : null,
+    ...tagFilter,
+    categoryFilter,
+  ].filter((value): value is string => Boolean(value)).join(' · '), [
+    filter,
+    outcomeFilter,
+    durationFilter,
+    effortFilter,
+    tagFilter,
+    categoryFilter,
+  ]);
 
   const allLoggable = useMemo(() => getLoggableSessions(userState.sessions), [userState.sessions]);
-  const daySections = useMemo(
-    () => groupLogSessionsByDay(userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher),
-    [userState.sessions, filter, now, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher],
-  );
-  const hiddenShortSessionCount = getHiddenShortRunCount(userState.sessions);
-
   const clearFilters = () => {
     setFilter('all');
     setOutcomeFilter('any');
@@ -220,66 +248,74 @@ export function LogView({
     setEffortFilter('any');
     setTagFilter([]);
     setCategoryFilter(null);
-    setPinnedDayKey(null);
-    setDayView(0);
   };
 
-  const offset = typeof dayView === 'number' ? dayView : 0;
-  // A date older than the window gets its own section built on demand, so an
-  // Analytics drill-down always lands on the exact date it represents -- with
-  // that date's real label and its real (possibly empty) rep list.
-  const pinnedSection = useMemo(
-    () => pinnedDayKey
-      ? {
-          dayKey: pinnedDayKey,
-          label: dayLabelForKey(pinnedDayKey, now),
-          sessions: filterLogSessionsForDay(userState.sessions, filter, pinnedDayKey, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher),
-        }
-      : null,
-    [pinnedDayKey, now, userState.sessions, filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter, categoryMatcher],
+  // Anchor the Reps calendar to the shared local-day key rather than a mount-only timestamp, so Today and the
+  // Monday-Sunday strip roll over with the rest of the app at midnight. Local noon of that day keeps the anchor
+  // inside the intended day even across a DST shift.
+  const now = useMemo(
+    () => (dayKey ? timeFromDayKey(dayKey) : Date.now()),
+    [dayKey],
   );
-  const currentSection = pinnedSection ?? (typeof dayView === 'number' ? daySections[offset] : null);
-  // The earliest calendar day the user actually has a session on -- the floor
-  // a pinned day can never step past when going older (F-112). Falls back to
-  // 0 (today) when there are no sessions at all, which correctly disables
-  // "older" rather than allowing an unbounded walk through empty days.
-  const earliestSessionOffset = useMemo(
-    () => getEarliestSessionDayOffset(userState.sessions, now),
-    [userState.sessions, now],
+  const todayDayKey = getLocalDayKey(new Date(now));
+  // A pinned analytics day is not "now": recurring projections must still be
+  // bounded by the real current day, or a legacy series would claim the past
+  // date the user happened to open.
+  const currentDayKey = getLocalDayKey();
+  useLayoutEffect(() => {
+    const followsToday = monthFollowsToday.current;
+    setMonthAnchorDayKey(previous => resolveMonthSheetAnchor(previous, todayDayKey, followsToday));
+  }, [todayDayKey]);
+  const selectedDayKey = calendarState.selectedDayKey;
+  const scope = calendarState.scope;
+  const plannedReps = useMemo(() => userState.plannedReps ?? [], [userState.plannedReps]);
+  const scheduledReps = useMemo(() => userState.preferences?.scheduledReps ?? [], [userState.preferences?.scheduledReps]);
+  const weekDayKeys = useMemo(() => getWeekDayKeys(selectedDayKey), [selectedDayKey]);
+  const filterState = useMemo(
+    () => ({ type: filter, outcome: outcomeFilter, duration: durationFilter, effort: effortFilter, tags: tagFilter, category: categoryFilter }),
+    [filter, outcomeFilter, durationFilter, effortFilter, tagFilter, categoryFilter],
   );
-  const pinnedOffset = pinnedDayKey ? daysAgoForDayKey(pinnedDayKey, now) : null;
-  // While pinned, the arrows step the pinned date itself; otherwise they page
-  // the 7-day window exactly as before.
-  const stepPinnedDay = (deltaDays: number) => {
-    if (!pinnedDayKey) return false;
-    const stepped = dayKeyForOffset(deltaDays, timeFromDayKey(pinnedDayKey));
-    const steppedOffset = daysAgoForDayKey(stepped, now);
-    if (!canStepPinnedDay(deltaDays, steppedOffset, earliestSessionOffset)) return true;
-    const selection = resolveDayKeySelection(stepped, LOG_DAY_WINDOW, now);
-    if ('offset' in selection) {
-      setPinnedDayKey(null);
-      setDayView(selection.offset);
-    } else {
-      setPinnedDayKey(selection.pinnedDayKey);
+  // Completed history follows every history filter; planned reps follow only Show planned reps.
+  const sections = useMemo(
+    () => buildRepCalendarSections({ state: userState, selectedDayKey, scope, filters: filterState, showPlanned, todayDayKey: currentDayKey, categoryMatcher }),
+    [userState, selectedDayKey, scope, filterState, showPlanned, currentDayKey, categoryMatcher],
+  );
+  const markersFor = useCallback(
+    (fromDayKey: string, throughDayKey: string) => getRepCalendarMarkers(
+      userState.sessions,
+      showPlanned ? plannedReps : [],
+      showPlanned ? scheduledReps : [],
+      fromDayKey,
+      throughDayKey,
+      currentDayKey,
+    ),
+    [userState.sessions, plannedReps, scheduledReps, showPlanned, currentDayKey],
+  );
+  const weekMarkers = useMemo(() => markersFor(weekDayKeys[0], weekDayKeys[6]), [markersFor, weekDayKeys]);
+  const weekRangeLabel = `${format(dayKeyToLocalNoonDate(weekDayKeys[0]), 'MMMM d')} - ${format(dayKeyToLocalNoonDate(weekDayKeys[6]), 'MMMM d')}`;
+  const hasAnyPlan = plannedReps.some(rep => rep.deletedAt === undefined) || scheduledReps.some(rep => rep.enabled);
+  const hasActiveFilters = activeFilterCount > 0;
+
+
+  const setCalendar = (next: Partial<RepsCalendarState>) => onCalendarStateChange({ ...calendarStore.getSnapshot(), ...next });
+  const selectCalendarDay = (day: string, scope?: RepsCalendarState['scope']) => {
+    const current = calendarStore.getSnapshot();
+    const next = { ...current, selectedDayKey: day, scope: scope ?? current.scope };
+    if (current.selectedDayKey === next.selectedDayKey && current.scope === next.scope) {
+      calendarTiming.cancel();
+      return;
     }
-    return true;
+    calendarTiming.start('calendar-day', next);
+    onCalendarStateChange(next);
   };
-  const goOlder = () => {
-    if (stepPinnedDay(1)) return;
-    // Functional updater (F-113): two chevron taps landing in the same
-    // render/commit batch must each move one day, not both read the same
-    // stale `offset` and silently collapse into a single day of movement.
-    setDayView(stepDayViewOlder);
+  const shiftWeek = (days: number) => setCalendar({ selectedDayKey: addCalendarDays(calendarStore.getSnapshot().selectedDayKey, days) });
+  const openMonth = () => {
+    monthFollowsToday.current = selectedDayKey === todayDayKey;
+    setMonthAnchorDayKey(selectedDayKey);
+    setMonthOpen(true);
   };
-  const goNewer = () => {
-    if (stepPinnedDay(-1)) return;
-    setDayView(stepDayViewNewer);
-  };
-  const toggleAll = () => {
-    setPinnedDayKey(null);
-    setDayView(dayView === 'all' ? 0 : 'all');
-  };
-  const nonEmptyDays = daySections.filter(section => section.sessions.length > 0);
+
+
 
   useEffect(() => {
     if (!selected) return;
@@ -488,6 +524,7 @@ export function LogView({
               hasPremiumEntitlement={hasPremiumEntitlement}
               onManage={() => onManageCategories?.()}
               onLockedPress={() => setPaywallOpen(true)}
+              detailLayout
             />
             {selected.category && !selectedCategoryName && (
               <AppText className="mt-1 text-xs text-ink-faint">
@@ -580,103 +617,198 @@ export function LogView({
     );
   }
 
+  const renderSection = (section: RepCalendarSection, compact: boolean) => {
+    const planned = showPlanned ? section.plannedEntries : [];
+    const showPlannedGroup = showPlanned && (!compact || planned.length > 0);
+    const showCompletedGroup = !compact || section.completedSessions.length > 0;
+    return (
+      <React.Fragment key={section.dayKey}>
+        {compact ? (
+          <Text className="mb-2 mt-3 text-base text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>
+            {format(dayKeyToLocalNoonDate(section.dayKey), 'EEE, MMMM d')}
+          </Text>
+        ) : null}
+        {showPlannedGroup ? (
+          <>
+            <RepSectionHeading label="Planned" compact={compact} />
+            {planned.length === 0 ? <RepsSectionNote>Nothing planned for this day.</RepsSectionNote> : null}
+            {planned.map(entry => (
+              <React.Fragment key={`${entry.kind}-${entry.planReference.sourceId}-${entry.dayKey}`}>
+              <PlanRow
+                entry={entry}
+                todayDayKey={todayDayKey}
+                categories={categories}
+                compact={compact}
+                onStart={() => startPlan(entry)}
+                onOpenActions={() => setActionEntry(entry)}
+              />
+              {startFailure && startFailure.entry.kind === entry.kind && startFailure.entry.planReference.sourceId === entry.planReference.sourceId && startFailure.entry.dayKey === entry.dayKey ? (
+                <View accessibilityLiveRegion="polite" className="mb-4 flex-row items-center gap-3">
+                  <Text className="flex-1 text-sm leading-5 text-ink-mute">{START_BLOCK_COPY[startFailure.block]}</Text>
+                  {startFailure.block === 'signInRequired' ? (
+                    <Pressable onPress={onSignIn} accessibilityRole="button" accessibilityLabel="Sign in" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+                      <Text className="text-sm font-bold text-ember">Sign in</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              </React.Fragment>
+            ))}
+          </>
+        ) : null}
+        {showCompletedGroup ? (
+          <>
+            <RepSectionHeading label="Completed" compact={compact} />
+            {section.completedSessions.length === 0 && !compact && (allLoggable.length > 0 || hasAnyPlan || hasActiveFilters) ? (
+              hasActiveFilters
+                ? <RepsSectionNote action={{ label: 'Clear filters', onPress: clearFilters }}>No completed reps match these filters.</RepsSectionNote>
+                : <RepsSectionNote>No completed reps on this day.</RepsSectionNote>
+            ) : null}
+            {section.completedSessions.map(session => (
+              <CompletedRow key={session.id} session={session} categories={categories} compact={compact} onOpen={() => setSelected(session)} />
+            ))}
+          </>
+        ) : null}
+      </React.Fragment>
+    );
+  };
+  const weekSections = sections.filter(section => (showPlanned && section.plannedEntries.length > 0) || section.completedSessions.length > 0);
+
   return (
   <>
-    <Screen>
-      <View className="mb-5 flex-row items-center justify-between">
-        <View>
-          <Text className="text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body30Tall }}>Your reps</Text>
+    <Screen
+      contentPaddingHorizontal={20}
+      footer={(
+        <View className="border-t border-rule bg-paper px-5 pt-1" style={{ paddingBottom: Math.max(4, nativeTabBarOverlayHeight() || insets.bottom) }}>
+          <PlanRepButton onPress={() => onPlanRep(selectedDayKey)} />
         </View>
-        {allLoggable.length > 0 && (
-          <View className="flex-row items-center gap-2">
-            <FilterToggleButton isOpen={filtersOpen} activeCount={activeFilterCount} onPress={() => setFiltersOpen(true)} />
-          </View>
-        )}
+      )}
+    >
+      <View className="mb-4 flex-row items-center justify-between">
+        <Text className="flex-1 pr-2 text-ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.88} style={{ fontFamily: DISPLAY_FONT, ...TYPE_STYLES.body24 }}>Your reps</Text>
+        <View className="flex-row items-center gap-1">
+          <RepsCalendarButton onPress={openMonth} />
+          <RepsFilterButton activeCount={activeFilterCount} expanded={filtersOpen} onPress={() => setFiltersOpen(true)} />
+        </View>
       </View>
 
-      {allLoggable.length === 0 ? (
-        <RepLogEmptyState />
-      ) : (
-        <>
-          <LogDayBar
-            dayView={dayView}
-            label={currentSection?.label ?? 'Today'}
-            canGoOlder={pinnedDayKey !== null
-              ? pinnedOffset! < earliestSessionOffset
-              : (typeof dayView === 'number' && offset < LOG_DAY_WINDOW - 1)}
-            canGoNewer={pinnedDayKey !== null
-              ? pinnedOffset! > 0
-              : (typeof dayView === 'number' && offset > 0)}
-            onOlder={goOlder}
-            onNewer={goNewer}
-            onToggleAll={toggleAll}
-          />
-
-          {hiddenShortSessionCount > 0 && (
-            <View className="mb-4 rounded-xl border border-rule bg-paper-lift p-3">
-              <AppText className="text-xs leading-5 text-ink-faint">
-                {hiddenShortSessionCount} very short live {hiddenShortSessionCount === 1 ? 'run is' : 'runs are'} hidden from the log.
-              </AppText>
-            </View>
-          )}
-
-          {dayView === 'all' ? (
-            nonEmptyDays.length === 0 ? (
-              <FilterEmptyState filter={filter} durationFilter={durationFilter} hasActiveFilters={activeFilterCount > 0} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
-            ) : (
-              nonEmptyDays.map(section => (
-                <View key={section.dayKey} className="mb-2">
-                  <DaySectionHeader label={section.label} count={section.sessions.length} />
-                  {section.sessions.map((session, index) => (
-                    <Animated.View
-                      key={`${section.dayKey}-${session.id}`}
-                      entering={repCardEntering(index)}
-                      className="mb-4"
-                    >
-                      <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
-                    </Animated.View>
-                  ))}
-                </View>
-              ))
-            )
-          ) : currentSection && currentSection.sessions.length > 0 ? (
-            currentSection.sessions.map((session, index) => (
-              <Animated.View
-                key={`${currentSection.dayKey}-${session.id}`}
-                entering={repCardEntering(index)}
-                className="mb-4"
-              >
-                <RepCard session={session} categories={categories} onPress={() => setSelected(session)} />
-              </Animated.View>
-            ))
-          ) : (
-            <DayEmptyState filter={filter} dayLabel={currentSection?.label ?? 'Today'} durationFilter={durationFilter} hasActiveFilters={activeFilterCount > 0} onClearFilters={activeFilterCount > 0 ? clearFilters : undefined} />
-          )}
-        </>
-      )}
-      <FilterSheet
-        visible={filtersOpen}
-        activeCount={activeFilterCount}
-        onClose={() => setFiltersOpen(false)}
-        onClear={clearFilters}
-        filter={filter}
-        onFilterChange={setFilter}
-        outcomeFilter={outcomeFilter}
-        onOutcomeChange={setOutcomeFilter}
-        durationFilter={durationFilter}
-        onDurationChange={setDurationFilter}
-        effortFilter={effortFilter}
-        onEffortChange={setEffortFilter}
-        tagFilter={tagFilter}
-        onTagChange={toggleTag}
-        tagOptions={tagOptions}
-        categoryFilter={categoryFilter}
-        onCategoryChange={setCategoryFilter}
-        categories={categories}
-        premium={premium}
-        onLockedCategoryPress={() => setPaywallOpen(true)}
+      <RepsWeekStrip
+        weekDayKeys={weekDayKeys}
+        selectedDayKey={selectedDayKey}
+        todayDayKey={todayDayKey}
+        markers={weekMarkers}
+        rangeLabel={weekRangeLabel}
+        onSelect={next => selectCalendarDay(next)}
+        onPreviousWeek={() => shiftWeek(-7)}
+        onNextWeek={() => shiftWeek(7)}
+        onToday={() => selectCalendarDay(todayDayKey)}
       />
+      <RepsScopeToggle scope={scope} onChange={next => setCalendar({ scope: next })} />
+      <ShowPlannedToggle value={showPlanned} onChange={setShowPlanned} />
+      {startRepBlock ? (
+        <View className="mb-4 flex-row items-center gap-3">
+          <Text className="flex-1 text-sm leading-5 text-ink-mute">{START_BLOCK_COPY[startRepBlock]}</Text>
+          {startRepBlock === 'signInRequired' ? (
+            <Pressable onPress={onSignIn} accessibilityRole="button" accessibilityLabel="Sign in" testID="reps-start-sign-in" style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+              <Text className="text-sm font-bold text-ember">Sign in</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {scope === 'day' ? (
+        <>
+          <Text className="mb-2 text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>
+            {formatRepsDayHeading(selectedDayKey, todayDayKey)}
+          </Text>
+          {sections.map(section => renderSection(section, false))}
+        </>
+      ) : weekSections.length > 0 ? (
+        weekSections.map(section => renderSection(section, true))
+      ) : allLoggable.length > 0 || hasAnyPlan || hasActiveFilters ? (
+        <RepsSectionNote>No reps this week. Plan one, or move to another week.</RepsSectionNote>
+      ) : null}
+
+      {allLoggable.length === 0 && !hasAnyPlan ? <RepLogEmptyState /> : null}
     </Screen>
+    <RepsMonthSheet
+      visible={monthOpen}
+      anchorDayKey={monthAnchorDayKey}
+      selectedDayKey={selectedDayKey}
+      todayDayKey={todayDayKey}
+      markersFor={markersFor}
+      onAnchorChange={change => {
+        monthFollowsToday.current = false;
+        setMonthAnchorDayKey(change);
+      }}
+      onToday={() => {
+        monthFollowsToday.current = true;
+        selectCalendarDay(todayDayKey);
+        setMonthAnchorDayKey(todayDayKey);
+      }}
+      onSelectDay={dayKey => {
+        selectCalendarDay(dayKey, 'day');
+      }}
+      onClose={() => setMonthOpen(false)}
+    />
+    <PlanActionSheet
+      entry={actionEntry}
+      todayDayKey={todayDayKey}
+      onClose={() => setActionEntry(null)}
+      onStart={() => {
+        const entry = actionEntry;
+        setActionEntry(null);
+        if (entry) startPlan(entry);
+      }}
+      onReschedule={() => {
+        const entry = actionEntry;
+        setActionEntry(null);
+        if (entry?.plannedRep) onEditPlan(entry.plannedRep);
+      }}
+      onRemove={() => {
+        const entry = actionEntry;
+        setActionEntry(null);
+        if (entry?.plannedRep) onRemovePlan(entry.plannedRep);
+      }}
+      onEditSeries={() => {
+        const entry = actionEntry;
+        setActionEntry(null);
+        if (entry?.scheduledRep) setSeriesEditing(entry.scheduledRep);
+      }}
+    />
+    {seriesEditing ? (
+      <ScheduledRepEditModal
+        rep={seriesEditing}
+        onSave={rep => {
+          onSaveScheduledRep(rep);
+          setSeriesEditing(null);
+        }}
+        onClose={() => setSeriesEditing(null)}
+      />
+    ) : null}
+    <FilterSheet
+      visible={filtersOpen}
+      activeCount={activeFilterCount}
+      activeSummary={activeFilterSummary}
+      onClose={() => setFiltersOpen(false)}
+      onClear={clearFilters}
+      filter={filter}
+      onFilterChange={setFilter}
+      outcomeFilter={outcomeFilter}
+      onOutcomeChange={setOutcomeFilter}
+      durationFilter={durationFilter}
+      onDurationChange={setDurationFilter}
+      effortFilter={effortFilter}
+      onEffortChange={setEffortFilter}
+      tagFilter={tagFilter}
+      onTagChange={toggleTag}
+      tagOptions={tagOptions}
+      categoryFilter={categoryFilter}
+      onCategoryChange={setCategoryFilter}
+      categories={categories}
+      premium={premium}
+      onLockedCategoryPress={() => setPaywallOpen(true)}
+    />
     <UpgradePaywallSheet
       surface="log"
       visible={paywallOpen}
@@ -693,6 +825,7 @@ export function LogView({
 function FilterSheet({
   visible,
   activeCount,
+  activeSummary,
   onClose,
   onClear,
   filter,
@@ -714,6 +847,7 @@ function FilterSheet({
 }: {
   visible: boolean;
   activeCount: number;
+  activeSummary: string;
   onClose: () => void;
   onClear: () => void;
   filter: LogFilter;
@@ -733,77 +867,105 @@ function FilterSheet({
   premium: boolean;
   onLockedCategoryPress: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
-      <View style={styles.sheetRoot}>
-        <Pressable
-          style={styles.sheetBackdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close filters"
-        />
-        <View className="rounded-t-2xl border-t border-rule bg-paper px-5 pb-8 pt-4" style={styles.sheetPanel}>
-          <View className="mb-4 flex-row items-center justify-between">
+    <DraggableSheet
+      visible={visible}
+      onClose={onClose}
+      accessibilityLabel="Close filters"
+      presentInModal
+      backdropColor="rgba(30, 23, 20, 0.25)"
+      containerStyle={styles.sheetRoot}
+      sheetStyle={{ ...styles.sheetPanel, paddingBottom: Math.max(12, insets.bottom) }}
+      grip={(
+          <View className="mb-2 flex-row items-center justify-between">
             <View>
-              <Text className="text-xl font-semibold text-ink">Filters</Text>
-              <Text className="mt-0.5 text-xs text-ink-mute">{activeCount > 0 ? `${activeCount} active` : 'Refine the Log view'}</Text>
+              <Text className="text-2xl text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Filter history</Text>
+              <Text className="mt-0.5 text-xs text-ink-mute">Applies to completed history.</Text>
             </View>
-            <MotionPressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel="Close filters"
-              className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift"
-            >
-              <X size={18} color={COLORS.ink} />
-            </MotionPressable>
+            <View className="flex-row items-center gap-1">
+              <MotionPressable
+                onPress={onClear}
+                accessibilityRole="button"
+                accessibilityLabel="Clear filters"
+                hitSlop={{ top: 4, bottom: 4 }}
+                className="min-h-10 justify-center px-2"
+              >
+                <Text className="text-sm font-semibold text-sage-deep">Clear</Text>
+              </MotionPressable>
+              <MotionPressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close filters"
+                hitSlop={2}
+                className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift"
+              >
+                <X size={18} color={COLORS.ink} />
+              </MotionPressable>
+            </View>
           </View>
 
-          <LogFilterBar value={filter} onChange={onFilterChange} />
-          <LogOutcomeFilterBar value={outcomeFilter} onChange={onOutcomeChange} />
-          <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
-          <LogEffortFilterBar value={effortFilter} onChange={onEffortChange} />
-          <LogTagFilterBar value={tagFilter} onChange={onTagChange} tags={tagOptions} />
-          <LogCategoryFilterBar
-            value={categoryFilter}
-            onChange={onCategoryChange}
-            categories={categories}
-            premium={premium}
-            onLockedPress={onLockedCategoryPress}
-          />
+      )}
+    >
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <LogFilterBar value={filter} onChange={onFilterChange} />
+            <LogOutcomeFilterBar value={outcomeFilter} onChange={onOutcomeChange} />
+            <LogDurationFilterSlider value={durationFilter} onChange={onDurationChange} />
+            <LogEffortFilterBar value={effortFilter} onChange={onEffortChange} />
+            <LogTagFilterBar value={tagFilter} onChange={onTagChange} tags={tagOptions} />
+            <LogCategoryFilterBar
+              value={categoryFilter}
+              onChange={onCategoryChange}
+              categories={categories}
+              premium={premium}
+              onLockedPress={onLockedCategoryPress}
+            />
+          </ScrollView>
 
-          <View className="mt-2 flex-row gap-3">
-            <Button variant="secondary" onPress={onClear} className="flex-1">Clear filters</Button>
-            <Button variant="primary" onPress={onClose} className="flex-1">Apply</Button>
+          <View className="mt-2">
+            <View className="mb-2 min-h-8 flex-row items-center justify-between rounded-xl bg-rule/35 px-3">
+              <Text className="text-xs font-semibold text-ink">{activeCount} active {activeCount === 1 ? 'filter' : 'filters'}</Text>
+              <Text className="max-w-[65%] text-right text-xs text-ink-mute" numberOfLines={1}>{activeSummary || 'No active filters'}</Text>
+            </View>
+            <Button variant="primary" onPress={onClose}>Show results</Button>
           </View>
-        </View>
-      </View>
-    </Modal>
+    </DraggableSheet>
   );
 }
 
 const styles = StyleSheet.create({
   sheetRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
     ...(Platform.OS === 'web' ? {
       alignSelf: 'center',
-      borderRadius: 28,
-      height: 844,
-      marginTop: 24,
-      maxHeight: '100%',
       maxWidth: '100%',
       overflow: 'hidden',
       width: 390,
     } : null),
   },
-  sheetBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(30, 23, 20, 0.25)',
-  },
+  // 70% (the board's sheet is 66-68%): the seven reflection tags need four chip rows beside the inline label, and
+  // Category has to stay in view without scrolling. The baseline stacked that label and fit at 68%.
   sheetPanel: {
+    height: '70%',
     maxHeight: '82%',
+    backgroundColor: COLORS.paper,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1,
+    borderColor: COLORS.rule,
+    paddingHorizontal: 20,
     shadowOpacity: 0,
     elevation: 0,
+  },
+  sheetScroll: {
+    flex: 1,
+  },
+  sheetContent: {
+    paddingBottom: 4,
   },
   durationTickLabel: {
     position: 'absolute',
@@ -822,56 +984,57 @@ const styles = StyleSheet.create({
 
 function LogFilterBar({ value, onChange }: { value: LogFilter; onChange: (filter: LogFilter) => void }) {
   return (
-    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
-      {LOG_FILTERS.map(filter => {
-        const active = value === filter;
-        return (
-          <MotionPressable
-            key={filter}
-            onPress={() => onChange(filter)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={LOG_FILTER_LABELS[filter]}
-            className={`min-h-10 flex-1 items-center justify-center rounded-full border px-2 py-2 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
-          >
-            <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
-              {LOG_FILTER_LABELS[filter]}
-            </Text>
-          </MotionPressable>
-        );
-      })}
+    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
+      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Type</Text>
+      <View className="flex-1 flex-row gap-1">
+        {LOG_FILTERS.map(filter => {
+          const active = value === filter;
+          return (
+            <MotionPressable
+              key={filter}
+              onPress={() => onChange(filter)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={LOG_FILTER_LABELS[filter]}
+              hitSlop={{ top: 6, bottom: 6 }}
+              className={`min-h-8 flex-1 items-center justify-center rounded-full border px-1 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+            >
+              <Text className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
+                {LOG_FILTER_LABELS[filter]}
+              </Text>
+            </MotionPressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
+// One selected treatment for every group: solid ember with paper text. The label carries the outcome meaning.
 function LogOutcomeFilterBar({ value, onChange }: { value: LogOutcomeFilter; onChange: (f: LogOutcomeFilter) => void }) {
-  const activeClasses: Record<LogOutcomeFilter, { button: string; text: string }> = {
-    any: { button: 'border-rule bg-rule/35', text: 'text-ink-mute' },
-    clean: { button: 'border-sage bg-sage/20', text: 'text-sage' },
-    returned: { button: 'border-clay bg-clay/20', text: 'text-clay' },
-    escaped: { button: 'border-ember bg-ember/15', text: 'text-ember' },
-  };
-
   return (
-    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
-      {LOG_OUTCOME_FILTERS.map(f => {
-        const active = value === f;
-        const activeClass = activeClasses[f];
-        return (
-          <MotionPressable
-            key={f}
-            onPress={() => onChange(f)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
-            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-1 py-1 ${active ? activeClass.button : 'border-rule bg-paper-lift'}`}
-          >
-            <Text className={`text-xs font-bold ${active ? activeClass.text : 'text-ink-faint'}`}>
-              {LOG_OUTCOME_FILTER_LABELS[f]}
-            </Text>
-          </MotionPressable>
-        );
-      })}
+    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
+      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Outcome</Text>
+      <View className="flex-1 flex-row gap-1">
+        {LOG_OUTCOME_FILTERS.map(f => {
+          const active = value === f;
+          return (
+            <MotionPressable
+              key={f}
+              onPress={() => onChange(f)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={LOG_OUTCOME_FILTER_LABELS[f]}
+              hitSlop={{ top: 6, bottom: 6 }}
+              className={`min-h-8 flex-1 items-center justify-center rounded-full border px-1 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} className={`text-xs font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
+                {LOG_OUTCOME_FILTER_LABELS[f]}
+              </Text>
+            </MotionPressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -880,17 +1043,12 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
   const sliderIndex = LOG_DURATION_FILTERS.indexOf(value);
 
   return (
-    <View className="mb-3 rounded-[18px] border border-rule bg-paper-lift px-4 py-3">
-      <View className="mb-2 flex-row items-start gap-3">
-        <View className="min-w-0 flex-1 pr-1">
-          <Text className="text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Rep length</Text>
-          <Text className="mt-1 text-sm leading-5 text-ink-mute" numberOfLines={1}>Short, medium, or long reps</Text>
-        </View>
-        <View className="min-h-10 min-w-[88px] items-center justify-center rounded-full border border-clay/25 bg-paper px-3 py-1.5">
-          <Text className="text-center text-sm font-semibold text-clay" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-            {formatDurationFilterLabel(value)}
-          </Text>
-        </View>
+    <View className="border-b border-rule py-1.5">
+      <View className="mb-0.5 flex-row items-center justify-between">
+        <Text className="text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Duration</Text>
+        <Text className="text-sm text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+          {formatDurationFilterLabel(value)}
+        </Text>
       </View>
 
       <Slider
@@ -902,17 +1060,19 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
         minimumValue={0}
         maximumValue={LOG_DURATION_FILTERS.length - 1}
         step={1}
-        minimumTrackTintColor={COLORS.clay}
+        thumbTintColor={COLORS.ember}
+        thumbSize={20}
+        minimumTrackTintColor={COLORS.ember}
         maximumTrackTintColor={COLORS.ruleSoft}
-        style={{ width: '100%', height: 32 }}
+        style={{ width: '100%', height: 26 }}
         accessibilityLabel={`Rep length filter, ${formatDurationFilterLabel(value)}`}
       />
 
-      <View className="mt-1 h-4">
+      <View className="h-4">
         {LOG_DURATION_FILTERS.map((filter, index) => (
           <Text
             key={filter}
-            className={`text-xs font-semibold ${value === filter ? 'text-clay' : 'text-ink-faint'}`}
+            className={`text-[11px] font-semibold ${value === filter ? 'text-ember' : 'text-ink-mute'}`}
             style={[
               styles.durationTickLabel,
               index === 0
@@ -935,126 +1095,10 @@ function LogDurationFilterSlider({ value, onChange }: { value: LogDurationFilter
   );
 }
 
-function LogDayBar({
-  dayView,
-  label,
-  canGoOlder,
-  canGoNewer,
-  onOlder,
-  onNewer,
-  onToggleAll,
-}: {
-  dayView: LogDayView;
-  label: string;
-  canGoOlder: boolean;
-  canGoNewer: boolean;
-  onOlder: () => void;
-  onNewer: () => void;
-  onToggleAll: () => void;
-}) {
-  const isAll = dayView === 'all';
-  return (
-    <View className="mb-4 flex-row gap-2">
-      {isAll ? (
-        <View className="min-h-11 flex-1 flex-row items-center justify-center rounded-full border border-rule bg-paper-lift px-3">
-          <Calendar size={15} color={COLORS.inkSoft} />
-          <Text className="ml-2 text-sm font-semibold text-ink">Past week</Text>
-        </View>
-      ) : (
-        <View className="min-h-11 flex-1 flex-row items-center rounded-full border border-rule bg-paper-lift px-1">
-          <DayStepButton icon={ChevronLeft} label="Show older day in Log" disabled={!canGoOlder} onPress={onOlder} />
-          <Text className="flex-1 text-center text-sm font-semibold text-ink">{label}</Text>
-          <DayStepButton icon={ChevronRight} label="Show newer day in Log" disabled={!canGoNewer} onPress={onNewer} />
-        </View>
-      )}
-      <MotionPressable
-        onPress={onToggleAll}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isAll }}
-        accessibilityLabel={isAll ? 'Show today in Log' : 'Show past week in Log'}
-        className={`min-h-11 items-center justify-center rounded-full border px-4 ${isAll ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
-      >
-        <Text className={`text-xs font-bold ${isAll ? 'text-paper' : 'text-ink-mute'}`}>Week</Text>
-      </MotionPressable>
-    </View>
-  );
-}
 
-function DayStepButton({ icon: Icon, label, disabled, onPress }: { icon: LucideIcon; label: string; disabled: boolean; onPress: () => void }) {
-  return (
-    <MotionPressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      hitSlop={6}
-      className={`h-9 w-9 items-center justify-center rounded-full ${disabled ? 'opacity-25' : ''}`}
-    >
-      <Icon size={18} color={COLORS.ink} />
-    </MotionPressable>
-  );
-}
 
-function DaySectionHeader({ label, count }: { label: string; count: number }) {
-  return (
-    <View className="mb-3 mt-1 flex-row items-baseline gap-2">
-      <Text className="text-sm font-bold uppercase tracking-wide text-ink">{label}</Text>
-      <Text className="text-xs font-semibold text-ink-faint">{count} {count === 1 ? 'entry' : 'entries'}</Text>
-    </View>
-  );
-}
 
-const DAY_EMPTY_NOUN: Record<LogFilter, string> = {
-  all: 'sessions',
-  reps: 'reps',
-  urges: 'urges',
-  resets: 'resets',
-};
 
-function DayEmptyState({ filter, dayLabel, durationFilter, hasActiveFilters, onClearFilters }: { filter: LogFilter; dayLabel: string; durationFilter: LogDurationFilter; hasActiveFilters: boolean; onClearFilters?: () => void }) {
-  const noun = DAY_EMPTY_NOUN[filter];
-  const phrase = dayLabel === 'Today' ? 'today' : dayLabel === 'Yesterday' ? 'yesterday' : `on ${dayLabel}`;
-  const activeDurationLabel = durationFilter === 'any' ? null : formatDurationFilterLabel(durationFilter);
-  const durationOnlyAppliesToReps = activeDurationLabel && filter !== 'all' && filter !== 'reps';
-  const activeFilterTitle = hasActiveFilters ? 'No reps match this filter.' : null;
-
-  if (durationOnlyAppliesToReps) {
-    return (
-      <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
-        <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-          <Calendar size={24} color={COLORS.inkSoft} />
-        </View>
-        <Text className="mb-1.5 text-center text-lg font-semibold text-ink">{activeFilterTitle ?? `No matching sessions ${phrase}`}</Text>
-        <AppText className="text-center text-sm leading-5 text-ink-mute">Rep length only applies to reps. Switch Type to Reps or All to use {activeDurationLabel}.</AppText>
-        {hasActiveFilters && onClearFilters && (
-          <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
-            <Text className="text-sm font-semibold text-ember">Clear filters</Text>
-          </MotionPressable>
-        )}
-      </View>
-    );
-  }
-
-  return (
-    <View className="items-center rounded-2xl border border-rule bg-paper-lift px-5 py-10">
-      <View className="mb-4 h-14 w-14 items-center justify-center rounded-full border border-rule bg-paper">
-        <Calendar size={24} color={COLORS.inkSoft} />
-      </View>
-      <Text className="mb-1.5 text-center text-lg font-semibold text-ink">
-        {activeFilterTitle ?? (activeDurationLabel ? `No ${activeDurationLabel} reps ${phrase}` : `No ${noun} ${phrase}`)}
-      </Text>
-      <AppText className="text-center text-sm leading-5 text-ink-mute">
-        {activeDurationLabel ? 'Try another rep-length bucket or check another day.' : 'Use the arrows to check another day, or switch to All 7 days.'}
-      </AppText>
-      {hasActiveFilters && onClearFilters && (
-        <MotionPressable onPress={onClearFilters} accessibilityRole="button" className="mt-4">
-          <Text className="text-sm font-semibold text-ember">Clear filters</Text>
-        </MotionPressable>
-      )}
-    </View>
-  );
-}
 
 const FILTER_EMPTY_COPY: Record<LogFilter, { icon: typeof Activity; title: string; body: string }> = {
   all: { icon: Activity, title: 'Nothing here yet', body: 'Your training shows up here as you finish reps.' },
@@ -1102,54 +1146,31 @@ function FilterEmptyState({ filter, durationFilter, hasActiveFilters, onClearFil
   );
 }
 
-function FilterToggleButton({
-  isOpen,
-  activeCount,
-  onPress,
-}: {
-  isOpen: boolean;
-  activeCount: number;
-  onPress: () => void;
-}) {
-  const hasActive = activeCount > 0;
-  return (
-    <MotionPressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`Filters${activeCount > 0 ? `, ${activeCount} active` : ''}`}
-      accessibilityState={{ expanded: isOpen }}
-      className={`flex-row items-center gap-1.5 rounded-full border px-3 py-2 ${
-        hasActive ? 'border-ember bg-ember' : isOpen ? 'border-ink/20 bg-paper-lift' : 'border-rule bg-paper-lift'
-      }`}
-    >
-      <SlidersHorizontal size={13} color={hasActive ? COLORS.paperLift : COLORS.inkFaint} strokeWidth={2.2} />
-      <Text className={`text-xs font-bold ${hasActive ? 'text-paper' : 'text-ink-mute'}`}>
-        {hasActive ? `Filters (${activeCount})` : 'Filters'}
-      </Text>
-    </MotionPressable>
-  );
-}
 
 function LogEffortFilterBar({ value, onChange }: { value: LogEffortFilter; onChange: (f: LogEffortFilter) => void }) {
   return (
-    <View className="mb-3 flex-row gap-1.5" accessibilityRole="tablist">
-      {LOG_EFFORT_FILTERS.map(f => {
-        const active = value === f;
-        return (
-          <MotionPressable
-            key={f}
-            onPress={() => onChange(f)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={LOG_EFFORT_FILTER_LABELS[f]}
-            className={`min-h-9 flex-1 items-center justify-center rounded-full border px-0.5 py-1.5 ${active ? 'border-sage bg-sage/20' : 'border-rule bg-paper-lift'}`}
-          >
-            <Text className={`text-xs font-bold ${active ? 'text-sage' : 'text-ink-faint'}`}>
-              {LOG_EFFORT_FILTER_LABELS[f]}
-            </Text>
-          </MotionPressable>
-        );
-      })}
+    <View className="flex-row items-start gap-2 border-b border-rule py-1.5" accessibilityRole="tablist">
+      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Effort</Text>
+      <View className="flex-1 flex-row justify-between">
+        {LOG_EFFORT_FILTERS.map(f => {
+          const active = value === f;
+          return (
+            <MotionPressable
+              key={f}
+              onPress={() => onChange(f)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={LOG_EFFORT_FILTER_LABELS[f]}
+              hitSlop={{ top: 6, bottom: 6 }}
+              className={`min-h-8 items-center justify-center rounded-full border px-1.5 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
+            >
+              <Text className={`text-[11px] font-bold ${active ? 'text-paper' : 'text-ink-mute'}`}>
+                {LOG_EFFORT_FILTER_LABELS[f]}
+              </Text>
+            </MotionPressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -1167,9 +1188,9 @@ function LogTagFilterBar({
 }) {
   const tagList = tags ?? REFLECTION_TAGS;
   return (
-    <View className="mb-3">
-      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Tags</Text>
-      <View className="flex-row flex-wrap gap-2">
+    <View className="flex-row items-start gap-2 border-b border-rule py-1.5">
+      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Reflection tags</Text>
+      <View className="flex-1 flex-row flex-wrap gap-1">
         {tagList.map(tag => {
           const active = value.includes(tag);
           return (
@@ -1179,9 +1200,10 @@ function LogTagFilterBar({
               accessibilityRole="checkbox"
               accessibilityState={{ checked: active }}
               accessibilityLabel={tag}
-              className={`min-h-9 rounded-full border px-3 py-1.5 ${active ? 'border-clay/50 bg-clay/15' : 'border-rule bg-paper-lift'}`}
+              hitSlop={{ top: 6, bottom: 6 }}
+              className={`min-h-8 justify-center rounded-full border px-2 ${active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift'}`}
             >
-              <Text className={`text-xs font-semibold ${active ? 'text-clay' : 'text-ink-faint'}`}>
+              <Text className={`text-[11px] font-semibold ${active ? 'text-paper' : 'text-ink-mute'}`}>
                 {tag}
               </Text>
             </MotionPressable>
@@ -1207,13 +1229,13 @@ function LogCategoryFilterBar({
 }) {
   if (!premium) {
     return (
-      <View className="mb-3">
-        <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
+      <View className="flex-row items-center gap-2 py-1.5">
+        <Text className="w-[88px] shrink-0 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
         <MotionPressable
           onPress={onLockedPress}
           accessibilityRole="button"
           accessibilityLabel="Unlock category filter with Premium"
-          className="min-h-10 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-3 py-2"
+          className="min-h-10 flex-1 flex-row items-center justify-between rounded-xl border border-rule bg-paper-lift px-3 py-2"
         >
           <Text className="text-sm font-semibold text-ink-mute">Filter by project</Text>
           <Text className="text-xs font-bold uppercase tracking-wide text-ember">Premium</Text>
@@ -1223,9 +1245,9 @@ function LogCategoryFilterBar({
   }
 
   return (
-    <View className="mb-3">
-      <Text className="mb-2 text-xs font-bold uppercase tracking-[1.5px] text-ink-faint">Category</Text>
-      <View className="flex-row flex-wrap gap-2">
+    <View className="flex-row items-start gap-2 py-1.5">
+      <Text className="w-[88px] shrink-0 pt-1.5 text-[15px] text-ink" style={{ fontFamily: DISPLAY_FONT_BOLD }}>Category</Text>
+      <View className="flex-1 flex-row flex-wrap gap-1.5">
         <CategoryFilterChip label="Any" active={!value} onPress={() => onChange(null)} />
         {categories.map(category => (
           <CategoryFilterChip
@@ -1263,13 +1285,14 @@ function CategoryFilterChip({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       accessibilityLabel={label}
+      hitSlop={{ top: 4, bottom: 4 }}
       className={
         'min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 ' +
-        (active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift')
+        (active ? 'border-ember bg-ember' : 'border-rule bg-paper-lift')
       }
     >
       {color && <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />}
-      <Text className={`text-xs font-semibold ${active ? 'text-ember' : 'text-ink-faint'}`}>{label}</Text>
+      <Text className={`text-xs font-semibold ${active ? 'text-paper' : 'text-ink-mute'}`}>{label}</Text>
     </MotionPressable>
   );
 }
@@ -1287,34 +1310,14 @@ function RepLogEmptyState() {
         </AppText>
       </View>
 
-      <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">A rep card will look like this</Text>
-      <View className="rounded-2xl border border-dashed border-rule bg-paper-lift p-5 opacity-70">
-        <View className="mb-3 flex-row items-start justify-between gap-3">
-          <View className="flex-1 flex-row items-center gap-3">
-            <View className="h-10 w-10 items-center justify-center rounded-full border border-rule bg-paper-lift">
-              <Activity size={20} color={COLORS.inkSoft} />
-            </View>
-            <View className="flex-1">
-              <Text className="text-sm font-medium text-ink-mute">10 minutes ago</Text>
-              <Text className="mt-1 text-xs font-bold uppercase tracking-wider text-ink-faint">Focus Rep</Text>
-            </View>
-          </View>
-          <Text className="rounded-full border border-sage/40 bg-sage/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-sage">complete</Text>
-        </View>
-        <Text className="mb-3 text-xl font-semibold text-ink-mute">Untangle the auth flow</Text>
-        <View className="mb-3 flex-row flex-wrap gap-1.5">
-          <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-xs font-semibold text-ink-mute">Clear goal</Text>
-          </View>
-          <View className="min-h-7 justify-center rounded-full border border-rule bg-paper px-2.5 py-1">
-            <Text className="text-xs font-semibold text-ink-mute">Good momentum</Text>
-          </View>
-        </View>
-        <View className="flex-row justify-between border-t border-rule pt-4">
-          <LogStat label="Time" value="25m" />
-          <LogStat label="Target" value="25m" muted />
-          <LogStat label="Urges" value="0" />
-        </View>
+      <Text accessibilityLabel="Example rep: Focus rep, Untangle the auth flow, 25 minutes, target 25 minutes, 0 urges, Clean." className="mb-3 text-xs font-bold uppercase tracking-widest text-ink-faint">Example rep</Text>
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <CompletedRow
+          interactive={false}
+          session={{ id: 'example', type: 'Focus', mode: 'Moderate', depth: 'Deep', startTime: new Date(2020, 0, 1, 10, 0).getTime(), endTime: new Date(2020, 0, 1, 10, 25).getTime(), durationSeconds: 1500, targetDurationMinutes: 25, goal: 'Untangle the auth flow', outcome: 'completed' }}
+          categories={[]}
+          onOpen={() => {}}
+        />
       </View>
     </View>
   );

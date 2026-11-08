@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react';
+
 import { Platform, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
+import { cssInterop } from 'nativewind';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -8,6 +10,11 @@ import Animated, {
 import { motion, useReducedMotionPreference } from '../lib/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+// Register only on web. Native interop on this animated wrapper breaks iPhone layout.
+if (Platform.OS === 'web') {
+  cssInterop(AnimatedPressable, { className: 'style' });
+}
+
 const PRESS_RELEASE_DURATION_MS = 200;
 
 // Sink and dim only. Shrinking a view blurs its text on iOS.

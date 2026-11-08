@@ -34,7 +34,7 @@ export function boundaryHarness(force: boolean, fail: boolean) {
     showActiveRepWriteFailure: () => { state.notice = 'support'; }, UnconfirmedAccountDeletionError,
     setActiveRepBoundaryInProgress: (value: boolean) => { activeRepBoundaryInProgressRef.current = value; }, setActiveRepGenerationVersion: () => {},
     setActiveSession: (value: unknown) => { state.session = value; }, setTimerResumeState: () => {}, setStaleRecovery: () => {},
-    setPendingSession: () => {}, setPlanDraft: () => {}, setScreen: () => {}, endOrphanedLiveActivities: () => {},
+    setPendingSession: () => {}, setPlanDraft: () => {}, setPlanRepDraft: () => {}, setScreen: () => {}, endOrphanedLiveActivities: () => {},
     consumePendingLiveActivityAction: () => {}, endRepLiveActivity: async () => {}, cancelIdleWrapUpNudge: () => {},
     deactivateLiveActivityPushForAccountChange: async () => null, restoreLiveActivityPushAfterFailedAccountChange: async () => {}, console,
   };

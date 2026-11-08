@@ -21,7 +21,7 @@ test('category names expose and enforce the synced 80-character limit', async ({
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'You' }).click();
+  await page.getByRole('tab', { name: 'You', exact: true }).click();
   await page.getByRole('button', { name: 'Open settings' }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Manage rep categories' }).click();

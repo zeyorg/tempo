@@ -1,9 +1,18 @@
+export type PersistenceOperation = () => void | Promise<void>;
+
+export interface ExactWriteOptions {
+  rejectOnBlocked?: boolean;
+  discardOnFailure?: boolean;
+}
+
 export interface PersistenceBarrier {
   markLoadSucceeded(): void;
   // Operations must not await this barrier's run, runExact, or retry: they wait on the active operation.
-  run(operation: () => void | Promise<void>): Promise<boolean>;
-  runExact(operation: () => void | Promise<void>, onTransientFailure?: (error: unknown) => void): Promise<boolean>;
-  discard(operation: () => void | Promise<void>): void;
+  run(operation: PersistenceOperation): Promise<boolean>;
+  runExact(operation: PersistenceOperation, options?: ExactWriteOptions | ((error: unknown) => void)): Promise<boolean>;
+  runAccountReset(operation: PersistenceOperation): Promise<boolean>;
+  supersedeQueued(): void;
+  discard(operation: PersistenceOperation): void;
   retry(): Promise<boolean>;
   hasPending(): boolean;
   hasRetainedFailure(): boolean;
@@ -12,13 +21,17 @@ export interface PersistenceBarrier {
 }
 
 interface QueueEntry {
-  operation: () => void | Promise<void>;
+  operation: PersistenceOperation;
   exact: boolean;
+  accountReset: boolean;
+  discardOnFailure: boolean;
+  superseded: boolean;
   waiters: Array<{
     resolve: (saved: boolean) => void;
     reject: (error: unknown) => void;
     onTransientFailure?: (error: unknown) => void;
     retainUntilSettled?: boolean;
+    rejectOnBlocked: boolean;
   }>;
 }
 
@@ -28,6 +41,8 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
   let terminal: { error: unknown } | null = null;
   const queue: QueueEntry[] = [];
 
+  // This promise is assigned before the first operation starts so concurrent and
+  // reentrant retries join the actual drain instead of returning prematurely.
   const drain = (): Promise<boolean> => {
     if (running) return running;
     let resolve!: (value: boolean) => void;
@@ -40,22 +55,37 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
         try {
           await entry.operation();
         } catch (error) {
-          running = null;
-          reject(error);
           if (isTerminalError(error)) {
             terminal = { error };
             queue.forEach(queued => queued.waiters.splice(0).forEach(waiter => waiter.reject(error)));
-          } else {
-            entry.waiters = entry.waiters.filter(waiter => {
-              if (!waiter.retainUntilSettled) {
-                waiter.reject(error);
-                return false;
-              }
-              const notify = waiter.onTransientFailure;
-              try { notify?.(error); } catch (notificationError) { console.error(notificationError); }
-              return true;
-            });
+            running = null;
+            reject(error);
+            return;
           }
+          entry.waiters = entry.waiters.filter(waiter => {
+            if (!waiter.retainUntilSettled) {
+              waiter.reject(error);
+              return false;
+            }
+            try { waiter.onTransientFailure?.(error); } catch (notificationError) { console.error(notificationError); }
+            return true;
+          });
+          const dropped = entry.discardOnFailure || entry.superseded;
+          if (dropped) queue.shift();
+          // Transactional writes cancelled by an earlier failed write cannot be
+          // committed later without the caller still owning the transaction.
+          for (let index = queue.length - 1; index >= (dropped ? 0 : 1); index -= 1) {
+            const waiting = queue[index];
+            waiting.waiters = waiting.waiters.filter(waiter => {
+              if (!waiter.rejectOnBlocked) return true;
+              waiter.reject(error);
+              return false;
+            });
+            if (waiting.discardOnFailure && waiting.waiters.length === 0) queue.splice(index, 1);
+          }
+          if (entry.superseded) continue;
+          running = null;
+          reject(error);
           return;
         }
         queue.shift();
@@ -64,32 +94,63 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
       running = null;
       resolve(true);
     };
-    void Promise.resolve().then(process).catch(reject);
+    void Promise.resolve().then(process).catch(error => { running = null; reject(error); });
     return current;
   };
 
   const enqueue = (
-    operation: () => void | Promise<void>,
+    operation: PersistenceOperation,
     exact: boolean,
-    onTransientFailure?: (error: unknown) => void,
+    options?: ExactWriteOptions | ((error: unknown) => void),
   ): Promise<boolean> => {
     if (!loadSucceeded) return Promise.resolve(false);
     if (terminal) return Promise.reject(terminal.error);
+    const onTransientFailure = typeof options === 'function' ? options : undefined;
+    const rejectOnBlocked = typeof options === 'object' && !!options.rejectOnBlocked;
+    const discardOnFailure = typeof options === 'object' && !!options.discardOnFailure;
 
     const result = new Promise<boolean>((resolve, reject) => {
       const tail = queue.at(-1);
-      if (!exact && tail && !tail.exact && !(running && queue.length === 1)) {
+      if (!exact && tail && !tail.exact && !tail.accountReset && !(running && queue.length === 1)) {
         // Coalesce only writes that have not started. Every coalesced caller is
         // acknowledged when the newest state in that slot is actually stored.
         tail.operation = operation;
-        tail.waiters.push({ resolve, reject });
+        tail.waiters.push({ resolve, reject, rejectOnBlocked: false });
       } else {
-        queue.push({ operation, exact, waiters: [{ resolve, reject, onTransientFailure, retainUntilSettled: !!onTransientFailure }] });
+        queue.push({
+          operation, exact, accountReset: false, discardOnFailure, superseded: false,
+          waiters: [{ resolve, reject, onTransientFailure, retainUntilSettled: !!onTransientFailure, rejectOnBlocked }],
+        });
       }
     });
     void drain().catch(() => {
       // Individual callers receive the write error through their waiter.
     });
+    return result;
+  };
+
+  const dropQueued = (shouldDrop: (entry: QueueEntry) => boolean): void => {
+    const executing = running ? queue[0] : undefined;
+    if (executing && shouldDrop(executing)) executing.superseded = true;
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      const entry = queue[index];
+      if (entry === executing || !shouldDrop(entry)) continue;
+      queue.splice(index, 1);
+      entry.waiters.splice(0).forEach(waiter => waiter.resolve(false));
+    }
+  };
+
+  const enqueueAccountReset = (operation: PersistenceOperation): Promise<boolean> => {
+    if (!loadSucceeded) return Promise.resolve(false);
+    if (terminal) return Promise.reject(terminal.error);
+    const result = new Promise<boolean>((resolve, reject) => {
+      dropQueued(() => true);
+      queue.splice(running ? 1 : 0, 0, {
+        operation, exact: true, accountReset: true, discardOnFailure: false, superseded: false,
+        waiters: [{ resolve, reject, rejectOnBlocked: false }],
+      });
+    });
+    void drain().catch(() => {});
     return result;
   };
 
@@ -100,8 +161,14 @@ export function createPersistenceBarrier(isTerminalError: (error: unknown) => bo
     run(operation) {
       return enqueue(operation, false);
     },
-    runExact(operation, onTransientFailure) {
-      return enqueue(operation, true, onTransientFailure);
+    runExact(operation, options) {
+      return enqueue(operation, true, options);
+    },
+    runAccountReset(operation) {
+      return enqueueAccountReset(operation);
+    },
+    supersedeQueued() {
+      dropQueued(entry => !entry.accountReset);
     },
     discard(operation) {
       const index = queue.findIndex(entry => entry.exact && entry.operation === operation);

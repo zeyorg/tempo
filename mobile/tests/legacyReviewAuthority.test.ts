@@ -45,9 +45,9 @@ function reviewHarness(mismatchedPrimary = false, removeMismatchGuard = false, k
     source = source.replace(guard, 'if (false) {');
   }
   const start = source.indexOf('  useEffect(() => {\n    if (loading || legacyBackupPromptShownRef.current) return;');
-  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);', start);
+  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);', start);
   assert.ok(start >= 0 && end > start);
-  const js = ts.transpile(source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);');
+  const js = ts.transpile(source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);');
   const ownerIdRef = { current: 'owner-a' };
   const authenticatedOwnerIdRef = { current: 'owner-a' as string | null };
   const authIdentityResolvedRef = { current: true };
@@ -114,6 +114,7 @@ function reviewHarness(mismatchedPrimary = false, removeMismatchGuard = false, k
   const barrier = createPersistenceBarrier(() => terminalFailure);
   barrier.markLoadSucceeded();
   const bindings = {
+    setUserStateAndRef: () => {},
     useEffect: (fn: () => void | (() => void)) => { cleanup = fn() || undefined; }, loading: false, legacyBackupPromptShownRef: shown, legacyBackupUncertainRef: { current: false }, legacyReviewRearmPendingRef: rearmPending, legacyReviewBusyRef: { current: 0 },
     legacyBackupCheck: 0, setLegacyBackupCheck: (update: (count: number) => number) => {
       check = update(check);

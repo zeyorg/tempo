@@ -99,6 +99,16 @@ export function canStartActiveRepForCurrentOwner(
   return cacheOwner === null || cacheOwner === 'legacy-unknown';
 }
 
+/** Lock-screen reminders require explicit cache ownership; an unknown legacy cache is not local-only proof. */
+export function canScheduleRemindersForCurrentOwner(
+  cacheOwner: ActiveRepOwner,
+  authenticatedOwner: string | null,
+  authResolved: boolean,
+): boolean {
+  return cacheOwner !== 'legacy-unknown' &&
+    canStartActiveRepForCurrentOwner(cacheOwner, authenticatedOwner, authResolved);
+}
+
 /** A failed initial user lookup is unresolved, not proof of a signed-out session. */
 export function getOwnerIdFromAuthLookup(
   user: { id: string; is_anonymous?: boolean } | null,

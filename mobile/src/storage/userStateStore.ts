@@ -1,4 +1,6 @@
 import { UserState } from '../shared/types';
+import { isValidDayKey } from '../shared/lib/calendar';
+import { isValidPlannedRep, isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import { createLegacyBackupStore, LEGACY_BACKUP_KEY, listLegacyCopies } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
 import { listPreservedKeys, savePreservedCopy } from './preservedCopies';
@@ -108,14 +110,14 @@ export type UnreadableUserStateReason = 'malformed-json' | 'unsupported-format';
 
 type ValidationField =
   | 'version' | 'ownerId' | 'state'
-  | 'state.sessions' | 'state.sessions.<item>'
+  | 'state.sessions' | 'state.sessions.<item>' | 'state.sessions.planReference'
   | 'state.sessions.pauses' | 'state.sessions.pauses.<item>'
   | 'state.sessions.pauses.type' | 'state.sessions.pauses.startTime' | 'state.sessions.pauses.durationSeconds'
   | 'state.sessions.pauses.pausedAtElapsedSeconds' | 'state.sessions.pauses.returnedToFocusAtElapsedSeconds'
-  | 'state.sessions.pauses.category' | 'state.sessions.pauses.note' | 'state.sessions.pauses.recalled'
+  | 'state.sessions.pauses.category' | 'state.sessions.pauses.note' | 'state.sessions.pauses.recalled' | 'state.sessions.pauses.reason'
   | 'state.sessions.parkedThoughts' | 'state.sessions.parkedThoughts.<item>'
   | 'state.sessions.parkedThoughts.text' | 'state.sessions.parkedThoughts.capturedAtSeconds'
-  | 'state.onboardingComplete'
+  | 'state.onboardingComplete' | 'state.plannedReps' | 'state.plannedReps.<item>'
   | 'state.sessionTombstones' | 'state.sessionTombstones.<item>'
   | 'state.repCategories' | 'state.repCategories.<item>'
   | 'state.shutdownNotes' | 'state.shutdownNotes.<item>'
@@ -147,6 +149,9 @@ type ValidationField =
   | 'state.preferences.scheduledReps.enabled' | 'state.preferences.scheduledReps.mode'
   | 'state.preferences.scheduledReps.depth' | 'state.preferences.scheduledReps.category'
   | 'state.preferences.scheduledReps.label' | 'state.preferences.scheduledReps.escapeRoute'
+  | 'state.preferences.scheduledReps.startsOnDayKey'
+  | 'state.preferences.scheduledReps.weekdayStartsOn'
+  | 'state.preferences.scheduledReps.weekdayStartsOn.<value>'
   | 'state.preferences.trainingFrequencyHistory' | 'state.preferences.trainingFrequencyHistory.<item>'
   | 'state.preferences.trainingFrequencyHistory.effectiveFromWeekStart'
   | 'state.preferences.trainingFrequencyHistory.targetDays'
@@ -347,6 +352,20 @@ function isScheduledRep(value: unknown, report?: ValidationReporter): boolean {
   }
   if (!isFiniteNumber(value.durationMinutes)) return invalid(report, `${prefix}.durationMinutes`, value.durationMinutes);
   if (typeof value.enabled !== 'boolean') return invalid(report, `${prefix}.enabled`, value.enabled);
+  if (value.startsOnDayKey !== undefined && !isValidDayKey(value.startsOnDayKey)) {
+    return invalid(report, `${prefix}.startsOnDayKey`, value.startsOnDayKey);
+  }
+  if (value.weekdayStartsOn !== undefined) {
+    if (!isRecord(value.weekdayStartsOn)) return invalid(report, `${prefix}.weekdayStartsOn`, value.weekdayStartsOn);
+    for (const [weekday, startDayKey] of Object.entries(value.weekdayStartsOn)) {
+      if (!/^[0-6]$/.test(weekday)) {
+        return invalid(report, `${prefix}.weekdayStartsOn` as ValidationField, weekday);
+      }
+      if (!isValidDayKey(startDayKey)) {
+        return invalid(report, `${prefix}.weekdayStartsOn.<value>`, startDayKey);
+      }
+    }
+  }
   return isOptionalFieldsValid(
     value,
     ['mode', 'depth', 'category', 'label', 'escapeRoute'],
@@ -370,6 +389,9 @@ function isPauseBlock(value: unknown, report?: ValidationReporter): boolean {
     report,
   )) return false;
   if (!isOptionalFieldsValid(value, ['category', 'note'], item => typeof item === 'string', prefix, report)) return false;
+  if (value.reason !== undefined && value.reason !== null && value.reason !== 'distraction' && value.reason !== 'valid') {
+    return invalid(report, `${prefix}.reason`, value.reason);
+  }
   return isOptionalFieldsValid(value, ['recalled'], item => typeof item === 'boolean', prefix, report);
 }
 
@@ -383,6 +405,9 @@ function isParkedThought(value: unknown, report?: ValidationReporter): boolean {
 
 function isSessionRecord(value: unknown, report?: ValidationReporter): boolean {
   if (!isRecord(value)) return invalid(report, 'state.sessions.<item>', value);
+  if (value.planReference !== undefined && !isValidSessionPlanReference(value.planReference)) {
+    return invalid(report, 'state.sessions.planReference', value.planReference);
+  }
   if (value.pauses !== undefined) {
     if (!Array.isArray(value.pauses)) return invalid(report, 'state.sessions.pauses', value.pauses);
     for (const pause of value.pauses) {
@@ -491,6 +516,16 @@ function isUserState(value: unknown, report?: ValidationReporter): value is User
   if (!Array.isArray(value.sessions)) return invalid(report, 'state.sessions', value.sessions);
   for (const session of value.sessions) {
     if (!isSessionRecord(session, report)) return false;
+  }
+  if (value.plannedReps !== undefined) {
+    if (!Array.isArray(value.plannedReps)) return invalid(report, 'state.plannedReps', value.plannedReps);
+    const seen = new Set<string>();
+    for (const plannedRep of value.plannedReps) {
+      if (!isValidPlannedRep(plannedRep) || seen.has(plannedRep.id)) {
+        return invalid(report, 'state.plannedReps.<item>', plannedRep);
+      }
+      seen.add(plannedRep.id);
+    }
   }
   if (typeof value.onboardingComplete !== 'boolean') {
     return invalid(report, 'state.onboardingComplete', value.onboardingComplete);
@@ -640,6 +675,139 @@ function parseStoredState(saved: string): ParsedStoredState {
     }
   }
   throw new UnreadableUserStateError('unsupported-format', false, { field: 'version', type: 'missing' });
+}
+
+// Match AppRoot's empty state, with a fixed allowlist covering every UserState key.
+const DIAGNOSTIC_BASELINE: UserState = { sessions: [], shutdownNotes: [], onboardingComplete: false };
+const DIAGNOSTIC_FIELDS: Record<keyof UserState, true> = {
+  sessions: true, sessionTombstones: true, plannedReps: true, sessionHistoryResetAt: true,
+  repCategories: true, onboardingComplete: true, lastShutdownDate: true, shutdownNotes: true,
+  preferences: true, tomorrowsTask: true, tomorrowsTaskBeforeShutdown: true,
+  shutdownUndoOnThisPhone: true, activeChallenges: true, completedChallenges: true, syncMetadata: true,
+};
+
+type DiagnosticJsonType = 'string' | 'number' | 'boolean' | 'null' | 'array' | 'object' | 'undefined';
+type DiagnosticEntry = { index: number; knownType?: boolean } & Record<string, DiagnosticJsonType | number | boolean | undefined>;
+type DiagnosticCollection = { type: DiagnosticJsonType; failingEntryCount?: number; failingEntries?: DiagnosticEntry[] };
+type DiagnosticSession = { index: number; type: DiagnosticJsonType; pauses?: DiagnosticCollection; parkedThoughts?: DiagnosticCollection };
+
+function diagnosticType(value: unknown): DiagnosticJsonType {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  switch (typeof value) {
+    case 'string': return 'string';
+    case 'number': return 'number';
+    case 'boolean': return 'boolean';
+    case 'object': return 'object';
+    default: return 'undefined';
+  }
+}
+
+function diagnosticCollection(value: unknown, keys: readonly string[], valid: (entry: unknown) => boolean, pause: boolean): DiagnosticCollection {
+  const result: DiagnosticCollection = { type: diagnosticType(value) };
+  if (!Array.isArray(value)) return result;
+  const failingEntries: DiagnosticEntry[] = [];
+  let failingEntryCount = 0;
+  value.forEach((entry: unknown, index: number) => {
+    if (valid(entry)) return;
+    failingEntryCount++;
+    if (failingEntries.length >= 5) return;
+    const description: DiagnosticEntry = { index };
+    if (isRecord(entry)) {
+      for (const key of keys) {
+        if (!Object.prototype.hasOwnProperty.call(entry, key)) continue;
+        description[key] = diagnosticType(entry[key]);
+        if (pause && key === 'type') description.knownType = entry[key] === 'urge' || entry[key] === 'valid' || entry[key] === 'background';
+      }
+    }
+    failingEntries.push(description);
+  });
+  result.failingEntryCount = failingEntryCount;
+  result.failingEntries = failingEntries;
+  return result;
+}
+
+function diagnosticSession(session: unknown, index: number): DiagnosticSession {
+  const result: DiagnosticSession = { index, type: diagnosticType(session) };
+  if (!isRecord(session)) return result;
+  if (Object.prototype.hasOwnProperty.call(session, 'pauses')) {
+    result.pauses = diagnosticCollection(session.pauses, ['type', 'startTime', 'durationSeconds', 'pausedAtElapsedSeconds', 'returnedToFocusAtElapsedSeconds', 'category', 'note', 'recalled'], isPauseBlock, true);
+  }
+  if (Object.prototype.hasOwnProperty.call(session, 'parkedThoughts')) {
+    result.parkedThoughts = diagnosticCollection(session.parkedThoughts, ['text', 'capturedAtSeconds'], isParkedThought, false);
+  }
+  return result;
+}
+
+// Temporary developer diagnostic. Invalid pause types are restricted to short lowercase labels.
+export async function diagnoseUserState(backend: Pick<UserStateStorageBackend, 'getItem'>) {
+  const [primary, quarantine, marker] = await Promise.all([
+    backend.getItem(USER_STATE_KEY), backend.getItem(USER_STATE_QUARANTINE_KEY), backend.getItem(ACCOUNT_RESET_PENDING_KEY),
+  ]);
+  const failures: string[] = [];
+  const failedFields: string[] = [];
+  let unknownTopLevelKeys = 0;
+  let failedSession: DiagnosticSession | null = null;
+  let invalidPauses: { count: number; typeLabels: string[]; truncated: boolean } | undefined;
+  const raw = primary ?? quarantine;
+  if (raw !== null) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw) as unknown; } catch { failures.push('malformed-json'); }
+    if (parsed !== undefined) {
+      try { parseStoredState(raw); } catch { failures.push('stored-state'); }
+      const envelope = isRecord(parsed) && ('version' in parsed || 'state' in parsed);
+      if (envelope && isRecord(parsed) && parsed.version !== 1 && parsed.version !== STORAGE_VERSION) failures.push('envelope.version');
+      if (envelope && isRecord(parsed) && ((parsed.version === STORAGE_VERSION && parseOwner(parsed.ownerId) === undefined) || (parsed.version === 1 && 'ownerId' in parsed && parseOwner(parsed.ownerId) === undefined))) failures.push('envelope.ownerId');
+      const value = envelope && isRecord(parsed) ? parsed.state : parsed;
+      if (isRecord(value)) {
+        unknownTopLevelKeys = Object.keys(value).filter(key => !Object.prototype.hasOwnProperty.call(DIAGNOSTIC_FIELDS, key)).length;
+        for (const key of Object.keys(DIAGNOSTIC_FIELDS) as (keyof UserState)[]) {
+          if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+          const saved = value[key];
+          if (isUserState({ ...DIAGNOSTIC_BASELINE, [key]: saved })) continue;
+          const index = Array.isArray(saved)
+            ? saved.findIndex(item => !isUserState({ ...DIAGNOSTIC_BASELINE, [key]: [item] }))
+            : -1;
+          failedFields.push(index >= 0 ? key + '[' + index + ']' : key);
+        }
+        const sessions = value.sessions;
+        if (Array.isArray(sessions)) {
+          const summary = { count: 0, typeLabels: [] as string[], truncated: false };
+          for (const session of sessions) {
+            if (!isRecord(session) || !Array.isArray(session.pauses)) continue;
+            for (const pause of session.pauses) {
+              if (isPauseBlock(pause)) continue;
+              summary.count++;
+              const type = isRecord(pause) ? pause.type : undefined;
+              if (type === 'urge' || type === 'valid') continue;
+              const label = typeof type === 'string' && /^[a-z]{1,20}$/.exec(type)?.[0] === type ? type : 'redacted';
+              if (summary.typeLabels.includes(label)) continue;
+              if (summary.typeLabels.length < 5) summary.typeLabels.push(label);
+              else summary.truncated = true;
+            }
+          }
+          if (summary.count > 0) invalidPauses = summary;
+        }
+        const sessionField = failedFields.find(field => /^sessions\[\d+\]$/.test(field));
+        if (sessionField && Array.isArray(sessions)) {
+          const index = Number(sessionField.slice(9, -1));
+          failedSession = diagnosticSession(sessions[index], index);
+        }
+        if (value.plannedReps !== undefined) {
+          const ids = new Set<string>();
+          if (!Array.isArray(value.plannedReps) || !value.plannedReps.every(item => {
+            if (!isValidPlannedRep(item) || ids.has(item.id)) return false;
+            ids.add(item.id);
+            return true;
+          })) failures.push('state.plannedReps');
+        }
+        if (Array.isArray(sessions) && sessions.some(item => isRecord(item) && item.planReference !== undefined && !isValidSessionPlanReference(item.planReference))) failures.push('state.sessions.planReference');
+        const withoutPlans = { ...value, plannedReps: undefined, sessions: Array.isArray(sessions) ? sessions.map(item => isRecord(item) ? { ...item, planReference: undefined } : item) : sessions };
+        if (!isUserState(withoutPlans)) failures.push('state.base');
+      } else failures.push('state.base');
+    }
+  }
+  return { primaryPresent: primary !== null, quarantinePresent: quarantine !== null, resetMarkerPresent: marker !== null, failures, failedFields, unknownTopLevelKeys, failedSession, ...(invalidPauses ? { invalidPauses } : {}) };
 }
 
 function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMarker | null {

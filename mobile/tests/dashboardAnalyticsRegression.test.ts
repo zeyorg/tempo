@@ -31,6 +31,11 @@ test('analytics memoizes heavyweight session scans', () => {
   assert.match(analyticsSource, /\[premium, userState\.sessions, userState\.preferences\?\.trainingFrequency, userState\.preferences\?\.trainingFrequencyHistory, dayKey\]/);
 });
 
+test('the analytics commitment card uses the effective current-week target, not a pending change', () => {
+  assert.match(analyticsSource, /<CommitmentCard[\s\S]*?frequency=\{consistency\.targetDays\}/);
+  assert.doesNotMatch(analyticsSource, /<CommitmentCard[\s\S]*?frequency=\{trainingFrequency\}/);
+});
+
 // F-098: the "urges" quick-stat must agree with the sibling reps/returns
 // numbers in the same TodaySummaryStrip. Both getTodaySummary (reps/returns)
 // and this urge count must apply the same countable-rep gate, or a sub-60s

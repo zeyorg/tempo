@@ -21,6 +21,21 @@ import { isSameCacheOwner } from '../src/supabase/sync';
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
+function emptyPlannedRepQuery(readResult: () => { data: never[] | null; error: { message: string } | null }) {
+  return { select: () => ({ eq: (column: string, userId: string) => {
+    assert.strictEqual(column, "user_id");
+    assert.ok(userId);
+    return { order: (orderColumn: string, options: { ascending: boolean }) => {
+      assert.strictEqual(orderColumn, "id");
+      assert.deepStrictEqual(options, { ascending: true });
+      return { limit: (limit: number) => {
+        assert.strictEqual(limit, 1000);
+        return Promise.resolve(readResult());
+      } };
+    } };
+  } }) };
+}
+
 function rep(id: string, extra: Partial<SessionData> = {}): SessionData {
   return {
     id,
@@ -493,7 +508,7 @@ test('pushState never restores physical replace deletion after a newer pull', as
           select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
           upsert: async () => ({ error: null }),
         }
-      : sessionQuery,
+      : table === "planned_reps" ? emptyPlannedRepQuery(() => ({ data: [], error: null })) : sessionQuery,
     rpc: (name: string) => {
       if (name === 'upsert_sessions_lww') {
         signalSessionUpsert();
@@ -538,6 +553,7 @@ test('a failed same-account pull cannot restore physical replace deletion', asyn
             : { data: null, error: null } }) }),
           upsert: async () => ({ error: null }),
         }
+      : table === 'planned_reps' ? emptyPlannedRepQuery(readResult)
       : table === 'sessions'
         ? {
             select: () => ({ eq: () => ({ order: async () => readResult() }) }),
@@ -578,6 +594,7 @@ test('account reconciliation rejects a remote snapshot if auth changes while it 
     } } } }) },
     from: (table: string) => table === 'profiles'
       ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
+      : table === "planned_reps" ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
       : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
   };
 
@@ -728,6 +745,7 @@ test('pullState restores session tombstones beside visible sessions', async () =
       if (table === 'profiles') {
         return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
       }
+      if (table === 'planned_reps') return emptyPlannedRepQuery(() => ({ data: [], error: null }));
       const data = table === 'sessions'
         ? [{ ...sessionToRow(rep('visible')), user_id: 'u1' }]
         : table === 'session_tombstones'
@@ -832,6 +850,7 @@ test('foreground reconciliation returns a verified pull without pushing a captur
             return { error: null };
           },
         }
+      : table === 'planned_reps' ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
       : table === 'sessions' ? {
           select: () => ({ eq: () => ({ order: async () => {
             events.push('pull-sessions');
@@ -957,6 +976,7 @@ test('pullState restores the account-wide history reset watermark', async () => 
       ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({
           data: { id: 'u1', session_history_reset_at: 9_000 }, error: null,
         }) }) }) }
+      : table === 'planned_reps' ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
       : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
   };
 

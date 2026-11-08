@@ -850,3 +850,69 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - The future-finite expiry assertion covers the later-expiry boundary; no separate finite-predicate mutation result is claimed.
 - Mobile checks: `npm test` 1,563 passed, 0 failed; `npm run lint` and `npm run typecheck:tests` exited 0.
 - Logs: `C:/Users/ZEY/AppData/Local/hermes/cache/scratch/tempo-finish/grant-combined-regression/{mutation-red.log,green.log,npm-test.log,npm-lint.log,npm-typecheck-tests.log}`.
+
+## TEM-274 — Cross-account recurring reminder privacy
+
+### Checklist
+- [x] Add behavioral coverage for unresolved/mismatched owners, verified same-owner and explicit local-only scheduling, legacy-unknown privacy, OS-await races, A-B-A generations, and cancellation retry.
+- [x] Gate the entire daily/recurring/one-off reminder set on verified ownership; revalidate account generations and withdraw superseded requests.
+- [x] Preserve the separate trial reminder and signed-out local-only behavior.
+- [x] Run RED/GREEN, unit tests, lint, test typecheck, diff check, and Expo web E2E.
+
+### Review
+- RED: `npm test` failed 3/1675; unresolved identity and cache A/account B cases scheduled all 22 daily requests plus a private recurring request.
+- GREEN: `npm test` — 1680 passed; lint and test typecheck passed; `git diff --check` clean; Playwright E2E — 62 passed, 1 skipped on port 8177.
+
+## P1 retained-cache plan transaction safety
+
+- [x] Read the prior findings, reproduce the existing failing test, and execute all seven callback/barrier probes before any production edit.
+- [x] Inspect plan persistence, barrier draining, explicit adoption and rollback, both cloud adoption paths, account resets, and retry scheduling.
+- [ ] Establish and validate a shared cache-incarnation and transaction-completion contract before modifying production.
+- [ ] Implement compensation that precedes queued flush acknowledgment and remains retryable without holding the editor pending.
+- [ ] Validate both cloud effects and queued React state updates, retained-cache auth changes, actual replacement, rollback, and reset priority.
+- [ ] Prove the P1 regression and all existing tests pass.
+- [x] Preserve the seven behavioral probes as durable project tests and rerun lint, test typecheck, full unit tests, and diff hygiene.
+
+### Review
+
+- Baseline full unit run reproduced 1822 passed, 1 failed, 1823 total. The focused original file reproduced 12 passed, 1 failed, 13 total. The seven scratch probes reproduced 3 passed and 4 failed.
+- No production change is validated by these results alone. An auth-generation guard incorrectly revokes retained-cache repair, but removing it does not fix flush ordering or distinguish a replacement cache later owned by the same account.
+- Existing blocked-repair tests require a failed save to settle while repair remains pending. Moving compensation into an awaited storage callback without separate caller and durability outcomes can violate that behavior. Existing generation-only replacement fixtures also need an explicit cache-replacement signal, without weakening their cross-account assertions.
+- Both cloud adoption paths and same-owner reconciliation currently need shared transaction validation. The callback harness replaces React scheduling and reconciliation responses, so it cannot establish those paths or mounted effect ordering. A missing renderer is not proof that browser validation is impossible.
+- Successful sign-out's pending-edit policy remains undecided and unchanged. No installation, remote write, commit, reset, stash, or phone-server change was performed.
+
+### Final validation and blocker
+
+- Added seven tests to `mobile/tests/persistenceBoundaryAuthority.test.ts` without changing its original thirteen tests. The full suite rose by exactly seven, to 1830 tests. Final result: 1825 passed, 5 failed. The original failure and four promoted regression failures remain visible, not skipped or weakened.
+- Failing regressions cover retained-cache A-to-B-to-A auth observations, rejected sign-out with an in-flight plan write, pending repair across failed sign-in, and a flush that starts before compensation completes. In the flush case, final merged bytes passed; the failure establishes premature acknowledgment, not independently proven final corruption.
+- Passing controls cover actual A-to-B replacement, replacement waiting on an already-running repair, and priority reset followed by same-owner cache reuse. These controls do not prove every adoption or rollback path safe.
+- Final `npm run lint`, `npm run typecheck:tests`, and `git diff --check` exited 0. Both edited project files have matching CR and LF counts. SHA-256 comparisons confirmed `AppRoot.tsx`, `persistenceBarrier.ts`, and `useCloudSync.ts` remained byte-identical to this task's initial snapshot, including all preexisting work.
+- Production implementation is blocked on an unvalidated transaction contract, not on the sign-out product decision. No candidate production fix was applied. The needed proof must distinguish the editor's failed-save result from durable transaction completion, keep failed compensation retryable ahead of flushes, and invalidate old-cache repairs on actual replacement without revoking retained-cache repair.
+- Required missing validation includes failed compensation followed by retry, entering a boundary during compensation, same-owner actual replacement before a stale continuation resumes, adoption rollback with monotonic incarnation, real initial/foreground cloud adoption effects, current authorization checks after waiting, and mounted React scheduling. No browser or native lifecycle validation was run. `react-test-renderer` and `jsdom` do not resolve locally; `react-dom/client` and Playwright do. A browser-based mounted harness remains an available approach, not a completed check.
+- Complete final unit output is at `C:/Users/ZEY/AppData/Local/hermes/profiles/developer/cache/terminal-output/out-1793961843-38328-4b00.log`. The named scratch suite logs contain only captured head/tail output and must not be treated as complete logs.
+
+## TEM-274 Reps calendar review-fix continuation (2026-11-07)
+
+- [x] Reconcile the candidate against all five outstanding review findings and preserve the prior candidate fixes.
+- [x] Fix Home's next recurring occurrence selection after today's occurrence is completed; add a regression.
+- [x] Give recurring templates a safe effective start date for historical projections without inventing past occurrences or unsafe migration.
+- [x] Carry the recurring template escape route through the real start flow; add a regression.
+- [x] Restore next-local-week training-frequency effective dates, preserve epoch-zero baseline and same-week edits, and handle DST.
+- [x] Resolve consistency and calendar commitment targets from the same effective weekly history; remove or justify unused migration code.
+- [x] Complete preference persistence/sync caller trace and add relevant regressions without changing unrelated storage semantics.
+- [x] Run focused regressions, lint, test typecheck, full unit tests, Expo web E2E, and diff hygiene.
+- [x] Conduct independent Standards and Spec reviews of the final diff; fix actionable findings and rerun affected checks.
+- [x] Record final verification, reviewed SHA, and unverified device/hosted gates.
+
+### Review
+
+- Merged `origin/main` (TEM-324, PR #173) into the candidate and resolved the three AppRoot/test conflicts by keeping TEM-324's canonical owner-adoption machinery.
+- Restored the plan-save pending wait and the retained-failure flush in `handleSignedIn`, and added the pending wait to `commitCloudOwnerChange`; `persistenceBoundaryAuthority` now models the prepared-commit callback and archive dependency.
+- Home looks one full week ahead (today + 7), so completing today's weekly occurrence still surfaces next week's.
+- New series persist `startsOnDayKey`; legacy series without one only project from today, so no history is invented and no migration is written.
+- Recurring start setup now carries the template's saved escape route.
+- Training-frequency changes again take effect next local Monday with DST-safe arithmetic; display and streak evaluate the same effective target; unused `migratePendingTrainingFrequency` removed.
+- Unit suite after merging TEM-325/TEM-327/TEM-329: 2479 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean. Full Expo web E2E on the merged commit: 96 passed, 4 gated skips.
+- Independent Standards and Spec review at f4e28fc found: commitment card used the pending target, Settings said "this week", weekday edits still back-projected misses, and series edits erased saved escape routes. All four were fixed; the targeted re-review confirmed them end-to-end and raised two coverage gaps, which are now pinned by tests.
+- Cleanup pass deduplicated the scheduled-rep intensity scale across both editors and removed the dead `getCommitmentHitsLastFourWeeks` duplicate. The remaining series escape-route authoring UI is an open product decision, and the inherited branch-wide diff cannot be reduced without discarding the candidate.
+- Still unverified: native device flows, real notification delivery, hosted multi-device sync, hosted Supabase migration.

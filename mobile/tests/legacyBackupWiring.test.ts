@@ -17,15 +17,16 @@ test('F-058: review starts from the copy review model, including unreadable-only
 test('F-058: an unreadable-only review can be deferred without changing storage', async () => {
   const source = read('../src/app/AppRoot.tsx').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (loading || legacyBackupPromptShownRef.current) return;');
-  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);', start);
+  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);', start);
   assert.ok(start >= 0 && end > start, 'legacy effect must be present');
-  const effect = source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);';
+  const effect = source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);';
   const ts = require('typescript') as typeof import('typescript');
   const js = ts.transpile(effect, { target: ts.ScriptTarget.ES2020 });
   const prompts: { title: string; buttons: { text: string; onPress?: () => void }[] }[] = [];
   let writes = 0;
   const shown = { current: false };
   const bindings = {
+    setUserStateAndRef: () => {},
     useEffect: (fn: () => void) => fn(), loading: false, legacyBackupPromptShownRef: shown, legacyBackupUncertainRef: { current: false }, legacyReviewBusyRef: { current: 0 }, legacyReviewRearmPendingRef: { current: false },
     legacyBackupCheck: 0, prepareUserState: () => {}, schedulePersistenceRetry: () => {},
     ownerIdRef: { current: 'owner' }, revenueCatAccountGenerationRef: { current: 0 }, authIdentityResolvedRef: { current: true }, authenticatedOwnerIdRef: { current: 'owner' },
@@ -50,9 +51,9 @@ test('F-058: an unreadable-only review can be deferred without changing storage'
 test('F-058: Add publishes no merged state until its save is confirmed', async () => {
   const source = read('../src/app/AppRoot.tsx').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (loading || legacyBackupPromptShownRef.current) return;');
-  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);', start);
+  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);', start);
   assert.ok(start >= 0 && end > start);
-  const effect = source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);';
+  const effect = source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);';
   const ts = require('typescript') as typeof import('typescript');
   const js = ts.transpile(effect, { target: ts.ScriptTarget.ES2020 });
   let resolveSave: () => void = () => {};
@@ -64,6 +65,7 @@ test('F-058: Add publishes no merged state until its save is confirmed', async (
   const next = { marker: 'merged' };
   const userStateRef = { current: previous };
   const bindings = {
+    setUserStateAndRef: () => {},
     useEffect: (fn: () => void) => fn(), loading: false, legacyBackupPromptShownRef: { current: false }, legacyBackupUncertainRef: { current: false }, legacyReviewBusyRef: { current: 0 }, legacyReviewRearmPendingRef: { current: false }, setLegacyBackupCheck: () => {},
     legacyBackupCheck: 0, prepareUserState: () => next, schedulePersistenceRetry: () => {},
     ownerIdRef: { current: 'owner' }, userStateRef, revenueCatAccountGenerationRef: { current: 0 }, authIdentityResolvedRef: { current: true }, authenticatedOwnerIdRef: { current: 'owner' },
@@ -93,9 +95,9 @@ test('F-058: Add publishes no merged state until its save is confirmed', async (
 test('F-058: Add retries and preserves edits made during its save', async () => {
   const source = read('../src/app/AppRoot.tsx').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (loading || legacyBackupPromptShownRef.current) return;');
-  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);', start);
+  const end = source.indexOf('\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);', start);
   assert.ok(start >= 0 && end > start);
-  const js = require('typescript').transpile(source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry]);');
+  const js = require('typescript').transpile(source.slice(start, end) + '\n  }, [loading, legacyBackupCheck, prepareUserState, schedulePersistenceRetry, setUserStateAndRef]);');
   const barrier = require('../src/shared/lib/persistenceBarrier').createPersistenceBarrier();
   barrier.markLoadSucceeded();
   const old = { edit: 0, merged: false };
@@ -109,6 +111,7 @@ test('F-058: Add retries and preserves edits made during its save', async () => 
   let kept = 0;
   const backup = { ownerId: null, legacy: {} };
   const bindings = {
+    setUserStateAndRef: () => {},
     useEffect: (fn: () => void) => fn(), loading: false, legacyBackupPromptShownRef: { current: false }, legacyBackupUncertainRef: { current: false }, legacyReviewBusyRef: { current: 0 }, legacyReviewRearmPendingRef: { current: false }, setLegacyBackupCheck: () => {},
     legacyBackupCheck: 0, prepareUserState: (_previous: typeof old, next: typeof old) => next,
     schedulePersistenceRetry: () => { retryScheduled++; }, ownerIdRef: { current: 'owner' }, userStateRef: current, revenueCatAccountGenerationRef: { current: 0 }, authIdentityResolvedRef: { current: true }, authenticatedOwnerIdRef: { current: 'owner' },

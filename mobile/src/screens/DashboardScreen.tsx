@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { FocusTankSheet } from '../shared/components/FocusTankSheet';
 import { LevelProgressionSheet } from '../shared/components/LevelProgressionSheet';
-import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, SlidersHorizontal, X } from 'lucide-react-native';
+import { ArrowLeft, CalendarDays, ChevronRight, LifeBuoy, Moon, Pencil, Play, SlidersHorizontal, X } from 'lucide-react-native';
 import { AppText, Button, Card, Screen } from '../components';
 import { StaminaRing } from '../shared/components/StaminaRing';
 import { formatDurationLabel, todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
@@ -24,7 +24,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS, type ScheduledRepIntensity, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
@@ -33,6 +33,11 @@ import { getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { canUndoShutdownHere } from '../shared/lib/shutdownCompletion';
+import { START_BLOCK_COPY, type StartRepBlock } from '../shared/lib/startRepGate';
+import { formatPlanFocusLabel, formatPlanTime, getPlanTiming } from '../shared/lib/planEditor';
+import { getDashboardNextPlan, type PlanCalendarEntry } from '../shared/lib/repsCalendar';
+import { dayKeyToLocalNoonDate, getLocalDayKey } from '../shared/lib/calendar';
+import { format } from 'date-fns';
 
 const DASHBOARD_RING_SIZE = 236;
 const TANK_FILL_DURATION_MS = 500;
@@ -132,6 +137,8 @@ export function Dashboard({
   onDismissTomorrowsTask,
   onOpenChallenge,
   openLadderSignal,
+  onStartPlan,
+  onOpenReps,
   onSaveScheduledRep,
   onDismissRingCoachmark,
   isActive = true,
@@ -139,6 +146,8 @@ export function Dashboard({
   onUpgrade,
   onRestorePurchases,
   revenueCatPlanDetails,
+  startRepBlock = null,
+  onSignIn,
 }: {
   userState: UserState;
   /** Shared local-day key from AppRoot; changes at midnight and on foreground. */
@@ -153,7 +162,12 @@ export function Dashboard({
   onDismissTomorrowsTask: () => void;
   onOpenChallenge?: () => void;
   openLadderSignal?: number;
+  onStartPlan: (entry: PlanCalendarEntry) => void;
+  onOpenReps: () => void;
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
+  /** Why Home cannot start a rep yet, or null when it can. See getStartRepBlock. */
+  startRepBlock?: StartRepBlock | null;
+  onSignIn?: () => void;
   /** Persists preferences.hasSeenRingCoachmark = true; wire in AppRoot to a setUserState/preferences update. */
   onDismissRingCoachmark?: () => void;
   /** Whether the Home tab is the pager's current tab. AppRoot keeps every
@@ -242,7 +256,16 @@ export function Dashboard({
       : `Rep ${today.focusCount + 1} today`;
   const actionReasonLine = quickRep.reason;
   const recoveryActionLine = recommended.kind === 'recovery' ? getRecoveryActionReason(recommended) : null;
-  const upcomingScheduledReps = sortScheduledReps((userState.preferences?.scheduledReps || []).filter(rep => rep.enabled), now, userState.sessions).slice(0, 2);
+  // One next plan (one-off or recurring) from today onward. Browsing and editing live in Reps.
+  const nextPlan = useMemo(() => getDashboardNextPlan({
+    plannedReps: userState.plannedReps ?? [],
+    scheduledReps: userState.preferences?.scheduledReps ?? [],
+    sessions: userState.sessions,
+    todayDayKey: todayKey(now.getTime()),
+  }), [userState.plannedReps, userState.preferences?.scheduledReps, userState.sessions, now]);
+  // Recurring next plans keep the existing series editor here; one-off plans are edited in Reps.
+  const nextSeries = nextPlan?.kind === 'recurring' ? nextPlan.scheduledRep ?? null : null;
+  const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
   const dueRep = getDueScheduledRep(userState.preferences?.scheduledReps || [], now, userState.sessions);
   const startLabel = dueRep
     ? `Start ${dueRep.label?.trim() || dueRep.category || 'Focus'} rep`
@@ -271,9 +294,9 @@ export function Dashboard({
     // down. handleStartRecommended already normalizes an empty `goal`.
     : () => onStartRep(recommended, 'quick_rep');
   const [showFocusTankSheet, setShowFocusTankSheet] = useState(false);
+  const startBlocked = startRepBlock !== null;
   const [showLevelSheet, setShowLevelSheet] = useState(false);
   const [levelPaywallOpen, setLevelPaywallOpen] = useState(false);
-  const [editingRep, setEditingRep] = useState<ScheduledRep | null>(null);
   const reduceMotion = useReducedMotionPreference();
 
   useEffect(() => {
@@ -464,6 +487,7 @@ export function Dashboard({
               onChangeDuration={setFirstRunDuration}
               onOpenCustomDuration={() => setFirstRunCustomDurationOpen(true)}
               onStart={() => onStartRep({ ...quickRep, durationMinutes: firstRunDuration }, 'quick_rep')}
+              startBlocked={startBlocked}
               onDismiss={() => setDismissedFirstRun(true)}
             />
           ) : recoveryActionLine ? (
@@ -549,6 +573,7 @@ export function Dashboard({
                   onPress={startAction}
                   accessibilityRole="button"
                   accessibilityLabel={startLabel}
+                  disabled={startBlocked}
                   sinkDepth={5}
                   style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
                 >
@@ -580,6 +605,24 @@ export function Dashboard({
           )}
           </Animated.View>
 
+          {startRepBlock ? (
+            <View className="mt-3 flex-row items-center justify-between gap-3">
+              <Text className="flex-1 text-sm leading-5 text-ink-mute">{START_BLOCK_COPY[startRepBlock]}</Text>
+              {startRepBlock === 'signInRequired' && onSignIn ? (
+                <Pressable
+                  onPress={onSignIn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign in"
+                  testID="home-start-sign-in"
+                  hitSlop={8}
+                  style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}
+                >
+                  <Text className="text-sm font-bold text-ember">Sign in</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
           {activeChallenge && (
             <DashboardChallengeCard
               challenge={activeChallenge}
@@ -587,16 +630,18 @@ export function Dashboard({
             />
           )}
 
-          {upcomingScheduledReps.length > 0 && (
+          {nextPlan ? (
             <View className="mt-3">
               <ScheduledRepPreview
-                reps={upcomingScheduledReps}
+                entry={nextPlan}
                 now={now}
-                sessions={userState.sessions}
-                onEdit={onSaveScheduledRep ? rep => setEditingRep(rep) : undefined}
+                onStart={() => onStartPlan(nextPlan)}
+                startBlocked={startBlocked}
+                onEdit={nextSeries && onSaveScheduledRep ? () => setEditingRep(nextSeries) : undefined}
+                onOpenReps={onOpenReps}
               />
             </View>
-          )}
+          ) : null}
 
           {stamina.recentlySoftened && (!stamina.isMaxLvl || premium) && (
             <View className="mb-4 w-full rounded-lg border border-sage/30 bg-sage/10 px-3 py-2">
@@ -688,21 +733,24 @@ export function Dashboard({
     </View>
   );
 }
-function ScheduledRepPreview({ reps, now, sessions, onEdit }: { reps: ScheduledRep[]; now: Date; sessions: SessionData[]; onEdit?: (rep: ScheduledRep) => void }) {
-  const today = now.getDay();
-  const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  function repStatus(rep: ScheduledRep): 'now' | number | null {
-    // Shares the same due check the primary CTA uses, so a due rep can never
-    // disagree with (or drop out of) this preview (F-055).
-    if (isScheduledRepDueNow(rep, now, sessions)) return 'now';
-    if (!rep.daysOfWeek.includes(today)) return null;
-    const repMins = rep.hour * 60 + rep.minute;
-    const minsUntil = repMins - nowMins;
-    if (minsUntil > 0 && minsUntil <= 20) return minsUntil;
-    return null;
-  }
-
+function ScheduledRepPreview({ entry, now, onStart, startBlocked = false, onEdit, onOpenReps }: {
+  entry: PlanCalendarEntry;
+  now: Date;
+  onStart: () => void;
+  startBlocked?: boolean;
+  /** Recurring occurrences reuse the existing series editor; one-off plans are edited in Reps. */
+  onEdit?: () => void;
+  onOpenReps: () => void;
+}) {
+  const timing = getPlanTiming(entry.dayKey, todayKeyFromTime(now.getTime()));
+  const goal = entry.goal.trim() || 'Focus rep';
+  const when = timing === 'today'
+    ? 'Today'
+    : timing === 'past'
+      ? 'Not completed'
+      : format(dayKeyToLocalNoonDate(entry.dayKey), 'EEE, MMM d');
+  const timeLabel = entry.time ? formatPlanTime(entry.time) : 'Any time';
   return (
     <Card className="mb-4 border-rule bg-paper-lift">
       <View className="mb-3 flex-row items-center gap-2">
@@ -711,68 +759,56 @@ function ScheduledRepPreview({ reps, now, sessions, onEdit }: { reps: ScheduledR
         </View>
         <View className="flex-1">
           <Text className="text-sm font-bold text-ink">Scheduled reps</Text>
-          <Text className="text-xs text-ink-mute">Next planned focus blocks</Text>
+          <Text className="text-xs text-ink-mute">{`Next planned focus block · ${when} · ${timeLabel}`}</Text>
         </View>
+        {onEdit ? (
+          <MotionPressable
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel="Edit scheduled rep"
+            className="h-7 w-7 items-center justify-center"
+            hitSlop={{ top: 12, bottom: 4, left: 8, right: 8 }}
+          >
+            <Pencil size={14} color={COLORS.inkSoft} />
+          </MotionPressable>
+        ) : null}
+        <MotionPressable
+          onPress={onOpenReps}
+          accessibilityRole="button"
+          accessibilityLabel="Open all reps"
+          hitSlop={8}
+          className="min-h-9 justify-center"
+        >
+          <Text className="text-xs font-semibold text-ember">All reps</Text>
+        </MotionPressable>
       </View>
-      <View className="gap-2">
-      {reps.map((rep) => {
-        const status = repStatus(rep);
-        const isDue = status === 'now';
-        return (
-          <View key={rep.id} className={`rounded-xl border px-3 py-3 ${isDue ? 'border-ember/40 bg-ember/5' : 'border-rule bg-paper'}`}>
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-1">
-                <Text className="text-sm font-semibold text-ink">{rep.label?.trim() || rep.category || 'Focus rep'}</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">
-                  {formatDurationLabel(rep.durationMinutes)} / {getScheduledRepModeLabel(rep)} / {formatScheduledRepDays(rep)}
-                </Text>
-              </View>
-              <View className="items-end gap-1">
-                <View className="flex-row items-center gap-2">
-                  <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatScheduledRepTime(rep)}</Text>
-                  {onEdit && (
-                    // Keep the lower hit slop within the existing gap above the optional status badge.
-                    <MotionPressable
-                      onPress={() => onEdit(rep)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit scheduled rep"
-                      className="h-7 w-7 items-center justify-center"
-                      hitSlop={{ top: 12, bottom: 4, left: 8, right: 8 }}
-                    >
-                      <Pencil size={14} color={COLORS.inkSoft} />
-                    </MotionPressable>
-                  )}
-                </View>
-                {status === 'now' && (
-                  <View className="rounded-full bg-ember/15 px-2 py-0.5">
-                    <Text className="text-xs font-bold uppercase tracking-wide text-ember">Now</Text>
-                  </View>
-                )}
-                {typeof status === 'number' && (
-                  <View className="rounded-full bg-clay/15 px-2 py-0.5">
-                    <Text className="text-xs font-bold uppercase tracking-wide text-clay">In {status}m</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          </View>
-        );
-      })}
+      <View className="flex-row items-center justify-between gap-3">
+        <View className="flex-1">
+          <Text className="text-sm font-semibold text-ink" numberOfLines={2}>{goal}</Text>
+          <Text className="mt-0.5 text-xs text-ink-mute">
+            {`${formatDurationLabel(entry.durationMinutes)} / ${formatPlanFocusLabel(entry.mode, entry.depth)}`}
+          </Text>
+        </View>
+        <MotionPressable
+          onPress={onStart}
+          accessibilityRole="button"
+          accessibilityLabel={`Start ${goal}`}
+          disabled={startBlocked}
+          className="min-h-11 flex-row items-center gap-1.5 rounded-xl bg-ember px-4"
+        >
+          <Play size={14} color="#fdf8f0" fill="#fdf8f0" />
+          <Text className="text-sm font-bold text-paper">Start</Text>
+        </MotionPressable>
       </View>
     </Card>
   );
 }
 
-type ScheduledIntensity = 'Shallow' | 'Light' | 'Moderate' | 'Deep';
-const INTENSITY_STOPS: { stop: ScheduledIntensity; mode: SessionMode; depth: 'Deep' | 'Shallow' }[] = [
-  { stop: 'Shallow', mode: 'Light', depth: 'Shallow' },
-  { stop: 'Light', mode: 'Light', depth: 'Deep' },
-  { stop: 'Moderate', mode: 'Moderate', depth: 'Deep' },
-  { stop: 'Deep', mode: 'Intense', depth: 'Deep' },
-];
+type ScheduledIntensity = ScheduledRepIntensity;
+const INTENSITY_STOPS = SCHEDULED_REP_INTENSITY_STOPS;
 const EDIT_DAY_LABELS = SCHEDULED_REP_DAY_LABELS;
 
-function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
+export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; onSave: (rep: ScheduledRep) => void; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<ScheduledRep>({ ...rep });
   const [customDurationOpen, setCustomDurationOpen] = useState(false);
@@ -786,7 +822,13 @@ function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: ScheduledRep; on
       return;
     }
     const intensity = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
-    onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: undefined });
+    // A weekday added to an existing series only starts claiming occurrences
+    // from today, so editing the schedule cannot rewrite the past.
+    onSave(withScheduledRepWeekdayStarts(
+      rep,
+      { ...draft, mode: intensity.mode, depth: intensity.depth },
+      getLocalDayKey(),
+    ));
   };
 
   return (
@@ -987,6 +1029,7 @@ function FirstRunBanner({
   onOpenCustomDuration,
   onStart,
   onDismiss,
+  startBlocked = false,
 }: {
   duration: number;
   escapeRoute?: string;
@@ -995,6 +1038,7 @@ function FirstRunBanner({
   onOpenCustomDuration: () => void;
   onStart: () => void;
   onDismiss: () => void;
+  startBlocked?: boolean;
 }) {
   const routeLine = escapeRoute && escapeRoute !== 'None'
     ? `You said ${escapeRoute.toLowerCase()} pulls you. Let's see you return.`
@@ -1069,8 +1113,8 @@ function FirstRunBanner({
           onPress={onStart}
           accessibilityRole="button"
           accessibilityLabel="Start your first rep"
-          className="h-[68px] w-full items-center justify-center bg-ember px-6"
-          style={{ borderRadius: 13 }}
+          disabled={startBlocked}
+          style={{ height: 68, width: '100%', alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#a33028', paddingHorizontal: 24 }}
           sinkDepth={5}
         >
           <Text

@@ -37,6 +37,7 @@ async function withScheduler(run: (api: any, fake: any) => Promise<void>) {
     advanceTimers: () => { while (timers.length) timers.shift()!(); },
     SchedulableTriggerInputTypes: { WEEKLY: 'weekly' },
     setNotificationHandler: () => {},
+    getPermissionsAsync: async () => ({ status: 'granted' }),
     getAllScheduledNotificationsAsync: async () => [...scheduled].map(identifier => ({ identifier })),
     cancelScheduledNotificationAsync: async (id: string) => {
       cancelled.push(id);
@@ -61,7 +62,18 @@ async function withScheduler(run: (api: any, fake: any) => Promise<void>) {
   };
   delete require.cache[path];
   try {
-    await run(require(path), fake);
+    const notifications = require(path);
+    // The app supplies verified owner proof; recreate that account context in
+    // this fixture so generation fencing runs through the real scheduler.
+    const verifiedApi = {
+      ...notifications,
+      reconcileReminders(preferences: any, trainedRange: any, plans: any = {}) {
+        return notifications.reconcileReminders(preferences, trainedRange, {
+          plannedReps: [], sessions: [], ...plans, canScheduleReminderSet: () => true,
+        });
+      },
+    };
+    await run(verifiedApi, fake);
   } finally {
     release();
     global.setTimeout = originalTimeout;
@@ -210,7 +222,11 @@ test('an unrelated settings edit does not discard a trial reminder waiting for p
     const permission = new Promise<void>(resolve => { releasePermission = resolve; });
     const started = new Promise<void>(resolve => { permissionStarted = resolve; });
     fake.SchedulableTriggerInputTypes.DATE = 'date';
-    fake.getPermissionsAsync = async () => { permissionStarted(); await permission; return { status: 'granted' }; };
+    let permissionChecks = 0;
+    fake.getPermissionsAsync = async () => {
+      if (++permissionChecks === 1) { permissionStarted(); await permission; }
+      return { status: 'granted' };
+    };
     const trial = api.scheduleTrialReminder(TRIAL_START, TRIAL_TERMS);
     await started;
     await api.reconcileReminders({ notificationsEnabled: true, trainingDays: [1, 3, 5] }, 45);

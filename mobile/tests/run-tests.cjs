@@ -40,6 +40,22 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-web-browser') {
     return { maybeCompleteAuthSession: () => {}, openAuthSessionAsync: async () => ({ type: 'cancel' }) };
   }
+  if (request === '@react-native-async-storage/async-storage') {
+    // The real package reaches for `window` and throws under plain Node. An
+    // in-memory store keeps native-cancellation retry records testable.
+    const store = new Map();
+    const asyncStorage = {
+      getItem: async key => store.get(key) ?? null,
+      setItem: async (key, value) => { store.set(key, String(value)); },
+      removeItem: async key => { store.delete(key); },
+      getAllKeys: async () => [...store.keys()],
+      clear: async () => { store.clear(); },
+      multiGet: async keys => keys.map(key => [key, store.get(key) ?? null]),
+      multiSet: async pairs => { for (const [key, value] of pairs) store.set(key, String(value)); },
+      multiRemove: async keys => { for (const key of keys) store.delete(key); },
+    };
+    return { __esModule: true, default: asyncStorage, ...asyncStorage };
+  }
   if (request === 'expo-secure-store') {
     const store = new Map();
     return {
@@ -133,13 +149,16 @@ async function main() {
 
   const testFiles = fs
     .readdirSync(__dirname)
-    .filter(file => file.endsWith('.test.ts'))
+    .filter(file => file.endsWith('.test.ts') && (!process.env.TEMPO_TEST_FILE || file.includes(process.env.TEMPO_TEST_FILE)))
     .sort();
   for (const file of testFiles) {
     require(path.join(__dirname, file));
   }
 
-  const { passed, failed, total } = await runQueued(queuedTests);
+  const selectedTests = process.env.TEMPO_TEST_NAME
+    ? queuedTests.filter(({ name }) => name.includes(process.env.TEMPO_TEST_NAME))
+    : queuedTests;
+  const { passed, failed, total } = await runQueued(selectedTests);
   console.log(`\n${passed.length} passed, ${failed.length} failed, ${total} total`);
   if (isTestRunSuccessful({ passed, failed, total })) process.exitCode = 0;
 }

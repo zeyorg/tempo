@@ -51,8 +51,11 @@ test('adoptAchievementUnlockTrackingForNewOwner is declared once, clears the bas
 // every verified/current guard above it has already passed (F-099
 // successful-adoption fix).
 test('handleSignedIn adopts tracking for a DIFFERENT account\'s verified sign-in, not on a same-owner merge', () => {
-  const block = sliceFrom(appRoot, 'const commitSignInAdoption = () => {');
-  assert.match(block, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
+  // TEM-324 moved the durable adoption commit into prepareSignInCommit; the
+  // guarded change-of-owner callback still owns the tracking adoption, and a
+  // same-owner merge never calls it.
+  const adoption = sliceFrom(appRoot, 'const commitSignInAdoption = () => {', 900);
+  assert.match(adoption, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
 });
 
 // Boundary 2 of 5: handleSignOut, replacing local state with the anonymous/local identity.

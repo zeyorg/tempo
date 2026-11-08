@@ -16,6 +16,9 @@ export function CategoryPickerSection({
   hasPremiumEntitlement = false,
   onManage,
   onLockedPress,
+  disabled = false,
+  detailLayout = false,
+  compact = false,
 }: {
   categories: RepCategory[];
   selectedName: string | null;
@@ -24,12 +27,16 @@ export function CategoryPickerSection({
   hasPremiumEntitlement?: boolean;
   onManage?: () => void;
   onLockedPress: () => void;
+  /** Locks every chip and the Manage link, e.g. while a plan save is pending. */
+  disabled?: boolean;
+  detailLayout?: boolean;
+  compact?: boolean;
 }) {
   const premium = isPremiumUser(preferences, hasPremiumEntitlement);
 
   if (!premium) {
     return (
-      <View className="mb-5">
+      <View className={detailLayout ? '' : 'mb-5'}>
         <StatLabel>Category</StatLabel>
         <PremiumLockedRow
           title="Tag this rep"
@@ -37,7 +44,8 @@ export function CategoryPickerSection({
           actionLabel="Unlock pattern"
           onPress={onLockedPress}
           accessibilityLabel="Unlock rep categories with Premium"
-          className="mt-2"
+          className={compact ? '' : 'mt-2'}
+          stacked={detailLayout}
         />
       </View>
     );
@@ -50,6 +58,7 @@ export function CategoryPickerSection({
         {onManage && (
           <MotionPressable
             onPress={onManage}
+            disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel="Manage categories"
             className="flex-row items-center gap-1 rounded-md px-2 py-1"
@@ -64,6 +73,7 @@ export function CategoryPickerSection({
           label="None"
           color={null}
           active={!selectedName}
+          disabled={disabled}
           onPress={() => onSelect(null)}
         />
         {categories.map(category => (
@@ -72,6 +82,7 @@ export function CategoryPickerSection({
             label={category.name}
             color={category.color}
             active={selectedName === category.name}
+            disabled={disabled}
             onPress={() => onSelect(category.name)}
           />
         ))}
@@ -84,19 +95,22 @@ function CategoryChip({
   label,
   color,
   active,
+  disabled = false,
   onPress,
 }: {
   label: string;
   color: string | null;
   active: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const borderStyle = color && active ? { borderColor: color } : undefined;
   return (
     <MotionPressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      accessibilityState={{ selected: active, disabled }}
       accessibilityLabel={label}
       className={
         'min-h-10 flex-row items-center gap-2 rounded-full border px-3 py-2 ' +
