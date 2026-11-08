@@ -66,7 +66,7 @@ The app sets each SDK option explicitly instead of relying on version defaults:
 - `ErrorBoundary` sends render errors it catches through `captureAnalyticsException`. Its fallback, retry, and reset UX stays the same.
 - **No duplicates.** An error that a React error boundary catches does not reach the global JS handler in release builds, so autocapture never sees it a second time. Dev builds never create a client.
 - **Nonfatal errors.** No code path reports nonfatal errors today. If one is added, it should go through `captureAnalyticsException` with a stable error type, because `before_send` keeps only the type.
-- **Native crashes are not wired yet.** `nativeCrashes` is `false`. Native iOS and Android crash capture needs the `@posthog/react-native-plugin` package and a native build. Adding the package needs owner approval.
+- **Native crashes go to App Store Connect, not PostHog (owner decision, 2026-11-08).** `nativeCrashes` stays `false`, and `@posthog/react-native-plugin` is not installed. With that plugin, posthog-ios and posthog-android build and send native crash reports themselves, so the JS `before_send` filter never runs on them. Those reports carry the native exception message, stack frames, and the native exception-steps buffer. The Live Activity module handles the user's goal text, so an unfiltered report could leak it. Apple collects native crash reports for TestFlight and App Store builds. Read them in App Store Connect (TestFlight > Crashes) or Xcode Organizer. Reopening this needs a native-side filter and a new owner decision.
 
 ## Environment and EAS secrets
 
@@ -74,7 +74,7 @@ The app sets each SDK option explicitly instead of relying on version defaults:
 | --- | --- | --- |
 | `EXPO_PUBLIC_POSTHOG_KEY` | EAS environment variable | Project token. This is a public ingestion token, not a personal API key. Missing or empty keeps analytics off. |
 | `EXPO_PUBLIC_POSTHOG_HOST` | EAS environment variable | Must be `https://eu.i.posthog.com`. |
-| PostHog CLI credentials for source maps and dSYM / R8 upload | EAS secret only | Symbolication. Never put these in code, Linear, or a PR. |
+| PostHog CLI credentials for JS source map upload | EAS secret only | Symbolication. Never put these in code, Linear, or a PR. |
 
 Never put a PostHog personal API key in the app.
 
@@ -86,7 +86,7 @@ Build these once an approved beta project exists:
 2. **Rep and return loop.** `rep_saved` count by `outcome`. The return-after-urge rate is `rep_returned` over `urge_logged` with `context = during_rep`. Also show `reset_completed` usage. Returned counts as a success. Never rank users by minutes or count Clean only.
 3. **Retention.** The cohort starts at the first countable `rep_saved`, and a return is a later countable `rep_saved`. Show Week 1 first and label cohorts that are not yet complete.
 4. **Paywall diagnostics.** `paywall_viewed`, then `paywall_plan_selected`, then `paywall_continue` or `paywall_dismissed`, broken down by `surface`. These are not purchases.
-5. **Reliability.** `$exception` volume and affected devices by `$app_version`, `$os_name`, and type.
+5. **Reliability.** JS `$exception` volume and affected devices by `$app_version`, `$os_name`, and type. Native crashes are in App Store Connect.
 
 Use App Store Connect for installs, TestFlight sessions and crashes, feedback, and store conversion.
 
@@ -95,6 +95,6 @@ Use App Store Connect for installs, TestFlight sessions and crashes, feedback, a
 1. Finish TEM-280: confirm the legal basis and consent UX, retention, the DPA, IP storage in project settings, and counsel review.
 2. Supply an existing EU project. Turn off session replay and IP capture in the project settings, and set billing limits.
 3. Set the EAS environment variables and secrets listed above.
-4. Approve `@posthog/react-native-plugin` and the Expo config plugin with `uploadNativeSymbols`, then validate native crash capture in a dev build.
+4. Optional: upload Hermes source maps through the `posthog-react-native/expo` config plugin so JS stack traces are readable. This needs PostHog CLI credentials stored as EAS secrets.
 5. Update the privacy policy, the pre-launch checklist, and the App Store privacy labels to match this file.
 6. Turn on `ANALYTICS_CONSENT_UI_ENABLED` and `ANALYTICS_COLLECTION_ENABLED` in a reviewed PR.
