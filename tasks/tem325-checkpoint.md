@@ -63,4 +63,5 @@
 
 - Zey chose **Option A: retain recovery archives indefinitely**. Removal only through a future, separately approved and verified flow. `tasks/tem325-archive-retention-decision.md` updated from open to decided; no code change, AC5 satisfied by the recorded policy.
 - TEM-331 and TEM-333 may rely on retention as the stated policy: account deletion must not remove these archives, and the release gate does not wait on a removal mechanism.
+- Zey also confirmed both remaining judgement calls on 2026-11-08: a rep that appears after an empty observation is left in place and recovery still succeeds, and recovery may keep deleting a leftover cancelled reset marker it observed. No code change; current behaviour is final for this issue.
 
