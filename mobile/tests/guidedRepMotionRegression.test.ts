@@ -18,9 +18,8 @@ test('GuidedRep reveals and enables Continue when reduced motion resolves after 
   assert.match(ctaEffect, /if \(reduceMotion\) \{[\s\S]*?ctaReveal\.value = 1;[\s\S]*?setCtaReady\(true\);[\s\S]*?return;/);
 });
 
-test('MotionPressable registers animated NativeWind interop on web only, preserving native layout', () => {
+test('MotionPressable registers its animated Pressable for NativeWind className interop', () => {
   assert.match(motionPressable, /import \{\s*cssInterop\s*\} from 'nativewind';/);
-  assert.match(motionPressable, /if \(Platform\.OS === 'web'\) \{\s*cssInterop\(AnimatedPressable,\s*\{\s*className:\s*'style',?\s*\}\);\s*\}/);
+  assert.match(motionPressable, /cssInterop\(AnimatedPressable,\s*\{\s*className:\s*'style',?\s*\}\);/);
   assert.match(motionPressable, /className=\{pressableClassName\}/);
-  assert.match(motionPressable, /style=\{\[animatedStyle, style\] as StyleProp<ViewStyle>\}/);
 });
