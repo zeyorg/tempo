@@ -30,6 +30,7 @@ import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/pr
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
+import { recordPendingIdleNudgeCancel, sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
 import { getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation } from '../storage/reminderReconciliation';
 import { isReminderOwnerCurrent, ReminderOwnerSnapshot } from '../shared/lib/reminderOwnership';
 import { createPlannedRep, editPlannedRep, migratePlannedRepCategoryNames, removePlannedRep, type PlannedRepInput } from '../shared/lib/plannedReps';
@@ -1530,7 +1531,17 @@ function TempoApp() {
       }
       if (clearSnapshot) endOrphanedLiveActivities(null);
       if (clearSnapshot && persisted?.idleNudgeId) {
-        cancelIdleWrapUpNudge(persisted.idleNudgeId);
+        void cancelIdleWrapUpNudge(persisted.idleNudgeId);
+      }
+      if (clearSnapshot) {
+        // The cleared rep record may have been the only in-app reference to its
+        // nudge. Sweep only records that no current or in-flight coordinator
+        // still owns; the explicit cancel above and the unmounting coordinator
+        // handle the live request.
+        const ownedIds = [persisted?.idleNudgeId, timerResumeState?.idleNudgeId, staleRecovery?.idleNudgeId]
+          .filter((id): id is string => typeof id === 'string' && id.length > 0);
+        void sweepPendingIdleNudgeCancels(Date.now(), cancelIdleWrapUpNudge, ownedIds)
+          .catch(() => console.warn('[tempo] idle nudge cancellation sweep failed'));
       }
       activeRepOwnerRef.current = undefined;
       setActiveSession(null);
@@ -1646,6 +1657,10 @@ function TempoApp() {
       if (!persisted) {
         resumeFailureRetryCountRef.current = 0;
         activeRepRecoveryStateRef.current = 'settled';
+        // No rep can own an idle nudge now, so every unexpired record is
+        // abandoned and safe to retry before the next rep can schedule one.
+        await sweepPendingIdleNudgeCancels(Date.now(), cancelIdleWrapUpNudge)
+          .catch(() => console.warn('[tempo] idle nudge cancellation sweep failed'));
         endOrphanedLiveActivities(null);
         return;
       }
@@ -1656,6 +1671,11 @@ function TempoApp() {
         return;
       }
       activeRepOwnerRef.current = persisted.ownerId;
+      // An orphaned nudge has no rep record behind it. Keep the rep we are
+      // about to resume: its own coordinator cancels or replaces this request,
+      // and sweeping it here would disarm a rep the user is still running.
+      await sweepPendingIdleNudgeCancels(Date.now(), cancelIdleWrapUpNudge, persisted.idleNudgeId ? [persisted.idleNudgeId] : [])
+        .catch(() => console.warn('[tempo] idle nudge cancellation sweep failed'));
       const persistedId = persisted.sessionConfig.id;
       if (persistedId && userStateRef.current.sessions.some(session => session.id === persistedId)) {
         await writeActiveRep(null);
@@ -4344,7 +4364,15 @@ function TempoApp() {
         // (it was never persisted before this fix), so the OS could still
         // deliver a "wrap up your rep" notification for a rep the user just
         // discarded or already resolved via Review.
-        if (staleRecovery.idleNudgeId) cancelIdleWrapUpNudge(staleRecovery.idleNudgeId);
+        if (staleRecovery.idleNudgeId) {
+          const id = staleRecovery.idleNudgeId;
+          // A nudge scheduled by an older build has no ledger record. If its
+          // removal cannot be confirmed, write one now so the next launch can
+          // retry instead of losing the only reference with the rep record.
+          void cancelIdleWrapUpNudge(id)
+            .then(cancelled => (cancelled ? undefined : recordPendingIdleNudgeCancel(id, Date.now())))
+            .catch(() => console.warn('[tempo] idle nudge recovery record failed'));
+        }
       };
       const review = async () => {
         if (!isCurrentOperation()) return;

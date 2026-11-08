@@ -21,42 +21,38 @@ async function lateSchedule(success: boolean) {
   const scheduled = new Promise<string>(resolve => { release = resolve; });
   const events: string[] = [];
   const coordinator = createIdleWrapUpNudgeCoordinator({
-    initialId: null, now: () => 1000, schedule: () => scheduled,
+    initialId: null, now: () => 1000,
+    createId: () => 'late',
+    recordPending: async (id: string, dueAt: number) => {
+      events.push('record');
+      await ledger.recordPendingNudgeCancel(store, id, dueAt);
+    },
+    schedule: () => { events.push('schedule'); return scheduled; },
     cancel: async (id: string) => {
       events.push('cancel');
       assert.ok(store.data.has(`tempo_pending_nudge_cancel:${id}`));
       return success;
     },
-    recordOrphan: async (id: string, dueAt: number) => {
-      events.push('record');
-      await ledger.recordPendingNudgeCancel(store, id, dueAt);
-    },
-    confirmCancelled: async (id: string) => {
-      events.push('confirm');
-      await ledger.confirmNudgeCancelled(store, id);
-    },
     onIdChange: () => {},
   });
   await coordinator.setMounted(true);
   const schedule = coordinator.setDesiredDueAt(2000);
-  await Promise.resolve();
+  for (let i = 0; i < 8 && !events.includes('schedule'); i++) await Promise.resolve();
   const unmount = coordinator.setMounted(false);
   release('late');
   await Promise.all([schedule, unmount]);
   return { store, events };
 }
 
-test('late schedule records before successful cancel and retains the record', async () => {
+test('pre-schedule identity records before the native call and retains the record', async () => {
   const { store, events } = await lateSchedule(true);
-  assert.deepStrictEqual(events, ['record', 'cancel', 'confirm']);
+  assert.deepStrictEqual(events, ['record', 'schedule', 'cancel']);
   assert.strictEqual(store.data.size, 1);
 });
 
-test('late schedule retains record when cancellation fails', async () => {
+test('a failed cancellation retains the pre-schedule record', async () => {
   const { store, events } = await lateSchedule(false);
-  assert.strictEqual(events[0], 'record');
-  assert.ok(events.includes('cancel'));
-  assert.ok(!events.includes('confirm'));
+  assert.deepStrictEqual(events, ['record', 'schedule', 'cancel', 'cancel']);
   assert.deepStrictEqual(JSON.parse(store.data.get('tempo_pending_nudge_cancel:late')!), { id: 'late', dueAtMs: 2000 });
 });
 
@@ -79,6 +75,34 @@ test('sweep retries unexpired records and expires only after 24 hours', async ()
   await sweepPendingNudgeCancels(store, async (id: string) => { called.push(id); throw new Error('failed'); }, now);
   assert.deepStrictEqual(called.sort(), ['failed', 'failed', 'success', 'success']);
   assert.deepStrictEqual([...store.data.keys()].sort(), ['tempo_pending_nudge_cancel:failed', 'tempo_pending_nudge_cancel:success', 'unrelated']);
+});
+
+test('concurrent replacement attempts each keep one durable entry', async () => {
+  const { recordPendingNudgeCancel, sweepPendingNudgeCancels } = require('../src/shared/lib/pendingNativeCancels');
+  const store = backend();
+  await Promise.all([
+    recordPendingNudgeCancel(store, 'first', 1_000),
+    recordPendingNudgeCancel(store, 'second', 2_000),
+  ]);
+  assert.deepStrictEqual([...store.data.keys()].sort(), [
+    'tempo_pending_nudge_cancel:first',
+    'tempo_pending_nudge_cancel:second',
+  ]);
+  const called: string[] = [];
+  await sweepPendingNudgeCancels(store, async (id: string) => { called.push(id); return true; }, 2_000);
+  assert.deepStrictEqual(called.sort(), ['first', 'second']);
+});
+
+test('sweep never cancels an ID a current or in-flight rep still owns', async () => {
+  const { recordPendingNudgeCancel, sweepPendingNudgeCancels } = require('../src/shared/lib/pendingNativeCancels');
+  const store = backend();
+  const now = 100_000_000;
+  await recordPendingNudgeCancel(store, 'current', now);
+  await recordPendingNudgeCancel(store, 'orphan', now);
+  const called: string[] = [];
+  await sweepPendingNudgeCancels(store, async (id: string) => { called.push(id); return true; }, now, ['current']);
+  assert.deepStrictEqual(called, ['orphan']);
+  assert.ok(store.data.has('tempo_pending_nudge_cancel:current'));
 });
 
 test('recurring cancellation records retry without the idle-nudge 24-hour expiry', async () => {

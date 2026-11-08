@@ -962,6 +962,7 @@ test('startup handles unreadable and missing rep statuses differently', async ()
     readActiveRepStatus: async () => ({ kind: 'unreadable' }),
     Alert: { alert: (title: string) => { alerts.push(title); } },
     endOrphanedLiveActivities: () => { sweeps++; },
+    sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true,
     activeRepRecoveryStateRef: { current: 'checking' as string },
     unreadableRepNoticeShownRef: { current: false },
   };
@@ -1138,6 +1139,7 @@ test('a superseded readable or missing startup result never applies its screen o
       isActiveRepOwnedByCurrentUser, activeRepOwnerRef: { current: undefined as unknown }, userStateRef: { current: { sessions: [] } },
       setActiveSession: () => { events.push('session'); }, setScreen: (screen: string) => { events.push(`screen:${screen}`); },
       activeRepRecoveryStateRef: { current: 'checking' as string },
+      sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true,
     };
     // Evaluate only the checked-in AppRoot callback, never user-provided source.
     const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
@@ -1174,6 +1176,7 @@ test('startup defers a readable rep when authenticated and cached owners differ 
     resumeAttemptOwner: 'account-b', resumeDeferredForOwnershipRef: { current: false }, resumeFailureRetryCountRef: budget,
     resumeAttemptedRef: { current: true },
     deferResumeForAuthChange: () => { events.push(`deferred:${budget.current}`); },
+    sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true,
   };
   // Evaluate only the checked-in AppRoot callback, never user-provided source.
   const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
@@ -1205,7 +1208,7 @@ test('a delayed failed recovery attempt cannot close the gate after a newer atte
     activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
     readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
     getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
-    endOrphanedLiveActivities: () => {}, console: { error: () => {}, warn: () => {} },
+    endOrphanedLiveActivities: () => {}, sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true, console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in effect, never user-provided source.
   const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
@@ -1243,7 +1246,7 @@ test('a delayed successful recovery attempt cannot repeat cleanup after a newer 
     activeRepGenerationRef: { current: 1 }, ownerIdRef: { current: null }, authenticatedOwnerIdRef: { current: null },
     readActiveRepStatus: () => ++reads === 1 ? oldRead : Promise.resolve({ kind: 'missing' }),
     getSyncUserId: async () => null, observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true,
-    endOrphanedLiveActivities: () => { sweeps++; }, console: { error: () => {}, warn: () => {} },
+    endOrphanedLiveActivities: () => { sweeps++; }, sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true, console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in effect, never user-provided source.
   const run = new Function(...Object.keys(bindings), ts.transpile(`return (${effect!.getText(source)});`))(...Object.values(bindings));
@@ -1310,6 +1313,8 @@ test('persistent already-saved snapshot clear failure schedules only one automat
     observeAuthenticatedOwner: () => {}, isAccountBoundarySessionCurrent: () => true, isActiveRepOwnedByCurrentUser,
     activeRepOwnerRef: { current: undefined }, userStateRef: { current: { sessions: [{ id: 'saved-rep' }] } },
     writeActiveRep: async () => { writes++; throw new Error('storage unavailable'); },
+    sweepPendingIdleNudgeCancels: async () => {},
+    cancelIdleWrapUpNudge: async () => true,
     console: { error: () => {}, warn: () => {} },
   };
   // Evaluate only the checked-in recovery effect, never user-provided source.
@@ -1349,6 +1354,7 @@ test('startup keeps starts blocked until an already-saved rep snapshot is cleare
     isActiveRepOwnedByCurrentUser, userStateRef: { current: { sessions: [{ id: 'saved-rep' }] } },
     writeActiveRep: async () => { started(); await held; },
     writeActiveRepWithNotice: async () => { started(); await held; },
+    sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true,
   };
   // Evaluate only the checked-in AppRoot callback, never user-provided source.
   const fn = new Function(...Object.keys(bindings), ts.transpile(`return (${callback!.getText(source)});`))(...Object.values(bindings));
@@ -1409,6 +1415,7 @@ test('a deferred unfinished-rep check keeps starts blocked, while terminal outco
       endOrphanedLiveActivities: () => {}, isActiveRepOwnedByCurrentUser, activeRepOwnerRef: { current: undefined as unknown },
       userStateRef: { current: { sessions: [] } }, setActiveSession: () => {}, setScreen: () => {},
       writeActiveRepWithNotice: async () => {}, clearActiveRepForAccountBoundary: async () => {},
+      sweepPendingIdleNudgeCancels: async () => {}, cancelIdleWrapUpNudge: async () => true,
       activeRepRecoveryStateRef: recovery,
     };
     // Evaluate only the checked-in AppRoot callback, never user-provided source.

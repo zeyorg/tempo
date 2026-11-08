@@ -9,6 +9,7 @@ const queued = [];
 global.test = (name, fn) => { queued.push({ name, fn }); };
 require('../idleNudgeCoordinator.test.ts');
 require(path.join(__dirname, 'ownership.test.ts'));
+require(path.join(__dirname, 'recovery.test.ts'));
 
 runQueued(queued).then(({ passed, failed, total }) => {
   console.log(`\n${passed.length} passed, ${failed.length} failed, ${total} total`);

@@ -36,6 +36,7 @@ export function boundaryHarness(force: boolean, fail: boolean) {
     setActiveSession: (value: unknown) => { state.session = value; }, setTimerResumeState: () => {}, setStaleRecovery: () => {},
     setPendingSession: () => {}, setPlanDraft: () => {}, setPlanRepDraft: () => {}, setScreen: () => {}, endOrphanedLiveActivities: () => {},
     consumePendingLiveActivityAction: () => {}, endRepLiveActivity: async () => {}, cancelIdleWrapUpNudge: () => {},
+    sweepPendingIdleNudgeCancels: async () => {},
     deactivateLiveActivityPushForAccountChange: async () => null, restoreLiveActivityPushAfterFailedAccountChange: async () => {}, console,
   };
   const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;

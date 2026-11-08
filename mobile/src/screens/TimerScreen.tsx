@@ -26,7 +26,8 @@ import { formatClock } from '../shared/lib/dateTime';
 import { consumePendingLiveActivityAction, onLiveActivityPushToken, startLiveActivity, updateLiveActivity } from '../modules/liveActivity';
 import { cancelLiveActivityPush, endRepLiveActivity, registerLiveActivityPushToken } from '../supabase/pushTokens';
 import { getSyncUserId } from '../supabase/sync';
-import { createIdleWrapUpNudgeCoordinator, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
+import { createIdleWrapUpNudgeCoordinator, createIdleWrapUpNudgeId, scheduleIdleWrapUpNudge, scheduleIdleWrapUpNudgeAt, cancelIdleWrapUpNudge } from '../shared/lib/notifications';
+import { recordPendingIdleNudgeCancel } from '../storage/idleNudgeReconciliation';
 import { deriveLiveRepOutcome, elapsedSinceClamped, idleWrapUpDueAtMs, IDLE_WRAP_UP_BUFFER_SECONDS, LEAVE_MIRROR_MIN_AWAY_SECONDS } from '../shared/lib/activeRepLifecycle';
 import { mergeLiveActivityId } from '../shared/lib/activeRepPersistence';
 import { getMinimumReturnSeconds, getUrgeComebackSeconds } from '../shared/lib/trainingMetrics';
@@ -469,6 +470,12 @@ export function TimerView({
       initialId: idleNudgeIdRef.current,
       schedule: scheduleIdleWrapUpNudge,
       scheduleAt: scheduleIdleWrapUpNudgeAt,
+      // Reserve and durably record the request identity before the OS call so
+      // finish, leave, discard, stale recovery, and account boundaries can
+      // name a schedule that has not resolved yet (TEM-328). The identifier is
+      // passed through the existing schedule callbacks.
+      createId: createIdleWrapUpNudgeId,
+      recordPending: recordPendingIdleNudgeCancel,
       cancel: cancelIdleWrapUpNudge,
       onIdChange: id => {
         idleNudgeIdRef.current = id;

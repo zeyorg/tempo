@@ -1,5 +1,14 @@
 # Tempo active release goal ledger
 
+## 2026-11-08 TEM-328 orphaned idle wrap-up nudge recovery
+
+- Idle wrap-up nudges now reserve and durably record their native identifier before the OS call (`createIdleWrapUpNudgeId`, `tempo-idle-nudge-*`). Finish, leave, discard, stale recovery, and account boundaries can therefore cancel a request whose schedule promise has not resolved, and a kill in that window leaves a device-local ledger record instead of an unowned OS request.
+- `cancelIdleWrapUpNudge` now confirms removal by re-reading the platform's scheduled list; a resolved `cancelScheduledNotificationAsync` is not proof (iOS resolves after dispatch). A rejected call is always a failure. If enumeration is unsupported the call result is used; if enumeration fails the result is unconfirmed.
+- AppRoot sweeps the device-local ledger before resuming a rep at launch and again when an account boundary clears the rep snapshot. The ledger stays owner-free on purpose: OS requests belong to the install, so a signed-out account's nudge must still be removable.
+- Harness counts: before 13 passed / 4 failed / 17 total; after 17 passed / 4 failed / 21 total. The four `safety:` cases stay RED by design — they model a native layer whose cancellation never succeeds, which no JS layer can clear. New `recovery:` cases prove reserved identity and launch-sweep recovery. `npm test` 2488 passed / 0 failed; lint and test typecheck exit 0.
+- Open owner decision: the 24-hour idle-only cancellation expiry (`NUDGE_CANCEL_EXPIRY_MS`) is a lead proposal, not approved. The value is unchanged. Indefinite retention is the conservative alternative; it keeps retrying the cancellation and keeps records growing until removal is confirmed. Not decided here.
+- Not verified: real iOS/Android cancellation, permission changes, restart, and background delivery. TEM-312 owns that device matrix.
+
 ## 2026-11-08 TEM-327 recurring reminder containment
 
 - Remote opt-outs now cancel already-scheduled recurring reminders through the owner-fenced reconciliation; remote opt-ins and benign edits stay additive. Both `useCloudSync` different-account adoption paths (initial pull and foreground reconcile) now call the reminder-aware adoption callback after the new state and owner commit. Sign-out uses the same guarded wrapper; account deletion queues it after the account boundary clears.
