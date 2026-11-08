@@ -7,11 +7,12 @@ import {
   CacheOwner,
   createUserStateStore,
   LoadedUserState,
+  PrepareRecoveryOptions,
   UserStateStorageBackend,
 } from './userStateStore';
 
 export type { CacheOwner, LoadedUserState } from './userStateStore';
-export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UserStateCacheConflictError } from './userStateStore';
+export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, isTerminalStorageError, UserStateCacheConflictError } from './userStateStore';
 
 function webStorage() {
   const storage = globalThis.localStorage;
@@ -99,8 +100,28 @@ export async function completeLocalAccountDeletion(freshState: UserState): Promi
   return serializeStorage(() => store.completeAccountDeletion(freshState));
 }
 
-export async function clearLocalUserStateForRecovery(clearRep?: () => Promise<void>): Promise<void> {
-  return serializeStorage(() => store.clearForRecovery(clearRep));
+/**
+ * Clears local state only after archiving every source, and only while the
+ * caller's trusted owner, the observed bytes, the recovery marker and the
+ * in-process state generation still match. The optional callback runs outside
+ * the state queue so it may re-enter any storage export; it receives the durable
+ * recovery marker, which is the authority an active-rep clear must present.
+ * When `expectedOwnerId` is supplied, the callback must pass the same value to
+ * `observeActiveRepForRecovery` so the rep and the state share one authority.
+ *
+ * The two queue turns are not one transaction. A writer in another runtime that
+ * lands before commit is detected at the next read and reported as
+ * `UnconfirmedLocalRecoveryError`, with the marker left in place. A write that
+ * lands between the final read and a removal is not detectable: AsyncStorage has
+ * no compare-and-delete, so this is not cross-runtime atomicity.
+ */
+export async function clearLocalUserStateForRecovery(
+  clearRep?: (recoveryMarker: string) => Promise<void>,
+  options: PrepareRecoveryOptions = {},
+): Promise<void> {
+  const snapshot = await serializeStorage(() => store.prepareRecovery(options));
+  if (clearRep) await clearRep(snapshot.marker);
+  await serializeStorage(() => store.finishRecovery(snapshot));
 }
 
 export async function loadLegacyBackup(): Promise<LegacyBackup | null> {

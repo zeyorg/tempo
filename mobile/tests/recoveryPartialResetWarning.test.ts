@@ -9,8 +9,13 @@ test('recovery storage reports partial failure and preserves the recovery copy',
     getItem: async (key: string) => values.get(key) ?? null,
     setItem: async (key: string, value: string) => { values.set(key, value); },
     getAllKeys: async () => [...values.keys()],
+    // Simulates a removal that landed but reported failure. Recovery must surface it
+    // and keep the verified archive; the primary itself is already gone.
     removeItem: async (key: string) => {
-      if (key === 'tempo_account_reset_pending') throw new Error('synthetic removal failure');
+      if (key === USER_STATE_KEY) {
+        values.delete(key);
+        throw new Error('synthetic removal failure');
+      }
       values.delete(key);
     },
   };
