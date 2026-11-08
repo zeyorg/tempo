@@ -167,7 +167,15 @@ import {
   endRepLiveActivity,
   restoreLiveActivityPushAfterFailedSignOut,
   restoreLiveActivityPushAfterFailedAccountChange,
+  LiveActivityPushOfflineError,
 } from '../supabase/pushTokens';
+import {
+  confirmLiveActivityRelease,
+  discardLiveActivityRelease,
+  flushLiveActivityReleases,
+  hasLiveActivityReleaseKey,
+  queueLiveActivityRelease,
+} from '../supabase/liveActivityRelease';
 import * as Linking from 'expo-linking';
 import {
   AnalyticsView,
@@ -264,6 +272,22 @@ function getCompletionStats(session: SessionData, todayFocusCount: number) {
       ? `Today: ${todayFocusCount} rep${todayFocusCount === 1 ? '' : 's'} · try ≥ 1 minute next time`
       : `Today: ${todayFocusCount} rep${todayFocusCount === 1 ? '' : 's'}`,
   };
+}
+
+/** TEM-316: retry queued offline sign-out releases on launch, on foreground, and
+ *  every minute while open. Each flush is a no-op when nothing is queued. */
+function useLiveActivityReleaseRetry(): void {
+  useEffect(() => {
+    void flushLiveActivityReleases();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void flushLiveActivityReleases();
+    });
+    const interval = setInterval(() => { void flushLiveActivityReleases(); }, 60_000);
+    return () => {
+      subscription.remove();
+      clearInterval(interval);
+    };
+  }, []);
 }
 
 /**
@@ -1084,6 +1108,7 @@ function TempoApp() {
   const [openLadderSignal, setOpenLadderSignal] = useState(0);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const dayKey = useLocalDayKey();
+  useLiveActivityReleaseRetry();
   // The mounted Reps tab subscribes directly, so selecting a day does not rerender the app shell.
   const [repsCalendarStore] = useState(() => createCalendarSelectionStore(dayKey));
   const setRepsCalendarState = repsCalendarStore.set;
@@ -2760,8 +2785,20 @@ function TempoApp() {
       Alert.alert('Sign-out failed', 'The signed-in account could not be verified. Your session and rep were left unchanged.');
       return;
     }
-    const restorePush = (id: string, at: string | null) =>
-      restoreLiveActivityPushAfterFailedSignOut(id, at, initiatingUserId);
+    // TEM-316: set when the server was unreachable and the row's release was queued instead.
+    let releaseQueued = false;
+    const restorePush = async (id: string, at: string | null) => {
+      // A failed sign-out keeps the account, so its row must stay active.
+      if (releaseQueued) {
+        try {
+          await discardLiveActivityRelease(id);
+        } catch {
+          // An unconfirmed release is never sent while this account is signed in, so the restore still runs.
+          console.warn('[tempo] failed to discard queued live activity release.');
+        }
+      }
+      await restoreLiveActivityPushAfterFailedSignOut(id, at, initiatingUserId);
+    };
     const { timerResumeState, staleRecovery } = activeRepCleanupContextRef.current;
     const freshState = createFreshSignedOutState();
     let persisted: PersistedActiveRep | null;
@@ -2788,9 +2825,17 @@ function TempoApp() {
       try {
         deactivatedAt = await deactivateLiveActivityPushBeforeSignOut(activityId, initiatingUserId);
       } catch (error) {
-        setActiveRepBoundaryInProgress(false);
-        Alert.alert('Sign-out failed', 'Tempo could not safely deactivate this device’s Live Activity. Your session and rep were left unchanged.');
-        return;
+        // Offline (TEM-316): sign out on this device and turn the row off after reconnect.
+        // A server error, or a row with no release key, still refuses.
+        try {
+          if (!(error instanceof LiveActivityPushOfflineError) || !await hasLiveActivityReleaseKey(activityId)) throw error;
+          await queueLiveActivityRelease(activityId);
+          releaseQueued = true;
+        } catch {
+          setActiveRepBoundaryInProgress(false);
+          Alert.alert('Sign-out failed', 'Tempo could not safely deactivate this device’s Live Activity. Your session and rep were left unchanged.');
+          return;
+        }
       }
     }
     if (!await isInitiatingAccountCurrent()) {
@@ -2879,6 +2924,10 @@ function TempoApp() {
         ? `${outcome.message} Tempo could not fully roll back cleanup; keep the app open and try again.`
         : outcome.message);
       return;
+    }
+    if (releaseQueued && activityId) {
+      // Only now may the release be sent; before this a retry tick could kill a row sign-out then kept.
+      void confirmLiveActivityRelease(activityId).finally(() => { void flushLiveActivityReleases(); });
     }
     // auth-js may have released its lock before a newer sign-in finished. If that
     // session is live now, its adoption owns local state; do not replace it with

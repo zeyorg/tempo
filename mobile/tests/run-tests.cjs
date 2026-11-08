@@ -14,7 +14,11 @@ const linkingMock = {
 };
 Module._load = function patchedLoad(request, parent, isMain) {
   if (request === 'expo-crypto') {
-    return { getRandomBytes: (length) => require('crypto').randomBytes(length) };
+    return {
+      getRandomBytes: (length) => require('crypto').randomBytes(length),
+      CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+      digestStringAsync: async (_algorithm, value) => require('crypto').createHash('sha256').update(value).digest('hex'),
+    };
   }
   if (request === 'react-native-url-polyfill/auto') {
     return {};

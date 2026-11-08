@@ -13,6 +13,7 @@ const state = {
   deactivatedAt: '2026-10-18T10:00:00.000Z',
   rollbackToken: `eyJ2IjoxfQ.${'b'.repeat(64)}`,
   updateError: null as { message: string } | null,
+  updateStatus: 500,
   upsertError: null as { message: string } | null,
   updateRejection: null as Error | null,
   deviceError: null as Error | null,
@@ -62,7 +63,7 @@ const supabaseMock = {
       update(values: Record<string, unknown>) {
         const filters: Array<[string, string, unknown]> = [];
         const apply = () => {
-          if (state.updateError) return { data: null, error: state.updateError };
+          if (state.updateError) return { data: null, error: state.updateError, status: state.updateStatus };
           state.updates.push(values);
           const rows = state.rows.filter(candidate => filters.every(([column, , value]) => candidate[column] === value));
           rows.forEach(row => Object.assign(row, values));
@@ -114,6 +115,7 @@ Module._load = function patchedLoad(request: string, parent: NodeModule | null, 
       return pending ?? state.deviceId;
     } };
     if (request === '../modules/liveActivity') return { endLiveActivity: (activityId: string) => { state.nativeEnds.push(activityId); } };
+    if (request === './liveActivityRelease') return { getLiveActivityReleaseKeyHash: async (activityId: string) => `hash-${activityId}` };
   }
   return originalLoad.call(this, request, parent, isMain);
 };
@@ -139,6 +141,7 @@ function reset() {
   state.updates = [];
   state.invocations = [];
   state.updateError = null;
+  state.updateStatus = 500;
   state.upsertError = null;
   state.updateRejection = null;
   state.deviceError = null;
@@ -657,6 +660,33 @@ test('sign-out preflight deactivates only the old account active row and returns
   const deactivatedAt = await pushTokens.deactivateLiveActivityPushBeforeSignOut('activity-abcdefgh', 'account-a');
   assert.strictEqual(typeof deactivatedAt, 'string');
   assert.strictEqual(state.rows[0].sent_at, deactivatedAt);
+});
+
+test('TEM-316: an unreachable server is reported as offline, a server error is not', async () => {
+  reset();
+  state.updateError = { message: 'TypeError: Network request failed' };
+  state.updateStatus = 0;
+  await assert.rejects(
+    pushTokens.deactivateLiveActivityPushBeforeSignOut('activity-abcdefgh', 'account-a'),
+    (error: unknown) => error instanceof pushTokens.LiveActivityPushOfflineError,
+  );
+  state.updateStatus = 503;
+  await assert.rejects(
+    pushTokens.deactivateLiveActivityPushBeforeSignOut('activity-abcdefgh', 'account-a'),
+    (error: unknown) => !(error instanceof pushTokens.LiveActivityPushOfflineError),
+  );
+});
+
+test('TEM-316: registration stores the release key hash with the row', async () => {
+  reset();
+  await pushTokens.registerLiveActivityPushToken({
+    activityId: 'activity-abcdefgh',
+    token: 'a'.repeat(64),
+    virtualStartDate: new Date(1_700_000_000_000),
+    targetMinutes: 25,
+    expectedUserId: 'account-a',
+  });
+  assert.strictEqual(state.upserts[0].release_key_hash, 'hash-activity-abcdefgh');
 });
 
 test('sign-out preflight refuses to deactivate a replacement account row', async () => {
