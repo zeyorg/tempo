@@ -1,5 +1,20 @@
 # Tempo active release goal ledger
 
+## 2026-11-08 TEM-333 ledger reconciliation (documentation only)
+
+- Baseline: `origin/main` at `67628d8cec69a593d72d08a7dc52528dd1152310`. This pass changed only `docs/` and `tasks/`. No app code, store setting, build, credential, or deployment was touched.
+- Staleness check: before this entry the newest records here were TEM-328 and TEM-327. Four merged release fixes were absent, not the three named in the issue handoff: TEM-274, TEM-329, TEM-326, and TEM-330. TEM-328 (#177) was already recorded by merge `67628d8` itself. The handoff's claim that the ledger stops at TEM-327 was stale; it stops at TEM-328.
+- `8404341` TEM-274 (#172), calendar planning and account-safe persistence: `mobile/src/screens/PlanRepEditor.tsx`, `RepsCalendarParts.tsx`, `mobile/src/shared/lib/calendar.ts`, plus AppRoot, Log, Dashboard, Settings, and Onboarding changes; plan at `docs/plans/TEM-274-reps-calendar.md`. Issue status Done.
+- `633ce97` TEM-326 (#179), per-copy review: removed the dead `legacyReviewDialogState` path, trimmed `legacyPerCopyPrompt`, and added `mobile/tests/legacyReviewAuthority.test.ts`. The remaining per-copy tests guard existing behavior rather than a RED/GREEN pair. Issue status Done.
+- `67628d8` TEM-328 (#177), orphaned idle nudge recovery: durable identity before the OS call, re-read confirmation of cancellation, launch and account-boundary sweeps; `mobile/tests/idle-nudge-ownership-harness/` added. Four `safety:` cases stay RED by design. Issue status Done.
+- `0e38b39` TEM-329 (#175), auth session fence: delayed logout can no longer remove a newer session; `docs/auth-session-fence.md`. Issue status Done.
+- `0abfc1c` TEM-330 (#178), celebration and rating ownership: `celebrationOwnership.ts`, `ratingIntent.ts`, and their tests. Issue status Done.
+- Earlier merges already reflected in this ledger's history but worth restating for the candidate: `bd88a53` TEM-335 (#171), `780b6b0` TEM-324 (#173), `11fbeb7` TEM-325, `169cbc3` TEM-327 (#176).
+- No merged commit in this range proves a native iOS build, a device run, a store change, or a legal approval. Test counts in earlier entries are local unit and web evidence only.
+- Gate state: `docs/release/ios-release-gate-map.md` now maps every current blocker to an open issue with evidence and status. It records 16 open blocker rows across 10 issues, 6 paused purchase or store gates, 4 parked items, 10 completed gates, and the pending App Store Connect check.
+- No go/no-go is recorded. The paid launch versus free-only decision, the server cutover and beta grant decision, and Zey's signature all remain open. Deletion stays disabled. Billing stays paused. Legal stays separately owned.
+- Tracker note: "Tempo Active tracker" is not defined in the repo or in Linear (no custom view, no document). This ledger plus the Linear team Tempo is the scope recorded in the gate map; the name stays unresolved.
+
 ## 2026-11-08 TEM-328 orphaned idle wrap-up nudge recovery
 
 - Idle wrap-up nudges now reserve and durably record their native identifier before the OS call (`createIdleWrapUpNudgeId`, `tempo-idle-nudge-*`). Finish, leave, discard, stale recovery, and account boundaries can therefore cancel a request whose schedule promise has not resolved, and a kill in that window leaves a device-local ledger record instead of an unowned OS request.
