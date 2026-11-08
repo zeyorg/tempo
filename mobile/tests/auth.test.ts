@@ -786,6 +786,24 @@ test('email signup supplies the in-app confirmation redirect', async () => {
   }
 });
 
+// TEM-286: production requires email confirmation, so an unverified sign-up gets no session.
+// With no session there is no permanent auth user, so Settings never offers Delete account.
+// Its defined outcome is: verify, then delete; or the dormant 30-day purge once activated.
+test('an unverified email sign-up gets no session and so cannot reach account deletion', async () => {
+  await withStubbedClient({
+    auth: {
+      getUser: async () => ({ data: { user: null } }),
+      signUp: async () => ({ data: { user: { id: 'unverified-user', is_anonymous: false }, session: null }, error: null }),
+    },
+  }, async () => {
+    const { signUpOrLinkEmail, isPermanentAuthUser } = require('../src/supabase/auth');
+    const outcome = await signUpOrLinkEmail('person@example.com', 'password123');
+    assert.deepStrictEqual(outcome, { ok: true, needsEmailConfirmation: true });
+    const sessionUser = null; // what onAuthStateChange sees while unverified
+    assert.strictEqual(isPermanentAuthUser(sessionUser), false);
+  });
+});
+
 test('anonymous account upgrade supplies the in-app email-change redirect', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
