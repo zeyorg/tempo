@@ -246,5 +246,5 @@ test('F-014: the foreground/mount reconciliation effect never writes notificatio
 test('F-071: a late permission-check resolution shows the primer immediately when no celebration is active', () => {
   const block = slice('checkNotificationPermissionGranted().then(alreadyGranted =>', 2200);
   assert.match(block, /if \(celebrationOverlayActiveRef\.current\) \{\s*const queuedOwnerId = ownerIdRef\.current;\s*const queuedAuthOwnerId = authenticatedOwnerIdRef\.current;\s*notifPrimerPendingOwnerRef\.current = \(\) => [^;]*;\s*setNotifPrimerPending\(true\);\s*\} else \{\s*setShowNotificationPrimer\(true\);\s*\}/);
-  assert.match(appRoot, /celebrationOverlayActiveRef\.current = celebration !== null \|\| levelUpPhase !== 'none' \|\| pendingChallengeCelebration !== null;/);
+  assert.match(appRoot, /celebrationOverlayActiveRef\.current = celebrationVisible\s*\|\| \(levelUpVisible && levelUpPhase !== 'none'\)\s*\|\| pendingChallengeVisible;/);
 });

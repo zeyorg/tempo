@@ -39,7 +39,7 @@ async function primerPermissionScenario(change: 'none' | 'disable' | 'owner', gr
     requestNotificationPermission: () => pending,
     applyReminderReconciliation: (preferences: any) => { calls.push(preferences); return Promise.resolve(); },
     recordTrainingFrequencyChange: () => [], setShowNotificationPrimer: () => {},
-    fireRatingPromptIfPending: () => { rating++; }, console,
+    requestQueuedAppStoreRating: () => { rating++; }, console,
   };
   bindPrimerCallback(primerExpression, scope)();
   if (change === 'disable') {
@@ -80,7 +80,7 @@ test('primer queued reconciliation reads current state and rejects a later disab
       setUserState: (update: any) => updates.push(update),
       requestNotificationPermission: async () => true,
       applyReminderReconciliation: (preferences: any, sessions: any, getCurrent: any) => { queued = { preferences, sessions, getCurrent }; return Promise.resolve(); },
-      recordTrainingFrequencyChange: () => [], setShowNotificationPrimer: () => {}, fireRatingPromptIfPending: () => {}, console,
+      recordTrainingFrequencyChange: () => [], setShowNotificationPrimer: () => {}, requestQueuedAppStoreRating: () => {}, console,
     };
     bindPrimerCallback(primerExpression, scope)();
     await Promise.resolve();

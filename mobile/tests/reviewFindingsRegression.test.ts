@@ -97,16 +97,21 @@ test('#12 a completed challenge is queued and shown from the dismiss handler', (
   // Structural: proves the queued path exists and is drained only after the rep
   // celebration dismisses. Sequencing is asserted by source order, not by
   // running React timers.
-  assert.ok(appRoot.includes('setPendingChallengeCelebration({ name:'));
+  assert.ok(appRoot.includes('setPendingChallengeCelebration({'));
   const dismiss = appRoot.slice(
     appRoot.indexOf('const handleCelebrationDismiss'),
     appRoot.indexOf('const handleLevelUpGlowDone'),
   );
   assert.ok(dismiss.includes('setCelebration(null)'));
-  assert.ok(dismiss.indexOf('setCelebration(null)') < dismiss.indexOf('if (pendingChallengeCelebration)'));
+  assert.ok(dismiss.indexOf('setCelebration(null)') < dismiss.indexOf('challengeBelongsHere'));
+  // The queued challenge must belong to the dismissed moment. A follow-up from
+  // another moment is discarded, never surfaced here (TEM-330).
+  assert.ok(dismiss.includes('pendingChallengeCelebration.receipt.id === celebration.receipt.id'));
   // The queued challenge mounts a fresh celebration and clears the queue once,
   // so it cannot fire twice or double up sounds/haptics.
   assert.ok(dismiss.includes('setPendingChallengeCelebration(null)'));
   assert.ok(dismiss.includes("outcome: 'challenge'"));
   assert.strictEqual(dismiss.split("outcome: 'challenge'").length - 1, 1);
+  // The follow-up is a new earned moment with its own receipt (TEM-330).
+  assert.ok(dismiss.includes('receipt: challengeReceipt'));
 });
