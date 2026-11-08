@@ -239,22 +239,52 @@ export async function signOut(): Promise<SignOutOutcome> {
   return fenced.value;
 }
 
+/**
+ * The three possible truths about a remote deletion. `deleted` is authoritative
+ * proof the account is gone. `not-deleted` is authoritative proof it still
+ * exists. `unknown` means a destructive step may have happened; callers must
+ * preserve local data and route to support.
+ */
+export type DeleteAccountOutcome =
+  | { status: 'deleted'; operationId: string }
+  | { status: 'not-deleted'; operationId: string; code: string; message: string }
+  | { status: 'unknown'; operationId: string; message: string };
+
+export const UNKNOWN_DELETION_MESSAGE = 'Tempo could not confirm whether your account was deleted. Your local data has been kept. Contact support@focustempo.app before trying again.';
+
 // Server codes from delete-account, sent in the JSON body of a non-2xx reply.
 const DELETE_ERROR_MESSAGES = new Map([
   ['apple_reauth_required', 'Confirm with Apple to delete your account. Nothing was deleted.'],
   ['apple_account_mismatch', 'That Apple ID does not match this account. Nothing was deleted.'],
   ['apple_revocation_failed', 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.'],
   ['not_configured', 'Account deletion is unavailable right now. Nothing was deleted.'],
+  ['mapping_list_failed', 'Could not delete your account data. Nothing was deleted. Please try again.'],
+  ['mapping_churn', 'Could not delete your account data. Nothing was deleted. Please try again.'],
+  ['analytics_not_configured', 'Account deletion is unavailable right now. Nothing was deleted.'],
+  ['analytics_delete_failed', 'Could not delete your account data. Nothing was deleted. Please try again.'],
+  ['unexpected', 'Could not delete your account. Nothing was deleted. Please try again.'],
 ]);
+const DEFAULT_NOT_DELETED_MESSAGE = 'Could not delete your account. Nothing was deleted. Please try again.';
 
-// supabase-js keeps the failed fetch Response in FunctionsHttpError.context.
-async function functionErrorCode(error: unknown): Promise<string | undefined> {
-  if (!(error instanceof FunctionsHttpError)) return undefined;
+type ParsedDeleteResponse = { status: number; body: unknown } | null;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// supabase-js returns the parsed 2xx body in `data`. For a non-2xx reply it
+// keeps the fetch Response in FunctionsHttpError.context. Anything else
+// (network error, timeout, aborted request) has no response to attribute.
+async function readDeleteResponse(
+  data: unknown,
+  error: unknown,
+): Promise<ParsedDeleteResponse> {
+  if (!error) return { status: 200, body: data };
+  if (!(error instanceof FunctionsHttpError)) return null;
   try {
-    const body = await error.context.json();
-    return typeof body?.code === 'string' ? body.code : undefined;
+    return { status: error.context.status, body: await error.context.json() };
   } catch {
-    return undefined;
+    return { status: error.context.status, body: null };
   }
 }
 
@@ -262,20 +292,57 @@ async function functionErrorCode(error: unknown): Promise<string | undefined> {
  *  cascading profiles/sessions/live_activity_push_tokens). Irreversible.
  *  Caller identity comes from the session JWT supabase-js attaches
  *  automatically to functions.invoke -- never send a user id in the body.
- *  Apple accounts pass a fresh authorizationCode from reauthenticateWithAppleForDeletion. */
-export async function deleteAccount(authorizationCode?: string): Promise<AuthOutcome> {
-  if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  const { data, error } = await supabase.functions.invoke('delete-account', {
-    body: authorizationCode ? { authorizationCode } : {},
-  });
-  if (!error && data?.ok === true) return { ok: true };
-  if (!error) return { ok: false, message: 'Account deletion could not be confirmed. Contact support@focustempo.app.' };
-  const code = await functionErrorCode(error);
-  console.warn('[tempo] account deletion failed');
-  return {
-    ok: false,
-    message: (code && DELETE_ERROR_MESSAGES.get(code)) || 'Could not delete your account. Please try again.',
-  };
+ *  Apple accounts pass a fresh authorizationCode from reauthenticateWithAppleForDeletion.
+ *
+ *  `operationId` binds the response to one attempt. A response that does not
+ *  echo it exactly is never treated as an authoritative outcome. */
+export async function deleteAccount(operationId: string, authorizationCode?: string): Promise<DeleteAccountOutcome> {
+  if (!isSupabaseConfigured) {
+    return {
+      status: 'not-deleted',
+      operationId,
+      code: 'not_configured',
+      message: DELETE_ERROR_MESSAGES.get('not_configured')!,
+    };
+  }
+  let response: ParsedDeleteResponse;
+  try {
+    const { data, error } = await supabase.functions.invoke('delete-account', {
+      body: {
+        operationId,
+        ...(authorizationCode ? { authorizationCode } : {}),
+      },
+    });
+    response = await readDeleteResponse(data, error);
+  } catch {
+    response = null;
+  }
+
+  const body = response?.body;
+  const echoedOperationId = isRecord(body) && typeof body.operationId === 'string' ? body.operationId : null;
+  const outcome = isRecord(body) && typeof body.outcome === 'string' ? body.outcome : null;
+  const isBound = echoedOperationId === operationId;
+
+  if (response !== null && response.status >= 200 && response.status < 300
+    && isBound && outcome === 'deleted' && isRecord(body) && body.ok === true) {
+    return { status: 'deleted', operationId };
+  }
+
+  if (response !== null && response.status >= 400 && isBound && outcome === 'not_deleted'
+    && isRecord(body) && body.ok === false && typeof body.code === 'string' && body.code.length > 0) {
+    const code = body.code;
+    return {
+      status: 'not-deleted',
+      operationId,
+      code,
+      message: DELETE_ERROR_MESSAGES.get(code) ?? DEFAULT_NOT_DELETED_MESSAGE,
+    };
+  }
+
+  // Contradictory, malformed, unattributable or transport-level results are all
+  // unknown. Log the category only; never a body, code or provider message.
+  console.warn('[tempo] account deletion outcome: unknown');
+  return { status: 'unknown', operationId, message: UNKNOWN_DELETION_MESSAGE };
 }
 
 // The browser result and the deep-link listener both exchange the same PKCE code, and the second exchange fails.

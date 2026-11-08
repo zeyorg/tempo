@@ -39,8 +39,10 @@ test('F-011: adopting a different account\'s state routes through applyReminderR
 // F-011: deleting the account must cancel its reminders through the same
 // confirmed-cancellation path, not just wipe local data.
 test('F-011: deleting the account routes through owner-fenced reminder reconciliation', () => {
-  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 1500);
-  assert.match(block, /reconcileNotificationsAfterAccountReplace\(freshState\);/);
+  const start = appRoot.indexOf('// The deleted account\'s OS reminders otherwise keep firing indefinitely');
+  const end = appRoot.indexOf('  }, [clearActiveRepForAccountBoundary', start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(appRoot.slice(start, end), /reconcileNotificationsAfterAccountReplace\(freshState\);/);
 });
 
 test('TEM-285: sign-out clears the active-rep snapshot before auth changes and restores it on failure', () => {
@@ -62,18 +64,24 @@ test('TEM-285: sign-out clears the active-rep snapshot before auth changes and r
   assert.ok(reconcileIndex > ownerResetIndex, 'cancel reminders only after sign-out succeeds');
 });
 
-test('TEM-285: account deletion clears locally before the remote delete and restores on failure', () => {
+test('TEM-331: deletion prepares a bound marker before the request and clears only after confirmation', () => {
   const start = appRoot.indexOf('const handleDeleteAccount = useCallback(async () => {');
   const block = appRoot.slice(start, appRoot.indexOf('// Deep-link handler', start));
-  const clearSnapshotIndex = block.indexOf('await writeActiveRep(null);');
-  const deleteIndex = block.indexOf('outcome = await deleteAccount(authorizationCode);');
-  const failedDeleteIndex = block.indexOf('if (!outcome.ok)');
-  const restoreSnapshotIndex = block.indexOf('restoreActiveRepAfterFailedAccountExit(', failedDeleteIndex);
-  const cleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');
+  const requestIndex = block.indexOf('outcome = await deleteAccount(deletionOperationId, authorizationCode);');
+  const prepareIndex = block.indexOf('prepareLocalAccountReset(freshState, {');
+  const boundPrepareIndex = block.indexOf('operationId: deletionOperationId');
+  const confirmClearIndex = block.indexOf('completeLocalAccountDeletion(freshState, deletionOperationId)');
+  const memoryClearIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted, undefined, undefined, { skipDiskClear: true })');
+  const failureIndex = block.indexOf("if (outcome.status === 'not-deleted')");
 
-  assert.ok(clearSnapshotIndex >= 0 && clearSnapshotIndex < deleteIndex, 'do not delete the account until the local snapshot clear is durable');
-  assert.ok(failedDeleteIndex > deleteIndex && restoreSnapshotIndex > failedDeleteIndex);
-  assert.ok(cleanupIndex > failedDeleteIndex, 'clear in-memory rep state only after deletion succeeds');
+  assert.ok(requestIndex >= 0);
+  assert.ok(prepareIndex >= 0 && prepareIndex < requestIndex, 'prepare the marker before the request');
+  assert.ok(boundPrepareIndex > prepareIndex && boundPrepareIndex < requestIndex, 'bind the marker to the operation');
+  assert.strictEqual(block.slice(0, requestIndex).indexOf('writeActiveRep(null)'), -1, 'no destructive rep clear before the response');
+  assert.ok(confirmClearIndex > requestIndex, 'replace local state only after confirmed deletion');
+  assert.ok(memoryClearIndex > requestIndex, 'clear the in-memory rep only after confirmed deletion');
+  assert.ok(failureIndex > requestIndex);
+  assert.ok(block.slice(failureIndex, block.indexOf('// Account + all cloud data', failureIndex)).includes('await cancelLocalAccountReset(deletionOperationId)'));
 });
 
 test('TEM-285: sign-out and deletion freeze timer writes before asynchronous boundary preflight', () => {

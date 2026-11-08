@@ -96,8 +96,8 @@ test('completing an account deletion preserves the old-cache copy of unknown own
   const backup = backend.items.get(BACKUP_KEY);
   assert.ok(backup);
 
-  await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
-  await store.completeAccountDeletion(state([]));
+  await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a', operationId: 'del-test-operation' });
+  await store.completeAccountDeletion(state([]), 'del-test-operation');
 
   assert.strictEqual(backend.items.get(BACKUP_KEY), backup);
 });

@@ -83,7 +83,7 @@ test('deletion preflight drains an already queued rep clear before preparing its
   let prepared = false;
   const prepare = (async () => {
     assert.strictEqual(await f.rep.loadActiveRep(), null);
-    await f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' });
+    await f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a', operationId: 'del-test-operation' });
     prepared = true;
   })();
   try {
@@ -101,7 +101,7 @@ test('deletion preflight drains an already queued rep clear before preparing its
 
 test('active rep clear after deletion preparation preserves the rep', async () => {
   const f = recoveryFixture();
-  await f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' });
+  await f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a', operationId: 'del-test-operation' });
   await assert.rejects(f.rep.saveActiveRep(null), /deletion/i);
   assert.strictEqual(f.values.get('tempo_active_rep'), 'original rep');
 });
@@ -133,7 +133,7 @@ test('guarded rep write cannot commit after deletion while its callback enters s
   });
   await started;
   let preparedEarly = false;
-  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a' })
+  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'a', operationId: 'del-test-operation' })
     .then(() => { preparedEarly = !guardFinished; });
   await tick();
   resume();
@@ -164,7 +164,7 @@ test('a deletion and guarded rollback are ordered when the final owner check is 
   let prepared = false;
   let wroteAfterPreparation = false;
   const observedWrite = write.then(value => { wroteAfterPreparation = prepared && value; return value; });
-  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'owner-a' })
+  const prepare = f.storage.prepareLocalAccountReset(f.state, { deletesAccount: true, deletedOwnerId: 'owner-a', operationId: 'del-test-operation' })
     .then(() => { prepared = true; });
   try { await tick(); } finally { release(); }
   const [result, preparation] = await Promise.race([

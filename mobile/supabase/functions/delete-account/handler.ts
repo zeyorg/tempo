@@ -9,9 +9,17 @@ const MAX_LISTING_PAGES = 1000;
 const MAX_LISTING_PASSES = 5;
 // Bounds each PostHog request so a stalled call fails closed instead of hanging the deletion.
 const DEFAULT_POSTHOG_TIMEOUT_MS = 15_000;
+// The client-generated operation id is echoed so a delayed response cannot be
+// applied to another attempt. It is an identifier, not a secret.
+const OPERATION_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 type MappingRow = { analytics_id: string };
 type QueryResult<T> = PromiseLike<{ data: T | null; error: unknown }>;
+
+// `deleted` is authoritative proof the account is gone. `not_deleted` is
+// authoritative proof it still exists. `unknown` means a destructive step may
+// have happened and the caller must preserve local data for support.
+export type DeleteAccountServerOutcome = 'deleted' | 'not_deleted' | 'unknown';
 
 export type DeleteAccountUser = {
   id: string;
@@ -48,10 +56,25 @@ type HandlerDependencies = {
   posthogTimeoutMs?: number;
 };
 
-function jsonResponse(status: number, body: Record<string, string | boolean>): Response {
+function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+// Every attributable reply carries the same outcome and operation id shape.
+function outcomeResponse(
+  status: number,
+  operationId: string | null,
+  outcome: DeleteAccountServerOutcome,
+  code?: string,
+): Response {
+  return jsonResponse(status, {
+    ...(outcome === 'deleted' ? { ok: true } : { ok: false }),
+    outcome,
+    ...(code ? { code } : {}),
+    ...(operationId ? { operationId } : {}),
   });
 }
 
@@ -111,22 +134,41 @@ export function createDeleteAccountHandler({
     const authHeader = request.headers.get('Authorization');
     if (!authHeader) return jsonResponse(401, { error: 'missing authorization' });
 
+    // Parse only the operation id here. An unattributable response must never be
+    // accepted as a confirmed outcome by the client.
+    const body = await request.json().catch(() => null);
+    const operationIdValue = body && typeof body === 'object'
+      ? (body as { operationId?: unknown }).operationId
+      : undefined;
+    const operationId = typeof operationIdValue === 'string' && OPERATION_ID_PATTERN.test(operationIdValue)
+      ? operationIdValue
+      : null;
+    if (!operationId) {
+      return jsonResponse(400, { ok: false, outcome: 'not_deleted', code: 'invalid_operation' });
+    }
+    const authorizationCode = body && typeof body === 'object'
+      ? (body as { authorizationCode?: unknown }).authorizationCode
+      : undefined;
+
     const url = env('SUPABASE_URL');
     const anonKey = env('SUPABASE_ANON_KEY');
     const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
     if (!url || !anonKey || !serviceRoleKey) {
-      return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
+      return outcomeResponse(500, operationId, 'not_deleted', 'not_configured');
     }
 
+    // True once the irreversible Auth deletion may have started. Only then can
+    // an unexpected error be ambiguous about whether the account still exists.
+    let deleteAttempted = false;
     try {
       const caller = createClient(url, anonKey, { global: { headers: { Authorization: authHeader } } });
       const { data: userData, error: userError } = await caller.auth.getUser();
-      if (userError || !userData.user) return jsonResponse(401, { error: 'invalid session' });
+      // A failed session check proves the token is not valid, not that the
+      // account row still exists (it may have been deleted by an earlier
+      // ambiguous attempt). Only the account's absence/presence can distinguish
+      // deleted from not_deleted, so this is unknown.
+      if (userError || !userData.user) return outcomeResponse(401, operationId, 'unknown');
 
-      const body = await request.json().catch(() => null);
-      const authorizationCode = body && typeof body === 'object'
-        ? (body as { authorizationCode?: unknown }).authorizationCode
-        : undefined;
       // The Apple code is one-shot. It is spent only after the first batch's PostHog settings check passes,
       // so a missing setting never uses it up. Accounts with no mappings revoke after the loop.
       const user = userData.user;
@@ -137,7 +179,10 @@ export function createDeleteAccountHandler({
         const revocation = await revokeAppleSignIn(user, authorizationCode);
         if (revocation.ok) return null;
         // A broken Apple setup still blocks, so the fault is seen rather than skipped for every user.
-        if (revocation.stage === 'config') return jsonResponse(revocation.status, revocation.body);
+        if (revocation.stage === 'config') {
+          const code = typeof revocation.body.code === 'string' && revocation.body.code ? revocation.body.code : 'not_configured';
+          return outcomeResponse(revocation.status, operationId, 'not_deleted', code);
+        }
         // Cannot be revoked (no code, or Apple refused): delete anyway, as Apple's guidance allows (TEM-301).
         console.error('[tempo] delete-account: Apple revocation skipped at', revocation.stage);
         return null;
@@ -150,15 +195,13 @@ export function createDeleteAccountHandler({
       while (true) {
         if (pending.length === 0) {
           const listed = await listMappingRows(admin, user.id);
-          if (!listed) {
-            return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
-          }
+          if (!listed) return outcomeResponse(500, operationId, 'not_deleted', 'mapping_list_failed');
           pending = listed.filter(row => !submitted.has(row.analytics_id));
           if (pending.length === 0) break;
           listingPasses += 1;
           if (listingPasses > MAX_LISTING_PASSES) {
             console.error('[tempo] delete-account: mappings kept changing; keeping the Auth user');
-            return jsonResponse(503, { error: 'Could not delete analytics data. Please try again.' });
+            return outcomeResponse(503, operationId, 'not_deleted', 'mapping_churn');
           }
         }
         const batch = pending.slice(0, DELETE_BATCH_SIZE);
@@ -167,7 +210,7 @@ export function createDeleteAccountHandler({
         const apiKey = env('POSTHOG_PERSONAL_API_KEY');
         const projectId = env('POSTHOG_PROJECT_ID');
         if (!apiKey || !projectId || !/^\d+$/.test(projectId)) {
-          return jsonResponse(503, { error: 'Could not delete analytics data. Please try again.' });
+          return outcomeResponse(503, operationId, 'not_deleted', 'analytics_not_configured');
         }
         const loopRevokeFailure = await revokeAppleOnce();
         if (loopRevokeFailure) return loopRevokeFailure;
@@ -185,10 +228,10 @@ export function createDeleteAccountHandler({
             }),
           });
           if (!response.ok || deletionResponseFailed(await response.json())) {
-            return jsonResponse(502, { error: 'Could not delete analytics data. Please try again.' });
+            return outcomeResponse(502, operationId, 'not_deleted', 'analytics_delete_failed');
           }
         } catch {
-          return jsonResponse(502, { error: 'Could not delete analytics data. Please try again.' });
+          return outcomeResponse(502, operationId, 'not_deleted', 'analytics_delete_failed');
         }
 
         batch.forEach(row => submitted.add(row.analytics_id));
@@ -197,11 +240,18 @@ export function createDeleteAccountHandler({
       // Accounts with no mappings never reach the loop's revocation, so the Apple grant is revoked here.
       const finalRevokeFailure = await revokeAppleOnce();
       if (finalRevokeFailure) return finalRevokeFailure;
+      deleteAttempted = true;
       const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
-      if (deleteError) return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
-      return jsonResponse(200, { ok: true });
+      // A returned error does not prove no side effect happened (the request may
+      // have been processed before the reply failed), so this is ambiguous.
+      if (deleteError) return outcomeResponse(500, operationId, 'unknown');
+      return outcomeResponse(200, operationId, 'deleted');
     } catch {
-      return jsonResponse(500, { error: 'Could not complete account deletion. Please try again.' });
+      // The catch can run before any destructive step (confirmed negative) or
+      // after the Auth deletion started (ambiguous). Never guess.
+      return deleteAttempted
+        ? outcomeResponse(500, operationId, 'unknown')
+        : outcomeResponse(500, operationId, 'not_deleted', 'unexpected');
     }
   };
 }

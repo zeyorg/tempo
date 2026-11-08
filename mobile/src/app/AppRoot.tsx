@@ -62,6 +62,7 @@ import {
   shouldRetryPendingRatingOnLaunch,
 } from '../shared/lib/ratingIntent';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
+import { createAccountDeletionOperationId } from '../shared/lib/accountDeletionOperation';
 import { exportDataNative } from '../shared/lib/exportNative';
 import { submitFeedbackForCurrentOwner, type FeedbackResult } from '../shared/lib/feedback';
 import { durationBucket, resetAnalyticsIdentity, restoreAnalyticsConsent, setAnalyticsConsent, setAnalyticsIdentityOwner, setPosthogIdentityMappingWriter, shouldResetAnalyticsIdentity, track, trackScreen } from '../shared/lib/posthog';
@@ -91,6 +92,7 @@ import {
   completeLocalAccountDeletion,
   completeLocalAccountReset,
   deleteLegacyBackup,
+  discardLocalAccountDeletionMarker,
   keepLegacyBackup,
   keepLegacyCopy,
   deleteLegacyCopy,
@@ -143,7 +145,7 @@ import { pushState, fetchAccountReconciliation, getSyncUserId, invalidateCloudSy
 import { mergeState } from '../supabase/merge';
 import { createCloudSyncAuthorization, isAuthOwnerLookupCurrent, isCurrentAuthorizedUser, type CloudSyncStatus } from '../supabase/cloudSyncAuthorization';
 import { archiveReviewGuard, toArchivedCopyRows } from '../shared/lib/archiveReview';
-import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, isPermanentAuthUser, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount } from '../supabase/auth';
+import { establishSessionFromUrl, getAuthCallbackKind, isAppleAccount, isPermanentAuthUser, reauthenticateWithAppleForDeletion, signInWithAppleNative, signOut as authSignOut, deleteAccount, UNKNOWN_DELETION_MESSAGE } from '../supabase/auth';
 import {
   addRevenueCatCustomerInfoUpdateListener,
   getRevenueCatPlanDetails,
@@ -1328,6 +1330,7 @@ function TempoApp() {
     knownPersisted?: PersistedActiveRep | null,
     commit?: () => boolean | void,
     prepareCommit?: () => Promise<void>,
+    options: { skipDiskClear?: boolean } = {},
   ) => {
     const expectedAuthenticatedOwner = typeof targetOwner === 'string' && targetOwner !== 'legacy-unknown'
       ? targetOwner
@@ -1463,7 +1466,10 @@ function TempoApp() {
             getObservedOwnerId: () => authenticatedOwnerIdRef.current,
             getLiveOwnerId: getLiveOwner,
             snapshotOwner: snapshotToRestore?.ownerId,
-            clear: () => writeActiveRep(null),
+            // Confirmed deletion already cleared the attributable disk rep in the
+            // marker-bound store cleanup. A preserved unknown-owner or other-owner
+            // rep must not be deleted by this in-memory boundary clear.
+            clear: options.skipDiskClear ? async () => {} : () => writeActiveRep(null),
             restore: async () => {
               if (snapshotToRestore) return writeActiveRepForCurrentOwner(snapshotToRestore);
               return false;
@@ -2996,79 +3002,132 @@ function TempoApp() {
     }
 
     const freshState = createFreshInstallState();
+    // One id binds this attempt's local marker, remote request and cleanup.
+    const deletionOperationId = createAccountDeletionOperationId();
     try {
-      await prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId });
+      await prepareLocalAccountReset(freshState, {
+        deletesAccount: true,
+        deletedOwnerId: initiatingUserId,
+        operationId: deletionOperationId,
+      });
     } catch (error) {
       let restoreFailed = false;
       try {
-        await cancelLocalAccountReset();
+        await cancelLocalAccountReset(deletionOperationId);
       } catch {
         restoreFailed = true;
       }
       restoreFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
+        null,
         activityId,
         deactivatedAt,
         restorePush,
       ) || restoreFailed;
-      Alert.alert('Delete failed', restoreFailed
-        ? 'Tempo could not safely prepare local cleanup or restore your rep. No account data was deleted. Keep Tempo open and try again.'
-        : 'Tempo could not safely prepare the local wipe. Your rep was restored; no account data was deleted.');
+      if (restoreFailed) {
+        setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+        return;
+      }
+      Alert.alert('Delete failed', 'Tempo could not safely prepare the local wipe. Your rep was left unchanged; no account data was deleted.');
       return;
     }
-    try {
-      await writeActiveRep(null);
-    } catch (error) {
-      let cleanupFailed = false;
+    if (!await isInitiatingAccountCurrent()) {
+      // Nothing destructive has started. Withdraw only this operation's marker
+      // so a newer owner's queued sign-in can proceed.
       try {
-        await cancelLocalAccountReset();
+        await cancelLocalAccountReset(deletionOperationId);
       } catch {
-        cleanupFailed = true;
+        setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+        return;
       }
-      cleanupFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || cleanupFailed;
-      Alert.alert('Delete failed', cleanupFailed
-        ? 'Tempo could not safely clear or restore local rep data. No account data was deleted. Keep Tempo open and try again.'
-        : 'Tempo could not clear the active rep. Your session and rep were left unchanged.');
+      const restoreFailed = await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush);
+      Alert.alert('Delete failed', restoreFailed
+        ? 'The signed-in account changed during cleanup. Tempo could not fully restore the old account’s cleanup; keep the app open and try again.'
+        : 'The signed-in account changed during cleanup. No account action was taken, and your rep was left unchanged locally.');
       return;
     }
     let outcome: Awaited<ReturnType<typeof deleteAccount>>;
-    if (!await isInitiatingAccountCurrent()) {
-      outcome = { ok: false, message: 'The signed-in account changed during cleanup. No account was deleted.' };
-    } else {
-      try {
-        outcome = await deleteAccount(authorizationCode);
-      } catch {
-        console.warn('[tempo] account deletion request failed');
-        outcome = { ok: false, message: 'Could not delete your account. Please try again.' };
-      }
+    try {
+      outcome = await deleteAccount(deletionOperationId, authorizationCode);
+    } catch {
+      // The client contract already maps transport failures to unknown; this is
+      // a last-resort fence, never a reason to retry or delete locally.
+      console.warn('[tempo] account deletion request failed');
+      outcome = {
+        status: 'unknown',
+        operationId: deletionOperationId,
+        message: UNKNOWN_DELETION_MESSAGE,
+      };
     }
-    if (!outcome.ok) {
-      let cleanupFailed = false;
+
+    if (outcome.status === 'unknown') {
+      // Decision 3: preserve local data, do not assume the session is valid,
+      // do not retry destructively, and route to supervised support. The
+      // durable marker makes a restart land in the same support state.
+      invalidateCloudAuthorization();
+      console.warn('[tempo] account deletion outcome unknown; local data preserved');
+      setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+      return;
+    }
+
+    if (ownerIdRef.current !== initiatingUserId) {
+      // The response arrived after a newer owner took over local state. Never
+      // clear, replace or reconcile that owner's data. Withdraw only this
+      // operation's still-identical marker so their sign-in can proceed.
+      await discardLocalAccountDeletionMarker(deletionOperationId).catch(() => {
+        console.warn('[tempo] deleted-account marker discard needs support');
+      });
+      console.warn('[tempo] account deletion outcome arrived after the account changed; cleanup skipped');
+      setActiveRepBoundaryInProgress(false);
+      return;
+    }
+
+    if (outcome.status === 'not-deleted') {
+      let cancelFailed = false;
       try {
-        await cancelLocalAccountReset();
-      } catch (error) {
-        cleanupFailed = true;
+        await cancelLocalAccountReset(deletionOperationId);
+      } catch {
+        cancelFailed = true;
       }
-      cleanupFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || cleanupFailed;
-      Alert.alert('Delete failed', cleanupFailed
-        ? `${outcome.message} Tempo could not fully restore local cleanup; keep the app open and try again.`
+      // The rep was never cleared before the request; restoring it would
+      // overwrite progress that arrived while the request was in flight. Only
+      // the push row deactivated for the request needs restoring.
+      const restoreFailed = await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush);
+      if (cancelFailed) {
+        console.warn('[tempo] deleted-account reset cancel needs support');
+        setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+        return;
+      }
+      Alert.alert('Delete failed', restoreFailed
+        ? `${outcome.message} Tempo could not fully restore this device’s Live Activity row; keep the app open and try again.`
         : outcome.message);
       return;
     }
+
     // Account + all cloud data are already gone server-side (cascading FKs).
-    // Reset local state to fresh-install: prefs synced to this account are
-    // gone too, so keeping them locally would be stale, orphaned data.
-    await clearActiveRepForAccountBoundary(null, true, persisted).catch(() => {
+    // Fail closed on any status this client does not recognize, so a future or
+    // malformed transport value can never fall into the destructive path.
+    if (outcome.status !== 'deleted') {
+      invalidateCloudAuthorization();
+      console.warn('[tempo] account deletion returned an unrecognized outcome; local data preserved');
+      setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+      return;
+    }
+
+    // Complete local cleanup through the exact operation and marker: clear the
+    // deleted owner's rep and secondary copies, remove attributable archive
+    // copies, then replace the primary with fresh-install state. Prefs synced to
+    // this account are gone, so keeping them locally would be stale, orphaned data.
+    try {
+      await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState, deletionOperationId));
+    } catch {
+      console.warn('[tempo] deleted-account local cleanup needs support');
+      setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
+      return;
+    }
+    // The disk rep was already handled by the marker-bound store cleanup: an
+    // attributable rep is gone, and an unknown-owner or other-owner rep is
+    // preserved. Clear only the in-memory rep and its Live Activity.
+    await clearActiveRepForAccountBoundary(null, true, persisted, undefined, undefined, { skipDiskClear: true }).catch(() => {
       console.warn('[tempo] deleted-account in-memory active rep cleanup failed');
     });
     ownerIdRef.current = null;
@@ -3079,14 +3138,9 @@ function TempoApp() {
     // processed, or a later sign-in would still inherit the deleted
     // account's stale tracking.
     resetAchievementUnlockTracking();
+    // The persisted analytics identity and Day 7 record were removed inside the
+    // confirmed marker-bound cleanup. Reset only the in-memory analytics client.
     resetAnalyticsIdentity();
-    try {
-      await persistenceBarrierRef.current.runExact(() => completeLocalAccountDeletion(freshState));
-    } catch {
-      console.warn('[tempo] deleted-account local cleanup needs support');
-      setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
-      return;
-    }
     setUserStateRaw(freshState);
     userStateRef.current = freshState;
     // The deleted account's OS reminders otherwise keep firing indefinitely --
@@ -3097,9 +3151,8 @@ function TempoApp() {
     // Run after the boundary clears: the queued reconciliation executes on the
     // next microtask, and the guard rejects any work started during a boundary.
     // The trial reminder stays on deletion: Apple still bills the Apple ID.
-    // Clear the Day 7 owner; the separate reminder owner may remain for cross-account cleanup.
-    void setTrialWelcomeOwner(null)
-      .catch(() => console.warn('[tempo] trial welcome record clear failed'));
+    // The Day 7 record was cleared by owner inside the confirmed cleanup; the
+    // separate reminder owner may remain for cross-account cleanup.
     // Local-only cleanup: admin.deleteUser already invalidated the session
     // server-side, so this call's own success/failure doesn't matter -- it
     // just clears the persisted session from SecureStore/localStorage. The

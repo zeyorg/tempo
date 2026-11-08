@@ -38,6 +38,18 @@ export async function setTrialWelcomeOwner(ownerId: string | null): Promise<void
   await writeValue(WELCOME_OWNER_KEY, ownerId);
 }
 
+/**
+ * Confirmed account deletion clears the Day 7 welcome record only when it
+ * belongs to the deleted account. A later owner's record is left alone; an
+ * unreadable or missing value is preserved rather than guessed.
+ */
+export async function clearTrialWelcomeOwnerFor(ownerId: string): Promise<void> {
+  const current = await readValue(WELCOME_OWNER_KEY);
+  if (current === null || current !== ownerId) return;
+  await writeValue(WELCOME_OWNER_KEY, null);
+  if (await readValue(WELCOME_OWNER_KEY) !== null) throw new Error('trial welcome owner removal verification failed');
+}
+
 // Which account owns the reminder; unlike the Day 7 welcome, this survives sign-out and account deletion.
 const REMINDER_OWNER_KEY = 'tempo_trial_reminder_owner';
 

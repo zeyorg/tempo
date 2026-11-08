@@ -64,7 +64,7 @@ test('per-copy storage mutations refuse pending account deletion', async () => {
   values.set(key, raw);
   const storage = storageFor(backend);
   const state = { sessions: [], onboardingComplete: false } as unknown as import('../src/shared/types').UserState;
-  await storage.prepareLocalAccountReset(state, { deletesAccount: true, deletedOwnerId: 'owner' });
+  await storage.prepareLocalAccountReset(state, { deletesAccount: true, deletedOwnerId: 'owner', operationId: 'del-test-operation' });
   await assert.rejects(storage.keepLegacyCopy(key), storage.UnconfirmedAccountDeletionError);
   await assert.rejects(storage.deleteLegacyCopy(key), storage.UnconfirmedAccountDeletionError);
   assert.strictEqual(values.get(key), raw);

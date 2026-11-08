@@ -7,6 +7,7 @@ import {
   ACCOUNT_RESET_PENDING_KEY,
   isTerminalStorageError,
   LOCAL_RECOVERY_PENDING_KEY,
+  UnconfirmedAccountDeletionError,
   UnconfirmedLocalRecoveryError,
 } from './userStateStore';
 import { savePreservedCopy } from './preservedCopies';
@@ -190,6 +191,24 @@ async function archiveRepOwnedByOther(nextOwner: string | null): Promise<void> {
 export async function archiveActiveRepOwnedByOther(targetOwner: string | null): Promise<void> {
   if (targetOwner === null) return;
   await archiveRepOwnedByOther(targetOwner);
+}
+
+/**
+ * Confirmed account deletion removes only a readable rep owned by the deleted
+ * account, and only while the exact confirmed marker is still present. A
+ * missing, unreadable, unknown-owner or other-owner rep is preserved. Runs in
+ * the rep queue, so an in-flight progress write cannot land after the clear.
+ */
+export async function clearActiveRepForConfirmedDeletion(ownerId: string, confirmedMarker: string): Promise<void> {
+  return serializeRep(async () => {
+    if (await readKey(ACCOUNT_RESET_PENDING_KEY) !== confirmedMarker) throw new UnconfirmedAccountDeletionError();
+    const status = await readActiveRepFromStorage();
+    if (status.kind !== 'readable' || status.rep.ownerId !== ownerId) return;
+    if (await readKey(ACCOUNT_RESET_PENDING_KEY) !== confirmedMarker) throw new UnconfirmedAccountDeletionError();
+    if (Platform.OS === 'web') getWebStorage().removeItem(STORAGE_KEY);
+    else await AsyncStorage.removeItem(STORAGE_KEY);
+    if (await readActiveRepRaw() !== null) throw new Error('confirmed deletion rep removal verification failed');
+  });
 }
 
 /** Fires after unreadable active-rep bytes were verified as archived. Returns an unsubscribe function. */

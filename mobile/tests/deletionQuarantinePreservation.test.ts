@@ -16,21 +16,36 @@ async function deletionQuarantineFixture(raw: string | null, restart: boolean) {
   };
   const original = quarantineModule._load;
   const path = require.resolve('../src/storage/index');
-  const cached = require.cache[path];
+  const related = ['../src/storage/index', '../src/storage/activeRep', '../src/storage/userStateStore', '../src/storage/preservedCopies', '../src/storage/legacyBackupStore', '../src/storage/repCoordination']
+    .map(specifier => require.resolve(specifier));
+  const cached = new Map(related.map(modulePath => [modulePath, require.cache[modulePath]]));
+  const relatedSet = new Set(related);
   quarantineModule._load = function(request: string, parent: NodeModule | null, isMain: boolean) {
-    if (parent?.filename === path && request === '@react-native-async-storage/async-storage') return { __esModule: true, default: backend };
+    if (parent?.filename && relatedSet.has(parent.filename) && request === '@react-native-async-storage/async-storage') {
+      return { __esModule: true, default: backend };
+    }
     return original.call(this, request, parent, isMain);
   };
   let storage: typeof import('../src/storage/index');
-  try { delete require.cache[path]; storage = require(path); }
-  finally { quarantineModule._load = original; if (cached) require.cache[path] = cached; else delete require.cache[path]; }
-  await storage.prepareLocalAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
+  try {
+    for (const modulePath of related) delete require.cache[modulePath];
+    storage = require(path);
+  }
+  finally {
+    quarantineModule._load = original;
+    for (const modulePath of related) {
+      const previous = cached.get(modulePath);
+      if (previous) require.cache[modulePath] = previous;
+      else delete require.cache[modulePath];
+    }
+  }
+  await storage.prepareLocalAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
   if (restart) {
     const pending = JSON.parse(values.get('tempo_account_reset_pending')!);
     values.set('tempo_account_reset_pending', JSON.stringify({ ...pending, deletionConfirmed: true }));
     await storage.loadUserState();
   } else {
-    await storage.completeLocalAccountDeletion(fresh);
+    await storage.completeLocalAccountDeletion(fresh, 'del-test-operation');
   }
   return values;
 }
