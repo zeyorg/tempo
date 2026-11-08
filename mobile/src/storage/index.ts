@@ -81,6 +81,10 @@ export async function saveUserState(state: UserState, ownerId: CacheOwner = null
   return serializeStorage(() => store.save(state, ownerId));
 }
 
+export async function archiveUserStateSnapshot(state: UserState, ownerId: CacheOwner): Promise<void> {
+  return serializeStorage(() => store.archiveSnapshot(state, ownerId));
+}
+
 /** Read-only review of archived copies owned by `ownerId`. Throws when account authority changes mid-read. */
 export async function listOwnedUserStateArchives(ownerId: string, isCurrent: () => boolean) {
   return serializeStorage(() => store.listOwnedArchives(ownerId, isCurrent));

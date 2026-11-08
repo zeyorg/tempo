@@ -90,13 +90,13 @@ test('handleDeleteAccount resets tracking before replacing local state with a fr
 // inside account cleanup, after its final owner validation.
 test('useCloudSync initial-pull adoption is committed from the account-cleanup callback', () => {
   const block = sliceFrom(useCloudSyncSource, 'const { remote, userId, sameOwner } = result;');
-  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(userId, commit\)[\s\S]*commitAdoption/);
+  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(userId, commit, remote\)[\s\S]*commitAdoption/);
   assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
 });
 
 test('useCloudSync foreground adoption is committed from the account-cleanup callback', () => {
   const block = sliceFrom(useCloudSyncSource, "const sub = AppState.addEventListener('change', status => {", 2500);
-  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(result\.userId, commit\)[\s\S]*commitAdoption/);
+  assert.match(block, /commitOwnerChangeAfterCleanup\([\s\S]*commit => onAccountOwnerChanging\(result\.userId, commit, result\.remote\)[\s\S]*commitAdoption/);
   assert.match(block, /const commitAdoption = \(\) => \{[\s\S]*if \(!result\.sameOwner\) onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState/);
 });
 
@@ -106,8 +106,12 @@ test('AppRoot wires adoptAchievementUnlockTrackingForNewOwner (not the bare rese
 });
 
 test('AppRoot wires account-owned active-rep cleanup before cloud-owner adoption', () => {
-  const callback = sliceFrom(appRoot, 'const commitCloudOwnerChange = useCallback');
-  assert.match(callback, /clearActiveRepForAccountBoundary\(userId, false, undefined, \(\) => \{[\s\S]*cancelTrialReminderAfterAccountChange\(userId, false\);[\s\S]*commit\(\);/);
+  const callback = appRoot.slice(
+    appRoot.indexOf('const commitCloudOwnerChange = useCallback'),
+    appRoot.indexOf('const setUserStateFromRemote = useCallback'),
+  );
+  assert.match(callback, /clearActiveRepForAccountBoundary\(userId, false, undefined, \(\) => \{[\s\S]*if \(!commit\(\) \|\| ownerIdRef\.current !== userId\) return false;[\s\S]*cancelTrialReminderAfterAccountChange\(userId, false\);/);
+  assert.match(callback, /\}, prepareCommit\);/);
   const block = sliceFrom(appRoot, 'useCloudSync(', 700);
   assert.match(block, /commitCloudOwnerChange,/);
 });

@@ -1031,7 +1031,7 @@ test('account-boundary cleanup revalidates identity around destructive snapshot 
   const snapshotRestore = boundary.indexOf('writeActiveRepForCurrentOwner(snapshotToRestore)');
 
   assert.ok(boundary.includes('getSyncUserId()'));
-  assert.ok(load < boundary.indexOf('await requireCurrentBoundaryOwner()'));
+  assert.ok(load >= 0 && boundary.indexOf('await requireCurrentBoundaryOwner()', load) > load);
   assert.ok(remoteDeactivate < boundary.indexOf('await requireCurrentBoundaryOwner()', remoteDeactivate));
   assert.ok(boundary.indexOf('await requireCurrentBoundaryOwner()', remoteDeactivate) < ownerScopedClear);
   assert.ok(ownerScopedClear < snapshotClear);
@@ -1792,7 +1792,7 @@ test('cloud reconciliation commits account adoption inside owner cleanup after a
   const foreground = cloudSync.slice(cloudSync.indexOf('// On returning to the foreground'), cloudSync.indexOf('return () => sub.remove();'));
   for (const reconciliation of [initialPull, foreground]) {
     assert.ok(reconciliation.includes('commitOwnerChangeAfterCleanup('));
-    assert.match(reconciliation, /commit => onAccountOwnerChanging\([^,]+, commit\)/);
+    assert.match(reconciliation, /commit => onAccountOwnerChanging\([^,]+, commit, [^)]+\)/);
     assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState\(/);
     assert.doesNotMatch(reconciliation, /await onAccountOwnerChanging\?\(/);
   }
@@ -1801,25 +1801,33 @@ test('cloud reconciliation commits account adoption inside owner cleanup after a
 test('sign-in account adoption commits from active-rep cleanup after its owner guards pass', () => {
   const signIn = appRoot.slice(appRoot.indexOf('const handleSignedIn'), appRoot.indexOf('const handleSignOut'));
   const commit = signIn.indexOf('const commitSignInAdoption = () => {');
-  const cleanup = signIn.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)');
+  const cleanup = signIn.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption, prepareSignInCommit)');
   const adoption = signIn.indexOf('cloudSyncAuthorizationRef.current.verify(userId)', commit);
   const handlerEnd = signIn.indexOf('const handleStandardSignIn', cleanup);
+  const cleanupCatch = signIn.indexOf('} catch (error) {', cleanup);
 
-  assert.ok(commit >= 0 && cleanup > commit && adoption > commit && adoption < cleanup);
-  assert.match(signIn.slice(commit, cleanup), /ownerIdRef\.current !== previousOwner/);
-  assert.doesNotMatch(signIn.slice(cleanup, handlerEnd), /await getSyncUserId\(\)/);
+  assert.ok(commit >= 0 && adoption > commit && cleanup > adoption);
+  assert.ok(cleanupCatch > cleanup && handlerEnd > cleanupCatch);
+  assert.doesNotMatch(signIn.slice(cleanup, cleanupCatch), /await getSyncUserId\(\)/);
+  assert.match(signIn.slice(cleanupCatch, handlerEnd), /const liveOwner = await getSyncUserId\(\)/);
 });
 
-test('active-rep cleanup invokes its commit only after cleanup succeeds and before releasing the boundary', () => {
+test('active-rep cleanup commits after durable cleanup, before changing the screen, with rollback still available', () => {
   const boundary = appRoot.slice(
     appRoot.indexOf('const clearActiveRepForAccountBoundary'),
     appRoot.indexOf('// Resumes a rep/reset that survived a cold relaunch'),
   );
-  const successCommit = boundary.indexOf('commit?.();', boundary.indexOf('if (clearError) throw clearError;'));
-  const finallyBlock = boundary.indexOf('} finally {', successCommit);
+  const durableCleanup = boundary.indexOf('await clearActiveRepSnapshotForCurrentOwner(');
+  const stablePreparation = boundary.indexOf('await prepareForStableCommit(preparedSource)', durableCleanup);
+  const guardedCommit = boundary.indexOf('if (commit?.() === false)', stablePreparation);
+  const rollbackCatch = boundary.indexOf('} catch (error) {', guardedCommit);
+  const screenCleanup = boundary.indexOf('setActiveSession(null);', rollbackCatch);
+  const finallyBlock = boundary.indexOf('} finally {', screenCleanup);
 
-  assert.ok(successCommit > 0);
-  assert.ok(finallyBlock > successCommit);
+  assert.ok(durableCleanup >= 0 && stablePreparation > durableCleanup);
+  assert.ok(guardedCommit > stablePreparation && rollbackCatch > guardedCommit);
+  assert.ok(screenCleanup > rollbackCatch && finallyBlock > screenCleanup);
+  assert.match(boundary, /if \(commit\?\.\(\) === false\) throw new Error\('Account adoption was superseded\.'\);/);
 });
 
 test('timer and rate discard clear the recovery snapshot before leaving and can retry', () => {

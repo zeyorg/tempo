@@ -945,6 +945,24 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
 
   return {
     refusePendingDeletion,
+    /** Preserve the latest in-memory owner state, including edits since the last primary save. */
+    async archiveSnapshot(state: UserState, ownerId: CacheOwner): Promise<void> {
+      if (cacheConflictError) throw cacheConflictError;
+      await refusePendingDeletion();
+      if (unreadableStateError) throw unreadableStateError;
+      const primary = await backend.getItem(USER_STATE_KEY);
+      if (primary !== null) await parseSavedState(primary);
+      else {
+        const quarantined = await existingQuarantineRaw();
+        if (quarantined !== null && !recoveryCleared) return failForExistingQuarantine(quarantined);
+      }
+      const raw = JSON.stringify({ version: STORAGE_VERSION, state, ownerId });
+      // Never archive an invalid or mislabelled envelope as an apparently recoverable copy.
+      const parsed = parseStoredState(raw);
+      if (parsed.ownerId !== ownerId) throw new Error('Archive owner mismatch');
+      const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
+      if (await backend.getItem(key) !== raw) throw new Error('owner snapshot archive verification failed');
+    },
     async listOwnedArchives(ownerId: string, isCurrent: () => boolean): Promise<{ key: string; state: UserState }[]> {
       if (!ownerId || ownerId === 'legacy-unknown' || !isCurrent()) throw new Error('Review account changed');
       const result: { key: string; state: UserState }[] = [];
