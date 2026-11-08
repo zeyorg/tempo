@@ -27,8 +27,9 @@ test('recovery storage path clears active rep and state without hanging', async 
     recoveryBoundaryModule._load = original;
     paths.forEach((p, i) => { if (previous[i]) require.cache[p] = previous[i]; else delete require.cache[p]; });
   }
+  const observed = await rep.observeActiveRepForRecovery();
   await Promise.race([
-    storage.clearLocalUserStateForRecovery(() => rep.saveActiveRep(null)),
+    storage.clearLocalUserStateForRecovery(marker => rep.clearActiveRepForRecovery(observed, marker)),
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('recovery deadlocked')), 500)),
   ]);
   assert.strictEqual(values.has('tempo_active_rep'), false);
