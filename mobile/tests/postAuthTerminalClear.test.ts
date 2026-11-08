@@ -29,13 +29,21 @@ test('post-auth terminal forced clear preserves local state and stops replacemen
     const latest = { ownerId: 'account-a', marker: 'unsaved-rep' };
     const stored = { ownerId: 'account-a', marker: 'older-rep' };
     const latestActiveRepWriteRef = { current: latest as typeof latest | null };
+    const activeRepBoundaryInProgressRef = { current: false };
+    let drained = 0;
+    const setActiveRepBoundaryInProgress = callback('setActiveRepBoundaryInProgress', {
+      activeRepBoundaryInProgressRef,
+      activeRepGenerationRef: { current: 0 },
+      setActiveRepGenerationVersion: () => {},
+      processPendingAuthCallbacksRef: { current: () => { drained++; } },
+    });
     const scope = {
       isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false, runExact: async (fn: () => Promise<void>) => fn() } },
-      ownerIdRef: { current: 'account-a' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress: () => {},
+      ownerIdRef: { current: 'account-a' }, authenticatedOwnerIdRef: { current: 'account-a' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress,
       isCurrentAccountExitOwner: async () => true, restoreLiveActivityPushAfterFailedSignOut: async () => {},
       activeRepCleanupContextRef: { current: { timerResumeState: null, staleRecovery: null } }, createFreshSignedOutState: () => ({ marker: 'fresh' }),
       selectActiveRepSnapshotForRollback: () => stored, loadActiveRep: async () => stored, latestActiveRepWriteRef,
-      prepareLocalAccountReset: async () => {}, writeActiveRep: async (value: typeof latest | null) => { calls.writes++; latestActiveRepWriteRef.current = value; }, authSignOut: async () => { calls.auth++; return { ok: true }; },
+      prepareLocalAccountReset: async () => {}, cancelLocalAccountReset: async () => {}, getSyncUserId: async () => 'account-a', writeActiveRep: async (value: typeof latest | null) => { calls.writes++; latestActiveRepWriteRef.current = value; }, authSignOut: async () => { calls.auth++; return { ok: true }; },
       clearActiveRepForAccountBoundary: async () => { calls.clear++; latestActiveRepWriteRef.current = null; await h.run(); },
       resetAchievementUnlockTracking: () => {}, resetAnalyticsIdentity: () => {}, completeLocalAccountReset: async () => { calls.complete++; },
       setUserStateRaw: () => { calls.installed++; }, userStateRef, reconcileNotificationsAfterAccountReplace: () => { calls.notifications++; },
@@ -56,5 +64,11 @@ test('post-auth terminal forced clear preserves local state and stops replacemen
     assert.strictEqual(userStateRef.current.marker, fail ? 'unsaved' : 'fresh');
     assert.strictEqual(calls.support, fail ? 1 : 0);
     assert.strictEqual(calls.notifications, fail ? 0 : 1);
+    assert.strictEqual(activeRepBoundaryInProgressRef.current, fail, fail
+      ? 'a terminal forced clear keeps the account boundary locked'
+      : 'a successful sign-out releases the boundary');
+    assert.strictEqual(drained, fail ? 0 : 1, fail
+      ? 'queued auth callbacks are not drained after a terminal failure'
+      : 'a successful sign-out resumes queued auth callbacks');
   }
 });

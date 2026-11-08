@@ -11,6 +11,14 @@ declare const test: (name: string, fn: () => Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 function signOutCallback(dependencies: Record<string, unknown>, name = 'handleSignOut'): any {
+  // handleSignOut now reads the observed auth owner and the live session; these
+  // defaults keep each extracted-callback scope honest about the signed-in A.
+  const scope = {
+    authenticatedOwnerIdRef: { current: 'account-a' },
+    getSyncUserId: async () => 'account-a',
+    cancelLocalAccountReset: async () => {},
+    ...dependencies,
+  };
   const text = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
   const source = ts.createSourceFile('AppRoot.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let callback: ts.Expression | undefined;
@@ -21,7 +29,7 @@ function signOutCallback(dependencies: Record<string, unknown>, name = 'handleSi
   visit(source);
   assert.ok(callback);
   const code = ts.transpileModule(`return (${callback!.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  return Function(...Object.keys(dependencies), code)(...Object.values(dependencies));
+  return Function(...Object.keys(scope), code)(...Object.values(scope));
 }
 
 test('a held rep save cannot complete its screen after sign-out starts', async () => {

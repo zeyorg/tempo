@@ -18,7 +18,7 @@ import {
   restoreActiveRepSnapshotForCurrentOwner,
   shouldPreserveInMemoryActiveRepForAccountBoundary,
 } from '../src/shared/lib/activeRepPersistence';
-import { createUserStateStore, USER_STATE_KEY, UnconfirmedAccountDeletionError } from '../src/storage/userStateStore';
+import { createUserStateStore, USER_STATE_KEY, UnconfirmedAccountDeletionError, UnreadableUserStateError } from '../src/storage/userStateStore';
 
 // Runs the real handleSignedIn, clearActiveRepForAccountBoundary and related
 // useCallback arrows extracted from AppRoot.tsx. Storage is an in-memory backend
@@ -103,7 +103,7 @@ const repP = {
 };
 
 interface Options {
-  previousOwner?: string;
+  previousOwner?: string | null;
   sameOwner?: boolean;
   withRep?: boolean;
   failSave?: boolean;
@@ -133,7 +133,7 @@ function createHarness(options: Options = {}): any {
   const rep = { bytes: options.withRep === false ? null : (JSON.stringify(repP) as string | null) };
   const live = { owner: USER_A as string | null };
   const memory = { verified: false, email: null as string | null };
-  const previousOwner = options.previousOwner ?? USER_P;
+  const previousOwner = options.previousOwner === undefined ? USER_P : options.previousOwner;
   let failSaveWrite = options.failSave === true;
   let failNextArchiveWrite = false;
   let failRepWrites = options.failRepWriteOnce ? 1 : 0;
@@ -189,6 +189,7 @@ function createHarness(options: Options = {}): any {
     processPendingAuthCallbacksRef: ref<() => void>(() => {}),
     authFlowGenerationRef: ref(0),
     signInTokenRef: ref(0),
+    incomingPrimaryWriteRef: ref<{ token: number } | null>(null),
     persistenceBarrierRef: ref(barrier),
     userStateRef: ref<any>(previousState),
     cloudSyncAuthorizationRef: ref(createCloudSyncAuthorization()),
@@ -382,6 +383,7 @@ function createHarness(options: Options = {}): any {
     authFlowGenerationRef: refs.authFlowGenerationRef,
     isAccountBoundaryInProgress,
     signInTokenRef: refs.signInTokenRef,
+    incomingPrimaryWriteRef: refs.incomingPrimaryWriteRef,
     getSyncUserId,
     console: { warn: (...args: unknown[]) => events.push(`warn:${args.map(a => (a instanceof Error ? a.message : String(a))).join(' ')}`) },
     setCloudSyncStatus: (status: { kind: string }) => events.push(`status:${status.kind}`),
@@ -393,7 +395,12 @@ function createHarness(options: Options = {}): any {
     }),
     ownerIdRef: refs.ownerIdRef,
     authenticatedOwnerIdRef: refs.authenticatedOwnerIdRef,
-    rollbackIncompleteSignIn: async (_token: number, _expected: string, saveFailed: boolean) => {
+    rollbackIncompleteSignIn: async (token: number, expected: string, saveFailed: boolean) => {
+      // Mirrors production: a rollback only signs out the exact session it
+      // verified, and never after a newer sign-in has superseded it.
+      if (refs.signInTokenRef.current !== token) return false;
+      const liveOwner = h.live ? h.live.owner : refs.authenticatedOwnerIdRef.current;
+      if (liveOwner !== expected) return false;
       events.push(`rollback:${saveFailed ? 'save' : 'verify'}`);
       return true;
     },
@@ -407,6 +414,7 @@ function createHarness(options: Options = {}): any {
     emailIfPermanent,
     persistenceBarrierRef: refs.persistenceBarrierRef,
     setUnreadableUserStateError: noop,
+    UnreadableUserStateError,
     hydrateUserStateForApp,
     loadUserState: () => store.load(),
     normalizeCategoryRecords: (categories: unknown) => categories,
@@ -487,6 +495,23 @@ function assertRefused(result: boolean, h: any, label: string, expectedState = a
   assert.deepStrictEqual(h.disk().state.sessions, expectedState.sessions, `${label}: durable sessions must survive`);
   assert.strictEqual(h.refs.ownerIdRef.current, h.disk().ownerId, `${label}: memory owner must follow durable storage`);
   assert.deepStrictEqual(h.refs.userStateRef.current.sessions, h.disk().state.sessions, `${label}: memory must match durable state`);
+}
+
+// A different-owner adoption that cannot prove the prior active-rep cleanup is
+// refused and signed back out; the prior owner's cache and rep remain
+// authoritative.
+function assertRefusedAfterCleanup(result: boolean, h: any, label: string): void {
+  assert.strictEqual(result, false, `${label}: sign-in must not adopt; events=${JSON.stringify(h.events)}`);
+  assert.ok(h.events.includes('rollback:save'), `${label}: the incoming session must be rolled back`);
+  assert.strictEqual(h.cloudAuthorization.isVerifiedFor(USER_A), false, `${label}: account A must not be verified`);
+  assert.strictEqual(h.memory.verified, false, `${label}: account A must not be shown as verified`);
+  assert.ok(!h.events.includes('navigate:profile'), `${label}: must not navigate into account A`);
+  assert.ok(!h.events.includes('status:synced'), `${label}: must not report synced`);
+  assert.strictEqual(h.timers.length, 0, `${label}: must not schedule a cleanup retry for account A`);
+  assert.strictEqual(h.disk().ownerId, USER_P, `${label}: the prior owner stays durable`);
+  assert.deepStrictEqual(h.disk().state.sessions, previousState.sessions, `${label}: the prior cache is restored`);
+  assert.strictEqual(h.refs.ownerIdRef.current, USER_P, `${label}: the in-memory owner stays the prior owner`);
+  assert.deepStrictEqual(h.refs.userStateRef.current.sessions, previousState.sessions, `${label}: memory is restored`);
 }
 
 test('same-owner reconciliation of a matching unfinished rep does not create an account boundary', async () => {
@@ -1008,19 +1033,18 @@ test('sign-in archives an outgoing edit arriving during its final identity check
   'a final identity lookup must not make an unarchived edit disappear on adoption');
 });
 
-test('sign-in fallback archives an edit arriving during its final identity lookup', async () => {
+test('a refused different-owner cleanup restores the prior primary including an edit made during cleanup', async () => {
   const { result, h } = await signIn({
     previousOwner: USER_P,
     failRepReadOnce: true,
-    duringFallbackOwnerCheck: harness => {
+    duringCleanup: harness => {
       const current = harness.refs.userStateRef.current;
-      harness.refs.userStateRef.current = { ...current, sessionTombstones: [{ id: 'fallback-late-delete', deletedAt: 20_000 }] };
+      harness.refs.userStateRef.current = { ...current, sessionTombstones: [{ id: 'refused-late-delete', deletedAt: 20_000 }] };
     },
   });
-  assertAdopted(result, h, 'fallback late edit', accountState.sessions);
-  assert.ok((await h.listArchives(USER_P)).some(({ state }: any) =>
-    state.sessionTombstones?.some((item: any) => item.id === 'fallback-late-delete')),
-  'fallback must archive tombstones created while checking the live account');
+  assertRefusedAfterCleanup(result, h, 'refused late edit');
+  assert.ok(h.disk().state.sessionTombstones?.some((item: any) => item.id === 'refused-late-delete'),
+    'the prior primary must be restored with the edit made during cleanup');
 });
 
 test('superseded sign-in commit restores the outgoing active rep and rate screen', async () => {
@@ -1247,22 +1271,60 @@ test('sign-in cleanup: a clean boundary adopts the saved account and schedules n
   assert.strictEqual(h.rep.bytes, null, 'the old rep is cleared');
 });
 
-test('sign-in cleanup: a rep clear failure with the account still live adopts it and retries the clear', async () => {
+test('sign-in cleanup: a rep clear failure with the account still live refuses adoption and keeps the old rep', async () => {
   const { result, h } = await signIn({ failRepWriteOnce: true });
-  assertAdopted(result, h, 'clear failed, owner live', accountState.sessions);
-  assert.strictEqual(h.timers.length, 1, 'one cleanup retry is scheduled');
-  assert.strictEqual(h.timers[0].ms, 1000);
-  assert.strictEqual(h.rep.bytes, JSON.stringify(repP), 'the old rep stays until the retry clears it');
-  await runTimer(h, 0);
-  assert.strictEqual(h.rep.bytes, null, 'the retry clears the old rep');
+  assertRefusedAfterCleanup(result, h, 'different owner, clear failed');
+  assert.strictEqual(h.rep.bytes, JSON.stringify(repP), 'the old rep is retained until a safe retry');
 });
 
-test('sign-in cleanup: a failed rep read before the owner check adopts the live account and retries', async () => {
+test('sign-in cleanup: a failed rep read before the owner check refuses adoption and keeps the old rep', async () => {
   const { result, h } = await signIn({ failRepReadOnce: true });
-  assertAdopted(result, h, 'read failed, owner live', accountState.sessions);
-  assert.strictEqual(h.timers.length, 1, 'one cleanup retry is scheduled');
-  await runTimer(h, 0);
-  assert.strictEqual(h.rep.bytes, null, 'the retry clears the old rep');
+  assertRefusedAfterCleanup(result, h, 'different owner, read failed');
+  assert.strictEqual(h.rep.bytes, JSON.stringify(repP), 'the old rep is retained until a safe retry');
+});
+
+test('guest adoption with a failed cleanup is refused and the guest cache survives', async () => {
+  const { result, h } = await signIn({
+    previousOwner: null,
+    withRep: false,
+    duringCleanup: harness => {
+      const current = harness.refs.userStateRef.current;
+      harness.refs.userStateRef.current = {
+        ...current,
+        preferences: { ...current.preferences, focusGoal: 'guest-edit' },
+      };
+      harness.switchLiveSession(USER_B);
+    },
+  });
+  assert.strictEqual(result, false, 'a failed cleanup must not adopt the account');
+  assert.ok(!h.events.includes('navigate:profile'), 'must not navigate into the account');
+  assert.ok(!h.events.includes('status:synced'), 'must not report synced');
+  assert.strictEqual(h.disk().ownerId, null, 'the guest cache stays local-only');
+  assert.strictEqual(h.disk().state.preferences?.focusGoal, 'guest-edit', 'the guest edit survives');
+  assert.strictEqual(h.refs.ownerIdRef.current, null, 'in-memory ownership stays local-only');
+});
+
+test('an older sign-in does not restore the prior cache over a newer flow incoming write', async () => {
+  const { result, h } = await signIn({
+    previousOwner: USER_P,
+    duringRepWrite: harness => {
+      harness.refs.userStateRef.current = { ...harness.refs.userStateRef.current };
+    },
+    duringFinalOwnerCheck: harness => {
+      // Simulate a newer sign-in that has written its incoming cache but has
+      // not committed yet. The older flow must leave that cache alone.
+      harness.refs.incomingPrimaryWriteRef.current = { token: harness.refs.signInTokenRef.current + 1 };
+      harness.refs.signInTokenRef.current += 1;
+      harness.storage.set(USER_STATE_KEY, JSON.stringify({
+        version: 2,
+        state: { ...accountState, sessions: [{ id: 'newer-flow' }] },
+        ownerId: USER_A,
+      }));
+    },
+  });
+  assert.strictEqual(result, false, 'the older flow must not claim adoption');
+  assert.strictEqual(h.disk().ownerId, USER_A, 'the newer flow cache stays primary');
+  assert.deepStrictEqual(h.disk().state.sessions, [{ id: 'newer-flow' }], 'the newer incoming cache is not overwritten');
 });
 
 test('sign-in cleanup: a failed rep read cannot adopt when the live owner changed without an auth event', async () => {

@@ -2075,6 +2075,10 @@ function TempoApp() {
   // stale (it decided sameOwner/ownerId against an account that may no
   // longer be the one signed in) and must be dropped, not applied.
   const signInTokenRef = useRef(0);
+  // The last incoming primary cache write, keyed by the sign-in token that
+  // wrote it. An older flow must not restore the prior owner over a newer
+  // flow's incoming cache before that flow commits.
+  const incomingPrimaryWriteRef = useRef<{ token: number } | null>(null);
 
   const rollbackIncompleteSignIn = useCallback(async (token: number, expectedUserId?: string, saveFailed = false): Promise<boolean> => {
     if (isAccountBoundaryInProgress() || signInTokenRef.current !== token) return false;
@@ -2176,14 +2180,24 @@ function TempoApp() {
       await rollbackIncompleteSignIn(token, signedInUserId);
       return false;
     }
-    let incomingPrimaryAttempted = false;
-    const restoreUncommittedIncomingCache = async () => {
-      if (!incomingPrimaryAttempted || ownerIdRef.current !== previousOwner) return;
-      await saveUserState(userStateRef.current, previousOwner);
-      incomingPrimaryAttempted = false;
+    const restorePriorOwnerCache = async () => {
+      if (adopted || ownerIdRef.current !== previousOwner) return;
+      // A newer sign-in already wrote its incoming cache. Let it commit; do
+      // not put the prior owner back over it. A marker from an older flow is
+      // stale and must not block this flow's restore.
+      if (incomingPrimaryWriteRef.current && incomingPrimaryWriteRef.current.token > token) return;
+      // The incoming cache may already be primary, or the refusal path may hold
+      // newer prior-owner edits that never reached storage. Save the latest
+      // in-memory prior state in either case so a failed sign-in cannot lose it.
+      try {
+        await saveUserState(userStateRef.current, previousOwner);
+      } catch (error) {
+        console.warn('[tempo] prior account cache restore failed:', error instanceof Error ? error.message : error);
+        setUnreadableUserStateError(new UnreadableUserStateError('unsupported-format'));
+      }
     };
     const reloadSavedState = async () => {
-      await restoreUncommittedIncomingCache();
+      await restorePriorOwnerCache();
       const result = await hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current);
       if (result.status !== 'loaded') {
         if (result.status === 'unreadable') setUnreadableUserStateError(result.error);
@@ -2218,38 +2232,32 @@ function TempoApp() {
       savedSource = source;
       saved = true;
     };
-    let prepareCommitFailed = false;
     const prepareSignInCommit = async () => {
       if (sameOwner) return;
-      try {
-        if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
-        const persistFinalAdoption = async () => {
-          for (let attempt = 0; attempt < 5; attempt++) {
-            if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-            const prior = userStateRef.current;
-            await saveUserState(prior, previousOwner);
-            await archiveUserStateSnapshot(prior, previousOwner);
-            if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-            if (prior === userStateRef.current) {
-              incomingPrimaryAttempted = true;
-              await saveUserState(savedState, userId);
-              if (prior === userStateRef.current) return;
-            }
+      if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
+      const persistFinalAdoption = async () => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+          const prior = userStateRef.current;
+          await saveUserState(prior, previousOwner);
+          await archiveUserStateSnapshot(prior, previousOwner);
+          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+          if (prior === userStateRef.current) {
+            await saveUserState(savedState, userId);
+            incomingPrimaryWriteRef.current = { token };
+            if (prior === userStateRef.current) return;
           }
-          throw new Error('Prior account kept changing during adoption.');
-        };
-        let prepared: boolean;
-        try {
-          prepared = await persistenceBarrierRef.current.runExact(persistFinalAdoption);
-        } catch (error) {
-          persistenceBarrierRef.current.discard(persistFinalAdoption);
-          throw error;
         }
-        if (!prepared) throw new Error('Account cache was not durably saved.');
+        throw new Error('Prior account kept changing during adoption.');
+      };
+      let prepared: boolean;
+      try {
+        prepared = await persistenceBarrierRef.current.runExact(persistFinalAdoption);
       } catch (error) {
-        prepareCommitFailed = true;
+        persistenceBarrierRef.current.discard(persistFinalAdoption);
         throw error;
       }
+      if (!prepared) throw new Error('Account cache was not durably saved.');
     };
     let adopted = false;
     const commitSignInAdoption = () => {
@@ -2307,12 +2315,25 @@ function TempoApp() {
           await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption, prepareSignInCommit);
         } catch (error) {
           console.warn('[tempo] prior account active rep cleanup failed:', error instanceof Error ? error.message : error);
-          if (prepareCommitFailed) {
-            await rollbackIncompleteSignIn(token, signedInUserId, true);
+          if (!sameOwner) {
+            // A failed cleanup for a different account leaves the active rep's
+            // owner unproven. Refuse adoption, sign the incoming session back
+            // out, and let the finally block restore the outgoing primary
+            // cache. Writing the incoming cache before cleanup is not enough on
+            // its own: the restore is what keeps the prior account's data
+            // authoritative.
+            const rolledBack = await rollbackIncompleteSignIn(token, signedInUserId, true);
+            if (!rolledBack && signInTokenRef.current === token && authenticatedOwnerIdRef.current === userId) {
+              // The incoming session is still live and no newer flow owns it.
+              // Keep the failure visible instead of leaving B's session paired
+              // with A's restored cache.
+              setUnreadableUserStateError(new UnreadableUserStateError('unsupported-format'));
+            }
             return false;
           }
-          // Cleanup may have failed before it read the live session. Check it
-          // again before the fallback adoption, even if no auth event arrived.
+          // Same owner: the active rep already belongs to this account, so a
+          // cleanup failure cannot cross an ownership boundary. Re-prepare the
+          // merged state and adopt it, then retry the cleanup once.
           if (authFlowGenerationRef.current !== currentAuthFlowToken || signInTokenRef.current !== token || isAccountBoundaryInProgress() || ownerIdRef.current !== previousOwner || authenticatedOwnerIdRef.current !== userId) {
             await reloadSavedState();
             return false;
@@ -2353,13 +2374,20 @@ function TempoApp() {
       setCloudSyncStatus({ kind: 'error' });
       return false;
     } finally {
-      await restoreUncommittedIncomingCache();
+      await restorePriorOwnerCache();
     }
   }, [adoptAchievementUnlockTrackingForNewOwner, cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, navigate, reconcileNotificationsAfterAccountReplace, refreshAnalyticsIdentity, rollbackIncompleteSignIn, schedulePersistenceRetry]);
 
   const handleStandardSignIn = useCallback(async () => {
-    await handleSignedIn();
-  }, [handleSignedIn]);
+    const reconciled = await handleSignedIn();
+    if (!reconciled && isAccountBoundaryInProgress()) {
+      // A sign-out boundary was active when this sign-in started. Reconcile
+      // once it clears instead of leaving the new session paired with the old
+      // local state.
+      pendingAuthCallbacksRef.current.push(async () => { await handleSignedIn(); });
+      processPendingAuthCallbacksRef.current();
+    }
+  }, [handleSignedIn, isAccountBoundaryInProgress]);
   reconcilePaywallSignInRef.current = userId => handleSignedIn({ expectedUserId: userId, navigateOnSuccess: false });
 
   const isCurrentAccountExitOwner = useCallback(async (expectedUserId: string | null): Promise<boolean> => {
@@ -2424,7 +2452,38 @@ function TempoApp() {
     signInTokenRef.current += 1;
     setActiveRepBoundaryInProgress(true);
     const isInitiatingAccountCurrent = () => isCurrentAccountExitOwner(initiatingUserId);
+    // A sign-in can complete while this sign-out is cleaning up or waiting on the
+    // auth fence. The newer session owns the device then: never roll the old
+    // account's cleanup back over it or replace its state with the signed-out one.
+    const getNewerLiveOwner = async (): Promise<string | null> => {
+      const observedOwner = authenticatedOwnerIdRef.current;
+      if (observedOwner && observedOwner !== initiatingUserId) return observedOwner;
+      const liveOwner = await getSyncUserId().catch(() => null);
+      return liveOwner && liveOwner !== initiatingUserId ? liveOwner : null;
+    };
+    let accountResetPrepared = false;
+    const finishSupersededByNewerOwner = async (): Promise<void> => {
+      if (accountResetPrepared) {
+        try {
+          await cancelLocalAccountReset();
+        } catch (error) {
+          console.warn('[tempo] superseded sign-out reset cancel failed:', error instanceof Error ? error.message : error);
+          // A pending reset marker would replay the signed-out state over the
+          // newer owner on the next launch. Keep the boundary locked until
+          // support can clear it.
+          Alert.alert('Local data needs attention', 'Tempo could not safely hand off to the newer account. Keep the app open and contact support@focustempo.app.');
+          return;
+        }
+      }
+      setActiveRepBoundaryInProgress(false);
+    };
+    const yieldToNewerOwner = async (): Promise<boolean> => {
+      if (!await getNewerLiveOwner()) return false;
+      await finishSupersededByNewerOwner();
+      return true;
+    };
     if (!initiatingUserId || !await isInitiatingAccountCurrent()) {
+      if (await yieldToNewerOwner()) return;
       setActiveRepBoundaryInProgress(false);
       Alert.alert('Sign-out failed', 'The signed-in account could not be verified. Your session and rep were left unchanged.');
       return;
@@ -2446,6 +2505,7 @@ function TempoApp() {
       return;
     }
     if (!await isInitiatingAccountCurrent()) {
+      if (await yieldToNewerOwner()) return;
       setActiveRepBoundaryInProgress(false);
       Alert.alert('Sign-out failed', 'The signed-in account changed during cleanup. No account action was taken.');
       return;
@@ -2462,6 +2522,7 @@ function TempoApp() {
       }
     }
     if (!await isInitiatingAccountCurrent()) {
+      if (await yieldToNewerOwner()) return;
       const restoreFailed = await restoreActiveRepAfterFailedAccountExit(persisted, activityId, deactivatedAt, restorePush);
       Alert.alert('Sign-out failed', restoreFailed
         ? 'The signed-in account changed during cleanup. Tempo could not fully restore the old account’s cleanup; keep the app open and try again.'
@@ -2470,7 +2531,9 @@ function TempoApp() {
     }
     try {
       await prepareLocalAccountReset(freshState);
+      accountResetPrepared = true;
     } catch (error) {
+      if (await yieldToNewerOwner()) return;
       let restoreFailed = false;
       try {
         await cancelLocalAccountReset();
@@ -2492,6 +2555,7 @@ function TempoApp() {
     try {
       await writeActiveRep(null);
     } catch (error) {
+      if (await yieldToNewerOwner()) return;
       let cleanupFailed = false;
       try {
         await cancelLocalAccountReset();
@@ -2525,6 +2589,7 @@ function TempoApp() {
       }
     }
     if (!outcome.ok) {
+      if (await yieldToNewerOwner()) return;
       let cleanupFailed = false;
       try {
         await cancelLocalAccountReset();
@@ -2543,6 +2608,10 @@ function TempoApp() {
         : outcome.message);
       return;
     }
+    // auth-js may have released its lock before a newer sign-in finished. If that
+    // session is live now, its adoption owns local state; do not replace it with
+    // the signed-out state or clear its active rep.
+    if (await yieldToNewerOwner()) return;
     try {
       await clearActiveRepForAccountBoundary(null, true, persisted);
     } catch (err) {
@@ -2554,6 +2623,9 @@ function TempoApp() {
       }
       console.warn('[tempo] sign-out in-memory active rep cleanup failed:', err instanceof Error ? err.message : err);
     }
+    // Re-check after the await: a newer sign-in can finish between the first
+    // check and the in-memory clear.
+    if (await yieldToNewerOwner()) return;
     ownerIdRef.current = null;
     // Signing out replaces the account's identity with the anonymous/local
     // state -- reset F-099's live-tracking baseline/sync-observation state
@@ -2565,7 +2637,10 @@ function TempoApp() {
       await persistenceBarrierRef.current.runExact(() => completeLocalAccountReset(freshState));
     } catch (err) {
       if (err instanceof UnconfirmedAccountDeletionError) {
-        setActiveRepBoundaryInProgress(false);
+        // Terminal support state: keep the account boundary locked so queued
+        // auth callbacks cannot drain into a newer owner, and keep the
+        // in-memory state intact for support. A restart re-reads the durable
+        // marker instead of adopting here.
         Alert.alert('Local data needs attention', 'Tempo could not finish local cleanup. Keep the app open and contact support@focustempo.app.');
         return;
       }
@@ -2573,6 +2648,9 @@ function TempoApp() {
       // reveal the old account cache even if the final replacement fails.
       console.warn('[tempo] sign-out local cleanup will retry on restart:', err instanceof Error ? err.message : err);
     }
+    // The final storage await is another window for a newer sign-in. Do not
+    // publish the signed-out state over it.
+    if (await yieldToNewerOwner()) return;
     setUserStateRaw(freshState);
     userStateRef.current = freshState;
     // The signed-out state has no reminder preferences, so this cancels the
