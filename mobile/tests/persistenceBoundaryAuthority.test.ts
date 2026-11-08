@@ -7,6 +7,7 @@ import {
   ACCOUNT_RESET_PENDING_KEY,
   USER_STATE_KEY,
   UnconfirmedAccountDeletionError,
+  UnreadableUserStateError,
   createUserStateStore,
   type CacheOwner,
   type UserStateStorageBackend,
@@ -248,6 +249,10 @@ function createAccountHarness() {
     setUserStateAndRef,
     setUserStateRaw: setUserStateAndRef,
     UnconfirmedAccountDeletionError,
+    UnreadableUserStateError,
+    setUnreadableUserStateError: () => {},
+    incomingPrimaryWriteRef: { current: null },
+    getSyncUserId: async () => session.userId,
     setUserState: setUserStateAndRef,
     // In React the remote setter updates state and the following commit refreshes the ref.
     setUserStateFromRemote: (next: UserState | ((previous: UserState) => UserState)) => {

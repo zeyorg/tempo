@@ -7,9 +7,44 @@ import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { supabase, isSupabaseConfigured, authStorage, authStorageKey } from './client';
+import { authSessionFenceSnapshot, runFencedSignOut, runSessionEstablishingAuth } from './authSessionFence';
 
 // Lets the in-app browser hand the OAuth redirect back to the app (web/native).
 WebBrowser.maybeCompleteAuthSession();
+
+type AutoRefreshCapableAuth = {
+  stopAutoRefresh?: () => void;
+  startAutoRefresh?: () => void;
+  getSession?: () => Promise<unknown>;
+};
+
+/**
+ * Fences a session-establishing mutation and drains any token refresh already
+ * holding auth-js's lock. `verifyOtp` writes outside that lock, so a refresh
+ * that resumes afterwards could otherwise overwrite the session this operation
+ * just established. Auto-refresh is paused only for the duration of the
+ * mutation and resumed even when it fails.
+ */
+async function runFencedSessionAuth<T>(
+  operation: () => Promise<T>,
+  didEstablish: (result: T) => boolean,
+): Promise<T> {
+  return runSessionEstablishingAuth(async () => {
+    const auth = supabase.auth as typeof supabase.auth & AutoRefreshCapableAuth;
+    auth.stopAutoRefresh?.();
+    try {
+      try {
+        await auth.getSession?.();
+      } catch {
+        // A failed drain cannot prove ordering; the post-verify identity check
+        // still refuses a mismatched session.
+      }
+      return await operation();
+    } finally {
+      auth.startAutoRefresh?.();
+    }
+  }, didEstablish);
+}
 
 export type OAuthProvider = 'apple';
 
@@ -35,7 +70,11 @@ export type AuthSessionOutcome =
   | (AuthFailure & { sessionUserId?: string });
 
 // serverRevoked is false when the server call failed and only this device was signed out.
-export type SignOutOutcome = { ok: true; serverRevoked: boolean } | AuthFailure;
+// superseded means a newer sign-in began or completed before this sign-out reached
+// the SDK; no sign-out was attempted and the newer session is authoritative.
+export type SignOutOutcome =
+  | { ok: true; serverRevoked: boolean }
+  | (AuthFailure & { superseded?: true });
 
 const NOT_CONFIGURED: AuthFailure = {
   ok: false,
@@ -61,6 +100,11 @@ function isAnonymousUser(user: User | null | undefined): boolean {
   return user?.is_anonymous === true;
 }
 
+/** True only when an SDK auth result actually established a session. */
+function establishedSession(result: { data: { session: unknown } | null; error: unknown }): boolean {
+  return !result.error && Boolean(result.data?.session);
+}
+
 export function isPermanentAuthUser<T extends { id?: string | null; is_anonymous?: boolean }>(user: T | null | undefined): user is T & { id: string } {
   return user != null && Boolean(user.id) && user.is_anonymous !== true;
 }
@@ -78,10 +122,10 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
 
   const { data } = await supabase.auth.getUser();
   if (isAnonymousUser(data.user)) {
-    const { data: updateData, error } = await supabase.auth.updateUser(
+    const { data: updateData, error } = await runFencedSessionAuth(() => supabase.auth.updateUser(
       { email, password },
       { emailRedirectTo: AUTH_CALLBACK_URL },
-    );
+    ), result => !result.error);
     if (error) {
       if (isEmailTaken(error)) {
         return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
@@ -93,11 +137,11 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
     return { ok: true, needsEmailConfirmation: updateData.user?.email !== email };
   }
 
-  const { data: signUpData, error } = await supabase.auth.signUp({
+  const { data: signUpData, error } = await runFencedSessionAuth(() => supabase.auth.signUp({
     email,
     password,
     options: { emailRedirectTo: AUTH_CALLBACK_URL },
-  });
+  }), establishedSession);
   if (error) {
     if (isEmailTaken(error)) {
       return { ok: false, emailTaken: true, message: 'That email already has an account. Sign in instead.' };
@@ -110,7 +154,10 @@ export async function signUpOrLinkEmail(email: string, password: string): Promis
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await runFencedSessionAuth(
+    () => supabase.auth.signInWithPassword({ email, password }),
+    result => !result.error,
+  );
   if (error) {
     // Only reachable once "Confirm email" is on; otherwise no account is ever unconfirmed.
     if (error.code === 'email_not_confirmed') {
@@ -164,21 +211,32 @@ async function clearPersistedSession(): Promise<void> {
 
 export async function signOut(): Promise<SignOutOutcome> {
   if (!isSupabaseConfigured) return NOT_CONFIGURED;
-  // Current session only: a normal sign-out must not revoke the account's other devices.
-  const { error } = await supabase.auth.signOut({ scope: 'local' });
-  if (!error) return { ok: true, serverRevoked: true };
-  // Offline, auth-js keeps the persisted session. Remove it, then sign out again: with no
-  // session left auth-js sends nothing and emits SIGNED_OUT, so the app state follows.
-  try {
-    await clearPersistedSession();
-    const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
-    if (localError) throw localError;
-  } catch {
-    console.warn('[tempo] local sign-out failed');
-    return authError(error, 'Sign-out failed. Please try again.');
+  const requestedAt = authSessionFenceSnapshot();
+  const fenced = await runFencedSignOut(async () => {
+    // Current session only: a normal sign-out must not revoke the account's other devices.
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (!error) return { ok: true, serverRevoked: true } as SignOutOutcome;
+    // Offline, auth-js keeps the persisted session. Remove it, then sign out again: with no
+    // session left auth-js sends nothing and emits SIGNED_OUT, so the app state follows.
+    try {
+      await clearPersistedSession();
+      const { error: localError } = await supabase.auth.signOut({ scope: 'local' });
+      if (localError) throw localError;
+    } catch {
+      console.warn('[tempo] local sign-out failed');
+      return authError(error, 'Sign-out failed. Please try again.');
+    }
+    console.warn('[tempo] server sign-out failed; signed out on this device only');
+    return { ok: true, serverRevoked: false } as SignOutOutcome;
+  }, requestedAt);
+  if (!fenced.ran) {
+    return {
+      ok: false,
+      superseded: true,
+      message: 'Another sign-in attempt is still finishing. Try signing out again.',
+    };
   }
-  console.warn('[tempo] server sign-out failed; signed out on this device only');
-  return { ok: true, serverRevoked: false };
+  return fenced.value;
 }
 
 // Server codes from delete-account, sent in the JSON body of a non-2xx reply.
@@ -227,7 +285,10 @@ const codeExchanges = new Map<string, Promise<CodeExchange>>();
 
 // Keeps only the fields callers read, so no session or token is retained.
 async function exchangeCode(code: string): Promise<CodeExchange> {
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await runFencedSessionAuth(
+    () => supabase.auth.exchangeCodeForSession(code),
+    establishedSession,
+  );
   return { userId: data.session?.user.id, error };
 }
 
@@ -336,11 +397,11 @@ export async function signInWithAppleNative(): Promise<SignInOutcome> {
     });
     if (!credential.identityToken) return { ok: false, message: 'Apple did not return an identity token.' };
 
-    const { data, error } = await supabase.auth.signInWithIdToken({
+    const { data, error } = await runFencedSessionAuth(() => supabase.auth.signInWithIdToken({
       provider: 'apple',
       token: credential.identityToken,
       nonce: rawNonce,
-    });
+    }), establishedSession);
     if (error) return authError(error, 'Sign-in failed. Please try again.');
 
     // Apple only sends the name on the very first sign-in; save it before it's gone.
@@ -458,13 +519,14 @@ export async function establishSessionFromUrl(url: string): Promise<AuthSessionO
   let sessionUserId: string | undefined;
 
   if (qp.token_hash && !oauthRoute) {
+    const tokenHash = qp.token_hash;
     const otpType = qp.type === 'email_change' || qp.type === 'email' || qp.type === 'signup' || qp.type === 'recovery'
       ? qp.type
       : kind === 'recovery' ? 'recovery' : 'signup';
-    const { data, error } = await supabase.auth.verifyOtp({
-      token_hash: qp.token_hash,
+    const { data, error } = await runFencedSessionAuth(() => supabase.auth.verifyOtp({
+      token_hash: tokenHash,
       type: otpType,
-    });
+    }), establishedSession);
     sessionUserId = data.session?.user.id;
     sessionError = error;
   } else if (qp.code) {

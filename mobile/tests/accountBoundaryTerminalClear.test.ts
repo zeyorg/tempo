@@ -77,11 +77,11 @@ test('sign-out terminal refusal before authentication leaves the rep and request
   const calls = { support: 0, signout: 0, restore: 0 };
   const scope = {
     isAccountBoundaryInProgress: () => false, persistenceBarrierRef: { current: { hasTerminalError: () => false, hasPending: () => false } },
-    ownerIdRef: { current: 'owner' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress: () => {},
+    ownerIdRef: { current: 'owner' }, authenticatedOwnerIdRef: { current: 'owner' }, signInTokenRef: { current: 0 }, setActiveRepBoundaryInProgress: () => {},
     isCurrentAccountExitOwner: async () => true, restoreLiveActivityPushAfterFailedSignOut: async () => {},
     activeRepCleanupContextRef: { current: { timerResumeState: null, staleRecovery: null } }, createFreshSignedOutState: () => ({}),
     selectActiveRepSnapshotForRollback: () => ({ ownerId: 'owner' }), loadActiveRep: async () => null,
-    latestActiveRepWriteRef: { current: null }, prepareLocalAccountReset: async () => {}, cancelLocalAccountReset: async () => {},
+    latestActiveRepWriteRef: { current: null }, prepareLocalAccountReset: async () => {}, cancelLocalAccountReset: async () => {}, getSyncUserId: async () => 'owner',
     writeActiveRep: async () => { throw new UnconfirmedAccountDeletionError(); },
     restoreActiveRepAfterFailedAccountExit: async () => { calls.restore++; return false; },
     showActiveRepWriteFailure: () => { calls.support++; }, UnconfirmedAccountDeletionError,
