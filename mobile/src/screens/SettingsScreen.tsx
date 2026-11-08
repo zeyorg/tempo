@@ -20,7 +20,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { CategoryPickerSection } from '../shared/components/CategoryPickerSection';
 import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
-import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS } from '../shared/lib/scheduledRep';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
@@ -487,7 +487,7 @@ export function SettingsView({
   const weeklyTarget = effectiveWeeklyTarget(prefs.trainingFrequency);
   const setWeeklyTarget = (days: number) => {
     // Changes only the weekly target. The reminder days stay as chosen, and
-    // handleUpdatePreferences records the change for the current week.
+    // handleUpdatePreferences records the change to take effect next week.
     if (!weeklyTargetChanged(prefs.trainingFrequency, days)) return;
     updatePref({ trainingFrequency: days });
   };
@@ -542,17 +542,22 @@ export function SettingsView({
       return;
     }
     const intensity = SCHEDULED_INTENSITY_STOPS.find(item => item.stop === scheduledStop) || SCHEDULED_INTENSITY_STOPS[2];
-    const saved: ScheduledRep = {
-      ...draft,
-      id: editingRepId || createId(),
-      mode: intensity.mode,
-      depth: intensity.depth,
-      category: activeSelectedCategory || undefined,
-      escapeRoute: undefined,
-      // A new series begins today. An edited legacy series keeps its unknown
-      // start instead of being stamped with a fabricated one.
-      ...(editingRepId ? {} : { startsOnDayKey: draft.startsOnDayKey ?? getLocalDayKey() }),
-    };
+    const today = getLocalDayKey();
+    // A new series begins today. An edited legacy series keeps its unknown
+    // start instead of being stamped with a fabricated one, and any weekday
+    // added now only starts claiming occurrences from today.
+    const saved = withScheduledRepWeekdayStarts(
+      editingRepId ? scheduledReps.find(rep => rep.id === editingRepId) : undefined,
+      {
+        ...draft,
+        id: editingRepId || createId(),
+        mode: intensity.mode,
+        depth: intensity.depth,
+        category: activeSelectedCategory || undefined,
+        ...(editingRepId ? {} : { startsOnDayKey: today }),
+      },
+      today,
+    );
     updatePref({
       scheduledReps: editingRepId
         ? scheduledReps.map(r => r.id === editingRepId ? saved : r)
@@ -729,7 +734,7 @@ export function SettingsView({
           <Text className="text-sm font-bold text-ink" style={{ fontVariant: ['tabular-nums'] }}>{formatWeeklyTarget(weeklyTarget)}</Text>
         </View>
         <Text className="mt-0.5 text-xs leading-5 text-ink-mute">
-          Days you aim to train each week. Changes apply this week. Reminder days stay as selected above.
+          Days you aim to train each week. Changes apply next week. Reminder days stay as selected above.
         </Text>
         <View className="mt-3 flex-row gap-1.5">
           {WEEKLY_TARGET_OPTIONS.map(days => {

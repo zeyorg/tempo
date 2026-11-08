@@ -1,5 +1,6 @@
 import type { EscapeRoute, PlannedRep, ScheduledRep, SessionData, SessionPlanReference } from '../types';
 import { addCalendarDays, dayKeyToLocalNoonDate, formatLocalDayKey, isValidDayKey } from './calendar';
+import { getScheduledRepWeekdayStart } from './scheduledRep';
 import { isCountableFocusRep } from './trainingMetrics';
 import { nextSemanticEditTime } from './semanticEditClock';
 
@@ -218,16 +219,6 @@ export interface DatedScheduledRepOccurrence {
   scheduledRep: ScheduledRep;
 }
 
-/**
- * The earliest day a series may claim an occurrence. A series created by this
- * build stores `startsOnDayKey`; a legacy record has no safe historical source,
- * so it projects only from today rather than inventing past misses.
- */
-export function getScheduledRepEffectiveStart(rep: ScheduledRep, todayDayKey: string): string {
-  if (!isValidDayKey(todayDayKey)) throw new RangeError('Today must be a valid local day key.');
-  return rep.startsOnDayKey ?? todayDayKey;
-}
-
 /** Expand enabled recurring templates over an inclusive local-calendar day range. */
 export function expandScheduledRepOccurrences(
   scheduledReps: ScheduledRep[],
@@ -244,7 +235,9 @@ export function expandScheduledRepOccurrences(
     const weekday = dayKeyToLocalNoonDate(dayKey).getDay();
     for (const scheduledRep of scheduledReps) {
       if (!scheduledRep.enabled || !scheduledRep.daysOfWeek.includes(weekday)) continue;
-      if (dayKey < getScheduledRepEffectiveStart(scheduledRep, todayDayKey)) continue;
+      // A legacy series has no safe historical source, so it projects only from
+      // today. A weekday added to an older series starts on the day it was added.
+      if (dayKey < getScheduledRepWeekdayStart(scheduledRep, weekday, todayDayKey)) continue;
       occurrences.push({
         dayKey,
         time: `${String(scheduledRep.hour).padStart(2, '0')}:${String(scheduledRep.minute).padStart(2, '0')}`,

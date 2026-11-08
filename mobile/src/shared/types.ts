@@ -204,6 +204,12 @@ export interface ScheduledRep {
    * only project from the current day forward.
    */
   startsOnDayKey?: string;
+  /**
+   * Local YYYY-MM-DD each weekday ('0'..'6') joined the series. Adding a
+   * weekday later must not claim that weekday's earlier dates as missed plans.
+   * Days without an entry use `startsOnDayKey`.
+   */
+  weekdayStartsOn?: Record<string, string>;
   enabled: boolean;
 }
 

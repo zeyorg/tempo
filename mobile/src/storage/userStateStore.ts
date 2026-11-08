@@ -78,6 +78,8 @@ type ValidationField =
   | 'state.preferences.scheduledReps.depth' | 'state.preferences.scheduledReps.category'
   | 'state.preferences.scheduledReps.label' | 'state.preferences.scheduledReps.escapeRoute'
   | 'state.preferences.scheduledReps.startsOnDayKey'
+  | 'state.preferences.scheduledReps.weekdayStartsOn'
+  | 'state.preferences.scheduledReps.weekdayStartsOn.<value>'
   | 'state.preferences.trainingFrequencyHistory' | 'state.preferences.trainingFrequencyHistory.<item>'
   | 'state.preferences.trainingFrequencyHistory.effectiveFromWeekStart'
   | 'state.preferences.trainingFrequencyHistory.targetDays'
@@ -280,6 +282,14 @@ function isScheduledRep(value: unknown, report?: ValidationReporter): boolean {
   if (typeof value.enabled !== 'boolean') return invalid(report, `${prefix}.enabled`, value.enabled);
   if (value.startsOnDayKey !== undefined && !isValidDayKey(value.startsOnDayKey)) {
     return invalid(report, `${prefix}.startsOnDayKey`, value.startsOnDayKey);
+  }
+  if (value.weekdayStartsOn !== undefined) {
+    if (!isRecord(value.weekdayStartsOn)) return invalid(report, `${prefix}.weekdayStartsOn`, value.weekdayStartsOn);
+    for (const [weekday, startDayKey] of Object.entries(value.weekdayStartsOn)) {
+      if (!/^[0-6]$/.test(weekday) || !isValidDayKey(startDayKey)) {
+        return invalid(report, `${prefix}.weekdayStartsOn.<value>`, startDayKey);
+      }
+    }
   }
   return isOptionalFieldsValid(
     value,

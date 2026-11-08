@@ -93,6 +93,43 @@ export function removeScheduledRep(reps: ScheduledRep[], id: string | null): Sch
   return reps.filter(rep => rep.id !== id);
 }
 
+/** The earliest date a series may claim for `weekday`, never before the series itself. */
+export function getScheduledRepWeekdayStart(rep: ScheduledRep, weekday: number, todayDayKey: string): string {
+  const seriesStart = rep.startsOnDayKey ?? todayDayKey;
+  const weekdayStart = rep.weekdayStartsOn?.[String(weekday)];
+  return weekdayStart !== undefined && weekdayStart > seriesStart ? weekdayStart : seriesStart;
+}
+
+/**
+ * Keep each weekday's history honest when a series is edited. A day added now
+ * starts now, a day the series already had keeps its existing history, and a
+ * removed day forgets its stamp so re-adding it later starts fresh.
+ */
+export function withScheduledRepWeekdayStarts(
+  previous: ScheduledRep | undefined,
+  next: ScheduledRep,
+  todayDayKey: string,
+): ScheduledRep {
+  if (!previous) return next;
+  const hadDay = new Set(previous.daysOfWeek);
+  const starts: Record<string, string> = {};
+  for (const day of next.daysOfWeek) {
+    const key = String(day);
+    const kept = previous.weekdayStartsOn?.[key];
+    if (kept !== undefined) starts[key] = kept;
+    else if (!hadDay.has(day)) starts[key] = todayDayKey;
+  }
+  const existing = previous.weekdayStartsOn ?? {};
+  const unchanged = Object.keys(starts).length === Object.keys(existing).length &&
+    Object.keys(starts).every(key => starts[key] === existing[key]);
+  if (unchanged) return next;
+  if (Object.keys(starts).length === 0) {
+    const { weekdayStartsOn: _removed, ...rest } = next;
+    return rest;
+  }
+  return { ...next, weekdayStartsOn: starts };
+}
+
 export function formatScheduledRepTime(rep: ScheduledRep): string {
   const hour12 = rep.hour % 12 === 0 ? 12 : rep.hour % 12;
   return `${hour12}:${String(rep.minute).padStart(2, '0')} ${rep.hour < 12 ? 'AM' : 'PM'}`;

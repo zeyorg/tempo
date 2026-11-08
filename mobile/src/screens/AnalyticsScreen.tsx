@@ -452,7 +452,9 @@ export function AnalyticsView({
               <SectionHeader title="Commitment" />
               <CommitmentCard
                 premium
-                frequency={trainingFrequency}
+                // The committed target in effect this week, not a pending
+                // change that only starts next Monday.
+                frequency={consistency.targetDays}
                 trainingDaysThisWeek={trainingDaysThisWeek}
                 hitsLastFourWeeks={commitmentHits}
                 onUnlock={() => setPremiumAnalyticsPaywallOpen(true)}

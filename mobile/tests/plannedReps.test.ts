@@ -236,6 +236,26 @@ test('a recurring series never projects occurrences before its stored start day'
   assert.deepStrictEqual(occurrences.map(item => item.dayKey), ['2026-10-12', '2026-10-19']);
 });
 
+test('a weekday added to an older series does not claim that weekday in past weeks', () => {
+  const template: ScheduledRep = {
+    id: 'series-added-day',
+    hour: 9,
+    minute: 0,
+    daysOfWeek: [1, 3],
+    durationMinutes: 25,
+    mode: 'Moderate',
+    depth: 'Deep',
+    enabled: true,
+    startsOnDayKey: '2026-10-05',
+    // Wednesday was added on Tue 2026-10-20, so only the 21st onwards counts.
+    weekdayStartsOn: { '3': '2026-10-20' },
+  };
+  const occurrences = expandScheduledRepOccurrences([template], '2026-10-05', '2026-10-26', '2026-10-26');
+  assert.deepStrictEqual(occurrences.map(item => item.dayKey), [
+    '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-21', '2026-10-26',
+  ]);
+});
+
 test('a legacy series without a start day only projects from today, never invented history', () => {
   const legacy: ScheduledRep = {
     id: 'legacy-series',

@@ -24,7 +24,7 @@ import { UpgradePaywallSheet } from '../shared/components/UpgradePaywallSheet';
 import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
+import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, sortScheduledReps } from '../shared/lib/scheduledRep';
 import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
@@ -36,7 +36,7 @@ import { canUndoShutdownHere } from '../shared/lib/shutdownCompletion';
 import { START_BLOCK_COPY, type StartRepBlock } from '../shared/lib/startRepGate';
 import { formatPlanFocusLabel, formatPlanTime, getPlanTiming } from '../shared/lib/planEditor';
 import { getDashboardNextPlan, type PlanCalendarEntry } from '../shared/lib/repsCalendar';
-import { dayKeyToLocalNoonDate } from '../shared/lib/calendar';
+import { dayKeyToLocalNoonDate, getLocalDayKey } from '../shared/lib/calendar';
 import { format } from 'date-fns';
 
 const DASHBOARD_RING_SIZE = 236;
@@ -827,7 +827,13 @@ export function ScheduledRepEditModal({ rep, onSave, onClose }: { rep: Scheduled
       return;
     }
     const intensity = INTENSITY_STOPS.find(s => s.stop === stop) ?? INTENSITY_STOPS[2];
-    onSave({ ...draft, mode: intensity.mode, depth: intensity.depth, escapeRoute: undefined });
+    // A weekday added to an existing series only starts claiming occurrences
+    // from today, so editing the schedule cannot rewrite the past.
+    onSave(withScheduledRepWeekdayStarts(
+      rep,
+      { ...draft, mode: intensity.mode, depth: intensity.depth },
+      getLocalDayKey(),
+    ));
   };
 
   return (

@@ -503,6 +503,7 @@ test('a recurring series start day survives a storage round trip and rejects an 
     durationMinutes: 25,
     enabled: true,
     startsOnDayKey: '2026-10-27',
+    weekdayStartsOn: { '2': '2026-11-03' },
   };
   const raw = JSON.stringify({
     version: 2,
@@ -512,15 +513,22 @@ test('a recurring series start day survives a storage round trip and rejects an 
   const { backend } = memoryBackend({ [USER_STATE_KEY]: raw });
   const loaded = await createUserStateStore(backend).load();
   assert.strictEqual(loaded?.state.preferences?.scheduledReps?.[0].startsOnDayKey, '2026-10-27');
+  assert.deepStrictEqual(loaded?.state.preferences?.scheduledReps?.[0].weekdayStartsOn, { '2': '2026-11-03' });
 
-  const invalidRaw = JSON.stringify({
-    version: 2,
-    state: { ...state, preferences: { scheduledReps: [{ ...rep, startsOnDayKey: '2026-02-30' }] } },
-    ownerId: 'account-a',
-  });
-  const invalid = memoryBackend({ [USER_STATE_KEY]: invalidRaw });
-  await assert.rejects(createUserStateStore(invalid.backend).load(), /UnreadableUserStateError/);
-  assert.strictEqual(invalid.values.get(USER_STATE_QUARANTINE_KEY), invalidRaw);
+  for (const invalidRep of [
+    { ...rep, startsOnDayKey: '2026-02-30' },
+    { ...rep, weekdayStartsOn: { '7': '2026-11-03' } },
+    { ...rep, weekdayStartsOn: { '2': 'not-a-day' } },
+  ]) {
+    const invalidRaw = JSON.stringify({
+      version: 2,
+      state: { ...state, preferences: { scheduledReps: [invalidRep] } },
+      ownerId: 'account-a',
+    });
+    const invalid = memoryBackend({ [USER_STATE_KEY]: invalidRaw });
+    await assert.rejects(createUserStateStore(invalid.backend).load(), /UnreadableUserStateError/);
+    assert.strictEqual(invalid.values.get(USER_STATE_QUARANTINE_KEY), invalidRaw);
+  }
 });
 
 test('a direct save cannot overwrite an unreadable payload before recovery', async () => {

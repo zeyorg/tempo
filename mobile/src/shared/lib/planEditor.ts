@@ -165,7 +165,7 @@ export interface PlanStartSetup {
  * starting a series rep is not silently less prepared than starting a one-off.
  */
 export function getPlanStartEscapeRoute(entry: PlanCalendarEntry): EscapeRoute | undefined {
-  if (entry.kind === 'recurring') return entry.scheduledRep?.escapeRoute ?? entry.plannedRep?.predictedEscapeRoute;
+  if (entry.kind === 'recurring') return entry.scheduledRep?.escapeRoute;
   return entry.plannedRep?.predictedEscapeRoute;
 }
 
