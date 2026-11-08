@@ -27,7 +27,7 @@ function slice(marker: string, length = 900): string {
 // of leaving the prior account's requests scheduled, and must never schedule
 // the new account's reminders except through the cancel-confirmed-first path.
 test('F-011: adopting a different account\'s state routes through applyReminderReconciliation', () => {
-  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*bumpReminderGeneration\(\);\s*applyReminderReconciliation\(next\.preferences, next\.sessions\)/);
+  assert.match(appRoot, /const reconcileNotificationsAfterAccountReplace = useCallback\(\(next: UserState\) => \{\s*bumpReminderGeneration\(\);\s*applyCurrentOwnerReminderReconciliation\(next\.preferences, next\.sessions\)/);
   const start = appRoot.indexOf('const handleSignedIn = useCallback');
   const end = appRoot.indexOf('const handleStandardSignIn = useCallback', start);
   assert.ok(start >= 0 && end > start, 'the full sign-in handler must be present');
@@ -38,9 +38,9 @@ test('F-011: adopting a different account\'s state routes through applyReminderR
 
 // F-011: deleting the account must cancel its reminders through the same
 // confirmed-cancellation path, not just wipe local data.
-test('F-011: deleting the account routes through applyReminderReconciliation', () => {
-  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 500);
-  assert.match(block, /applyReminderReconciliation\(freshState\.preferences, freshState\.sessions\)\s*\.catch\(/);
+test('F-011: deleting the account routes through owner-fenced reminder reconciliation', () => {
+  const block = slice('// The deleted account\'s OS reminders otherwise keep firing indefinitely', 1500);
+  assert.match(block, /reconcileNotificationsAfterAccountReplace\(freshState\);/);
 });
 
 test('TEM-285: sign-out clears the active-rep snapshot before auth changes and restores it on failure', () => {
@@ -123,10 +123,10 @@ test('F-063: clearing data resets the first-rep primer gate and rebuilds stale r
 // signal -- see mobile/tests/reminderReconciliationStorage.test.ts for the
 // cross-device behavioral proof.
 test('F-145: foreground/mount reconciliation retries via applyReminderReconciliation when a cancellation is durably pending', () => {
-  assert.match(appRoot, /import \{ getPendingReminderCancellation, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
+  assert.match(appRoot, /import \{ getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
   const start = appRoot.indexOf('const reconcileNotifications = async () => {');
   const block = appRoot.slice(start, appRoot.indexOf('    void reconcileNotifications().catch(', start));
-  assert.match(block, /const canRetry = authIdentityResolvedRef\.current && !isAccountBoundaryInProgress\(\);\s*retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\) && canRetry,\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: getPendingReminderCancellation,\s*reconcile: applyReminderReconciliation,\s*getCurrent,/);
+  assert.match(block, /const canRetry = authIdentityResolvedRef\.current && !isAccountBoundaryInProgress\(\);\s*retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\) && canRetry,\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: async \(\) => await getPendingReminderCancellation\(\) \|\| hasPendingReminderCancellationInMemory\(\),\s*reconcile: applyReminderReconciliation,\s*getCurrent,/);
   assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 

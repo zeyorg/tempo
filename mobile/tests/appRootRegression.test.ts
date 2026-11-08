@@ -634,7 +634,7 @@ test('failed sign-out and deletion cancel reset markers before awaiting rep roll
 
 async function runDeletionSeam(failing: string) {
   const start = appRoot.indexOf('    let outcome: Awaited<ReturnType<typeof deleteAccount>>;', appRoot.indexOf('const handleDeleteAccount'));
-  const end = appRoot.indexOf('  }, [applyReminderReconciliation', start);
+  const end = appRoot.indexOf('  }, [clearActiveRepForAccountBoundary', start);
   assert.ok(start >= 0 && end > start);
   const source = ts.transpileModule(`async function run() { ${appRoot.slice(start, end)} }`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
@@ -648,8 +648,6 @@ async function runDeletionSeam(failing: string) {
     if (name === failing) throw new Error(marker);
   };
   const scope = {
-    // Fixture stub: generation fencing is outside this cleanup test.
-    bumpReminderGeneration: () => {},
     isInitiatingAccountCurrent: async () => true,
     deleteAccount: async () => { await operation('request')(); return { ok: true }; },
     authorizationCode: undefined,
@@ -668,7 +666,9 @@ async function runDeletionSeam(failing: string) {
     UnconfirmedAccountDeletionError,
     setUnreadableUserStateError: (error: unknown) => { assert.ok(error instanceof UnconfirmedAccountDeletionError); events.push('support'); },
     setUserStateRaw: () => events.push('state'), userStateRef: { current: null },
-    applyReminderReconciliation: operation('reminders'), setTrialWelcomeOwner: operation('trial'),
+    // The real wrapper catches its own failure and logs a fixed message.
+    reconcileNotificationsAfterAccountReplace: () => { events.push('reminders'); },
+    setTrialWelcomeOwner: operation('trial'),
     supabase: { auth: { signOut: operation('signout') } },
     setAccountEmail: () => {}, setAccountVerified: () => {}, navigate: () => {},
     setActiveRepBoundaryInProgress: () => {},
@@ -700,7 +700,6 @@ test('failed deletion cleanup does not install fresh state or continue account c
 test('deletion cleanup failures log only fixed messages and continue cleanup', async () => {
   for (const [failure, message] of [
     ['memory', '[tempo] deleted-account in-memory active rep cleanup failed'],
-    ['reminders', '[tempo] reminder cancellation after account deletion failed'],
     ['trial', '[tempo] trial welcome record clear failed'],
   ]) {
     const { events, warnings, marker } = await runDeletionSeam(failure);
@@ -1646,7 +1645,7 @@ test('cloud reconciliation commits account adoption inside owner cleanup after a
   for (const reconciliation of [initialPull, foreground]) {
     assert.ok(reconciliation.includes('commitOwnerChangeAfterCleanup('));
     assert.match(reconciliation, /commit => onAccountOwnerChanging\([^,]+, commit, [^)]+\)/);
-    assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*onDifferentAccountAdopted\?\.\(\);[\s\S]*setUserState\(/);
+    assert.match(reconciliation, /const commitAdoption = \(\) => \{[\s\S]*setUserState\([\s\S]*onDifferentAccountAdopted\?\.\((?:remote|result\.remote)\)/);
     assert.doesNotMatch(reconciliation, /await onAccountOwnerChanging\?\(/);
   }
 });

@@ -30,7 +30,8 @@ import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/pr
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels } from '../shared/lib/notifications';
-import { getPendingReminderCancellation, setPendingReminderCancellation } from '../storage/reminderReconciliation';
+import { getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation } from '../storage/reminderReconciliation';
+import { isReminderOwnerCurrent, ReminderOwnerSnapshot } from '../shared/lib/reminderOwnership';
 import { getPendingTrialReminderCancellation, getTrialCancelNotice, getTrialReminderOwner, getTrialWelcomeOwner, setPendingTrialReminderCancellation, setTrialCancelNotice, setTrialReminderOwner, setTrialWelcomeOwner } from '../storage/trialNotices';
 import { retryPendingReminderCancellation } from '../shared/lib/reminderRetry';
 import { cancelTrialReminderForAccount, cancelTrialReminderRecorded, retryPendingTrialReminderCancellation, syncTrialReminderForSubscription } from '../shared/lib/trialReminder';
@@ -1703,6 +1704,69 @@ function TempoApp() {
     });
   }, [recordReminderCancellationOutcome]);
 
+  // Captures the cache owner when a reminder reconciliation starts and returns
+  // a getter that re-reads the live identity/boundary flags. A queued or
+  // delayed reconciliation therefore cannot schedule or cancel against a newer
+  // owner's reminders (TEM-327).
+  const createCurrentReminderStateGetter = useCallback(() => {
+    const snapshot = (): ReminderOwnerSnapshot => ({
+      ownerId: ownerIdRef.current,
+      identityResolved: authIdentityResolvedRef.current,
+      accountBoundaryInProgress: isAccountBoundaryInProgress(),
+    });
+    const captured = { ownerId: ownerIdRef.current };
+    return () => isReminderOwnerCurrent(captured, snapshot()) ? userStateRef.current : null;
+  }, [isAccountBoundaryInProgress]);
+
+  const applyReminderReconciliationWithGetter = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[], getCurrentState: () => UserState | null) => {
+    return applyReminderReconciliation(preferences, sessions, () => {
+      const current = getCurrentState();
+      return current ? { preferences: current.preferences, sessions: current.sessions } : null;
+    });
+  }, [applyReminderReconciliation]);
+
+  // Owner-fenced variant used by paths that outlive their React callback:
+  // remote opt-outs and cloud account adoption. The live state is re-read
+  // after cancellation too, so a preference that changed during the native
+  // call is never overwritten by the captured snapshot.
+  const applyCurrentOwnerReminderReconciliation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
+    return applyReminderReconciliationWithGetter(preferences, sessions, createCurrentReminderStateGetter());
+  }, [applyReminderReconciliationWithGetter, createCurrentReminderStateGetter]);
+
+  // A remote opt-out is cancellation-only, so it must not be skipped just
+  // because an account boundary or auth lookup is in flight. Only the cache
+  // owner is fenced: if a newer account adopted first, its own reconciliation
+  // owns cleanup. The getter also refuses once the preference is no longer
+  // false, so a re-enable during the native call is handled by its own path
+  // and this cancellation-only one never schedules.
+  const applyOwnerFencedReminderCancellation = useCallback((preferences: UserPreferences | undefined, sessions: SessionData[]) => {
+    const owner = ownerIdRef.current;
+    return applyReminderReconciliationWithGetter(preferences, sessions, () => {
+      if (owner !== ownerIdRef.current) return null;
+      const current = userStateRef.current;
+      return current.preferences?.notificationsEnabled === false ? current : null;
+    });
+  }, [applyReminderReconciliationWithGetter]);
+
+  // Cancels any reminders scheduled for the account/state being replaced, then
+  // reschedules fresh ones for `next` if it wants them enabled. Used whenever
+  // local state is REPLACED (not merged) with a different account's, a
+  // signed-out/deleted state, or a fresh-install state, so a switched-away or
+  // deleted account's OS reminders (which can embed that account's scheduled-rep
+  // label/category in the notification text) can never keep firing (F-011).
+  // The owner guard keeps a queued cleanup from stomping a newer owner that
+  // signs in before it runs (TEM-327).
+  const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
+    bumpReminderGeneration();
+    applyCurrentOwnerReminderReconciliation(next.preferences, next.sessions)
+      .catch(() => console.warn('[tempo] notification reconciliation after account change failed'));
+  }, [applyCurrentOwnerReminderReconciliation]);
+
+  const handleDifferentAccountAdopted = useCallback((next: UserState) => {
+    adoptAchievementUnlockTrackingForNewOwner();
+    reconcileNotificationsAfterAccountReplace(next);
+  }, [adoptAchievementUnlockTrackingForNewOwner, reconcileNotificationsAfterAccountReplace]);
+
   // Reconciles Tempo's notification state against reality on mount and
   // whenever the app returns to foreground:
   //  - F-014: OS permission can be revoked in system Settings while Tempo is
@@ -1750,7 +1814,7 @@ function TempoApp() {
           stateLoaded: !loading && persistenceBarrierRef.current.hasLoadSucceeded() && canRetry,
           preferences: prefs,
           sessions: userStateRef.current.sessions,
-          readPending: getPendingReminderCancellation,
+          readPending: async () => await getPendingReminderCancellation() || hasPendingReminderCancellationInMemory(),
           reconcile: applyReminderReconciliation,
           getCurrent,
         }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
@@ -1879,16 +1943,27 @@ function TempoApp() {
     }
   }, [cancelTrialReminderAfterAccountChange, clearActiveRepForAccountBoundary]);
 
-  // Remote opt-outs must invalidate reminder grants captured earlier. Remote opt-ins must not cancel them.
+  // Remote opt-outs must invalidate reminder grants captured earlier. They must
+  // also cancel OS reminders that are already scheduled: a synced opt-out on
+  // this device is still a live preference change, not merely a generation
+  // bump. Remote opt-ins stay additive and are left to the foreground
+  // reconciliation -- cancelling them here would delete a reminder the user
+  // just re-enabled on another device.
   const setUserStateFromRemote = useCallback((update: UserState | ((prev: UserState) => UserState)) => {
     const previous = userStateRef.current;
     const next = typeof update === 'function' ? update(previous) : update;
-    if (next.preferences?.notificationsEnabled === false && previous.preferences?.notificationsEnabled !== false) {
+    const remoteOptOut = next.preferences?.notificationsEnabled === false
+      && previous.preferences?.notificationsEnabled !== false;
+    if (remoteOptOut) {
       notificationPreferenceGenerationRef.current += 1;
     }
     userStateRef.current = next;
     setUserStateRaw(next);
-  }, []);
+    if (remoteOptOut) {
+      applyOwnerFencedReminderCancellation(next.preferences, next.sessions)
+        .catch(() => console.warn('[tempo] reminder cancellation after remote opt-out failed'));
+    }
+  }, [applyOwnerFencedReminderCancellation]);
 
   // Background cloud sync (Supabase). Additive: AsyncStorage stays source of truth.
   useCloudSync(
@@ -1902,8 +1977,9 @@ function TempoApp() {
     // useCloudSync's own initial-pull and foreground-reconcile effects each
     // have their own independent, already-verified `!sameOwner` adoption
     // path (TEM-243) -- separate from handleSignedIn's. Adopt (not reset),
-    // same reasoning as handleSignedIn's own branch above.
-    adoptAchievementUnlockTrackingForNewOwner,
+    // same reasoning as handleSignedIn's own branch above, and reconcile the
+    // replaced account's OS reminders (TEM-327).
+    handleDifferentAccountAdopted,
     commitCloudOwnerChange,
   );
 
@@ -2034,21 +2110,6 @@ function TempoApp() {
     );
     return true;
   }, [invalidateCloudAuthorization, isAccountBoundaryInProgress]);
-
-  // Cancels any reminders scheduled for the account/state being replaced, then
-  // reschedules fresh ones for `next` if it wants them enabled. Used whenever
-  // local state is REPLACED (not merged) with a different account's or a
-  // fresh-install/deleted state, so a switched-away or deleted account's OS
-  // reminders (which can embed that account's scheduled-rep label/category in
-  // the notification text) can never keep firing (F-011). Routed through
-  // applyReminderReconciliation, which never schedules the new account's
-  // reminders until the prior account's are CONFIRMED cancelled, and durably
-  // records failure for the foreground reconciliation effect to retry.
-  const reconcileNotificationsAfterAccountReplace = useCallback((next: UserState) => {
-    bumpReminderGeneration();
-    applyReminderReconciliation(next.preferences, next.sessions)
-      .catch(err => console.warn('[tempo] notification reconciliation after account change failed:', err?.message ?? err));
-  }, [applyReminderReconciliation]);
 
   // After a successful sign-in: reconcile local cache with the cloud via the
   // shared TEM-243 decision (see fetchAccountReconciliation). Same account
@@ -2687,12 +2748,11 @@ function TempoApp() {
     userStateRef.current = freshState;
     // The deleted account's OS reminders otherwise keep firing indefinitely --
     // freshState has no notification preferences of its own, so this is a pure
-    // cancellation, not a reschedule (F-011). Uses applyReminderReconciliation
-    // so a failure durably marks the device-local retry marker instead of
-    // silently claiming success (F-145).
-    bumpReminderGeneration();
-    applyReminderReconciliation(freshState.preferences, freshState.sessions)
-      .catch(() => console.warn('[tempo] reminder cancellation after account deletion failed'));
+    // cancellation, not a reschedule (F-011). The owner guard keeps a later
+    // sign-in from having its fresh reminder set wiped by this queued cleanup,
+    // and a failure durably marks the device-local retry marker (F-145).
+    // Run after the boundary clears: the queued reconciliation executes on the
+    // next microtask, and the guard rejects any work started during a boundary.
     // The trial reminder stays on deletion: Apple still bills the Apple ID.
     // Clear the Day 7 owner; the separate reminder owner may remain for cross-account cleanup.
     void setTrialWelcomeOwner(null)
@@ -2707,7 +2767,8 @@ function TempoApp() {
     setAccountVerified(false);
     navigate('profile', 'back');
     setActiveRepBoundaryInProgress(false);
-  }, [applyReminderReconciliation, clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
+    reconcileNotificationsAfterAccountReplace(freshState);
+  }, [clearActiveRepForAccountBoundary, invalidateCloudAuthorization, isAccountBoundaryInProgress, isCurrentAccountExitOwner, navigate, reconcileNotificationsAfterAccountReplace, resetAchievementUnlockTracking, restoreActiveRepAfterFailedAccountExit, setActiveRepBoundaryInProgress, writeActiveRep]);
 
   // Deep-link handler for password recovery and email confirmation/change.
   // detectSessionInUrl is off, so the callback must establish a verified session

@@ -140,34 +140,53 @@ function remoteWriterScenario(initialNotificationsEnabled: boolean | undefined) 
   let state: any = { preferences: initialNotificationsEnabled === undefined ? {} : { notificationsEnabled: initialNotificationsEnabled }, sessions: [] };
   const notificationPreferenceGenerationRef = { current: 0 };
   const userStateRef = { current: state };
+  const reconciliations: any[] = [];
   const scope = {
     userStateRef,
     setUserStateRaw: (update: any) => { state = update; },
     notificationPreferenceGenerationRef,
+    applyOwnerFencedReminderCancellation: (preferences: any, sessions: any) => {
+      reconciliations.push({ preferences, sessions });
+      return Promise.resolve(true);
+    },
   };
   const write = Function(...Object.keys(scope), remoteWriterCode())(...Object.values(scope));
-  return { write, notificationPreferenceGenerationRef, state: () => state };
+  return { write, notificationPreferenceGenerationRef, reconciliations, state: () => state };
 }
 
-test('remote opt-outs bump the generation and remote opt-ins do not', () => {
+test('remote opt-outs bump the generation, cancel scheduled reminders, and leave opt-ins and benign edits alone', async () => {
   const turnedOff = remoteWriterScenario(true);
   turnedOff.write({ preferences: { notificationsEnabled: false }, sessions: [] });
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.strictEqual(turnedOff.notificationPreferenceGenerationRef.current, 1);
   assert.strictEqual(turnedOff.state().preferences.notificationsEnabled, false);
+  assert.strictEqual(turnedOff.reconciliations.length, 1, 'a remote opt-out must cancel already-scheduled reminders');
+  assert.strictEqual(turnedOff.reconciliations[0].preferences.notificationsEnabled, false);
 
   const unsetToOff = remoteWriterScenario(undefined);
   unsetToOff.write({ preferences: { notificationsEnabled: false }, sessions: [] });
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.strictEqual(unsetToOff.notificationPreferenceGenerationRef.current, 1);
+  assert.strictEqual(unsetToOff.reconciliations.length, 1);
 
   const sessionsOnly = remoteWriterScenario(true);
   sessionsOnly.write((prev: any) => ({ ...prev, sessions: ['synced'] }));
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.strictEqual(sessionsOnly.notificationPreferenceGenerationRef.current, 0);
   assert.deepStrictEqual(sessionsOnly.state().sessions, ['synced']);
+  assert.strictEqual(sessionsOnly.reconciliations.length, 0, 'a benign edit must not touch scheduled reminders');
+
+  const stillOff = remoteWriterScenario(false);
+  stillOff.write({ preferences: { notificationsEnabled: false }, sessions: ['later'] });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.strictEqual(stillOff.reconciliations.length, 0, 'a repeat opt-out is not a preference change');
 
   const turnedOn = remoteWriterScenario(undefined);
   turnedOn.write((prev: any) => ({ ...prev, preferences: { ...prev.preferences, notificationsEnabled: true } }));
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.strictEqual(turnedOn.notificationPreferenceGenerationRef.current, 0);
   assert.strictEqual(turnedOn.state().preferences.notificationsEnabled, true);
+  assert.strictEqual(turnedOn.reconciliations.length, 0, 'a remote opt-in must not cancel reminders the user just enabled');
 });
 
 test('AppRoot routes cloud sync writes through the remote setter', () => {

@@ -1,5 +1,13 @@
 # Tempo active release goal ledger
 
+## 2026-11-08 TEM-327 recurring reminder containment
+
+- Remote opt-outs now cancel already-scheduled recurring reminders through the owner-fenced reconciliation; remote opt-ins and benign edits stay additive. Both `useCloudSync` different-account adoption paths (initial pull and foreground reconcile) now call the reminder-aware adoption callback after the new state and owner commit. Sign-out uses the same guarded wrapper; account deletion queues it after the account boundary clears.
+- Confirmed recurring cancellation now re-enumerates the platform's scheduled list instead of trusting a resolved `cancelScheduledNotificationAsync`. Unconfirmed identifiers keep per-ID durable records; confirmed identifiers clear stale records. A failed durable record write keeps an in-process retry set that the next sweep retries and re-records, so a marker write failure is not reported as cleanup.
+- Policy: recurring cancellation records retry without expiry until cancellation resolves; the 24-hour expiry remains idle-nudge only. Trial reminders keep their separate owner/cancel fence and were not changed.
+- Ownerless development reminders: no distribution evidence is available in this workspace, so no destructive cleanup was performed on any install; the existing launch/foreground ledger sweep is the only cleanup path.
+- Verification: full `npm test` 2205 passed, 0 failed; lint and test typecheck exit 0; `git diff --check` clean. Native iOS cancellation and restart behavior remain unverified and belong to the TEM-332 device matrix. Do not treat the fake-scheduler tests as device proof.
+
 ## 2026-11-02 execution directive (execute all open work that can be executed)
 
 - Owner directive: follow the per-copy recommendation. The main copy offers Add or bulk delete. Each other copy offers Keep or Delete. Execute all open work that can be executed, accepting safe risk, and report only real blockers. Limits stay: no legal work, no commits or pushes, no device or real-account actions, account deletion stays disabled, and the three recovery tests are not weakened.

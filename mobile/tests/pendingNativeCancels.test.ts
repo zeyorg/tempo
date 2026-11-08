@@ -80,3 +80,50 @@ test('sweep retries unexpired records and expires only after 24 hours', async ()
   assert.deepStrictEqual(called.sort(), ['failed', 'failed', 'success', 'success']);
   assert.deepStrictEqual([...store.data.keys()].sort(), ['tempo_pending_nudge_cancel:failed', 'tempo_pending_nudge_cancel:success', 'unrelated']);
 });
+
+test('recurring cancellation records retry without the idle-nudge 24-hour expiry', async () => {
+  const { recordPendingRecurringCancel, sweepPendingRecurringCancels } = require('../src/shared/lib/pendingNativeCancels');
+  const store = backend();
+  await recordPendingRecurringCancel(store, 'old-recurring');
+  // The sweep has no clock: a record cannot age out. Only a confirmed native
+  // cancellation removes it, matching TEM-327's working policy.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.strictEqual(await sweepPendingRecurringCancels(store, async () => false), false);
+    assert.strictEqual(store.data.get('tempo_pending_recurring_cancel:old-recurring'), 'old-recurring');
+  }
+  assert.strictEqual(await sweepPendingRecurringCancels(store, async () => true), true);
+  assert.strictEqual(store.data.size, 0);
+});
+
+test('a recurring retry record survives a fresh module instance and is swept after restart', async () => {
+  const store = backend();
+  const ledgerPath = require.resolve('../src/shared/lib/pendingNativeCancels');
+  const saved = require.cache[ledgerPath];
+  const original = require('../src/shared/lib/pendingNativeCancels');
+  await original.recordPendingRecurringCancel(store, 'restart-id');
+  try {
+    // Simulate a process restart: drop the module and load it again against the
+    // same durable bytes. No in-memory state may be needed to recover.
+    delete require.cache[ledgerPath];
+    const restarted = require(ledgerPath);
+    const cancelled: string[] = [];
+    assert.strictEqual(await restarted.sweepPendingRecurringCancels(store, async (id: string) => {
+      cancelled.push(id);
+      return true;
+    }), true);
+    assert.deepStrictEqual(cancelled, ['restart-id']);
+    assert.strictEqual(store.data.size, 0);
+  } finally {
+    delete require.cache[ledgerPath];
+    if (saved) require.cache[ledgerPath] = saved;
+  }
+});
+
+test('clearing confirmed ids leaves another stuck id queued', async () => {
+  const { recordPendingRecurringCancel, clearPendingRecurringCancels } = require('../src/shared/lib/pendingNativeCancels');
+  const store = backend();
+  await recordPendingRecurringCancel(store, 'confirmed');
+  await recordPendingRecurringCancel(store, 'still-stuck');
+  await clearPendingRecurringCancels(store, (id: string) => id === 'confirmed');
+  assert.deepStrictEqual([...store.data.keys()], ['tempo_pending_recurring_cancel:still-stuck']);
+});
