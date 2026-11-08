@@ -286,7 +286,10 @@ function isScheduledRep(value: unknown, report?: ValidationReporter): boolean {
   if (value.weekdayStartsOn !== undefined) {
     if (!isRecord(value.weekdayStartsOn)) return invalid(report, `${prefix}.weekdayStartsOn`, value.weekdayStartsOn);
     for (const [weekday, startDayKey] of Object.entries(value.weekdayStartsOn)) {
-      if (!/^[0-6]$/.test(weekday) || !isValidDayKey(startDayKey)) {
+      if (!/^[0-6]$/.test(weekday)) {
+        return invalid(report, `${prefix}.weekdayStartsOn` as ValidationField, weekday);
+      }
+      if (!isValidDayKey(startDayKey)) {
         return invalid(report, `${prefix}.weekdayStartsOn.<value>`, startDayKey);
       }
     }

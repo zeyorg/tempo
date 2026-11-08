@@ -101,6 +101,7 @@ test('a series start day survives preference sync in both merge directions', () 
       scheduledReps: [{
         id: 'series', hour: 9, minute: 0, daysOfWeek: [2], durationMinutes: 25, enabled: true,
         startsOnDayKey: '2026-10-27',
+        weekdayStartsOn: { '2': '2026-11-03' },
       }],
     },
     syncMetadata: { preferenceUpdatedAt: { scheduledReps: 20 } },
@@ -115,6 +116,10 @@ test('a series start day survives preference sync in both merge directions', () 
   };
   assert.strictEqual(mergeState(newer, older).preferences?.scheduledReps?.[0].startsOnDayKey, '2026-10-27');
   assert.strictEqual(mergeState(older, newer).preferences?.scheduledReps?.[0].startsOnDayKey, '2026-10-27');
+  assert.deepStrictEqual(
+    mergeState(older, newer).preferences?.scheduledReps?.[0].weekdayStartsOn,
+    { '2': '2026-11-03' },
+  );
 });
 
 test('planned rows pull with the current owner and restore session plan links', async () => {

@@ -143,6 +143,16 @@ test('F-054: Dashboard schedule edit modal rejects a zero-day save', () => {
   );
 });
 
+// Both day-editing surfaces must route through the same helper: an edit that
+// adds a weekday cannot back-project it, and saving must not erase a series'
+// saved escape route.
+test('both series editors stamp added weekdays and preserve a saved escape route', () => {
+  assert.match(settingsSource, /withScheduledRepWeekdayStarts\(/);
+  assert.match(dashboardSource, /onSave\(withScheduledRepWeekdayStarts\(/);
+  assert.doesNotMatch(settingsSource, /escapeRoute: undefined/);
+  assert.doesNotMatch(dashboardSource, /escapeRoute: undefined/);
+});
+
 test('a weekday added to an existing series starts on the day it was added', () => {
   const previous = makeRep({ daysOfWeek: [1], startsOnDayKey: '2026-10-05' });
   const added = withScheduledRepWeekdayStarts(previous, { ...previous, daysOfWeek: [1, 3] }, '2026-10-20');

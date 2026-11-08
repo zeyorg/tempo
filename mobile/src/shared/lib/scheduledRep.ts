@@ -119,15 +119,15 @@ export function withScheduledRepWeekdayStarts(
     if (kept !== undefined) starts[key] = kept;
     else if (!hadDay.has(day)) starts[key] = todayDayKey;
   }
-  const existing = previous.weekdayStartsOn ?? {};
-  const unchanged = Object.keys(starts).length === Object.keys(existing).length &&
-    Object.keys(starts).every(key => starts[key] === existing[key]);
-  if (unchanged) return next;
   if (Object.keys(starts).length === 0) {
+    if (next.weekdayStartsOn === undefined) return next;
     const { weekdayStartsOn: _removed, ...rest } = next;
     return rest;
   }
-  return { ...next, weekdayStartsOn: starts };
+  const existing = next.weekdayStartsOn ?? {};
+  const alreadyCurrent = Object.keys(starts).length === Object.keys(existing).length &&
+    Object.keys(starts).every(key => existing[key] === starts[key]);
+  return alreadyCurrent ? next : { ...next, weekdayStartsOn: starts };
 }
 
 export function formatScheduledRepTime(rep: ScheduledRep): string {
