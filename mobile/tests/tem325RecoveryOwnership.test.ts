@@ -1,7 +1,14 @@
 // TEM-325: local recovery must preserve rep ownership and every recovery copy.
 // These cover the adverse orders the original three regressions named, plus
 // identical-byte (ABA) writes, restart, provenance and callback re-entry.
-import { createUserStateStore, LOCAL_RECOVERY_PENDING_KEY, UnconfirmedLocalRecoveryError, USER_STATE_KEY } from '../src/storage/userStateStore';
+import {
+  ACCOUNT_RESET_PENDING_KEY,
+  createUserStateStore,
+  LOCAL_RECOVERY_PENDING_KEY,
+  UnconfirmedLocalRecoveryError,
+  USER_STATE_KEY,
+  USER_STATE_QUARANTINE_KEY,
+} from '../src/storage/userStateStore';
 
 const recoveryModule = require('module');
 declare const test: (name: string, fn: () => Promise<void>) => void;
@@ -251,4 +258,131 @@ test('a primary replacement between prepare and finish fails the commit', async 
   await assert.rejects(store.finishRecovery(snapshot), UnconfirmedLocalRecoveryError);
   assert.strictEqual(values.get(USER_STATE_KEY), 'replacement');
   assert.ok(values.has(LOCAL_RECOVERY_PENDING_KEY));
+});
+
+test('a rep owned by another account is refused before any state change', async () => {
+  const f = fixture();
+  const raw = JSON.stringify(rep('account-b'));
+  f.values.set(REP_KEY, raw);
+  f.values.set(USER_STATE_KEY, 'primary bytes');
+  await assert.rejects(
+    f.activeRep.observeActiveRepForRecovery({ expectedOwnerId: 'account-a' }),
+    UnconfirmedLocalRecoveryError,
+  );
+  assert.strictEqual(f.values.get(REP_KEY), raw);
+  assert.strictEqual(f.values.get(USER_STATE_KEY), 'primary bytes');
+  assert.strictEqual(f.values.has(LOCAL_RECOVERY_PENDING_KEY), false);
+});
+
+test('a rep with no owner is refused when an account owner is expected', async () => {
+  const f = fixture();
+  f.values.set(REP_KEY, JSON.stringify(rep(null)));
+  await assert.rejects(
+    f.activeRep.observeActiveRepForRecovery({ expectedOwnerId: 'account-a' }),
+    UnconfirmedLocalRecoveryError,
+  );
+});
+
+test('an unreadable rep has no provable owner and is still archived before removal', async () => {
+  const f = fixture();
+  const raw = 'unreadable rep bytes';
+  f.values.set(REP_KEY, raw);
+  const observed = await f.activeRep.observeActiveRepForRecovery({ expectedOwnerId: 'account-a' });
+  assert.strictEqual(observed.raw, raw);
+  await f.storage.clearLocalUserStateForRecovery(marker => f.activeRep.clearActiveRepForRecovery(observed, marker), {
+    expectedOwnerId: 'account-a',
+  });
+  assert.strictEqual(f.values.has(REP_KEY), false);
+  assert.ok([...f.values].some(([key, value]) => key.startsWith(REP_ARCHIVE) && value === raw));
+});
+
+test('an account marker that appears between phases aborts the commit', async () => {
+  const values = new Map<string, string>([[USER_STATE_KEY, 'primary bytes']]);
+  const backend = {
+    getItem: async (key: string) => values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => { values.delete(key); },
+  };
+  const store = createUserStateStore(backend);
+  const snapshot = await store.prepareRecovery();
+  values.set(ACCOUNT_RESET_PENDING_KEY, JSON.stringify({ version: 1, status: 'cancelled' }));
+  await assert.rejects(store.finishRecovery(snapshot), UnconfirmedLocalRecoveryError);
+  assert.strictEqual(values.get(USER_STATE_KEY), 'primary bytes');
+  assert.ok(values.has(ACCOUNT_RESET_PENDING_KEY), 'a marker recovery did not observe is never deleted');
+});
+
+test('a failed quarantine removal leaves the primary intact and the marker set', async () => {
+  const values = new Map<string, string>([[USER_STATE_QUARANTINE_KEY, 'quarantine bytes']]);
+  const backend = {
+    getItem: async (key: string) => values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => {
+      if (key === USER_STATE_QUARANTINE_KEY) throw new Error('synthetic quarantine removal failure');
+      values.delete(key);
+    },
+  };
+  const store = createUserStateStore(backend);
+  await assert.rejects(store.clearForRecovery(), /synthetic quarantine removal failure/);
+  assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), 'quarantine bytes');
+  assert.strictEqual(values.get(STATE_ARCHIVE), 'quarantine bytes');
+  assert.ok(values.has(LOCAL_RECOVERY_PENDING_KEY), 'the marker keeps the outcome fail-closed');
+});
+
+test('a failed account-marker removal is reported after the primary clear', async () => {
+  const cancelled = JSON.stringify({ version: 1, status: 'cancelled' });
+  const values = new Map<string, string>([[USER_STATE_KEY, 'primary bytes'], [ACCOUNT_RESET_PENDING_KEY, cancelled]]);
+  const backend = {
+    getItem: async (key: string) => values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => {
+      if (key === ACCOUNT_RESET_PENDING_KEY) throw new Error('synthetic marker removal failure');
+      values.delete(key);
+    },
+  };
+  const store = createUserStateStore(backend);
+  await assert.rejects(store.clearForRecovery(), /synthetic marker removal failure/);
+  assert.strictEqual(values.has(USER_STATE_KEY), false);
+  assert.strictEqual(values.get(STATE_ARCHIVE), 'primary bytes');
+  assert.strictEqual(values.get(ACCOUNT_RESET_PENDING_KEY), cancelled);
+});
+
+test('restart after the rep clear but before state finish stays fail-closed', async () => {
+  const f = fixture();
+  const raw = JSON.stringify(rep('account-a'));
+  f.values.set(REP_KEY, raw);
+  f.values.set(USER_STATE_KEY, 'primary bytes');
+  const observed = await f.activeRep.observeActiveRepForRecovery({ expectedOwnerId: 'account-a' });
+  await assert.rejects(
+    f.storage.clearLocalUserStateForRecovery(async marker => {
+      await f.activeRep.clearActiveRepForRecovery(observed, marker);
+      throw new Error('synthetic interruption after the rep clear');
+    }, { expectedOwnerId: 'account-a' }),
+    /synthetic interruption after the rep clear/,
+  );
+  assert.strictEqual(f.values.has(REP_KEY), false);
+  assert.ok([...f.values].some(([key, value]) => key.startsWith(REP_ARCHIVE) && value === raw));
+  assert.strictEqual(f.values.get(USER_STATE_KEY), 'primary bytes');
+  assert.ok(f.values.has(LOCAL_RECOVERY_PENDING_KEY));
+
+  const restarted = f.restart();
+  await assert.rejects(restarted.storage.loadUserState(), UnconfirmedLocalRecoveryError);
+  await assert.rejects(restarted.storage.saveUserState(f.state, 'account-a'), UnconfirmedLocalRecoveryError);
+  assert.strictEqual(f.values.get(USER_STATE_KEY), 'primary bytes');
+});
+
+test('the store-level recovery wrapper forwards the trusted owner', async () => {
+  const values = new Map<string, string>([[USER_STATE_KEY, JSON.stringify({ version: 2, state: { sessions: [], onboardingComplete: true }, ownerId: 'account-b' })]]);
+  const backend = {
+    getItem: async (key: string) => values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    removeItem: async (key: string) => { values.delete(key); },
+  };
+  const store = createUserStateStore(backend);
+  await assert.rejects(store.clearForRecovery(undefined, { expectedOwnerId: 'account-a' }), UnconfirmedLocalRecoveryError);
+  assert.ok(values.has(USER_STATE_KEY));
+  assert.strictEqual(values.has(LOCAL_RECOVERY_PENDING_KEY), false);
 });

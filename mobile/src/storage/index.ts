@@ -12,7 +12,7 @@ import {
 } from './userStateStore';
 
 export type { CacheOwner, LoadedUserState } from './userStateStore';
-export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, UserStateCacheConflictError } from './userStateStore';
+export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, isTerminalStorageError, UserStateCacheConflictError } from './userStateStore';
 
 function webStorage() {
   const storage = globalThis.localStorage;
@@ -107,9 +107,11 @@ export async function completeLocalAccountDeletion(freshState: UserState): Promi
  * the state queue so it may re-enter any storage export; it receives the durable
  * recovery marker, which is the authority an active-rep clear must present.
  *
- * The two queue turns are not one transaction: a writer in another runtime can
- * change storage between them. That outcome is detected at commit and reported
- * as `UnconfirmedLocalRecoveryError`, with the marker left in place.
+ * The two queue turns are not one transaction. A writer in another runtime that
+ * lands before commit is detected at the next read and reported as
+ * `UnconfirmedLocalRecoveryError`, with the marker left in place. A write that
+ * lands between the final read and a removal is not detectable: AsyncStorage has
+ * no compare-and-delete, so this is not cross-runtime atomicity.
  */
 export async function clearLocalUserStateForRecovery(
   clearRep?: (recoveryMarker: string) => Promise<void>,

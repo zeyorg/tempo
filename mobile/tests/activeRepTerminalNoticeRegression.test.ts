@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, UserStateCacheConflictError } from '../src/storage/userStateStore';
+import { isTerminalStorageError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, UserStateCacheConflictError } from '../src/storage/userStateStore';
 
 function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promise<boolean> = async () => false, beforeWrite: () => Promise<void> = async () => {}) {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
@@ -30,6 +30,7 @@ function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promi
     UnconfirmedAccountDeletionError,
     UnconfirmedLocalRecoveryError,
     UserStateCacheConflictError,
+    isTerminalStorageError,
   };
   // This evaluates only the checked-in AppRoot callback, never user input.
   const callbacks = new Function(...Object.keys(scope), code)(...Object.values(scope));

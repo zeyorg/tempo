@@ -4,8 +4,8 @@ import { PersistedActiveRep } from '../shared/lib/activeRepPersistence';
 import {
   assertNoPendingDeletion,
   ACCOUNT_RESET_PENDING_KEY,
+  isTerminalStorageError,
   LOCAL_RECOVERY_PENDING_KEY,
-  UnconfirmedAccountDeletionError,
   UnconfirmedLocalRecoveryError,
 } from './userStateStore';
 import { savePreservedCopy } from './preservedCopies';
@@ -99,14 +99,16 @@ export type ActiveRepReadStatus =
   | { kind: 'unreadable' }
   | { kind: 'readable'; rep: PersistedActiveRep };
 
-async function readActiveRepRaw(): Promise<string | null> {
-  return Platform.OS === 'web' ? getWebStorage().getItem(STORAGE_KEY) : AsyncStorage.getItem(STORAGE_KEY);
+async function readKey(key: string): Promise<string | null> {
+  return Platform.OS === 'web' ? getWebStorage().getItem(key) : AsyncStorage.getItem(key);
 }
 
-async function readLocalRecoveryMarker(): Promise<string | null> {
-  return Platform.OS === 'web'
-    ? getWebStorage().getItem(LOCAL_RECOVERY_PENDING_KEY)
-    : AsyncStorage.getItem(LOCAL_RECOVERY_PENDING_KEY);
+function readActiveRepRaw(): Promise<string | null> {
+  return readKey(STORAGE_KEY);
+}
+
+function readLocalRecoveryMarker(): Promise<string | null> {
+  return readKey(LOCAL_RECOVERY_PENDING_KEY);
 }
 
 async function readActiveRepFromStorage(): Promise<ActiveRepReadStatus> {
@@ -200,9 +202,7 @@ type OwnerCheck = () => boolean | Promise<boolean>;
 
 // Returns false only when a guard reports the owner changed after the deletion marker read.
 async function readPendingMarker(): Promise<string | null> {
-  return Platform.OS === 'web'
-    ? getWebStorage().getItem(ACCOUNT_RESET_PENDING_KEY)
-    : AsyncStorage.getItem(ACCOUNT_RESET_PENDING_KEY);
+  return readKey(ACCOUNT_RESET_PENDING_KEY);
 }
 
 async function ownerStillCurrent(isCurrentOwner: OwnerCheck): Promise<boolean> {
@@ -257,9 +257,7 @@ async function writeActiveRepWithRetry(data: PersistedActiveRep | null): Promise
       await writeActiveRep(data);
       return;
     } catch (error) {
-      if (error instanceof UnconfirmedAccountDeletionError
-        || error instanceof UnconfirmedLocalRecoveryError
-        || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (isTerminalStorageError(error) || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }
@@ -278,9 +276,7 @@ async function writeActiveRepForCurrentOwner(data: PersistedActiveRep, isCurrent
     try {
       return await writeActiveRep(data, isCurrentOwner);
     } catch (error) {
-      if (error instanceof UnconfirmedAccountDeletionError
-        || error instanceof UnconfirmedLocalRecoveryError
-        || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
+      if (isTerminalStorageError(error) || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
       await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
     }
   }
@@ -296,23 +292,41 @@ async function writeActiveRepForCurrentOwner(data: PersistedActiveRep, isCurrent
  */
 export interface ActiveRepRecoveryObservation {
   raw: string | null;
-  /** Parsed owner of the observed bytes, or null when there is no rep or no readable owner. */
+  /** Parsed owner of the observed bytes, or null when there is no rep or the owner is unknown. */
   ownerId: string | null;
   version: number;
+  /** Updated by `clearActiveRepForRecovery` so a repeated clear for the same observation is a no-op. */
   settled: 'pending' | 'cleared' | 'empty';
 }
 
-export function observeActiveRepForRecovery(): Promise<ActiveRepRecoveryObservation> {
+export interface ObserveActiveRepOptions {
+  /**
+   * Owner the recovery is authorized for. A readable rep owned by anyone else
+   * is refused before it can be archived or cleared. Unreadable bytes have no
+   * provable owner; they are still matched byte-for-byte before removal.
+   */
+  expectedOwnerId?: string | null;
+}
+
+export function observeActiveRepForRecovery(options: ObserveActiveRepOptions = {}): Promise<ActiveRepRecoveryObservation> {
   return serializeRep(async () => {
     const raw = await readActiveRepRaw();
+    let readable = false;
     let ownerId: string | null = null;
     if (raw !== null) {
       try {
         const parsed = JSON.parse(raw) as unknown;
-        if (isPersistedActiveRep(parsed)) ownerId = parsed.ownerId ?? 'legacy-unknown';
+        if (isPersistedActiveRep(parsed)) {
+          readable = true;
+          // Same normalization as readActiveRepFromStorage: undefined is legacy, null is local-only.
+          ownerId = parsed.ownerId === undefined ? 'legacy-unknown' : parsed.ownerId;
+        }
       } catch {
         // Unreadable bytes have no owner to preserve; they are still matched byte-for-byte.
       }
+    }
+    if (options.expectedOwnerId !== undefined && readable && ownerId !== options.expectedOwnerId) {
+      throw new UnconfirmedLocalRecoveryError();
     }
     return { raw, ownerId, version: repWriteVersion(), settled: raw === null ? 'empty' : 'pending' };
   });

@@ -17,6 +17,17 @@ export class UnconfirmedLocalRecoveryError extends Error {
 }
 
 /**
+ * Errors that must not be retried or papered over: the app shows support
+ * guidance and stops ordinary writes. Shared by the persistence barrier, the
+ * active-rep notice and both rep write loops so a new terminal class is added once.
+ */
+export function isTerminalStorageError(error: unknown): boolean {
+  return error instanceof UnconfirmedAccountDeletionError
+    || error instanceof UnconfirmedLocalRecoveryError
+    || error instanceof UserStateCacheConflictError;
+}
+
+/**
  * A source whose exact bytes are archived before recovery removes anything.
  * `ownerId` is the identity observed in the envelope at prepare time; `readable`
  * is false for bytes no envelope could be parsed from. Observations are only
@@ -1039,8 +1050,12 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     },
     async prepareRecovery(options: PrepareRecoveryOptions = {}): Promise<RecoverySnapshot> {
       if (cacheConflictError) throw cacheConflictError;
-      await refusePendingDeletion();
+      await refuseUnconfirmedRecovery();
+      // Read the account marker once and snapshot exactly what the preflight asserted.
+      // A separate read after the assertion let a marker appearing in that window be
+      // adopted and later deleted instead of aborting.
       const accountMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
+      assertNoPendingDeletion(accountMarker);
       const primaryRaw = await backend.getItem(USER_STATE_KEY);
       const primary = primaryRaw === null ? null : observeSource(USER_STATE_KEY, primaryRaw);
       // Trusted authority is checked before anything is written or archived.
@@ -1124,8 +1139,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       unreadableStateError = null;
       normalizationFailureRaw = null;
     },
-    async clearForRecovery(clearRep?: (recoveryMarker: string) => Promise<void>): Promise<void> {
-      const snapshot = await this.prepareRecovery();
+    async clearForRecovery(clearRep?: (recoveryMarker: string) => Promise<void>, options: PrepareRecoveryOptions = {}): Promise<void> {
+      const snapshot = await this.prepareRecovery(options);
       // The callback runs outside every queue; it may re-enter state or rep storage.
       if (clearRep) await clearRep(snapshot.marker);
       await this.finishRecovery(snapshot);

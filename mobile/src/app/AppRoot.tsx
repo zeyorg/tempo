@@ -76,8 +76,7 @@ import {
   saveUserState,
   subscribeLegacyBackupCreated,
   UnconfirmedAccountDeletionError,
-  UnconfirmedLocalRecoveryError,
-  UserStateCacheConflictError,
+  isTerminalStorageError,
   UnreadableUserStateError,
 } from '../storage';
 import { addLegacyItemsToAccount, completeLegacyBackupAdd } from '../shared/lib/legacyBackup';
@@ -620,9 +619,7 @@ function TempoApp() {
     };
   }, []);
   const showActiveRepWriteFailure = useCallback((error?: unknown) => {
-    const terminal = error instanceof UnconfirmedAccountDeletionError
-      || error instanceof UnconfirmedLocalRecoveryError
-      || error instanceof UserStateCacheConflictError;
+    const terminal = isTerminalStorageError(error);
     if (activeRepWriteNoticeShownRef.current && activeRepTerminalNoticeRef.current && !terminal) return;
     activeRepWriteNoticeShownRef.current = true;
     activeRepTerminalNoticeRef.current = terminal;
@@ -680,9 +677,7 @@ function TempoApp() {
   const resumeDeferredForOwnershipRef = useRef(false);
   const resumeFailureRetryCountRef = useRef(0);
   const [resumeRetryVersion, setResumeRetryVersion] = useState(0);
-  const persistenceBarrierRef = useRef(createPersistenceBarrier(error => error instanceof UnconfirmedAccountDeletionError
-    || error instanceof UnconfirmedLocalRecoveryError
-    || error instanceof UserStateCacheConflictError));
+  const persistenceBarrierRef = useRef(createPersistenceBarrier(isTerminalStorageError));
   // Read-only archive review: rows belong to one owner and are dropped once that owner is no longer current.
   const [archivedCopiesState, setArchivedCopiesState] = useState<{ ownerId: string; rows: { key: string; sessionCount: number }[] } | null>(null);
   const handleLoadArchivedCopies = useCallback(async () => {
