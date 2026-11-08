@@ -435,6 +435,10 @@ Default if no answer: keep the current design (option A), no prototype, the reco
 - TEM-331 (deletion): deferred. Deletion stays disabled. Reset and deletion paths still refuse while the conflict latch is set.
 - TEM-335 (architecture): option A (repair current storage). PowerSync prototype not approved; reopen only if PowerSync is evaluated.
 
+## Amendment (2026-11-08, TEM-326 verification pass)
+
+- `legacyReviewDialogState.ts`, its seven tests, and the unused `nextLegacyCopyReviewStep` helper were deleted in `cacf9ee`. A `git grep` at that commit found no consumer outside these files. This supersedes the 2026-11-06 default to leave the module unchanged. AppRoot implements busy tracking, coalesced re-lists, and owner-generation re-arming with refs, and the TEM-326 verification added regression tests for those paths.
+
 ## Still outside this session (needs explicit approval)
 
 - Linear status changes and comments. Independent verification record. Commit, push, PR (only after TEM-335 is done).

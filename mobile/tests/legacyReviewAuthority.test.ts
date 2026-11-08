@@ -359,6 +359,46 @@ test('a failed secondary-copy update displays its error only to the reviewing ow
   }
 });
 
+// TEM-326: a secondary copy that fails to keep must stay in front of the user. Advancing here
+// would hide the failure behind the next copy's prompt.
+test('a failed secondary Keep does not advance to the next copy', async () => {
+  const h = reviewHarness(false, false, true, false, 2);
+  let started!: () => void;
+  let reject!: (error: Error) => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const pending = new Promise<void>((_resolve, fail) => { reject = fail; });
+  h.onKeep(async () => { started(); await pending; });
+  await flushReview();
+  assert.strictEqual(h.dialogs[0].title, 'Another old copy');
+  h.press('Keep');
+  await entered;
+  reject(new Error('failed'));
+  await flushReview();
+  await flushReview();
+  assert.deepStrictEqual(h.dialogs.map(dialog => dialog.title), ['Another old copy', 'Could not update the old copies']);
+  assert.deepStrictEqual(h.calls, { saves: 0, keeps: 1, deletes: 0 });
+});
+
+// TEM-326: the same rule for a confirmed deletion, which has one more dialog in front of it.
+test('a failed secondary Delete does not advance to the next copy', async () => {
+  const h = reviewHarness(false, false, true, false, 2);
+  let started!: () => void;
+  let reject!: (error: Error) => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const pending = new Promise<void>((_resolve, fail) => { reject = fail; });
+  h.onDeleteCopy(async () => { started(); await pending; });
+  await flushReview();
+  h.press('Delete');
+  assert.strictEqual(h.dialogs[1].title, 'Delete this old copy?');
+  h.press('Delete');
+  await entered;
+  reject(new Error('failed'));
+  await flushReview();
+  await flushReview();
+  assert.deepStrictEqual(h.dialogs.map(dialog => dialog.title), ['Another old copy', 'Delete this old copy?', 'Could not update the old copies']);
+  assert.deepStrictEqual(h.calls, { saves: 0, keeps: 0, deletes: 1 });
+});
+
 test('a failed old-owner deletion does not display its error to the next owner', async () => {
   const h = reviewHarness(false, false, false, false, 0, true);
   let started!: () => void;

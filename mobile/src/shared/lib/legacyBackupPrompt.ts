@@ -116,12 +116,3 @@ export function buildLegacyCopyReview(entries: readonly LegacyCopyReviewEntry[])
   }
   return steps;
 }
-
-export function nextLegacyCopyReviewStep(
-  entries: readonly LegacyCopyReviewEntry[], key: string, action: LegacyCopyReviewAction,
-): LegacyCopyReviewStep | null {
-  const steps = buildLegacyCopyReview(entries);
-  const current = steps.findIndex(step => step.key === key);
-  if (current < 0 || !steps[current].options.some(option => option.action === action) || action === 'deleteAll' || action === 'later') return null;
-  return steps[current + 1] ?? null;
-}

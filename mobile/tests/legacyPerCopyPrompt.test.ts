@@ -1,6 +1,6 @@
 import type { LegacyBackup } from '../src/storage/legacyBackupStore';
 import { LEGACY_BACKUP_KEY } from '../src/storage/legacyBackupStore';
-import { buildLegacyCopyReview, nextLegacyCopyReviewStep } from '../src/shared/lib/legacyBackupPrompt';
+import { buildLegacyCopyReview } from '../src/shared/lib/legacyBackupPrompt';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -72,22 +72,9 @@ test('unreadable-only body explains deletion includes unreviewed copies', () => 
   const step = buildLegacyCopyReview([copy(2, null), copy(4)])[0];
   assert.ok(step.body.includes('Choose Keep my account only to delete all old copies from this phone, including any you have not reviewed.'));
 });
-test('later ends review without advancing to a pending copy', () => {
-  const entries = [copy(2, null), copy(4)];
-  assert.strictEqual(nextLegacyCopyReviewStep(entries, copy(2).key, 'later'), null);
-});
 test('input is not mutated', () => {
   const entries = [copy(0), copy(3), copy(7, null)];
   const before = JSON.stringify(entries);
   buildLegacyCopyReview(entries);
   assert.strictEqual(JSON.stringify(entries), before);
-});
-test('next step advances then ends', () => {
-  assert.strictEqual(typeof nextLegacyCopyReviewStep, 'function');
-  const entries = [copy(0), copy(3), copy(8)];
-  const steps = buildLegacyCopyReview(entries);
-  assert.deepStrictEqual(nextLegacyCopyReviewStep(entries, steps[0].key, 'add'), steps[1]);
-  assert.deepStrictEqual(nextLegacyCopyReviewStep(entries, steps[1].key, 'keep'), steps[2]);
-  assert.strictEqual(nextLegacyCopyReviewStep(entries, steps[2].key, 'delete'), null);
-  assert.strictEqual(nextLegacyCopyReviewStep(entries, steps[0].key, 'deleteAll'), null);
 });
