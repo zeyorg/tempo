@@ -1,6 +1,13 @@
-# TEM-325 — recovery archive retention decision (open)
+# TEM-325 — recovery archive retention decision
 
-Status: **open, owed to Zey.** No retention or removal policy is implemented. This file records the current behavior and the decision that is still needed; it does not decide it.
+Status: **decided 2026-11-08 by Zey — Option A: retain indefinitely.** Removal only through a future, separately approved and verified flow. No archive-removal code is part of TEM-325.
+
+## Decision
+
+- Unreadable and superseded recovery archives are kept indefinitely.
+- Nothing in the app deletes `tempo_user_state_archive`, `tempo_user_state_quarantine` archives, or `tempo_active_rep_archive`.
+- Any future expiry, size cap, bulk delete, or user-facing "delete archived copy" action requires its own approved design, ownership proof, confirmation UX, and tests. It is not implied by this decision.
+- TEM-331 (account deletion) and TEM-333 (release gate) may treat retention as the stated policy: account deletion must not remove these archives, and the release gate does not wait on a removal mechanism.
 
 ## What is retained today
 
@@ -15,18 +22,10 @@ Recovery archives are written with verified, exact bytes before any source is re
 - An archive is written and read back before its source is removed. A failed or unreadable archive aborts the recovery and leaves every source in place.
 - Recovery never deletes anything under `*_archive`. There is no expiry, size cap, bulk delete, or account-deletion hook that removes archives.
 - A durable marker (`tempo_local_recovery_pending`) makes an interrupted or ambiguous recovery fail closed on the next launch. Ordinary state and rep writes are refused while it exists, and the UI routes the refusal to the support notice, not to a retry loop.
-- `expectedOwnerId`, when supplied, refuses a readable primary or quarantine copy owned by anyone else before anything is written.
+- `expectedOwnerId`, when supplied, refuses a readable primary, quarantine copy, or active rep owned by anyone else before anything is written.
 
 ## What is not guaranteed (bounded claims)
 
-- The check-then-remove sequence is not atomic. AsyncStorage exposes no compare-and-delete, and same-origin web tabs share `localStorage` while running separate in-process queues. A writer in another runtime can land between the final check and the removal; that outcome is detected only if it also changes what the next read sees, and the marker stays on otherwise.
+- The check-then-remove sequence is not atomic. AsyncStorage exposes no compare-and-delete, and same-origin web tabs share `localStorage` while running separate in-process queues. A writer in another runtime can land between the final check and the removal; that window is not detectable and the marker stays on only when a later read sees a mismatch.
 - A pending marker after a failed recovery requires support. There is no self-service retry or reset, by design.
 - No mounted/native or device evidence exists for this path; it has no production caller today.
-
-## Decision owed to Zey
-
-1. How long should unreadable recovery archives be kept?
-2. Under what verified conditions may an archive be removed (or shown and deleted by the user)?
-3. Does that policy apply equally to account deletion (TEM-331) and to the iOS release gate (TEM-333)?
-
-Recommendation recorded in TEM-325: retain all archives until an explicit, verified retention and removal policy is approved, because removal is irreversible and the bytes are the only remaining copy. Existing temporary retention stays until then.

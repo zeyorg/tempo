@@ -59,3 +59,8 @@
 - Targeted confirmation review of `bbe9fef...c028162`: all six fix claims CONFIRMED; no regressions; one residual nit (duplicated reader) fixed in the follow-up.
 - Still not fixed by design: archive retention/removal policy (owner decision) and the "rep appears after an empty observation survives recovery" judgement call (nothing is deleted or misattributed).
 
+## 2026-11-08 — retention decided
+
+- Zey chose **Option A: retain recovery archives indefinitely**. Removal only through a future, separately approved and verified flow. `tasks/tem325-archive-retention-decision.md` updated from open to decided; no code change, AC5 satisfied by the recorded policy.
+- TEM-331 and TEM-333 may rely on retention as the stated policy: account deletion must not remove these archives, and the release gate does not wait on a removal mechanism.
+
