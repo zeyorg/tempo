@@ -84,7 +84,7 @@ import {
   saveUserState,
   subscribeLegacyBackupCreated,
   UnconfirmedAccountDeletionError,
-  UserStateCacheConflictError,
+  isTerminalStorageError,
   UnreadableUserStateError,
 } from '../storage';
 import { addLegacyItemsToAccount, completeLegacyBackupAdd } from '../shared/lib/legacyBackup';
@@ -642,7 +642,7 @@ function TempoApp() {
     };
   }, []);
   const showActiveRepWriteFailure = useCallback((error?: unknown) => {
-    const terminal = error instanceof UnconfirmedAccountDeletionError || error instanceof UserStateCacheConflictError;
+    const terminal = isTerminalStorageError(error);
     if (activeRepWriteNoticeShownRef.current && activeRepTerminalNoticeRef.current && !terminal) return;
     activeRepWriteNoticeShownRef.current = true;
     activeRepTerminalNoticeRef.current = terminal;
@@ -700,7 +700,7 @@ function TempoApp() {
   const resumeDeferredForOwnershipRef = useRef(false);
   const resumeFailureRetryCountRef = useRef(0);
   const [resumeRetryVersion, setResumeRetryVersion] = useState(0);
-  const persistenceBarrierRef = useRef(createPersistenceBarrier(error => error instanceof UnconfirmedAccountDeletionError || error instanceof UserStateCacheConflictError));
+  const persistenceBarrierRef = useRef(createPersistenceBarrier(isTerminalStorageError));
   const pendingPlanSavesRef = useRef(new Set<Promise<void>>());
   const persistenceRetryCountRef = useRef(0);
   const persistenceRetryMountedRef = useRef(true);

@@ -207,8 +207,9 @@ test('recovery clears the active rep without deadlocking and ordinary clears sti
   await f.rep.saveActiveRep(null);
   assert.strictEqual(f.values.has('tempo_active_rep'), false);
   f.values.set('tempo_active_rep', 'original rep');
+  const observed = await f.rep.observeActiveRepForRecovery();
   await Promise.race([
-    f.storage.clearLocalUserStateForRecovery(() => f.rep.saveActiveRep(null)),
+    f.storage.clearLocalUserStateForRecovery(marker => f.rep.clearActiveRepForRecovery(observed, marker)),
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error('recovery deadlocked')), 500)),
   ]);
   assert.strictEqual(f.values.has('tempo_active_rep'), false);

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { UnconfirmedAccountDeletionError, UserStateCacheConflictError } from '../src/storage/userStateStore';
+import { isTerminalStorageError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, UserStateCacheConflictError } from '../src/storage/userStateStore';
 
 function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promise<boolean> = async () => false, beforeWrite: () => Promise<void> = async () => {}) {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
@@ -28,7 +28,9 @@ function createNoticeHarness(errors: (Error | null)[], guardedWrite: () => Promi
     Alert: { alert: () => {} },
     console: { warn: () => {} },
     UnconfirmedAccountDeletionError,
+    UnconfirmedLocalRecoveryError,
     UserStateCacheConflictError,
+    isTerminalStorageError,
   };
   // This evaluates only the checked-in AppRoot callback, never user input.
   const callbacks = new Function(...Object.keys(scope), code)(...Object.values(scope));
@@ -59,6 +61,12 @@ test('a terminal background save failure shows the support notice instead of onl
 
 test('a cache conflict shows the terminal support notice instead of a retry', async () => {
   const harness = createNoticeHarness([new UserStateCacheConflictError('user-state cache changed during save')]);
+  await harness.writeActiveRepWithNotice({ version: 1 });
+  assert.deepStrictEqual(harness.notices, ['support']);
+});
+
+test('a recovery-marker refusal shows the terminal support notice instead of a retry', async () => {
+  const harness = createNoticeHarness([new UnconfirmedLocalRecoveryError()]);
   await harness.writeActiveRepWithNotice({ version: 1 });
   assert.deepStrictEqual(harness.notices, ['support']);
 });
