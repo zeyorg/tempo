@@ -4,17 +4,13 @@ import { isPremiumUser } from '../src/shared/lib/premium';
 declare const test: (name: string, fn: () => void) => void;
 
 test('an active RevenueCat premium entitlement grants Premium even when the plan choice is free', () => {
-  assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: 'free' }, true, false), true);
+  assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: 'free' }, true), true);
 });
 
-test('a stored paid plan choice does not grant Premium in a production profile', () => {
-  for (const choice of ['annual', 'monthly', 'weekly'] as const) {
-    assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: choice }, false, false), false);
+// TEM-297: the stored plan preference alone never grants Premium.
+test('a stored plan preference alone never grants Premium', () => {
+  for (const choice of ['annual', 'monthly', 'weekly', 'free', undefined] as const) {
+    assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: choice }, false), false);
   }
-});
-
-test('internal beta profiles keep their per-profile unlock while free profiles stay locked', () => {
-  assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: 'annual' }, false, true), true);
-  assert.strictEqual(isPremiumUser({ onboardingPaywallChoice: 'free' }, false, true), false);
-  assert.strictEqual(isPremiumUser(undefined, false, true), false);
+  assert.strictEqual(isPremiumUser(undefined, false), false);
 });

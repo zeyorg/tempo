@@ -10,8 +10,7 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
-        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "false"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
       },
       "channel": "development"
     },
@@ -23,8 +22,7 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
-        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "true"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
       },
       "channel": "preview"
     },
@@ -33,8 +31,7 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
-        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "false"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
       },
       "channel": "production"
     },
@@ -43,8 +40,7 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://spzhyejksfcwwzhxldjr.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo",
-        "EXPO_PUBLIC_BETA_PREMIUM_UNLOCK": "true"
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_vuNBvfKRt-2Pjg2s88I9cA_RQ6x6Lqo"
       },
       "channel": "beta"
     }

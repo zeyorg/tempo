@@ -250,19 +250,19 @@ test('RevenueCat restore distinguishes an active entitlement from no purchases',
 test('RevenueCat customer info reads the active Tempo entitlement', async () => {
   const { sdk } = fakeSdk({ active: true });
   const billing = createRevenueCatBilling(async () => sdk);
-  assert.strictEqual(await billing.getPremium('user-a'), true);
-  assert.strictEqual(await billing.getPremium('user-a'), true);
+  assert.strictEqual(await billing.getPremium('user-a'), 'active');
+  assert.strictEqual(await billing.getPremium('user-a'), 'active');
 });
 
 test('offline, RevenueCat already holds this account: Premium is read from its cache without a login', async () => {
   const { sdk, calls } = fakeSdk({ active: true, loginError: true, appUserId: 'user-a' });
-  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), true);
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), 'active');
   assert.ok(!calls.some(call => call.startsWith('logIn')));
 });
 
 test('offline, RevenueCat holds a different account: Premium stays off for this account', async () => {
   const { sdk } = fakeSdk({ active: true, loginError: true, appUserId: 'user-b' });
-  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), false);
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), 'inactive');
 });
 
 test('a purchase that fails on the network reports a retryable error and grants no Premium', async () => {
@@ -306,10 +306,10 @@ test('signing out or switching accounts never carries Premium over to the next a
   } as unknown as RevenueCatSdk;
   const billing = createRevenueCatBilling(async () => sdk);
 
-  assert.strictEqual(await billing.getPremium('user-a'), true);
-  assert.strictEqual(await billing.getPremium(null), false);
-  assert.strictEqual(await billing.getPremium('user-b'), false);
-  assert.strictEqual(await billing.getPremium('user-a'), true);
+  assert.strictEqual(await billing.getPremium('user-a'), 'active');
+  assert.strictEqual(await billing.getPremium(null), 'inactive');
+  assert.strictEqual(await billing.getPremium('user-b'), 'inactive');
+  assert.strictEqual(await billing.getPremium('user-a'), 'active');
 });
 
 test('renewing trial reminder terms use the matching RevenueCat product price and expiry', () => {
@@ -443,4 +443,10 @@ test('a cancelled trial exposes its end date only when the store reports one', (
     entitlements: { active: { tempo_premium: { isActive: true, periodType: 'NORMAL', willRenew: false, expirationDateMillis: Date.parse('2026-07-22T10:00:00.000Z') } } },
   } as unknown as CustomerInfo;
   assert.strictEqual(cancelledTrialEndsAt(cancelledPaidPeriod), null, 'a cancelled paid period is not a trial');
+});
+
+test('an entitlement check RevenueCat cannot answer reports unknown, never active or inactive', async () => {
+  const { sdk } = fakeSdk({ active: true });
+  sdk.getCustomerInfo = async () => { throw { code: '10' }; };
+  assert.strictEqual(await createRevenueCatBilling(async () => sdk).getPremium('user-a'), 'unknown');
 });

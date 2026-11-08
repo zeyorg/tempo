@@ -4,7 +4,6 @@ const root = __dirname;
 function replace(name, old, value) { const file = path.join(root, name); const text = fs.readFileSync(file, 'utf8'); if (!text.includes(old)) throw Error('missing ' + name + ': ' + old); fs.writeFileSync(file, text.replace(old, value)); }
 replace('package.json', '"main": "expo/AppEntry"', '"main": "scratch-entry.js"');
 fs.writeFileSync(path.join(root, 'scratch-entry.js'), "import registerRootComponent from 'expo/src/launch/registerRootComponent';\nimport App from './App';\nregisterRootComponent(App);\n");
-replace('tests/playwright.config.ts', "webServerEnv.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK = 'true';", "webServerEnv.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK = 'false';");
 replace('src/supabase/client.ts', 'export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);', 'export const isSupabaseConfigured = true;');
 fs.appendFileSync(path.join(root, 'src/supabase/client.ts'), `\n(supabase.auth as any).getUser = async () => ({data:{user:null},error:null});\n(supabase.auth as any).getSession = async () => ({data:{session:null},error:null});\n(supabase.auth as any).onAuthStateChange = () => ({data:{subscription:{unsubscribe:()=>{}}}});\nconsole.log('REMINDER_MOUNT_SENTINEL_4HX8');\n`);
 const app = path.join(root, 'src/app/AppRoot.tsx');

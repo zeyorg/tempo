@@ -13,7 +13,6 @@ import { motion, useReducedMotionPreference } from '../lib/motion';
 import {
   PaywallPlan,
   PaywallPlanOption,
-  PAYWALL_LIVE,
   PAYWALL_PLAN_OPTIONS,
   PAYWALL_TRIAL,
   getPlanFinePrint,
@@ -209,13 +208,12 @@ export function PaywallView({
   const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
   const copy = getPaywallPresentationCopy(
-    PAYWALL_LIVE,
     PAYWALL_TRIAL.trialDays,
     selectedOffer?.trialEligible,
     revenueCatPlanDetails?.weekly?.trialEligible,
   );
-  const canPurchase = PAYWALL_LIVE || Boolean(selectedOffer?.localizedPrice);
-  const canRetryPrice = !PAYWALL_LIVE && revenueCatPlanDetails !== undefined && !selectedOffer?.localizedPrice;
+  const canPurchase = Boolean(selectedOffer?.localizedPrice);
+  const canRetryPrice = revenueCatPlanDetails !== undefined && !selectedOffer?.localizedPrice;
 
   return (
     <View className="flex-1 bg-paper">
@@ -268,7 +266,7 @@ export function PaywallView({
         <Text className="mt-1 text-ink-mute" style={{ fontSize: compact ? 15 : 16, lineHeight: compact ? 21 : 23 }}>
           {PREMIUM_GATE_SUBHEAD}
         </Text>
-        {(PAYWALL_LIVE || selectedOffer?.trialEligible) && (
+        {selectedOffer?.trialEligible && (
           <View className={`${compact ? 'mt-2 py-2' : 'mt-3 py-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4`}>
             <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
             <Text className="text-sm font-bold text-sage">{copy.trialBadge}</Text>
@@ -301,10 +299,8 @@ export function PaywallView({
             <PlanRow
               plan={{
                 ...PAYWALL_PLAN_OPTIONS[planId],
-                badge: PAYWALL_LIVE ? undefined : PAYWALL_PLAN_OPTIONS[planId].badge,
-                primaryPrice: PAYWALL_LIVE ? 'Free' : revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
-                primaryCadence: PAYWALL_LIVE ? '' : PAYWALL_PLAN_OPTIONS[planId].primaryCadence,
-                billing: PAYWALL_LIVE ? 'Free during beta' : revenueCatPlanDetails?.[planId]
+                primaryPrice: revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—',
+                billing: revenueCatPlanDetails?.[planId]
                   ? PAYWALL_PLAN_OPTIONS[planId].billing
                   : revenueCatPlanDetails === undefined ? 'Loading App Store price…' : 'App Store price unavailable',
               }}
@@ -337,7 +333,6 @@ export function PaywallView({
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
         <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 0 }} nestedScrollEnabled>
-        {PAYWALL_LIVE && <Text className="mb-1 text-center text-xs text-ink-mute">{copy.priceSubline}</Text>}
         <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
         </Text>

@@ -4,7 +4,6 @@ const configPath = require.resolve('./playwright.config.ts');
 
 test('Playwright Expo server disables dotenv auto-loading', () => {
   assert.strictEqual(config.webServer.env.EXPO_NO_DOTENV, '1');
-  assert.strictEqual(config.webServer.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK, 'true');
 });
 
 test('Playwright Expo server clears inherited EXPO_PUBLIC values', () => {
@@ -19,7 +18,6 @@ test('Playwright Expo server clears inherited EXPO_PUBLIC values', () => {
     const reloadedConfig = reloadedModule.default ?? reloadedModule;
     assert.strictEqual(reloadedConfig.webServer.env[canaryName], '');
     assert.strictEqual(reloadedConfig.webServer.env.EXPO_NO_DOTENV, '1');
-    assert.strictEqual(reloadedConfig.webServer.env.EXPO_PUBLIC_BETA_PREMIUM_UNLOCK, 'true');
   } finally {
     if (previousValue === undefined) delete process.env[canaryName];
     else process.env[canaryName] = previousValue;

@@ -68,7 +68,7 @@ function reviewHarness(mismatchedPrimary = false, removeMismatchGuard = false, k
   const observerScope = {
     authIdentityResolvedRef, authenticatedOwnerIdRef, revenueCatAccountGenerationRef, activeRepGenerationRef,
     refreshRevenueCatEntitlement: () => Promise.resolve(), setRevenueCatEntitlement: () => {},
-    setRevenueCatPlanDetails: () => {}, setActiveRepGenerationVersion: () => {}, PAYWALL_LIVE: false,
+    setRevenueCatPlanDetails: () => {}, setActiveRepGenerationVersion: () => {},
   };
   const observerJs = ts.transpile(`return (${observer.getText(ast)});`);
   // Only the local application callback is evaluated; test inputs are not executable source.

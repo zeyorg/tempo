@@ -62,7 +62,6 @@ test('paywall keeps the preview before plans and the disclosure with the purchas
   assert.ok(previewIndex < plansIndex);
   assert.ok(!source.includes('!compact && <View'));
   assert.ok(!source.includes('compact && <View className="mt-3">'));
-  assert.ok(!source.includes('plan={PAYWALL_LIVE ? PAYWALL_PLAN_OPTIONS[planId]'));
   assert.ok(source.includes('style={{ flex: 1, minHeight: 0 }}'));
   assert.ok(source.indexOf('</ScrollView>') < source.indexOf('<PaywallContinueButton', plansIndex));
   assert.ok(source.includes("revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
@@ -95,13 +94,8 @@ test('purchase review sheet says the plan renews automatically', () => {
   assert.ok(!source.includes('is billed today at ${priceLabel}. Cancel anytime.'));
 });
 
-test('beta confirmation avoids promising future pricing notices', () => {
+test('onboarding confirmation has no beta-only free access copy (TEM-297)', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/screens/OnboardingScreen.tsx'), 'utf8');
-  const betaStart = source.indexOf('const betaBeats = [');
-  const trialStart = source.indexOf('const trialBeats = [', betaStart);
-
-  assert.ok(betaStart >= 0 && trialStart > betaStart, 'beta beats should be present before trial beats');
-  const betaCopy = source.slice(betaStart, trialStart);
-  assert.ok(betaCopy.includes('Billing is not switched on, so you are never charged.'));
-  assert.doesNotMatch(betaCopy, /We will tell you well before anything costs money\./);
+  assert.ok(!source.includes('betaBeats'));
+  assert.doesNotMatch(source, /free while Tempo is in beta|never charged/i);
 });

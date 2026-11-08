@@ -737,9 +737,7 @@ test('starting a past plan today completes its original occurrence, not today’
   });
 });
 
-test('free non-beta users can plan one-offs and edit existing series but cannot add recurrence', async ({ page }) => {
-  const betaUnlock = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PLAYWRIGHT_BETA_PREMIUM_UNLOCK;
-  test.skip(betaUnlock !== 'false', 'run with PLAYWRIGHT_BETA_PREMIUM_UNLOCK=false');
+test('free users can plan one-offs and edit existing series but cannot add recurrence', async ({ page }) => {
   await seedExistingSeries(page);
   await openReps(page);
 

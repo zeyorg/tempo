@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PAYWALL_LIVE, PaywallPlan } from '../constants/paywall';
+import { PaywallPlan } from '../constants/paywall';
 import { PaywallView } from './PaywallView';
 import { COLORS } from '../lib/colors';
 import { type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../../modules/revenueCat';
@@ -57,8 +57,7 @@ export function UpgradePaywallSheet({
       return;
     }
     setBusy(true);
-    const retryingPrice = !PAYWALL_LIVE
-      && revenueCatPlanDetails !== undefined
+    const retryingPrice = revenueCatPlanDetails !== undefined
       && !revenueCatPlanDetails?.[selectedPlan]?.localizedPrice;
     setBillingStatus({ status: retryingPrice ? 'refreshing_prices' : 'purchasing' });
     try {

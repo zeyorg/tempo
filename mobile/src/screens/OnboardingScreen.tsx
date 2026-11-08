@@ -18,7 +18,7 @@ import { formatClock } from '../shared/lib/dateTime';
 import { fireHaptic } from '../shared/lib/haptics';
 import { ONBOARDING_STEP_IDS } from '../shared/constants/posthog';
 import { durationBucket, track } from '../shared/lib/posthog';
-import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_LIVE, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
+import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -279,13 +279,12 @@ export function Onboarding({
   const [selectedPlan, setSelectedPlan] = useState<PaywallPlan>('annual');
   const selectedPlanOffer = revenueCatPlanDetails?.[selectedPlan];
   const paywallCopy = getPaywallPresentationCopy(
-    PAYWALL_LIVE,
     PAYWALL_TRIAL.trialDays,
     selectedPlanOffer?.trialEligible,
     revenueCatPlanDetails?.weekly?.trialEligible,
   );
-  const canPurchaseSelectedPlan = PAYWALL_LIVE || Boolean(selectedPlanOffer?.localizedPrice);
-  const canRetrySelectedPrice = !PAYWALL_LIVE && revenueCatPlanDetails !== undefined && !selectedPlanOffer?.localizedPrice;
+  const canPurchaseSelectedPlan = Boolean(selectedPlanOffer?.localizedPrice);
+  const canRetrySelectedPrice = revenueCatPlanDetails !== undefined && !selectedPlanOffer?.localizedPrice;
   const [showTrialConfirmation, setShowTrialConfirmation] = useState(false);
   const [billingStatus, setBillingStatus] = useState<RevenueCatOperationState>(null);
   const billingActionInProgressRef = useRef(false);
@@ -461,10 +460,6 @@ export function Onboarding({
   };
 
   const handleAcceptTrialConfirmation = async () => {
-    if (PAYWALL_LIVE) {
-      complete(selectedPlan);
-      return;
-    }
     if (billingActionInProgressRef.current) return;
     if (!onUpgrade) {
       setBillingStatus({ status: 'error', message: 'Purchases are unavailable right now. Please try again later.' });
@@ -787,7 +782,7 @@ export function Onboarding({
         revenueCatPlanDetails={revenueCatPlanDetails}
         onContinueFree={handleExitDrawerFree}
         onReturnToPlans={handleExitDrawerReturnToPlans}
-        onChooseWeekly={PAYWALL_LIVE || revenueCatPlanDetails?.weekly?.localizedPrice ? handleExitDrawerWeekly : undefined}
+        onChooseWeekly={revenueCatPlanDetails?.weekly?.localizedPrice ? handleExitDrawerWeekly : undefined}
       />
     )}
     </View>
@@ -1083,14 +1078,11 @@ function PaywallExitDrawer({
   const weeklyOffer = revenueCatPlanDetails?.weekly;
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
   const copy = getPaywallPresentationCopy(
-    PAYWALL_LIVE,
     PAYWALL_TRIAL.trialDays,
     selectedOffer?.trialEligible,
     weeklyOffer?.trialEligible,
   );
-  const weeklyBilling = PAYWALL_LIVE
-    ? weeklyPlan.billing
-    : weeklyOffer?.localizedPrice ? getPlanPriceLabel('weekly', weeklyOffer.localizedPrice) : 'App Store price unavailable';
+  const weeklyBilling = weeklyOffer?.localizedPrice ? getPlanPriceLabel('weekly', weeklyOffer.localizedPrice) : 'App Store price unavailable';
 
   return (
     <DraggableSheet
@@ -1144,9 +1136,9 @@ function PaywallExitDrawer({
               </View>
               <View className="items-end">
                 <Text className="text-xl text-sage" style={{ fontFamily: DISPLAY_FONT_BOLD, fontVariant: ['tabular-nums'] }}>
-                  {PAYWALL_LIVE ? 'Free' : weeklyOffer?.localizedPrice ?? '—'}
+                  {weeklyOffer?.localizedPrice ?? '—'}
                 </Text>
-                {!PAYWALL_LIVE && <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>}
+                <Text className="-mt-1 text-xs text-ink-faint">{weeklyPlan.primaryCadence}</Text>
               </View>
             </View>
           </MotionPressable>
@@ -1208,18 +1200,14 @@ function TrialConfirmationStep({
   const priceLabel = selectedOffer?.localizedPrice
     ? getPlanPriceLabel(selectedPlan, selectedOffer.localizedPrice)
     : 'App Store price unavailable';
-  const noChargeToday = PAYWALL_LIVE || trialEligible;
+  const noChargeToday = trialEligible;
   const billingDate = formatPaywallDate(getBillingDate());
   const copy = getPaywallPresentationCopy(
-    PAYWALL_LIVE,
     PAYWALL_TRIAL.trialDays,
     trialEligible,
     revenueCatPlanDetails?.weekly?.trialEligible,
   );
 
-  // While PAYWALL_LIVE is true there is no trial clock and no billing date, so
-  // the countdown timeline would name a charge that never arrives. Show what
-  // actually happens instead.
   const reminderDate = formatPaywallDate(getReminderDate());
   const reminderBeat = {
     icon: Bell,
@@ -1231,7 +1219,7 @@ function TrialConfirmationStep({
   const [reminderAllowed, setReminderAllowed] = useState(false);
   // Asked when the trial sheet opens. The reminder row shows only if iOS allows notifications.
   useEffect(() => {
-    if (!trialEligible || PAYWALL_LIVE) return;
+    if (!trialEligible) return;
     let active = true;
     void requestNotificationPermission().then(granted => {
       if (active) setReminderAllowed(granted);
@@ -1240,23 +1228,6 @@ function TrialConfirmationStep({
       active = false;
     };
   }, [trialEligible]);
-  const betaBeats = [
-    {
-      icon: Check,
-      label: 'Today',
-      title: 'Everything unlocks',
-      detail: 'Full Premium access, free while Tempo is in beta.',
-      color: SAGE,
-    },
-    {
-      icon: Bell,
-      label: 'No card',
-      title: 'Nothing to pay',
-      detail: 'Billing is not switched on, so you are never charged.',
-      color: CLAY,
-    },
-  ];
-
   const trialBeats = [
     {
       icon: Check,
@@ -1292,7 +1263,7 @@ function TrialConfirmationStep({
     },
   ];
 
-  const beats = PAYWALL_LIVE ? betaBeats : trialEligible ? trialBeats : purchaseBeats;
+  const beats = trialEligible ? trialBeats : purchaseBeats;
 
   return (
     <View className={`${compact ? 'pt-1' : 'pt-2'}`}>

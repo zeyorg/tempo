@@ -46,7 +46,6 @@ test('predicted escape route opens a sheet that drags down to dismiss', async ({
 });
 
 test('locked category label sits close to its card', async ({ page }) => {
-  test.skip(process.env.PLAYWRIGHT_BETA_PREMIUM_UNLOCK !== 'false', 'Requires Premium unlock disabled');
   await openPlanRep(page);
   const label = page.getByText('Category', { exact: true });
   const card = page.getByRole('button', { name: 'Unlock rep categories with Premium', exact: true });
