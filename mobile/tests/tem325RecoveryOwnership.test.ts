@@ -373,6 +373,25 @@ test('restart after the rep clear but before state finish stays fail-closed', as
   assert.strictEqual(f.values.get(USER_STATE_KEY), 'primary bytes');
 });
 
+test('a legacy rep has no provable owner and follows the state owner policy', async () => {
+  const legacy = JSON.stringify({ ...rep('account-a'), ownerId: undefined });
+  const guest = fixture();
+  guest.values.set(REP_KEY, legacy);
+  const observed = await guest.activeRep.observeActiveRepForRecovery({ expectedOwnerId: null });
+  assert.strictEqual(observed.ownerId, null);
+  await assert.rejects(
+    guest.activeRep.clearActiveRepForRecovery(observed, 'no-marker'),
+    UnconfirmedLocalRecoveryError,
+  );
+
+  const account = fixture();
+  account.values.set(REP_KEY, legacy);
+  await assert.rejects(
+    account.activeRep.observeActiveRepForRecovery({ expectedOwnerId: 'account-a' }),
+    UnconfirmedLocalRecoveryError,
+  );
+});
+
 test('the store-level recovery wrapper forwards the trusted owner', async () => {
   const values = new Map<string, string>([[USER_STATE_KEY, JSON.stringify({ version: 2, state: { sessions: [], onboardingComplete: true }, ownerId: 'account-b' })]]);
   const backend = {

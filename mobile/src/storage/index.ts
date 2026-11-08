@@ -106,6 +106,8 @@ export async function completeLocalAccountDeletion(freshState: UserState): Promi
  * in-process state generation still match. The optional callback runs outside
  * the state queue so it may re-enter any storage export; it receives the durable
  * recovery marker, which is the authority an active-rep clear must present.
+ * When `expectedOwnerId` is supplied, the callback must pass the same value to
+ * `observeActiveRepForRecovery` so the rep and the state share one authority.
  *
  * The two queue turns are not one transaction. A writer in another runtime that
  * lands before commit is detected at the next read and reported as

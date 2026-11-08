@@ -150,7 +150,7 @@ function isReadableActiveRepRaw(raw: string): boolean {
 
 function activeRepBackend() {
   return {
-    getItem: async (key: string) => Platform.OS === 'web' ? getWebStorage().getItem(key) : AsyncStorage.getItem(key),
+    getItem: readKey,
     setItem: async (key: string, value: string) => {
       if (Platform.OS === 'web') getWebStorage().setItem(key, value);
       else await AsyncStorage.setItem(key, value);
@@ -318,8 +318,9 @@ export function observeActiveRepForRecovery(options: ObserveActiveRepOptions = {
         const parsed = JSON.parse(raw) as unknown;
         if (isPersistedActiveRep(parsed)) {
           readable = true;
-          // Same normalization as readActiveRepFromStorage: undefined is legacy, null is local-only.
-          ownerId = parsed.ownerId === undefined ? 'legacy-unknown' : parsed.ownerId;
+          // Match observeSource() in userStateStore: a legacy record has no provable
+          // owner, so it compares as null rather than as a distinct sentinel.
+          ownerId = parsed.ownerId ?? null;
         }
       } catch {
         // Unreadable bytes have no owner to preserve; they are still matched byte-for-byte.
