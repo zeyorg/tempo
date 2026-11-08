@@ -14,6 +14,7 @@ import {
 } from '../src/storage/userStateStore';
 import type { PlannedRep, UserState } from '../src/shared/types';
 import { createCloudSyncAuthorization, isCurrentAuthorizedUser } from '../src/supabase/cloudSyncAuthorization';
+import { awaitPendingPlanSaves } from '../src/shared/lib/pendingPlanSaves';
 import { mergeState } from '../src/supabase/merge';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -252,6 +253,7 @@ function createAccountHarness() {
     UnreadableUserStateError,
     setUnreadableUserStateError: () => {},
     incomingPrimaryWriteRef: { current: null },
+    awaitPendingPlanSaves,
     getSyncUserId: async () => session.userId,
     setUserState: setUserStateAndRef,
     // In React the remote setter updates state and the following commit refreshes the ref.

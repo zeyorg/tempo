@@ -34,6 +34,7 @@ import { getPendingReminderCancellation, hasPendingReminderCancellationInMemory,
 import { isReminderOwnerCurrent, ReminderOwnerSnapshot } from '../shared/lib/reminderOwnership';
 import { createPlannedRep, editPlannedRep, migratePlannedRepCategoryNames, removePlannedRep, type PlannedRepInput } from '../shared/lib/plannedReps';
 import { completePlanEditorSave, getPlanStartSetup, type PlanDraftValues } from '../shared/lib/planEditor';
+import { awaitPendingPlanSaves } from '../shared/lib/pendingPlanSaves';
 import { confirmDestructive } from '../shared/lib/confirmDestructive';
 import type { PlanCalendarEntry } from '../shared/lib/repsCalendar';
 import { createCalendarSelectionStore } from '../shared/lib/calendarSelectionStore';
@@ -1968,13 +1969,10 @@ function TempoApp() {
 
   const commitCloudOwnerChange = useCallback(async (userId: string, commit: () => boolean, nextState: UserState) => {
     const previousOwner = ownerIdRef.current;
-    // A plan save can enqueue its durability repair only after the write it
-    // follows settles. Adopting another owner before those settle would let
-    // that repair land against the incoming account's cache.
-    if (pendingPlanSavesRef.current.size > 0) {
-      await Promise.all(Array.from(pendingPlanSavesRef.current));
-      if (ownerIdRef.current !== previousOwner) return;
-    }
+    // Adopting another owner before in-flight plan repairs settle would let
+    // one land against the incoming account's cache.
+    await awaitPendingPlanSaves(pendingPlanSavesRef.current);
+    if (ownerIdRef.current !== previousOwner) return;
     let incomingPrimaryAttempted = false;
     const barrier = persistenceBarrierRef.current;
     if (barrier.hasRetainedFailure() || !await barrier.runExact(async () => {})) {
@@ -2280,10 +2278,8 @@ function TempoApp() {
     // The old owner's plan saves may enqueue a repair only after an earlier
     // write completes. Wait for those repairs before the adoption commit so a
     // queued repair can never land against the incoming account's cache.
-    if (pendingPlanSavesRef.current.size > 0) {
-      await Promise.all(Array.from(pendingPlanSavesRef.current));
-      if (isAccountBoundaryInProgress() || signInTokenRef.current !== token || authFlowGenerationRef.current !== currentAuthFlowToken) return false;
-    }
+    await awaitPendingPlanSaves(pendingPlanSavesRef.current);
+    if (isAccountBoundaryInProgress() || signInTokenRef.current !== token || authFlowGenerationRef.current !== currentAuthFlowToken) return false;
     // A retained failed save must be retried and completed before adoption:
     // otherwise the sign-in is rolled back even though a retry would have
     // persisted the outgoing account's edit under its own owner.

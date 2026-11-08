@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { commitOwnerChangeAfterCleanup, createCloudSyncAuthorization } from '../src/supabase/cloudSyncAuthorization';
 import { mergeState as mergeSignInState } from '../src/supabase/merge';
 import { createPersistenceBarrier } from '../src/shared/lib/persistenceBarrier';
+import { awaitPendingPlanSaves } from '../src/shared/lib/pendingPlanSaves';
 import { createRepSaveHarness } from './repSaveHarness';
 import { hydrateUserStateForApp } from '../src/shared/lib/userStateHydration';
 import {
@@ -349,6 +350,7 @@ function createHarness(options: Options = {}): any {
     cancelTrialReminderAfterAccountChange: noop,
     persistenceBarrierRef: refs.persistenceBarrierRef,
     pendingPlanSavesRef: refs.pendingPlanSavesRef,
+    awaitPendingPlanSaves,
     ownerIdRef: refs.ownerIdRef,
     userStateRef: refs.userStateRef,
     archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),
@@ -387,6 +389,7 @@ function createHarness(options: Options = {}): any {
     isAccountBoundaryInProgress,
     signInTokenRef: refs.signInTokenRef,
     pendingPlanSavesRef: refs.pendingPlanSavesRef,
+    awaitPendingPlanSaves,
     incomingPrimaryWriteRef: refs.incomingPrimaryWriteRef,
     getSyncUserId,
     console: { warn: (...args: unknown[]) => events.push(`warn:${args.map(a => (a instanceof Error ? a.message : String(a))).join(' ')}`) },
