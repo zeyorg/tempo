@@ -1133,3 +1133,21 @@ test('a full consent, screen, event and reset flow never calls identify', async 
   await mod.setAnalyticsConsent(false);
   assert.strictEqual(clients[0].identifyCalls, 0);
 });
+
+test('an auth ID canary never reaches the SDK identity or any captured payload (TEM-298)', async () => {
+  const authId = 'CANARY_AUTH_ID_0c5e';
+  const { mod, clients, mappingWrites } = loadAnalytics({ key: 'phc_test_key', ownerId: authId });
+  await mod.setAnalyticsConsent(true);
+  // The auth ID only goes to the private mapping writer, never to PostHog.
+  assert.strictEqual(mappingWrites[0].userId, authId);
+  const client = clients[0];
+  assert.ok(!client.getDistinctId().includes(authId));
+  assert.ok(!JSON.stringify(client.sdkOptions).includes(authId));
+  mod.track('rep_saved', { outcome: 'returned', countable: true, duration_bucket: '300-899s', urge_count_bucket: '1' });
+  mod.trackScreen('timer');
+  mod.captureAnalyticsException(new Error(`failed for ${authId}`));
+  client.capture('$exception', { $exception_list: [{ type: 'Error', value: authId }], $user_id: authId, distinct_id: authId });
+  assert.strictEqual(client.sent.length, 4);
+  assert.ok(!JSON.stringify(client.sent).includes(authId));
+  assert.strictEqual(client.identifyCalls, 0);
+});
