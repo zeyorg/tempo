@@ -1,0 +1,35 @@
+# TEM-325 checkpoint (append-only)
+
+## 2026-11-08 — resume pass start
+
+- Linear TEM-325 observed: In Progress, Urgent, labels `ready-for-agent` + `Bug`. Blocks TEM-331/332/333. TEM-326 owns per-copy review UI and is Backlog. TEM-335 is Done and owns the account/offline architecture decision.
+- Worktree `C:\Users\ZEY\.t3\worktrees\tempo\t3-6aa7ad58`, branch `t3/tem-325`, HEAD `780b6b0` (= `origin/main`).
+- Dirty paths preserved as authorized: `mobile/src/storage/activeRep.ts`, `mobile/src/storage/userStateStore.ts`, `mobile/src/storage/repCoordination.ts`, `tasks/tem325-handoff-2026-11-07.md`.
+- Handoff read in full. Open gaps confirmed by inspection: `repWriteVersion()` unused, active-rep writes ignore `LOCAL_RECOVERY_PENDING_KEY`, index-level recovery holds `serializeStorage` across the rep callback, snapshot has no owner provenance.
+- Owner approvals in force: 2026-11-03 conditional clear of the original timer; 2026-11-06 removal of two test-only callback scenarios and replacement of the deletion-preflight test with an app-sequencing check. Archives retained; no retention policy invented.
+- Next: baseline the focused recovery tests against the current dirty diff, then implement.
+
+## 2026-11-08 — implementation pass 1
+
+- Focused baseline before edits (recovery rep/boundary/storage/preserved copies/deletion preservation/partial reset/user state store): 114/114 with the repaired partial-reset fixture; the new ownership tests did not exist yet.
+- `mobile/src/storage/activeRep.ts`
+  - `writeActiveRep` now refuses every ordinary write while `tempo_local_recovery_pending` exists (`UnconfirmedLocalRecoveryError`) and checks that fence before `noteRepWriteAttempt()`, so a refused write cannot invalidate a recovery observation.
+  - `UnconfirmedLocalRecoveryError` is non-retryable in both write loops.
+  - Added `observeActiveRepForRecovery()` (raw bytes, parsed owner, in-process write version) and `clearActiveRepForRecovery(observed, recoveryMarker)`: archives the exact observed bytes, rechecks bytes + version + marker, removes only the observed rep, and throws on any mismatch.
+- `mobile/src/storage/userStateStore.ts`
+  - Recovery snapshot now records `{ key, raw, readable, ownerId }` provenance for the primary, every quarantine copy and every archive copy.
+  - `prepareRecovery({ expectedOwnerId })` refuses a readable primary or quarantine copy owned by anyone else, before writing or archiving anything.
+  - `finishRecovery` re-derives each recorded owner from the bytes present at commit and fails closed on any disagreement.
+  - `clearForRecovery`/callback now receives the durable recovery marker.
+- `mobile/src/storage/index.ts`
+  - `clearLocalUserStateForRecovery(clearRep?, options?)` runs prepare and finish in separate `serializeStorage` turns; the callback runs outside every queue, so re-entry cannot deadlock. Unrelated loads are still never blocked.
+- `mobile/src/app/AppRoot.tsx` — `UnconfirmedLocalRecoveryError` is terminal: support notice instead of an endless retry.
+- Tests: adapted the two callback call sites to the marker-bound conditional clear; retargeted the partial-reset failure injection to the primary removal because recovery no longer removes an account marker it did not observe. Added `mobile/tests/tem325RecoveryOwnership.test.ts` (12 tests): replacement owner rep, ABA, fence, stale marker, callback re-entry, interruption + restart, state write between phases, expected-owner refusal for primary and quarantine, and a commit-time primary replacement.
+- `npm run lint` and `npm run typecheck:tests` pass after the change.
+
+## 2026-11-08 — remains
+
+- Run the full `npm test` suite, the rate-tag harness and the ErrorBoundary/preservation tests; record real counts.
+- Commit, push, open the PR, link it, comment on TEM-325, move it to the team review state (not Done).
+- Record the still-open archive-retention decision (no policy invented; archives retained).
+
