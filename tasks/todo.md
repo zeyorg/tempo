@@ -900,9 +900,9 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - [x] Restore next-local-week training-frequency effective dates, preserve epoch-zero baseline and same-week edits, and handle DST.
 - [x] Resolve consistency and calendar commitment targets from the same effective weekly history; remove or justify unused migration code.
 - [x] Complete preference persistence/sync caller trace and add relevant regressions without changing unrelated storage semantics.
-- [ ] Run focused regressions, lint, test typecheck, full unit tests, Expo web E2E, and diff hygiene.
-- [ ] Conduct independent Standards and Spec reviews of the final diff; fix actionable findings and rerun affected checks.
-- [ ] Record final verification, reviewed SHA, and unverified device/hosted gates.
+- [x] Run focused regressions, lint, test typecheck, full unit tests, Expo web E2E, and diff hygiene.
+- [x] Conduct independent Standards and Spec reviews of the final diff; fix actionable findings and rerun affected checks.
+- [x] Record final verification, reviewed SHA, and unverified device/hosted gates.
 
 ### Review
 
@@ -912,5 +912,6 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - New series persist `startsOnDayKey`; legacy series without one only project from today, so no history is invented and no migration is written.
 - Recurring start setup now carries the template's saved escape route.
 - Training-frequency changes again take effect next local Monday with DST-safe arithmetic; display and streak evaluate the same effective target; unused `migratePendingTrainingFrequency` removed.
-- Unit suite: 2436 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean.
+- Unit suite: 2441 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean. Full Expo web E2E: 96 passed, 4 gated skips; focused reps/training E2E rerun on the final commit: 28 passed, 1 skip.
+- Independent Standards and Spec review at f4e28fc found: commitment card used the pending target, Settings said "this week", weekday edits still back-projected misses, and series edits erased saved escape routes. All four were fixed; the targeted re-review confirmed them end-to-end and raised two coverage gaps, which are now pinned by tests.
 - Still unverified: native device flows, real notification delivery, hosted multi-device sync, hosted Supabase migration.
