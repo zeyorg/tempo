@@ -189,6 +189,7 @@ function createHarness(options: Options = {}): any {
     processPendingAuthCallbacksRef: ref<() => void>(() => {}),
     authFlowGenerationRef: ref(0),
     signInTokenRef: ref(0),
+    incomingPrimaryWriteRef: ref<{ token: number } | null>(null),
     persistenceBarrierRef: ref(barrier),
     userStateRef: ref<any>(previousState),
     cloudSyncAuthorizationRef: ref(createCloudSyncAuthorization()),
@@ -382,6 +383,7 @@ function createHarness(options: Options = {}): any {
     authFlowGenerationRef: refs.authFlowGenerationRef,
     isAccountBoundaryInProgress,
     signInTokenRef: refs.signInTokenRef,
+    incomingPrimaryWriteRef: refs.incomingPrimaryWriteRef,
     getSyncUserId,
     console: { warn: (...args: unknown[]) => events.push(`warn:${args.map(a => (a instanceof Error ? a.message : String(a))).join(' ')}`) },
     setCloudSyncStatus: (status: { kind: string }) => events.push(`status:${status.kind}`),
@@ -1300,6 +1302,29 @@ test('guest adoption with a failed cleanup is refused and the guest cache surviv
   assert.strictEqual(h.disk().ownerId, null, 'the guest cache stays local-only');
   assert.strictEqual(h.disk().state.preferences?.focusGoal, 'guest-edit', 'the guest edit survives');
   assert.strictEqual(h.refs.ownerIdRef.current, null, 'in-memory ownership stays local-only');
+});
+
+test('an older sign-in does not restore the prior cache over a newer flow incoming write', async () => {
+  const { result, h } = await signIn({
+    previousOwner: USER_P,
+    duringRepWrite: harness => {
+      harness.refs.userStateRef.current = { ...harness.refs.userStateRef.current };
+    },
+    duringFinalOwnerCheck: harness => {
+      // Simulate a newer sign-in that has written its incoming cache but has
+      // not committed yet. The older flow must leave that cache alone.
+      harness.refs.incomingPrimaryWriteRef.current = { token: harness.refs.signInTokenRef.current + 1 };
+      harness.refs.signInTokenRef.current += 1;
+      harness.storage.set(USER_STATE_KEY, JSON.stringify({
+        version: 2,
+        state: { ...accountState, sessions: [{ id: 'newer-flow' }] },
+        ownerId: USER_A,
+      }));
+    },
+  });
+  assert.strictEqual(result, false, 'the older flow must not claim adoption');
+  assert.strictEqual(h.disk().ownerId, USER_A, 'the newer flow cache stays primary');
+  assert.deepStrictEqual(h.disk().state.sessions, [{ id: 'newer-flow' }], 'the newer incoming cache is not overwritten');
 });
 
 test('sign-in cleanup: a failed rep read cannot adopt when the live owner changed without an auth event', async () => {

@@ -2075,6 +2075,10 @@ function TempoApp() {
   // stale (it decided sameOwner/ownerId against an account that may no
   // longer be the one signed in) and must be dropped, not applied.
   const signInTokenRef = useRef(0);
+  // The last incoming primary cache write, keyed by the sign-in token that
+  // wrote it. An older flow must not restore the prior owner over a newer
+  // flow's incoming cache before that flow commits.
+  const incomingPrimaryWriteRef = useRef<{ token: number } | null>(null);
 
   const rollbackIncompleteSignIn = useCallback(async (token: number, expectedUserId?: string, saveFailed = false): Promise<boolean> => {
     if (isAccountBoundaryInProgress() || signInTokenRef.current !== token) return false;
@@ -2178,6 +2182,10 @@ function TempoApp() {
     }
     const restorePriorOwnerCache = async () => {
       if (adopted || ownerIdRef.current !== previousOwner) return;
+      // A newer sign-in already wrote its incoming cache. Let it commit; do
+      // not put the prior owner back over it. A marker from an older flow is
+      // stale and must not block this flow's restore.
+      if (incomingPrimaryWriteRef.current && incomingPrimaryWriteRef.current.token > token) return;
       // The incoming cache may already be primary, or the refusal path may hold
       // newer prior-owner edits that never reached storage. Save the latest
       // in-memory prior state in either case so a failed sign-in cannot lose it.
@@ -2236,6 +2244,7 @@ function TempoApp() {
           if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
           if (prior === userStateRef.current) {
             await saveUserState(savedState, userId);
+            incomingPrimaryWriteRef.current = { token };
             if (prior === userStateRef.current) return;
           }
         }
