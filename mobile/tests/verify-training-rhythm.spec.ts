@@ -52,15 +52,19 @@ test('How you train edits the weekly target and reminder time, and stores them w
   await expect(page.getByText('Mo · We · Fr', { exact: true })).toBeVisible();
   await expect(page.getByText('3× / week', { exact: true })).toBeVisible();
 
-  // Weekly target: stored as trainingFrequency, recorded to take effect this week,
-  // and the reminder days stay as they were.
+  // Weekly target: stored as trainingFrequency, recorded to take effect from
+  // the NEXT local Monday (never retroactively), and the reminder days stay as
+  // they were.
   await page.getByRole('button', { name: '5× / week' }).click();
   await expect.poll(async () => (await readPreferences(page))?.trainingFrequency).toBe(5);
   const afterTarget = await readPreferences(page);
   expect(afterTarget.trainingDays).toEqual([1, 3, 5]);
   const latest = afterTarget.trainingFrequencyHistory.at(-1);
   expect(latest.targetDays).toBe(5);
-  expect(latest.effectiveFromWeekStart).toBeLessThanOrEqual(Date.now());
+  const effectiveAt = new Date(latest.effectiveFromWeekStart);
+  expect(effectiveAt.getDay()).toBe(1);
+  expect(effectiveAt.getTime()).toBeGreaterThan(Date.now());
+  expect(effectiveAt.getTime() - Date.now()).toBeLessThanOrEqual(8 * 24 * 60 * 60 * 1000);
   await expect(page.getByText('5× / week', { exact: true })).toBeVisible();
 
   // Reminder time: unset shows the 9:00 default; an off-step typed time is rejected.

@@ -1,4 +1,5 @@
 import { UserState } from '../shared/types';
+import { isValidDayKey } from '../shared/lib/calendar';
 import { isValidPlannedRep, isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import { createLegacyBackupStore, LEGACY_BACKUP_KEY, listLegacyCopies } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
@@ -76,6 +77,7 @@ type ValidationField =
   | 'state.preferences.scheduledReps.enabled' | 'state.preferences.scheduledReps.mode'
   | 'state.preferences.scheduledReps.depth' | 'state.preferences.scheduledReps.category'
   | 'state.preferences.scheduledReps.label' | 'state.preferences.scheduledReps.escapeRoute'
+  | 'state.preferences.scheduledReps.startsOnDayKey'
   | 'state.preferences.trainingFrequencyHistory' | 'state.preferences.trainingFrequencyHistory.<item>'
   | 'state.preferences.trainingFrequencyHistory.effectiveFromWeekStart'
   | 'state.preferences.trainingFrequencyHistory.targetDays'
@@ -276,6 +278,9 @@ function isScheduledRep(value: unknown, report?: ValidationReporter): boolean {
   }
   if (!isFiniteNumber(value.durationMinutes)) return invalid(report, `${prefix}.durationMinutes`, value.durationMinutes);
   if (typeof value.enabled !== 'boolean') return invalid(report, `${prefix}.enabled`, value.enabled);
+  if (value.startsOnDayKey !== undefined && !isValidDayKey(value.startsOnDayKey)) {
+    return invalid(report, `${prefix}.startsOnDayKey`, value.startsOnDayKey);
+  }
   return isOptionalFieldsValid(
     value,
     ['mode', 'depth', 'category', 'label', 'escapeRoute'],

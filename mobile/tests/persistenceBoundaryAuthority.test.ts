@@ -257,12 +257,22 @@ function createAccountHarness() {
     navigate: () => {},
     schedulePersistenceRetry,
     saveUserState,
+    archiveUserStateSnapshot: (state: UserState, owner: Owner) => store.archiveSnapshot(state, owner),
     resetAchievementUnlockTracking: () => {},
     resetAnalyticsIdentity: () => {},
     reconcileNotificationsAfterAccountReplace: () => {},
     // No active rep exists in this harness. Mirror AppRoot's fast path: commit
     // directly without raising the account-boundary flag.
-    clearActiveRepForAccountBoundary: async (_userId: string | null, _force: boolean, _known: unknown, commit?: () => void) => {
+    clearActiveRepForAccountBoundary: async (
+      _userId: string | null,
+      _force: boolean,
+      _known: unknown,
+      commit?: () => void,
+      prepareCommit?: () => Promise<void>,
+    ) => {
+      // Production prepares (and durably archives) the adoption before the
+      // synchronous owner commit runs; the harness must honor both steps.
+      await prepareCommit?.();
       commit?.();
     },
     writeActiveRep: async () => {},
@@ -622,7 +632,13 @@ test('a switch to another account saves the previous account edit under that acc
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_B, 'b'));
   assert.strictEqual(h.barrier.hasPending(), false, 'nothing for account a is still queued');
   await h.fireRetryTimers();
-  assert.deepStrictEqual(successfulSaves(h), ['a:a-unsaved-edit', 'b:b-cloud'], 'the edit saved under a before the switch, and only b after it');
+  // The retained edit is flushed first, then TEM-324's prepared commit persists
+  // the outgoing owner's final state once more before writing the new primary.
+  assert.deepStrictEqual(
+    successfulSaves(h),
+    ['a:a-unsaved-edit', 'a:a-unsaved-edit', 'b:b-cloud'],
+    'the edit saved under a before the switch, and only b after it',
+  );
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_B, 'b'));
 });
 
@@ -753,7 +769,13 @@ test('verified real replacement waits for the running plan then leaves only acco
   await h.fireRetryTimers();
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_B, 'b'));
   assert.strictEqual(h.barrier.hasPending(), false);
-  assert.deepStrictEqual(h.saveAttempts.map(a => a.owner), ['a', 'a', 'b'], 'the stale write is repaired under a before b replaces the cache');
+  // TEM-324's adoption contract saves the outgoing owner's final state once more
+  // inside the prepared commit before the incoming primary is written.
+  assert.deepStrictEqual(
+    h.saveAttempts.map(a => a.owner),
+    ['a', 'a', 'a', 'b'],
+    'the stale write is repaired under a before b replaces the cache',
+  );
 });
 
 test('pending repair survives failed sign-in when the cache is retained', async () => {
@@ -839,7 +861,7 @@ test('auth switch waits for an already-running repair before replacing the cache
   assert.strictEqual(await signingIn, true);
   await settle();
   await h.fireRetryTimers();
-  assert.deepStrictEqual(h.saveAttempts.map(a => a.owner), ['a', 'a', 'b']);
+  assert.deepStrictEqual(h.saveAttempts.map(a => a.owner), ['a', 'a', 'a', 'b']);
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_B, 'b'));
 });
 
@@ -883,5 +905,7 @@ test('sign-out waits for pending repair before reset and later same-owner reuse'
   await settle();
   await h.fireRetryTimers();
   assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A_REMOTE, 'a'));
-  assert.deepStrictEqual(h.saveAttempts.slice(attemptsBeforeReuse).map(a => a.value), ['a-other-device']);
+  // The outgoing signed-out state is persisted once more by the prepared commit,
+  // then the incoming account's state becomes the primary.
+  assert.deepStrictEqual(h.saveAttempts.slice(attemptsBeforeReuse).map(a => a.value), ['none', 'a-other-device']);
 });

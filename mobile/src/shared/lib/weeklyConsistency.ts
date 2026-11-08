@@ -3,7 +3,12 @@ import { isCountableFocusRep } from './trainingMetrics';
 
 const DEFAULT_TRAINING_FREQUENCY = 3;
 
-// Local Monday when a target begins; completed weeks retain their recorded target.
+// A trainingFrequency change recorded so historical weeks keep evaluating
+// against whatever target was actually in effect during them (F-103), rather
+// than the current target being applied retroactively. `effectiveFromWeekStart`
+// is the epoch ms of the local Monday the change takes effect from -- always
+// the calendar week AFTER the one during which the change was made, never the
+// current week.
 export interface TrainingFrequencyHistoryEntry {
   effectiveFromWeekStart: number;
   targetDays: number;
@@ -53,6 +58,19 @@ function previousLocalWeekStart(weekStart: number) {
   return previous.getTime();
 }
 
+// The calendar week boundary a change made "now" should take effect from --
+// always the NEXT week, never the current one (F-103's approved decision).
+// Must use local calendar-date arithmetic (setDate), not raw millisecond
+// addition: adding a fixed 7*24h to a Monday 00:00 local time lands on Monday
+// 01:00 local time across a US spring-forward DST transition, since that week
+// is actually only 167 hours long. setDate operates on local calendar fields
+// and is DST-safe, matching previousLocalWeekStart's existing approach.
+function nextLocalWeekStart(now: number): number {
+  const start = new Date(startOfLocalWeek(new Date(now)));
+  start.setDate(start.getDate() + 7);
+  return start.getTime();
+}
+
 function localCalendarDayOffset(from: number, to: number) {
   const cursor = new Date(from);
   const end = startOfLocalDay(new Date(to));
@@ -83,27 +101,15 @@ export function recordTrainingFrequencyChange(
   const existing = history && history.length > 0
     ? history
     : [{ effectiveFromWeekStart: 0, targetDays: normalizeTrainingFrequency(previousTargetDays) }];
-  const effectiveFromWeekStart = startOfLocalWeek(new Date(now));
-  const nextWeek = new Date(effectiveFromWeekStart);
-  nextWeek.setDate(nextWeek.getDate() + 7);
-  // Supersede an old-rule change scheduled for next week as well as this week.
-  const withoutSameWeekEntry = existing.filter(entry => historyWeekKey(entry.effectiveFromWeekStart) !== localWeekKey(effectiveFromWeekStart) && historyWeekKey(entry.effectiveFromWeekStart) !== localWeekKey(nextWeek.getTime()));
+  const effectiveFromWeekStart = nextLocalWeekStart(now);
+  // Two changes made within the same calendar week both compute the same
+  // "next Monday" effective date. Appending a second entry with a duplicate
+  // key would leave a same-key tie for resolveTargetDaysForWeek's sort to
+  // break, which would pick the FIRST, superseded change instead of the truly
+  // final one. Overwrite the existing same-effective-week entry instead, so
+  // there is never a duplicate key to tie-break (F-103 review follow-up).
+  const withoutSameWeekEntry = existing.filter(entry => historyWeekKey(entry.effectiveFromWeekStart) !== historyWeekKey(effectiveFromWeekStart));
   return [...withoutSameWeekEntry, { effectiveFromWeekStart, targetDays: normalizeTrainingFrequency(nextTargetDays) }];
-}
-
-// Old versions scheduled changes for next Monday. Promote a matching pending
-// change while it is still pending, so this week remains correct after rollover.
-export function migratePendingTrainingFrequency(
-  history: TrainingFrequencyHistoryEntry[] | undefined, targetDays: number | undefined, now: number = Date.now(),
-): TrainingFrequencyHistoryEntry[] | undefined {
-  if (!history?.length || typeof targetDays !== 'number') return history;
-  const weekStart = startOfLocalWeek(new Date(now));
-  const nextWeek = new Date(weekStart);
-  nextWeek.setDate(nextWeek.getDate() + 7);
-  const pending = history.find(entry => historyWeekKey(entry.effectiveFromWeekStart) === localWeekKey(nextWeek.getTime()) && entry.targetDays === normalizeTrainingFrequency(targetDays));
-  if (!pending) return history;
-  return [...history.filter(entry => historyWeekKey(entry.effectiveFromWeekStart) !== localWeekKey(weekStart) && historyWeekKey(entry.effectiveFromWeekStart) !== localWeekKey(nextWeek.getTime())),
-    { effectiveFromWeekStart: weekStart, targetDays: normalizeTrainingFrequency(targetDays) }];
 }
 
 // The target actually in effect during the week starting at `weekStart`. With
@@ -144,9 +150,11 @@ export function getWeeklyConsistency(
   const daysTrainedThisWeek = weeks.get(weekStart)?.size ?? 0;
   const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, startOfLocalDay(anchor)) + 1));
 
-  // Each historical week is evaluated against whatever target was actually in
-  // effect during it (F-103), not the current target applied retroactively.
-  const targetForWeek = (ws: number) => ws === weekStart ? targetDays : resolveTargetDaysForWeek(ws, targetDays, trainingFrequencyHistory);
+  // Every week -- including the current one -- is evaluated against whatever
+  // target was actually in effect during it (F-103). A change recorded this
+  // week is effective from next Monday, so this week still shows and evaluates
+  // the previous target.
+  const targetForWeek = (ws: number) => resolveTargetDaysForWeek(ws, targetDays, trainingFrequencyHistory);
   let consecutiveConsistentWeeks = 0;
   let cursor = daysTrainedThisWeek >= targetForWeek(weekStart) ? weekStart : previousLocalWeekStart(weekStart);
   for (; (weeks.get(cursor)?.size ?? 0) >= targetForWeek(cursor); cursor = previousLocalWeekStart(cursor)) {
@@ -179,9 +187,10 @@ export function getCalendarCommitmentHits(
   let cursor = currentWeek;
   let hits = 0;
   for (let i = 0; i < 4; i++) {
-    const target = cursor === currentWeek
-      ? normalizeTrainingFrequency(targetDays)
-      : resolveTargetDaysForWeek(cursor, normalizeTrainingFrequency(targetDays), trainingFrequencyHistory);
+    // Same effective-date resolution as getWeeklyConsistency, so the calendar
+    // commitment and the consistency streak can never disagree about a week's
+    // target.
+    const target = resolveTargetDaysForWeek(cursor, normalizeTrainingFrequency(targetDays), trainingFrequencyHistory);
     if ((weeks.get(cursor)?.size ?? 0) >= target) hits++;
     cursor = previousLocalWeekStart(cursor);
   }

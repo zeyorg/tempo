@@ -91,6 +91,7 @@ export function getPlanCalendarEntries(
   sessions: SessionData[],
   fromDayKey: string,
   throughDayKey: string,
+  todayDayKey: string,
 ): PlanCalendarEntry[] {
   validateDateRange(fromDayKey, throughDayKey);
   if (fromDayKey > throughDayKey) return [];
@@ -99,7 +100,7 @@ export function getPlanCalendarEntries(
     .filter(rep => rep.dayKey >= fromDayKey && rep.dayKey <= throughDayKey)
     .map(rep => createOneOffCalendarEntry(rep, sessions));
 
-  const recurring = expandScheduledRepOccurrences(scheduledReps, fromDayKey, throughDayKey)
+  const recurring = expandScheduledRepOccurrences(scheduledReps, fromDayKey, throughDayKey, todayDayKey)
     .map(occurrence => {
       const rep = occurrence.scheduledRep;
       const completion = getPlanOccurrenceCompletion(occurrence.planReference, sessions);
@@ -135,6 +136,7 @@ export function buildRepCalendarSections({
   scope,
   filters,
   showPlanned,
+  todayDayKey,
   categoryMatcher,
 }: {
   state: UserState;
@@ -142,6 +144,8 @@ export function buildRepCalendarSections({
   scope: RepCalendarScope;
   filters: RepCalendarFilters;
   showPlanned: boolean;
+  /** Bounds legacy recurring series that never stored their real start day. */
+  todayDayKey: string;
   categoryMatcher?: (session: SessionData, categoryFilter: string | null) => boolean;
 }): RepCalendarSection[] {
   const dayKeys = getRepCalendarDayKeys(selectedDayKey, scope);
@@ -174,6 +178,7 @@ export function buildRepCalendarSections({
       state.sessions,
       firstDayKey,
       lastDayKey,
+      todayDayKey,
     ).filter(entry => !entry.completed);
     for (const entry of entries) {
       const items = plannedByDay.get(entry.dayKey) ?? [];
@@ -196,6 +201,7 @@ export function getRepCalendarMarkers(
   scheduledReps: ScheduledRep[],
   fromDayKey: string,
   throughDayKey: string,
+  todayDayKey: string,
 ): Map<string, RepCalendarMarkers> {
   validateDateRange(fromDayKey, throughDayKey);
   const markers = new Map<string, RepCalendarMarkers>();
@@ -214,7 +220,7 @@ export function getRepCalendarMarkers(
     const current = markers.get(dayKey);
     if (current) markers.set(dayKey, { ...current, completed: true });
   }
-  for (const entry of getPlanCalendarEntries(plannedReps, scheduledReps, sessions, fromDayKey, throughDayKey)) {
+  for (const entry of getPlanCalendarEntries(plannedReps, scheduledReps, sessions, fromDayKey, throughDayKey, todayDayKey)) {
     const current = markers.get(entry.dayKey);
     if (!current) continue;
     markers.set(entry.dayKey, entry.completed
@@ -241,13 +247,17 @@ export function getDashboardNextPlan({
   const oneOffs = getActivePlannedReps(plannedReps)
     .filter(rep => rep.dayKey >= todayDayKey)
     .map(rep => createOneOffCalendarEntry(rep, sessions));
-  const recurringThroughDayKey = addCalendarDays(todayDayKey, 6);
+  // A weekly series only repeats every seven days, so the window must be
+  // inclusive of today + 7. With six days, completing today's occurrence made
+  // the series vanish from Home until the next week rolled in.
+  const recurringThroughDayKey = addCalendarDays(todayDayKey, 7);
   const recurring = getPlanCalendarEntries(
     [],
     scheduledReps,
     sessions,
     todayDayKey,
     recurringThroughDayKey,
+    todayDayKey,
   );
 
   return [...oneOffs, ...recurring]

@@ -92,6 +92,7 @@ test('calendar sections preserve a selected date and group a Monday-through-Sund
     scope: 'week',
     filters: unfiltered,
     showPlanned: true,
+    todayDayKey: '2026-10-27',
   });
   assert.deepStrictEqual(result.map(section => section.dayKey), [
     '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01',
@@ -112,6 +113,7 @@ test('one-off plans and dated recurring occurrences stay visible when history fi
     scope: 'day',
     filters: { ...unfiltered, outcome: 'clean', duration: 'under15', category: 'Missing' },
     showPlanned: true,
+    todayDayKey: '2026-10-27',
   });
   assert.strictEqual(result.length, 1);
   assert.deepStrictEqual(result[0].completedSessions, []);
@@ -127,6 +129,7 @@ test('the independent Show planned reps toggle hides plans without changing acti
     selectedDayKey: '2026-10-27',
     scope: 'day' as const,
     filters: { ...unfiltered, outcome: 'clean' as const },
+    todayDayKey: '2026-10-27',
   };
   const shown = buildRepCalendarSections({ ...input, showPlanned: true });
   const hidden = buildRepCalendarSections({ ...input, showPlanned: false });
@@ -146,10 +149,11 @@ test('a saved countable session completes only its exact dated plan occurrence',
     scope: 'day',
     filters: unfiltered,
     showPlanned: true,
+    todayDayKey: '2026-10-27',
   });
   assert.strictEqual(result[0].plannedEntries.length, 0);
   assert.deepStrictEqual(result[0].completedSessions.map(item => item.id), ['saved-one']);
-  assert.strictEqual(getPlanCalendarEntries([plan('one')], [], [referenced], '2026-10-27', '2026-10-27')[0].savedSession?.id, 'saved-one');
+  assert.strictEqual(getPlanCalendarEntries([plan('one')], [], [referenced], '2026-10-27', '2026-10-27', '2026-10-27')[0].savedSession?.id, 'saved-one');
 });
 
 test('manual, recovered, recovery, emergency, and sub-minute sessions never complete plan rows', () => {
@@ -166,6 +170,7 @@ test('manual, recovered, recovery, emergency, and sub-minute sessions never comp
     scope: 'day',
     filters: unfiltered,
     showPlanned: true,
+    todayDayKey: '2026-10-27',
   });
   assert.strictEqual(result[0].plannedEntries.length, 1);
 });
@@ -177,6 +182,7 @@ test('calendar marker map can show completed and planned dots together for one d
     [],
     '2026-10-26',
     '2026-11-01',
+    '2026-10-27',
   );
   assert.deepStrictEqual(markers.get('2026-10-27'), { completed: true, planned: true });
   assert.deepStrictEqual(markers.get('2026-10-26'), { completed: false, planned: false });
@@ -191,6 +197,7 @@ test('completed plan occurrences mark history only, including exact recurring le
     [referenced, legacyRecurring],
     [plan('one')],
     [recurring('series')],
+    '2026-10-27',
     '2026-10-27',
     '2026-10-27',
   );
@@ -263,4 +270,52 @@ test('dashboard next plan sees one-offs beyond the old horizon and only expands 
   });
   assert.strictEqual(noIncompletePlan, null);
   assert.strictEqual(getDashboardNextPlan({ todayDayKey: '2026-10-27' }), null);
+});
+
+test('dashboard keeps the next weekly occurrence after today\'s series occurrence is completed', () => {
+  const today = '2026-10-27'; // Tuesday
+  const next = getDashboardNextPlan({
+    scheduledReps: [recurring('series', { daysOfWeek: [2], hour: 9, startsOnDayKey: '2026-10-06' })],
+    sessions: [session('done', today, {
+      planReference: { kind: 'recurring', sourceId: 'series', occurrenceDayKey: today },
+    })],
+    todayDayKey: today,
+  });
+  assert.strictEqual(next?.kind, 'recurring');
+  assert.strictEqual(next?.dayKey, '2026-11-03');
+});
+
+test('a recurring series only projects from its recorded start day, never into earlier weeks', () => {
+  const series = recurring('series', { daysOfWeek: [1], startsOnDayKey: '2026-10-19' });
+  const beforeStart = buildRepCalendarSections({
+    state: state([], [], [series]),
+    selectedDayKey: '2026-10-12',
+    scope: 'week',
+    filters: unfiltered,
+    showPlanned: true,
+    todayDayKey: '2026-10-26',
+  });
+  assert.strictEqual(beforeStart[0].plannedEntries.length, 0);
+
+  const startedWeek = buildRepCalendarSections({
+    state: state([], [], [series]),
+    selectedDayKey: '2026-10-19',
+    scope: 'week',
+    filters: unfiltered,
+    showPlanned: true,
+    todayDayKey: '2026-10-26',
+  });
+  assert.deepStrictEqual(startedWeek[0].plannedEntries.map(entry => entry.dayKey), ['2026-10-19']);
+});
+
+test('a legacy series with no recorded start never claims a past occurrence', () => {
+  const result = buildRepCalendarSections({
+    state: state([], [], [recurring('series', { daysOfWeek: [1] })]),
+    selectedDayKey: '2026-10-12',
+    scope: 'week',
+    filters: unfiltered,
+    showPlanned: true,
+    todayDayKey: '2026-10-26',
+  });
+  assert.strictEqual(result[0].plannedEntries.length, 0);
 });

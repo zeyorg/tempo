@@ -32,7 +32,9 @@ test("F-011: account adoption reconciles the complete new owner's reminder state
   const signIn = appRoot.slice(signInStart, signInEnd);
   assert.ok(signIn.includes('ownerIdRef.current = userId;'));
   assert.ok(signIn.includes('setUserStateFromRemote(next);'), 'the wrapper synchronizes the adopted state and operation ref');
-  assert.ok(signIn.includes('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)'));
+  // TEM-324 added the prepared-commit callback, so the adoption still runs from
+  // account cleanup after its final owner validation.
+  assert.match(signIn, /await clearActiveRepForAccountBoundary\(userId, false, undefined, commitSignInAdoption, prepareSignInCommit\)/);
 
   const reconcileStart = appRoot.indexOf('const reconcileNotificationState = useCallback(() => {');
   const reconcileEnd = appRoot.indexOf('const retryTrialReminderOnForeground', reconcileStart);

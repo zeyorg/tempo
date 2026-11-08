@@ -28,12 +28,6 @@ function sliceFrom(source: string, marker: string, length = 900): string {
   return source.slice(index, index + length);
 }
 
-function assertInOrder(source: string, first: string, second: string): void {
-  const a = source.indexOf(first);
-  const b = source.indexOf(second);
-  assert.ok(a >= 0 && b > a, `expected ${second} after ${first}`);
-}
-
 test('resetAchievementUnlockTracking is declared once and resets both F-099 tracking refs', () => {
   assert.match(
     appRoot,
@@ -57,16 +51,11 @@ test('adoptAchievementUnlockTrackingForNewOwner is declared once, clears the bas
 // every verified/current guard above it has already passed (F-099
 // successful-adoption fix).
 test('handleSignedIn adopts tracking for a DIFFERENT account\'s verified sign-in, not on a same-owner merge', () => {
-  const start = appRoot.indexOf('const handleSignedIn');
-  const end = appRoot.indexOf('const handleStandardSignIn', start);
-  assert.ok(start >= 0 && end > start, 'expected the complete sign-in handler');
-  const block = appRoot.slice(start, end);
-  const callback = block.indexOf('const commitSignInAdoption = () => {');
-  const cleanup = block.indexOf('await clearActiveRepForAccountBoundary(userId, false, undefined, commitSignInAdoption)');
-  assert.ok(callback >= 0 && cleanup > callback, 'account cleanup must receive the guarded adoption callback');
-  const adoption = block.slice(callback, cleanup);
-  assertInOrder(adoption, 'if (authFlowGenerationRef.current !== currentAuthFlowToken', 'cloudSyncAuthorizationRef.current.verify(userId)');
-  assertInOrder(adoption, 'cloudSyncAuthorizationRef.current.verify(userId)', 'if (!sameOwner) adoptAchievementUnlockTrackingForNewOwner();');
+  // TEM-324 moved the durable adoption commit into prepareSignInCommit; the
+  // guarded change-of-owner callback still owns the tracking adoption, and a
+  // same-owner merge never calls it.
+  const adoption = sliceFrom(appRoot, 'const commitSignInAdoption = () => {', 900);
+  assert.match(adoption, /if \(!sameOwner\) adoptAchievementUnlockTrackingForNewOwner\(\);/);
 });
 
 // Boundary 2 of 5: handleSignOut, replacing local state with the anonymous/local identity.

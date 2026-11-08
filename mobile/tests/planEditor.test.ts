@@ -196,6 +196,30 @@ test('a past recurring occurrence starts on its own dated occurrence with the te
   assert.strictEqual(setup.predictedEscapeRoute, undefined);
 });
 
+test('a recurring occurrence carries the series template escape route into start setup', () => {
+  const setup = getPlanStartSetup(oneOffEntry({
+    kind: 'recurring',
+    dayKey: '2026-10-26',
+    time: '09:00',
+    goal: 'Morning writing',
+    planReference: { kind: 'recurring', sourceId: 'series-1', occurrenceDayKey: '2026-10-26' },
+    plannedRep: undefined,
+    scheduledRep: {
+      id: 'series-1',
+      hour: 9,
+      minute: 0,
+      daysOfWeek: [1],
+      durationMinutes: 30,
+      mode: 'Intense',
+      depth: 'Deep',
+      escapeRoute: 'Email',
+      enabled: true,
+    },
+  }));
+  assert.strictEqual(setup.scheduledRepId, 'series-1');
+  assert.strictEqual(setup.predictedEscapeRoute, 'Email');
+});
+
 test('the plan reminder copy names the duration and mode the same way the recurring reminder does', () => {
   const withGoal = getPlanReminderContent({
     goal: 'Read chapter 4', durationMinutes: 25, mode: 'Intense', depth: 'Deep',

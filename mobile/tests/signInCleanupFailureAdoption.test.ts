@@ -347,6 +347,7 @@ function createHarness(options: Options = {}): any {
     clearActiveRepForAccountBoundary,
     cancelTrialReminderAfterAccountChange: noop,
     persistenceBarrierRef: refs.persistenceBarrierRef,
+    pendingPlanSavesRef: refs.pendingPlanSavesRef,
     ownerIdRef: refs.ownerIdRef,
     userStateRef: refs.userStateRef,
     archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),

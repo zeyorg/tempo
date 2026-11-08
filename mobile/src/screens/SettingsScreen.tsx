@@ -8,6 +8,7 @@ import { AppText, Button, Card, IconButton, Screen, StatLabel, TextField } from 
 import { ESCAPE_ROUTES } from '../shared/constants/session';
 import { EscapeRoute, ScheduledRep, SessionMode, UserPreferences, UserState } from '../shared/types';
 import { createId } from '../id';
+import { getLocalDayKey } from '../shared/lib/calendar';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
 import { isPremiumUser } from '../shared/lib/premium';
@@ -548,6 +549,9 @@ export function SettingsView({
       depth: intensity.depth,
       category: activeSelectedCategory || undefined,
       escapeRoute: undefined,
+      // A new series begins today. An edited legacy series keeps its unknown
+      // start instead of being stamped with a fabricated one.
+      ...(editingRepId ? {} : { startsOnDayKey: draft.startsOnDayKey ?? getLocalDayKey() }),
     };
     updatePref({
       scheduledReps: editingRepId

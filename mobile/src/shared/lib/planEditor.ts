@@ -159,8 +159,19 @@ export interface PlanStartSetup {
   planReference: SessionPlanReference;
 }
 
+/**
+ * The escape route to warn about during setup. One-off plans carry their own
+ * prediction; recurring occurrences use the saved route on their template, so
+ * starting a series rep is not silently less prepared than starting a one-off.
+ */
+export function getPlanStartEscapeRoute(entry: PlanCalendarEntry): EscapeRoute | undefined {
+  if (entry.kind === 'recurring') return entry.scheduledRep?.escapeRoute ?? entry.plannedRep?.predictedEscapeRoute;
+  return entry.plannedRep?.predictedEscapeRoute;
+}
+
 /** Prefills the normal Ritual and timer flow from one dated plan occurrence. */
 export function getPlanStartSetup(entry: PlanCalendarEntry): PlanStartSetup {
+  const predictedEscapeRoute = getPlanStartEscapeRoute(entry);
   return {
     goal: entry.goal.trim() || 'Focus rep',
     type: 'Focus',
@@ -168,7 +179,7 @@ export function getPlanStartSetup(entry: PlanCalendarEntry): PlanStartSetup {
     depth: entry.depth,
     durationMinutes: entry.durationMinutes,
     ...(entry.category ? { category: entry.category } : {}),
-    ...(entry.plannedRep?.predictedEscapeRoute ? { predictedEscapeRoute: entry.plannedRep.predictedEscapeRoute } : {}),
+    ...(predictedEscapeRoute ? { predictedEscapeRoute } : {}),
     ...(entry.kind === 'recurring' ? { scheduledRepId: entry.planReference.sourceId } : {}),
     planReference: entry.planReference,
   };

@@ -210,13 +210,45 @@ test('recurring templates expand to inclusive local dated occurrences without ch
   const disabled: ScheduledRep = { ...sundayTemplate, id: 'disabled', enabled: false };
   const templates = [sundayTemplate, disabled];
   const before = JSON.stringify(templates);
-  const occurrences = expandScheduledRepOccurrences(templates, '2026-09-13', '2026-09-15');
+  const occurrences = expandScheduledRepOccurrences(templates, '2026-09-13', '2026-09-15', '2026-09-13');
   assert.deepStrictEqual(occurrences.map(item => [item.dayKey, item.time, item.planReference]), [
     ['2026-09-13', '09:05', { kind: 'recurring', sourceId: 'weekly-id', occurrenceDayKey: '2026-09-13' }],
     ['2026-09-15', '09:05', { kind: 'recurring', sourceId: 'weekly-id', occurrenceDayKey: '2026-09-15' }],
   ]);
   assert.strictEqual(occurrences[0].scheduledRep, sundayTemplate);
   assert.strictEqual(JSON.stringify(templates), before);
+});
+
+test('a recurring series never projects occurrences before its stored start day', () => {
+  const template: ScheduledRep = {
+    id: 'series-start',
+    hour: 9,
+    minute: 0,
+    daysOfWeek: [1],
+    durationMinutes: 25,
+    mode: 'Moderate',
+    depth: 'Deep',
+    enabled: true,
+    startsOnDayKey: '2026-10-12',
+  };
+  // Range starts two Mondays before the series did: only the 12th and 19th exist.
+  const occurrences = expandScheduledRepOccurrences([template], '2026-09-28', '2026-10-19', '2026-10-19');
+  assert.deepStrictEqual(occurrences.map(item => item.dayKey), ['2026-10-12', '2026-10-19']);
+});
+
+test('a legacy series without a start day only projects from today, never invented history', () => {
+  const legacy: ScheduledRep = {
+    id: 'legacy-series',
+    hour: 9,
+    minute: 0,
+    daysOfWeek: [1],
+    durationMinutes: 25,
+    mode: 'Moderate',
+    depth: 'Deep',
+    enabled: true,
+  };
+  const occurrences = expandScheduledRepOccurrences([legacy], '2026-09-28', '2026-10-19', '2026-10-05');
+  assert.deepStrictEqual(occurrences.map(item => item.dayKey), ['2026-10-05', '2026-10-12', '2026-10-19']);
 });
 
 test('planned completion requires an exact countable saved occurrence and exposes its session id', () => {

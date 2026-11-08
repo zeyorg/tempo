@@ -1928,6 +1928,13 @@ function TempoApp() {
 
   const commitCloudOwnerChange = useCallback(async (userId: string, commit: () => boolean, nextState: UserState) => {
     const previousOwner = ownerIdRef.current;
+    // A plan save can enqueue its durability repair only after the write it
+    // follows settles. Adopting another owner before those settle would let
+    // that repair land against the incoming account's cache.
+    if (pendingPlanSavesRef.current.size > 0) {
+      await Promise.all(Array.from(pendingPlanSavesRef.current));
+      if (ownerIdRef.current !== previousOwner) return;
+    }
     let incomingPrimaryAttempted = false;
     const barrier = persistenceBarrierRef.current;
     if (barrier.hasRetainedFailure() || !await barrier.runExact(async () => {})) {
@@ -2238,6 +2245,20 @@ function TempoApp() {
     if (pendingPlanSavesRef.current.size > 0) {
       await Promise.all(Array.from(pendingPlanSavesRef.current));
       if (isAccountBoundaryInProgress() || signInTokenRef.current !== token || authFlowGenerationRef.current !== currentAuthFlowToken) return false;
+    }
+    // A retained failed save must be retried and completed before adoption:
+    // otherwise the sign-in is rolled back even though a retry would have
+    // persisted the outgoing account's edit under its own owner.
+    if (persistenceBarrierRef.current.hasPending()) {
+      const flushOwner = ownerIdRef.current;
+      const flushed = await persistenceBarrierRef.current
+        .runExact(() => undefined, { rejectOnBlocked: true, discardOnFailure: true })
+        .then(saved => saved, () => false);
+      if (isAccountBoundaryInProgress() || signInTokenRef.current !== token || ownerIdRef.current !== flushOwner) return false;
+      if (!flushed) {
+        await rollbackIncompleteSignIn(token, signedInUserId, true);
+        return false;
+      }
     }
     let incomingPrimaryAttempted = false;
     const restoreUncommittedIncomingCache = async () => {

@@ -91,6 +91,32 @@ test('a stale remote copy cannot restore a plan\'s old category name after a ren
   assert.strictEqual(mergeState(staleState, renamedState).plannedReps?.[0].category, 'Coursework');
 });
 
+// The start day lives inside the synced preferences blob. A device that has not
+// seen the newer array must not be able to drop it during reconciliation.
+test('a series start day survives preference sync in both merge directions', () => {
+  const newer: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: {
+      scheduledReps: [{
+        id: 'series', hour: 9, minute: 0, daysOfWeek: [2], durationMinutes: 25, enabled: true,
+        startsOnDayKey: '2026-10-27',
+      }],
+    },
+    syncMetadata: { preferenceUpdatedAt: { scheduledReps: 20 } },
+  };
+  const older: UserState = {
+    sessions: [],
+    onboardingComplete: true,
+    preferences: {
+      scheduledReps: [{ id: 'series', hour: 9, minute: 0, daysOfWeek: [2], durationMinutes: 25, enabled: true }],
+    },
+    syncMetadata: { preferenceUpdatedAt: { scheduledReps: 10 } },
+  };
+  assert.strictEqual(mergeState(newer, older).preferences?.scheduledReps?.[0].startsOnDayKey, '2026-10-27');
+  assert.strictEqual(mergeState(older, newer).preferences?.scheduledReps?.[0].startsOnDayKey, '2026-10-27');
+});
+
 test('planned rows pull with the current owner and restore session plan links', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;

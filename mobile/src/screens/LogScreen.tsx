@@ -258,6 +258,10 @@ export function LogView({
     [dayKey],
   );
   const todayDayKey = getLocalDayKey(new Date(now));
+  // A pinned analytics day is not "now": recurring projections must still be
+  // bounded by the real current day, or a legacy series would claim the past
+  // date the user happened to open.
+  const currentDayKey = getLocalDayKey();
   useLayoutEffect(() => {
     const followsToday = monthFollowsToday.current;
     setMonthAnchorDayKey(previous => resolveMonthSheetAnchor(previous, todayDayKey, followsToday));
@@ -273,8 +277,8 @@ export function LogView({
   );
   // Completed history follows every history filter; planned reps follow only Show planned reps.
   const sections = useMemo(
-    () => buildRepCalendarSections({ state: userState, selectedDayKey, scope, filters: filterState, showPlanned, categoryMatcher }),
-    [userState, selectedDayKey, scope, filterState, showPlanned, categoryMatcher],
+    () => buildRepCalendarSections({ state: userState, selectedDayKey, scope, filters: filterState, showPlanned, todayDayKey: currentDayKey, categoryMatcher }),
+    [userState, selectedDayKey, scope, filterState, showPlanned, currentDayKey, categoryMatcher],
   );
   const markersFor = useCallback(
     (fromDayKey: string, throughDayKey: string) => getRepCalendarMarkers(
@@ -283,8 +287,9 @@ export function LogView({
       showPlanned ? scheduledReps : [],
       fromDayKey,
       throughDayKey,
+      currentDayKey,
     ),
-    [userState.sessions, plannedReps, scheduledReps, showPlanned],
+    [userState.sessions, plannedReps, scheduledReps, showPlanned, currentDayKey],
   );
   const weekMarkers = useMemo(() => markersFor(weekDayKeys[0], weekDayKeys[6]), [markersFor, weekDayKeys]);
   const weekRangeLabel = `${format(dayKeyToLocalNoonDate(weekDayKeys[0]), 'MMMM d')} - ${format(dayKeyToLocalNoonDate(weekDayKeys[6]), 'MMMM d')}`;

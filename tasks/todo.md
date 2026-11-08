@@ -890,3 +890,27 @@ Base: main `de39ee289df63f933da855ae9c4a52863712fea8` (PR #168). Latest owner re
 - Production implementation is blocked on an unvalidated transaction contract, not on the sign-out product decision. No candidate production fix was applied. The needed proof must distinguish the editor's failed-save result from durable transaction completion, keep failed compensation retryable ahead of flushes, and invalidate old-cache repairs on actual replacement without revoking retained-cache repair.
 - Required missing validation includes failed compensation followed by retry, entering a boundary during compensation, same-owner actual replacement before a stale continuation resumes, adoption rollback with monotonic incarnation, real initial/foreground cloud adoption effects, current authorization checks after waiting, and mounted React scheduling. No browser or native lifecycle validation was run. `react-test-renderer` and `jsdom` do not resolve locally; `react-dom/client` and Playwright do. A browser-based mounted harness remains an available approach, not a completed check.
 - Complete final unit output is at `C:/Users/ZEY/AppData/Local/hermes/profiles/developer/cache/terminal-output/out-1793961843-38328-4b00.log`. The named scratch suite logs contain only captured head/tail output and must not be treated as complete logs.
+
+## TEM-274 Reps calendar review-fix continuation (2026-11-07)
+
+- [x] Reconcile the candidate against all five outstanding review findings and preserve the prior candidate fixes.
+- [x] Fix Home's next recurring occurrence selection after today's occurrence is completed; add a regression.
+- [x] Give recurring templates a safe effective start date for historical projections without inventing past occurrences or unsafe migration.
+- [x] Carry the recurring template escape route through the real start flow; add a regression.
+- [x] Restore next-local-week training-frequency effective dates, preserve epoch-zero baseline and same-week edits, and handle DST.
+- [x] Resolve consistency and calendar commitment targets from the same effective weekly history; remove or justify unused migration code.
+- [x] Complete preference persistence/sync caller trace and add relevant regressions without changing unrelated storage semantics.
+- [ ] Run focused regressions, lint, test typecheck, full unit tests, Expo web E2E, and diff hygiene.
+- [ ] Conduct independent Standards and Spec reviews of the final diff; fix actionable findings and rerun affected checks.
+- [ ] Record final verification, reviewed SHA, and unverified device/hosted gates.
+
+### Review
+
+- Merged `origin/main` (TEM-324, PR #173) into the candidate and resolved the three AppRoot/test conflicts by keeping TEM-324's canonical owner-adoption machinery.
+- Restored the plan-save pending wait and the retained-failure flush in `handleSignedIn`, and added the pending wait to `commitCloudOwnerChange`; `persistenceBoundaryAuthority` now models the prepared-commit callback and archive dependency.
+- Home looks one full week ahead (today + 7), so completing today's weekly occurrence still surfaces next week's.
+- New series persist `startsOnDayKey`; legacy series without one only project from today, so no history is invented and no migration is written.
+- Recurring start setup now carries the template's saved escape route.
+- Training-frequency changes again take effect next local Monday with DST-safe arithmetic; display and streak evaluate the same effective target; unused `migratePendingTrainingFrequency` removed.
+- Unit suite: 2436 passed, 0 failed. `npm run lint`, `npm run typecheck:tests`, `git diff --check` clean.
+- Still unverified: native device flows, real notification delivery, hosted multi-device sync, hosted Supabase migration.

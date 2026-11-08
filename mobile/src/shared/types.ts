@@ -197,6 +197,13 @@ export interface ScheduledRep {
   category?: string;
   label?: string;
   escapeRoute?: EscapeRoute;
+  /**
+   * Local YYYY-MM-DD of the day this series began. Projections never claim an
+   * occurrence before it, so a newly created series cannot fabricate past
+   * misses. Absent on legacy records whose true start is unknown; those series
+   * only project from the current day forward.
+   */
+  startsOnDayKey?: string;
   enabled: boolean;
 }
 
