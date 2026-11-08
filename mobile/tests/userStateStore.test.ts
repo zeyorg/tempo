@@ -628,7 +628,7 @@ test('retry after a detected primary replacement cannot overwrite that replaceme
   let clearedRep = false;
   await assert.rejects(store.clearForRecovery(async () => { clearedRep = true; }), /cache changed/);
   assert.strictEqual(clearedRep, false);
-  await assert.rejects(store.completeAccountDeletion(state), /cache changed/);
+  await assert.rejects(store.completeAccountDeletion(state, 'del-test-operation'), /cache changed/);
   assert.strictEqual(values.get(USER_STATE_KEY), replacement);
 });
 
@@ -984,10 +984,10 @@ test('account deletion preserves the legacy backup even if its removal would fai
     },
   };
   const store = createUserStateStore(failingBackend);
-  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
+  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
   const backup = values.get(LEGACY_BACKUP_KEY);
 
-  await store.completeAccountDeletion(fresh);
+  await store.completeAccountDeletion(fresh, 'del-test-operation');
   assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
   assert.strictEqual(values.get(LEGACY_BACKUP_KEY), backup);
   assert.deepStrictEqual(await createUserStateStore(backend).load(), { state: fresh, ownerId: null });
@@ -1000,8 +1000,8 @@ test('account deletion preserves a normalization recovery copy with a matching o
   await store.load();
   assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
   const fresh = { ...state, onboardingComplete: false };
-  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
-  await store.completeAccountDeletion(fresh);
+  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
+  await store.completeAccountDeletion(fresh, 'del-test-operation');
   assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
 });
 
@@ -1019,8 +1019,8 @@ test('account deletion preserves recovery copies with another or unknown owner',
     const store = createUserStateStore(backend);
     await store.load();
     const fresh = { ...state, onboardingComplete: false };
-    await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
-    await store.completeAccountDeletion(fresh);
+    await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
+    await store.completeAccountDeletion(fresh, 'del-test-operation');
     assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
   }
 });
@@ -1041,8 +1041,8 @@ test('account deletion does not request recovery-copy removal and remains loadab
   });
   await store.load();
   const fresh = { ...state, onboardingComplete: false };
-  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
-  await store.completeAccountDeletion(fresh);
+  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
+  await store.completeAccountDeletion(fresh, 'del-test-operation');
   assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
   assert.strictEqual(values.has(ACCOUNT_RESET_PENDING_KEY), false);
   assert.deepStrictEqual(await createUserStateStore(backend).load(), { state: fresh, ownerId: null });
@@ -1053,7 +1053,7 @@ test('an unconfirmed deletion marker never deletes a recovery copy on restart', 
   const { backend, values } = memoryBackend({ [USER_STATE_KEY]: raw, [USER_STATE_QUARANTINE_KEY]: raw });
   const store = createUserStateStore(backend);
   const fresh = { ...state, onboardingComplete: false };
-  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a' });
+  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-a', operationId: 'del-test-operation' });
   await assert.rejects(createUserStateStore(backend).load(), UnreadableUserStateError);
   assert.strictEqual(values.get(USER_STATE_QUARANTINE_KEY), raw);
 });

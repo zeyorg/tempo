@@ -215,18 +215,18 @@ test('a notice invalidated before queued execution does not read or write storag
   assert.deepStrictEqual(shown, ['welcome'], 'a later valid notice still runs');
 });
 
-test('account deletion clears the Day 7 record only after deletion succeeds and before sign-out', () => {
+test('account deletion clears the Day 7 record inside the confirmed marker-bound cleanup', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/app/AppRoot.tsx'), 'utf8');
   const start = source.indexOf('const handleDeleteAccount = useCallback(');
   const end = source.indexOf('// Deep-link handler for password recovery', start);
   const deletion = source.slice(start, end);
-  const failureStart = deletion.indexOf('if (!outcome.ok)');
-  const failureReturn = deletion.indexOf('return;', failureStart);
-  const clearWelcomeOwner = deletion.indexOf('setTrialWelcomeOwner(null)');
-  const signOut = deletion.indexOf('await supabase.auth.signOut()');
+  const storageIndex = fs.readFileSync(path.join(__dirname, '../src/storage/index.ts'), 'utf8');
 
   assert.ok(start !== -1 && end !== -1);
-  assert.ok(failureStart !== -1 && failureReturn > failureStart);
-  assert.ok(clearWelcomeOwner > failureReturn, 'failed deletion keeps the Day 7 owner record');
-  assert.ok(signOut > clearWelcomeOwner, 'clear the Day 7 owner before signing out');
+  // The clear belongs to the marker-bound storage cleanup, so a failure leaves a
+  // retryable confirmed marker instead of an untracked partial cleanup.
+  assert.ok(!deletion.includes('clearTrialWelcomeOwnerFor'), 'AppRoot must not clear outside the marker');
+  assert.match(storageIndex, /clearTrialWelcomeOwnerFor\(ownerId\)/);
+  // The reminder owner survives deletion because Apple still bills the Apple ID.
+  assert.ok(!deletion.includes('setTrialReminderOwner('));
 });

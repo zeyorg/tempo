@@ -21,7 +21,7 @@ test('the production error boundary blocks an attempted reset after an unconfirm
     getAllKeys: async () => [...values.keys()],
     removeItem: async (key: string) => { values.delete(key); },
   };
-  await createUserStateStore(backend).prepareAccountReset({ sessions: [], onboardingComplete: false } as never, { deletesAccount: true, deletedOwnerId: 'a' });
+  await createUserStateStore(backend).prepareAccountReset({ sessions: [], onboardingComplete: false } as never, { deletesAccount: true, deletedOwnerId: 'a', operationId: 'del-test-operation' });
   const before = new Map(values);
   const restarted = createUserStateStore(backend);
   let startupError: unknown;

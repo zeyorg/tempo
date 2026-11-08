@@ -331,6 +331,36 @@ export async function restoreAnalyticsConsent(): Promise<boolean> {
   return consentGranted;
 }
 
+/**
+ * Confirmed account deletion removes the persisted analytics identity only when
+ * its stored `user_id` is the deleted account. A missing, unreadable or
+ * other-owner record is preserved; ownership is never guessed.
+ */
+export async function clearAnalyticsIdentityForOwner(
+  ownerId: string,
+  storage: {
+    getItem: (key: string) => Promise<string | null>;
+    removeItem: (key: string) => Promise<void>;
+  } = AsyncStorage,
+): Promise<void> {
+  const raw = await storage.getItem(ANALYTICS_ID_STORAGE_KEY);
+  if (raw === null) return;
+  let storedOwner: unknown;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    storedOwner = typeof parsed === 'object' && parsed !== null
+      ? (parsed as { user_id?: unknown }).user_id
+      : undefined;
+  } catch {
+    return;
+  }
+  if (storedOwner !== ownerId) return;
+  await storage.removeItem(ANALYTICS_ID_STORAGE_KEY);
+  if (await storage.getItem(ANALYTICS_ID_STORAGE_KEY) !== null) {
+    throw new Error('analytics identity removal verification failed');
+  }
+}
+
 // Call at account boundaries so the next session starts from a new analytics ID.
 export function resetAnalyticsIdentity(): void {
   onboardingActive = false;

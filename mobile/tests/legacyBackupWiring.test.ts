@@ -158,8 +158,8 @@ test('F-058: AppRoot offers the old-data copy, merges only on the user\'s choice
   assert.match(appRoot, /showLegacyBackupPrompt\(backup, \{/);
   assert.match(appRoot, /addLegacyItemsToAccount\(previous, backup\.legacy\)/);
   assert.match(appRoot, /completeLegacyBackupAdd\(/);
-  assert.match(appRoot, /completeLocalAccountDeletion\(freshState\)/);
-  assert.match(appRoot, /prepareLocalAccountReset\(freshState, \{ deletesAccount: true, deletedOwnerId: initiatingUserId \}\)/);
+  assert.match(appRoot, /completeLocalAccountDeletion\(freshState, deletionOperationId\)/);
+  assert.match(appRoot, /prepareLocalAccountReset\(freshState, \{\s*deletesAccount: true,\s*deletedOwnerId: initiatingUserId,\s*operationId: deletionOperationId,/);
 });
 
 test('F-058: Add keeps the backup, while Keep my account only deletes it', () => {

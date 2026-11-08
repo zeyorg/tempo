@@ -1,14 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { UserState } from '../shared/types';
+import { clearAnalyticsIdentityForOwner } from '../shared/lib/posthog';
+import { clearActiveRepForConfirmedDeletion } from './activeRep';
+import { clearTrialWelcomeOwnerFor } from './trialNotices';
 import { createLegacyBackupStore, LEGACY_BACKUP_KEY, listLegacyCopies as listCopies, keepLegacyCopy as keepCopy, deleteLegacyCopy as deleteCopy, hasPendingLegacyCopy as hasPendingCopy } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
 import {
   CacheOwner,
+  ACCOUNT_RESET_PENDING_KEY,
   createUserStateStore,
   diagnoseUserState,
   LoadedUserState,
   PrepareRecoveryOptions,
+  UnconfirmedAccountDeletionError,
   UserStateStorageBackend,
 } from './userStateStore';
 
@@ -44,6 +49,18 @@ const legacyBackupListeners = new Set<LegacyBackupListener>();
 const store = createUserStateStore(backend, {
   onLegacyBackupCreated: () => {
     legacyBackupListeners.forEach(listener => listener());
+  },
+  // A confirmed deletion clears only the deleted owner's readable rep, bound to
+  // the exact confirmed marker. Unknown-owner and other-owner reps are kept.
+  clearActiveRepForDeletion: clearActiveRepForConfirmedDeletion,
+  // The same confirmed operation clears attributable secondary copies before the
+  // marker is removed, so a failure leaves a retryable marker.
+  clearSecondaryCopiesForDeletion: async (ownerId: string, confirmedMarker: string) => {
+    if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== confirmedMarker) {
+      throw new UnconfirmedAccountDeletionError();
+    }
+    await clearAnalyticsIdentityForOwner(ownerId);
+    await clearTrialWelcomeOwnerFor(ownerId);
   },
 });
 const legacyBackups = createLegacyBackupStore(backend);
@@ -93,22 +110,26 @@ export async function listOwnedUserStateArchives(ownerId: string, isCurrent: () 
 
 export async function prepareLocalAccountReset(
   freshState: UserState,
-  options: { deletesAccount?: boolean; deletedOwnerId?: string } = {},
+  options: { deletesAccount?: boolean; deletedOwnerId?: string; operationId?: string } = {},
 ): Promise<void> {
   return serializeStorage(() => store.prepareAccountReset(freshState, options));
 }
 
-export async function cancelLocalAccountReset(): Promise<void> {
-  return serializeStorage(() => store.cancelAccountReset());
+export async function cancelLocalAccountReset(operationId?: string): Promise<void> {
+  return serializeStorage(() => store.cancelAccountReset(operationId));
+}
+
+export async function discardLocalAccountDeletionMarker(operationId: string): Promise<void> {
+  return serializeStorage(() => store.discardAccountDeletionMarker(operationId));
 }
 
 export async function completeLocalAccountReset(freshState: UserState): Promise<void> {
   return serializeStorage(() => store.completeAccountReset(freshState));
 }
 
-/** Complete local cleanup while preserving legacy copies whose ownership is unknown. */
-export async function completeLocalAccountDeletion(freshState: UserState): Promise<void> {
-  return serializeStorage(() => store.completeAccountDeletion(freshState));
+/** Complete local cleanup while preserving copies whose ownership is unknown. */
+export async function completeLocalAccountDeletion(freshState: UserState, operationId: string): Promise<void> {
+  return serializeStorage(() => store.completeAccountDeletion(freshState, operationId));
 }
 
 /**

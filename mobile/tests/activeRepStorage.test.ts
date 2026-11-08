@@ -727,3 +727,53 @@ test('ordinary active-rep saves are unchanged without a deletion marker or with 
     assert.strictEqual((await storage.loadActiveRep())?.sessionConfig.id, 'ordinary-rep');
   }
 });
+
+test('confirmed deletion clears only a matching-owner readable rep under the exact marker', async () => {
+  const marker = JSON.stringify({ version: 1, status: 'pending', freshState: { sessions: [], onboardingComplete: false }, deletesAccount: true, deletedOwnerId: 'owner-1', operationId: 'del-rep-operation', deletionConfirmed: true });
+  for (const [label, ownerId] of [['matching', 'owner-1'], ['other', 'owner-2'], ['unknown', null], ['legacy', 'legacy-unknown']] as const) {
+    const raw = JSON.stringify({ ...snapshot(label), ownerId });
+    const values = new Map([['tempo_active_rep', raw], ['tempo_account_reset_pending', marker]]);
+    const storage = loadActiveRepModule({
+      getItem: async key => values.get(key) ?? null,
+      setItem: async (key, value) => { values.set(key, value); },
+      removeItem: async key => { values.delete(key); },
+      getAllKeys: async () => [...values.keys()],
+    });
+    await storage.clearActiveRepForConfirmedDeletion('owner-1', marker);
+    assert.strictEqual(values.get('tempo_active_rep'), ownerId === 'owner-1' ? undefined : raw, label);
+    assert.strictEqual(values.get('tempo_account_reset_pending'), marker);
+  }
+});
+
+test('confirmed deletion preserves unreadable rep bytes and refuses a mismatched marker', async () => {
+  const marker = JSON.stringify({ version: 1, status: 'pending', freshState: { sessions: [], onboardingComplete: false }, deletesAccount: true, deletedOwnerId: 'owner-1', operationId: 'del-rep-operation', deletionConfirmed: true });
+  const unreadable = '{ not a rep';
+  const values = new Map([['tempo_active_rep', unreadable], ['tempo_account_reset_pending', marker]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+    getAllKeys: async () => [...values.keys()],
+  });
+  await storage.clearActiveRepForConfirmedDeletion('owner-1', marker);
+  assert.strictEqual(values.get('tempo_active_rep'), unreadable);
+
+  const raw = JSON.stringify({ ...snapshot('kept'), ownerId: 'owner-1' });
+  values.set('tempo_active_rep', raw);
+  await assert.rejects(storage.clearActiveRepForConfirmedDeletion('owner-1', 'different-marker'));
+  assert.strictEqual(values.get('tempo_active_rep'), raw);
+});
+
+test('confirmed deletion rep removal verification failure keeps the rep and reports failure', async () => {
+  const marker = JSON.stringify({ version: 1, status: 'pending', freshState: { sessions: [], onboardingComplete: false }, deletesAccount: true, deletedOwnerId: 'owner-1', operationId: 'del-rep-operation', deletionConfirmed: true });
+  const raw = JSON.stringify({ ...snapshot('kept'), ownerId: 'owner-1' });
+  const values = new Map([['tempo_active_rep', raw], ['tempo_account_reset_pending', marker]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async () => {},
+    getAllKeys: async () => [...values.keys()],
+  });
+  await assert.rejects(storage.clearActiveRepForConfirmedDeletion('owner-1', marker), /verification failed/);
+  assert.strictEqual(values.get('tempo_active_rep'), raw);
+});

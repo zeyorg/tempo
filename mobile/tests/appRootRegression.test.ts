@@ -310,7 +310,8 @@ test('analytics consent and identity follow launch, sign-out, rollback and accou
   const rollback = appRoot.slice(appRoot.indexOf('const rollbackIncompleteSignIn'), appRoot.indexOf('// After a successful sign-in'));
   assert.strictEqual(appRoot.split('restoreAnalyticsConsent()').length - 1, 1, 'restored once at launch');
   assert.ok(signedOut.indexOf('if (!outcome.ok)') < signedOut.indexOf('resetAnalyticsIdentity();'), 'sign-out resets after success');
-  assert.ok(deletion.indexOf('if (!outcome.ok)') < deletion.indexOf('resetAnalyticsIdentity();'), 'deletion resets after success');
+  const deletedBranch = deletion.indexOf("if (outcome.status !== 'deleted')");
+  assert.ok(deletedBranch >= 0 && deletedBranch < deletion.indexOf('resetAnalyticsIdentity();'), 'only a confirmed deletion resets analytics');
   assert.ok(!rollback.includes('resetAnalyticsIdentity();'), 'rolled-back sign-out is reset by the auth listener');
 });
 
@@ -568,11 +569,30 @@ test('account exit prepares a durable local reset before remote sign-out or dele
   assert.ok(signOut.includes('runExact(() => completeLocalAccountReset'));
   assert.ok(signOut.includes('createFreshSignedOutState()'));
   assert.ok(signOut.includes('ownerIdRef.current = null'));
-  const prepareIndex = deletion.indexOf('prepareLocalAccountReset(freshState, { deletesAccount: true, deletedOwnerId: initiatingUserId })');
-  assert.ok(prepareIndex >= 0 && prepareIndex < deletion.indexOf('deleteAccount(authorizationCode)'));
+  const prepareIndex = deletion.indexOf('prepareLocalAccountReset(freshState, {');
+  assert.ok(prepareIndex >= 0 && prepareIndex < deletion.indexOf('deleteAccount(deletionOperationId, authorizationCode)'));
+  assert.ok(deletion.includes('operationId: deletionOperationId'));
+  assert.ok(deletion.includes('deletedOwnerId: initiatingUserId'));
   // F-058: deletion uses the copy-aware reset, so the old-data copy is removed with the account.
-  assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState))'));
+  assert.ok(deletion.includes('runExact(() => completeLocalAccountDeletion(freshState, deletionOperationId))'));
   assert.ok(deletion.includes('createFreshInstallState()'));
+  // TEM-331: no destructive rep clear before the authoritative response.
+  const requestAt = deletion.indexOf('deleteAccount(deletionOperationId, authorizationCode)');
+  assert.ok(requestAt > 0);
+  assert.ok(deletion.slice(0, requestAt).indexOf('writeActiveRep(null)') === -1);
+  assert.ok(deletion.indexOf('clearActiveRepForAccountBoundary(null, true, persisted, undefined, undefined, { skipDiskClear: true })') > requestAt);
+});
+
+test('confirmed deletion clears only in-memory rep state, preserving a foreign disk rep', () => {
+  const boundaryStart = appRoot.indexOf('const clearActiveRepForAccountBoundary = useCallback');
+  const boundaryEnd = appRoot.indexOf('  }, [observeAuthenticatedOwner, setActiveRepBoundaryInProgress, showActiveRepWriteFailure', boundaryStart);
+  assert.ok(boundaryStart >= 0 && boundaryEnd > boundaryStart);
+  assert.ok(appRoot.slice(boundaryStart, boundaryEnd).includes('options.skipDiskClear ? async () => {} : () => writeActiveRep(null)'));
+
+  const deletionStart = appRoot.indexOf('const handleDeleteAccount');
+  const deletionEnd = appRoot.indexOf('// Deep-link handler', deletionStart);
+  const deletion = appRoot.slice(deletionStart, deletionEnd);
+  assert.ok(deletion.includes('clearActiveRepForAccountBoundary(null, true, persisted, undefined, undefined, { skipDiskClear: true })'));
 });
 
 test('account deletion re-authenticates with Apple before any state change, Live Activity deactivation, or wipe', () => {
@@ -589,8 +609,7 @@ test('account deletion re-authenticates with Apple before any state change, Live
     'setActiveRepBoundaryInProgress(true);',
     'await deactivateLiveActivityPushBeforeSignOut(',
     'await prepareLocalAccountReset(',
-    'await writeActiveRep(null);',
-    'outcome = await deleteAccount(authorizationCode);',
+    'outcome = await deleteAccount(deletionOperationId, authorizationCode);',
   ]) {
     const index = deletion.indexOf(stateChange);
     assert.ok(index >= 0, `deletion is missing: ${stateChange}`);
@@ -609,32 +628,42 @@ test('account deletion sends the Apple authorization code only after a successfu
   assert.match(reauthBlock, /if \(!reauth\.ok\) \{\s*if \(!reauth\.cancelled\) Alert\.alert\('Delete failed', reauth\.message\);\s*return;\s*\}/);
   assert.match(reauthBlock, /authorizationCode = reauth\.authorizationCode;/);
   assert.match(reauthBlock, /if \(isAccountBoundaryInProgress\(\)\) return;/, 'a boundary that starts during the Apple sheet must still block deletion');
-  // Non-Apple accounts never set the code, so they reach deleteAccount(undefined).
+  // Non-Apple accounts never set the code, so they reach deleteAccount with only the operation id.
   assert.match(deletion, /let authorizationCode: string \| undefined;/);
-  assert.ok(deletion.includes('outcome = await deleteAccount(authorizationCode);'));
+  assert.ok(deletion.includes('outcome = await deleteAccount(deletionOperationId, authorizationCode);'));
 });
 
-test('failed sign-out and deletion cancel reset markers before awaiting rep rollback', () => {
+test('failed sign-out cancels its reset before rep rollback; deletion cancels only its own operation marker', () => {
   const signOut = appRoot.slice(appRoot.indexOf('const handleSignOut'), appRoot.indexOf('const handleDeleteAccount'));
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
 
-  for (const block of [signOut, deletion]) {
-    const prepare = block.indexOf('await prepareLocalAccountReset(');
-    const prepareCatch = block.indexOf('catch (error) {', prepare);
-    const clear = block.indexOf('await writeActiveRep(null);', prepare);
-    const clearCatch = block.indexOf('catch (error) {', clear);
-    const remoteAction = block.indexOf('let outcome:', clear);
-    const prepareFailure = block.slice(prepareCatch, clear);
-    const clearFailure = block.slice(clearCatch, remoteAction);
+  const prepare = signOut.indexOf('await prepareLocalAccountReset(');
+  const prepareCatch = signOut.indexOf('catch (error) {', prepare);
+  const clear = signOut.indexOf('await writeActiveRep(null);', prepare);
+  const prepareFailure = signOut.slice(prepareCatch, clear);
+  assert.ok(prepareFailure.indexOf('await cancelLocalAccountReset()')
+    < prepareFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
 
-    assert.ok(prepareFailure.indexOf('await cancelLocalAccountReset()')
-      < prepareFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
-    assert.ok(clearFailure.indexOf('await cancelLocalAccountReset()')
-      < clearFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
-  }
+  assert.ok(deletion.includes('await cancelLocalAccountReset(deletionOperationId)'));
+  assert.ok(deletion.includes('await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush)'));
+  assert.ok(deletion.indexOf('await cancelLocalAccountReset(deletionOperationId)')
+    < deletion.indexOf('await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush)'));
 });
 
-async function runDeletionSeam(failing: string) {
+type SeamOutcome =
+  | { status: 'deleted'; operationId: string }
+  | { status: 'not-deleted'; operationId: string; code: string; message: string }
+  | { status: 'unknown'; operationId: string; message: string };
+
+async function runDeletionSeam({
+  outcome,
+  failing,
+  localOwner = 'synthetic-owner',
+}: {
+  outcome: SeamOutcome;
+  failing?: string;
+  localOwner?: string;
+}) {
   const start = appRoot.indexOf('    let outcome: Awaited<ReturnType<typeof deleteAccount>>;', appRoot.indexOf('const handleDeleteAccount'));
   const end = appRoot.indexOf('  }, [clearActiveRepForAccountBoundary', start);
   assert.ok(start >= 0 && end > start);
@@ -645,81 +674,201 @@ async function runDeletionSeam(failing: string) {
   const warnings: unknown[][] = [];
   const marker = 'synthetic-private-marker';
   const { UnconfirmedAccountDeletionError } = require('../src/storage/userStateStore');
-  const operation = (name: string) => async () => {
-    events.push(name);
+  const { UNKNOWN_DELETION_MESSAGE } = require('../src/supabase/auth');
+  const render = (value: unknown): string => value === null
+    ? 'null'
+    : typeof value === 'object'
+      ? JSON.stringify(value)
+      : String(value);
+  const operation = (name: string) => async (...args: unknown[]) => {
+    events.push(args.length ? `${name}:${args.map(render).join(',')}` : name);
     if (name === failing) throw new Error(marker);
   };
   const scope = {
-    isInitiatingAccountCurrent: async () => true,
-    deleteAccount: async () => { await operation('request')(); return { ok: true }; },
+    deleteAccount: async (operationId: string, code?: string) => {
+      events.push(`request:${operationId}:${String(code)}`);
+      if (failing === 'request') throw new Error(marker);
+      return outcome;
+    },
+    deletionOperationId: 'del-synthetic-operation',
+    initiatingUserId: 'synthetic-owner',
     authorizationCode: undefined,
     cancelLocalAccountReset: operation('cancel'),
-    restoreActiveRepAfterFailedAccountExit: async () => { events.push('restore'); return false; },
+    discardLocalAccountDeletionMarker: operation('discard'),
+    restoreActiveRepAfterFailedAccountExit: async (...args: unknown[]) => {
+      events.push(`restore:${args.map(value => value === null ? 'null' : String(value)).join(',')}`);
+      return false;
+    },
     persisted: null, activityId: null, deactivatedAt: null, restorePush: null,
-    Alert: { alert: (...args: string[]) => events.push(args.join(':')) },
+    Alert: { alert: (...args: string[]) => events.push(args.join(': ')) },
     console: { warn: (...args: unknown[]) => warnings.push(args) },
     clearActiveRepForAccountBoundary: operation('memory'),
-    ownerIdRef: { current: 'synthetic-owner' },
+    ownerIdRef: { current: localOwner },
     invalidateCloudAuthorization: () => events.push('invalidate'),
-    resetAchievementUnlockTracking: () => {}, resetAnalyticsIdentity: () => {},
+    resetAchievementUnlockTracking: () => {},
+    resetAnalyticsIdentity: () => events.push('analytics-reset'),
     persistenceBarrierRef: { current: { runExact: async (fn: () => Promise<void>) => fn() } },
     completeLocalAccountDeletion: operation('wipe'),
     freshState: { preferences: {}, sessions: [] },
     UnconfirmedAccountDeletionError,
+    UNKNOWN_DELETION_MESSAGE,
     setUnreadableUserStateError: (error: unknown) => { assert.ok(error instanceof UnconfirmedAccountDeletionError); events.push('support'); },
     setUserStateRaw: () => events.push('state'), userStateRef: { current: null },
     // The real wrapper catches its own failure and logs a fixed message.
     reconcileNotificationsAfterAccountReplace: () => { events.push('reminders'); },
-    setTrialWelcomeOwner: operation('trial'),
     supabase: { auth: { signOut: operation('signout') } },
     setAccountEmail: () => {}, setAccountVerified: () => {}, navigate: () => {},
-    setActiveRepBoundaryInProgress: () => {},
+    setActiveRepBoundaryInProgress: () => events.push('boundary:false'),
   };
-  const run = new Function(...Object.keys(scope), `${source}; return run();`);
+  const run = new Function(...Object.keys(scope), `${source}; return run();`) as (...args: unknown[]) => Promise<void>;
   await run(...Object.values(scope));
   await Promise.resolve();
   return { events, warnings, marker };
 }
 
-test('thrown deletion request logs no private data and rolls back the prepared reset', async () => {
-  const { events, warnings, marker } = await runDeletionSeam('request');
-  assert.deepStrictEqual(warnings, [['[tempo] account deletion request failed']]);
-  assert.ok(!JSON.stringify(warnings).includes(marker));
-  assert.ok(events.indexOf('cancel') >= 0 && events.indexOf('cancel') < events.indexOf('restore'));
-  assert.ok(events.some(event => event.includes('Could not delete your account. Please try again.')));
-  assert.ok(!events.includes('wipe'));
+const DELETED: SeamOutcome = { status: 'deleted', operationId: 'del-synthetic-operation' };
+const NOT_DELETED: SeamOutcome = {
+  status: 'not-deleted',
+  operationId: 'del-synthetic-operation',
+  code: 'analytics_delete_failed',
+  message: 'Could not delete your account data. Nothing was deleted. Please try again.',
+};
+const UNKNOWN: SeamOutcome = {
+  status: 'unknown',
+  operationId: 'del-synthetic-operation',
+  message: 'Tempo could not confirm whether your account was deleted. Your local data has been kept. Contact support@focustempo.app before trying again.',
+};
+
+test('confirmed deletion runs owner-bound cleanup only after the operation-bound response', async () => {
+  const { events, warnings } = await runDeletionSeam({ outcome: DELETED });
+  assert.deepStrictEqual(warnings, []);
+  assert.deepStrictEqual(events, [
+    'request:del-synthetic-operation:undefined',
+    'wipe:{"preferences":{},"sessions":[]},del-synthetic-operation',
+    'memory:null,true,null,undefined,undefined,{"skipDiskClear":true}',
+    'invalidate',
+    'analytics-reset',
+    'state',
+    'signout',
+    'boundary:false',
+    'reminders',
+  ]);
 });
 
-test('failed deletion cleanup does not install fresh state or continue account cleanup', async () => {
-  const { events, warnings, marker } = await runDeletionSeam('wipe');
-  assert.ok(events.includes('wipe'));
+test('confirmed not-deleted cancels only its operation marker and restores the push, never the rep', async () => {
+  const { events } = await runDeletionSeam({ outcome: NOT_DELETED });
+  assert.deepStrictEqual(events, [
+    'request:del-synthetic-operation:undefined',
+    'cancel:del-synthetic-operation',
+    'restore:null,null,null,null',
+    `Delete failed: ${NOT_DELETED.message}`,
+  ]);
+  assert.ok(!events.includes('wipe'));
+  assert.ok(!events.includes('state'));
+});
+
+test('unknown outcome preserves local data, stops cloud writes and routes to support without retry', async () => {
+  const { events, warnings } = await runDeletionSeam({ outcome: UNKNOWN });
+  assert.deepStrictEqual(events, [
+    'request:del-synthetic-operation:undefined',
+    'invalidate',
+    'support',
+  ]);
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion outcome unknown; local data preserved']]);
+  for (const step of ['cancel', 'discard', 'restore', 'wipe', 'memory', 'state', 'signout', 'reminders']) {
+    assert.ok(!events.some(event => event === step || event.startsWith(`${step}:`)), step);
+  }
+});
+
+test('a thrown deletion request is unknown, not a local rollback', async () => {
+  const { events, warnings, marker } = await runDeletionSeam({ outcome: DELETED, failing: 'request' });
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion request failed'], ['[tempo] account deletion outcome unknown; local data preserved']]);
+  assert.ok(!JSON.stringify(warnings).includes(marker));
   assert.ok(events.includes('support'));
-  for (const step of ['state', 'reminders', 'trial', 'signout']) assert.ok(!events.includes(step), step);
+  for (const step of ['cancel', 'wipe', 'state', 'signout']) assert.ok(!events.includes(step), step);
+});
+
+test('a delayed confirmed deletion never touches a replacement owner', async () => {
+  const { events, warnings } = await runDeletionSeam({ outcome: DELETED, localOwner: 'new-owner' });
+  assert.deepStrictEqual(events, [
+    'request:del-synthetic-operation:undefined',
+    'discard:del-synthetic-operation',
+    'boundary:false',
+  ]);
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion outcome arrived after the account changed; cleanup skipped']]);
+  for (const step of ['wipe', 'memory', 'state', 'signout', 'support']) assert.ok(!events.includes(step), step);
+});
+
+test('a delayed not-deleted outcome also leaves a replacement owner alone', async () => {
+  const { events } = await runDeletionSeam({ outcome: NOT_DELETED, localOwner: 'new-owner' });
+  assert.ok(events.includes('discard:del-synthetic-operation'));
+  for (const step of ['cancel', 'wipe', 'memory', 'state', 'signout']) assert.ok(!events.includes(step), step);
+});
+
+test('unknown outcome stays in support even after the account changed', async () => {
+  const { events } = await runDeletionSeam({ outcome: UNKNOWN, localOwner: 'new-owner' });
+  assert.ok(events.includes('support'));
+  assert.ok(!events.some(event => event.startsWith('discard')));
+});
+
+test('a failed confirmed cleanup leaves the confirmed marker for support and installs nothing', async () => {
+  const { events, warnings, marker } = await runDeletionSeam({ outcome: DELETED, failing: 'wipe' });
+  assert.ok(events.some(event => event.startsWith('wipe:')));
+  assert.ok(events.includes('support'));
+  for (const step of ['memory', 'state', 'reminders', 'signout']) assert.ok(!events.includes(step), step);
   assert.deepStrictEqual(warnings, [['[tempo] deleted-account local cleanup needs support']]);
   assert.ok(!JSON.stringify(warnings).includes(marker));
+});
+
+test('a failed marker cancel after a confirmed negative routes to support without clearing data', async () => {
+  const { events } = await runDeletionSeam({ outcome: NOT_DELETED, failing: 'cancel' });
+  assert.ok(events.includes('support'));
+  for (const step of ['wipe', 'memory', 'state', 'signout']) assert.ok(!events.includes(step), step);
 });
 
 test('deletion cleanup failures log only fixed messages and continue cleanup', async () => {
   for (const [failure, message] of [
     ['memory', '[tempo] deleted-account in-memory active rep cleanup failed'],
-    ['trial', '[tempo] trial welcome record clear failed'],
   ]) {
-    const { events, warnings, marker } = await runDeletionSeam(failure);
+    const { events, warnings, marker } = await runDeletionSeam({ outcome: DELETED, failing: failure });
     assert.deepStrictEqual(warnings, [[message]], failure);
     assert.ok(!JSON.stringify(warnings).includes(marker));
-    for (const step of ['memory', 'wipe', 'state', 'reminders', 'trial', 'signout']) assert.ok(events.includes(step), `${failure}: ${step}`);
+    for (const step of ['wipe', 'memory', 'state', 'reminders', 'signout']) {
+      assert.ok(events.some(event => event === step || event.startsWith(`${step}:`)), `${failure}: ${step}`);
+    }
   }
 });
 
-test('a failed remote account deletion cancels the prepared wipe and restores the rep', () => {
+test('an unrecognized outcome status fails closed instead of wiping local data', async () => {
+  const future = { status: 'future-outcome', operationId: 'del-synthetic-operation', message: 'synthetic' } as unknown as SeamOutcome;
+  const { events, warnings } = await runDeletionSeam({ outcome: future });
+  assert.deepStrictEqual(events, [
+    'request:del-synthetic-operation:undefined',
+    'invalidate',
+    'support',
+  ]);
+  assert.deepStrictEqual(warnings, [['[tempo] account deletion returned an unrecognized outcome; local data preserved']]);
+  for (const step of ['wipe', 'memory', 'state', 'signout']) assert.ok(!events.includes(step), step);
+});
+
+test('a failed marker discard after a replacement owner logs and still releases the boundary', async () => {
+  const { events, warnings } = await runDeletionSeam({ outcome: DELETED, localOwner: 'new-owner', failing: 'discard' });
+  assert.ok(events.includes('boundary:false'));
+  assert.deepStrictEqual(warnings, [
+    ['[tempo] deleted-account marker discard needs support'],
+    ['[tempo] account deletion outcome arrived after the account changed; cleanup skipped'],
+  ]);
+});
+
+test('confirmed not-deleted keeps the pre-request rep untouched', () => {
   const deletion = appRoot.slice(appRoot.indexOf('const handleDeleteAccount'), appRoot.indexOf('// Deep-link handler'));
-  const failureStart = deletion.indexOf('if (!outcome.ok)');
-  const failureEnd = deletion.indexOf('return;', failureStart) + 'return;'.length;
+  const failureStart = deletion.indexOf("if (outcome.status === 'not-deleted')");
+  const failureEnd = deletion.indexOf('// Account + all cloud data', failureStart);
   const failure = deletion.slice(failureStart, failureEnd);
 
-  assert.ok(failure.includes('await cancelLocalAccountReset()'));
-  assert.ok(failure.includes('await restoreActiveRepAfterFailedAccountExit('));
-  assert.ok(failure.indexOf('await cancelLocalAccountReset()') < failure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(failure.includes('await cancelLocalAccountReset(deletionOperationId)'));
+  assert.ok(failure.includes('await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush)'));
+  assert.ok(failure.indexOf('await cancelLocalAccountReset(deletionOperationId)') < failure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
   assert.ok(failure.includes("Alert.alert('Delete failed'"));
   assert.ok(!failure.includes('completeLocalAccountDeletion'));
 });
@@ -730,7 +879,7 @@ test('sign-out and deletion revalidate the initiating account before remote clea
 
   for (const [block, remoteAction] of [
     [signOut, 'outcome = await authSignOut();'],
-    [deletion, 'outcome = await deleteAccount(authorizationCode);'],
+    [deletion, 'outcome = await deleteAccount(deletionOperationId, authorizationCode);'],
   ]) {
     const capture = block.indexOf('const initiatingUserId = ownerIdRef.current;');
     const selectSnapshot = block.indexOf('selectActiveRepSnapshotForRollback(');
@@ -897,7 +1046,7 @@ test('account-boundary cleanup revalidates identity around destructive snapshot 
   const load = boundary.indexOf('await loadActiveRep()');
   const remoteDeactivate = boundary.indexOf('await deactivateLiveActivityPushForAccountChange(activityId)');
   const ownerScopedClear = boundary.indexOf('await clearActiveRepSnapshotForCurrentOwner(');
-  const snapshotClear = boundary.indexOf('clear: () => writeActiveRep(null)');
+  const snapshotClear = boundary.indexOf('clear: options.skipDiskClear ? async () => {} : () => writeActiveRep(null)');
   const snapshotRestore = boundary.indexOf('writeActiveRepForCurrentOwner(snapshotToRestore)');
 
   assert.ok(boundary.includes('getSyncUserId()'));

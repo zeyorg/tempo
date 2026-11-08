@@ -1,26 +1,28 @@
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
-test('deleteAccount returns ok on success', async () => {
+const DELETE_OPERATION = 'del-test-operation-1';
+
+test('deleteAccount returns deleted only for a matching operation-bound success', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
   client.isSupabaseConfigured = true;
   client.supabase = {
-    functions: { invoke: async () => ({ data: { ok: true }, error: null }) },
+    functions: { invoke: async () => ({ data: { ok: true, outcome: 'deleted', operationId: DELETE_OPERATION }, error: null }) },
   };
 
   try {
     const { deleteAccount } = require('../src/supabase/auth');
-    const outcome = await deleteAccount();
-    assert.deepStrictEqual(outcome, { ok: true });
+    const outcome = await deleteAccount(DELETE_OPERATION);
+    assert.deepStrictEqual(outcome, { status: 'deleted', operationId: DELETE_OPERATION });
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;
   }
 });
 
-test('deleteAccount maps a function error to a friendly message', async () => {
+test('deleteAccount treats an unattributable function error as unknown', async () => {
   const client = require('../src/supabase/client');
   const originalSupabase = client.supabase;
   const originalConfigured = client.isSupabaseConfigured;
@@ -31,23 +33,31 @@ test('deleteAccount maps a function error to a friendly message', async () => {
 
   try {
     const { deleteAccount } = require('../src/supabase/auth');
-    const outcome = await deleteAccount();
-    assert.deepStrictEqual(outcome, { ok: false, message: 'Could not delete your account. Please try again.' });
+    const outcome = await deleteAccount(DELETE_OPERATION);
+    assert.strictEqual(outcome.status, 'unknown');
+    assert.strictEqual(outcome.operationId, DELETE_OPERATION);
+    assert.match(outcome.message, /could not confirm whether your account was deleted/i);
+    assert.match(outcome.message, /support@focustempo\.app/);
   } finally {
     client.supabase = originalSupabase;
     client.isSupabaseConfigured = originalConfigured;
   }
 });
 
-test('deleteAccount no-ops when Supabase is not configured', async () => {
+test('deleteAccount reports not-deleted without dispatching when Supabase is not configured', async () => {
   const client = require('../src/supabase/client');
   const originalConfigured = client.isSupabaseConfigured;
   client.isSupabaseConfigured = false;
 
   try {
     const { deleteAccount } = require('../src/supabase/auth');
-    const outcome = await deleteAccount();
-    assert.strictEqual(outcome.ok, false);
+    const outcome = await deleteAccount(DELETE_OPERATION);
+    assert.deepStrictEqual(outcome, {
+      status: 'not-deleted',
+      operationId: DELETE_OPERATION,
+      code: 'not_configured',
+      message: 'Account deletion is unavailable right now. Nothing was deleted.',
+    });
   } finally {
     client.isSupabaseConfigured = originalConfigured;
   }
@@ -68,85 +78,149 @@ async function withStubbedClient(stub: unknown, run: () => Promise<void>, config
 }
 
 // Fails the way supabase-js reports a non-2xx reply: FunctionsHttpError.context is the fetch Response.
-async function deleteFailure(body: unknown): Promise<unknown> {
+async function deleteFailure(body: unknown, status = 400): Promise<unknown> {
   const { FunctionsHttpError } = require('@supabase/supabase-js');
   let outcome: unknown;
   await withStubbedClient({
     functions: {
-      invoke: async () => ({ data: null, error: new FunctionsHttpError(new Response(JSON.stringify(body), { status: 400 })) }),
+      invoke: async () => ({ data: null, error: new FunctionsHttpError(new Response(JSON.stringify(body), { status })) }),
     },
   }, async () => {
-    outcome = await require('../src/supabase/auth').deleteAccount();
+    outcome = await require('../src/supabase/auth').deleteAccount(DELETE_OPERATION);
   });
   return outcome;
 }
 
-test('deleteAccount logs no returned response code or provider message', async () => {
+test('deleteAccount logs only the outcome category, never a code or provider message', async () => {
   const warnings: unknown[][] = [];
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => { warnings.push(args); };
   try {
     assert.deepStrictEqual(await deleteFailure({ code: 'sensitive-response-code', message: 'sensitive-response-message' }), {
-      ok: false, message: 'Could not delete your account. Please try again.',
+      status: 'unknown',
+      operationId: DELETE_OPERATION,
+      message: 'Tempo could not confirm whether your account was deleted. Your local data has been kept. Contact support@focustempo.app before trying again.',
     });
     await withStubbedClient({ functions: { invoke: async () => ({ error: { message: 'sensitive-provider-message' } }) } }, async () => {
-      assert.deepStrictEqual(await require('../src/supabase/auth').deleteAccount(), {
-        ok: false, message: 'Could not delete your account. Please try again.',
-      });
+      assert.strictEqual((await require('../src/supabase/auth').deleteAccount(DELETE_OPERATION)).status, 'unknown');
     });
   } finally {
     console.warn = originalWarn;
   }
-  assert.deepStrictEqual(warnings, [['[tempo] account deletion failed'], ['[tempo] account deletion failed']]);
+  assert.deepStrictEqual(warnings, [
+    ['[tempo] account deletion outcome: unknown'],
+    ['[tempo] account deletion outcome: unknown'],
+  ]);
 });
 
-test('deleteAccount sends the Apple authorization code in the request body', async () => {
+test('deleteAccount sends the operation id and Apple authorization code in one body', async () => {
   const calls: unknown[][] = [];
   await withStubbedClient({
-    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true }, error: null }; } },
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true, outcome: 'deleted', operationId: DELETE_OPERATION }, error: null }; } },
   }, async () => {
     const { deleteAccount } = require('../src/supabase/auth');
-    assert.deepStrictEqual(await deleteAccount('code-123'), { ok: true });
+    assert.strictEqual((await deleteAccount(DELETE_OPERATION, 'code-123')).status, 'deleted');
   });
-  assert.deepStrictEqual(calls, [['delete-account', { body: { authorizationCode: 'code-123' } }]]);
+  assert.deepStrictEqual(calls, [['delete-account', { body: { operationId: DELETE_OPERATION, authorizationCode: 'code-123' } }]]);
 });
 
-test('deleteAccount sends an empty body when no authorization code is given', async () => {
+test('deleteAccount always sends the operation id, even without an Apple code', async () => {
   const calls: unknown[][] = [];
   await withStubbedClient({
-    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true }, error: null }; } },
+    functions: { invoke: async (...args: unknown[]) => { calls.push(args); return { data: { ok: true, outcome: 'deleted', operationId: DELETE_OPERATION }, error: null }; } },
   }, async () => {
     const { deleteAccount } = require('../src/supabase/auth');
-    assert.deepStrictEqual(await deleteAccount(), { ok: true });
+    assert.strictEqual((await deleteAccount(DELETE_OPERATION)).status, 'deleted');
   });
-  assert.deepStrictEqual(calls, [['delete-account', { body: {} }]]);
+  assert.deepStrictEqual(calls, [['delete-account', { body: { operationId: DELETE_OPERATION } }]]);
 });
+
+function notDeleted(operationId = DELETE_OPERATION) {
+  return { ok: false, outcome: 'not_deleted', operationId };
+}
 
 test('deleteAccount maps apple_reauth_required to the confirm-with-Apple message', async () => {
-  assert.deepStrictEqual(await deleteFailure({ code: 'apple_reauth_required' }), {
-    ok: false,
+  assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'apple_reauth_required' }), {
+    status: 'not-deleted',
+    operationId: DELETE_OPERATION,
+    code: 'apple_reauth_required',
     message: 'Confirm with Apple to delete your account. Nothing was deleted.',
   });
 });
 
 test('deleteAccount maps apple_account_mismatch to the wrong-Apple-ID message', async () => {
-  assert.deepStrictEqual(await deleteFailure({ code: 'apple_account_mismatch' }), {
-    ok: false,
+  assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'apple_account_mismatch' }), {
+    status: 'not-deleted',
+    operationId: DELETE_OPERATION,
+    code: 'apple_account_mismatch',
     message: 'That Apple ID does not match this account. Nothing was deleted.',
   });
 });
 
 test('deleteAccount maps apple_revocation_failed to the disconnect message', async () => {
-  assert.deepStrictEqual(await deleteFailure({ code: 'apple_revocation_failed' }), {
-    ok: false,
+  assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'apple_revocation_failed' }), {
+    status: 'not-deleted',
+    operationId: DELETE_OPERATION,
+    code: 'apple_revocation_failed',
     message: 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.',
   });
 });
 
 test('deleteAccount maps not_configured to the unavailable message', async () => {
-  assert.deepStrictEqual(await deleteFailure({ code: 'not_configured' }), {
-    ok: false,
+  assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'not_configured' }, 500), {
+    status: 'not-deleted',
+    operationId: DELETE_OPERATION,
+    code: 'not_configured',
     message: 'Account deletion is unavailable right now. Nothing was deleted.',
+  });
+});
+
+test('deleteAccount treats a success without an outcome or matching operation as unknown', async () => {
+  const cases: unknown[] = [
+    { ok: true },
+    { ok: true, outcome: 'deleted' },
+    { ok: true, outcome: 'deleted', operationId: 'del-another-operation' },
+    { ok: true, outcome: 'not_deleted', operationId: DELETE_OPERATION },
+    { ok: false, outcome: 'deleted', operationId: DELETE_OPERATION },
+  ];
+  for (const data of cases) {
+    await withStubbedClient({ functions: { invoke: async () => ({ data, error: null }) } }, async () => {
+      const outcome = await require('../src/supabase/auth').deleteAccount(DELETE_OPERATION);
+      assert.strictEqual(outcome.status, 'unknown', JSON.stringify(data));
+    });
+  }
+});
+
+test('deleteAccount treats malformed, contradictory and mismatched negatives as unknown', async () => {
+  const cases: unknown[] = [
+    { ok: false, outcome: 'not_deleted', code: 'not_configured' },
+    { ok: false, outcome: 'not_deleted', code: 'not_configured', operationId: 'del-another-operation' },
+    { ok: true, outcome: 'not_deleted', code: 'not_configured', operationId: DELETE_OPERATION },
+    { ok: false, outcome: 'not_deleted', code: '', operationId: DELETE_OPERATION },
+    { ok: false, outcome: 'unknown', operationId: DELETE_OPERATION },
+    { ok: false, outcome: 'deleted', operationId: DELETE_OPERATION },
+  ];
+  for (const body of cases) {
+    assert.strictEqual((await deleteFailure(body, 500) as { status: string }).status, 'unknown', JSON.stringify(body));
+  }
+});
+
+test('deleteAccount treats a malformed JSON response as unknown', async () => {
+  const { FunctionsHttpError } = require('@supabase/supabase-js');
+  let outcome: unknown;
+  await withStubbedClient({
+    functions: { invoke: async () => ({ error: new FunctionsHttpError(new Response('<html>gateway</html>', { status: 502 })) }) },
+  }, async () => {
+    outcome = await require('../src/supabase/auth').deleteAccount(DELETE_OPERATION);
+  });
+  assert.strictEqual((outcome as { status: string }).status, 'unknown');
+});
+
+test('deleteAccount passes through the server unknown outcome without implying deletion', async () => {
+  assert.deepStrictEqual(await deleteFailure({ ok: false, outcome: 'unknown', operationId: DELETE_OPERATION }, 500), {
+    status: 'unknown',
+    operationId: DELETE_OPERATION,
+    message: 'Tempo could not confirm whether your account was deleted. Your local data has been kept. Contact support@focustempo.app before trying again.',
   });
 });
 

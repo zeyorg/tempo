@@ -25,7 +25,7 @@ test('production backup actions preserve the recovery copy while deletion is unc
   try { delete require.cache[modulePath]; storage = require(modulePath); }
   finally { pendingBackupModule._load = original; if (cached) require.cache[modulePath] = cached; else delete require.cache[modulePath]; }
   const state = { sessions: [], onboardingComplete: false } as unknown as import('../src/shared/types').UserState;
-  await storage.prepareLocalAccountReset(state, { deletesAccount: true, deletedOwnerId: 'owner' });
+  await storage.prepareLocalAccountReset(state, { deletesAccount: true, deletedOwnerId: 'owner', operationId: 'del-test-operation' });
   const marker = values.get(markerKey);
   await assert.rejects(storage.keepLegacyBackup(), storage.UnconfirmedAccountDeletionError);
   await assert.rejects(storage.deleteLegacyBackup(), storage.UnconfirmedAccountDeletionError);

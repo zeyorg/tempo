@@ -160,24 +160,26 @@ test('a different store cannot cancel an unconfirmed deletion', async () => {
   assert.deepStrictEqual(Object.fromEntries(values), initial);
 });
 
-test('the preparing store cannot cancel an unconfirmed deletion marker', async () => {
+test('the preparing store cannot cancel an unconfirmed deletion marker without its operation', async () => {
   const { values, store } = fixture('temporary');
   values.delete(ACCOUNT_RESET_PENDING_KEY);
-  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-b' });
+  await store.prepareAccountReset(fresh, { deletesAccount: true, deletedOwnerId: 'account-b', operationId: 'del-account-b-1' });
   const before = new Map(values);
   await assert.rejects(store.cancelAccountReset());
   assert.deepStrictEqual(values, before);
 });
 
 test('deletion completion cannot replace a different owner', async () => {
-  const { initial, values, store } = fixture(JSON.stringify({ version: 1, status: 'pending', freshState: fresh, deletesAccount: true, deletedOwnerId: 'account-a' }));
-  await assert.rejects(store.completeAccountDeletion(fresh));
+  const op = 'del-account-a-1';
+  const { initial, values, store } = fixture(JSON.stringify({ version: 1, status: 'pending', freshState: fresh, deletesAccount: true, deletedOwnerId: 'account-a', operationId: op }));
+  await assert.rejects(store.completeAccountDeletion(fresh, op));
   assert.deepStrictEqual(Object.fromEntries(values), initial);
 });
 
 test('deletion completion preserves a replacement marker during owner verification', async () => {
-  const marker = JSON.stringify({ version: 1, status: 'pending', freshState: fresh, deletesAccount: true, deletedOwnerId: 'account-b' });
-  const replacement = JSON.stringify({ version: 1, status: 'pending', freshState: { sessions: [], onboardingComplete: true }, deletesAccount: true, deletedOwnerId: 'account-b' });
+  const op = 'del-account-b-1';
+  const marker = JSON.stringify({ version: 1, status: 'pending', freshState: fresh, deletesAccount: true, deletedOwnerId: 'account-b', operationId: op });
+  const replacement = JSON.stringify({ version: 1, status: 'pending', freshState: { sessions: [], onboardingComplete: true }, deletesAccount: true, deletedOwnerId: 'account-b', operationId: op });
   const { values } = fixture(marker);
   let replaced = false;
   const store = createUserStateStore({
@@ -192,7 +194,7 @@ test('deletion completion preserves a replacement marker during owner verificati
     getAllKeys: async () => [...values.keys()],
     removeItem: async key => { values.delete(key); },
   });
-  await assert.rejects(store.completeAccountDeletion(fresh), UnconfirmedAccountDeletionError);
+  await assert.rejects(store.completeAccountDeletion(fresh, op), UnconfirmedAccountDeletionError);
   assert.strictEqual(values.get(USER_STATE_KEY), primary);
   assert.strictEqual(values.get(ACCOUNT_RESET_PENDING_KEY), replacement);
 });
@@ -202,7 +204,7 @@ test('deletion completion requires an account deletion marker and preserves all 
     const { values, store } = fixture(marker ?? 'temporary');
     if (marker === null) values.delete(ACCOUNT_RESET_PENDING_KEY);
     const before = new Map(values);
-    await assert.rejects(store.completeAccountDeletion(fresh));
+    await assert.rejects(store.completeAccountDeletion(fresh, 'del-any-operation'));
     assert.deepStrictEqual(values, before);
   }
 });

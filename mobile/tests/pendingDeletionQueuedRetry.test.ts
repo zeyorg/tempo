@@ -20,7 +20,7 @@ async function queuedRetry(removeMarker: boolean) {
   const barrier = createPersistenceBarrier(error => error instanceof UnconfirmedAccountDeletionError);
   assert.equal(barrier.hasTerminalError(), false);
   barrier.markLoadSucceeded();
-  await store.prepareAccountReset(replacement, { deletesAccount: true, deletedOwnerId: 'owner-a' });
+  await store.prepareAccountReset(replacement, { deletesAccount: true, deletedOwnerId: 'owner-a', operationId: 'del-test-operation' });
   const oldBytes = values.get(USER_STATE_KEY);
   await assert.rejects(barrier.run(() => store.save(stale, 'owner-a')), UnconfirmedAccountDeletionError);
   assert.equal(barrier.hasTerminalError(), true);

@@ -1,5 +1,6 @@
 import { UserState } from '../shared/types';
 import { isValidDayKey } from '../shared/lib/calendar';
+import { isAccountDeletionOperationId } from '../shared/lib/accountDeletionOperation';
 import { isValidPlannedRep, isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import { createLegacyBackupStore, LEGACY_BACKUP_KEY, listLegacyCopies } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
@@ -93,6 +94,8 @@ interface PendingResetMarker {
   /** Set when the reset finishes an account deletion, which also removes the old-cache copy (F-058). */
   deletesAccount?: boolean;
   deletedOwnerId?: string;
+  /** Binds this marker and every cleanup step to one deletion attempt. */
+  operationId?: string;
   deletionConfirmed?: boolean;
 }
 
@@ -233,6 +236,18 @@ export interface UserStateStorageBackend {
 export interface UserStateStoreOptions {
   /** Called after an old unowned cache was copied aside, before it is overwritten (F-058). */
   onLegacyBackupCreated?: (backup: LegacyBackup) => void;
+  /**
+   * Removes the active rep attributable to a confirmed deleted owner. It runs
+   * inside the confirmed-deletion sequence, bound to the exact confirmed marker.
+   * A missing, unreadable, unknown-owner or other-owner rep is preserved.
+   */
+  clearActiveRepForDeletion?: (ownerId: string, confirmedMarker: string) => Promise<void>;
+  /**
+   * Removes attributable secondary copies (for example the persisted analytics
+   * identity and the Day 7 welcome owner) during the same confirmed-deletion
+   * sequence. A failure leaves the confirmed marker for a restart retry.
+   */
+  clearSecondaryCopiesForDeletion?: (ownerId: string, confirmedMarker: string) => Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -819,6 +834,8 @@ function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMar
       if ((parsed.deletesAccount !== undefined && typeof parsed.deletesAccount !== 'boolean') ||
           (parsed.deletionConfirmed !== undefined && typeof parsed.deletionConfirmed !== 'boolean') ||
           (parsed.deletedOwnerId !== undefined && (typeof parsed.deletedOwnerId !== 'string' || !parsed.deletedOwnerId)) ||
+          (parsed.operationId !== undefined &&
+            (typeof parsed.operationId !== 'string' || !isAccountDeletionOperationId(parsed.operationId))) ||
           (parsed.deletionConfirmed === true && (parsed.deletesAccount !== true || !parsed.deletedOwnerId))) return null;
       return {
         version: 1,
@@ -826,6 +843,7 @@ function parseResetMarker(saved: string): PendingResetMarker | CancelledResetMar
         freshState: parsed.freshState,
         deletesAccount: parsed.deletesAccount === true,
         deletedOwnerId: typeof parsed.deletedOwnerId === 'string' && parsed.deletedOwnerId.length > 0 ? parsed.deletedOwnerId : undefined,
+        operationId: typeof parsed.operationId === 'string' && isAccountDeletionOperationId(parsed.operationId) ? parsed.operationId : undefined,
         deletionConfirmed: parsed.deletionConfirmed === true,
       };
     }
@@ -943,6 +961,33 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     }
   };
 
+  // Confirmed deletion removes only copies whose parsed envelope names the
+  // deleted owner. Unreadable, unknown-owner and other-owner copies stay for
+  // TEM-325 Option A (decision 4). Removal is idempotent so a restart can retry.
+  const removeOwnedArchiveCopies = async (ownerId: string): Promise<void> => {
+    for (const key of await listPreservedKeys(backend, USER_STATE_ARCHIVE_KEY)) {
+      const raw = await backend.getItem(key);
+      if (raw === null) continue;
+      let parsed: ParsedStoredState;
+      try { parsed = parseStoredState(raw); } catch { continue; }
+      if (parsed.ownerId !== ownerId) continue;
+      await backend.removeItem(key);
+      if (await backend.getItem(key) !== null) throw new UnconfirmedAccountDeletionError();
+    }
+  };
+
+  const runConfirmedDeletionCleanup = async (marker: PendingResetMarker, confirmedMarker: string): Promise<void> => {
+    const deletedOwnerId = marker.deletedOwnerId;
+    if (!deletedOwnerId) throw new UnconfirmedAccountDeletionError();
+    if (options.clearActiveRepForDeletion) {
+      await options.clearActiveRepForDeletion(deletedOwnerId, confirmedMarker);
+    }
+    await removeOwnedArchiveCopies(deletedOwnerId);
+    if (options.clearSecondaryCopiesForDeletion) {
+      await options.clearSecondaryCopiesForDeletion(deletedOwnerId, confirmedMarker);
+    }
+  };
+
   const preservePendingConflict = async (): Promise<void> => {
     if (pendingConflictCopy === null) return;
     try {
@@ -986,6 +1031,12 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
     await refuseUnconfirmedRecovery();
     const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
     assertNoPendingDeletion(raw);
+  };
+
+  const assertMarkerUnchanged = async (expected: string | null): Promise<void> => {
+    if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== expected) {
+      throw new UnconfirmedAccountDeletionError();
+    }
   };
 
   const save = async (state: UserState, ownerId: CacheOwner = null, expectedDeletionMarker?: string): Promise<void> => {
@@ -1121,11 +1172,32 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
           }
         } else if (marker?.status === 'pending') {
           try {
+            // Partial cleanup recovery: a crash after the fresh-state write but
+            // before the marker removal leaves a confirmed marker over an
+            // already-fresh primary. Finish the idempotent owner-bound cleanup
+            // (rep and attributable archives) instead of locking the device.
+            if (marker.deletesAccount && marker.deletionConfirmed && marker.deletedOwnerId) {
+              const primaryRaw = await backend.getItem(USER_STATE_KEY);
+              let primaryState: ParsedStoredState | null = null;
+              try { primaryState = primaryRaw === null ? null : parseStoredState(primaryRaw); } catch { primaryState = null; }
+              if (primaryState?.ownerId === null
+                && JSON.stringify(primaryState.state) === JSON.stringify(marker.freshState)) {
+                await runConfirmedDeletionCleanup(marker, resetPending);
+                await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+                return { state: marker.freshState, ownerId: null };
+              }
+            }
             if (marker.deletesAccount) await checkDeletionOwner(marker);
             else await archiveSignedInCacheBeforeReset();
+            // A confirmed deletion finishes its owner-bound cleanup before the
+            // fresh state replaces the primary. A failed step leaves the marker
+            // in place, so the next load retries the same confirmed operation.
+            if (marker.deletesAccount && marker.deletionConfirmed && marker.deletedOwnerId) {
+              await runConfirmedDeletionCleanup(marker, resetPending);
+            }
             await save(marker.freshState, null, marker.deletesAccount ? resetPending : undefined);
             if (marker.deletesAccount && marker.deletionConfirmed && marker.deletedOwnerId) {
-              if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== resetPending) throw new UnconfirmedAccountDeletionError();
+              await assertMarkerUnchanged(resetPending);
             }
             // The legacy copy's ownerId identifies the sign-in, not the copied data's owner.
             await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
@@ -1149,7 +1221,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       return null;
     },
     save: (state: UserState, ownerId: CacheOwner = null) => save(state, ownerId),
-    async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean; deletedOwnerId?: string } = {}): Promise<void> {
+    async prepareAccountReset(freshState: UserState, resetOptions: { deletesAccount?: boolean; deletedOwnerId?: string; operationId?: string } = {}): Promise<void> {
       stateGeneration++;
       if (cacheConflictError) throw cacheConflictError;
       await refusePendingDeletion();
@@ -1158,61 +1230,102 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       if (existing?.status === 'pending' && existing.deletesAccount) {
         throw new UnconfirmedAccountDeletionError();
       }
+      const deletesAccount = resetOptions.deletesAccount === true;
+      // An unbound deletion marker could never be safely completed or cancelled.
+      if (deletesAccount && (
+        !resetOptions.deletedOwnerId ||
+        !resetOptions.operationId ||
+        !isAccountDeletionOperationId(resetOptions.operationId)
+      )) {
+        throw new UnconfirmedAccountDeletionError();
+      }
       const marker = JSON.stringify({
         version: RESET_MARKER_VERSION,
         status: 'pending',
         freshState,
-        deletesAccount: resetOptions.deletesAccount === true,
+        deletesAccount,
         deletedOwnerId: resetOptions.deletedOwnerId,
+        ...(deletesAccount ? { operationId: resetOptions.operationId } : {}),
       } satisfies PendingResetMarker);
       await backend.setItem(ACCOUNT_RESET_PENDING_KEY, marker);
     },
-    async cancelAccountReset(): Promise<void> {
+    async cancelAccountReset(operationId?: string): Promise<void> {
       stateGeneration++;
       await refuseUnconfirmedRecovery();
       const current = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
-      checkUnconfirmedDeletion(current);
       const existing = current === null ? null : parseResetMarker(current);
-      if (existing?.status === 'pending' && existing.deletesAccount && existing.deletionConfirmed) throw new UnconfirmedAccountDeletionError();
+      // Unreadable bytes are never overwritten by a cancel.
+      if (current !== null && existing === null) throw new UnconfirmedAccountDeletionError();
+      if (existing?.status === 'pending' && existing.deletesAccount) {
+        // Only the operation that prepared the marker may cancel it, and a
+        // confirmed deletion can never be downgraded to a failed one.
+        if (existing.deletionConfirmed || !operationId || existing.operationId !== operationId) {
+          throw new UnconfirmedAccountDeletionError();
+        }
+      }
+      // Narrow the replacement window before a non-destructive overwrite. This
+      // is check-then-write, not compare-and-swap; AsyncStorage has no CAS.
+      await assertMarkerUnchanged(current);
+      const cancelledMarker = JSON.stringify({
+        version: RESET_MARKER_VERSION,
+        status: 'cancelled',
+      } satisfies CancelledResetMarker);
       try {
-        await backend.setItem(ACCOUNT_RESET_PENDING_KEY, JSON.stringify({
-          version: RESET_MARKER_VERSION,
-          status: 'cancelled',
-        } satisfies CancelledResetMarker));
+        await backend.setItem(ACCOUNT_RESET_PENDING_KEY, cancelledMarker);
       } catch (writeError) {
-        // If overwrite is unavailable, direct removal is still a safe cancel.
+        // If overwrite is unavailable, direct removal is still a safe cancel,
+        // but only for the exact marker this call read.
         try {
-          await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
-          return;
+          if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) === current) {
+            await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
+            return;
+          }
         } catch {
           throw writeError;
         }
+        throw writeError;
       }
       try {
+        // A replacement written after our cancel owns the key now; keep it.
+        if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== cancelledMarker) return;
         await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
       } catch {
         // The durable cancelled state is sufficient; cleanup can retry later.
       }
+    },
+    /** Remove only this operation's still-pending marker, when a confirmed
+     *  outcome cannot be applied to the local state because another owner is
+     *  active. Never removes a confirmed or replacement operation. */
+    async discardAccountDeletionMarker(operationId: string): Promise<void> {
+      const raw = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
+      if (raw === null) return;
+      const marker = parseResetMarker(raw);
+      if (marker?.status !== 'pending' || !marker.deletesAccount || marker.deletionConfirmed || marker.operationId !== operationId) return;
+      if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== raw) return;
+      await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
     async completeAccountReset(freshState: UserState): Promise<void> {
       await refuseUnconfirmedRecovery();
       await save(freshState, null);
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },
-    async completeAccountDeletion(freshState: UserState): Promise<void> {
+    async completeAccountDeletion(freshState: UserState, operationId: string): Promise<void> {
       await refuseUnconfirmedRecovery();
       if (cacheConflictError) throw cacheConflictError;
       const rawMarker = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);
       const marker = rawMarker === null ? null : parseResetMarker(rawMarker);
-      if (marker?.status !== 'pending' || !marker.deletesAccount || !marker.deletedOwnerId) {
+      if (marker?.status !== 'pending' || !marker.deletesAccount || !marker.deletedOwnerId
+        || !operationId || marker.operationId !== operationId) {
         throw new UnconfirmedAccountDeletionError();
       }
       await checkDeletionOwner(marker);
-      if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== rawMarker) throw new UnconfirmedAccountDeletionError();
+      await assertMarkerUnchanged(rawMarker);
       const confirmedMarker = JSON.stringify({ ...marker, deletionConfirmed: true });
       await backend.setItem(ACCOUNT_RESET_PENDING_KEY, confirmedMarker);
+      await assertMarkerUnchanged(confirmedMarker);
+      await runConfirmedDeletionCleanup(marker, confirmedMarker);
       await save(freshState, null, confirmedMarker);
-      if (await backend.getItem(ACCOUNT_RESET_PENDING_KEY) !== confirmedMarker) throw new UnconfirmedAccountDeletionError();
+      await assertMarkerUnchanged(confirmedMarker);
       // The legacy copy's ownerId identifies the sign-in, not the copied data's owner.
       await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
     },

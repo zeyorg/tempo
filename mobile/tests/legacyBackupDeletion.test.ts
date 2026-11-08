@@ -37,7 +37,7 @@ test('an unconfirmed deletion keeps the old-cache copy on restart', async () => 
   const { createUserStateStore, UnconfirmedAccountDeletionError } = require('../src/storage/userStateStore');
   const backend = memoryBackend();
   await copyMadeDuringSignIn(backend);
-  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
+  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a', operationId: 'del-test-operation' });
   const before = new Map(backend.items);
 
   await assert.rejects(createUserStateStore(backend).load(), UnconfirmedAccountDeletionError);
@@ -48,7 +48,7 @@ test('a confirmed deletion preserves the exact old-cache copy when the local wip
   const { createUserStateStore, ACCOUNT_RESET_PENDING_KEY } = require('../src/storage/userStateStore');
   const backend = memoryBackend();
   await copyMadeDuringSignIn(backend);
-  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
+  await createUserStateStore(backend).prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a', operationId: 'del-test-operation' });
   const marker = JSON.parse(backend.items.get(ACCOUNT_RESET_PENDING_KEY)!);
   backend.items.set(ACCOUNT_RESET_PENDING_KEY, JSON.stringify({ ...marker, deletionConfirmed: true }));
 
@@ -66,8 +66,8 @@ test('confirmed deletion completion preserves exact backup bytes regardless of b
     await copyMadeDuringSignIn(backend);
     backend.items.set(BACKUP_KEY, backup);
     const store = createUserStateStore(backend);
-    await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a' });
-    await store.completeAccountDeletion(state([]));
+    await store.prepareAccountReset(state([]), { deletesAccount: true, deletedOwnerId: 'user-a', operationId: 'del-test-operation' });
+    await store.completeAccountDeletion(state([]), 'del-test-operation');
     assert.strictEqual(backend.items.get(BACKUP_KEY), backup);
     assert.strictEqual(backend.items.has(ACCOUNT_RESET_PENDING_KEY), false);
   }

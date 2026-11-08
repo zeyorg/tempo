@@ -33,6 +33,7 @@ type Options = {
   apiHangs?: boolean;
   posthogTimeoutMs?: number;
   invalidSession?: boolean;
+  createClientThrows?: boolean;
   authDeleteFailsAfterAttempt?: boolean;
 };
 
@@ -119,7 +120,10 @@ function makeHarness(options: Options = {}) {
   const dependencies = {
     env: (name: string) => env[name],
     posthogTimeoutMs: options.posthogTimeoutMs,
-    createClient: (_url: string, key: string) => key === 'public-test-key' ? (options.invalidSession ? invalidCaller : caller) : admin,
+    createClient: (_url: string, key: string) => {
+      if (options.createClientThrows) throw new Error('synthetic client failure');
+      return key === 'public-test-key' ? (options.invalidSession ? invalidCaller : caller) : admin;
+    },
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -175,15 +179,41 @@ function makeHarness(options: Options = {}) {
   };
 }
 
-function request(body?: Record<string, unknown>) {
+const OPERATION_ID = 'del-test-operation-1';
+
+function request(body: Record<string, unknown> = {}, operationId = OPERATION_ID) {
   return new Request(`${SUPABASE_URL}/functions/v1/delete-account`, {
     method: 'POST',
     headers: {
       Authorization: 'Bearer test-session',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      'Content-Type': 'application/json',
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    body: JSON.stringify({ operationId, ...body }),
   });
+}
+
+async function responseBody(response: Response): Promise<Record<string, unknown>> {
+  return await response.json() as Record<string, unknown>;
+}
+
+async function assertResponseContract(
+  response: Response,
+  expected: { status: number; outcome: string; operationId?: string; code?: string },
+): Promise<void> {
+  const body = await responseBody(response);
+  assert.strictEqual(response.status, expected.status);
+  assert.strictEqual(body.outcome, expected.outcome);
+  if (expected.operationId === undefined) {
+    assert.strictEqual('operationId' in body, false);
+  } else {
+    assert.strictEqual(body.operationId, expected.operationId);
+  }
+  assert.strictEqual(body.ok, expected.outcome === 'deleted');
+  if (expected.code === undefined) {
+    assert.strictEqual('code' in body, false);
+  } else {
+    assert.strictEqual(body.code, expected.code);
+  }
 }
 
 function sentIds(fetchCalls: Array<{ body: Record<string, unknown> }>): string[] {
@@ -490,7 +520,17 @@ test('rejects a request with no Authorization header with 401 before any session
   const response = await harness.handler(new Request(`${SUPABASE_URL}/functions/v1/delete-account`, { method: 'POST' }));
 
   assert.strictEqual(response.status, 401);
+  const body = await responseBody(response);
+  assert.strictEqual(body.outcome, undefined, 'an unattributable refusal is unknown to the client');
+  assert.strictEqual(body.operationId, undefined);
   assert.deepStrictEqual(harness.events, []);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('an unexpected pre-dispatch failure is a confirmed negative that echoes the operation id', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), createClientThrows: true });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 500, outcome: 'not_deleted', operationId: OPERATION_ID, code: 'unexpected' });
   assert.strictEqual(harness.authDeleteCount, 0);
 });
 
@@ -516,4 +556,88 @@ test('mapping migration grants app roles insert only and rejects missing or true
   assert.match(migration, /auth\.uid\(\)[\s\S]*auth\.jwt\(\)[\s\S]*is_anonymous[\s\S]*is false/i);
   assert.doesNotMatch(migration, /grant (?:select|update|delete|all) .* to authenticated/i);
   assert.doesNotMatch(migration, /coalesce\([\s\S]*is_anonymous/i);
+});
+
+test('a successful deletion is an operation-bound authoritative positive', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1) });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 200, outcome: 'deleted', operationId: OPERATION_ID });
+  assert.strictEqual(harness.authDeleteCount, 1);
+});
+
+test('a missing or malformed operation id is refused before any session, Apple, or PostHog work', async () => {
+  for (const body of [{}, { operationId: '' }, { operationId: 'short' }, { operationId: 'bad id with spaces' }, { operationId: 42 }]) {
+    const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true });
+    const response = await harness.handler(new Request(`${SUPABASE_URL}/functions/v1/delete-account`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-session', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+    await assertResponseContract(response, { status: 400, outcome: 'not_deleted', code: 'invalid_operation' });
+    assert.deepStrictEqual(harness.events, []);
+    assert.strictEqual(harness.authDeleteCount, 0);
+  }
+});
+
+test('an invalid session cannot prove the account exists, so it is unknown', async () => {
+  const harness = makeHarness({ invalidSession: true });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 401, outcome: 'unknown', operationId: OPERATION_ID });
+  assert.deepStrictEqual(harness.events, []);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('a PostHog failure is a confirmed negative that echoes the operation id', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), apiStatus: 500 });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 502, outcome: 'not_deleted', operationId: OPERATION_ID, code: 'analytics_delete_failed' });
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('a mapping listing failure is a confirmed negative that keeps the Auth user', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), mappingError: true });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 500, outcome: 'not_deleted', operationId: OPERATION_ID, code: 'mapping_list_failed' });
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('mapping churn past the pass limit is a confirmed negative', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), insertOnEveryPosthogCall: true });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 503, outcome: 'not_deleted', operationId: OPERATION_ID, code: 'mapping_churn' });
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('an Apple configuration fault is a confirmed negative that keeps the Auth user', async () => {
+  const appleFailure: AppleFailure = { ok: false, status: 503, stage: 'config', body: { code: 'not_configured' } };
+  const harness = makeHarness({ analyticsIds: makeIds(1), appleIdentity: true, appleFailure });
+  const response = await harness.handler(request({ authorizationCode: 'unit-test-code' }));
+  await assertResponseContract(response, { status: 503, outcome: 'not_deleted', operationId: OPERATION_ID, code: 'not_configured' });
+  assert.deepStrictEqual(harness.appleRevocationCalls.length, 1);
+  assert.strictEqual(harness.authDeleteCount, 0);
+});
+
+test('a deleteUser error after the attempt is ambiguous, never deleted or not_deleted', async () => {
+  const harness = makeHarness({ analyticsIds: makeIds(1), authDeleteFailsAfterAttempt: true });
+  const response = await harness.handler(request());
+  await assertResponseContract(response, { status: 500, outcome: 'unknown', operationId: OPERATION_ID });
+  assert.strictEqual(harness.authDeleteCount, 1);
+  // Apple and analytics cleanup may already have run; the client must not retry.
+  assert.ok(harness.events.includes('posthog-delete'));
+  assert.ok(harness.events.includes('auth-delete'));
+});
+
+test('every attributable response carries the same operation id and a consistent ok flag', async () => {
+  const cases: Array<{ harness: ReturnType<typeof makeHarness>; request: Request; outcome: string }> = [
+    { harness: makeHarness({ analyticsIds: makeIds(1) }), request: request(), outcome: 'deleted' },
+    { harness: makeHarness({ analyticsIds: makeIds(1), apiStatus: 500 }), request: request(), outcome: 'not_deleted' },
+    { harness: makeHarness({ analyticsIds: makeIds(1), authDeleteFailsAfterAttempt: true }), request: request(), outcome: 'unknown' },
+    { harness: makeHarness({ invalidSession: true }), request: request(), outcome: 'unknown' },
+  ];
+  for (const { harness, request: next, outcome } of cases) {
+    const body = await responseBody(await harness.handler(next));
+    assert.strictEqual(body.operationId, OPERATION_ID);
+    assert.strictEqual(body.outcome, outcome);
+    assert.strictEqual(body.ok, outcome === 'deleted');
+  }
 });
