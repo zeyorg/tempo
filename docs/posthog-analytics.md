@@ -82,13 +82,13 @@ Never put a PostHog personal API key in the app.
 
 ## Dashboards to build
 
-Build these once an approved beta project exists:
+These dashboards exist in the EU project (TEM-339). They stay empty until collection is turned on.
 
-1. **Beta activation.** Funnel `onboarding_started`, then `onboarding_completed`, then `rep_started`, then `rep_saved` with `countable = true`. Show time to the first countable rep.
-2. **Rep and return loop.** `rep_saved` count by `outcome`. The return-after-urge rate is `rep_returned` over `urge_logged` with `context = during_rep`. Also show `reset_completed` usage. Returned counts as a success. Never rank users by minutes or count Clean only.
-3. **Retention.** The cohort starts at the first countable `rep_saved`, and a return is a later countable `rep_saved`. Show Week 1 first and label cohorts that are not yet complete.
-4. **Paywall diagnostics.** `paywall_viewed`, then `paywall_plan_selected`, then `paywall_continue` or `paywall_dismissed`, broken down by `surface`. These are not purchases.
-5. **Reliability.** JS `$exception` volume and affected devices by `$app_version`, `$os_name`, and type. Native crashes are in App Store Connect.
+1. **[Beta activation](https://eu.posthog.com/project/318308/dashboard/1095330).** Funnel `onboarding_started`, then `onboarding_completed`, then `rep_started`, then `rep_saved` with `countable = true`. Show time to the first countable rep, and a per-step onboarding drop-off table by `step_id`.
+2. **[Rep and return loop](https://eu.posthog.com/project/318308/dashboard/1095331).** `rep_saved` count by `outcome`. The return-after-urge rate is `rep_returned` over `urge_logged` with `context = during_rep`. Also show `reset_completed` usage and the urge surf completion rate (`urge_surf_completed` over `urge_surf_started`). Returned counts as a success. Never rank users by minutes or count Clean only.
+3. **[Retention](https://eu.posthog.com/project/318308/dashboard/1095332).** The cohort starts at the first countable `rep_saved`, and a return is a later countable `rep_saved`. Show Week 1 first and label cohorts that are not yet complete.
+4. **[Paywall diagnostics](https://eu.posthog.com/project/318308/dashboard/1095333).** `paywall_viewed`, then `paywall_plan_selected`, then `paywall_continue` or `paywall_dismissed`, broken down by `surface`. These are not purchases.
+5. **[Reliability](https://eu.posthog.com/project/318308/dashboard/1095334).** JS `$exception` volume and affected devices by `$app_version`, `$os_name`, and type. Native crashes are in App Store Connect.
 
 Use App Store Connect for installs, TestFlight sessions and crashes, feedback, and store conversion.
 
