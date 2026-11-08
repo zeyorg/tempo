@@ -49,11 +49,17 @@ import { requestAppStoreRating, shouldQueueAppStoreRating, shouldRequestAppStore
 import {
   canPresentCelebration,
   isCelebrationReceiptCurrent,
-  resolveCelebrationReceipt,
+  settleCelebrationMoments,
   type CelebrationOwnerState,
   type CelebrationReceipt,
 } from '../shared/lib/celebrationOwnership';
-import { createPendingRatingRequest, isPendingRatingOwnerCurrent, isRestartRatingRetry, ownerPairForCacheOwner, resolvePendingRatingRequest } from '../shared/lib/ratingIntent';
+import {
+  isPendingRatingOwnerCurrent,
+  ownerPairForCacheOwner,
+  resolvePendingRatingRequest,
+  selectPendingRatingIntentForSave,
+  shouldRetryPendingRatingOnLaunch,
+} from '../shared/lib/ratingIntent';
 import { serializeToCSV, serializeToJSON } from '../shared/lib/exportHistory';
 import { exportDataNative } from '../shared/lib/exportNative';
 import { submitFeedbackForCurrentOwner, type FeedbackResult } from '../shared/lib/feedback';
@@ -1154,23 +1160,23 @@ function TempoApp() {
   // Monotonic receipt source. A new id means "a new earned moment", so any
   // callback captured for the old id is stale by construction.
   const celebrationReceiptSequenceRef = useRef(0);
-  const nextCelebrationReceipt = useCallback((sessionId: string | null): CelebrationReceipt => {
-    // Derive the observed identity from the durable cache owner. The cache owner
-    // only changes on a committed adoption or reset, so this cannot mint a
+  const nextCelebrationReceipt = useCallback((sessionId: string | null): CelebrationReceipt => ({
+    id: ++celebrationReceiptSequenceRef.current,
+    // Derive both identities from the durable cache owner. The cache owner only
+    // changes on a committed adoption or reset, so this cannot mint a
     // half-switched A/null or A/B pair if an auth event lands mid-save.
-    const ownerId = ownerIdRef.current;
-    return {
-      id: ++celebrationReceiptSequenceRef.current,
-      ownerId,
-      authenticatedOwnerId: ownerId === 'legacy-unknown' ? null : ownerId,
-      sessionId,
-    };
-  }, []);
+    ...ownerPairForCacheOwner(ownerIdRef.current),
+    sessionId,
+  }), []);
   const readCelebrationOwnerState = useCallback((): CelebrationOwnerState => ({
     ownerId: ownerIdRef.current,
     authenticatedOwnerId: authenticatedOwnerIdRef.current,
     boundaryInProgress: isAccountBoundaryInProgress(),
   }), [isAccountBoundaryInProgress]);
+  const readRatingIntentOwnerState = useCallback(() => ({
+    ...readCelebrationOwnerState(),
+    authIdentityResolved: authIdentityResolvedRef.current,
+  }), [readCelebrationOwnerState]);
   // The cache owner is the verified owner of local state; the auth owner is the
   // observed identity. Both must agree before anything earned by one account is
   // shown, and never while a boundary is mid-transition.
@@ -1203,34 +1209,28 @@ function TempoApp() {
   // to whoever is signed in now. (TEM-330)
   useEffect(() => {
     if (!celebration && !levelUp && !pendingChallengeCelebration) return;
-    const current = readCelebrationOwnerState();
-    if (current.boundaryInProgress) return;
-    const repStillExists = (sessionId: string | null) => sessionId !== null
-      && userStateRef.current.sessions.some(session => session.id === sessionId);
-    const receipts = [
+    const receiptList = [
       celebration?.receipt,
       levelUp?.receipt,
       pendingChallengeCelebration?.receipt,
     ].filter((receipt): receipt is CelebrationReceipt => receipt !== undefined && receipt !== null);
-    const resolved = new Map<number, CelebrationReceipt | null>();
-    for (const receipt of receipts) {
-      if (resolved.has(receipt.id)) continue;
-      const next = resolveCelebrationReceipt(receipt, current, repStillExists(receipt.sessionId));
-      if (!next) {
-        setCelebration(null);
-        setLevelUp(null);
-        setLevelUpPhase('none');
-        setPendingChallengeCelebration(null);
-        // A primer queued behind a discarded celebration must not surface for a
-        // later account that happens to reuse the same owner id.
-        notifPrimerPendingRef.current = false;
-        setNotifPrimerPending(false);
-        return;
-      }
-      resolved.set(receipt.id, next);
+    const repStillExists = (sessionId: string | null) => sessionId !== null
+      && userStateRef.current.sessions.some(session => session.id === sessionId);
+    const settlement = settleCelebrationMoments(receiptList, readCelebrationOwnerState(), repStillExists);
+    if (settlement.status === 'keep') return;
+    if (settlement.status === 'discard') {
+      setCelebration(null);
+      setLevelUp(null);
+      setLevelUpPhase('none');
+      setPendingChallengeCelebration(null);
+      // A primer queued behind a discarded celebration must not surface for a
+      // later account that happens to reuse the same owner id.
+      notifPrimerPendingRef.current = false;
+      setNotifPrimerPending(false);
+      return;
     }
-    const rebind = (receipt: CelebrationReceipt) => resolved.get(receipt.id) ?? receipt;
-    const reboundReceipt = receipts.find(receipt => rebind(receipt) !== receipt);
+    const rebind = (receipt: CelebrationReceipt) => settlement.receipts.get(receipt.id) ?? receipt;
+    const reboundReceipt = receiptList.find(receipt => rebind(receipt) !== receipt);
     if (reboundReceipt && notifPrimerPendingRef.current) {
       // The primer was earned by the same moment, so it follows the adopted rep
       // instead of being dropped by the owner that earned it before adoption.
@@ -3725,6 +3725,15 @@ function TempoApp() {
       let shouldMarkOvertimeReassuranceSeen = false;
       let newlyCompleted: ReturnType<typeof syncChallengeProgress>['newlyCompleted'] = [];
       let pendingRatingIntent: PendingRatingRequest | undefined;
+      // The durable save owns the intent choice. A foreign intent is dropped
+      // rather than travelling into this account's state, and a saved rep with
+      // no intent removes any stale field in the same write.
+      const preferencesWithPendingRatingIntent = (preferences: UserPreferences | undefined) => {
+        const next = { ...(preferences || {}) };
+        if (pendingRatingIntent) next.pendingRatingRequest = pendingRatingIntent;
+        else delete next.pendingRatingRequest;
+        return next;
+      };
       const durableOwnerId = ratingOwnerId;
       let mergeRejected = false;
       let publicationStopped = false;
@@ -3744,10 +3753,9 @@ function TempoApp() {
         const reconciled = prepareUserState(current, {
           ...synced,
           preferences: {
-            ...(synced.preferences || {}),
+            ...preferencesWithPendingRatingIntent(synced.preferences),
             ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
             ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
-            ...(pendingRatingIntent ? { pendingRatingRequest: pendingRatingIntent } : {}),
           },
         });
         userStateRef.current = reconciled;
@@ -3807,23 +3815,20 @@ function TempoApp() {
               APP_VERSION,
             );
             const existingRatingIntent = latest.preferences?.pendingRatingRequest;
-            pendingRatingIntent = shouldQueueRating && !existingRatingIntent
-              ? createPendingRatingRequest(
-                  ownerPairForCacheOwner(durableOwnerId),
-                  savedSession.id,
-                  APP_VERSION,
-                  Date.now(),
-                )
-              : existingRatingIntent?.ownerId === durableOwnerId
-                ? existingRatingIntent
-                : undefined;
+            pendingRatingIntent = selectPendingRatingIntentForSave({
+              existing: existingRatingIntent,
+              savedOwnerId: durableOwnerId,
+              shouldQueue: shouldQueueRating,
+              sessionId: savedSession.id,
+              appVersion: APP_VERSION,
+              now: Date.now(),
+            });
             const nextState = {
               ...synced,
               preferences: {
-                ...(synced.preferences || {}),
+                ...preferencesWithPendingRatingIntent(synced.preferences),
                 ...(isFirstQualifyingRep ? { hasFirstRealReturn: true } : {}),
                 ...(shouldMarkOvertimeReassuranceSeen ? { hasSeenOvertimeReassurance: true } : {}),
-                ...(pendingRatingIntent ? { pendingRatingRequest: pendingRatingIntent } : {}),
               },
             };
             const durableState = prepareUserState(latest, nextState);
@@ -4963,17 +4968,12 @@ function TempoApp() {
   // interruption therefore retries on the next launch. A retry can duplicate a
   // request that iOS had already accepted; that is the recorded preference.
   // `requested` means Tempo called StoreReview -- it is not proof a dialog appeared.
-  const fireRatingPromptIfPending = useCallback(() => {
+  const requestQueuedAppStoreRating = useCallback(() => {
     const intent = userStateRef.current.preferences?.pendingRatingRequest;
     if (!intent) return;
     // A deleted/reset rep means the qualifying moment is gone; never prompt for it.
     if (!userStateRef.current.sessions.some(session => session.id === intent.sessionId)) return;
-    const ownerIsCurrent = () => isPendingRatingOwnerCurrent(intent, {
-      ownerId: ownerIdRef.current,
-      authenticatedOwnerId: authenticatedOwnerIdRef.current,
-      boundaryInProgress: isAccountBoundaryInProgress(),
-      authIdentityResolved: authIdentityResolvedRef.current,
-    });
+    const ownerIsCurrent = () => isPendingRatingOwnerCurrent(intent, readRatingIntentOwnerState());
     if (!ownerIsCurrent()) return;
     if (!shouldRequestAppStoreRating(userStateRef.current.preferences, APP_VERSION)) {
       // The account has already been prompted for this version or is inside the
@@ -5036,22 +5036,21 @@ function TempoApp() {
   // left to the celebration sequence so the request can never fire before the
   // celebration that earned it has had its turn.
   useEffect(() => {
-    if (loading || !introFinished || activeSession) return;
     const intent = userState.preferences?.pendingRatingRequest;
     if (!intent) return;
-    if (!isRestartRatingRetry(intent, appSessionStartedAtRef.current)) return;
-    if (!authIdentityResolvedRef.current || isAccountBoundaryInProgress()) return;
-    if (!userState.sessions.some(session => session.id === intent.sessionId)) return;
-    if (!isPendingRatingOwnerCurrent(intent, {
-      ownerId: ownerIdRef.current,
-      authenticatedOwnerId: authenticatedOwnerIdRef.current,
-      boundaryInProgress: isAccountBoundaryInProgress(),
-      authIdentityResolved: authIdentityResolvedRef.current,
-    })) return;
+    const shouldRetry = shouldRetryPendingRatingOnLaunch({
+      intent,
+      sessionStartedAt: appSessionStartedAtRef.current,
+      owner: readRatingIntentOwnerState(),
+      sessionStillExists: userState.sessions.some(session => session.id === intent.sessionId),
+      introFinished,
+      activeSession: activeSession !== null,
+    });
+    if (!shouldRetry) return;
     if (ratingRestartRetryAttemptedRef.current === intent.sessionId) return;
     ratingRestartRetryAttemptedRef.current = intent.sessionId;
-    fireRatingPromptIfPending();
-  }, [loading, introFinished, activeSession, userState, activeRepGenerationVersion, identityResolutionVersion, accountVerified, fireRatingPromptIfPending]);
+    requestQueuedAppStoreRating();
+  }, [loading, introFinished, activeSession, userState, activeRepGenerationVersion, identityResolutionVersion, accountVerified, requestQueuedAppStoreRating, readRatingIntentOwnerState]);
 
   // Same inputs as handleStartSession's guard, so Home can say why a start is refused.
   const startRepBlock = loading || isAccountBoundaryInProgress()
@@ -5201,8 +5200,14 @@ function TempoApp() {
     setCelebration(null);
     // A challenge finished by this same rep waits its turn: show it only now
     // that the rep celebration has had its full display time, so it mounts
-    // fresh and gets its own entrance sequence and full duration.
-    if (pendingChallengeCelebration) {
+    // fresh and gets its own entrance sequence and full duration. A queued
+    // follow-up from a different moment is discarded, never surfaced here.
+    const challengeBelongsHere = pendingChallengeCelebration !== null
+      && pendingChallengeCelebration.receipt.id === celebration.receipt.id;
+    if (pendingChallengeCelebration && !challengeBelongsHere) {
+      setPendingChallengeCelebration(null);
+    }
+    if (challengeBelongsHere && pendingChallengeCelebration) {
       const challengeReceipt = nextCelebrationReceipt(celebration.receipt.sessionId);
       setPendingChallengeCelebration(null);
       fireHaptic('return');
@@ -5238,9 +5243,9 @@ function TempoApp() {
         setLevelUp(null);
         setLevelUpPhase('none');
       }
-      fireRatingPromptIfPending();
+      requestQueuedAppStoreRating();
     }
-  }, [celebration, levelUp, fireRatingPromptIfPending, pendingChallengeCelebration, nextCelebrationReceipt, readCelebrationOwnerState]);
+  }, [celebration, levelUp, requestQueuedAppStoreRating, pendingChallengeCelebration, nextCelebrationReceipt, readCelebrationOwnerState]);
 
   // Completion callbacks carry the same owner + receipt fence, so a late glow or
   // sheet callback from an earlier celebration cannot advance a newer owner's moment.
@@ -5257,8 +5262,8 @@ function TempoApp() {
     setLevelUp(null);
     levelUpReceiptIdRef.current = null;
     if (seePath) setOpenLadderSignal(s => s + 1);
-    fireRatingPromptIfPending();
-  }, [fireRatingPromptIfPending, levelUpVisible]);
+    requestQueuedAppStoreRating();
+  }, [requestQueuedAppStoreRating, levelUpVisible]);
 
   // ErrorBoundary offers retry and support without resetting unreadable data.
   // Keep the persistence barrier closed while that data remains unreadable.
@@ -5409,7 +5414,7 @@ function TempoApp() {
             }
             // Wait for the native permission dialog to fully resolve before queuing the
             // rating prompt, so the two system dialogs can never overlap. Runs on every path.
-            fireRatingPromptIfPending();
+            requestQueuedAppStoreRating();
           });
         }}
         onDismiss={() => {
@@ -5418,7 +5423,7 @@ function TempoApp() {
             ...prev,
             preferences: { ...(prev.preferences || {}), notificationsDeferred: true },
           }));
-          fireRatingPromptIfPending();
+          requestQueuedAppStoreRating();
         }}
       />
     </View>

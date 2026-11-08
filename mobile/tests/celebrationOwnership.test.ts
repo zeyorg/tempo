@@ -11,6 +11,7 @@ const {
   isSameCelebrationOwner,
   isVerifiedCelebrationOwner,
   resolveCelebrationReceipt,
+  settleCelebrationMoments,
 } = require('../src/shared/lib/celebrationOwnership');
 
 const receipt = (id: number, ownerId: string | null, sessionId: string | null = 'rep-1', authenticatedOwnerId: string | null = ownerId) => ({
@@ -160,4 +161,35 @@ test('celebration lifecycle: failed sign-out rollback re-presents the same momen
   current = ownerState('a');
   assert.equal(canPresentCelebration(moment, current), true, 'the celebration resumes instead of stalling');
   assert.equal(isCelebrationReceiptCurrent(moment.id, moment.id), true);
+});
+
+test('celebration settlement: one unresolvable receipt discards the whole moment', () => {
+  const rep = receipt(1, 'a', 'rep-1');
+  const challenge = receipt(2, 'a', 'rep-2');
+  const settle = settleCelebrationMoments([rep, challenge], ownerState('a'), () => true);
+  assert.deepStrictEqual(settle, { status: 'keep' });
+
+  const replaced = settleCelebrationMoments([rep, challenge], ownerState('b'), () => false);
+  assert.deepStrictEqual(replaced, { status: 'discard' },
+    'half a moment is never shown to the new owner');
+});
+
+test('celebration settlement: a guest moment rebinds every receipt of the moment', () => {
+  const rep = receipt(1, null, 'rep-1', null);
+  const levelUp = receipt(2, null, 'rep-1', null);
+  const settle = settleCelebrationMoments([rep, levelUp], ownerState('b'), () => true);
+  assert.equal(settle.status, 'rebind');
+  if (settle.status !== 'rebind') return;
+  assert.deepStrictEqual(settle.receipts.get(1), { ...rep, ownerId: 'b', authenticatedOwnerId: 'b' });
+  assert.deepStrictEqual(settle.receipts.get(2), { ...levelUp, ownerId: 'b', authenticatedOwnerId: 'b' });
+});
+
+test('celebration settlement: a boundary holds every decision, and an empty set is a no-op', () => {
+  const moment = receipt(1, 'a', 'rep-1');
+  assert.deepStrictEqual(
+    settleCelebrationMoments([moment], ownerState('a', { boundaryInProgress: true }), () => true),
+    { status: 'keep' },
+    'the caller can rely on the pure rule, not only its own early return',
+  );
+  assert.deepStrictEqual(settleCelebrationMoments([], ownerState('a'), () => true), { status: 'keep' });
 });

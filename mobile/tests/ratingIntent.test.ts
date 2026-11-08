@@ -17,6 +17,8 @@ const {
   isPendingRatingOwnerCurrent,
   isRestartRatingRetry,
   resolvePendingRatingRequest,
+  selectPendingRatingIntentForSave,
+  shouldRetryPendingRatingOnLaunch,
 } = require('../src/shared/lib/ratingIntent');
 const { createUserStateStore, USER_STATE_KEY } = require('../src/storage/userStateStore');
 
@@ -25,13 +27,13 @@ const source = ts.createSourceFile('AppRoot.tsx', appRoot, ts.ScriptTarget.Lates
 
 let fireCallback: any;
 function findFire(node: any) {
-  if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'fireRatingPromptIfPending' && ts.isCallExpression(node.initializer)) {
+  if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'requestQueuedAppStoreRating' && ts.isCallExpression(node.initializer)) {
     fireCallback = node.initializer.arguments[0];
   }
   ts.forEachChild(node, findFire);
 }
 findFire(source);
-assert.ok(fireCallback, 'fireRatingPromptIfPending callback exists');
+assert.ok(fireCallback, 'requestQueuedAppStoreRating callback exists');
 
 function bind(node: any, scope: Record<string, unknown>) {
   const code = ts.transpileModule(`return (${node.getText(source)});`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -81,6 +83,12 @@ function ratingHost({ owner = 'a', intent = intentFor(owner), request, eligible 
     authenticatedOwnerIdRef,
     authIdentityResolvedRef,
     isAccountBoundaryInProgress: () => boundaryInProgress,
+    readRatingIntentOwnerState: () => ({
+      ownerId: ownerIdRef.current,
+      authenticatedOwnerId: authenticatedOwnerIdRef.current,
+      boundaryInProgress,
+      authIdentityResolved: true,
+    }),
     shouldRequestAppStoreRating: () => eligible,
     ratingRequestInFlightRef,
     activeRepGenerationRef,
@@ -346,13 +354,56 @@ test('rating intent: AppRoot reconciles the intent on owner transitions', () => 
   assert.match(effect, /pendingRatingRequest: resolution\.intent/);
 });
 
-test('rating intent: AppRoot retries a previous launch\'s intent only after identity and boundary settle', () => {
-  const effectStart = appRoot.indexOf('isRestartRatingRetry(intent, appSessionStartedAtRef.current)');
+test('rating intent: AppRoot retries a previous launch\'s intent only after the launch settles', () => {
+  const effectStart = appRoot.indexOf('shouldRetryPendingRatingOnLaunch({');
   assert.ok(effectStart >= 0, 'the launch retry is wired');
-  const effect = appRoot.slice(appRoot.lastIndexOf('useEffect(', effectStart), appRoot.indexOf('fireRatingPromptIfPending();', effectStart) + 1);
-  assert.match(effect, /if \(!authIdentityResolvedRef\.current \|\| isAccountBoundaryInProgress\(\)\) return;/);
-  assert.match(effect, /isPendingRatingOwnerCurrent\(intent,/);
+  const effect = appRoot.slice(appRoot.lastIndexOf('useEffect(', effectStart), appRoot.indexOf('requestQueuedAppStoreRating();', effectStart) + 1);
+  assert.match(effect, /introFinished,/);
+  assert.match(effect, /activeSession: activeSession !== null/);
   assert.match(effect, /ratingRestartRetryAttemptedRef\.current === intent\.sessionId/);
+});
+
+test('rating intent: save selection keeps an own intent, drops a foreign one, and creates only for a qualifying rep', () => {
+  const own = intentFor('a', 'rep-old');
+  const foreign = intentFor('b', 'rep-other');
+  const base = { savedOwnerId: 'a', shouldQueue: true, sessionId: 'rep-new', appVersion: APP_VERSION, now: 5_000 };
+
+  assert.deepStrictEqual(selectPendingRatingIntentForSave({ ...base, existing: own }), own,
+    'a retry intent from an earlier attempt is never overwritten');
+  assert.deepStrictEqual(selectPendingRatingIntentForSave({ ...base, existing: foreign }), {
+    ownerId: 'a',
+    authenticatedOwnerId: 'a',
+    sessionId: 'rep-new',
+    appVersion: APP_VERSION,
+    queuedAt: 5_000,
+  }, 'a foreign intent is replaced by this qualifying rep\'s own intent');
+  assert.equal(selectPendingRatingIntentForSave({ ...base, existing: foreign, shouldQueue: false }), undefined,
+    'a foreign intent is dropped when this rep does not qualify');
+  assert.deepStrictEqual(selectPendingRatingIntentForSave({ ...base, existing: undefined }), {
+    ownerId: 'a',
+    authenticatedOwnerId: 'a',
+    sessionId: 'rep-new',
+    appVersion: APP_VERSION,
+    queuedAt: 5_000,
+  }, 'a qualifying rep creates the intent from the durable cache owner');
+  assert.equal(selectPendingRatingIntentForSave({ ...base, existing: undefined, shouldQueue: false }), undefined,
+    'a non-qualifying rep leaves no intent');
+});
+
+test('rating intent: the launch retry needs a previous launch, a settled UI, and a verified earning owner', () => {
+  const owner = { ownerId: 'a', authenticatedOwnerId: 'a', boundaryInProgress: false, authIdentityResolved: true };
+  const intent = intentFor('a', 'rep-1', 1_000);
+  const base = { intent, sessionStartedAt: 2_000, owner, sessionStillExists: true, introFinished: true, activeSession: false };
+
+  assert.equal(shouldRetryPendingRatingOnLaunch(base), true);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, intent: intentFor('a', 'rep-1', 2_001) }), false,
+    'an intent queued this launch belongs to the celebration');
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, introFinished: false }), false);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, activeSession: true }), false);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, sessionStillExists: false }), false);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, owner: { ...owner, authenticatedOwnerId: 'b' } }), false);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, owner: { ...owner, boundaryInProgress: true } }), false);
+  assert.equal(shouldRetryPendingRatingOnLaunch({ ...base, owner: { ...owner, authIdentityResolved: false } }), false);
 });
 
 function memoryBackend({ failWrites = false }: { failWrites?: boolean } = {}) {

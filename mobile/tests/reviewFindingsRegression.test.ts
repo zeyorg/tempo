@@ -103,7 +103,10 @@ test('#12 a completed challenge is queued and shown from the dismiss handler', (
     appRoot.indexOf('const handleLevelUpGlowDone'),
   );
   assert.ok(dismiss.includes('setCelebration(null)'));
-  assert.ok(dismiss.indexOf('setCelebration(null)') < dismiss.indexOf('if (pendingChallengeCelebration)'));
+  assert.ok(dismiss.indexOf('setCelebration(null)') < dismiss.indexOf('challengeBelongsHere'));
+  // The queued challenge must belong to the dismissed moment. A follow-up from
+  // another moment is discarded, never surfaced here (TEM-330).
+  assert.ok(dismiss.includes('pendingChallengeCelebration.receipt.id === celebration.receipt.id'));
   // The queued challenge mounts a fresh celebration and clears the queue once,
   // so it cannot fire twice or double up sounds/haptics.
   assert.ok(dismiss.includes('setPendingChallengeCelebration(null)'));

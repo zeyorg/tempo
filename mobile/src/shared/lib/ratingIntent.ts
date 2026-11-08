@@ -1,11 +1,9 @@
 import type { PendingRatingRequest } from '../types';
-import type { CelebrationOwner } from './celebrationOwnership';
-import { isSameCelebrationOwner } from './celebrationOwnership';
+import type { CelebrationOwner, CelebrationOwnerState } from './celebrationOwnership';
+import { isSameCelebrationOwner, isVerifiedCelebrationOwner } from './celebrationOwnership';
 
-export interface RatingIntentTransitionState extends CelebrationOwner {
-  /** True while a sign-in, sign-out or adoption owns local state. */
-  boundaryInProgress: boolean;
-}
+/** Rating intent transitions need the owner pair plus the boundary flag. */
+export type RatingIntentTransitionState = CelebrationOwnerState;
 
 export interface RatingIntentOwnerState extends RatingIntentTransitionState {
   /** False until the auth identity has resolved for this launch. */
@@ -43,11 +41,6 @@ export function createPendingRatingRequest(
   };
 }
 
-function isVerifiedPair(owner: CelebrationOwner): boolean {
-  if (owner.ownerId === null || owner.ownerId === 'legacy-unknown') return owner.authenticatedOwnerId === null;
-  return owner.authenticatedOwnerId === owner.ownerId;
-}
-
 /**
  * The intent may only be spent by the account that earned it, and never while a
  * boundary is replacing local state. A null owner is the explicit guest owner.
@@ -57,8 +50,35 @@ export function isPendingRatingOwnerCurrent(
   current: RatingIntentOwnerState,
 ): boolean {
   if (current.boundaryInProgress || !current.authIdentityResolved) return false;
-  if (!isVerifiedPair(intent) || !isVerifiedPair(current)) return false;
+  if (!isVerifiedCelebrationOwner(intent) || !isVerifiedCelebrationOwner(current)) return false;
   return isSameCelebrationOwner(intent, current);
+}
+
+/**
+ * Decide what the rep save should persist for the review intent.
+ *
+ * An intent owned by the saving account is kept (a retry from an earlier attempt
+ * is never overwritten). A foreign intent is dropped instead of travelling into
+ * this account's state, and only a qualifying rep creates a new intent.
+ */
+export function selectPendingRatingIntentForSave({
+  existing,
+  savedOwnerId,
+  shouldQueue,
+  sessionId,
+  appVersion,
+  now,
+}: {
+  existing: PendingRatingRequest | undefined;
+  savedOwnerId: string | null;
+  shouldQueue: boolean;
+  sessionId: string;
+  appVersion: string;
+  now: number;
+}): PendingRatingRequest | undefined {
+  if (existing && existing.ownerId === savedOwnerId) return existing;
+  if (!shouldQueue) return undefined;
+  return createPendingRatingRequest(ownerPairForCacheOwner(savedOwnerId), sessionId, appVersion, now);
 }
 
 export type RatingIntentResolution =
@@ -110,4 +130,31 @@ export function resolvePendingRatingRequest(
  */
 export function isRestartRatingRetry(intent: PendingRatingRequest, sessionStartedAt: number): boolean {
   return intent.queuedAt < sessionStartedAt;
+}
+
+/**
+ * The launch retry only runs when this is a previous launch's intent, the launch
+ * has settled, no rep is active, the rep still exists and the earning owner is
+ * verified. Anything else leaves the intent for the celebration path or a later
+ * launch.
+ */
+export function shouldRetryPendingRatingOnLaunch({
+  intent,
+  sessionStartedAt,
+  owner,
+  sessionStillExists,
+  introFinished,
+  activeSession,
+}: {
+  intent: PendingRatingRequest;
+  sessionStartedAt: number;
+  owner: RatingIntentOwnerState;
+  sessionStillExists: boolean;
+  introFinished: boolean;
+  activeSession: boolean;
+}): boolean {
+  if (!introFinished || activeSession) return false;
+  if (!isRestartRatingRetry(intent, sessionStartedAt)) return false;
+  if (!sessionStillExists) return false;
+  return isPendingRatingOwnerCurrent(intent, owner);
 }

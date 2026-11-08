@@ -96,3 +96,34 @@ export function resolveCelebrationReceipt(
 export function isCelebrationReceiptCurrent(receiptId: number, currentReceiptId: number | null): boolean {
   return currentReceiptId !== null && receiptId === currentReceiptId;
 }
+
+export type CelebrationSettlement =
+  | { status: 'keep' }
+  | { status: 'discard' }
+  | { status: 'rebind'; receipts: Map<number, CelebrationReceipt> };
+
+/**
+ * Settle every receipt that belongs to the moment currently on screen.
+ *
+ * One unresolvable receipt discards the whole moment (the rep celebration, its
+ * queued level-up and its queued challenge follow-up are one earned moment), so
+ * half a moment can never be shown to a later owner. A boundary in progress
+ * holds the decision.
+ */
+export function settleCelebrationMoments(
+  receipts: CelebrationReceipt[],
+  current: CelebrationOwnerState,
+  repStillExists: (sessionId: string | null) => boolean,
+): CelebrationSettlement {
+  if (receipts.length === 0) return { status: 'keep' };
+  const resolved = new Map<number, CelebrationReceipt>();
+  for (const receipt of receipts) {
+    if (resolved.has(receipt.id)) continue;
+    // A boundary in progress makes resolveCelebrationReceipt hold the receipt.
+    const next = resolveCelebrationReceipt(receipt, current, repStillExists(receipt.sessionId));
+    if (!next) return { status: 'discard' };
+    resolved.set(receipt.id, next);
+  }
+  const rebound = receipts.some(receipt => resolved.get(receipt.id) !== receipt);
+  return rebound ? { status: 'rebind', receipts: resolved } : { status: 'keep' };
+}

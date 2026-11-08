@@ -63,6 +63,8 @@ function session(owner: string) {
   let celebration: any = null;
   let levelUp: any = null;
   let pendingChallengeCelebration: any = null;
+  const phaseChanges: string[] = [];
+  const makeReceipt = (id: number) => ({ id, ownerId: ownerIdRef.current, authenticatedOwnerId: ownerIdRef.current, sessionId: 'rep-1' });
   const celebrate = () => {
     celebration = { receipt: nextCelebrationReceipt('rep-1'), outcome: 'completed' };
     levelUp = null;
@@ -93,6 +95,12 @@ function session(owner: string) {
       authenticatedOwnerIdRef.current = nextOwner;
     },
     celebrate,
+    setLevelUp: (receiptId: number) => { levelUp = { payload: {}, receipt: makeReceipt(receiptId) }; },
+    setPendingChallenge: (receiptId: number) => { pendingChallengeCelebration = { name: 'Challenge', receipt: makeReceipt(receiptId) }; },
+    phaseChanges: () => phaseChanges,
+    levelUpState: () => levelUp,
+    pendingChallengeState: () => pendingChallengeCelebration,
+    celebrationReceiptId: () => celebration?.receipt.id ?? null,
     queue() {
       bind(queueCallback, { ...queueScope, expectedOwnerId: ownerIdRef.current, requestGeneration: notificationEnabledRequestGenerationRef.current, notificationEnabledRequestGenerationRef })(false);
       notifPrimerPendingRef.current = primerQueued;
@@ -111,8 +119,9 @@ function session(owner: string) {
         setNotifPrimerPending: setPrimerQueued,
         setShowNotificationPrimer: setPrimerShown,
         levelUp,
-        setLevelUpPhase: () => {},
-        fireRatingPromptIfPending: () => { ratingCalls++; },
+        setLevelUp: (next: any) => { levelUp = typeof next === 'function' ? next(levelUp) : next; },
+        setLevelUpPhase: (phase: string) => { phaseChanges.push(phase); },
+        requestQueuedAppStoreRating: () => { ratingCalls++; },
         nextCelebrationReceipt,
         ownerIdRef,
         authenticatedOwnerIdRef,
@@ -220,4 +229,33 @@ test('a stale receipt id cannot dismiss the celebration that replaced it', () =>
   assert.equal(app.ratingCalls(), 0);
   app.dismiss();
   assert.deepStrictEqual(app.primerShown(), [true], 'the live receipt still dismisses');
+});
+
+test('a level-up queued by the dismissed moment starts its glow', () => {
+  const app = session('a');
+  app.setLevelUp(app.celebrationReceiptId());
+  app.dismiss();
+  assert.deepStrictEqual(app.phaseChanges(), ['glow']);
+  assert.equal(app.ratingCalls(), 0, 'the rating waits for the level-up sequence');
+});
+
+test('a level-up from an earlier moment is cleared, never started', () => {
+  const app = session('a');
+  const staleReceiptId = app.celebrationReceiptId() + 99;
+  app.setLevelUp(staleReceiptId);
+  app.dismiss();
+  assert.ok(!app.phaseChanges().includes('glow'), 'the old reward does not surface on this rep');
+  assert.deepStrictEqual(app.phaseChanges(), ['none'], 'the stale phase is reset');
+  assert.equal(app.levelUpState(), null, 'the stale level-up is discarded');
+  assert.equal(app.ratingCalls(), 1, 'the dismissal still reaches the rating tail');
+});
+
+test('a challenge queued for a different moment is discarded instead of surfaced', () => {
+  const app = session('a');
+  const staleReceiptId = app.celebrationReceiptId() + 99;
+  app.setPendingChallenge(staleReceiptId);
+  app.dismiss();
+  assert.equal(app.pendingChallengeState(), null, 'the foreign follow-up is cleared');
+  assert.equal(app.celebrationReceiptId(), null, 'no challenge celebration is mounted');
+  assert.equal(app.ratingCalls(), 1);
 });

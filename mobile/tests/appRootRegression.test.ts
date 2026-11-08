@@ -128,7 +128,7 @@ test('notification primer reconciliation warning omits rejected details', async 
       userStateRef: { current: state }, notificationPreferenceGenerationRef: { current: 0 }, revenueCatAccountGenerationRef: { current: 0 },
       ownerIdRef: { current: 'a' }, authenticatedOwnerIdRef: { current: 'a' }, isAccountBoundaryInProgress: () => false,
       withNotificationsEnabled: (s: any) => ({ ...s, preferences: { ...(s.preferences || {}), notificationsEnabled: true } }),
-      fireRatingPromptIfPending: () => { ratings++; },
+      requestQueuedAppStoreRating: () => { ratings++; },
     };
     const enable = Function(...Object.keys(scope), code)(...Object.values(scope));
     enable();
@@ -1762,23 +1762,22 @@ test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arr
 test('owner-bound rating intent commits with the qualifying rep and survives restart', () => {
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const durableAt = saveRating.indexOf('await saveUserState(durableState, durableOwnerId)');
-  const intentAt = saveRating.indexOf('createPendingRatingRequest(');
-  const writeAt = saveRating.indexOf('pendingRatingRequest: pendingRatingIntent');
+  const intentAt = saveRating.indexOf('selectPendingRatingIntentForSave({');
+  const writeAt = saveRating.indexOf('preferencesWithPendingRatingIntent(synced.preferences)');
   const saveAt = saveRating.indexOf('setUserStateRaw(durableState)');
-  const fire = appRoot.slice(appRoot.indexOf('const fireRatingPromptIfPending'), appRoot.indexOf('const startRepBlock'));
+  const fire = appRoot.slice(appRoot.indexOf('const requestQueuedAppStoreRating'), appRoot.indexOf('const startRepBlock'));
 
   assert.ok(saveAt >= 0);
   assert.ok(durableAt >= 0 && durableAt < saveAt, 'local state updates follow durable persistence');
-  assert.ok(intentAt >= 0, 'the intent is created inside the rep save');
+  assert.ok(intentAt >= 0, 'the intent is selected inside the rep save');
   assert.ok(intentAt < durableAt, 'the intent is committed in the same durable write as the rep');
   assert.ok(writeAt >= 0 && writeAt < durableAt, 'the intent is part of the saved preferences');
-  assert.ok(saveRating.includes('ownerPairForCacheOwner(durableOwnerId)'),
-    'the intent pair is derived from the durable cache owner, never an unsettled auth observation');
   assert.ok(!saveRating.includes('ratingAuthenticatedOwnerId'));
   assert.ok(!saveRating.includes('setRatingPromptPending'), 'the intent is no longer memory-only');
   assert.match(fire, /pendingRatingRequest\?\.sessionId === intent\.sessionId/);
   assert.match(fire, /ratingPromptedVersion: APP_VERSION/);
   assert.match(fire, /pendingRatingRequest: undefined/);
   assert.match(fire, /}, 2000\);/, 'preserve the post-celebration delay');
-  assert.match(appRoot, /isRestartRatingRetry\(intent, appSessionStartedAtRef\.current\)/);
+  assert.match(appRoot, /shouldRetryPendingRatingOnLaunch\(\{/);
+  assert.ok(fire.includes('readRatingIntentOwnerState()'), 'the fire path reads one owner-state shape');
 });
