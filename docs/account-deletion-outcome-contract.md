@@ -309,12 +309,35 @@ ownership transfer are out of scope for this issue.
 
 - `deletionEnabled` stays `false`. No sign-in path reaches deletion.
 - No real account, main install or live provider data was used.
-- The disposable-account client/server ordering test waits on Zey provisioning
-  a separate install.
-- The subscription-management link check on a safe iPhone waits on Zey. Account
-  deletion does not cancel Apple subscriptions.
+- The cloud/separate-install disposable-account test is deferred because no
+  separate Supabase test project exists. A local real-stack verification did
+  run and pass; see 9.1.
+- The subscription-management link destination was checked on a safe iPhone on
+  2026-11-08. It prompted for Apple sign-in, which confirms the URL. The
+  signed-in subscription list was not inspected.
 - Enabling deletion remains deferred until this issue passes independent
   review, the device check runs, and TEM-286 closes (decision 5).
+
+### 9.1 Local real-stack verification (2026-11-08)
+
+A Docker Supabase stack (local Postgres, GoTrue and Edge Runtime) served the
+actual `delete-account` function. The real `deleteAccount` client in
+`mobile/src/supabase/auth.ts` called it against synthetic local users. Seven
+checks passed:
+
+- confirmed deletion returns an operation-bound `deleted` outcome;
+- a pre-destructive analytics failure returns a real `not_deleted` with the
+  echoed operation id and keeps the account;
+- a lost response after the server deleted the account is `unknown`, and a
+  retry is `unknown`, never `not_deleted`;
+- an unauthenticated request is `unknown`;
+- the app client returns `deleted`, `not_deleted`, and `unknown` for the same
+  real responses.
+
+This used synthetic local users only. It did not touch the live project, the
+main install or any real account. It is a real server stack, not a fake
+transport. It does not prove cloud gateway behavior or a physical device
+install, so the separate-install gate remains available if the owner wants it.
 
 ## 10. Evidence map
 
@@ -332,3 +355,5 @@ ownership transfer are out of scope for this issue.
 - Quarantine preservation: `mobile/tests/deletionQuarantinePreservation.test.ts`
 - AppRoot sequencing seam: `mobile/tests/appRootRegression.test.ts`
 - Active-rep confirmed-deletion clear: `mobile/tests/activeRepStorage.test.ts`
+- Local real-stack verification: one-off scripts against a Docker Supabase
+  stack, not committed; results recorded in section 9.1 and the release ledger.
