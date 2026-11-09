@@ -152,7 +152,7 @@ We use account-level access rules intended to limit each account to its own reco
 
 ## 7. Children's Privacy
 
-Tempo is intended for people aged 16 or older, and the App Store listing is intended to display a 16+ age rating. The rating helps describe age suitability; it does not verify your age. We do not knowingly collect personal information from anyone under 16. The App does not ask for your date of birth or verify your age at sign-up; by using the App, you represent in the Terms that you meet the 16+ eligibility requirement. The Featurebase product-feedback board is also not intended for anyone under 16. If you believe a child under 16 has created a Tempo account, contact support@focustempo.app and we will delete it.
+Tempo is intended for people aged 13 or older, and the App Store listing is intended to display a 13+ age rating. The rating helps describe age suitability; it does not verify your age. We do not knowingly collect personal information from anyone under 13. The App does not ask for your date of birth or verify your age at sign-up; by using the App, you represent in the Terms that you meet the 13+ eligibility requirement. The Featurebase product-feedback board is also not intended for anyone under 13. If you believe a child under 13 has created a Tempo account, contact support@focustempo.app and we will delete it.
 
 ---
 

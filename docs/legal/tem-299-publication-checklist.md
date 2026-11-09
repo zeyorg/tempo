@@ -45,7 +45,7 @@ The drafts are now internally consistent for the release configuration. Publicat
 | PM-17 | Legal bases | Open | Attorney review of each purpose and basis. | Yes |
 | PM-18 | Other processing bases | Open | Attorney review of Live Activity, feedback, personalization, logs, and provider checks. | Yes |
 | PM-19 | CCPA/CPRA | Open | Attorney review of California scope and rights. | Yes |
-| PM-20 | Children and age rating | Open | Confirm the App Store 16+ setting and the no-verification disclosure. | Yes |
+| PM-20 | Children and age rating | Open | Confirm the App Store 13+ setting and the no-verification disclosure. | Yes |
 | PM-21 | International transfers | Open | Confirm DPAs, SCCs, and processing locations for every provider. | Yes |
 | PM-22 | NPC registration and profiling | Open | Owner and attorney review of the NPC position. | Yes |
 | PM-23 | Privacy officer and NPC contact | Open | Name the privacy officer and provide the NPC contact details. | Yes |
@@ -63,7 +63,7 @@ The drafts are now internally consistent for the release configuration. Publicat
 
 | Marker | Topic | Status | What closes it | Blocks publication? |
 |---|---|---|---|---|
-| TM-01 | Age and capacity | Open | Attorney review of 16+ capacity and the no-verification model. | Yes |
+| TM-01 | Age and capacity | Open | Attorney review of 13+ capacity and the no-verification model. | Yes |
 | TM-02 | Subscription status | Open | Confirm the release build, products, and RevenueCat behavior. | Yes |
 | TM-03 | Free trial | Open | Confirm the App Store offer, eligibility, and price. | Yes |
 | TM-04 | Liability | Open | Attorney review of the Standard EULA interaction. | Yes |
@@ -166,7 +166,7 @@ The live page is the July 2026 text. These are the main points to replace, not e
 | Premium | Not purchasable; every beta account has full access for free. | Paid subscription in the public release; some preview or beta builds may provide it without charge. |
 | Analytics | Planned; PostHog will receive the account identifier if signed in. | Opt-in; random analytics ID; account ID not sent to PostHog; server-side link only for deletion. |
 | Google Sign-In | Supported. | Not listed. The current sign-in methods are email/password and Sign in with Apple. |
-| Age | Not directed at children under 13. | 16 or older. |
+| Age | Not directed at children under 13. | 13 or older. |
 | Deletion | Immediate and permanent; removes all data. | Removes active-system data; backups, local copies, trial reminders, and Apple/RevenueCat records may remain. |
 | Health | Does not collect health or biometric data. | Anxiety and Fatigue labels and notes may reveal health information. |
 | Website analytics | No cookies; Vercel Web Analytics only. | Cloudflare RUM, Vercel Web Analytics, and Google Fonts. |

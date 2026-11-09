@@ -122,7 +122,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
           >
             <Text accessibilityRole="header" className="text-xl font-semibold text-ink">Share an idea for Tempo</Text>
             <AppText className="mt-4 text-base leading-6 text-ink">
-              Tempo is for people aged 16 and older. By continuing, you confirm you are at least 16. Tempo does not collect your date of birth or verify your age during sign-up; this is a self-attestation, not age verification.
+              Tempo is for people aged 13 and older. By continuing, you confirm you are at least 13. Tempo does not collect your date of birth or verify your age during sign-up; this is a self-attestation, not age verification.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
               This board is for Tempo product ideas, not support or personal disclosures. Do not submit account information, work goals, rep or urge details, reflections, health details, or other personal or sensitive information.
@@ -201,7 +201,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
                 paddingVertical: 16,
               }}
             >
-              {browserOpening ? 'Opening feedback board…' : 'I’m 16 or older. Continue to Featurebase'}
+              {browserOpening ? 'Opening feedback board…' : 'I’m 13 or older. Continue to Featurebase'}
             </Button>
           </ScrollView>
         )}
