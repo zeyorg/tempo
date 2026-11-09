@@ -247,6 +247,9 @@ export function TimerView({
   const nearTargetReassuranceShownRef = useRef(false);
   const [devUrges, setDevUrges] = useState(2);
   const [devOutcome, setDevOutcome] = useState<DevTimerOutcome>('returned');
+  // Dev panel stays unmounted until a long press on the finish button, so the timer keeps its real layout.
+  const [devPanelOpen, setDevPanelOpen] = useState(false);
+  const openDevPanel = ENABLE_DEV_TIMER_CONTROLS ? () => setDevPanelOpen(true) : undefined;
   const target = targetMinutes * 60;
   const isRecovery = sessionConfig.mode === 'Recovery';
   const reduceMotion = useReducedMotionPreference();
@@ -1602,6 +1605,7 @@ export function TimerView({
                     <MotionPressable
                       ref={finishEarlyTriggerRef}
                       onPress={finish}
+                      onLongPress={openDevPanel}
                       accessibilityRole="button"
                       accessibilityLabel="Finish rep"
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
@@ -1612,6 +1616,7 @@ export function TimerView({
                     <MotionPressable
                       ref={finishEarlyTriggerRef}
                       onPress={confirmEarlyFinish}
+                      onLongPress={openDevPanel}
                       accessibilityRole="button"
                       accessibilityLabel={isRecovery ? "I'm done early. End the reset now" : "I'm done early. Finish the rep now"}
                       className="min-h-[48px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
@@ -1629,7 +1634,7 @@ export function TimerView({
                 </View>
               </View>
 
-              {ENABLE_DEV_TIMER_CONTROLS && (
+              {ENABLE_DEV_TIMER_CONTROLS && devPanelOpen && (
                 <View className="mt-4 rounded-xl border border-dashed border-rule/70 bg-paper-lift p-3">
                   <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-ink-faint">Dev · finish now</Text>
                   <View className="mb-2 flex-row gap-2">
