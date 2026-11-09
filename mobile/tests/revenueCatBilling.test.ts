@@ -369,6 +369,35 @@ test('RevenueCat plan details use localized prices and only confirm a free seven
   assert.ok(calls.includes('checkEligibility:3'));
 });
 
+test('RevenueCat plan details accept a one-week trial reported as WEEK x 1', async () => {
+  const { sdk } = fakeSdk();
+  const weekPackage = packageFor('$rc_weekly');
+  const weekProduct = { ...weekPackage.product, introPrice: { price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 1 } };
+  const sdkWithEligibility = {
+    ...sdk,
+    INTRO_ELIGIBILITY_STATUS: { INTRO_ELIGIBILITY_STATUS_ELIGIBLE: 2 },
+    async getOfferings() {
+      const offerings = await sdk.getOfferings!();
+      const current = offerings.current!;
+      return {
+        ...offerings,
+        current: {
+          ...current,
+          availablePackages: current.availablePackages.map((p) => (
+            p.identifier === '$rc_weekly' ? { ...p, product: weekProduct } : p
+          )),
+        },
+      };
+    },
+    async checkTrialOrIntroductoryPriceEligibility() {
+      return { 'product-weekly': { status: 2, description: 'Eligible' } };
+    },
+  } as unknown as RevenueCatSdk;
+  const details = await createRevenueCatBilling(async () => sdkWithEligibility).getPlanDetails('user-a');
+
+  assert.strictEqual(details?.weekly.trialEligible, true);
+});
+
 test('RevenueCat plan details never promise a trial when eligibility cannot be checked', async () => {
   const { sdk } = fakeSdk();
   const details = await createRevenueCatBilling(async () => sdk).getPlanDetails('user-a');

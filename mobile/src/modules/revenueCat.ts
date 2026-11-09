@@ -262,8 +262,9 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
         const trialEligible = eligibleStatus !== undefined
           && eligibility[product.identifier]?.status === eligibleStatus
           && introPrice?.price === 0
-          && introPrice.periodUnit === 'DAY'
-          && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays;
+          // StoreKit may report the ASC "1 week" trial as WEEK x 1 instead of DAY x 7.
+          && ((introPrice.periodUnit === 'DAY' && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays)
+            || (introPrice.periodUnit === 'WEEK' && introPrice.periodNumberOfUnits * 7 === PAYWALL_TRIAL.trialDays));
         return [plan, { localizedPrice: product.priceString, trialEligible, productIdentifier: product.identifier }];
       })) as RevenueCatPlanDetails;
     } catch (error) {
