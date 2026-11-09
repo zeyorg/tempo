@@ -222,14 +222,14 @@ Concrete findings:
 
 Several gaps in the issue were written against an older draft. This is the current status.
 
-| Issue gap | Current status |
-|---|---|
-| 1. Synced user-written fields not listed | Addressed in the candidate draft. Line 27 names session goals and parked thoughts. Line 28 names tomorrow's task. The broader legal review of the field list remains. |
-| 2. Live Activity token stored when notifications are enabled | Addressed in the candidate draft. Line 35 describes the signed-in rep and Live Activities trigger. The code does not check the notification preference. The product decision remains. |
-| 3. Stored metadata and pruning | Partial. Line 35 names most fields. Line 101 describes daily cleanup. \`release_key_hash\` is not named, and production activation is unverified. |
-| 4. PostHog wording conflicts with the decision | Partial. Line 39 already matches the anonymous-only model. The conditional and "planned" language remains. |
-| 5. Plan choice is not a purchase | Open. Line 29 still says "subscription tier." Premium is derived from RevenueCat, and the plan choice is a preference. |
-| 6. Account deletion timing by store | Partial. Line 95 discloses the known limits. Apple and RevenueCat timing remains unconfirmed. |
+| Issue gap | At 996047b | Current status |
+|---|---|---|
+| 1. Synced user-written fields not listed | Lines 22-27 listed sessions but not goals, parked thoughts, or tomorrow's task. | Addressed. Current lines 27-28 name session goals, parked thoughts, and tomorrow's task. The broader legal review of the field list remains. |
+| 2. Live Activity token stored when notifications are enabled | Line 27 said "If you enable notifications, we store a device push token." | Addressed. Current line 35 describes the signed-in rep and Live Activities trigger. The code does not check the notification preference. The product decision remains. |
+| 3. Stored metadata and pruning | No field list or retention detail. | Partial. Current line 35 names most fields. Line 101 describes daily cleanup. \`release_key_hash\` is not named, and production activation is unverified. |
+| 4. PostHog wording conflicts with the decision | Line 31 said analytics "may be linked to your account." | Partial. Current line 39 matches the anonymous-only model. The conditional and "planned" language remains. |
+| 5. Plan choice is not a purchase | Line 29 said "subscription tier." | Open. Current line 29 still says "subscription tier." Premium is derived from RevenueCat, and the plan choice is a preference. |
+| 6. Account deletion timing by store | The old text described immediate permanent deletion. | Partial. Current line 95 discloses the known limits. Apple and RevenueCat timing remains unconfirmed. |
 
 ## 5. Published page vs candidate draft
 
