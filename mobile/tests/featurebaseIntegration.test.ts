@@ -270,6 +270,9 @@ test('Featurebase native portal uses a single configured origin with loading, re
   assert.ok(screen.includes('handleFeaturebaseNavigationRequest(request.url, url, openExternalLink, request.isTopFrame)'));
   assert.ok(screen.includes('Linking.openURL(targetUrl)'));
   assert.ok(screen.includes('onLoadEnd={() => setLoading(false)}'));
+  assert.ok(screen.includes('if (!navigationState.loading) setLoading(false)'));
+  assert.ok(screen.includes('onLoadProgress={event => {'));
+  assert.ok(screen.includes('setTimeout(() => setLoading(false), 8000)'));
   assert.ok(screen.includes('onError={() => { setLoading(false); setFailed(true); }}'));
   assert.ok(screen.includes('onPress={retryLoad}'));
   assert.ok(screen.includes("BackHandler.addEventListener('hardwareBackPress'"));

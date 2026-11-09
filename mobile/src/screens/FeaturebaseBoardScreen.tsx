@@ -223,6 +223,13 @@ function FeaturebasePortal({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    if (!loading) return;
+    // The portal is a single-page app and can finish with a client-side route that never fires onLoadEnd.
+    const timer = setTimeout(() => setLoading(false), 8000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
   if (Platform.OS === 'web' || !isFeaturebasePortalUrl(url)) return null;
 
   // The native WebView is required only after the explicit notice; avoiding a static import keeps Expo Web on its external-browser path.
@@ -265,9 +272,15 @@ function FeaturebasePortal({
             originWhitelist={['*']}
             // shortcut: Android omits inner-frame navigation callbacks; add native subresource filtering if Android becomes a shipping target.
             onShouldStartLoadWithRequest={request => handleFeaturebaseNavigationRequest(request.url, url, openExternalLink, request.isTopFrame)}
-            onNavigationStateChange={navigationState => onCanGoBackChange(navigationState.canGoBack)}
+            onNavigationStateChange={navigationState => {
+              onCanGoBackChange(navigationState.canGoBack);
+              if (!navigationState.loading) setLoading(false);
+            }}
             onOpenWindow={event => handleOpenWindow(event.nativeEvent.targetUrl)}
             onLoadStart={() => { setLoading(true); setFailed(false); }}
+            onLoadProgress={event => {
+              if (event.nativeEvent.progress >= 1) setLoading(false);
+            }}
             onLoadEnd={() => setLoading(false)}
             onError={() => { setLoading(false); setFailed(true); }}
             onHttpError={event => {
