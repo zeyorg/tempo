@@ -41,7 +41,7 @@ per profile. The publishable key is safe to ship — RLS enforces per-user acces
 - Account linking (anon → Sign in with Apple / email) is **deferred** — and when
   built, its entry point is the **Profile screen, not onboarding**.
 
-## RevenueCat entitlement webhook (local preparation)
+## RevenueCat entitlement webhook
 
 The `revenuecat-webhook` Edge Function and migrations
 `20261027012115_revenuecat_entitlements.sql` and
@@ -153,8 +153,8 @@ Run Node handler/source/schema checks with `npm test` from `mobile/`. The webhoo
 tests use a fake fetch transport and do not call RevenueCat or Supabase. The pgTAP
 RLS/RPC suites are `supabase/tests/revenuecat_entitlements.test.sql` and
 `supabase/tests/revenuecat_snapshot_order.test.sql`; run them against a disposable
-local PostgreSQL/Supabase database. Both migrations remain local and undeployed in
-this preparation.
+local PostgreSQL/Supabase database. Both webhook migrations are applied on the
+hosted Tempo project, and the `revenuecat-webhook` function is deployed.
 
 ## Premium authority (decision 305-A)
 
@@ -167,13 +167,17 @@ TEM-336.
 `authenticated`, `anon` or `public` gains insert or update on `profiles.is_pro`,
 or any write on the entitlement table, sequence or RPCs.
 
+The beta grant migration was applied on the hosted project before #190 removed it
+from the repo. `20261109120000_drop_beta_entitlement_grants.sql` restores the
+subscription-only view and drops `public.beta_entitlement_grants`, so hosted
+schema and repo match. The table was empty and never writable by a client role.
+
 Do not switch the app to the server record until all of these are resolved:
 
-- Provision and verify the required server-side RevenueCat credentials; none were
-  configured by this local preparation.
 - Reconcile/seed current production subscribers server-side, or prove there are
-  none, before making the server view authoritative.
+  none, before making the server view authoritative. The hosted entitlement table
+  is currently empty.
 - Verify the live RevenueCat grace response shape; access without a finite future
   expiry remains unverified and no expiry is synthesized.
-- Separately authorize and verify hosted migration/function deployment and the
-  client rollout. This task made no remote reads or writes.
+- Separately authorize the client rollout. The hosted migrations, the function
+  deploy and the function secrets are in place.
