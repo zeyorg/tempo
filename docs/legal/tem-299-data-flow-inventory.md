@@ -1,0 +1,212 @@
+# TEM-299 read-only data-flow inventory
+
+**Status:** Read-only technical inventory. This is not legal advice, not policy text, and not a publication. The separate legal owner drafts and reviews policy.
+
+**Base:** `main` at `7b46004` (2026-11-09).
+
+**Scope:** Live Activity token registration and retention, Purchase History data flows, the privacy-policy lines affected when PostHog analytics goes live, and the open questions to hand to the legal owner.
+
+## 1. Live Activity token registration
+
+### What starts a registration
+
+The current client registers a Live Activity push token only for a signed-in user. The trigger is the native ActivityKit token event, not the ordinary notification preference.
+
+1. A rep starts and the app calls `startLiveActivity` (`mobile/src/screens/TimerScreen.tsx:555-563`).
+2. ActivityKit emits a push token through `onPushToken` (`mobile/modules/inline/LiveActivity.swift:200-204, 289-291`).
+3. The JS bridge deduplicates the token and buffers it until the activity ID is known (`mobile/src/modules/liveActivity.ts:38-57`).
+4. `TimerScreen` subscribes to `onLiveActivityPushToken` and calls `registerLiveActivityPushToken` when the rep is running and registration is not suppressed (`mobile/src/screens/TimerScreen.tsx:526-553`).
+5. `registerLiveActivityPushToken` verifies the current Supabase user, requires that the user matches the owner at rep start, loads the device ID, and upserts the row (`mobile/src/supabase/pushTokens.ts:100-171`).
+
+The upsert writes (`mobile/src/supabase/pushTokens.ts:133-146`):
+
+- `activity_id`
+- `user_id`
+- `device_id`
+- `push_token`
+- `apns_environment`
+- `virtual_start_date`
+- `target_minutes`
+- `target_at`
+- `sent_at: null`
+- `apns_status: null`
+- `release_key_hash`, when the device has one
+
+`apns_environment` is hardcoded to `production` (`mobile/src/supabase/pushTokens.ts:26-28`). The code comment records that every EAS profile in this project uses Ad Hoc or App Store distribution, so no EAS build is sandbox.
+
+### Re-registration and deactivation
+
+- **Target change:** adding or subtracting a target minute calls `rescheduleLiveActivityPush`, which upserts the same `activity_id` with a new `target_minutes` and `target_at` (`mobile/src/screens/TimerScreen.tsx:1185-1221`).
+- **Pause or urge:** when the rep is not running, the app deactivates the pending row by setting `sent_at` (`mobile/src/screens/TimerScreen.tsx:649-671`). On resume, it rebases `virtual_start_date` and re-arms the row. The urge correction path does the same (`mobile/src/screens/TimerScreen.tsx:1108-1118`).
+- **Rep end:** `endRepLiveActivity` ends the native activity and deactivates the server row (`mobile/src/supabase/pushTokens.ts:214-219`).
+- **Sign-out:** the app deactivates the current user's row before sign-out (`mobile/src/app/AppRoot.tsx:2822-2840`). If the device is offline, it queues a release request (`mobile/src/supabase/pushTokens.ts:222-239`).
+- **Account switch:** the app calls the `deactivate-live-activity-push` Edge Function with the activity ID and device ID, and can roll back (`mobile/src/app/AppRoot.tsx:1436-1451`; `mobile/src/supabase/pushTokens.ts:265-296`).
+- **Account deletion:** the app deactivates the row before deletion (`mobile/src/app/AppRoot.tsx:3038-3048`). The table's `user_id` foreign key also cascades on auth user deletion (`mobile/supabase/migrations/20260708060042_live_activity_push_tokens.sql:9`).
+- **Token refresh:** ActivityKit may emit a new token. The same listener re-registers it, unless the rep is paused or registration is suppressed.
+
+### Signed-out and legacy anonymous rows
+
+- Current client: no account means no registration. `pushTokens.ts` returns before writing when `getSyncUserId()` is null (`mobile/src/supabase/pushTokens.ts:157-171`). The code comment records that the signed-out path was removed because the old endpoint accepted unauthenticated, service-role-backed writes.
+- Current Edge Function: `register-live-activity-push` requires a verified JWT and takes `user_id` from the token, not the body (`mobile/supabase/functions/register-live-activity-push/index.ts:40-98`).
+- Table schema: `user_id` is nullable and `device_id` is an alternate owner, because an older design allowed anonymous installs (`mobile/supabase/migrations/20260708062303_live_activity_push_tokens_anon_device.sql:6-10`). The current RLS policy blocks Supabase anonymous-auth sessions (`mobile/supabase/migrations/20260712135907_live_activity_push_tokens_anon_guard.sql:12-19`).
+- Inventory note: legacy anonymous rows may exist from older builds. Current candidate behavior is signed-in only.
+
+### Ordinary notification preference
+
+The registration path does not read `notificationsEnabled`, `pushPermissionAsked`, or any ordinary notification setting. The only gate is that a Live Activity exists and ActivityKit issued a token.
+
+This matches the current policy sentence at `docs/legal/privacy-policy.md:35`: "During a rep on a signed-in account, when Live Activities are available on your device, the App registers a Live Activity push token with our backend." The older issue text and the older published page said the token was stored when notifications were enabled. That sentence is no longer in the current draft.
+
+**Technical recommendation to the legal owner:** keep the current code behavior and describe the actual trigger. Do not add an ordinary notification-preference check unless the legal owner decides the Live Activity token must be gated by that preference. The token is an ActivityKit push token for the lock-screen countdown, not an ordinary reminder token.
+
+## 2. Live Activity retention and production pruning
+
+### Source-defined retention
+
+Two migrations define cleanup:
+
+1. `20260708140506_cleanup_sent_live_activity_push_tokens.sql:4-11` schedules `cleanup-live-activity-push-tokens` daily at `03:00 UTC` and deletes rows where `sent_at < now() - interval '1 day'`.
+2. `20260721070749_live_activity_scheduler_secret.sql:57-76` creates `prune_live_activity_push_tokens()` and schedules `prune-live-activity-push-tokens` daily at `04:00 UTC`. It deletes rows where either `sent_at < now() - interval '1 day'` or `target_at < now() - interval '1 day'`.
+
+The second cleanup is broader. The first is redundant but may still exist as a separate cron job.
+
+The sender sets `sent_at` and `apns_status` after an APNs attempt (`mobile/supabase/functions/send-live-activity-push/index.ts:229`). A row that is never sent is removed one day after `target_at`.
+
+### Production pruning status
+
+**Not verified.** The repository contains the schedule, but this inventory could not read the production `cron.job` table:
+
+- The Supabase dashboard redirected to sign-in in the available browser session.
+- `supabase projects list` failed with `Invalid access token`.
+- No production database query was run.
+
+The policy already says production deployment and schedule are unverified (`docs/legal/privacy-policy.md:101`). That statement is accurate for this inventory.
+
+Exact verification queries for the owner or operations:
+
+```sql
+select jobid, jobname, schedule, active
+from cron.job
+where jobname in ('cleanup-live-activity-push-tokens', 'prune-live-activity-push-tokens');
+
+select jobid, status, start_time, end_time
+from cron.job_run_details
+order by start_time desc
+limit 20;
+
+select count(*) as rows, min(created_at) as oldest_created, min(target_at) as oldest_target
+from public.live_activity_push_tokens;
+```
+
+If both jobs are absent or inactive, rows may remain indefinitely, and the policy's "daily cleanup" sentence would not match production behavior. This is a release gate for the legal owner and TEM-333.
+
+## 3. Purchase History data flows
+
+### App to Apple
+
+- Premium is an Apple In-App Purchase. Apple processes the purchase, keeps its own transaction and subscription records, and handles billing and refunds.
+- Account deletion does not cancel an Apple subscription. The policy says this at `docs/legal/privacy-policy.md:95`.
+
+### App to RevenueCat
+
+- RevenueCat is configured only on iOS and only when `EXPO_PUBLIC_REVENUECAT_IOS_API_KEY` is present (`mobile/src/modules/revenueCat.ts:306-322`).
+- The SDK is initialized with `Purchases.configure({ apiKey })`. RevenueCat receives its normal SDK payload, which its public documentation describes as including device and operating-system information. The exact payload of a Tempo build has not been verified.
+- After sign-in, `applyIdentity` calls `Purchases.logIn(userId)` with the Supabase account ID. On sign-out it calls `logOut()` (`mobile/src/modules/revenueCat.ts:135-150`). Before sign-in, RevenueCat may create or use an anonymous App User ID.
+- The app calls RevenueCat for offerings, purchase, restore, customer info, trial eligibility, and subscription management (`mobile/src/modules/revenueCat.ts:162-285`).
+- RevenueCat's customer record is keyed by the Tempo account ID after sign-in, so its Purchase History is linked to that ID. RevenueCat also receives product identifiers, localized prices, trial eligibility, entitlement `tempo_premium`, expiration, renewal state, and period type.
+
+### RevenueCat to Supabase
+
+- The `revenuecat-webhook` Edge Function accepts RevenueCat events such as `INITIAL_PURCHASE`, `RENEWAL`, `CANCELLATION`, `EXPIRATION`, `BILLING_ISSUE`, and `TRANSFER` (`mobile/supabase/functions/revenuecat-webhook/handler.ts:11-21`).
+- It validates a shared Authorization header, then reads the current subscription and entitlement from RevenueCat API v2 (`mobile/supabase/functions/revenuecat-webhook/snapshot.ts:262-305`).
+- It writes `public.user_entitlements` through `record_revenuecat_entitlement_snapshot`.
+
+Stored fields (`mobile/supabase/migrations/20261027012115_revenuecat_entitlements.sql:2-11`; `20261027071829_revenuecat_snapshot_order.sql:10-12`):
+
+- `user_id`
+- `entitlement_id` (`tempo_premium`)
+- `is_active`
+- `expires_at`
+- `event_timestamp_ms`
+- `last_event_id`
+- `updated_at`
+- `snapshot_order`
+
+The table does not store the purchase amount, product name, receipt, or full transaction history. Those remain with Apple and RevenueCat.
+
+### App Store privacy label
+
+The recorded observation is that the current App Store Connect label lists Other User Content, User ID, Name, Device ID, and Email Address, and does not list Purchase History (`docs/legal/pre-launch-checklist.md:5`; `docs/legal/policy-review-open-items.md:13`). RevenueCat's public disclosure guide says its SDK collects Purchase History and recommends disclosure for Analytics and App Functionality, linked to identity when the app user ID maps to an identifiable account. Tempo passes the Supabase account ID to RevenueCat, so the linked case applies.
+
+This is a legal and owner decision. The inventory does not change the label.
+
+### Account deletion and Purchase History
+
+- `delete-account` has no RevenueCat call. A search of `mobile/supabase/functions/delete-account` returns no RevenueCat or purchase reference.
+- Deleting the Supabase auth user cascades `user_entitlements` (`mobile/supabase/migrations/20261027012115_revenuecat_entitlements.sql:3`).
+- RevenueCat customer records and Apple purchase records remain. The policy discloses this at `docs/legal/privacy-policy.md:95`.
+- RevenueCat's DPA is not recorded as accepted. The current checklist marks it open (`docs/legal/pre-launch-checklist.md:158`).
+
+## 4. Privacy-policy lines affected when analytics goes live
+
+### Stale line reference
+
+The issue says line 31 says analytics "may be linked to your account." That sentence is not in the current file. Line 31 is the Quick Rep goal sentence. The current analytics section is line 39.
+
+Line 39 already says the planned configuration uses a random analytics identifier and that "a separate server-side record can link that identifier to your account; the link and your account identifier are not sent to PostHog." That matches the TEM-280 anonymous-only decision. The old "may be linked to your account" premise is out of date.
+
+### Exact lines and changes
+
+These are the lines that must change when collection starts. The change type is described, not drafted, because policy drafting belongs to the legal owner.
+
+| Line | Current text, excerpt | Why it changes | Change type |
+|---|---|---|---|
+| 12 | "PostHog app analytics is not turned on" | Analytics is live. | Present tense. |
+| 39 | "Tempo's PostHog app analytics is not turned on in the current App build." | Analytics is live. | Present tense. |
+| 39 | "If we enable PostHog app analytics in a future release, it will be opt-in ... and this Policy will be updated before collection starts." | The future condition is now current. | Remove the future condition and the promise to update before collection. |
+| 39 | "The planned configuration uses ..." | The configuration is active. | Remove "planned." |
+| 39 | "The planned events cover ..." | The events are active. | Remove "planned." |
+| 39 | "The planned event data may also include ..." | The event data is active. | Remove "planned." |
+| 39 | "The planned configuration does not include screen recordings or session replay." | The configuration is active. | Remove "planned." |
+| 59 | "Diagnose bugs and understand feature usage (only once analytics is turned on)" | Analytics is on. | Remove the parenthetical. |
+| 79 | "**PostHog** *(not enabled)*" | The provider is active. | Remove "not enabled." |
+| 79 | "No analytics events are sent while analytics is off. If enabled, the data described in Section 1 ..." | Analytics is on. | Present tense. |
+| 103 | "If a stored mapping links your account to an analytics identifier ..." | The deletion flow is now reachable. | Review the conditional for accuracy; the zero-person residual remains. |
+| 122 | "If analytics is later enabled, you will be able to turn it off in Settings." | Analytics is on. | Present tense. |
+| 133 | "App analytics, if enabled: your consent ..." | Analytics is on. | Remove "if enabled." |
+| 135 | "... and the analytics link record" | The link record is active. | Review the list item; no factual change to the mapping. |
+| 187 | "... for example if analytics is turned on or subscription processing changes." | Analytics is already on. | Replace or remove the example. |
+
+Line 39 also says "Uninstalling the App will not by itself remove analytics events already sent." That remains accurate.
+
+Line 103's zero-person residual remains accurate only if the owner keeps the accepted residual. If the owner changes the deletion behavior, this line changes.
+
+### Related gaps not resolved by this inventory
+
+- **Plan choice versus purchase:** `docs/legal/privacy-policy.md:29` says "onboarding plan choice ... and subscription tier (Free / Premium)." The plan choice is not a purchase. TEM-279 is canceled; its cancellation is not proof that this wording is resolved.
+- **Anxiety and Fatigue:** the labels and free text still need the counsel review tracked by TEM-281. Its archive status is not approval.
+- **Synced user-written fields:** goals, parked thoughts, tomorrow's task, and other free text are mapped in `mobile/src/supabase/mapper.ts:31-62, 185-199`. The broader policy review for those fields is outside this inventory.
+
+## 5. Open questions for the legal owner
+
+1. **DPA:** PostHog's Legal documents page shows no generated documents. Who will generate and countersign the DPA, and by when? Analytics must stay off until it is signed.
+2. **Legal basis:** Is consent under Art. 6(1)(a) sufficient for every allowlisted event, including JavaScript `$exception` types and app-lifecycle events? Does the answer change for any event that is diagnostic rather than product analytics?
+3. **Anonymous plus server-side mapping:** PostHog never receives the account ID, but Tempo can link the random analytics ID to the account through `posthog_identity_mappings`. Under Apple's "linked" definition, CCPA/CPRA, and GDPR, does that make the analytics data "linked" or otherwise identifiable? Does the policy need to say the controller can link it even though PostHog cannot?
+4. **IP and GeoIP:** The project setting "Discard client IP data" is on, and the SDK sets `disableGeoip: true`. The project setting warns that GeoIP transformations can still use the IP before discard. Has server-side GeoIP enrichment been disabled? If not, what is the disclosure?
+5. **Retention:** Is one year acceptable for the allowlisted events? PostHog deletes event data asynchronously. What does the DPA say about subprocessors, backups, and deletion completion?
+6. **Zero-person deletion residual:** The owner accepted the case where PostHog finds no person and unidentified events may remain. Is the current disclosure at line 103 adequate? Should it say those events remain until the retention period ends, or only that they may remain?
+7. **Screen names and exception types:** Could the static screen names (`settings`, `signIn`, `rate`, and similar) or the standard JavaScript error types reveal sensitive information in context? The allowlist strips params, messages, and stack frames.
+8. **Live Activity trigger:** The code registers a token for any signed-in rep when ActivityKit issues one, without checking the ordinary notification preference. The policy at line 35 describes that trigger. Is the policy description sufficient, or must the code respect the notification preference? Record the answer for TEM-333.
+9. **Live Activity retention:** The source defines daily pruning, but production activation is unverified. If the cron jobs are not active, rows may persist indefinitely. Who will run the verification queries in Section 2 and record the result?
+10. **Purchase History label:** RevenueCat receives the account ID and purchase data. The observed App Privacy label omits Purchase History. Should the label add Purchase History for Analytics and App Functionality, linked to identity? This needs legal and owner review before the label changes.
+11. **RevenueCat deletion and DPA:** Account deletion does not request deletion of the RevenueCat customer record, and the RevenueCat DPA is not recorded as accepted. What deletion process and contract position should the policy describe?
+12. **Account deletion timing by store:** Supabase rows (sessions, profile, `user_entitlements`, Live Activity rows) cascade when the auth user is deleted. Apple and RevenueCat records remain. The policy says some retention is unconfirmed at line 95. Which store-specific timing can be stated, and which must remain unconfirmed?
+13. **Health-related entries:** The Anxiety and Fatigue labels and optional notes still need the separate sensitive-data review. Do not treat the archived TEM-281 as approval.
+
+## 6. Verification gaps
+
+- Production cron jobs and run history were not read.
+- The RevenueCat webhook's live source, secret, delivery, and entitlement reconciliation were not re-verified. The recorded readback says the function is ACTIVE, version 1, with JWT verification off.
+- The App Store Connect App Privacy label was not re-read. The inventory uses the recorded observation.
+- No build, device, provider, store, or policy publication action was performed.
+- No PostHog SDK, key, event, or provider setting was changed.
