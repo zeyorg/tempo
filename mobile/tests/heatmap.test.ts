@@ -84,7 +84,7 @@ test('heatmap cell count matches the calendar-day walk across a DST fall-back we
     today.setHours(0, 0, 0, 0);
     const start = new RealDate(today);
     start.setDate(start.getDate() - (14 * 7 - 1));
-    start.setDate(start.getDate() - start.getDay());
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
 
     const todayKey = todayKeyFromTime(today.getTime());
     const lastCell = cells[cells.length - 1];
@@ -106,7 +106,7 @@ test('heatmap cell count matches the calendar-day walk across a DST fall-back we
       );
     }
 
-    // Sanity: the walk actually started at the expected Sunday-aligned start.
+    // Sanity: the walk actually started at the expected Monday-aligned start.
     assert.strictEqual(cells[0].key, todayKeyFromTime(start.getTime()));
   } finally {
     (global as any).Date = RealDate;
@@ -116,4 +116,9 @@ test('heatmap cell count matches the calendar-day walk across a DST fall-back we
       process.env.TZ = previousTimezone;
     }
   }
+});
+
+test('heatmap weeks start on Monday', () => {
+  const cells = getHeatmapCells([]);
+  assert.strictEqual(cells[0].date.getDay(), 1);
 });

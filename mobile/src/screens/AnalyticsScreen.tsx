@@ -288,16 +288,16 @@ export function AnalyticsView({
   // happens to sit last in getAchievements' fixed array order.
   const latestMilestone = getLatestUnlockedMilestone(achievements, userState.preferences?.achievementUnlockedAt);
   const trainingFrequency = userState.preferences?.trainingFrequency;
-  const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions]);
-  const returnRateTrend90 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 90) : [], [premium, userState.sessions]);
-  const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions]);
-  const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions]);
+  const returnRateTrend30 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 30) : [], [premium, userState.sessions, dayKey]);
+  const returnRateTrend90 = useMemo(() => premium ? aggregateReturnRateByWindow(userState.sessions, 90) : [], [premium, userState.sessions, dayKey]);
+  const durationFourWeeksAgo = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 4) : null, [premium, userState.sessions, dayKey]);
+  const durationThisWeek = useMemo(() => premium ? getAvgDurationWindow(userState.sessions, 0) : null, [premium, userState.sessions, dayKey]);
   const commitmentHits = useMemo(
     () => premium && trainingFrequency ? getCalendarCommitmentHits(userState.sessions, { targetDays: trainingFrequency, trainingFrequencyHistory: userState.preferences?.trainingFrequencyHistory }) : null,
     [premium, trainingFrequency, userState.sessions, userState.preferences?.trainingFrequencyHistory, dayKey],
   );
   const trainingDaysThisWeek = consistency.daysTrainedThisWeek;
-  const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions]);
+  const earliestDayOffset = useMemo(() => premium ? getEarliestSessionDayOffset(userState.sessions) : 0, [premium, userState.sessions, dayKey]);
   const { categories, categoryAnalytics } = useMemo(() => {
     const categories = premium ? ensureRepCategories(userState) : [];
     return {

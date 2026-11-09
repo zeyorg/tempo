@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +7,7 @@ import { updatePassword } from '../supabase/auth';
 import { GridBackground, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
 import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
+import { runEmailSubmit } from '../shared/lib/email';
 
 export function ResetPasswordView({
   recoveryUserId,
@@ -21,21 +22,27 @@ export function ResetPasswordView({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const screen = useResponsive();
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (loading || submittingRef.current) return;
     setError(null);
     if (!password) return setError('Enter a new password.');
     if (password.length < MIN_PASSWORD_LENGTH) return setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
     if (password !== confirm) return setError('Passwords do not match.');
 
-    setLoading(true);
-    const result = await updatePassword(password, recoveryUserId);
-    setLoading(false);
-    if (result.ok) onSuccess();
-    else setError(result.message);
+    await runEmailSubmit({
+      guard: submittingRef,
+      setLoading,
+      operation: async () => {
+        const result = await updatePassword(password, recoveryUserId);
+        if (result.ok) onSuccess();
+        else setError(result.message);
+      },
+      onUnexpectedError: () => setError('Could not update your password. Check your connection and try again.'),
+    });
   };
 
   return (

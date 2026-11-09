@@ -165,6 +165,31 @@ test('legacy background pause entries remain readable', async () => {
   assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'readable', rep });
 });
 
+test('a pause the user-state store would reject is unreadable on resume', async () => {
+  const pause = { type: 'urge', startTime: 1000, durationSeconds: 5, reason: 'x' };
+  const rep = { ...snapshot('bad-pause'), pauses: [pause] };
+  const values = new Map([['tempo_active_rep', JSON.stringify(rep)]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'unreadable' });
+  assert.strictEqual(await storage.loadActiveRep(), null);
+});
+
+test('a legacy null return time on an urge pause stays readable', async () => {
+  const pause = { type: 'urge', startTime: 1000, durationSeconds: 5, returnedToFocusAtElapsedSeconds: null };
+  const rep = { ...snapshot('legacy-null-return'), pauses: [pause] };
+  const values = new Map([['tempo_active_rep', JSON.stringify(rep)]]);
+  const storage = loadActiveRepModule({
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+    removeItem: async key => { values.delete(key); },
+  });
+  assert.deepStrictEqual(await storage.readActiveRepStatus(), { kind: 'readable', rep });
+});
+
 test('valid session parked thoughts remain readable', async () => {
   const rep = { ...snapshot('valid'), screen: 'rate', sessionConfig: { id: 'valid', parkedThoughts: [{ text: 'note', capturedAtSeconds: 10 }] } };
   const values = new Map([['tempo_active_rep', JSON.stringify(rep)]]);

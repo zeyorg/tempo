@@ -6,8 +6,7 @@ import type { PersistenceBarrier } from './persistenceBarrier';
 
 export type UserStateHydrationResult =
   | { status: 'loaded'; loaded: LoadedUserState | null }
-  | { status: 'unreadable'; error: UnreadableUserStateError }
-  | { status: 'failed'; error: unknown };
+  | { status: 'unreadable'; error: UnreadableUserStateError };
 
 export async function hydrateUserStateForApp(
   load: () => Promise<LoadedUserState | null>,
@@ -18,9 +17,10 @@ export async function hydrateUserStateForApp(
     persistenceBarrier.markLoadSucceeded();
     return { status: 'loaded', loaded };
   } catch (error) {
-    if (error instanceof UnreadableUserStateError) {
-      return { status: 'unreadable', error };
-    }
-    return { status: 'failed', error };
+    // Fail closed: any load failure keeps persistence shut instead of starting from an empty state.
+    return {
+      status: 'unreadable',
+      error: error instanceof UnreadableUserStateError ? error : new UnreadableUserStateError('unsupported-format'),
+    };
   }
 }

@@ -27,8 +27,6 @@ function fallback(moment: HapticMoment) {
       ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Light).catch(() => {});
       break;
     case 'urge':
-      ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      break;
     case 'surfComplete':
       ExpoHaptics.impactAsync(ExpoHaptics.ImpactFeedbackStyle.Medium).catch(() => {});
       break;

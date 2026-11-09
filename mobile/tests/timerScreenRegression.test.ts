@@ -30,15 +30,22 @@ test('past-urge return pulse respects reduced motion', () => {
 });
 
 test('urge countdown keeps one interval per urge state and clamps at zero', () => {
-  assert.match(timerSource, /setInterval\(\(\) => setUrgeLeft\(v => Math\.max\(0, v - 1\)\), 1000\)/);
+  // The interval only forces a re-render; urgeLeft is derived from pauseStart
+  // so a frozen background interval can't stall it.
+  assert.match(timerSource, /setInterval\(\(\) => setUrgeTick\(t => t \+ 1\), 1000\)/);
+  assert.match(timerSource, /const urgeLeft = state === 'urge'\s*\? \(surfCompleteFired \? 0 : urgeSecondsLeft\(pauseStart\)\)\s*: URGE_SURF_SECONDS;/);
   assert.match(timerSource, /return \(\) => clearInterval\(id\);\s*\}, \[state\]\);/);
 });
 
+test('a completed urge surf cannot restart counting if the clock steps backward', () => {
+  assert.match(timerSource, /surfCompleteFired \? 0 : urgeSecondsLeft\(pauseStart\)/);
+});
+
 test('F-067: cold-resuming into an already-exhausted urge surf does not replay the surf-complete haptic', () => {
-  // The guard must be seeded from urgeLeft's OWN cold-resume value, not a
+  // The guard must be seeded from the cold-resume countdown value, not a
   // fresh literal -- otherwise it can't distinguish "urgeLeft is already 0
   // because we just resumed past it" from "urgeLeft just ticked to 0 live".
-  assert.match(timerSource, /const \[surfCompleteFired, setSurfCompleteFired\] = useState\(\(\) => urgeLeft === 0\);/);
+  assert.match(timerSource, /const \[surfCompleteFired, setSurfCompleteFired\] = useState\(\(\) => state === 'urge' && urgeSecondsLeft\(pauseStart\) === 0\);/);
   // The haptic effect must both check AND latch the guard, or a second
   // render with the same (state, urgeLeft) would replay it.
   const surfCompleteEffect = timerSource.slice(
@@ -73,4 +80,10 @@ test('urge start, logging and return telemetry is tied to the real timer transit
   const returnedEvent = logPastUrge.indexOf("track('rep_returned')");
   assert.ok(correctionGuard >= 0 && returnedEvent > correctionGuard, 'past return is recorded only after a valid correction');
   assert.ok(logPastUrge.includes("track('urge_logged', { context: 'during_rep' })"));
+});
+
+test('the sub-60 warning uses live elapsed, matching the saved duration', () => {
+  const confirm = timerSource.slice(timerSource.indexOf('const confirmEarlyFinish'), timerSource.indexOf('const leaveEarly'));
+  assert.match(confirm, /liveElapsedSeconds\(accumulatedMsRef\.current, runStartRef\.current\)/);
+  assert.doesNotMatch(confirm, /shouldShowSubSixtyWarning\(elapsed,/);
 });

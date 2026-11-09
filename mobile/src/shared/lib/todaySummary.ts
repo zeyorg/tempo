@@ -1,6 +1,6 @@
 import { SessionData } from '../types';
 import { getActualEscapeRoutes } from './escapeRoutes';
-import { getRepStatus, getSessionEscapeRoute, isCountableFocusRep } from './trainingMetrics';
+import { getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
 import { todayKeyFromTime } from './dateTime';
 
 // referenceTime lets a caller ask "today" relative to a specific rep's own
@@ -16,6 +16,8 @@ export function getTodaySummary(sessions: SessionData[], referenceTime: number =
   const completed = focusSessions.filter(session => getRepStatus(session) === 'completed').length;
   const returned = focusSessions.filter(session => getRepStatus(session) === 'returned').length;
   const failed = focusSessions.filter(session => getRepStatus(session) === 'failed').length;
+  const focusMinutes = focusSessions.reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
+  const urges = focusSessions.reduce((sum, session) => sum + getUrgeCount(session), 0);
   const resetMinutes = recoverySessions.reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
   const routeSessions = todaySessions.filter(session => !session.isEmergencyUrge);
   const routeCounts = routeSessions.reduce<Record<string, number>>((counts, session) => {
@@ -35,6 +37,8 @@ export function getTodaySummary(sessions: SessionData[], referenceTime: number =
     completed,
     returned,
     failed,
+    focusMinutes,
+    urges,
     resetMinutes,
     emergencyUrges,
     mainRoute,

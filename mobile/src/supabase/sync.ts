@@ -54,23 +54,48 @@ export function invalidateCloudSyncAuthorization(): void {
 
 type IdentifiedPull = { remote: UserState; userId: string };
 
-async function pullPlannedReps(userId: string, pullGeneration: number): Promise<PlannedRepRow[] | null> {
-  const rows: PlannedRepRow[] = [];
+// PostgREST caps every response at max_rows (1000 by default) without an
+// error, so a single select silently drops rows past the cap. Every per-user
+// table is read with keyset paging on its (user_id, id) primary key instead.
+const PULL_PAGE_SIZE = 1000;
+
+type PagedTable = 'sessions' | 'session_tombstones' | 'rep_categories' | 'planned_reps';
+
+/** Read every row a user owns in `table`, or null when the pull was superseded. */
+async function pullAllRows<T extends { id: string }>(
+  table: PagedTable,
+  userId: string,
+  pullGeneration: number,
+): Promise<T[] | null> {
+  const rows: T[] = [];
   let cursor: string | undefined;
   for (;;) {
     if (generation !== pullGeneration || await getSyncUserId() !== userId || generation !== pullGeneration) return null;
-    let query = supabase.from('planned_reps').select('*').eq('user_id', userId).order('id', { ascending: true }).limit(1000);
+    let query = supabase.from(table).select('*').eq('user_id', userId).order('id', { ascending: true }).limit(PULL_PAGE_SIZE);
     if (cursor !== undefined) query = query.gt('id', cursor);
     const { data, error } = await query;
     if (error) throw new Error(error.message);
     if (generation !== pullGeneration) return null;
-    if (!data) throw new Error('Cloud planned reps pull returned no data.');
+    if (!data) throw new Error(`Cloud ${table} pull returned no data.`);
     if (data.length === 0) return rows;
-    const lastId = data[data.length - 1].id;
-    if (cursor !== undefined && lastId === cursor) throw new Error('Cloud planned reps pagination did not advance.');
-    rows.push(...data);
+    const page = data as unknown as T[];
+    const lastId = page[page.length - 1].id;
+    if (cursor !== undefined && lastId === cursor) throw new Error(`Cloud ${table} pagination did not advance.`);
+    rows.push(...page);
     cursor = lastId;
   }
+}
+
+/** Ascending by `key`, nulls last (Postgres ASC order); ties keep id order. */
+function sortRowsBy<T>(rows: T[], key: (row: T) => number | null): T[] {
+  return [...rows].sort((a, b) => {
+    const left = key(a);
+    const right = key(b);
+    if (left === right) return 0;
+    if (left === null) return 1;
+    if (right === null) return -1;
+    return left - right;
+  });
 }
 
 async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
@@ -78,35 +103,25 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
   const userId = await getSyncUserId();
   if (!userId) return null;
 
+  // A read error rejects (not "empty cloud"), so the caller keeps local state
+  // intact and surfaces the failed reconciliation.
   const [
     { data: profile, error: profileError },
-    { data: sessionRows, error: sessionsError },
-    { data: tombstoneRows, error: tombstonesError },
-    { data: categoryRows, error: categoriesError },
+    sessionRows,
+    tombstoneRows,
+    categoryRows,
     plannedRepRows,
   ] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    // Explicit order: without it Postgres may return rows in any order, and
-    // UserState.sessions is contractually oldest-to-newest (see merge.ts).
-    supabase.from('sessions').select('*').eq('user_id', userId).order('start_time', { ascending: true }),
-    supabase.from('session_tombstones').select('*').eq('user_id', userId).order('deleted_at', { ascending: true }),
-    supabase.from('rep_categories').select('*').eq('user_id', userId).order('sort_order', { ascending: true }),
-    pullPlannedReps(userId, pullGeneration),
+    pullAllRows<SessionRow>('sessions', userId, pullGeneration),
+    pullAllRows<SessionTombstoneRow>('session_tombstones', userId, pullGeneration),
+    pullAllRows<CategoryRow>('rep_categories', userId, pullGeneration),
+    pullAllRows<PlannedRepRow>('planned_reps', userId, pullGeneration),
   ]);
 
-  // Treat a read error as "unknown", not "empty cloud", so the caller keeps
-  // local state intact and surfaces the failed reconciliation.
-  if (profileError || sessionsError || tombstonesError || categoriesError) {
-    throw new Error(
-      profileError?.message
-      ?? sessionsError?.message
-      ?? tombstonesError?.message
-      ?? categoriesError?.message
-      ?? 'Cloud pull failed.',
-    );
-  }
+  if (profileError) throw new Error(profileError.message);
 
-  if (!plannedRepRows) return null;
+  if (!sessionRows || !tombstoneRows || !categoryRows || !plannedRepRows) return null;
   const base: UserState = { sessions: [], onboardingComplete: false };
   const nonSession: Partial<Omit<UserState, 'sessions'>> = profile
     ? profileToState(profile as ProfileRow)
@@ -116,13 +131,13 @@ async function pullStateForCurrentAccount(): Promise<IdentifiedPull | null> {
   const remote: UserState = {
     ...base,
     ...nonSession,
-    sessions: (sessionRows ?? []).map(r => rowToSession(r as SessionRow)),
-    sessionTombstones: (tombstoneRows ?? [])
-      .map(row => rowToSessionTombstone(row as SessionTombstoneRow)),
-    repCategories: categoryRows && categoryRows.length > 0
-      ? categoryRows.map(row => rowToCategory(row as CategoryRow))
+    // UserState.sessions is contractually oldest-to-newest (see merge.ts).
+    sessions: sortRowsBy(sessionRows, row => row.start_time).map(rowToSession),
+    sessionTombstones: sortRowsBy(tombstoneRows, row => row.deleted_at).map(rowToSessionTombstone),
+    repCategories: categoryRows.length > 0
+      ? sortRowsBy(categoryRows, row => row.sort_order).map(rowToCategory)
       : nonSession.repCategories,
-    plannedReps: (plannedRepRows ?? []).map(row => rowToPlannedRep(row as PlannedRepRow)),
+    plannedReps: plannedRepRows.map(rowToPlannedRep),
   };
   return { remote, userId };
 }

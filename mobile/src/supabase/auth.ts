@@ -564,10 +564,6 @@ export function getAuthCallbackKind(url: string | null | undefined, oauthRedirec
   return 'confirmation';
 }
 
-export function isResetPasswordLink(url: string | null | undefined): boolean {
-  return getAuthCallbackKind(url) === 'recovery';
-}
-
 /** Turn a recognized Supabase callback into a verified permanent-user session.
  * detectSessionInUrl is off, so PKCE/OTP links are handled here. */
 export async function establishSessionFromUrl(url: string): Promise<AuthSessionOutcome> {

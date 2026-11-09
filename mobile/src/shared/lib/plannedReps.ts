@@ -255,7 +255,7 @@ function samePlanReference(left: SessionPlanReference, right: SessionPlanReferen
     left.occurrenceDayKey === right.occurrenceDayKey;
 }
 
-function isEligibleCompletionSession(session: SessionData): boolean {
+export function isEligibleCompletionSession(session: SessionData): boolean {
   return !session.isManual &&
     !session.recoveredFromStaleRep &&
     isCountableFocusRep(session);

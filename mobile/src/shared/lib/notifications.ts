@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { PlannedRep, ScheduledRep, SessionData, UserState } from '../types';
+import { PlannedRep, ScheduledRep, SessionData } from '../types';
 import { getScheduledRepModeLabel } from './scheduledRep';
 import type { TrialTerms } from '../constants/paywall';
 import { cancelTrialReminderWith, scheduleTrialReminderWith } from './trialReminder';
@@ -139,14 +139,14 @@ const DAILY_NUDGES = [
   {
     slot: 'morning',
     hour: 9,
-    title: 'Start your first rep',
+    title: 'Time for a rep',
     body: (trainedRange: number) => `Your trained range is ${trainedRange}m. One rep keeps the week moving.`,
   },
   {
     slot: 'afternoon',
     hour: 15,
-    title: 'No rep yet?',
-    body: () => 'A short rep now is better than a long one tomorrow.',
+    title: 'Room for a short rep?',
+    body: () => 'Ten minutes now still counts. Every urge you return from is training.',
   },
   {
     slot: 'evening',
@@ -806,12 +806,6 @@ export async function checkNotificationPermissionGranted(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export function shouldPromptForNotifications(userState: UserState): boolean {
-  if (userState.preferences?.notificationsAsked) return false;
-  const focusReps = userState.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60).length;
-  return focusReps >= 1;
 }
 
 export async function scheduleTrialReminder(trialStart: Date, trial: TrialTerms): Promise<boolean> {

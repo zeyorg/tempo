@@ -4,6 +4,7 @@ import { UserState } from '../shared/types';
 import { clearAnalyticsIdentityForOwner } from '../shared/lib/posthog';
 import { clearActiveRepForConfirmedDeletion } from './activeRep';
 import { clearTrialWelcomeOwnerFor } from './trialNotices';
+import { createStorageBackend } from './backend';
 import { createLegacyBackupStore, LEGACY_BACKUP_KEY, listLegacyCopies as listCopies, keepLegacyCopy as keepCopy, deleteLegacyCopy as deleteCopy, hasPendingLegacyCopy as hasPendingCopy } from './legacyBackupStore';
 import type { LegacyBackup } from './legacyBackupStore';
 import {
@@ -20,28 +21,7 @@ import {
 export type { CacheOwner, LoadedUserState } from './userStateStore';
 export { UnreadableUserStateError, UnconfirmedAccountDeletionError, UnconfirmedLocalRecoveryError, isTerminalStorageError, UserStateCacheConflictError } from './userStateStore';
 
-function webStorage() {
-  const storage = globalThis.localStorage;
-  if (!storage) throw new Error('Local storage is unavailable');
-  return storage;
-}
-
-const backend: UserStateStorageBackend = {
-  async getItem(key) {
-    return Platform.OS === 'web' ? webStorage().getItem(key) : AsyncStorage.getItem(key);
-  },
-  async setItem(key, value) {
-    if (Platform.OS === 'web') webStorage().setItem(key, value);
-    else await AsyncStorage.setItem(key, value);
-  },
-  async removeItem(key) {
-    if (Platform.OS === 'web') webStorage().removeItem(key);
-    else await AsyncStorage.removeItem(key);
-  },
-  async getAllKeys() {
-    return Platform.OS === 'web' ? Object.keys(webStorage()) : AsyncStorage.getAllKeys();
-  },
-};
+const backend: UserStateStorageBackend = createStorageBackend(AsyncStorage, Platform);
 
 type LegacyBackupListener = () => void;
 const legacyBackupListeners = new Set<LegacyBackupListener>();

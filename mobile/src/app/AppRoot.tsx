@@ -87,6 +87,7 @@ import {
 } from '../shared/types';
 import {
   type CacheOwner,
+  type LoadedUserState,
   archiveUserStateSnapshot,
   cancelLocalAccountReset,
   completeLocalAccountDeletion,
@@ -236,6 +237,39 @@ function createFreshInstallState(): UserState {
     ...EMPTY_STATE,
     repCategories: createDefaultCategories(),
   };
+}
+
+/** The saved state as the app uses it: an empty state when none is saved, with categories normalized. */
+function toAppState(loaded: LoadedUserState | null): UserState {
+  const base = loaded?.state || EMPTY_STATE;
+  return { ...base, repCategories: base.repCategories ? normalizeCategoryRecords(base.repCategories) : createDefaultCategories() };
+}
+
+const ADOPTION_ATTEMPTS = 5;
+
+/**
+ * Saves and archives the outgoing owner's latest state, then writes the incoming
+ * owner's state. The outgoing owner can still edit while the incoming write is
+ * pending, so it repeats until a pass sees no edit.
+ */
+async function persistAdoptionUntilStable(
+  ownerIdRef: { current: CacheOwner },
+  userStateRef: { current: UserState },
+  previousOwner: CacheOwner,
+  writeIncoming: () => Promise<void>,
+): Promise<void> {
+  for (let attempt = 0; attempt < ADOPTION_ATTEMPTS; attempt++) {
+    if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+    const source = userStateRef.current;
+    await saveUserState(source, previousOwner);
+    await archiveUserStateSnapshot(source, previousOwner);
+    if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
+    if (source === userStateRef.current) {
+      await writeIncoming();
+      if (source === userStateRef.current) return;
+    }
+  }
+  throw new Error('Previous account kept changing during adoption.');
 }
 
 function createFreshSignedOutState(): UserState {
@@ -1816,11 +1850,6 @@ function TempoApp() {
         resumeFailureRetryCountRef.current = 1;
         setResumeRetryVersion(version => version + 1);
       }
-    }).catch(error => {
-      if (resumeAttemptSequenceRef.current !== resumeAttemptSequence) return;
-      console.warn('[tempo] active rep recovery deferred:', error instanceof Error ? error.message : error);
-      resumeAttemptedRef.current = false;
-      resumeDeferredForOwnershipRef.current = true;
     });
   }, [accountVerified, clearActiveRepForAccountBoundary, loading, observeAuthenticatedOwner, resumeRetryVersion, writeActiveRep, writeActiveRepWithNotice]);
 
@@ -1869,29 +1898,14 @@ function TempoApp() {
     let cancelled = false;
     hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current).then(result => {
       if (cancelled) return;
-      if (result.status === 'loaded') {
-        const loaded = result.loaded;
-        const base = loaded?.state || EMPTY_STATE;
-        cacheEpochRef.current += 1;
-        ownerIdRef.current = loaded?.ownerId ?? null;
-        const repCategories = base.repCategories
-          ? normalizeCategoryRecords(base.repCategories)
-          : createDefaultCategories();
-        setUserStateAndRef({ ...base, repCategories });
-        setLoading(false);
-        return;
-      }
       if (result.status === 'unreadable') {
         console.error('[AppRoot] saved local state is unreadable; preserving it for recovery:', result.error.message);
         setUnreadableUserStateError(result.error);
         return;
       }
-      // Without this catch, a rejected loadUserState() left `loading` stuck
-      // true forever. A storage read failure still leaves persistence closed.
-      console.error('[AppRoot] loadUserState failed, falling back to empty state:', result.error);
-      const repCategories = createDefaultCategories();
       cacheEpochRef.current += 1;
-      setUserStateAndRef({ ...EMPTY_STATE, repCategories });
+      ownerIdRef.current = result.loaded?.ownerId ?? null;
+      setUserStateAndRef(toAppState(result.loaded));
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -2180,22 +2194,10 @@ function TempoApp() {
     await persistInitialAdoption();
     const prepareCommit = async () => {
       if (barrier.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
-      const persistFinalAdoption = async () => {
-        for (let attempt = 0; attempt < 5; attempt++) {
-          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-          const source = userStateRef.current;
-          await saveUserState(source, previousOwner);
-          await archiveUserStateSnapshot(source, previousOwner);
-          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-          if (source === userStateRef.current) {
-            // The outgoing owner can still edit while the incoming write is pending.
-            incomingPrimaryAttempted = true;
-            await saveUserState(nextState, userId);
-            if (source === userStateRef.current) return;
-          }
-        }
-        throw new Error('Previous account kept changing during adoption.');
-      };
+      const persistFinalAdoption = () => persistAdoptionUntilStable(ownerIdRef, userStateRef, previousOwner, async () => {
+        incomingPrimaryAttempted = true;
+        await saveUserState(nextState, userId);
+      });
       let prepared: boolean;
       try {
         prepared = await barrier.runExact(persistFinalAdoption);
@@ -2497,15 +2499,12 @@ function TempoApp() {
       await restorePriorOwnerCache();
       const result = await hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current);
       if (result.status !== 'loaded') {
-        if (result.status === 'unreadable') setUnreadableUserStateError(result.error);
+        setUnreadableUserStateError(result.error);
         console.warn('[tempo] could not reload saved account state:', result.error);
         return;
       }
-      const loaded = result.loaded;
-      const base = loaded?.state || EMPTY_STATE;
-      const repCategories = base.repCategories ? normalizeCategoryRecords(base.repCategories) : createDefaultCategories();
-      const restored = { ...base, repCategories };
-      ownerIdRef.current = loaded?.ownerId ?? null;
+      const restored = toAppState(result.loaded);
+      ownerIdRef.current = result.loaded?.ownerId ?? null;
       userStateRef.current = restored;
       setUserStateRaw(restored);
     };
@@ -2532,21 +2531,10 @@ function TempoApp() {
     const prepareSignInCommit = async () => {
       if (sameOwner) return;
       if (persistenceBarrierRef.current.hasRetainedFailure()) throw new Error('Previous account changes are not persisted.');
-      const persistFinalAdoption = async () => {
-        for (let attempt = 0; attempt < 5; attempt++) {
-          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-          const prior = userStateRef.current;
-          await saveUserState(prior, previousOwner);
-          await archiveUserStateSnapshot(prior, previousOwner);
-          if (ownerIdRef.current !== previousOwner) throw new Error('Cache owner changed during adoption.');
-          if (prior === userStateRef.current) {
-            await saveUserState(savedState, userId);
-            incomingPrimaryWriteRef.current = { token };
-            if (prior === userStateRef.current) return;
-          }
-        }
-        throw new Error('Prior account kept changing during adoption.');
-      };
+      const persistFinalAdoption = () => persistAdoptionUntilStable(ownerIdRef, userStateRef, previousOwner, async () => {
+        await saveUserState(savedState, userId);
+        incomingPrimaryWriteRef.current = { token };
+      });
       let prepared: boolean;
       try {
         prepared = await persistenceBarrierRef.current.runExact(persistFinalAdoption);
@@ -2821,6 +2809,16 @@ function TempoApp() {
     }
     const activityId = persisted?.liveActivityId ?? timerResumeState?.priorLiveActivityId ?? staleRecovery?.liveActivityId ?? null;
     let deactivatedAt: string | null = null;
+    // Withdraws the prepared reset marker and restores the rep and push row; true when any step failed.
+    const rollbackAccountExit = async (): Promise<boolean> => {
+      let failed = false;
+      try {
+        await cancelLocalAccountReset();
+      } catch {
+        failed = true;
+      }
+      return await restoreActiveRepAfterFailedAccountExit(persisted, activityId, deactivatedAt, restorePush) || failed;
+    };
     if (activityId) {
       try {
         deactivatedAt = await deactivateLiveActivityPushBeforeSignOut(activityId, initiatingUserId);
@@ -2851,18 +2849,7 @@ function TempoApp() {
       accountResetPrepared = true;
     } catch (error) {
       if (await yieldToNewerOwner()) return;
-      let restoreFailed = false;
-      try {
-        await cancelLocalAccountReset();
-      } catch {
-        restoreFailed = true;
-      }
-      restoreFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || restoreFailed;
+      const restoreFailed = await rollbackAccountExit();
       Alert.alert('Sign-out failed', restoreFailed
         ? 'Tempo could not safely prepare local cleanup or restore your rep. Keep Tempo open and try again.'
         : 'Tempo could not safely prepare local data cleanup. Your rep was restored; try again.');
@@ -2873,18 +2860,7 @@ function TempoApp() {
       await writeActiveRep(null);
     } catch (error) {
       if (await yieldToNewerOwner()) return;
-      let cleanupFailed = false;
-      try {
-        await cancelLocalAccountReset();
-      } catch {
-        cleanupFailed = true;
-      }
-      cleanupFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || cleanupFailed;
+      const cleanupFailed = await rollbackAccountExit();
       if (error instanceof UnconfirmedAccountDeletionError) {
         showActiveRepWriteFailure(error);
         return;
@@ -2907,18 +2883,7 @@ function TempoApp() {
     }
     if (!outcome.ok) {
       if (await yieldToNewerOwner()) return;
-      let cleanupFailed = false;
-      try {
-        await cancelLocalAccountReset();
-      } catch {
-        cleanupFailed = true;
-      }
-      cleanupFailed = await restoreActiveRepAfterFailedAccountExit(
-        persisted,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || cleanupFailed;
+      const cleanupFailed = await rollbackAccountExit();
       // A failed signOut keeps this device's session, so the rep and session stay as they were.
       Alert.alert('Sign-out failed', cleanupFailed
         ? `${outcome.message} Tempo could not fully roll back cleanup; keep the app open and try again.`
@@ -3057,6 +3022,15 @@ function TempoApp() {
     const freshState = createFreshInstallState();
     // One id binds this attempt's local marker, remote request and cleanup.
     const deletionOperationId = createAccountDeletionOperationId();
+    const rollbackAccountExit = async (): Promise<boolean> => {
+      let failed = false;
+      try {
+        await cancelLocalAccountReset(deletionOperationId);
+      } catch {
+        failed = true;
+      }
+      return await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush) || failed;
+    };
     try {
       await prepareLocalAccountReset(freshState, {
         deletesAccount: true,
@@ -3064,19 +3038,7 @@ function TempoApp() {
         operationId: deletionOperationId,
       });
     } catch (error) {
-      let restoreFailed = false;
-      try {
-        await cancelLocalAccountReset(deletionOperationId);
-      } catch {
-        restoreFailed = true;
-      }
-      restoreFailed = await restoreActiveRepAfterFailedAccountExit(
-        null,
-        activityId,
-        deactivatedAt,
-        restorePush,
-      ) || restoreFailed;
-      if (restoreFailed) {
+      if (await rollbackAccountExit()) {
         setUnreadableUserStateError(new UnconfirmedAccountDeletionError());
         return;
       }
@@ -3864,6 +3826,7 @@ function TempoApp() {
       let mergeRejected = false;
       let publicationStopped = false;
       let transientNoticeShown = false;
+      let durableWriteCompleted = false;
       // A confirmed write remains part of this owner's history even if the
       // screen/rep generation changes while AsyncStorage is completing it.
       // Keep the current memory edits and deletion markers authoritative.
@@ -3923,10 +3886,8 @@ function TempoApp() {
             isFirstQualifyingRep =
               !savedSession.isManual &&
               !latest.preferences?.hasFirstRealReturn &&
-              latest.sessions.filter(s => !s.isEmergencyUrge && s.mode !== 'Recovery' && (s.durationSeconds || 0) >= 60).length === 0 &&
-              !savedSession.isEmergencyUrge &&
-              savedSession.mode !== 'Recovery' &&
-              (savedSession.durationSeconds || 0) >= 60;
+              !latest.sessions.some(isCountableFocusRep) &&
+              isCountableFocusRep(savedSession);
             const { state: synced, newlyCompleted: completed } = syncChallengeProgress(merge.state);
             newlyCompleted = completed;
             // The review intent is decided against the same durable snapshot that
@@ -3959,6 +3920,7 @@ function TempoApp() {
             };
             const durableState = prepareUserState(latest, nextState);
             await saveUserState(durableState, durableOwnerId);
+            durableWriteCompleted = true;
             if (!isCurrentOperation()) {
               reconcileConfirmedRep();
               publicationStopped = true;
@@ -3993,19 +3955,26 @@ function TempoApp() {
         });
         schedulePersistenceRetry();
         const persisted = await save;
-        if (mergeRejected || publicationStopped || !isCurrentOperation()) return false;
+        if (mergeRejected || publicationStopped || !isCurrentOperation()) {
+          return durableWriteCompleted ? 'saved-stopped' : false;
+        }
         if (!persisted) throw new Error('Local persistence is not ready');
       } catch (error) {
         if (persistenceBarrierRef.current.hasTerminalError()) {
           showActiveRepWriteFailure(error);
           return 'blocked';
         }
-        schedulePersistenceRetry();
-        Alert.alert(
-          'Rep save could not be confirmed',
-          'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
-        );
-        return false;
+        if (!durableWriteCompleted) {
+          schedulePersistenceRetry();
+          // The barrier callback above already showed this alert once when it ran.
+          if (!transientNoticeShown) {
+            Alert.alert(
+              'Rep save could not be confirmed',
+              'Keep Tempo open. If this continues, contact support@focustempo.app for help.',
+            );
+          }
+        }
+        return durableWriteCompleted ? 'saved-stopped' : false;
       }
       if (!savedSession.isEmergencyUrge) {
         const duration_bucket = durationBucket(savedSession.durationSeconds);
@@ -4447,7 +4416,8 @@ function TempoApp() {
     }, { expectedOwnerId, text, appVersion: APP_VERSION, platform: Platform.OS })
   ), [isAccountBoundaryInProgress]);
 
-  const content = useMemo(() => {
+  // A plain value, not useMemo: the render depends on most of this component's state.
+  const content = (() => {
     const isCurrentOperation = captureActiveRepOperationGuard();
     if (!introFinished) {
       return (
@@ -5080,15 +5050,7 @@ function TempoApp() {
       );
     }
     return null;
-  }, [
-    activeRepGenerationVersion, activeSession, loading, fontsLoaded, fontsTimedOut,
-    handleStandardSignIn, handleSubmitFeedback, introFinished, passwordRecoveryUserId,
-    analyticsConsent, analyticsConsentReady, analyticsConsentSaving, analyticsConsentError,
-    analyticsConsentRetryChoice, loadAnalyticsConsent, updateAnalyticsConsent,
-    screen, staleRecovery, userState, navigate, showActiveRepWriteFailure, writeActiveRep,
-    writeActiveRepWithNotice, captureActiveRepOperationGuard, revenueCatPlanDetails,
-    hasPremiumEntitlement, handleUpgrade, handleRestorePurchases,
-  ]);
+  })();
 
   const isDashboardReady = !loading && (fontsLoaded || fontsTimedOut) && userState.onboardingComplete;
 

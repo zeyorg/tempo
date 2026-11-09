@@ -61,7 +61,7 @@ test('a held rep save cannot complete its screen after sign-out starts', async (
   const signOut = signingOut();
   await verifying;
   releaseWrite();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   assert.deepStrictEqual(save.calls.activeRepWrites, []);
   assert.strictEqual(save.calls.sessionCleared, 0);
   assert.strictEqual(save.calls.navigations, 0);

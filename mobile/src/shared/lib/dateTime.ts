@@ -1,3 +1,5 @@
+import { formatLocalDayKey } from './calendar';
+
 export function getStartOfToday(now = Date.now()): number {
   const date = new Date(now);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -15,8 +17,7 @@ export function todayKey(now: number = Date.now()): string {
 }
 
 export function todayKeyFromTime(time: number): string {
-  const date = new Date(time);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return formatLocalDayKey(new Date(time));
 }
 
 /**
@@ -106,12 +107,6 @@ export function formatDurationLabel(minutes: number) {
   const mins = safeMinutes % 60;
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${mins}m`;
-}
-
-export function formatFirstUrge(minute: number | null) {
-  if (minute === null) return 'No urge logged';
-  if (minute <= 1) return 'First minute';
-  return `Minute ${minute}`;
 }
 
 export interface ClockTime {

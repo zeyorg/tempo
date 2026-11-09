@@ -94,3 +94,13 @@ test('emergency urge routes do not change the main or latest route in today summ
   assert.strictEqual(withEmergencySurfs.focusCount, baseline.focusCount);
   assert.strictEqual(withEmergencySurfs.emergencyUrges, 2);
 });
+
+test('getTodaySummary focus minutes and urges exclude sub-60s reps', () => {
+  const urge = { type: 'urge' as const, startTime: Date.now(), durationSeconds: 5 };
+  const summary = getTodaySummary([
+    session({ durationSeconds: 10 * 60, pauses: [urge] }),
+    session({ durationSeconds: 45, pauses: [urge] }),
+  ]);
+  assert.strictEqual(summary.focusMinutes, 10);
+  assert.strictEqual(summary.urges, 1);
+});

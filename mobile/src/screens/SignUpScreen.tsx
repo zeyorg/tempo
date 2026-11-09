@@ -5,8 +5,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
-import { signInWithAppleNative, signUpOrLinkEmail } from '../supabase/auth';
-import { AppleSignInButton, GridBackground, authStyles as styles, useResponsive } from './authShared';
+import { signUpOrLinkEmail } from '../supabase/auth';
+import { AppleSignInButton, GridBackground, runAppleSignIn, authStyles as styles, useResponsive } from './authShared';
 import { COLORS } from '../shared/lib/colors';
 import { MIN_PASSWORD_LENGTH } from '../shared/constants/auth';
 import { isValidEmail, runEmailSubmit } from '../shared/lib/email';
@@ -64,18 +64,7 @@ export function SignUpView({
 
   const handleOAuth = async () => {
     if (loading || oauthLoadingRef.current || emailLoadingRef.current) return;
-    oauthLoadingRef.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      // Dismissing Apple's sheet is not an error.
-      const result = await signInWithAppleNative();
-      if (result.ok) await onSuccess();
-      else if (!result.cancelled) setError(result.message);
-    } finally {
-      oauthLoadingRef.current = false;
-      setLoading(false);
-    }
+    await runAppleSignIn({ guard: oauthLoadingRef, setLoading, setError, onSuccess });
   };
 
   if (awaitingVerification) {

@@ -1,5 +1,6 @@
 import { SessionData } from '../types';
 import { isCountableFocusRep } from './trainingMetrics';
+import { getStartOfToday } from './dateTime';
 
 const DEFAULT_TRAINING_FREQUENCY = 3;
 
@@ -29,11 +30,7 @@ export interface WeeklyConsistency {
   compactLabel: string;
 }
 
-function startOfLocalDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-function startOfLocalWeek(date: Date) {
+export function startOfLocalWeek(date: Date) {
   const weekStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const daysSinceMonday = (weekStart.getDay() + 6) % 7;
   weekStart.setDate(weekStart.getDate() - daysSinceMonday);
@@ -73,7 +70,7 @@ function nextLocalWeekStart(now: number): number {
 
 function localCalendarDayOffset(from: number, to: number) {
   const cursor = new Date(from);
-  const end = startOfLocalDay(new Date(to));
+  const end = getStartOfToday(to);
   let days = 0;
   while (cursor.getTime() < end) {
     cursor.setDate(cursor.getDate() + 1);
@@ -130,7 +127,7 @@ function resolveTargetDaysForWeek(
 
 function trainedDaysByWeek(sessions: SessionData[]) {
   return sessions.filter(isCountableFocusRep).reduce<Map<number, Set<number>>>((weeks, session) => {
-    const dayStart = startOfLocalDay(new Date(session.startTime));
+    const dayStart = getStartOfToday(session.startTime);
     const weekStart = startOfLocalWeek(new Date(session.startTime));
     const days = weeks.get(weekStart) ?? new Set<number>();
     days.add(dayStart);
@@ -148,7 +145,7 @@ export function getWeeklyConsistency(
   const weekStart = startOfLocalWeek(anchor);
   const weeks = trainedDaysByWeek(sessions.filter(session => session.startTime <= now));
   const daysTrainedThisWeek = weeks.get(weekStart)?.size ?? 0;
-  const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, startOfLocalDay(anchor)) + 1));
+  const daysElapsedThisWeek = Math.min(7, Math.max(1, localCalendarDayOffset(weekStart, getStartOfToday(anchor.getTime())) + 1));
 
   // Every week -- including the current one -- is evaluated against whatever
   // target was actually in effect during it (F-103). A change recorded this

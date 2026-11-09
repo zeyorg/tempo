@@ -1,6 +1,6 @@
 import { SessionData } from '../types';
 import { getStaminaTracking } from './stamina';
-import { getFirstUrgeMinute, getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getSessionEscapeRoute, getUrgeCount, isCountableFocusRep } from './trainingMetrics';
+import { getFirstUrgeMinute, getFocusRepMetrics, getLastCategorizedUrge, getRepStatus, getSessionEscapeRoute, getUrgeCount, isCleanRep, isCountableFocusRep } from './trainingMetrics';
 
 export type SkillStageId = 'awareness' | 'delay' | 'return' | 'friction' | 'endurance' | 'recovery';
 
@@ -41,7 +41,7 @@ function getFocusSessions(sessions: SessionData[]) {
 }
 
 function getCleanReps(sessions: SessionData[]) {
-  return getFocusSessions(sessions).filter(session => getRepStatus(session) === 'completed' && getUrgeCount(session) === 0 && (!session.unloggedEscape || session.unloggedEscape === 'No'));
+  return sessions.filter(isCleanRep);
 }
 
 function getRouteCounts(sessions: SessionData[]) {
@@ -468,7 +468,7 @@ export function getSessionProgressSignals(session: SessionData) {
   const status = getRepStatus(session);
   const urges = getUrgeCount(session);
   const firstUrge = getFirstUrgeMinute(session);
-  const isClean = status === 'completed' && urges === 0 && (!session.unloggedEscape || session.unloggedEscape === 'No');
+  const isClean = isCleanRep(session);
   // Counted by saved outcome, the same rule as the Clean/Escaped/Returned totals (R2-Q57).
   const returned = urges > 0 && status === 'returned';
   const signals: string[] = [];

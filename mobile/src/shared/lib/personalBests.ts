@@ -1,14 +1,12 @@
 import { SessionData } from '../types';
 import { capStaminaForPlan, getStaminaTracking } from './stamina';
 import {
-  canSaveAsClean,
   getFirstUrgeMinute,
   getRepStatus,
   getUrgeCount,
-  getValidPauseCount,
+  isCleanRep,
   isCountableFocusRep,
 } from './trainingMetrics';
-import { getActualEscapeRoutes } from './escapeRoutes';
 
 export type PersonalBestKind = 'range' | 'fuse' | 'clean' | 'returns';
 
@@ -18,15 +16,6 @@ export interface PersonalBest {
   label: string;
   /** One supporting clause, e.g. "First urge held off until minute 9." */
   detail: string;
-}
-
-function isCleanRep(session: SessionData): boolean {
-  return (
-    isCountableFocusRep(session) &&
-    getRepStatus(session) === 'completed' &&
-    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
-    getValidPauseCount(session) === 0
-  );
 }
 
 function dayKey(timestamp: number): string {

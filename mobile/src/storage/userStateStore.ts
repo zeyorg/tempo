@@ -390,7 +390,7 @@ function isScheduledRep(value: unknown, report?: ValidationReporter): boolean {
   );
 }
 
-function isPauseBlock(value: unknown, report?: ValidationReporter): boolean {
+export function isPauseBlock(value: unknown, report?: ValidationReporter): boolean {
   const prefix = 'state.sessions.pauses';
   if (!isRecord(value)) return invalid(report, `${prefix}.<item>`, value);
   if (value.type !== 'urge' && value.type !== 'valid' && value.type !== 'background') return invalid(report, `${prefix}.type`, value.type);
@@ -410,7 +410,7 @@ function isPauseBlock(value: unknown, report?: ValidationReporter): boolean {
   return isOptionalFieldsValid(value, ['recalled'], item => typeof item === 'boolean', prefix, report);
 }
 
-function isParkedThought(value: unknown, report?: ValidationReporter): boolean {
+export function isParkedThought(value: unknown, report?: ValidationReporter): boolean {
   const prefix = 'state.sessions.parkedThoughts';
   if (!isRecord(value)) return invalid(report, `${prefix}.<item>`, value);
   if (typeof value.text !== 'string') return invalid(report, `${prefix}.text`, value.text);
@@ -1003,7 +1003,12 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
 
   // TEM-324: a cache owned by another account, or unowned guest data, is kept as a verified copy
   // before a signed-in save replaces it. Unreadable caches are left to the existing quarantine path.
-  const keepSupersededOwnerCache = async (ownerId: string, previousRaw: string | null, attemptedRaw: string): Promise<void> => {
+  const keepSupersededOwnerCache = async (
+    ownerId: string,
+    previousRaw: string | null,
+    previous: LoadedUserState | null,
+    attemptedRaw: string,
+  ): Promise<void> => {
     const raw = await backend.getItem(USER_STATE_KEY);
     if (raw !== previousRaw) {
       cacheConflictError = new UserStateCacheConflictError('user-state cache changed during save');
@@ -1012,9 +1017,8 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       if (raw !== null) await parseSavedState(raw);
       throw cacheConflictError;
     }
-    const saved = raw === null ? null : await parseSavedState(raw);
-    if (raw === null || saved === null) return;
-    if (saved.ownerId === 'legacy-unknown' || saved.ownerId === ownerId) return;
+    if (raw === null || previous === null) return;
+    if (previous.ownerId === 'legacy-unknown' || previous.ownerId === ownerId) return;
     const key = await savePreservedCopy(backend, USER_STATE_ARCHIVE_KEY, raw);
     if (await backend.getItem(key) !== raw) throw new Error('superseded cache verification failed');
   };
@@ -1053,15 +1057,15 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         throw new UnconfirmedAccountDeletionError();
       }
     } else {
-      await refusePendingDeletion();
+      assertNoPendingDeletion(await backend.getItem(ACCOUNT_RESET_PENDING_KEY));
     }
     if (unreadableStateError) throw unreadableStateError;
     // F-058: an old cache with no recorded owner is not overwritten with another
     // owner's data until a copy of it is stored. If the copy fails, the save fails
     // and the old cache stays in place.
     const previousRaw = await backend.getItem(USER_STATE_KEY);
+    const previous = previousRaw === null ? null : await parseSavedState(previousRaw);
     {
-      const previous = previousRaw === null ? null : await parseSavedState(previousRaw);
       if (previousRaw === null) {
         const quarantined = await existingQuarantineRaw();
         if (quarantined !== null && !recoveryCleared) return failForExistingQuarantine(quarantined);
@@ -1081,14 +1085,11 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
         options.onLegacyBackupCreated?.(backup);
       }
     }
+    const serialized = JSON.stringify({ version: STORAGE_VERSION, state, ownerId });
     if (ownerId !== null && ownerId !== 'legacy-unknown') {
-      await keepSupersededOwnerCache(ownerId, previousRaw, JSON.stringify({ version: STORAGE_VERSION, state, ownerId }));
+      await keepSupersededOwnerCache(ownerId, previousRaw, previous, serialized);
     }
-    await backend.setItem(USER_STATE_KEY, JSON.stringify({
-      version: STORAGE_VERSION,
-      state,
-      ownerId,
-    }));
+    await backend.setItem(USER_STATE_KEY, serialized);
     recoveryCleared = false;
   };
 
@@ -1132,7 +1133,11 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
       return result;
     },
     async load(): Promise<LoadedUserState | null> {
-      await refuseUnconfirmedRecovery();
+      // A failed marker read lands on the unreadable boundary like the other launch reads.
+      await refuseUnconfirmedRecovery().catch(error => {
+        if (error instanceof UnconfirmedLocalRecoveryError) throw error;
+        throw new LocalStorageReadError(error);
+      });
       let resetPending: string | null;
       try {
         resetPending = await backend.getItem(ACCOUNT_RESET_PENDING_KEY);

@@ -81,15 +81,23 @@ export function calculateSessionLoad(session: SessionData): number {
   return minutes * intensityFactor;
 }
 
-export function calculateNetLoad(sessions: SessionData[], recoveryCapRatio = 0.3): number {
-  const positiveLoad = sessions.reduce((acc, s) => {
+// Recovery can restore at most this share of the day's positive load.
+export const RECOVERY_CAP_RATIO = 0.3;
+
+/** Splits sessions into total strain (>= 0) and total raw recovery (<= 0, uncapped). */
+export function splitLoad(sessions: SessionData[]): { positiveLoad: number; recoveryLoad: number } {
+  let positiveLoad = 0;
+  let recoveryLoad = 0;
+  for (const s of sessions) {
     const load = calculateSessionLoad(s);
-    return load > 0 ? acc + load : acc;
-  }, 0);
-  const recoveryLoad = sessions.reduce((acc, s) => {
-    const load = calculateSessionLoad(s);
-    return load < 0 ? acc + load : acc;
-  }, 0);
+    if (load > 0) positiveLoad += load;
+    else if (load < 0) recoveryLoad += load;
+  }
+  return { positiveLoad, recoveryLoad };
+}
+
+export function calculateNetLoad(sessions: SessionData[], recoveryCapRatio = RECOVERY_CAP_RATIO): number {
+  const { positiveLoad, recoveryLoad } = splitLoad(sessions);
   // Recovery can offset some strain, but cannot create extra capacity.
   const cappedRecovery = Math.max(recoveryLoad, -positiveLoad * recoveryCapRatio);
   return positiveLoad + cappedRecovery;

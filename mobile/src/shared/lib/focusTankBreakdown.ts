@@ -3,7 +3,7 @@ import { getModeLabel } from '../constants/session';
 import { SessionData } from '../types';
 import { COLORS } from './colors';
 import { getStartOfToday } from './dateTime';
-import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession } from './load';
+import { calculateDailyLoad, calculateNetLoad, calculateSessionLoad, getDailyCapacityPoints, getDailyCapacityPointsAsOf, getDailyCapacityRemaining, getLoadFactor, isCountableLoadSession, RECOVERY_CAP_RATIO, splitLoad } from './load';
 
 export type FocusTankBreakdownRow =
   | {
@@ -59,15 +59,8 @@ function buildBreakdownRows(daySessions: SessionData[]): FocusTankBreakdownRow[]
   // -- otherwise a Recovery row's raw, uncapped session load overstates what it
   // actually restored once the cap binds, disagreeing with the header's used/
   // remaining total (which already applies this same cap via calculateNetLoad).
-  const positiveLoad = daySessions.reduce((sum, s) => {
-    const load = calculateSessionLoad(s);
-    return load > 0 ? sum + load : sum;
-  }, 0);
-  const rawRecoveryLoad = daySessions.reduce((sum, s) => {
-    const load = calculateSessionLoad(s);
-    return load < 0 ? sum + load : sum;
-  }, 0);
-  const cappedRecoveryLoad = Math.max(rawRecoveryLoad, -positiveLoad * 0.3);
+  const { positiveLoad, recoveryLoad: rawRecoveryLoad } = splitLoad(daySessions);
+  const cappedRecoveryLoad = Math.max(rawRecoveryLoad, -positiveLoad * RECOVERY_CAP_RATIO);
   // Scales each individual recovery session's raw load down by the same ratio
   // the aggregate cap applies, so the rows' sum reconciles exactly with the
   // capped total. 1 (no scaling) when the cap doesn't bind or there's no

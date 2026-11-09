@@ -1,4 +1,5 @@
 import { ScheduledRep, SessionData, SessionMode } from '../types';
+import { isEligibleCompletionSession } from './plannedReps';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
@@ -43,11 +44,11 @@ export function getDueOccurrenceElapsedMinutes(rep: ScheduledRep, now: Date): nu
   return anchor === null ? null : Math.round((now.getTime() - anchor) / 60_000);
 }
 
-/** True once a session already exists for this rep's current occurrence — one saved session per due window is enough to stop offering it again. */
+/** True once a countable live session exists for this rep's current occurrence (same rule as one-off plans). */
 export function isScheduledOccurrenceCompleted(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {
   const anchor = getDueOccurrenceAnchor(rep, now);
   if (anchor === null) return false;
-  return sessions.some(session => session.scheduledRepId === rep.id && session.startTime >= anchor);
+  return sessions.some(session => session.scheduledRepId === rep.id && session.startTime >= anchor && isEligibleCompletionSession(session));
 }
 
 export function isScheduledRepDueNow(rep: ScheduledRep, now: Date, sessions: SessionData[]): boolean {

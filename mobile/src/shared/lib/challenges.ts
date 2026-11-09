@@ -1,6 +1,7 @@
 import { ChallengeProgress, SessionData, UserState } from '../types';
 import { todayKey, todayKeyFromTime } from './dateTime';
-import { getFocusRepMetrics, getRepStatus } from './trainingMetrics';
+import { addCalendarDays } from './calendar';
+import { getFocusRepMetrics, getRepStatus, isCountableFocusRep } from './trainingMetrics';
 
 export interface ChallengeDefinition {
   id: string;
@@ -11,19 +12,14 @@ export interface ChallengeDefinition {
   computeProgress: (sessions: SessionData[], startDate: string) => number;
 }
 
-function dateKeyDaysFromStart(startDate: string, day: number): string {
-  const [y, m, d] = startDate.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  date.setDate(date.getDate() + day);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-}
+const isLiveCountableRep = (s: SessionData) => !s.isManual && isCountableFocusRep(s);
 
 function isAfterOrEqual(a: string, b: string) {
   return a >= b;
 }
 
 function sessionsInWindow(sessions: SessionData[], startDate: string, days: number) {
-  const endDate = dateKeyDaysFromStart(startDate, days);
+  const endDate = addCalendarDays(startDate, days);
   return sessions.filter(s => {
     const key = todayKeyFromTime(s.startTime);
     return isAfterOrEqual(key, startDate) && key < endDate;
@@ -42,7 +38,7 @@ export const CHALLENGES: ChallengeDefinition[] = [
       // Manual/backfilled entries didn't happen live during the challenge window --
       // excluding them matches stamina.ts and AppRoot.tsx's isFirstQualifyingRep,
       // the other two places this same save path already excludes manual (F-129).
-      const focus = window.filter(s => !s.isManual && !s.isEmergencyUrge && s.mode !== 'Recovery' && s.durationSeconds >= 60);
+      const focus = window.filter(isLiveCountableRep);
       const days = new Set(focus.map(s => todayKeyFromTime(s.startTime)));
       return Math.min(3, days.size);
     },
@@ -56,7 +52,7 @@ export const CHALLENGES: ChallengeDefinition[] = [
     computeProgress: (sessions, startDate) => {
       const window = sessionsInWindow(sessions, startDate, 7);
       // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
-      return Math.min(3, window.filter(s => !s.isManual && getRepStatus(s) === 'returned').length);
+      return Math.min(3, window.filter(s => isLiveCountableRep(s) && getRepStatus(s) === 'returned').length);
     },
   },
   {
@@ -69,11 +65,9 @@ export const CHALLENGES: ChallengeDefinition[] = [
       const window = sessionsInWindow(sessions, startDate, 30);
       // Manual/backfilled entries don't count toward a "live training" challenge (F-129).
       return Math.min(1, window.filter(s =>
-        !s.isManual &&
+        isLiveCountableRep(s) &&
         s.durationSeconds >= 45 * 60 &&
-        getRepStatus(s) === 'completed' &&
-        !s.isEmergencyUrge &&
-        s.mode !== 'Recovery'
+        getRepStatus(s) === 'completed'
       ).length);
     },
   },
@@ -129,7 +123,7 @@ export function getSuggestedChallenge(userState: UserState): ChallengeDefinition
 
 // A challenge's window has passed (start + durationDays) without completing.
 function isChallengeWindowExpired(startDate: string, durationDays: number): boolean {
-  const endDate = dateKeyDaysFromStart(startDate, durationDays);
+  const endDate = addCalendarDays(startDate, durationDays);
   return isAfterOrEqual(todayKey(), endDate);
 }
 

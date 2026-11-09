@@ -51,7 +51,7 @@ test('TEM-285: sign-out clears the active-rep snapshot before auth changes and r
   const clearSnapshotIndex = block.indexOf('await writeActiveRep(null);');
   const authSignOutIndex = block.indexOf('outcome = await authSignOut();');
   const failedSignOutIndex = block.indexOf('if (!outcome.ok)');
-  const restoreSnapshotIndex = block.indexOf('await restoreActiveRepAfterFailedAccountExit(', failedSignOutIndex);
+  const restoreSnapshotIndex = block.indexOf('await rollbackAccountExit()', failedSignOutIndex);
   const successfulCleanupIndex = block.indexOf('clearActiveRepForAccountBoundary(null, true, persisted)');
   const ownerResetIndex = block.indexOf('ownerIdRef.current = null;');
   const reconcileIndex = block.indexOf('reconcileNotificationsAfterAccountReplace(freshState)');

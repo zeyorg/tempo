@@ -5,11 +5,14 @@ import { isValidSessionPlanReference } from '../shared/lib/plannedReps';
 import {
   assertNoPendingDeletion,
   ACCOUNT_RESET_PENDING_KEY,
+  isParkedThought,
+  isPauseBlock,
   isTerminalStorageError,
   LOCAL_RECOVERY_PENDING_KEY,
   UnconfirmedAccountDeletionError,
   UnconfirmedLocalRecoveryError,
 } from './userStateStore';
+import { createStorageBackend } from './backend';
 import { savePreservedCopy } from './preservedCopies';
 import { noteRepWriteAttempt, repWriteVersion, serializeRep } from './repCoordination';
 
@@ -20,6 +23,7 @@ const STORAGE_KEY = 'tempo_active_rep';
 // Verified copies of unreadable snapshots; kept apart from the live key so a replacement never destroys them.
 const ARCHIVE_KEY = 'tempo_active_rep_archive';
 const archiveListeners = new Set<() => void>();
+const backend = createStorageBackend(AsyncStorage, Platform);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -38,25 +42,18 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function isParkedThoughts(value: unknown): boolean {
-  return Array.isArray(value) && value.every(thought => isRecord(thought)
-    && typeof thought.text === 'string' && isFiniteNumber(thought.capturedAtSeconds));
+  return Array.isArray(value) && value.every(thought => isParkedThought(thought));
 }
 
-function isPause(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  return (value.type === 'urge' || value.type === 'valid' || value.type === 'background')
-    && isFiniteNumber(value.startTime) && isFiniteNumber(value.durationSeconds)
-    && (value.pausedAtElapsedSeconds === undefined || isFiniteNumber(value.pausedAtElapsedSeconds))
-    && (value.returnedToFocusAtElapsedSeconds === undefined || value.returnedToFocusAtElapsedSeconds === null || isFiniteNumber(value.returnedToFocusAtElapsedSeconds))
-    && (value.category === undefined || typeof value.category === 'string')
-    && (value.note === undefined || typeof value.note === 'string')
-    && (value.recalled === undefined || typeof value.recalled === 'boolean');
+function withoutLegacyNullReturn(value: unknown): unknown {
+  if (!isRecord(value) || value.returnedToFocusAtElapsedSeconds !== null) return value;
+  const pause = { ...value };
+  delete pause.returnedToFocusAtElapsedSeconds;
+  return pause;
 }
 
-function getWebStorage(): Storage {
-  const storage = globalThis.localStorage;
-  if (!storage) throw new Error('Local storage unavailable');
-  return storage;
+function isPauses(value: unknown): boolean {
+  return Array.isArray(value) && value.every(pause => isPauseBlock(withoutLegacyNullReturn(pause)));
 }
 
 // Validates every field AppRoot actually trusts on resume, not just the
@@ -74,12 +71,12 @@ function isPersistedActiveRep(value: unknown): value is PersistedActiveRep {
     // null is how NaN or Infinity serializes; HEAD resumed it via the startTime ?? savedAt fallback.
     (value.sessionConfig.startTime === undefined || isNullableFiniteNumber(value.sessionConfig.startTime)) &&
     (value.sessionConfig.parkedThoughts === undefined || isParkedThoughts(value.sessionConfig.parkedThoughts)) &&
-    (value.sessionConfig.pauses === undefined || (Array.isArray(value.sessionConfig.pauses) && value.sessionConfig.pauses.every(isPause))) &&
+    (value.sessionConfig.pauses === undefined || isPauses(value.sessionConfig.pauses)) &&
     (value.repState === 'running' || value.repState === 'paused' || value.repState === 'urge') &&
     isFiniteNumber(value.accumulatedMs) &&
     value.accumulatedMs >= 0 &&
     isNullableFiniteNumber(value.runStartMs) &&
-    Array.isArray(value.pauses) && value.pauses.every(isPause) &&
+    isPauses(value.pauses) &&
     isNullableFiniteNumber(value.pauseStart) &&
     isParkedThoughts(value.parkedThoughts) &&
     isFiniteNumber(value.targetMinutes) &&
@@ -102,8 +99,8 @@ export type ActiveRepReadStatus =
   | { kind: 'unreadable' }
   | { kind: 'readable'; rep: PersistedActiveRep };
 
-async function readKey(key: string): Promise<string | null> {
-  return Platform.OS === 'web' ? getWebStorage().getItem(key) : AsyncStorage.getItem(key);
+function readKey(key: string): Promise<string | null> {
+  return backend.getItem(key);
 }
 
 function readActiveRepRaw(): Promise<string | null> {
@@ -151,24 +148,8 @@ function isReadableActiveRepRaw(raw: string): boolean {
   }
 }
 
-function activeRepBackend() {
-  return {
-    getItem: readKey,
-    setItem: async (key: string, value: string) => {
-      if (Platform.OS === 'web') getWebStorage().setItem(key, value);
-      else await AsyncStorage.setItem(key, value);
-    },
-    removeItem: async (key: string) => {
-      if (Platform.OS === 'web') getWebStorage().removeItem(key);
-      else await AsyncStorage.removeItem(key);
-    },
-    getAllKeys: async () => Platform.OS === 'web' ? Object.keys(getWebStorage()) : [...await AsyncStorage.getAllKeys()],
-  };
-}
-
 // Before replacing or clearing unreadable bytes, keep an exact, verified copy; a failure leaves the original untouched.
 async function archiveUnreadableActiveRep(): Promise<void> {
-  const backend = activeRepBackend();
   const current = await backend.getItem(STORAGE_KEY);
   if (current === null || isReadableActiveRepRaw(current)) return;
   await savePreservedCopy(backend, ARCHIVE_KEY, current);
@@ -178,7 +159,6 @@ async function archiveUnreadableActiveRep(): Promise<void> {
 
 // Keeps a readable rep owned by another account, or by no account, as a verified copy before a write or clear replaces it.
 async function archiveRepOwnedByOther(nextOwner: string | null): Promise<void> {
-  const backend = activeRepBackend();
   const current = await backend.getItem(STORAGE_KEY);
   if (current === null || !isReadableActiveRepRaw(current)) return;
   const ownerId = (JSON.parse(current) as PersistedActiveRep).ownerId;
@@ -205,8 +185,7 @@ export async function clearActiveRepForConfirmedDeletion(ownerId: string, confir
     const status = await readActiveRepFromStorage();
     if (status.kind !== 'readable' || status.rep.ownerId !== ownerId) return;
     if (await readKey(ACCOUNT_RESET_PENDING_KEY) !== confirmedMarker) throw new UnconfirmedAccountDeletionError();
-    if (Platform.OS === 'web') getWebStorage().removeItem(STORAGE_KEY);
-    else await AsyncStorage.removeItem(STORAGE_KEY);
+    await backend.removeItem(STORAGE_KEY);
     if (await readActiveRepRaw() !== null) throw new Error('confirmed deletion rep removal verification failed');
   });
 }
@@ -252,53 +231,20 @@ async function writeActiveRep(data: PersistedActiveRep | null, isCurrentOwner?: 
     if (!(await ownerStillCurrent(isCurrentOwner))) return false;
     assertNoPendingDeletion(await readPendingMarker());
   }
-  if (data === null) {
-    if (Platform.OS === 'web') {
-      getWebStorage().removeItem(STORAGE_KEY);
-      return true;
-    }
-    await AsyncStorage.removeItem(STORAGE_KEY);
-    return true;
-  }
-  const serialized = JSON.stringify(data);
-  if (Platform.OS === 'web') {
-    getWebStorage().setItem(STORAGE_KEY, serialized);
-    return true;
-  }
-  await AsyncStorage.setItem(STORAGE_KEY, serialized);
+  if (data === null) await backend.removeItem(STORAGE_KEY);
+  else await backend.setItem(STORAGE_KEY, JSON.stringify(data));
   return true;
 }
 
 const WRITE_RETRY_DELAYS_MS = [100, 250] as const;
 
-async function writeActiveRepWithRetry(data: PersistedActiveRep | null): Promise<void> {
-  let retries = 0;
-  for (;;) {
+async function withWriteRetry<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let retries = 0; ; retries++) {
     try {
-      await writeActiveRep(data);
-      return;
+      return await attempt();
     } catch (error) {
       if (isTerminalStorageError(error) || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
-      await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
-    }
-  }
-}
-
-async function writeActiveRepForCurrentOwner(data: PersistedActiveRep, isCurrentOwner: OwnerCheck): Promise<boolean> {
-  let retries = 0;
-  for (;;) {
-    let isCurrent = false;
-    try {
-      isCurrent = await isCurrentOwner();
-    } catch {
-      return false;
-    }
-    if (!isCurrent) return false;
-    try {
-      return await writeActiveRep(data, isCurrentOwner);
-    } catch (error) {
-      if (isTerminalStorageError(error) || retries === WRITE_RETRY_DELAYS_MS.length) throw error;
-      await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries++]));
+      await new Promise<void>(resolve => setTimeout(resolve, WRITE_RETRY_DELAYS_MS[retries]));
     }
   }
 }
@@ -374,8 +320,7 @@ export function clearActiveRepForRecovery(
     if (await readLocalRecoveryMarker() !== recoveryMarker) throw new UnconfirmedLocalRecoveryError();
     if (repWriteVersion() !== observed.version) throw new UnconfirmedLocalRecoveryError();
     if (await readActiveRepRaw() !== observed.raw) throw new UnconfirmedLocalRecoveryError();
-    const backend = activeRepBackend();
-    await savePreservedCopy(backend, ARCHIVE_KEY, observed.raw as string);
+      await savePreservedCopy(backend, ARCHIVE_KEY, observed.raw as string);
     // Archival is an await: recheck the exact bytes and the write version before removal.
     if (await readActiveRepRaw() !== observed.raw || repWriteVersion() !== observed.version) {
       throw new UnconfirmedLocalRecoveryError();
@@ -387,7 +332,7 @@ export function clearActiveRepForRecovery(
 }
 
 export function saveActiveRep(data: PersistedActiveRep | null): Promise<void> {
-  return serializeRep(() => writeActiveRepWithRetry(data));
+  return serializeRep(async () => { await withWriteRetry(() => writeActiveRep(data)); });
 }
 
 /** Queue a rollback snapshot and re-check ownership after any earlier writes settle. */
@@ -395,5 +340,5 @@ export function saveActiveRepIfCurrent(
   data: PersistedActiveRep,
   isCurrentOwner: () => boolean | Promise<boolean>,
 ): Promise<boolean> {
-  return serializeRep(() => writeActiveRepForCurrentOwner(data, isCurrentOwner));
+  return serializeRep(() => withWriteRetry(async () => (await ownerStillCurrent(isCurrentOwner)) && writeActiveRep(data, isCurrentOwner)));
 }

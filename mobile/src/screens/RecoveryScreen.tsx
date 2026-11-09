@@ -5,7 +5,7 @@ import { AppText, Button, Card, IconButton, Screen, StatLabel } from '../compone
 import { formatDuration } from '../shared/lib/format';
 import { getStartOfToday } from '../shared/lib/dateTime';
 import { getFocusTankCapacityFill } from '../shared/lib/focusTankBreakdown';
-import { calculateDailyLoad, calculateSessionLoad, getDailyCapacityPoints, isCountableLoadSession } from '../shared/lib/load';
+import { calculateDailyLoad, getDailyCapacityPoints, isCountableLoadSession, RECOVERY_CAP_RATIO, splitLoad } from '../shared/lib/load';
 import { SessionData, SessionMode, SessionType, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
@@ -53,14 +53,8 @@ export function RecoveryView({
     // those totals already go through calculateDailyLoad's isCountableLoadSession
     // gate and this computation previously did not.
     const todayLoadSessions = userState.sessions.filter(session => session.startTime >= getStartOfToday() && isCountableLoadSession(session));
-    const positiveLoad = todayLoadSessions.reduce((sum, session) => {
-      const load = calculateSessionLoad(session);
-      return load > 0 ? sum + load : sum;
-    }, 0);
-    const existingRecovery = Math.abs(todayLoadSessions.reduce((sum, session) => {
-      const load = calculateSessionLoad(session);
-      return load < 0 ? sum + load : sum;
-    }, 0));
+    const { positiveLoad, recoveryLoad } = splitLoad(todayLoadSessions);
+    const existingRecovery = Math.abs(recoveryLoad);
     const previewSession: SessionData = {
       id: 'recovery-preview',
       type: 'Recovery',
@@ -80,7 +74,7 @@ export function RecoveryView({
     const afterPct = capacityPts > 0 ? Math.round((afterPts / capacityPts) * 100) : 0;
     const currentFill = getFocusTankCapacityFill(currentPct);
     const rawRestorePts = Math.round(duration * 0.75);
-    const capPts = Math.round(positiveLoad * 0.3);
+    const capPts = Math.round(positiveLoad * RECOVERY_CAP_RATIO);
     const availableRestorePts = Math.max(0, capPts - Math.round(existingRecovery));
     const capState =
       capPts <= 0

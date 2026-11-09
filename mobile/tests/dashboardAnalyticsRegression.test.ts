@@ -42,19 +42,9 @@ test('the analytics commitment card uses the effective current-week target, not 
 // (non-emergency, non-Recovery) aborted rep with an urge pause can show
 // "0 reps · 0 returns · 1 urge" for a rep that doesn't count as a rep at all
 // yet by the app's own "sub-60s reps do not count" convention.
-test('dashboard urge count is gated by isCountableFocusRep, matching the reps/returns numbers next to it', () => {
-  assert.match(dashboardSource, /import \{ getUrgeCount, isCountableFocusRep \} from '\.\.\/shared\/lib\/trainingMetrics';/);
-  const stats = dashboardSource.slice(
-    dashboardSource.indexOf('function getDashboardTodayStats'),
-    dashboardSource.indexOf('function getRecoveryActionReason'),
-  );
-  const todayUrges = stats.slice(stats.indexOf('const todayUrges ='), stats.indexOf('const lastRep ='));
-  // Emergency surfs are excluded by isCountableFocusRep, so they do not
-  // enter the Home focus-urge count.
-  assert.doesNotMatch(todayUrges, /session\.isEmergencyUrge/);
-  assert.match(todayUrges, /if \(!isCountableFocusRep\(session\)\) return sum;/);
-  assert.match(todayUrges, /return sum \+ getUrgeCount\(session\);/);
-  assert.doesNotMatch(todayUrges, /pauses\?\.filter/);
+test('dashboard urge count comes from getTodaySummary, matching the reps/returns numbers next to it', () => {
+  assert.match(dashboardSource, /urges={today.urges}/);
+  assert.doesNotMatch(dashboardSource, /function getDashboardTodayStats/);
 });
 
 test('urge insight peak follows live data until the user selects an hour', () => {

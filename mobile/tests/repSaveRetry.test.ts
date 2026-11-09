@@ -108,3 +108,18 @@ test('a merge conflict returns false once, shows one notice, and publishes nothi
   assert.equal(harness.calls.navigations, 0);
   assert.equal(harness.userState().sessions.length, 1, 'the conflicting session stays untouched');
 });
+
+test('a durable save that stops publishing returns saved-stopped, not false', async () => {
+  let guardChecks = 0;
+  const harness = createRepSaveHarness({
+    integration: {
+      ratingOperationGuard: () => guardChecks++ < 1,
+    },
+  });
+  const result = await harness.save();
+  assert.equal(result, 'saved-stopped');
+  assert.equal(harness.calls.saveAttempts, 1);
+  assert.equal(harness.calls.persisted.length, 1);
+  assert.equal(harness.calls.alerts.length, 0);
+  assert.equal(harness.calls.sessionCleared, 0);
+});

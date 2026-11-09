@@ -104,7 +104,7 @@ test('characterizes foreground adoption while an old-owner rep write is held', a
   ) as (writtenOwner: string) => Promise<boolean>;
   const persistA = persist('owner-a');
   release();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   assert.strictEqual(await persistA, true);
   assert.deepStrictEqual(writes.map(write => write.ownerId), ['owner-p', 'owner-a']);
   assert.ok(writes[0].state.sessions.some((session: any) => session.id === 'rep-1'), 'the old write reached fake disk after adoption');

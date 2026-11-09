@@ -124,11 +124,15 @@ Deno.serve(async req => {
   // Before device_id was added, rows were keyed only by activity_id. Clean up
   // only that legacy null-device row, still requiring the exact activity id
   // and a pending status. A row for any other device is never touched.
+  // A null-device row carries no device capability, so the caller must own it:
+  // otherwise anyone who learned an activity id could switch off another
+  // account's lock-screen push.
   const { data: legacyUpdated, error: legacyUpdateError } = await admin
     .from("live_activity_push_tokens")
     .update({ sent_at: deactivatedAt })
     .eq("activity_id", validated.value.activityId)
     .is("device_id", null)
+    .eq("user_id", data.user.id)
     .not("user_id", "is", null)
     .is("sent_at", null)
     .select("activity_id, user_id");

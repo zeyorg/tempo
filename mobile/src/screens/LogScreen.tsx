@@ -590,9 +590,7 @@ export function LogView({
               <StatLabel className="mb-0">Parked thoughts · {selected.parkedThoughts.length}</StatLabel>
             </View>
             {selected.parkedThoughts.map((pt, idx) => {
-              const m = Math.floor(pt.capturedAtSeconds / 60);
-              const s = pt.capturedAtSeconds % 60;
-              const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+              const timeLabel = formatDuration(pt.capturedAtSeconds);
               const last = idx === selected.parkedThoughts!.length - 1;
               return (
                 <View key={idx} className={`py-2 ${last ? '' : 'border-b border-rule'}`}>

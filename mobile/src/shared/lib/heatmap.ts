@@ -15,8 +15,8 @@ export function getHeatmapCells(sessions: SessionData[], weeks = 14): HeatmapCel
   today.setHours(0, 0, 0, 0);
   const start = new Date(today);
   start.setDate(start.getDate() - (weeks * 7 - 1));
-  // Align to Sunday
-  start.setDate(start.getDate() - start.getDay());
+  // Align to Monday, like every other week view in the app.
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
 
   const counts: Record<string, { count: number; minutes: number }> = {};
   for (const s of sessions) {
@@ -36,7 +36,7 @@ export function getHeatmapCells(sessions: SessionData[], weeks = 14): HeatmapCel
   for (let i = 0; i < totalDays; i += 1) {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const key = todayKeyFromTime(d.getTime());
     const stat = counts[key] || { count: 0, minutes: 0 };
     cells.push({ date: d, key, count: stat.count, minutes: stat.minutes });
   }

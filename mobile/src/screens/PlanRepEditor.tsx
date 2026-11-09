@@ -261,7 +261,7 @@ export function PlanRepEditor({
   };
 
   const confirmRemove = () => {
-    if (!rep) return;
+    if (!rep || saving) return;
     confirmDestructive({
       title: 'Remove this plan?',
       message: 'The planned rep and its reminder are removed. Reps you already completed stay in your history.',
@@ -271,11 +271,13 @@ export function PlanRepEditor({
         void (async () => {
           setSaving(true);
           setError(null);
-          const removed = await onRemove(rep.id);
-          if (!removed) {
-            setSaving(false);
-            setError('Plan not removed yet. Try again.');
+          try {
+            if (await onRemove(rep.id)) return;
+          } catch {
+            // Same recovery as a false result below.
           }
+          setSaving(false);
+          setError('Plan not removed yet. Try again.');
         })();
       },
     });

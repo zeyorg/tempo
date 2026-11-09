@@ -16,7 +16,7 @@ export const REGISTRATION_LIMITS = {
   MAX_START_AGE_MS: 24 * 60 * 60 * 1000,
   /** Small forward window absorbs benign device clock skew only. */
   MAX_START_FUTURE_MS: 60 * 60 * 1000,
-  /** Registrations accepted per device per rolling window before 429. */
+  /** Registrations accepted per account per rolling window before 429. */
   MAX_REGISTRATIONS_PER_WINDOW: 20,
   RATE_LIMIT_WINDOW_MS: 60 * 60 * 1000,
 } as const;
