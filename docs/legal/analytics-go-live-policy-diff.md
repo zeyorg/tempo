@@ -1,13 +1,15 @@
 # Analytics go-live policy and Terms diff
 
-**Status:** Prepared diff, not applied. Apply only when all of the following are true:
+**Status:** Applied to `docs/legal/privacy-policy.md`. The policy now describes the release configuration.
+
+Do not publish the policy until all of the following are true:
 
 1. The PostHog DPA is signed.
 2. `ANALYTICS_COLLECTION_ENABLED` is true in the shipping build.
 3. The consent UI is enabled and tested.
 4. The owner approves this text.
 
-This is AI-assisted drafting, not legal advice. The current policy must stay conditional while analytics is off.
+This is AI-assisted drafting, not legal advice. The policy describes the release build, not the current development build.
 
 ## Changes
 

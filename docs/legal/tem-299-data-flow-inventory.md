@@ -149,69 +149,60 @@ This is a legal and owner decision. The inventory does not change the label.
 - RevenueCat customer records and Apple purchase records remain. The policy discloses this at `docs/legal/privacy-policy.md:95`.
 - RevenueCat's DPA is not recorded as accepted. The current checklist marks it open (`docs/legal/pre-launch-checklist.md:158`).
 
-## 4. Privacy-policy lines affected when analytics goes live
+## 4. Privacy-policy changes for analytics
+
+### Status
+
+The go-live diff has been applied to `docs/legal/privacy-policy.md`. The policy now describes the release configuration: analytics is opt-in, events are kept for one year, PostHog receives a random analytics ID and not the account ID, the server-side mapping is used for deletion, and there is no session replay.
+
+The current `main` build still has `ANALYTICS_COLLECTION_ENABLED = false` and `ANALYTICS_CONSENT_UI_ENABLED = false`. The policy describes the release build, not the current development build. Do not publish it until analytics is enabled, the DPA is signed, and the consent UI is approved.
 
 ### Stale line reference
 
 The issue says line 31 says analytics "may be linked to your account." That was true at the issue's evidence snapshot, `996047b`. At that commit, line 31 was the analytics paragraph and said analytics "may be linked to your account."
 
-The file has since been rewritten. In the current file, line 31 is the Quick Rep goal sentence. The analytics section is line 39.
+The file has since been rewritten. In the current file, line 31 is the Quick Rep goal sentence. The analytics section is line 39. It now describes the release configuration and the anonymous-only model.
 
-Line 39 already says the planned configuration uses a random analytics identifier and that "a separate server-side record can link that identifier to your account; the link and your account identifier are not sent to PostHog." That matches the TEM-280 anonymous-only decision. The old "may be linked to your account" premise is out of date.
+### Lines changed
 
-### Exact lines and changes
-
-These are the lines that must change when collection starts. The change type is described, not drafted, because policy drafting belongs to the legal owner.
-
-| Line | Current text, excerpt | Why it changes | Change type |
-|---|---|---|---|
-| 12 | "PostHog app analytics is not turned on" | Analytics is live. | Present tense. |
-| 39 | "Tempo's PostHog app analytics is not turned on in the current App build." | Analytics is live. | Present tense. |
-| 39 | "If we enable PostHog app analytics in a future release, it will be opt-in ... and this Policy will be updated before collection starts." | The future condition is now current. | Remove the future condition and the promise to update before collection. |
-| 39 | "The planned configuration uses ..." | The configuration is active. | Remove "planned." |
-| 39 | "The planned events cover ..." | The events are active. | Remove "planned." |
-| 39 | "The planned event data may also include ..." | The event data is active. | Remove "planned." |
-| 39 | "The planned configuration does not include screen recordings or session replay." | The configuration is active. | Remove "planned." |
-| 59 | "Diagnose bugs and understand feature usage (only once analytics is turned on)" | Analytics is on. | Remove the parenthetical. |
-| 79 | "**PostHog** *(not enabled)*" | The provider is active. | Remove "not enabled." |
-| 79 | "No analytics events are sent while analytics is off. If enabled, the data described in Section 1 ..." | Analytics is on. | Present tense. |
-| 103 | "If a stored mapping links your account to an analytics identifier ..." | The deletion flow is now reachable. | Review the conditional for accuracy; the zero-person residual remains. |
-| 122 | "If analytics is later enabled, you will be able to turn it off in Settings." | Analytics is on. | Present tense. |
-| 133 | "App analytics, if enabled: your consent ..." | Analytics is on. | Remove "if enabled." |
-| 135 | "... and the analytics link record" | The link record is active. | Review the list item; no factual change to the mapping. |
-| 187 | "... for example if analytics is turned on or subscription processing changes." | Analytics is already on. | Replace or remove the example. |
-
-Line 39 also says "Uninstalling the App will not by itself remove analytics events already sent." That remains accurate.
-
-Line 103's zero-person residual remains accurate only if the owner keeps the accepted residual. If the owner changes the deletion behavior, this line changes.
+| Line | Change applied |
+|---|---|
+| 12 | "PostHog app analytics is not turned on" became "PostHog app analytics is opt-in and can be turned off in Settings." |
+| 39 | The full analytics paragraph now describes active, opt-in analytics, one-year retention, the anonymous PostHog payload, the server-side deletion mapping, the zero-person residual, and no session replay. |
+| 59 | The "only once analytics is turned on" parenthetical became "when you opt in to analytics." |
+| 79 | The PostHog provider row is active, not "not enabled." |
+| 122 | "If analytics is later enabled" became "You can turn analytics off at any time in Settings." |
+| 133 | "App analytics, if enabled" became "App analytics." |
+| 187 | The "if analytics is turned on" example was removed. |
+| Terms 59 | Add PostHog to the third-party services list when analytics is enabled. This is recorded in the go-live diff and is not applied yet because the Terms provider row should match the shipping build. |
 
 ### Related gaps not resolved by this inventory
 
-- **Plan choice versus purchase:** `docs/legal/privacy-policy.md:29` says "onboarding plan choice ... and subscription tier (Free / Premium)." The plan choice is not a purchase. TEM-279 is canceled; its cancellation is not proof that this wording is resolved.
-- **Anxiety and Fatigue:** the labels and free text still need the counsel review tracked by TEM-281. Its archive status is not approval.
+- **Plan choice versus purchase:** `docs/legal/privacy-policy.md:29` now says Premium comes from the App Store purchase and the RevenueCat entitlement, not the plan choice. TEM-279 is canceled; its cancellation is not proof that every related claim is resolved.
+- **Anxiety and Fatigue:** the labels and free text still need the sensitive-data review tracked by TEM-281. Its archive status is not approval.
 - **Synced user-written fields:** goals, parked thoughts, tomorrow's task, and other free text are mapped in `mobile/src/supabase/mapper.ts:31-62, 185-199`. The broader policy review for those fields is outside this inventory.
 
 ### Policy contradiction check
 
-Checked against current source on `main` at `7b46004`. Statuses are `consistent`, `mismatch`, or `unverified`.
+The policy now describes the release build. The current development build has analytics off. That is a sequencing gate, not a drafting conflict.
 
-| Line | Statement | Source evidence | Status |
+| Line | Release-build statement | Source evidence | Status |
 |---|---|---|---|
-| 12 | PostHog analytics is not turned on | `ANALYTICS_COLLECTION_ENABLED = false` | Consistent |
-| 29 | Premium status comes from the App Store purchase and the RevenueCat entitlement | The policy now says this. Premium is derived from the RevenueCat entitlement (`mobile/src/shared/lib/premium.ts:3-8`). `user_entitlements` stores the server state. | Consistent after the policy edit |
-| 35 | Live Activity trigger and stored fields | Trigger and fields match. The policy now names the one-way hash used for offline sign-out. | Consistent after the policy edit |
-| 37 | RevenueCat is configured in some builds | SDK loads on iOS when the key is present (`mobile/src/modules/revenueCat.ts:306-322`). Exact payload unverified. | Consistent |
-| 39 | Analytics is off and planned | Current source matches. Becomes stale when analytics is on. | Consistent now |
-| 41 | Feedback fields | `feedback.ts:38-43` stores account, body, app version, and platform. The table supplies the timestamp. | Consistent |
-| 59 | Diagnostics only once analytics is on | Current source matches. | Consistent |
-| 79 | PostHog not enabled | Current source matches. | Consistent |
-| 95 | Deletion leaves Apple, RevenueCat, install ID, and trial reminder | `delete-account` has no RevenueCat call. Install ID and reminder are not cleared. | Consistent |
-| 101 | Daily Live Activity cleanup | Two schedules exist. Production activation is unverified. | Unverified |
-| 103 | Analytics deletion behavior | Handler matches, including the zero-person branch. | Consistent |
-| 122 | Analytics can be turned off later | Consent toggle exists and persists. | Consistent |
-| 133 | Analytics basis is consent if enabled | SDK is opt-in and consent-based. | Consistent |
-| 135 | The analytics link record exists | `posthog_identity_mappings` exists. | Consistent |
-| 187 | Example: analytics is turned on | Current source matches the conditional example. | Consistent |
+| 12 | Analytics is opt-in | SDK is opt-in and consent-based. | Consistent with the release configuration |
+| 29 | Premium status comes from the App Store purchase and the RevenueCat entitlement | `premium.ts:3-8`; `user_entitlements`. | Consistent after the policy edit |
+| 35 | Live Activity trigger and fields, including the one-way hash | Trigger and fields match. | Consistent after the policy edit |
+| 37 | RevenueCat is configured in some builds | SDK loads when the key is present. Payload unverified. | Consistent |
+| 39 | Active analytics with one-year retention | The release build must have collection on. Current main is off. | Consistent with the release configuration; publication gate |
+| 41 | Feedback fields | `feedback.ts:38-43`. | Consistent |
+| 59 | Diagnostics only when the user opts in | Consent gate. | Consistent |
+| 79 | PostHog is an active provider when the user opts in | Consent gate. | Consistent |
+| 95 | Deletion leaves Apple, RevenueCat, install ID, and trial reminder | `delete-account` has no RevenueCat call. | Consistent |
+| 101 | Daily Live Activity cleanup | Two schedules exist. Production unverified. | Unverified |
+| 103 | Analytics deletion behavior | Handler matches, including zero-person. | Consistent |
+| 122 | Analytics can be turned off | Consent toggle persists. | Consistent |
+| 133 | Analytics basis is consent | SDK is opt-in. | Consistent |
+| 135 | The analytics link record exists | `posthog_identity_mappings`. | Consistent |
+| 187 | Subscription processing example | The analytics example was removed. | Consistent |
 
 Concrete findings:
 
@@ -219,6 +210,7 @@ Concrete findings:
 2. **Line 35 now names the hash.** The policy now includes the one-way hash used for offline sign-out (`mobile/src/supabase/pushTokens.ts:128-146`; `mobile/supabase/migrations/20261108120000_live_activity_release_key.sql`). It is a hash, not the key. The disclosure is conservative.
 3. **Line 101 says one daily cleanup.** The source defines a 03:00 cleanup and a broader 04:00 prune. The 04:00 job is the effective one. Production is unverified.
 4. **The live page is older than the repository draft.** It contains the contradictions listed in Section 5.
+5. **The policy now describes the release build.** Do not publish it while analytics is off. This is the main sequencing risk.
 
 ### Status of the issue's six gaps
 
@@ -229,7 +221,7 @@ Several gaps in the issue were written against an older draft. This is the curre
 | 1. Synced user-written fields not listed | Lines 22-27 listed sessions but not goals, parked thoughts, or tomorrow's task. | Addressed. Current lines 27-28 name session goals, parked thoughts, and tomorrow's task. The broader legal review of the field list remains. |
 | 2. Live Activity token stored when notifications are enabled | Line 27 said "If you enable notifications, we store a device push token." | Addressed. Current line 35 describes the signed-in rep and Live Activities trigger. The code does not check the notification preference. The product decision remains. |
 | 3. Stored metadata and pruning | No field list or retention detail. | Partial. Current line 35 now names all stored fields, including the one-way hash. Line 101 describes daily cleanup. Production activation is unverified. |
-| 4. PostHog wording conflicts with the decision | Line 31 said analytics "may be linked to your account." | Partial. Current line 39 matches the anonymous-only model. The conditional language remains until analytics is enabled; the go-live diff is prepared. |
+| 4. PostHog wording conflicts with the decision | Line 31 said analytics "may be linked to your account." | Addressed in the draft. Current line 39 describes active opt-in analytics and the anonymous-only model. The current build is off, so publication is gated on enablement. |
 | 5. Plan choice is not a purchase | Line 29 said "subscription tier." | Addressed. Current line 29 says Premium comes from the App Store purchase and the RevenueCat entitlement. The plan choice is a preference. |
 | 6. Account deletion timing by store | The old text described immediate permanent deletion. | Partial. Current line 95 discloses the known limits. Apple and RevenueCat timing remains unconfirmed. |
 
