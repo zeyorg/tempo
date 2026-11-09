@@ -13,6 +13,17 @@ Apple asks two separate questions for each data type:
 
 The tables below use the conservative answers. Change them only with evidence from the shipping build.
 
+## App Store Connect summary
+
+Use this as the top-level answer before the detailed tables.
+
+| App Store section | Tempo answer |
+|---|---|
+| Data Used to Track You | None. No ATT prompt. |
+| Data Linked to You | Contact Info (Email Address, Name), User Content, Health, Identifiers (User ID, Device ID), Purchases (Purchase History), and, only when analytics is on, Usage Data and Diagnostics. |
+| Data Not Linked to You | None. |
+| Data Not Collected | Precise Location, Contacts, Photos or Videos, Audio Data, Browsing History, Search History, Advertising Data, and payment card data. Apple processes payments. |
+
 ## Current build: PostHog off, RevenueCat on
 
 | Apple category | Tempo data | Linked | Tracking | Purpose |

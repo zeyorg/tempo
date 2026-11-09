@@ -112,7 +112,24 @@ The drafts are now internally consistent for the release configuration. Publicat
 9. Keep the countersigned PostHog DPA and the review documents with the release records.
 10. Do not merge the policy PR until the owner approves the text.
 
-## F. What is still on the owner or provider
+## F. Live page replacement map
+
+The live page is the July 2026 text. These are the main points to replace, not edit around.
+
+| Topic | Live page says | Release draft says |
+|---|---|---|
+| Waitlist | The website has a waitlist and collects email. | The website no longer accepts new waitlist or beta-interest sign-ups. |
+| Push token | Stored if the user enables notifications. | Stored during a signed-in rep when Live Activities are available. |
+| Premium | Not purchasable; every beta account has full access for free. | Paid subscription in the public release; some preview or beta builds may provide it without charge. |
+| Analytics | Planned; PostHog will receive the account identifier if signed in. | Opt-in; random analytics ID; account ID not sent to PostHog; server-side link only for deletion. |
+| Google Sign-In | Supported. | Not listed. The current sign-in methods are email/password and Sign in with Apple. |
+| Age | Not directed at children under 13. | 16 or older. |
+| Deletion | Immediate and permanent; removes all data. | Removes active-system data; backups, local copies, trial reminders, and Apple/RevenueCat records may remain. |
+| Health | Does not collect health or biometric data. | Anxiety and Fatigue labels and notes may reveal health information. |
+| Website analytics | No cookies; Vercel Web Analytics only. | Cloudflare RUM, Vercel Web Analytics, and Google Fonts. |
+| Providers | RevenueCat planned and not active. | RevenueCat is configured in some builds, and PostHog is opt-in analytics. |
+
+## G. What is still on the owner or provider
 
 - Sign the PostHog DPA.
 - Verify the production Live Activity cron jobs.
@@ -122,6 +139,6 @@ The drafts are now internally consistent for the release configuration. Publicat
 - Confirm the website waitlist removal and hosted-page replacement.
 - Decide whether to accept the residual legal risk without an attorney.
 
-## G. Limitation
+## H. Limitation
 
 This checklist is an AI-assisted completeness review. It does not create attorney-client privilege, does not guarantee compliance, and does not replace advice from a qualified privacy attorney.
