@@ -244,3 +244,21 @@ No item in this document authorizes a store change, a submission, or a publicati
 10. Screenshots and previews: upload approved assets.
 11. Privacy policy URL: keep the URL, but publish the approved text first (TEM-338), then re-read the hosted page.
 12. Subscription products: fill the missing metadata so all three leave `MISSING_METADATA`, confirm prices and the 7-day offer, and attach them to version 1.0.
+
+## 18. Changes made on 2026-11-09 (owner-approved)
+
+The owner approved agent edits on 2026-11-09. Each change was made through the App Store Connect web API in the owner's session, and the response was read back.
+
+| Item | Change | Result |
+|---|---|---|
+| Age rating | Questionnaire answered: every content item None, every capability No, health or wellness topics No. Override set to 16+. | Saved, read back as `SIXTEEN_PLUS`. |
+| Release mode | Changed from `AFTER_APPROVAL` to `MANUAL`. | Saved. |
+| App Privacy | Added Health (App Functionality), Purchase History (App Functionality, Analytics). All linked, none tracking. | Saved. Label republished 2026-11-09 02:15 PST. |
+| App Review notes | Draft notes and `demoAccountRequired: false` attempted. | Not saved. ASC requires the contact first name, last name, phone, and email in the same save. Owner enters those, then pastes the section 13 notes. |
+| Subscriptions | Read only. All three have en-US names and descriptions, US prices $2.99, $7.99, $39.99, and a 1-week free trial starting 2026-10-23. | Still `MISSING_METADATA`, most likely the review screenshot, which needs a build. |
+
+Not done, and why:
+
+- Content rights: waits on the owner confirming the provenance of the four sound files.
+- Build and export compliance: waits on the verified TEM-332 build.
+- Agreements, tax, banking, DSA identity, and App Review contact data: owner identity or legal acceptance.
