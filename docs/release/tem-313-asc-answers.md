@@ -1,6 +1,6 @@
 # App Store Connect answers for app 6789775308 (TEM-313)
 
-**Mode:** read-only. No store setting was changed, nothing was submitted, and nothing was published. Policy and Terms text is out of scope here and stays with TEM-338 and TEM-342.
+**Mode:** read-only pass on 2026-11-09, then owner-approved edits on the same day. Section 18 lists every edit and its read-back. Nothing was submitted. The App Privacy label was republished with owner approval. Policy and Terms text stays with TEM-338 and TEM-342.
 
 **App:** Tempo: Focus Trainer, Apple ID `6789775308`, bundle and SKU `com.tempo.focustrainer`.
 
@@ -12,9 +12,9 @@
 
 ## How this was produced
 
-- App Store Connect was read in the owner's signed-in browser session.
-- No Apple credential, API key, shared secret, or account detail is recorded here.
-- The owner enters every value in App Store Connect. This document is the draft and the evidence, not a store change.
+- App Store Connect was read in the owner's signed-in session.
+- The owner approved the edits in section 18 on 2026-11-09. Each edit was made in that session and read back.
+- No Apple credential, API key, shared secret, contact value, or account detail is recorded here.
 - Apple sources are linked where a rule drives an answer.
 
 ## 1. Listing text
@@ -23,8 +23,8 @@
 |---|---|---|---|
 | App name | Tempo: Focus Trainer | Keep. It matches the bundle and the product vocabulary. | ASC, read 2026-11-09 |
 | Subtitle | `Focus training for the return` (29 characters) | Keep. Under the 30-character limit and states the loop. | ASC, read 2026-11-09 |
-| Promotional text | See the copy block below (148 characters on 2026-11-08) | Keep. It is within 170 characters and carries no price or trial promise. | ASC, read 2026-11-09 |
-| Description | See the copy block below (2,019 characters on 2026-11-08) | Keep, subject to the two checks below. | ASC, read 2026-11-09 |
+| Promotional text | 148 characters; see the copy block below | Keep. It is within 170 characters and carries no price or trial promise. | ASC, read 2026-11-09 |
+| Description | 2,019 characters; see the copy block below | Keep, subject to the two checks below. | ASC, read 2026-11-09 |
 | Keywords | `deep work,adhd,procrastination,urge surfing,study timer,pomodoro,attention,discipline,self control` (98 characters) | Keep. Under 100 characters, comma-separated, no repeated app name. | ASC, read 2026-11-09 |
 | Support URL | `https://focustempo.app` | Keep. It resolves. The support address `support@focustempo.app` appears in the policy. | ASC, read 2026-11-09 |
 | Marketing URL | `https://focustempo.app` | Keep. | ASC, read 2026-11-09 |
@@ -32,12 +32,60 @@
 
 Description checks before submission:
 
-1. The description must not promise a free trial that the products do not offer. The 7-day trial is configured on all three products, so a truthful trial sentence is allowed.
-2. The description must not promise free Premium or account deletion behavior that the build does not implement. The 2026-11-08 pass says it does not.
+1. The description promises no specific price or trial length, only that prices and any eligible trial appear in the App Store purchase flow. That matches the three configured products.
+2. The description promises no free Premium and no account-deletion behavior that the build does not implement. The 2026-11-08 pass says it does not.
 
-### Copy blocks
+### Current listing text (read 2026-11-09)
 
-The exact current text is quoted in the read-back section after the 2026-11-09 read. The description and promotional text are not rewritten here, because TEM-313 is a tracker and not a store-copy change.
+Promotional text, 148 characters:
+
+```text
+Tempo counts the return, not just the clock. A rep is one work block. An urge is the pull to leave. Name the escape route, surf it, and start again.
+```
+
+Description, 2,019 characters:
+
+```text
+Tempo is a focus trainer for people who can plan hard work but struggle to stay with it once discomfort shows up.
+
+Most focus apps count the clock. Tempo counts the return.
+
+A rep is one focused work block. An urge is the pull to break it, and it is not a failure. An escape route is what you would run to: the phone, a tab, the fridge. Naming the escape route makes it easier to skip. When an urge hits, Tempo helps you surf it, then counts the moment you come back.
+
+Every finished rep lands as Clean, Returned, or Escaped:
+- Clean: you stayed with the work.
+- Returned: you left and came back. This still counts as a win.
+- Escaped: you left and ended the rep.
+
+Return-first scoring means Tempo rewards the comeback, not a perfect record.
+
+WHAT YOU CAN DO
+- Run a rep with a calm, visible timer.
+- Start a Quick Rep in one tap when you do not want a setup flow.
+- Surf an urge instead of quitting the moment it arrives.
+- Name your escape routes and see which ones pull hardest.
+- Watch your Focus Tank, your focus budget for the day.
+- Build a streak out of honest reps.
+- Review urges, returns, and your best focus windows in Analytics.
+
+Tempo is quiet by design. No streak shaming and no noisy gamification. You log the rep, see what happened, and try the next one.
+
+PREMIUM
+Tempo is free to download. Premium is an optional auto-renewing subscription that unlocks deeper analytics: return trends, urge patterns, records, and rep history export. Prices and any eligible free trial are shown in the App Store purchase flow before you confirm. Payment is charged to your Apple Account, and the subscription renews unless canceled at least 24 hours before the end of the period. Cancel anytime in your Apple Account settings. Deleting the app does not cancel a subscription.
+
+Tempo is a training tool, not medical care. It does not diagnose or treat any condition.
+
+Privacy Policy: https://focustempo.app/privacy.html
+Terms of Service: https://focustempo.app/terms.html
+
+Questions or feedback: support@focustempo.app
+```
+
+Keywords, 98 characters:
+
+```text
+deep work,adhd,procrastination,urge surfing,study timer,pomodoro,attention,discipline,self control
+```
 
 ## 2. Category
 
@@ -50,44 +98,55 @@ The exact current text is quoted in the read-back section after the 2026-11-09 r
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Age rating | Not set | **16+ via the explicit override.** The Terms and the privacy policy both set 16 as the minimum age, and Apple says an app with a EULA age minimum should align its rating with that minimum. | ASC, read 2026-11-09; `docs/legal/terms-of-service.md:8,14`; `docs/legal/privacy-policy.md:155` |
+| Age rating | 16+ via the explicit override. Saved 2026-11-09. The App Information page shows 16+, with a separate global 17+ rating for operating systems earlier than version 26. | Keep 16+. The Terms and the privacy policy both set 16 as the minimum age, and Apple says an app with a EULA age minimum should align its rating with that minimum. | ASC, read 2026-11-09; `docs/legal/terms-of-service.md:8,14`; `docs/legal/privacy-policy.md:155` |
 
-The questionnaire answers stay truthful to the content:
+The saved questionnaire answers are truthful to the content:
 
 - No parental controls, age assurance, unrestricted web access, user-generated public content, social media, messaging, or advertising.
 - All mature themes, sexuality, violence, gambling, and chance-based activities: none.
 - No medical or treatment content.
-- Apple computes 4+ from those answers. The 16+ override is the owner's alignment decision, not a content answer.
+- Health or wellness topics: no.
 
-Owner action: select the override in App Store Connect. The agent does not save it.
+Apple computes a lower content rating from those answers. The 16+ override is the owner's alignment decision, not a content answer. No owner action remains.
 
 ## 4. Content rights
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Content rights | Not set | **No third-party content.** The app does not contain, show, or access third-party content. Illustrations, icons, and sound files are first-party assets. The bundled Source Serif 4 fonts are open-source (SIL OFL). | ASC, read 2026-11-09; `mobile/assets/`, `mobile/src/shared/lib/sounds.ts` |
+| Content rights | Not set ("Set Up Content Rights Information") | **Unresolved.** Do not answer No until the sound license is confirmed. | ASC, read 2026-11-09; `mobile/assets/sounds/`; `mobile/src/shared/lib/sounds.ts` |
 
-One evidence gap: the repository has no recorded provenance or license file for the four MP3 files in `mobile/assets/sounds/`. If any sound came from a stock library, the owner must confirm the license before answering No. If the sounds are first-party or generated, no action is needed.
+The owner says the five MP3 files in `mobile/assets/sounds/` came from an open-source repository, but he is not sure of the license. "Open source" is not a license. It covers public domain, MIT, CC0, CC BY, CC BY-NC, and repos with no license at all. Some of those allow paid app distribution, some require attribution, and some forbid commercial use.
+
+The truthful answers split three ways:
+
+- If the license is permissive and allows commercial app distribution, answer **Yes, the app contains third-party content**, and confirm the rights. Add attribution if the license requires it.
+- If the license forbids commercial use or the repo has no license, replace the files with sounds the owner creates or generates. Then answer **No third-party content**.
+- If all five files are first-party or generated, answer **No third-party content**.
+
+File count: `complete.mp3`, `target.mp3`, and `level up.mp3` are referenced by `sounds.ts`. `rep-complete.mp3` and `target-reached.mp3` are unreferenced, but `assetBundlePatterns` is `**/*`, so they may still ship. All five are in scope.
+
+Owner action: send the repository URL or the license name, or replace the files.
 
 ## 5. Encryption and export compliance
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Export compliance | Answered `No` (`usesNonExemptEncryption: false`) on builds 26 to 30. Latest valid build is 30, uploaded 2026-09-22. | **Keep: no non-exempt encryption.** The app uses standard HTTPS/TLS and Apple OS crypto only. `ITSAppUsesNonExemptEncryption` is `false`. No documentation upload is required for that answer. | ASC, read 2026-11-09; `mobile/app.json:27`; `docs/export-compliance-encryption.md` |
+| Export compliance | Answered `No` (`usesNonExemptEncryption: false`) on builds 26 to 30. Latest valid build is 30, uploaded 2026-09-22. Version 1.0 has no build attached. | **Keep: no non-exempt encryption.** The app uses standard HTTPS/TLS and Apple OS crypto only. `ITSAppUsesNonExemptEncryption` is `false`. No documentation upload is required for that answer. Confirm it on the TEM-332 build. | ASC, read 2026-11-09; `mobile/app.json:27`; `docs/export-compliance-encryption.md` |
 
 The TEM-284 inventory found SHA-256 nonce/PKCE hashing (not data encryption) and native SecureStore for auth sessions. Expo Crypto includes AES-GCM, but the app does not call its encrypt or decrypt API. No custom cipher exists.
 
 ## 6. App Privacy answers
 
-Current published label, read from App Store Connect:
+The label was republished on 2026-11-09 at 02:15 Pacific time and now lists seven data types:
 
 | Field | Current ASC state | Source |
 |---|---|---|
 | Privacy policy URL | `https://focustempo.app/privacy.html` | ASC, read 2026-11-09 |
-| Data types | Other User Content, User ID, Name, Device ID, Email Address. All linked, all used for App Functionality. No Purchase History. No user privacy choices URL. | ASC, read 2026-11-09 |
-| Tracking | No data used to track. No ATT prompt. | ASC, read 2026-11-09 |
+| User privacy choices URL | Empty | ASC, read 2026-11-09 |
+| Data linked to you | Contact Info (Name, Email Address), Health & Fitness (Health), User Content (Other User Content), Identifiers (User ID, Device ID), Purchases (Purchase History) | ASC, read 2026-11-09 |
+| Data used to track you | None. No ATT prompt. | ASC, read 2026-11-09 |
 
-Draft label for the paid release:
+Purposes:
 
 | Apple category | Tempo data | Linked | Tracking | Purpose |
 |---|---|---|---|---|
@@ -101,7 +160,7 @@ Draft label for the paid release:
 
 Data not collected: Precise Location, Contacts, Photos or Videos, Audio Data, Browsing History, Search History, Advertising Data, Sensitive Info, and Financial Info (Payment Info). Apple processes payments.
 
-Analytics rows: **do not add them.** `ANALYTICS_COLLECTION_ENABLED` and `ANALYTICS_CONSENT_UI_ENABLED` are both `false` in the shipping source (`mobile/src/shared/constants/posthog.ts:12,14`). If analytics is enabled before submission, add Usage Data: Product Interaction, Diagnostics: Other Diagnostic Data, and the linked User ID row, then republish the policy first.
+Analytics rows are not added. `ANALYTICS_COLLECTION_ENABLED` and `ANALYTICS_CONSENT_UI_ENABLED` are both `false` in the shipping source (`mobile/src/shared/constants/posthog.ts:12,14`). If analytics is enabled before submission, add Usage Data: Product Interaction, Diagnostics: Other Diagnostic Data, and the linked User ID row, then republish the policy first.
 
 Open legal items that the owner still has to accept:
 
@@ -123,7 +182,8 @@ Policy URL gate: the live page is still the July 2026 text with 13+ wording and 
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Countries and regions | 175, all selected | Keep all 175. No exclusions. | ASC, read 2026-11-09 |
+| Countries and regions | 175 territories, all available | Keep all 175. No exclusions. | ASC, read 2026-11-09 |
+| New territories | `availableInNewTerritories: true` | Keep. | ASC, read 2026-11-09 |
 | Release in | Available on App Release | Keep. The release mode is separate (section 15). | ASC, read 2026-11-09 |
 
 Paid products need the Paid Apps Agreement active in every storefront. Availability alone does not make the subscriptions sellable.
@@ -132,7 +192,7 @@ Paid products need the Paid Apps Agreement active in every storefront. Availabil
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Build | No build attached | **Attach the verified production build from TEM-332.** Record the EAS build number and source commit from that build. Do not use the static `17` in `mobile/app.json:25` as candidate evidence. | ASC, read 2026-11-09; `mobile/app.json:25` |
+| Build | No build attached to version 1.0 | **Attach the verified production build from TEM-332.** Record the EAS build number and source commit from that build. Do not use the static `17` in `mobile/app.json:25` as candidate evidence. | ASC, read 2026-11-09; `mobile/app.json:25` |
 
 TEM-300's archive is historical and applies to its old build only. The candidate-specific archive, manifest, extension, and toolchain checks belong to TEM-332.
 
@@ -140,9 +200,9 @@ TEM-300's archive is historical and applies to its old build only. The candidate
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| EU trader declaration | Unknown. The read endpoint returned 404, so the state was not readable. | **Trader: yes.** Tempo sells auto-renewable subscriptions, so the trader declaration applies. Declare the individual or sole proprietor trading as Tempo, country Philippines, contact `support@focustempo.app`. | ASC, read 2026-11-09; owner answer 2026-11-09 |
+| EU trader declaration | Incomplete. The App Information page shows "Set Up" under Digital Services Act. | **Trader: yes.** Tempo sells auto-renewable subscriptions, so the trader declaration applies. Declare the individual or sole proprietor trading as Tempo, country Philippines, contact `support@focustempo.app`. | ASC, read 2026-11-09; owner answer 2026-11-09 |
 
-Owner action: enter the legal name, address, and phone in App Store Connect. Those values are identity data and are deliberately not recorded in this repo or in Linear.
+Apple publishes the trader's name, address, phone, and email on the EU App Store product page. Use an address and phone the owner is willing to publish. Owner action: enter the legal name, address, and phone in App Store Connect. Those values are identity data and are deliberately not recorded in this repo or in Linear.
 
 ## 11. Paid Apps Agreement
 
@@ -163,29 +223,27 @@ Pinned by the TEM-278 decision on 2026-10-23:
 | `com.tempo.focustrainer.premium.monthly` | 1 month | $7.99 | 7-day free introductory offer |
 | `com.tempo.focustrainer.premium.annual` | 1 year | $39.99 | 7-day free introductory offer |
 
-The trial applies to all 175 countries and regions, starts 2026-10-23, and has no end date. The prices match `mobile/src/shared/constants/paywall.ts:104-127`.
+The trial applies to all 175 territories, starts 2026-10-23, and has no end date. The prices match `mobile/src/shared/constants/paywall.ts:104-127`.
 
-Current ASC state, read 2026-11-09: group `Tempo Premium` holds all three products. Each is `MISSING_METADATA` (Draft), not attached to the next version, family sharing off. Prices and introductory offers were not read and are `Unknown`.
+Current ASC state, read 2026-11-09: group `Tempo Premium` holds all three products. Each has an en-US name and description, the US price above, and a 1-week free trial. All three are `MISSING_METADATA` in Draft, are not attached to version 1.0, and have `submitWithNextAppStoreVersion` off. Family sharing is off.
 
-Draft answer: keep the three products and their prices. Before any purchase test, confirm each product is in the Ready to Submit state, has the introductory offer attached, and is included in the first version. TEM-297 runs the sandbox purchase, cancel, and restore check.
+Draft answer: keep the three products and their prices. The missing metadata is most likely the subscription review screenshot, which needs a build. After TEM-332 produces a build, add the review screenshot, attach all three to version 1.0, and set `submitWithNextAppStoreVersion`. TEM-297 runs the sandbox purchase, cancel, and restore check.
 
 ## 13. App Review notes
 
-Current state read from App Store Connect: notes are populated (885 characters on 2026-11-08) and contain an owner TODO for reviewer credentials. The App Review contact fields are empty, and "Sign-in required" is on.
+Saved 2026-11-09 and read back. The notes are 1,049 characters and contain no TODO. The contact fields are saved; their values are deliberately not recorded here. "Sign-in required" is off (`demoAccountRequired: false`).
 
-Draft notes, no credentials:
+Saved notes:
 
 ```text
 Tempo is a focus-training app. A rep is one timed work block. During a rep, an urge is the pull to leave. The user names the escape route, rides the urge, and returns. The outcomes are Clean (held focus), Returned (left and came back), and Escaped (left and did not return). Tempo counts the return, not only clock time.
 
-Reviewing without an account: open the app, finish onboarding, and start a rep from Home. Guest mode covers the full rep loop, the Log, analytics, and settings.
+Reviewing without an account: open the app, finish onboarding, and start a rep from Home. Guest mode covers the core rep loop, the Log, and settings. The analytics preview is visible, with Premium analytics locked.
 
 An account is required only for purchase, restore, and cross-device sync. To test Premium, create an account in the app with any email address you control; sign-up sends a confirmation email. Then open the paywall from Settings or the locked analytics preview. The three plans are weekly, monthly, and annual. Each has a 7-day free trial for eligible new subscribers.
 
 No credentials are included in these notes. If a pre-provisioned account is required for review, reply in App Review and one will be provided.
 ```
-
-Owner action: fill the first name, last name, phone, and email in App Review contact information. Those are identity data and are not recorded here.
 
 ## 14. Support URL
 
@@ -197,68 +255,66 @@ Owner action: fill the first name, last name, phone, and email in App Review con
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Release mode | `AFTER_APPROVAL` (automatic release after App Review). No earliest release date is set. | **Switch to manual release.** The owner presses Release after approval, so launch day and marketing timing stay under his control. | ASC, read 2026-11-09 |
-
-Changing the release mode is an owner click. The agent does not change it.
+| Release mode | `MANUAL`. Saved 2026-11-09. No earliest release date is set. | Keep manual release. The owner presses Release after approval, so launch day and marketing timing stay under his control. | ASC, read 2026-11-09 |
 
 ## 16. Go / no-go note
 
 Done and evidence-backed:
 
-- Monetization model and product identifiers: TEM-278, Done. Three products and a 7-day trial are recorded.
-- Privacy answers: drafted from the TEM-299 inventory. The label needs the Health and Purchase History additions.
-- Export compliance: TEM-284, Done. No non-exempt encryption, supported by `docs/export-compliance-encryption.md`.
+- Age rating: 16+ override saved, questionnaire answered, read back.
+- Release mode: manual, saved and read back.
+- App Privacy: seven data types published, including Health and Purchase History.
+- App Review contact and notes: saved and read back, sign-in not required.
 - EULA: Apple Standard, confirmed by the owner on 2026-10-17 and re-read in ASC.
-- Category, listing text, support URL, marketing URL, copyright, and availability: populated on 2026-11-08.
-- Age rating decision: 16+ override approved by the owner on 2026-11-09.
+- Listing text, category, support URL, marketing URL, copyright, availability, and app price: populated and read.
+- Monetization model and product identifiers: TEM-278, Done. Three products, US prices, and a 7-day trial are recorded and read back.
+- Export compliance on existing builds: TEM-284, Done. No non-exempt encryption, supported by `docs/export-compliance-encryption.md`.
 
 Still blocking submission:
 
-- No build is attached. TEM-332 must produce and verify the candidate archive first.
+- No build is attached to version 1.0. TEM-332 must produce and verify the candidate archive first.
+- Content rights is unset and the sound license is unconfirmed.
 - The Paid Apps Agreement is not signed. TEM-322 owns it.
 - DSA trader status is incomplete. The owner must enter his identity data.
-- App Review contact information and reviewer access are incomplete.
-- The App Privacy label still omits Health and Purchase History, and the published policy still says 13+ with no retention notice. TEM-338 and TEM-342 must publish first.
-- Screenshots and previews: state `Unknown`, not read.
-- The age rating and content rights answers are not saved in App Store Connect. The owner must enter them.
-- The release mode is still automatic. The draft recommends manual.
+- The App Privacy label and the published policy do not match yet. The live policy still says 13+ and has no 30-day retention notice. TEM-338 and TEM-342 must publish first.
+- Screenshots and previews are not uploaded.
+- The three subscriptions are `MISSING_METADATA` and are not attached to version 1.0.
+- The export answer must be confirmed on the TEM-332 build.
 
 Not verifiable in this pass:
 
-- DSA trader status, subscription prices and offers, and screenshot sets were not readable in this pass and stay `Unknown`.
-- All other rows were read on 2026-11-09 from the App Store Connect web API in the owner's session, using read-only GET requests.
+- DSA declaration details, screenshot sets, and the subscription review screenshot need the owner or a build.
 
-No item in this document authorizes a store change, a submission, or a publication. Every remaining step is an owner click in App Store Connect.
+No item in this document authorizes a submission. Every remaining step is an owner click in App Store Connect or a TEM-332 build.
 
 ## 17. Owner clicks still required
 
-1. Age rating: select the 16+ override.
-2. Content rights: confirm the sound-file provenance, then answer No third-party content.
-3. Export compliance: already answered No on existing builds. Confirm it on the TEM-332 build.
-4. App Privacy: add Health and Purchase History. Do not add analytics rows while collection is off.
-5. DSA: complete the trader declaration with legal name, address, and phone.
-6. Agreements: accept the new Free Apps version, then sign the Paid Apps Agreement after the legal entity, tax, and banking details are current.
-7. App Review: fill the contact fields and paste the draft notes.
-8. Release mode: switch to manual release.
-9. Build: attach the verified TEM-332 build.
-10. Screenshots and previews: upload approved assets.
-11. Privacy policy URL: keep the URL, but publish the approved text first (TEM-338), then re-read the hosted page.
-12. Subscription products: fill the missing metadata so all three leave `MISSING_METADATA`, confirm prices and the 7-day offer, and attach them to version 1.0.
+1. Content rights: send the sound repository URL or license, or replace the five MP3 files.
+2. DSA: complete the trader declaration with legal name, address, and phone.
+3. Agreements: accept the new Free Apps version, then sign the Paid Apps Agreement after the legal entity, tax, and banking details are current.
+4. Build: attach the verified TEM-332 build and confirm its export answer.
+5. Screenshots and previews: upload approved assets.
+6. Privacy policy URL: keep the URL, but publish the approved text first (TEM-338 and TEM-342), then re-read the hosted page.
+7. Subscriptions: add the review screenshot, attach all three to version 1.0, and set them to submit with the version.
+8. Final submit: owner only.
 
 ## 18. Changes made on 2026-11-09 (owner-approved)
 
-The owner approved agent edits on 2026-11-09. Each change was made through the App Store Connect web API in the owner's session, and the response was read back.
+The owner approved agent edits on 2026-11-09. Each change was made in the signed-in App Store Connect session and read back.
 
 | Item | Change | Result |
 |---|---|---|
-| Age rating | Questionnaire answered: every content item None, every capability No, health or wellness topics No. Override set to 16+. | Saved, read back as `SIXTEEN_PLUS`. |
-| Release mode | Changed from `AFTER_APPROVAL` to `MANUAL`. | Saved. |
-| App Privacy | Added Health (App Functionality), Purchase History (App Functionality, Analytics). All linked, none tracking. | Saved. Label republished 2026-11-09 02:15 PST. |
-| App Review notes | Draft notes and `demoAccountRequired: false` attempted. | Not saved. ASC requires the contact first name, last name, phone, and email in the same save. Owner enters those, then pastes the section 13 notes. |
-| Subscriptions | Read only. All three have en-US names and descriptions, US prices $2.99, $7.99, $39.99, and a 1-week free trial starting 2026-10-23. | Still `MISSING_METADATA`, most likely the review screenshot, which needs a build. |
+| Age rating | Questionnaire answered: every content item None, every capability No, health or wellness topics No. Override set to 16+. | Saved. App Information shows 16+. |
+| Release mode | Changed from `AFTER_APPROVAL` to `MANUAL`. | Saved and read back as `MANUAL`. |
+| App Privacy | Added Health (App Functionality) and Purchase History (App Functionality, Analytics). All linked, none tracking. | Saved. Seven data types. Label republished 2026-11-09 02:15. |
+| App Review contact | Saved first name, last name, phone, and email. | Saved and read back. Values are not recorded here. |
+| App Review notes | Replaced the notes with the section 13 draft and set `demoAccountRequired: false`. | Saved and read back. 1,049 characters, no TODO. |
+| Subscriptions | Read only. All three have en-US names and descriptions, US prices $2.99, $7.99, and $39.99, and a 1-week free trial starting 2026-10-23. | Still `MISSING_METADATA`, not attached to version 1.0. |
 
 Not done, and why:
 
-- Content rights: waits on the owner confirming the provenance of the four sound files.
-- Build and export compliance: waits on the verified TEM-332 build.
-- Agreements, tax, banking, DSA identity, and App Review contact data: owner identity or legal acceptance.
+- Content rights: the sound license is unconfirmed.
+- Build and export compliance on the new candidate: waits on the verified TEM-332 build.
+- Agreements, tax, banking, and DSA identity: owner identity or legal acceptance.
+- Privacy policy and retention notice publication: TEM-338 and TEM-342.
+- Screenshots and subscription review screenshot: need approved assets and a build.
