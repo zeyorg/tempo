@@ -1,5 +1,7 @@
 # Where "Vicki Yao" Is Mentioned
 
+> **Update 2026-11-09:** The legal operator is Zachary Yao, operating as Tempo. Vicki Yao manages the App Store account and is not the legal operator. The table below is a historical audit. Its names and line numbers are superseded by the current policy and Terms.
+
 Audit of every place the operator's personal legal name appears across both the app repo and the focustempo.app website repo, so exposure is tracked in one place instead of scattered across documents. Compiled July 18, 2026.
 
 ## ⚠️ Real change happening today
