@@ -1,0 +1,127 @@
+# TEM-299 publication checklist and open-marker disposition
+
+**Status:** Not publishable yet. This is an AI-assisted completeness check, not legal advice.
+
+**Base:** `main` at `7b46004`, plus the policy and Terms edits in this branch.
+
+## Bottom line
+
+The drafts are now internally consistent for the release configuration. Publication is still blocked by unresolved provider facts, production checks, legal judgments, and the unsigned PostHog DPA. The markers below are the audit trail. Do not remove a marker just to make the document look finished.
+
+## A. Privacy Policy markers
+
+| Marker | Topic | Status | What closes it | Blocks publication? |
+|---|---|---|---|---|
+| PM-01 | Controller identity and territorial scope | Open | Confirm the controller wording and EU/UK scope with the owner or an attorney. | Yes |
+| PM-02 | Anxiety, Fatigue, and health-related entries | Open | Document the special-category position and the applicable condition. | Yes |
+| PM-03 | Subscription data and trial | Draft resolved | Confirm the App Store offer, trial eligibility, and release build. | Yes |
+| PM-04 | PostHog analytics disclosure | Draft resolved | Sign the DPA, enable collection, and approve the consent UI. | Yes |
+| PM-05 | Website waitlist | Open | Remove the live waitlist and verify the forms are gone. | Yes |
+| PM-06 | Cloudflare RUM | Open | Confirm whether the beacon runs and what the Tempo zone logs. | No, but disclose accurately |
+| PM-07 | Personalization and profiling | Open | Complete the NPC Circular 2022-04 assessment. | Yes |
+| PM-08 | Expo update metadata | Open | Confirm the Expo agreement and the actual request fields. | No |
+| PM-09 | Supabase and website logs | Open | Confirm populated log fields, redaction, and retention. | Yes |
+| PM-10 | Business transfer | Draft resolved | Owner and attorney review of the successor clause. | Yes |
+| PM-11 | RevenueCat identity and payload | Open | Confirm the SDK payload and the pre-sign-in identity behavior. | Yes |
+| PM-12 | PostHog deletion residual | Draft resolved | Accept the zero-person residual and verify the live deletion flow. | Yes |
+| PM-13 | Retention, backups, and local copies | Open | Document provider retention, backup retention, and local-copy cleanup. | Yes |
+| PM-14 | Loops historical records | Open | Confirm whether any records remain and their retention. | Yes |
+| PM-15 | Unverified-email cleanup | Open | Deploy the cleanup and schedule it, or keep the conditional wording. | No |
+| PM-16 | Rights-request workflow | Open | Confirm the mailbox, verification, timelines, and no-fee route. | Yes |
+| PM-17 | Legal bases | Open | Attorney review of each purpose and basis. | Yes |
+| PM-18 | Other processing bases | Open | Attorney review of Live Activity, feedback, personalization, logs, and provider checks. | Yes |
+| PM-19 | CCPA/CPRA | Open | Attorney review of California scope and rights. | Yes |
+| PM-20 | Children and age rating | Open | Confirm the App Store 16+ setting and the no-verification disclosure. | Yes |
+| PM-21 | International transfers | Open | Confirm DPAs, SCCs, and processing locations for every provider. | Yes |
+| PM-22 | NPC registration and profiling | Open | Owner and attorney review of the NPC position. | Yes |
+| PM-23 | Privacy officer and NPC contact | Open | Name the privacy officer and provide the NPC contact details. | Yes |
+| PM-24 | Breach notification procedure | Open | Document the incident procedure and the jurisdiction-specific tests. | Yes |
+| PM-25 | Breach contact | Open | Provide the designated contact for Philippine notices. | Yes |
+| PM-26 | Change notice | Open | Confirm the in-app and website notice workflow. | Yes |
+| PM-27 | Resend | Open | Confirm the SMTP account, delivery, and DPA. | No, but disclose accurately |
+| PM-28 | Provider scope | Open | Confirm the RevenueCat and Supabase roles and payloads. | Yes |
+| PM-29 | Row-level security | Open | Verify the deployed policies and transport controls. | Yes |
+| PM-30 | Live Activity pruning | Open | Verify the production cron jobs and run history. | Yes |
+| PM-31 | UK complaint route | Open | Confirm mailbox monitoring and the statutory response workflow. | Yes |
+| N034 | Recovery copies | Open | Verify the cleanup on a device and document the residual copies. | No, but disclose accurately |
+
+## B. Terms markers
+
+| Marker | Topic | Status | What closes it | Blocks publication? |
+|---|---|---|---|---|
+| TM-01 | Age and capacity | Open | Attorney review of 16+ capacity and the no-verification model. | Yes |
+| TM-02 | Subscription status | Open | Confirm the release build, products, and RevenueCat behavior. | Yes |
+| TM-03 | Free trial | Open | Confirm the App Store offer, eligibility, and price. | Yes |
+| TM-04 | Liability | Open | Attorney review of the Standard EULA interaction. | Yes |
+| TM-06 | Governing law | Open | Attorney review of the Philippine law and Makati courts clause. | Yes |
+| TM-07 | Change notice | Open | Confirm the in-app and website notice workflow. | Yes |
+| TM-08 | Provider roles | Open | Confirm the provider roles and settings. | Yes |
+| TM-09 | One-year Premium offer | Open | Remove or qualify the live website claim. | Yes |
+| TM-10 | Website scope and waitlist | Open | Confirm the website scope and remove the waitlist. | Yes |
+
+## C. Retention matrix
+
+| Data | Where it is stored | Retention and deletion | Status |
+|---|---|---|---|
+| Account email, auth ID, Apple name | Supabase Auth and profile | Active account; cascades on account deletion; provider backups unverified | Partly verified |
+| Reps, urges, preferences, goals, notes, parked thoughts, tomorrow's task | Supabase sessions and profile | Active account; cascades on account deletion; provider backups unverified | Partly verified |
+| Feedback | Supabase feedback table | Deleted on account deletion; provider backups unverified | Source-verified |
+| Live Activity token and timing fields | Supabase `live_activity_push_tokens` | Cascades on account deletion. Daily prune is one day after sent or target. Production unverified. | Partly verified |
+| Server entitlement state | Supabase `user_entitlements` | Cascades on account deletion | Source-verified |
+| Local account state | AsyncStorage | Cleared on successful deletion; recovery and legacy copies may remain | Device verification pending |
+| Trial reminder and its local owner ID | Device-local storage | Not cleared by account deletion; retention unconfirmed | Open |
+| Stable install ID | Device-local storage | Not cleared by account deletion; retention unconfirmed | Open |
+| PostHog events | PostHog EU | One year; deletion is asynchronous; zero-person residual may remain | Configured, not live |
+| RevenueCat customer and purchase data | RevenueCat | Not deleted by the Tempo flow; provider retention unconfirmed | Open |
+| Apple purchase records | Apple | Not deleted by the Tempo flow; Apple retention | Open |
+| Supabase logs | Supabase | One day of dashboard access on Free; actual retention unverified | Open |
+| Website analytics and logs | Vercel, Cloudflare, Google Fonts | Provider-specific; retention unverified | Open |
+| Historical waitlist records | Loops | Retention unverified | Open |
+| App Store crash reports | Apple | Apple-controlled; not app collection | Not applicable |
+
+## D. Legal-basis matrix
+
+| Purpose | Data | Proposed basis | Status |
+|---|---|---|---|
+| Create and authenticate the account | Email, auth ID, Apple name | Contract, Art. 6(1)(b) | Confirmed in draft |
+| Store and sync reps, urges, and preferences | Activity data | Contract, Art. 6(1)(b) | Confirmed in draft |
+| Personalize the app and recommend reps | Focus archetype, session history, escape routes | Contract or legitimate interest | Open, PM-17/18 |
+| Deliver Live Activity updates | Token, activity ID, timing | Contract | Open, PM-18 |
+| Review feedback | Feedback message and account | Contract or legitimate interest | Open, PM-18 |
+| Process subscriptions | Purchase and entitlement data | Contract and legal obligation | Confirmed in draft |
+| Product analytics | Events, random analytics ID | Consent, Art. 6(1)(a) | Confirmed in draft |
+| Health-related labels and notes | Anxiety, Fatigue, free text | Special-category condition | Open, PM-02/17 |
+| Website logs and analytics | IP, request metadata, page views | Legitimate interest or consent | Open, PM-09/17 |
+| Historical waitlist records | Email, source tag | Consent | Open, PM-14/17 |
+| Security and fraud prevention | Logs and device data | Legitimate interest | Not stated in the draft |
+| Legal compliance | Account and purchase records | Legal obligation | Confirmed in draft |
+
+## E. Publication steps for issue 33
+
+1. Resolve or explicitly accept every blocking marker above.
+2. Set the effective date and update the "Last updated" date.
+3. Remove every `[PRE-PUBLICATION REVIEW: ...]` marker and placeholder.
+4. Confirm the policy describes the shipping build. If analytics is still off, do not publish the analytics-on text.
+5. Publish the approved Privacy Policy and Terms to focustempo.app.
+6. Read back the hosted pages and compare them with the approved text.
+7. Update the App Store privacy label:
+   - Purchase History, linked, Analytics and App Functionality.
+   - Health, linked, App Functionality.
+   - Usage Data and Diagnostics only if PostHog is on.
+8. Update the App Store description, support URL, and privacy policy URL.
+9. Keep the countersigned PostHog DPA and the review documents with the release records.
+10. Do not merge the policy PR until the owner approves the text.
+
+## F. What is still on the owner or provider
+
+- Sign the PostHog DPA.
+- Verify the production Live Activity cron jobs.
+- Confirm the App Store Connect label and product status.
+- Confirm the Supabase log fields and retention.
+- Confirm the RevenueCat DPA and customer-deletion process.
+- Confirm the website waitlist removal and hosted-page replacement.
+- Decide whether to accept the residual legal risk without an attorney.
+
+## G. Limitation
+
+This checklist is an AI-assisted completeness review. It does not create attorney-client privilege, does not guarantee compliance, and does not replace advice from a qualified privacy attorney.

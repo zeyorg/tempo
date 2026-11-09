@@ -81,6 +81,7 @@ Do not publish or submit until these are true:
 - The App Store answers draft in `docs/legal/app-store-privacy-answers-draft.md`.
 - The applied analytics go-live diff in `docs/legal/analytics-go-live-policy-diff.md`. The policy now describes the release configuration.
 - A PostHog DPA review in `docs/legal/posthog-dpa-review.md`.
+- A publication checklist, marker disposition, retention matrix, and legal-basis matrix in `docs/legal/tem-299-publication-checklist.md`.
 - Two privacy-policy accuracy fixes: the Premium tier wording and the Live Activity hash field.
 - Two Terms accuracy fixes: the "In short" section now says Premium is paid in the public release and may be free in preview or beta builds, and the third-party services list now includes PostHog.
 
