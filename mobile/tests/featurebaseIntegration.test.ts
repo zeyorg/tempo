@@ -202,9 +202,9 @@ test('Featurebase notice discloses the public, no-account, unmoderated board bef
   const screen = read('../src/screens/FeaturebaseBoardScreen.tsx');
   const featurebase = loadFeaturebase();
   const disclosure = screen.indexOf('This board is for Tempo product ideas');
-  const continueAction = screen.indexOf('I’m 16 or older');
+  const continueAction = screen.indexOf('I’m 13 or older');
 
-  assert.ok(screen.includes('Tempo is for people aged 16 and older'));
+  assert.ok(screen.includes('Tempo is for people aged 13 and older'));
   assert.ok(screen.includes('self-attestation, not age verification'));
   assert.ok(screen.includes('Do not submit account information, work goals, rep or urge details, reflections, health details'));
   assert.ok(screen.includes('Anyone with the link can read it, vote, post an idea, and comment'));
