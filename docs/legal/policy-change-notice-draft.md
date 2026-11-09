@@ -28,7 +28,7 @@
 > - Subscription processing through Apple and RevenueCat.
 > - Live Activity push-token data during a signed-in rep.
 > - What may remain after account deletion, including provider backups and Apple subscription records.
-> - The updated provider list and the 16+ age requirement.
+> - The updated provider list and the 13+ age requirement.
 >
 > Read the updated [Privacy Policy](https://focustempo.app/privacy.html) and [Terms](https://focustempo.app/terms.html).
 >

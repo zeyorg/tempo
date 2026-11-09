@@ -98,7 +98,7 @@ deep work,adhd,procrastination,urge surfing,study timer,pomodoro,attention,disci
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Age rating | 16+ via the explicit override. Saved 2026-11-09. The App Information page shows 16+, with a separate global 17+ rating for operating systems earlier than version 26. | Keep 16+. The Terms and the privacy policy both set 16 as the minimum age, and Apple says an app with a EULA age minimum should align its rating with that minimum. | ASC, read 2026-11-09; `docs/legal/terms-of-service.md:8,14`; `docs/legal/privacy-policy.md:155` |
+| Age rating | 13+ via the explicit override. Saved 2026-11-09. The App Information page showed 16+ before the change and 13+ after. | Keep 13+. The Terms and the privacy policy both set 13 as the minimum age. Featurebase's own floor is 13. | ASC, read 2026-11-09; `docs/legal/terms-of-service.md:8,14`; `docs/legal/privacy-policy.md:155` |
 
 The saved questionnaire answers are truthful to the content:
 
@@ -107,11 +107,11 @@ The saved questionnaire answers are truthful to the content:
 - No medical or treatment content.
 - Health or wellness topics: no.
 
-Apple computes a lower content rating from those answers. The 16+ override is the owner's alignment decision, not a content answer. No owner action remains.
+Apple computes a lower content rating from those answers. The 13+ override is the owner's alignment decision, not a content answer. No owner action remains.
 
-The owner states the 16+ minimum exists because the Featurebase board is enabled. `FEATUREBASE_FEEDBACK_ENABLED` is `true` in `mobile/src/shared/lib/featurebase.ts:8`, and TEM-321 is Done. Featurebase's own Terms (checked 2026-11-09) are a contract between CORDNET OÜ and the workspace owner and state no end-user minimum age. Featurebase's Privacy Policy, section 13, says its Services are not intended for children under 13, and its Google Play listing is rated 12+. Featurebase's floor is 13, not 16. The 16+ line is therefore Tempo's own policy choice, not a Featurebase obligation. If the choice is to keep 16+, the rating matches. If the choice is 13+, the policy line must change first, and 13+ matches Featurebase's own floor.
+The owner changed the minimum from 16+ to 13+ on 2026-11-09. The Featurebase board is enabled: `FEATUREBASE_FEEDBACK_ENABLED` is `true` in `mobile/src/shared/lib/featurebase.ts:8`, and TEM-321 is Done. Featurebase's own Terms (checked 2026-11-09) are a contract between CORDNET OÜ and the workspace owner and state no end-user minimum age. Featurebase's Privacy Policy, section 13, says its Services are not intended for children under 13, and its Google Play listing is rated 12+. Featurebase's floor is 13. The 13+ line now matches that floor. The earlier 16+ line was Tempo's own stricter policy choice, not a Featurebase obligation.
 
-A 4+ rating would be truthful for the content and would make the app available to younger users, but it would contradict the 16+ minimum in the Terms and the privacy policy. Change those documents first (TEM-338 and TEM-342), then change the rating. Do not ship a 4+ rating while the Terms say 16+. The rating is a suitability label, not a discovery boost.
+A 4+ rating would be truthful for the content and would make the app available to younger users, but it would contradict the 13+ minimum in the Terms and the privacy policy. Change those documents first (TEM-338 and TEM-342), then change the rating. Do not ship a 4+ rating while the Terms say 13+. The rating is a suitability label, not a discovery boost.
 
 Apple does not enforce equality between the rating and the policy minimum. The risk is inconsistency and review questions, not an automatic rejection. Many apps pair a 4+ or 12+ rating with a 13+ Terms minimum.
 
@@ -269,7 +269,7 @@ No credentials are included in these notes. If a pre-provisioned account is requ
 
 Done and evidence-backed:
 
-- Age rating: 16+ override saved, questionnaire answered, read back.
+- Age rating: 13+ override saved, questionnaire answered, read back.
 - Release mode: manual, saved and read back.
 - App Privacy: seven data types published, including Health and Purchase History.
 - App Review contact and notes: saved and read back, sign-in not required.
@@ -312,7 +312,7 @@ The owner approved agent edits on 2026-11-09. Each change was made in the signed
 
 | Item | Change | Result |
 |---|---|---|
-| Age rating | Questionnaire answered: every content item None, every capability No, health or wellness topics No. Override set to 16+. | Saved. App Information shows 16+. |
+| Age rating | Questionnaire answered: every content item None, every capability No, health or wellness topics No. Override set to 13+. | Saved. App Information shows 13+. |
 | Release mode | Changed from `AFTER_APPROVAL` to `MANUAL`. | Saved and read back as `MANUAL`. |
 | App Privacy | Added Health (App Functionality) and Purchase History (App Functionality, Analytics). All linked, none tracking. | Saved. Seven data types. Label republished 2026-11-09 02:15. |
 | App Review contact | Saved first name, last name, phone, and email. | Saved and read back. Values are not recorded here. |
