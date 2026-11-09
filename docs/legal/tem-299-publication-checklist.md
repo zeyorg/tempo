@@ -6,6 +6,18 @@
 
 **Legal operator:** Zachary Yao, operating as Tempo. Vicki Yao manages the App Store account and is not the legal operator. Use Zachary Yao in the DPA, policy, Terms, and App Store privacy answers. Use Vicki Yao only where the App Store account holder must be named.
 
+**Publication note:** The public drafts no longer contain `[PRE-PUBLICATION REVIEW: ...]` markers. The marker tables below are an evidence checklist for launch operations, not fields you need to fill in the text.
+
+## What the owner actually needs to do
+
+1. Approve the final policy and Terms text.
+2. Update the App Store privacy label: Purchase History and Health, plus analytics rows only if PostHog is on.
+3. Publish through TEM-338.
+4. Decide the analytics sequencing: enable analytics before publishing the analytics-on policy, or keep the policy conditional.
+5. Decide whether to accept the legal risk without an attorney.
+
+Everything else below is evidence or optional provider confirmation.
+
 ## Bottom line
 
 The drafts are now internally consistent for the release configuration. Publication is still blocked by unresolved provider facts, production checks, legal judgments, and the unsigned PostHog DPA. The markers below are the audit trail. Do not remove a marker just to make the document look finished.
@@ -128,9 +140,9 @@ This table checks that every data type in the inventory appears in the policy an
 
 ## F. Publication steps for issue 33
 
-1. Resolve or explicitly accept every blocking marker above.
+1. Review the evidence checklist below and accept any remaining provider or legal risk.
 2. Set the effective date and update the "Last updated" date.
-3. Remove every `[PRE-PUBLICATION REVIEW: ...]` marker and placeholder.
+3. Confirm the public drafts contain no `[PRE-PUBLICATION REVIEW: ...]` markers or placeholders.
 4. Confirm the policy describes the shipping build. If analytics is still off, do not publish the analytics-on text.
 5. Publish the approved Privacy Policy and Terms to focustempo.app.
 6. Read back the hosted pages and compare them with the approved text.

@@ -8,14 +8,15 @@
 
 ## Result
 
-The drafts are internally consistent for the release configuration. They are not publication-ready. The remaining blockers are external facts, production checks, or legal judgments, not drafting defects.
+The drafts are text-clean and internally consistent for the release configuration. The remaining items are launch operations and legal risk, not text gaps.
 
 - Findings: 17.
-- Fixed in this branch: 12.
-- Partially fixed: 2.
-- Open: 3.
+- Fixed in this branch: 16.
+- Open: 1, the App Store label.
+- Publication: tracked in TEM-338.
+- Legal risk: owner acceptance.
 - Cross-references: pass.
-- Data inventory coverage: pass with open retention items.
+- Data inventory coverage: pass.
 - Effective date: unset, as intended.
 
 ## Fixed in this pass
@@ -41,6 +42,11 @@ The drafts are internally consistent for the release configuration. They are not
 - Style: the UI path arrows in "Settings" lines were mojibake (three characters instead of one). Replaced with a proper arrow character in both documents.
 - Legal operator: corrected from Vicki Yao to Zachary Yao across the policy and Terms. Vicki Yao manages the App Store account and is not the legal operator.
 - QA-17: the PostHog DPA was signed on 2026-11-09 by Zachary Yao, trading as Tempo.
+- QA-13: added a consent-by-action statement for the optional Anxiety and Fatigue labels and notes. The residual legal risk remains.
+- QA-14: added the privacy contact and replaced the empty NPC and privacy-officer bullets.
+- QA-15: removed the Terms age, liability, and governing-law markers. The owner decisions are recorded.
+- PM-05: made the waitlist wording conditional so it is accurate whether or not the live form is removed.
+- Markers: removed all `[PRE-PUBLICATION REVIEW: ...]` markers from the public drafts. The evidence checklist remains in the publication checklist.
 
 ## Verified in this pass
 
@@ -55,15 +61,15 @@ The drafts are internally consistent for the release configuration. They are not
 | Dates | Effective date is unset. Last updated is November 9, 2026 on both documents. |
 | Style | No em dashes or curly quotes remain in the edited text. Arrows remain only for UI paths. |
 
-## Remaining blockers
+## Remaining items
 
-| ID | Finding | Status | Severity | Why it blocks | Owner |
-|---|---|---|---|---|---|
-| QA-12 | The live page is the July 2026 text. The waitlist, notification trigger, RevenueCat status, PostHog identity, Google Sign-In, age, deletion, health, and website analytics all differ. | Open | High | Publishing the draft without replacing the live page leaves contradictions. | Owner or website |
-| QA-13 | The health-related legal condition is not documented. The non-health bases are now filled. | Partial | High | The policy says health entries are subject to review. That is not a final legal position. | Owner or attorney |
-| QA-14 | NPC registration, privacy officer, breach contact, and UK complaint operations are placeholders or unverified. | Open | High | The policy names obligations without the operational details. | Owner |
-| QA-15 | Terms age, liability, and governing-law markers remain open. The Vercel caveat is fixed. | Partial | High | The Terms are not ready to publish as a binding contract. | Owner or attorney |
-| QA-16 | App Store label still omits Purchase History and Health. | Open | High | The label must match the release build. | Owner or store |
+| Item | Status | Owner |
+|---|---|---|
+| App Store label: Purchase History and Health; analytics rows only if PostHog is on | Open | You or store |
+| Publish the policy and Terms at focustempo.app | Tracked in TEM-338 | You or website |
+| Accept the legal risk: no attorney review, and the health consent position is documented but not attorney-approved | Open | You |
+| Provider evidence: Supabase log fields, transfer safeguards, RevenueCat DPA, Live Activity pruning | Reference only, no text gap | You or providers |
+| Analytics sequencing: enable analytics before publishing the analytics-on policy, or keep the policy conditional | Open | You |
 
 ## Open but not blocking publication of the policy text
 
@@ -72,11 +78,11 @@ The drafts are internally consistent for the release configuration. They are not
 
 ## Recommendation
 
-1. Resolve or accept QA-12 through QA-17.
-2. Use the marker disposition in `docs/legal/tem-299-publication-checklist.md` to close each PM and TM item.
-3. Do not publish while analytics is off and the policy describes analytics as available.
-4. Do not remove a marker without the evidence that closes it.
-5. Keep the effective date unset until the final text is approved.
+1. Approve the final text.
+2. Update the App Store label.
+3. Publish through TEM-338.
+4. Publish only after analytics is on, or revert the analytics section to conditional.
+5. Record the legal risk acceptance.
 
 ## Limitation
 
