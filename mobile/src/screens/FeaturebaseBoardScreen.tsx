@@ -139,7 +139,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
               Featurebase’s Terms say it may use suggestions you submit without restriction or compensation. Don’t submit confidential or proprietary ideas.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              Deleting your Tempo account does not delete feedback on Featurebase; email support@focustempo.app to request removal. Guest users do not receive replies or status-change notifications for posts or comments.
+              Deleting your Tempo account does not delete feedback on Featurebase. To report offensive content or request removal, email support@focustempo.app. Guest users do not receive replies or status-change notifications for posts or comments.
             </AppText>
             <View className="mt-4 flex-row flex-wrap gap-x-5 gap-y-1">
               <MotionPressable

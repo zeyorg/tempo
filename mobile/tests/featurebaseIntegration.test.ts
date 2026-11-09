@@ -219,6 +219,7 @@ test('Featurebase notice discloses the public, no-account, unmoderated board bef
   assert.ok(screen.includes('marketing/advertising cookies'));
   assert.ok(screen.includes('Featurebase’s Terms say it may use suggestions you submit without restriction or compensation'));
   assert.ok(screen.includes('Deleting your Tempo account does not delete feedback on Featurebase'));
+  assert.ok(screen.includes('To report offensive content or request removal, email support@focustempo.app'));
   assert.ok(screen.includes('Guest users do not receive replies or status-change notifications'));
   assert.ok(!screen.includes('requirements have not been confirmed'));
   assert.ok(!screen.includes('moderation timing is not yet confirmed'));
