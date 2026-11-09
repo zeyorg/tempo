@@ -1,4 +1,4 @@
-# Analytics go-live policy diff
+# Analytics go-live policy and Terms diff
 
 **Status:** Prepared diff, not applied. Apply only when all of the following are true:
 
@@ -56,6 +56,12 @@ The `[PRE-PUBLICATION REVIEW: PM-04]` marker can be removed after the owner revi
 **Current:** "for example if analytics is turned on or subscription processing changes"
 
 **Replacement:** "for example if subscription processing changes"
+
+### Terms line 59, Third-Party Services
+
+**Current:** "... and RevenueCat (subscription management in configured builds)."
+
+**Replacement:** "... RevenueCat (subscription management in configured builds), and PostHog (product analytics, only if you opt in)."
 
 ## No change
 

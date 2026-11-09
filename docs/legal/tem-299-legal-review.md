@@ -80,7 +80,8 @@ Do not publish or submit until these are true:
 - The App Store answers draft in `docs/legal/app-store-privacy-answers-draft.md`.
 - The prepared analytics go-live diff in `docs/legal/analytics-go-live-policy-diff.md`.
 - A PostHog DPA review in `docs/legal/posthog-dpa-review.md`.
-- Two policy accuracy fixes: the Premium tier wording and the Live Activity hash field.
+- Two privacy-policy accuracy fixes: the Premium tier wording and the Live Activity hash field.
+- One Terms accuracy fix: the "In short" section now says Premium is paid in the public release and may be free in preview or beta builds.
 
 ## What remains
 
