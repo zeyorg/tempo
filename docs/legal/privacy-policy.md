@@ -3,9 +3,9 @@
 **Effective date:** To be set before publication
 **Last updated:** November 9, 2026
 
-Tempo ("Tempo," "we," "us," or "our") is operated by Vicki Yao, 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines. This Privacy Policy explains what information the Tempo iOS app (the "App") and the focustempo.app website collect, how we use it, who we share it with, and the choices you have.
+Tempo ("Tempo," "we," "us," or "our") is operated by Zachary Yao, 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines. This Privacy Policy explains what information the Tempo iOS app (the "App") and the focustempo.app website collect, how we use it, who we share it with, and the choices you have.
 
-Where the EU or UK General Data Protection Regulation applies, Tempo (operated by Vicki Yao) is the **data controller** for the personal data described below. [PRE-PUBLICATION REVIEW: PM-01]
+Where the EU or UK General Data Protection Regulation applies, Tempo (operated by Zachary Yao) is the **data controller** for the personal data described below. [PRE-PUBLICATION REVIEW: PM-01]
 
 Questions or requests: **support@focustempo.app**
 
@@ -190,6 +190,6 @@ We may update this Privacy Policy as Tempo changes, for example if subscription 
 
 ## 12. Contact Us
 
-Tempo, operated by Vicki Yao
+Tempo, operated by Zachary Yao
 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines
 **support@focustempo.app**

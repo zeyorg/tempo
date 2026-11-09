@@ -39,6 +39,7 @@ The drafts are internally consistent for the release configuration. They are not
 - QA-13: the waitlist and other-processing legal bases were filled in. The health-related condition remains open.
 - QA-15: the Vercel "website-hosting role is unconfirmed" caveat was removed from the policy and Terms. The age, liability, and governing-law markers remain.
 - Style: the UI path arrows in "Settings" lines were mojibake (three characters instead of one). Replaced with a proper arrow character in both documents.
+- Legal operator: corrected from Vicki Yao to Zachary Yao across the policy and Terms. Vicki Yao manages the App Store account and is not the legal operator.
 
 ## Verified in this pass
 

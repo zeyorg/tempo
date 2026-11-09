@@ -4,6 +4,8 @@
 
 **Base:** `main` at `7b46004`, plus the policy and Terms edits in this branch.
 
+**Legal operator:** Zachary Yao, operating as Tempo. Vicki Yao manages the App Store account and is not the legal operator. Use Zachary Yao in the DPA, policy, Terms, and App Store privacy answers. Use Vicki Yao only where the App Store account holder must be named.
+
 ## Bottom line
 
 The drafts are now internally consistent for the release configuration. Publication is still blocked by unresolved provider facts, production checks, legal judgments, and the unsigned PostHog DPA. The markers below are the audit trail. Do not remove a marker just to make the document look finished.

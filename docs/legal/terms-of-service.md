@@ -3,7 +3,7 @@
 **Effective date:** To be set before publication
 **Last updated:** November 9, 2026
 
-These Terms of Service ("Terms") are an agreement between you and Vicki Yao, operating as Tempo ("Tempo," "we," "us," or "our"), of 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines, governing your use of the Tempo iOS application (the "App") and focustempo.app (the "Website"). By downloading, installing, or using the App, or using the Website, you agree to the applicable provisions of these Terms. App-specific provisions, including subscriptions and the Apple-specific terms, apply only to the App. If you do not agree, do not use the App or Website.
+These Terms of Service ("Terms") are an agreement between you and Zachary Yao, operating as Tempo ("Tempo," "we," "us," or "our"), of 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines, governing your use of the Tempo iOS application (the "App") and focustempo.app (the "Website"). By downloading, installing, or using the App, or using the Website, you agree to the applicable provisions of these Terms. App-specific provisions, including subscriptions and the Apple-specific terms, apply only to the App. If you do not agree, do not use the App or Website.
 
 **In short:** you must be 16 or older, you own what you log, Premium is a paid subscription in the public release (some preview or beta builds may provide it without charge, and any free trial is described in Section 3), you can request account deletion in Settings, and disputes are handled under Philippine law without limiting your mandatory rights.
 
@@ -113,6 +113,6 @@ We may update these Terms as Tempo changes. We will update the "Last updated" da
 
 ## 15. Contact
 
-Tempo, operated by Vicki Yao
+Tempo, operated by Zachary Yao
 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines
 **support@focustempo.app**
