@@ -151,7 +151,9 @@ This is a legal and owner decision. The inventory does not change the label.
 
 ### Stale line reference
 
-The issue says line 31 says analytics "may be linked to your account." That sentence is not in the current file. Line 31 is the Quick Rep goal sentence. The current analytics section is line 39.
+The issue says line 31 says analytics "may be linked to your account." That was true at the issue's evidence snapshot, `996047b`. At that commit, line 31 was the analytics paragraph and said analytics "may be linked to your account."
+
+The file has since been rewritten. In the current file, line 31 is the Quick Rep goal sentence. The analytics section is line 39.
 
 Line 39 already says the planned configuration uses a random analytics identifier and that "a separate server-side record can link that identifier to your account; the link and your account identifier are not sent to PostHog." That matches the TEM-280 anonymous-only decision. The old "may be linked to your account" premise is out of date.
 
@@ -247,7 +249,7 @@ The live page still says:
 
 The repository draft says the opposite or a more limited version for most of these points. It removes the waitlist, describes the signed-in Live Activity trigger, treats RevenueCat as configured, keeps PostHog anonymous, uses 16+, discloses backup and provider copies, discloses the Anxiety and Fatigue labels, and adds Cloudflare RUM and Google Fonts.
 
-The issue's "line 31" reference does not match the repository draft. The live page's PostHog provider row is the likely source of the "may be linked to your account" wording. The repository draft's analytics section is line 39 and already matches the anonymous-only decision.
+The issue's "line 31" reference matches the old `996047b` draft, not current main. At `996047b`, line 31 was the analytics paragraph and said analytics "may be linked to your account." The live page also has a similar "account identifier if signed in" statement. Current main moved the section to line 39 and changed the wording to the anonymous-only model.
 
 Consequence: replacing the published page is a full-document publication, not a one-line analytics edit. The legal owner should review the whole live page against the candidate draft.
 
