@@ -187,7 +187,160 @@ Line 103's zero-person residual remains accurate only if the owner keeps the acc
 - **Anxiety and Fatigue:** the labels and free text still need the counsel review tracked by TEM-281. Its archive status is not approval.
 - **Synced user-written fields:** goals, parked thoughts, tomorrow's task, and other free text are mapped in `mobile/src/supabase/mapper.ts:31-62, 185-199`. The broader policy review for those fields is outside this inventory.
 
-## 5. Open questions for the legal owner
+### Policy contradiction check
+
+Checked against current source on `main` at `7b46004`. Statuses are `consistent`, `mismatch`, or `unverified`.
+
+| Line | Statement | Source evidence | Status |
+|---|---|---|---|
+| 12 | PostHog analytics is not turned on | `ANALYTICS_COLLECTION_ENABLED = false` | Consistent |
+| 29 | The account stores a subscription tier | No tier field in preferences. Premium is derived from the RevenueCat entitlement (`mobile/src/shared/lib/premium.ts:3-8`). `user_entitlements` stores the server state. | Mismatch or ambiguous |
+| 35 | Live Activity trigger and stored fields | Trigger and main fields match. `release_key_hash` is not named in the policy. | Consistent with one gap |
+| 37 | RevenueCat is configured in some builds | SDK loads on iOS when the key is present (`mobile/src/modules/revenueCat.ts:306-322`). Exact payload unverified. | Consistent |
+| 39 | Analytics is off and planned | Current source matches. Becomes stale when analytics is on. | Consistent now |
+| 41 | Feedback fields | `feedback.ts:38-43` stores account, body, app version, and platform. The table supplies the timestamp. | Consistent |
+| 59 | Diagnostics only once analytics is on | Current source matches. | Consistent |
+| 79 | PostHog not enabled | Current source matches. | Consistent |
+| 95 | Deletion leaves Apple, RevenueCat, install ID, and trial reminder | `delete-account` has no RevenueCat call. Install ID and reminder are not cleared. | Consistent |
+| 101 | Daily Live Activity cleanup | Two schedules exist. Production activation is unverified. | Unverified |
+| 103 | Analytics deletion behavior | Handler matches, including the zero-person branch. | Consistent |
+| 122 | Analytics can be turned off later | Consent toggle exists and persists. | Consistent |
+| 133 | Analytics basis is consent if enabled | SDK is opt-in and consent-based. | Consistent |
+| 135 | The analytics link record exists | `posthog_identity_mappings` exists. | Consistent |
+| 187 | Example: analytics is turned on | Current source matches the conditional example. | Consistent |
+
+Concrete findings:
+
+1. **Line 29 is ambiguous.** The profile does not store a Free or Premium tier. Premium is derived from the RevenueCat entitlement, and `user_entitlements` stores the server state. The plan choice is a preference, not a purchase. The policy should distinguish the three.
+2. **Line 35 does not name `release_key_hash`.** The table stores a SHA-256 hash of a random per-activity key for offline sign-out (`mobile/src/supabase/pushTokens.ts:128-146`; `mobile/supabase/migrations/20261108120000_live_activity_release_key.sql`). The policy names the other fields. Counsel should decide whether the hash needs disclosure. It is a hash, not the key.
+3. **Line 101 says one daily cleanup.** The source defines a 03:00 cleanup and a broader 04:00 prune. The 04:00 job is the effective one. Production is unverified.
+4. **The live page is older than the repository draft.** It contains the contradictions listed in Section 5.
+
+## 5. Published page vs candidate draft
+
+The live page at `https://focustempo.app/privacy.html` was fetched read-only on 2026-11-09. It is the July 15, 2026 text, last updated July 18, 2026. It is not the repository draft.
+
+The live page still says:
+
+- The website has a waitlist and collects email for it.
+- A push token is stored if the user enables notifications.
+- Tempo Pro is not purchasable, and every beta account has full access for free.
+- No analytics SDK is in use, PostHog is planned, and PostHog will receive "your account identifier if signed in."
+- Google Sign-In is a supported method.
+- The app is not directed at children under 13.
+- Account deletion is immediate and permanent, and removes all associated data.
+- The app does not collect health or biometric data.
+- The website uses no cookies and only Vercel Web Analytics.
+
+The repository draft says the opposite or a more limited version for most of these points. It removes the waitlist, describes the signed-in Live Activity trigger, treats RevenueCat as configured, keeps PostHog anonymous, uses 16+, discloses backup and provider copies, discloses the Anxiety and Fatigue labels, and adds Cloudflare RUM and Google Fonts.
+
+The issue's "line 31" reference does not match the repository draft. The live page's PostHog provider row is the likely source of the "may be linked to your account" wording. The repository draft's analytics section is line 39 and already matches the anonymous-only decision.
+
+Consequence: replacing the published page is a full-document publication, not a one-line analytics edit. The legal owner should review the whole live page against the candidate draft.
+
+## 6. Decision brief for the legal owner
+
+These are product and technical recommendations. They are not legal advice or legal conclusions. Each item names the decision counsel must make.
+
+### 1. DPA
+
+- **Facts:** PostHog's Legal page shows no generated legal documents. Analytics is off.
+- **Options:** Sign the DPA before enablement, or keep analytics off.
+- **Recommendation:** Sign it. There is no compliant middle state where collection starts before the processor contract exists.
+- **Legal decision:** Confirm the DPA covers the EU project and its subprocessors.
+
+### 2. Legal basis
+
+- **Facts:** SDK is off by default, opt-in is explicit, withdrawal opts out and clears queued events. Events are product analytics plus JavaScript exception types.
+- **Options:** Consent for all events; consent for analytics plus a separate basis for diagnostics; legitimate interest for all.
+- **Recommendation:** Consent for all events. It matches the current UI and policy and avoids a second basis. If counsel treats crash diagnostics separately, keep those events off until a separate basis is documented.
+- **Legal decision:** Whether consent is valid for every allowlisted event and whether `$exception` is analytics or diagnostics.
+
+### 3. Anonymous plus server-side mapping
+
+- **Facts:** PostHog gets a random UUID and never the account ID. Supabase stores a link between the account and the analytics ID. The link is not sent to PostHog, but Tempo can use it.
+- **Options:** Treat the data as anonymous and disclose the link; treat it as linked or pseudonymous and answer Apple as linked; remove the mapping and lose deletion.
+- **Recommendation:** Use the conservative answer: keep the PostHog payload anonymous, disclose the server-side link, and answer "linked" where Apple asks. The mapping is necessary for deletion.
+- **Legal decision:** Apple's "linked" classification, CCPA/CPRA "sale or share" analysis, and GDPR identifiability.
+
+### 4. IP and GeoIP
+
+- **Facts:** Project "Discard client IP data" is on. SDK `disableGeoip` is true. The project setting warns that GeoIP transformations can use the IP before discard. No separate GeoIP toggle was visible.
+- **Options:** Confirm server-side GeoIP is off; or disclose approximate location if it is on.
+- **Recommendation:** Confirm with PostHog support or the project settings. If it cannot be disabled, disclose approximate location.
+- **Legal decision:** Whether IP discard is sufficient and whether any GeoIP output must be disclosed.
+
+### 5. Retention
+
+- **Facts:** One year on the current free plan. Event deletion is asynchronous.
+- **Options:** One year; a shorter period if available; a longer period.
+- **Recommendation:** One year, the shortest available. Recheck if the plan changes.
+- **Legal decision:** Whether one year is proportionate and consistent with the policy and the DPA.
+
+### 6. Zero-person deletion residual
+
+- **Facts:** The handler accepts `persons_found === 0` and continues. Unidentified events may remain. The owner accepted this.
+- **Options:** Accept and disclose; block account deletion when no person is found; add a fallback deletion by distinct ID.
+- **Recommendation:** Accept and disclose. Blocking account deletion is worse for users and conflicts with Apple's in-app deletion requirement.
+- **Legal decision:** Whether the current disclosure is adequate for erasure rights and whether the residual is acceptable.
+
+### 7. Screen names and exception types
+
+- **Facts:** Only static screen names and standard JavaScript error types leave the device. Params, messages, stack frames, and URLs are stripped.
+- **Options:** Keep the current list; drop `$exception`; drop screen names.
+- **Recommendation:** Keep the current list. The risk is low, and the allowlist is testable.
+- **Legal decision:** Whether any screen name or error type reveals sensitive information in context.
+
+### 8. Live Activity trigger
+
+- **Facts:** The code registers a token for any signed-in rep when ActivityKit issues one. It does not check the ordinary notification preference. Policy line 35 describes that trigger.
+- **Options:** Keep the code and describe it; gate it on the notification preference; remove server-side push and rely on the native stale date.
+- **Recommendation:** Keep the code and describe it. The token is an ActivityKit token for the lock-screen countdown, not an ordinary reminder token. Gating it on the notification preference would break the overtime flip for users who allow Live Activities but not notifications.
+- **Legal decision:** Whether the current disclosure is sufficient. Product decision for TEM-333.
+
+### 9. Production pruning
+
+- **Facts:** The source defines a 03:00 UTC cleanup and a broader 04:00 UTC cleanup. Production activation is unverified.
+- **Options:** Verify and keep; verify and remove the redundant 03:00 job; deploy if absent.
+- **Recommendation:** Verify, then remove the redundant 03:00 job if both exist. The 04:00 job also removes rows one day past target.
+- **Legal decision:** None. This is operational and belongs in TEM-333.
+
+### 10. Purchase History label
+
+- **Facts:** RevenueCat receives the Supabase account ID through `logIn`, plus product, price, trial eligibility, entitlement, expiry, and renewal state. The observed App Privacy label omits Purchase History.
+- **Options:** Add Purchase History, linked, for Analytics and App Functionality; add it only if the release build has purchases; leave it and accept the risk.
+- **Recommendation:** Add it. The SDK is on main and the account ID is passed to RevenueCat, so the linked case applies. Approve only after the release build is confirmed.
+- **Legal decision:** Apple's category and linkage classification. Owner approval for the label.
+
+### 11. RevenueCat deletion and DPA
+
+- **Facts:** `delete-account` has no RevenueCat call. The RevenueCat DPA is not recorded as accepted. Apple subscriptions are not canceled by account deletion. `user_entitlements` cascades.
+- **Options:** Accept the DPA and add a manual deletion process now; automate deletion before paid launch; disclose no deletion.
+- **Recommendation:** Accept the DPA and add a documented manual process now. Automate only after alias ownership and unknown outcomes are resolved.
+- **Legal decision:** Whether the current disclosure is adequate and what erasure process is required.
+
+### 12. Account deletion timing
+
+- **Facts:** Supabase rows cascade when the auth user is deleted. Live Activity rows cascade. Apple and RevenueCat records remain. Trial reminders and local recovery copies may remain.
+- **Options:** State only verified facts; promise immediate deletion for all records; leave timing unconfirmed.
+- **Recommendation:** State only verified facts. Do not promise immediate deletion of Apple or RevenueCat records.
+- **Legal decision:** Which timing statements are accurate and required for each store and jurisdiction.
+
+### 13. Health-related entries
+
+- **Facts:** Anxiety and Fatigue labels, notes, parked thoughts, and goals may reveal health information. The archived TEM-281 is not approval.
+- **Options:** Keep the current proportional disclosure; require a separate opt-in; remove the labels.
+- **Recommendation:** Keep the current disclosure and let counsel decide whether a separate condition is required. Do not claim that no health data is collected.
+- **Legal decision:** Special-category classification and the applicable condition.
+
+### 14. Published page replacement
+
+- **Facts:** The live page is the July 2026 text and contradicts current behavior on the waitlist, notifications, RevenueCat, PostHog identity, Google Sign-In, age, deletion timing, health data, and website analytics.
+- **Options:** Replace the whole page with the candidate draft; publish only an analytics addendum; leave the page.
+- **Recommendation:** Replace the whole page after legal review. An analytics-only edit would leave the other contradictions live.
+- **Legal decision:** Review the full replacement text, not just the analytics section.
+
+## 7. Open questions for the legal owner
 
 1. **DPA:** PostHog's Legal documents page shows no generated documents. Who will generate and countersign the DPA, and by when? Analytics must stay off until it is signed.
 2. **Legal basis:** Is consent under Art. 6(1)(a) sufficient for every allowlisted event, including JavaScript `$exception` types and app-lifecycle events? Does the answer change for any event that is diagnostic rather than product analytics?
@@ -202,11 +355,29 @@ Line 103's zero-person residual remains accurate only if the owner keeps the acc
 11. **RevenueCat deletion and DPA:** Account deletion does not request deletion of the RevenueCat customer record, and the RevenueCat DPA is not recorded as accepted. What deletion process and contract position should the policy describe?
 12. **Account deletion timing by store:** Supabase rows (sessions, profile, `user_entitlements`, Live Activity rows) cascade when the auth user is deleted. Apple and RevenueCat records remain. The policy says some retention is unconfirmed at line 95. Which store-specific timing can be stated, and which must remain unconfirmed?
 13. **Health-related entries:** The Anxiety and Fatigue labels and optional notes still need the separate sensitive-data review. Do not treat the archived TEM-281 as approval.
+14. **Published page replacement:** The live page is the July 2026 text. Who owns replacing the full page, and what is the review sequence for the full text rather than only the analytics section?
 
-## 6. Verification gaps
+## 8. Verification gaps
 
 - Production cron jobs and run history were not read.
 - The RevenueCat webhook's live source, secret, delivery, and entitlement reconciliation were not re-verified. The recorded readback says the function is ACTIVE, version 1, with JWT verification off.
 - The App Store Connect App Privacy label was not re-read. The inventory uses the recorded observation.
 - No build, device, provider, store, or policy publication action was performed.
 - No PostHog SDK, key, event, or provider setting was changed.
+
+## 9. App Privacy inventory draft
+
+This table is a factual inventory for legal review. It is not a submitted App Privacy answer, and the "Tracking" column is not a legal conclusion.
+
+| Data type | Examples in Tempo | Storage or destination | Linked, factual | Tracking | Purpose | Retention |
+|---|---|---|---|---|---|---|
+| Contact info | Email address, Apple-provided name | Supabase Auth, profile | Yes, account ID | Counsel to confirm | Account and authentication | Account lifetime; cascades on deletion |
+| User content | Reps, urges, goals, reflections, parked thoughts, shutdown notes, tomorrow's task, feedback | Supabase sessions, profile, feedback table | Yes, account ID | Counsel to confirm | App functionality, personalization, support | Account lifetime; feedback deleted on account deletion; local recovery copies may remain |
+| Identifiers | Supabase user ID, stable install ID, RevenueCat App User ID, PostHog analytics ID | Supabase, RevenueCat, PostHog | Yes for account and RevenueCat IDs; analytics ID linked only in Supabase | Counsel to confirm | Account, sync, subscriptions, analytics deletion | Account lifetime; analytics ID one year in PostHog; mapping cascades |
+| Usage data | Onboarding events, rep and urge events, paywall events, feature use, screen names | PostHog | Counsel to confirm due to the server-side mapping | Counsel to confirm | Product analytics | One year |
+| Diagnostics | JavaScript exception types, app version, OS, device type | PostHog | Counsel to confirm due to the server-side mapping | Counsel to confirm | Stability and analytics | One year |
+| Purchases | Purchase History, `tempo_premium` entitlement, expiry, renewal state | Apple, RevenueCat, `user_entitlements` | Yes, RevenueCat App User ID is the Supabase account ID | Counsel to confirm | Premium access, subscription checks, analytics | Apple and RevenueCat per their records; `user_entitlements` cascades |
+| Device data | Live Activity push token, activity ID, APNs environment, device ID, virtual start, target time, send status | Supabase `live_activity_push_tokens`, Apple APNs | Yes, `user_id` | Counsel to confirm | Lock-screen and Dynamic Island countdown | Up to one day after sent or target, if pruning runs; cascades on deletion |
+| Health and fitness | Anxiety and Fatigue labels, notes that may reveal health information | Supabase sessions and profile | Yes, account ID | Counsel to confirm | App functionality and personalization | Account lifetime |
+| Website data | Page views, referrer, approximate location, device and browser, RUM performance | Vercel, Cloudflare | Not linked to the app account | Counsel to confirm | Website analytics and performance | Vercel session data 24 hours; Cloudflare retention unverified |
+| Not collected | Precise GPS, biometrics, microphone, camera, contacts, advertising ID | None | Not applicable | Not applicable | Not applicable | Not applicable |
