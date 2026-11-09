@@ -342,10 +342,12 @@ The Apple account holder is Vicki Yao. Zachary Yao is 17, a minor in the Philipp
 | Privacy policy controller line (`docs/legal/privacy-policy.md:8`) | Zachary Yao | Decision needed | Same as the operator line. |
 | Privacy policy privacy contact (`docs/legal/privacy-policy.md:170,186,198`) | Zachary Yao | Keep Zachary | A contact route, not a signature. |
 | Terms contracting party (`docs/legal/terms-of-service.md:6,116`) | Zachary Yao | Decision needed | A minor may not be able to enter the agreement. Options: Vicki as the contracting party, or Zachary with Vicki as guardian. |
-| PostHog DPA signer (`docs/legal/vendor-dpas/README.md:9`) | Zachary Yao | Decision needed | Already signed. A minor's signature is a risk. Confirm with Vicki and the vendor. |
+| PostHog DPA signer (`docs/legal/vendor-dpas/README.md:9`) | Zachary Yao | Accepted as-is 2026-11-09 | The owner accepts the signed DPA and does not want it reopened. |
 | Support email | `support@focustempo.app` | Keep | No personal name. |
 | Copyright | `© 2026 Tempo` | Keep | No personal name. |
 
 This is a legal capacity question, not a data-entry question. I cannot confirm that a minor can sign the Terms, the PostHog DPA, or the DSA declaration. Decide with Vicki and, if needed, a lawyer. TEM-338 and TEM-342 own any policy or Terms text change. TEM-313 only records the DSA field and the App Review contact.
+
+Owner decision 2026-11-09: the PostHog DPA stays as signed and is not reopened. The App Store account-level items (DSA trader, seller name, Paid Apps Agreement, tax, and banking) are Vicki's.
 
 The App Store seller name is not editable in App Store Connect. It follows the account holder or the legal entity.
