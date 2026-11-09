@@ -67,7 +67,8 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
       return;
     }
 
-    if (Platform.OS !== 'web') {
+    // iOS uses in-app Safari (SFSafariViewController) instead of the embedded WebView.
+    if (Platform.OS === 'android') {
       setPortalOpen(true);
       return;
     }
