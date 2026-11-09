@@ -28,6 +28,7 @@ import {
 } from '../shared/lib/sessionTombstones';
 import { latestProfileEditClock, stampLocalProfileEdits } from '../shared/lib/profileEditClocks';
 import { syncChallengeProgress, startChallenge, getSuggestedChallenge } from '../shared/lib/challenges';
+import { buildDevAnalyticsState } from '../shared/lib/devTools';
 import { advanceAchievementUnlockTracking, isSafeToFinalizeAchievementBackfill } from '../shared/lib/achievements';
 import { bumpReminderGeneration, cancelIdleWrapUpNudge, cancelTrialReminder, checkNotificationPermissionGranted, isNotificationDeliveryBlocked, reconcileDailyReminders, reconcileReminders, requestNotificationPermission, scheduleTrialReminder, spreadTrainingDays, sweepPendingRecurringReminderCancels, type ReminderPlans } from '../shared/lib/notifications';
 import { recordPendingIdleNudgeCancel, sweepPendingIdleNudgeCancels } from '../storage/idleNudgeReconciliation';
@@ -500,9 +501,11 @@ function TempoApp() {
     getCancelNotice: getTrialCancelNotice,
     setCancelNotice: setTrialCancelNotice,
   }, setTrialNotice), []);
-  const hasPremiumEntitlement = authIdentityResolvedRef.current
+  // ponytail: dev-only premium override from the logo menu, in-memory so a reload drops it.
+  const [devPremium, setDevPremium] = useState(false);
+  const hasPremiumEntitlement = (__DEV__ && devPremium) || (authIdentityResolvedRef.current
     && revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
-    && revenueCatEntitlement.active;
+    && revenueCatEntitlement.active);
   const entitlementCheckFailed = revenueCatEntitlement.ownerId === authenticatedOwnerIdRef.current
     && Boolean(revenueCatEntitlement.checkFailed);
   const hasPremiumEntitlementRef = useRef(hasPremiumEntitlement);
@@ -5173,6 +5176,12 @@ function TempoApp() {
       onResumeTomorrowsTask={handleResumeTomorrowsTask}
       onDismissTomorrowsTask={() => setUserState(prev => ({ ...prev, tomorrowsTask: undefined }))}
       onOpenChallenge={() => setScreen('profile')}
+      onOpenDevTools={__DEV__ ? () => Alert.alert('Dev tools', undefined, [
+        { text: 'Seed analytics data + premium', onPress: () => { setDevPremium(true); setUserState(prev => syncChallengeProgress(buildDevAnalyticsState({ ...prev, onboardingComplete: true })).state); } },
+        { text: devPremium ? 'Turn premium off' : 'Turn premium on', onPress: () => setDevPremium(p => !p) },
+        { text: 'Clear reps', style: 'destructive', onPress: () => setUserState(prev => ({ ...prev, sessions: [] })) },
+        { text: 'Cancel', style: 'cancel' },
+      ]) : undefined}
       openLadderSignal={openLadderSignal}
       hasPremiumEntitlement={hasPremiumEntitlement}
       onUpgrade={handleUpgrade}

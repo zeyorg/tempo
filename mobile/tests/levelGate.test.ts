@@ -159,3 +159,12 @@ test('free users at the cap read the Free tier line on Plan, and Premium at Leve
   assert.ok(source.includes('stamina.isMaxLvl && !premium'));
   assert.ok(source.includes("`Free tier tops out at Level ${FREE_MAX_LEVEL}.`"));
 });
+
+test('dev analytics seed lands past level 1 with clean, returned, and escaped reps', () => {
+  const { buildDevAnalyticsState } = require('../src/shared/lib/devTools') as typeof import('../src/shared/lib/devTools');
+  const seeded = buildDevAnalyticsState(base);
+  assert.ok(getStaminaTracking(seeded.sessions).level >= 6);
+  const outcomes = new Set(seeded.sessions.map(s => s.outcome));
+  for (const o of ['completed', 'returned', 'failed']) assert.ok(outcomes.has(o as SessionData['outcome']), o);
+  assert.ok(seeded.sessions.length > 150);
+});

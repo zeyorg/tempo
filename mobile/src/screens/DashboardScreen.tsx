@@ -109,6 +109,7 @@ export function Dashboard({
   onResumeTomorrowsTask,
   onDismissTomorrowsTask,
   onOpenChallenge,
+  onOpenDevTools,
   openLadderSignal,
   onStartPlan,
   onOpenReps,
@@ -134,6 +135,8 @@ export function Dashboard({
   onResumeTomorrowsTask: () => void;
   onDismissTomorrowsTask: () => void;
   onOpenChallenge?: () => void;
+  /** __DEV__ only: 5 quick taps on the logo open the seed menu. */
+  onOpenDevTools?: () => void;
   openLadderSignal?: number;
   onStartPlan: (entry: PlanCalendarEntry) => void;
   onOpenReps: () => void;
@@ -154,6 +157,14 @@ export function Dashboard({
   revenueCatPlanDetails?: RevenueCatPlanDetails | null;
 }) {
   const [now, setNow] = useState(() => new Date());
+  const logoTapsRef = useRef({ count: 0, last: 0 });
+  const onLogoTap = () => {
+    const t = Date.now();
+    const taps = logoTapsRef.current;
+    taps.count = t - taps.last < 600 ? taps.count + 1 : 1;
+    taps.last = t;
+    if (taps.count >= 5) { taps.count = 0; onOpenDevTools?.(); }
+  };
   const premium = isPremiumUser(userState.preferences, hasPremiumEntitlement);
   const sessionAnalytics = useMemo(() => {
     const sessions = userState.sessions;
@@ -314,7 +325,9 @@ export function Dashboard({
           <View>
             <View className="flex-row items-center">
               <View style={{ width: 68, height: 68, marginLeft: -8, marginRight: 0, alignItems: 'center', justifyContent: 'center' }}>
-                <TempoLogo size={36} />
+                <Pressable onPress={onLogoTap} disabled={!onOpenDevTools} accessible={false}>
+                  <TempoLogo size={36} />
+                </Pressable>
               </View>
               <Text
                 className="text-ink"
