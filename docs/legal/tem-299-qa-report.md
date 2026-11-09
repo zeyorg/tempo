@@ -46,7 +46,7 @@ The drafts are text-clean and internally consistent for the release configuratio
 - QA-14: added the privacy contact and replaced the empty NPC and privacy-officer bullets.
 - QA-15: removed the Terms age, liability, and governing-law markers. The owner decisions are recorded.
 - PM-05: made the waitlist wording conditional so it is accurate whether or not the live form is removed.
-- Markers: removed all `[PRE-PUBLICATION REVIEW: ...]` markers from the public drafts. The evidence checklist remains in the publication checklist.
+- Markers: removed all `[OWNER REVIEW: ...]` markers from the public drafts. The evidence checklist remains in the publication checklist.
 
 ## Verified in this pass
 

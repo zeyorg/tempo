@@ -1,5 +1,7 @@
 # Tempo policy review — live open items
 
+> **Reviewer: owner, not counsel.** Since 2026-11-09 Tempo has no lawyer or separate legal reviewer. The owner (Zey) approves each item, with AI-prepared evidence. Items marked `[OWNER REVIEW: ...]` need an owner decision or an owner-supplied fact, not a counsel sign-off. Records written before that date still say counsel; read them as owner review.
+
 ## Current continuation: store, provider and code checks
 
 - N037: The account deletion coordinator `mobile/src/app/AppRoot.tsx:2091-2118` cancels its pending local reset marker on every unsuccessful result, including ambiguous requests. `mobile/src/supabase/auth.ts:208-220` does not distinguish a lost response from a definite pre-effect failure. A server may already have performed effects when the client receives an error. Preserve this as a recovery gap, not a confirmed deletion. Adding a RevenueCat deletion step could introduce another partial effect and must account for unknown outcomes and identity aliases.
@@ -237,7 +239,7 @@ New or changed items from the round 1 review and the r2 edits:
 
 ## Update 2026-10-28 — snapshot r3 (round 2 findings applied)
 
-- **A-01/§10 individual breach test (PM marker):** counsel to reconcile NPC Circular 16-03 §18 wording with RA 10173 §20(f). Recommendation from review: follow the Act.
+- **A-01/§10 individual breach test (PM marker):** owner to reconcile NPC Circular 16-03 §18 wording with RA 10173 §20(f). Recommendation from review: follow the Act.
 - **Google sign-in:** removed from the drafts. Owner to confirm that no Google provider is enabled in the Supabase Auth settings (O-3) and that none is planned for release (O-12).
 - **Expo (EAS Update):** added to the provider table and Terms §7. Owner to confirm Expo's data terms and whether update checks run in each shipping build (O-4, O-11).
 - **RevenueCat deletion and pre-sign-in identifier:** the drafts say RevenueCat subscriber records and Apple or RevenueCat purchase records are not deleted by Tempo's process, and that RevenueCat may receive an anonymous identifier in configured builds. Owner to confirm RevenueCat deletion, retention and the pre-sign-in call (O-9, P5b).
@@ -254,47 +256,47 @@ New or changed items from the round 1 review and the r2 edits:
 
 Each body marker is a bare token; its full text is recorded here.
 
-- PM-01: [PRE-PUBLICATION REVIEW: counsel to determine the controller's EU/UK territorial scope and whether Article 27 representation applies or an exception is available; verify any representative details and which other laws apply in markets served.]
-- PM-02: [PRE-PUBLICATION REVIEW: counsel to decide whether these entries are health or special-category data under each applicable law, and which lawful basis or condition applies.]
-- PM-03: [PRE-PUBLICATION REVIEW: confirm which build configurations initialize RevenueCat, which EAS profile built the current TestFlight build, and the purchase status of the shipping build before publication.]
-- PM-04: [PRE-PUBLICATION REVIEW: before any enablement, confirm IP and location handling, retention, provider settings and data location, the server-side link record, and that the disclosed technical metadata and planned event summary—including feedback_sent—match the shipped allowlist.]
-- PM-05: [PRE-PUBLICATION REVIEW: verify the deployed site and handler no longer accept waitlist/beta sign-ups; determine whether any prior Loops contacts/events remain or receive messages; align disclosure with the actual post-removal state.]
-- PM-06: [PRE-PUBLICATION REVIEW: confirm Vercel and Cloudflare settings, page-level collection, whether the Cloudflare RUM beacon present in served HTML executes and what performance data it sends, and any Cloudflare cookies; the Vercel script is present on the homepage only.]
-- PM-07: [PRE-PUBLICATION REVIEW: verify the displayed archetype/projection inputs and route-count rule against the shipping build; counsel to assess whether this is profiling under NPC Circular 2022-04 or GDPR Article 22, and whether any legal or similarly significant effect applies.]
-- PM-08: [PRE-PUBLICATION REVIEW: confirm Expo's data and terms, and whether update checks run in each shipping build.]
-- PM-09: [PRE-PUBLICATION REVIEW: confirm each provider's role, processing locations, international-transfer mechanism and safeguards, and how users can obtain a copy of applicable safeguards before publication; verify the Supabase/Cloudflare path for App API requests.]
-- PM-10: [PRE-PUBLICATION REVIEW: confirm the notice users receive before any such transfer.]
-- PM-11: [PRE-PUBLICATION REVIEW: confirm which builds make pre-sign-in RevenueCat requests, the generated random App User ID and possible association after sign-in, any device/operating-system data sent by the configured SDK, and RevenueCat deletion and retention behavior.]
-- PM-12: [PRE-PUBLICATION REVIEW: verify provider response handling for zero-person matches and whether related events can remain; resolve the residual or approve an accurate disclosure before any analytics enablement.]
-- PM-13: [PRE-PUBLICATION REVIEW: state verified retention periods or meaningful criteria for backups, Supabase API/edge logs, other provider/website logs, device-backup copies, the local trial-reminder account identifier after delivery or cancellation, the app-managed legacy local-state copy after merge/unanswered choice, and the stable Live Activity install identifier after account deletion; no periods or criteria are confirmed.]
-- PM-14: [PRE-PUBLICATION REVIEW: determine whether any prior waitlist/beta records remain with Tempo or Loops, verify removal/unsubscribe behavior for those records, and state the actual retention period or criteria.]
-- PM-15: [PRE-PUBLICATION REVIEW: verify this conditional wording against the cleanup implementation and age/counsel publication gates. Do not describe the rule as active until deployed; keep deployment and the count-only dry run on the separate post-publication checklist gate.]
-- PM-16: [PRE-PUBLICATION REVIEW: verify a no-fee support-email route for applicable rights requests, what information it can provide, identity verification, response timelines, and exceptions. The in-app Premium export is not the legal request process; the App does not provide general access or correction controls in Settings.]
-- PM-17: [PRE-PUBLICATION REVIEW: confirm the lawful basis for each processing purpose and any separate special-category condition; for any retained prior waitlist/beta records or emails, verify the prior signup notice/consent evidence and withdrawal path before publication.]
-- PM-18: [PRE-PUBLICATION REVIEW: counsel to map bases for Live Activity, feedback, personalization, Apple-provided name, website logs/fonts, Expo, Loops, RevenueCat and analytics-link processing; verify any additional required-data consequences for these flows.]
-- PM-19: [PRE-PUBLICATION REVIEW: confirm the applicability thresholds for the markets served.]
-- PM-20: [PRE-PUBLICATION REVIEW: verify the actual App Store Connect 16+ age-rating display and relevant regional values. The rating does not verify signup age or resolve 16–17 contractual capacity.]
-- PM-21: [PRE-PUBLICATION REVIEW: confirm provider processing locations and the transfer safeguards relied on, and state how users can obtain a copy of applicable safeguards, including for EU/UK users.]
-- PM-22: [PRE-PUBLICATION REVIEW: state Tempo's NPC registration or sworn-declaration status and whether any registration threshold or profiling trigger applies. Do not publish an exemption until it is confirmed.]
-- PM-23: [PRE-PUBLICATION REVIEW: confirm Tempo's designated privacy officer and the designated representative for Philippine data-subject breach notices; provide the applicable names and contact details. Do not assume they are the same person.]
-- PM-24: [PRE-PUBLICATION REVIEW: counsel to verify the delay and exemption wording against NPC Circular 16-03 Sections 17–18 and RA 10173 Section 20(f).]
-- PM-25: [PRE-PUBLICATION REVIEW: the incident-response procedure and the counsel review of these jurisdictional tests are pending.]
-- PM-26: [PRE-PUBLICATION REVIEW: confirm the notice period and method.]
-- TM-01: [PRE-PUBLICATION REVIEW: counsel to confirm the minimum age, and any contractual capacity requirements, for each market served.]
-- TM-02: [PRE-PUBLICATION REVIEW: confirm which EAS profile produced the current TestFlight build, the production purchase status, and that this conditional beta wording matches each shipping build.]
-- TM-03: [PRE-PUBLICATION REVIEW: before paid Premium launches, confirm whether a trial is offered, eligibility, duration, billing start, post-trial price/period and renewal terms against App Store Connect and the purchase flow.]
-- TM-04: [PRE-PUBLICATION REVIEW: counsel to review the liability cap and exclusions for consumer-protection compliance in each market.]
-- TM-05: [PRE-PUBLICATION REVIEW: confirm the App Store Connect license setting before publication.]
-- TM-06: [PRE-PUBLICATION REVIEW: counsel to review the governing-law and forum clause, including Philippine consumer law (RA 7394), and the enforceability of Sections 8, 9, and 12 in each market.]
-- TM-07: [PRE-PUBLICATION REVIEW: confirm the notice period and method, and counsel to review the continued-use sentence.]
-- PM-27: [PRE-PUBLICATION REVIEW: confirm whether Supabase Auth is configured to send password reset and verification emails through Resend, and retain or remove this conditional provider row accordingly.]
-- PM-28: [PRE-PUBLICATION REVIEW: before enabling server-side entitlement synchronization or beta-grant records, confirm deployment and population, and update this disclosure to describe the actual data flow and deletion behavior.]
-- TM-08: [PRE-PUBLICATION REVIEW: confirm provider roles and account-specific settings for Resend, Cloudflare, Vercel hosting, and the other listed services; remove any unconfirmed role before publication.]
-- PM-29: [PRE-PUBLICATION REVIEW: verify the production Supabase row-level security policies and transport settings; revise the security description to match what is deployed.]
-- PM-30: [PRE-PUBLICATION REVIEW: verify that the daily Live Activity push-token cleanup schedule is deployed and running in production, and that the stated deletion triggers and maximum additional delay match the deployed job. Source migrations alone do not prove live scheduling.]
-- PM-31: [PRE-PUBLICATION REVIEW: confirm the support address is monitored for UK data-subject complaints and implement/verify the DPA 2018 §164A process, including acknowledgment within 30 days, appropriate steps without undue delay, and communication of the outcome; verify UK GDPR scope before publication.]
-- TM-09: [PRE-PUBLICATION REVIEW: owner to decide whether the advertised one-year beta Premium period is guaranteed; if so, provide eligibility/start/end rules and matching Terms language, otherwise qualify the website claim.]
-- TM-10: [PRE-PUBLICATION REVIEW: owner to decide whether these Terms cover the focustempo.app website/waitlist or only the App, then align the website link and Terms scope.]
+- PM-01: [OWNER REVIEW: owner to determine the controller's EU/UK territorial scope and whether Article 27 representation applies or an exception is available; verify any representative details and which other laws apply in markets served.]
+- PM-02: [OWNER REVIEW: owner to decide whether these entries are health or special-category data under each applicable law, and which lawful basis or condition applies.]
+- PM-03: [OWNER REVIEW: confirm which build configurations initialize RevenueCat, which EAS profile built the current TestFlight build, and the purchase status of the shipping build before publication.]
+- PM-04: [OWNER REVIEW: before any enablement, confirm IP and location handling, retention, provider settings and data location, the server-side link record, and that the disclosed technical metadata and planned event summary—including feedback_sent—match the shipped allowlist.]
+- PM-05: [OWNER REVIEW: verify the deployed site and handler no longer accept waitlist/beta sign-ups; determine whether any prior Loops contacts/events remain or receive messages; align disclosure with the actual post-removal state.]
+- PM-06: [OWNER REVIEW: confirm Vercel and Cloudflare settings, page-level collection, whether the Cloudflare RUM beacon present in served HTML executes and what performance data it sends, and any Cloudflare cookies; the Vercel script is present on the homepage only.]
+- PM-07: [OWNER REVIEW: verify the displayed archetype/projection inputs and route-count rule against the shipping build; owner to assess whether this is profiling under NPC Circular 2022-04 or GDPR Article 22, and whether any legal or similarly significant effect applies.]
+- PM-08: [OWNER REVIEW: confirm Expo's data and terms, and whether update checks run in each shipping build.]
+- PM-09: [OWNER REVIEW: confirm each provider's role, processing locations, international-transfer mechanism and safeguards, and how users can obtain a copy of applicable safeguards before publication; verify the Supabase/Cloudflare path for App API requests.]
+- PM-10: [OWNER REVIEW: confirm the notice users receive before any such transfer.]
+- PM-11: [OWNER REVIEW: confirm which builds make pre-sign-in RevenueCat requests, the generated random App User ID and possible association after sign-in, any device/operating-system data sent by the configured SDK, and RevenueCat deletion and retention behavior.]
+- PM-12: [OWNER REVIEW: verify provider response handling for zero-person matches and whether related events can remain; resolve the residual or approve an accurate disclosure before any analytics enablement.]
+- PM-13: [OWNER REVIEW: state verified retention periods or meaningful criteria for backups, Supabase API/edge logs, other provider/website logs, device-backup copies, the local trial-reminder account identifier after delivery or cancellation, the app-managed legacy local-state copy after merge/unanswered choice, and the stable Live Activity install identifier after account deletion; no periods or criteria are confirmed.]
+- PM-14: [OWNER REVIEW: determine whether any prior waitlist/beta records remain with Tempo or Loops, verify removal/unsubscribe behavior for those records, and state the actual retention period or criteria.]
+- PM-15: [OWNER REVIEW: verify this conditional wording against the cleanup implementation and age/counsel publication gates. Do not describe the rule as active until deployed; keep deployment and the count-only dry run on the separate post-publication checklist gate.]
+- PM-16: [OWNER REVIEW: verify a no-fee support-email route for applicable rights requests, what information it can provide, identity verification, response timelines, and exceptions. The in-app Premium export is not the legal request process; the App does not provide general access or correction controls in Settings.]
+- PM-17: [OWNER REVIEW: confirm the lawful basis for each processing purpose and any separate special-category condition; for any retained prior waitlist/beta records or emails, verify the prior signup notice/consent evidence and withdrawal path before publication.]
+- PM-18: [OWNER REVIEW: owner to map bases for Live Activity, feedback, personalization, Apple-provided name, website logs/fonts, Expo, Loops, RevenueCat and analytics-link processing; verify any additional required-data consequences for these flows.]
+- PM-19: [OWNER REVIEW: confirm the applicability thresholds for the markets served.]
+- PM-20: [OWNER REVIEW: verify the actual App Store Connect 16+ age-rating display and relevant regional values. The rating does not verify signup age or resolve 16–17 contractual capacity.]
+- PM-21: [OWNER REVIEW: confirm provider processing locations and the transfer safeguards relied on, and state how users can obtain a copy of applicable safeguards, including for EU/UK users.]
+- PM-22: [OWNER REVIEW: state Tempo's NPC registration or sworn-declaration status and whether any registration threshold or profiling trigger applies. Do not publish an exemption until it is confirmed.]
+- PM-23: [OWNER REVIEW: confirm Tempo's designated privacy officer and the designated representative for Philippine data-subject breach notices; provide the applicable names and contact details. Do not assume they are the same person.]
+- PM-24: [OWNER REVIEW: owner to verify the delay and exemption wording against NPC Circular 16-03 Sections 17–18 and RA 10173 Section 20(f).]
+- PM-25: [OWNER REVIEW: the incident-response procedure and the counsel review of these jurisdictional tests are pending.]
+- PM-26: [OWNER REVIEW: confirm the notice period and method.]
+- TM-01: [OWNER REVIEW: owner to confirm the minimum age, and any contractual capacity requirements, for each market served.]
+- TM-02: [OWNER REVIEW: confirm which EAS profile produced the current TestFlight build, the production purchase status, and that this conditional beta wording matches each shipping build.]
+- TM-03: [OWNER REVIEW: before paid Premium launches, confirm whether a trial is offered, eligibility, duration, billing start, post-trial price/period and renewal terms against App Store Connect and the purchase flow.]
+- TM-04: [OWNER REVIEW: owner to review the liability cap and exclusions for consumer-protection compliance in each market.]
+- TM-05: [OWNER REVIEW: confirm the App Store Connect license setting before publication.]
+- TM-06: [OWNER REVIEW: owner to review the governing-law and forum clause, including Philippine consumer law (RA 7394), and the enforceability of Sections 8, 9, and 12 in each market.]
+- TM-07: [OWNER REVIEW: confirm the notice period and method, and owner to review the continued-use sentence.]
+- PM-27: [OWNER REVIEW: confirm whether Supabase Auth is configured to send password reset and verification emails through Resend, and retain or remove this conditional provider row accordingly.]
+- PM-28: [OWNER REVIEW: before enabling server-side entitlement synchronization or beta-grant records, confirm deployment and population, and update this disclosure to describe the actual data flow and deletion behavior.]
+- TM-08: [OWNER REVIEW: confirm provider roles and account-specific settings for Resend, Cloudflare, Vercel hosting, and the other listed services; remove any unconfirmed role before publication.]
+- PM-29: [OWNER REVIEW: verify the production Supabase row-level security policies and transport settings; revise the security description to match what is deployed.]
+- PM-30: [OWNER REVIEW: verify that the daily Live Activity push-token cleanup schedule is deployed and running in production, and that the stated deletion triggers and maximum additional delay match the deployed job. Source migrations alone do not prove live scheduling.]
+- PM-31: [OWNER REVIEW: confirm the support address is monitored for UK data-subject complaints and implement/verify the DPA 2018 §164A process, including acknowledgment within 30 days, appropriate steps without undue delay, and communication of the outcome; verify UK GDPR scope before publication.]
+- TM-09: [OWNER REVIEW: owner to decide whether the advertised one-year beta Premium period is guaranteed; if so, provide eligibility/start/end rules and matching Terms language, otherwise qualify the website claim.]
+- TM-10: [OWNER REVIEW: owner to decide whether these Terms cover the focustempo.app website/waitlist or only the App, then align the website link and Terms scope.]
 
 ## Round 10 report receipt and open-item disposition — 2026-10-28
 

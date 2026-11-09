@@ -6,7 +6,7 @@
 
 **Legal operator:** Zachary Yao, operating as Tempo. Vicki Yao manages the App Store account and is not the legal operator. Use Zachary Yao in the DPA, policy, Terms, and App Store privacy answers. Use Vicki Yao only where the App Store account holder must be named.
 
-**Publication note:** The public drafts no longer contain `[PRE-PUBLICATION REVIEW: ...]` markers. The marker tables below are an evidence checklist for launch operations, not fields you need to fill in the text.
+**Publication note:** The public drafts no longer contain `[OWNER REVIEW: ...]` markers. The marker tables below are an evidence checklist for launch operations, not fields you need to fill in the text.
 
 ## What the owner actually needs to do
 
@@ -142,7 +142,7 @@ This table checks that every data type in the inventory appears in the policy an
 
 1. Review the evidence checklist below and accept any remaining provider or legal risk.
 2. Set the effective date and update the "Last updated" date.
-3. Confirm the public drafts contain no `[PRE-PUBLICATION REVIEW: ...]` markers or placeholders.
+3. Confirm the public drafts contain no `[OWNER REVIEW: ...]` markers or placeholders.
 4. Confirm the policy describes the shipping build. If analytics is still off, do not publish the analytics-on text.
 5. Publish the approved Privacy Policy and Terms to focustempo.app.
 6. Read back the hosted pages and compare them with the approved text.
