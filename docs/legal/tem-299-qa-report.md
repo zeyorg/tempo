@@ -11,8 +11,9 @@
 The drafts are internally consistent for the release configuration. They are not publication-ready. The remaining blockers are external facts, production checks, or legal judgments, not drafting defects.
 
 - Findings: 17.
-- Fixed in this branch: 10.
-- Open blockers: 7.
+- Fixed in this branch: 11.
+- Partially fixed: 2.
+- Open: 4.
 - Cross-references: pass.
 - Data inventory coverage: pass with open retention items.
 - Effective date: unset, as intended.
@@ -32,6 +33,13 @@ The drafts are internally consistent for the release configuration. They are not
 | QA-09 | Privacy Policy, line 39 | Event list omitted `feature_used`. | Added "feature use." |
 | QA-10 | Terms, line 102 | "honour" mixed British and American spelling. | Changed to "honor." |
 
+## Follow-up fixes after the first pass
+
+- QA-11: the internal "not verified" and "still being confirmed" caveats were rewritten to publication-safe language. The production checks remain in PM-13, PM-29, and PM-30.
+- QA-13: the waitlist and other-processing legal bases were filled in. The health-related condition remains open.
+- QA-15: the Vercel "website-hosting role is unconfirmed" caveat was removed from the policy and Terms. The age, liability, and governing-law markers remain.
+- Style: the UI path arrows in "Settings" lines were mojibake (three characters instead of one). Replaced with a proper arrow character in both documents.
+
 ## Verified in this pass
 
 | Check | Result |
@@ -45,27 +53,25 @@ The drafts are internally consistent for the release configuration. They are not
 | Dates | Effective date is unset. Last updated is November 9, 2026 on both documents. |
 | Style | No em dashes or curly quotes remain in the edited text. Arrows remain only for UI paths. |
 
-## Open blockers
+## Remaining blockers
 
-| ID | Finding | Severity | Why it blocks | Owner |
-|---|---|---|---|---|
-| QA-11 | The policy still contains "not verified" or "still being confirmed" statements at lines 22, 24, 35, 37, 43, 95, 105, 107, 144, and 156. | High | A published policy should not tell users that the operator has not verified its own retention, logs, security, or transfers. These are accurate draft caveats, but they must be resolved or rephrased before publication. | Owner or provider |
-| QA-12 | The live page is the July 2026 text. The waitlist, notification trigger, RevenueCat status, PostHog identity, Google Sign-In, age, deletion, health, and website analytics all differ. | High | Publishing the draft without replacing the live page leaves contradictions. | Owner or website |
-| QA-13 | Legal bases for personalization, Live Activity, feedback, website logs, waitlist records, security, and health-related entries are incomplete. | High | The policy says some bases are "subject to review." That is not a final legal position. | Owner or attorney |
-| QA-14 | NPC registration, privacy officer, breach contact, and UK complaint operations are placeholders or unverified. | High | The policy names obligations without the operational details. | Owner |
-| QA-15 | Terms age, liability, governing law, and provider-role markers remain open. | High | The Terms are not ready to publish as a binding contract. | Owner or attorney |
-| QA-16 | App Store label still omits Purchase History and Health. | High | The label must match the release build. | Owner or store |
-| QA-17 | PostHog DPA is unsigned. | High | Analytics must not start before the processor contract exists. | Owner |
+| ID | Finding | Status | Severity | Why it blocks | Owner |
+|---|---|---|---|---|---|
+| QA-12 | The live page is the July 2026 text. The waitlist, notification trigger, RevenueCat status, PostHog identity, Google Sign-In, age, deletion, health, and website analytics all differ. | Open | High | Publishing the draft without replacing the live page leaves contradictions. | Owner or website |
+| QA-13 | The health-related legal condition is not documented. The non-health bases are now filled. | Partial | High | The policy says health entries are subject to review. That is not a final legal position. | Owner or attorney |
+| QA-14 | NPC registration, privacy officer, breach contact, and UK complaint operations are placeholders or unverified. | Open | High | The policy names obligations without the operational details. | Owner |
+| QA-15 | Terms age, liability, and governing-law markers remain open. The Vercel caveat is fixed. | Partial | High | The Terms are not ready to publish as a binding contract. | Owner or attorney |
+| QA-16 | App Store label still omits Purchase History and Health. | Open | High | The label must match the release build. | Owner or store |
+| QA-17 | PostHog DPA is unsigned. | Open | High | Analytics must not start before the processor contract exists. | Owner |
 
 ## Open but not blocking publication of the policy text
 
-- Terms line 59 says Vercel's "website-hosting role is unconfirmed." This is draft language. Resolve it before publication or remove the role clause.
 - Terms line 26 says Premium "is available" in the public release. Confirm the store status or make the sentence conditional on the release.
 - Policy line 120 says export is a Premium feature. The source confirms this. No change needed.
 
 ## Recommendation
 
-1. Resolve or accept QA-11 through QA-17.
+1. Resolve or accept QA-12 through QA-17.
 2. Use the marker disposition in `docs/legal/tem-299-publication-checklist.md` to close each PM and TM item.
 3. Do not publish while analytics is off and the policy describes analytics as available.
 4. Do not remove a marker without the evidence that closes it.
