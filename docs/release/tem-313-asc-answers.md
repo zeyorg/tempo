@@ -140,7 +140,7 @@ TEM-300's archive is historical and applies to its old build only. The candidate
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| EU trader declaration | Incomplete | **Trader: yes.** Tempo sells auto-renewable subscriptions, so the trader declaration applies. Declare the individual or sole proprietor trading as Tempo, country Philippines, contact `support@focustempo.app`. | ASC, read 2026-11-09; owner answer 2026-11-09 |
+| EU trader declaration | Unknown. The read endpoint returned 404, so the state was not readable. | **Trader: yes.** Tempo sells auto-renewable subscriptions, so the trader declaration applies. Declare the individual or sole proprietor trading as Tempo, country Philippines, contact `support@focustempo.app`. | ASC, read 2026-11-09; owner answer 2026-11-09 |
 
 Owner action: enter the legal name, address, and phone in App Store Connect. Those values are identity data and are deliberately not recorded in this repo or in Linear.
 
@@ -148,8 +148,8 @@ Owner action: enter the legal name, address, and phone in App Store Connect. Tho
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Paid Apps Agreement | Not signed | No draft answer. This is an owner click after the legal entity and banking details are current. | ASC, read 2026-11-09 |
-| Free Apps Agreement | Active | No action. | ASC, read 2026-11-09 |
+| Paid Apps Agreement | Not present. Only the Free Apps agreement is listed. | No draft answer. This is an owner click after the legal entity and banking details are current. | ASC, read 2026-11-09 |
+| Free Apps Agreement | In effect, but flagged `NewAgreementAvailable`. | Owner accepts the new version in Business. | ASC, read 2026-11-09 |
 
 Without the Paid Apps Agreement, the three subscriptions cannot go live even if every other row is complete. TEM-322 owns the agreement, tax, and banking work.
 
@@ -164,6 +164,8 @@ Pinned by the TEM-278 decision on 2026-10-23:
 | `com.tempo.focustrainer.premium.annual` | 1 year | $39.99 | 7-day free introductory offer |
 
 The trial applies to all 175 countries and regions, starts 2026-10-23, and has no end date. The prices match `mobile/src/shared/constants/paywall.ts:104-127`.
+
+Current ASC state, read 2026-11-09: group `Tempo Premium` holds all three products. Each is `MISSING_METADATA` (Draft), not attached to the next version, family sharing off. Prices and introductory offers were not read and are `Unknown`.
 
 Draft answer: keep the three products and their prices. Before any purchase test, confirm each product is in the Ready to Submit state, has the introductory offer attached, and is included in the first version. TEM-297 runs the sandbox purchase, cancel, and restore check.
 
@@ -195,7 +197,7 @@ Owner action: fill the first name, last name, phone, and email in App Review con
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Release mode | Automatically release after App Review. A date value is present (Nov 8, 2026, 7:00 PM local). | **Switch to manual release.** The owner presses Release after approval, so launch day and marketing timing stay under his control. | ASC, read 2026-11-09 |
+| Release mode | `AFTER_APPROVAL` (automatic release after App Review). No earliest release date is set. | **Switch to manual release.** The owner presses Release after approval, so launch day and marketing timing stay under his control. | ASC, read 2026-11-09 |
 
 Changing the release mode is an owner click. The agent does not change it.
 
@@ -217,13 +219,14 @@ Still blocking submission:
 - DSA trader status is incomplete. The owner must enter his identity data.
 - App Review contact information and reviewer access are incomplete.
 - The App Privacy label still omits Health and Purchase History, and the published policy still says 13+ with no retention notice. TEM-338 and TEM-342 must publish first.
-- Screenshots and previews are not uploaded.
-- The age rating, content rights, and export answers are not saved in App Store Connect. The owner must enter them.
+- Screenshots and previews: state `Unknown`, not read.
+- The age rating and content rights answers are not saved in App Store Connect. The owner must enter them.
 - The release mode is still automatic. The draft recommends manual.
 
 Not verifiable in this pass:
 
-- The exact current listing strings, build state, and subscription product states are recorded from the 2026-11-09 read above. Any field that could not be read is marked `Unknown` in its row.
+- DSA trader status, subscription prices and offers, and screenshot sets were not readable in this pass and stay `Unknown`.
+- All other rows were read on 2026-11-09 from the App Store Connect web API in the owner's session, using read-only GET requests.
 
 No item in this document authorizes a store change, a submission, or a publication. Every remaining step is an owner click in App Store Connect.
 
@@ -231,13 +234,13 @@ No item in this document authorizes a store change, a submission, or a publicati
 
 1. Age rating: select the 16+ override.
 2. Content rights: confirm the sound-file provenance, then answer No third-party content.
-3. Export compliance: answer No non-exempt encryption on the build.
+3. Export compliance: already answered No on existing builds. Confirm it on the TEM-332 build.
 4. App Privacy: add Health and Purchase History. Do not add analytics rows while collection is off.
 5. DSA: complete the trader declaration with legal name, address, and phone.
-6. Paid Apps Agreement: sign it after the legal entity, tax, and banking details are current.
+6. Agreements: accept the new Free Apps version, then sign the Paid Apps Agreement after the legal entity, tax, and banking details are current.
 7. App Review: fill the contact fields and paste the draft notes.
 8. Release mode: switch to manual release.
 9. Build: attach the verified TEM-332 build.
 10. Screenshots and previews: upload approved assets.
 11. Privacy policy URL: keep the URL, but publish the approved text first (TEM-338), then re-read the hosted page.
-12. Subscription products: confirm all three are Ready to Submit with the 7-day introductory offer.
+12. Subscription products: fill the missing metadata so all three leave `MISSING_METADATA`, confirm prices and the 7-day offer, and attach them to version 1.0.
