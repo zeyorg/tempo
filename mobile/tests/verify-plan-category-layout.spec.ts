@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 test.use({ viewport: { width: 375, height: 812 } });
 
 test('locked category in Plan rep keeps its content readable', async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_BETA_PREMIUM_UNLOCK !== 'false', 'Requires Premium unlock disabled');
   await page.addInitScript(() => {
     localStorage.setItem('tempo_user_state', JSON.stringify({ version: 2, ownerId: null, state: {
       onboardingComplete: true, preferences: {}, shutdownNotes: [], sessions: [],
