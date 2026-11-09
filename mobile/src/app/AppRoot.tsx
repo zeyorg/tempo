@@ -2986,10 +2986,13 @@ function TempoApp() {
 
   const handleDeleteAccount = useCallback(async () => {
     if (isAccountBoundaryInProgress()) return;
-    // shortcut: deletion is disabled until account switching and recovery writes are fenced end to end.
-    const deletionEnabled = Boolean(false);
-    if (!deletionEnabled) {
-      Alert.alert('Account deletion unavailable', 'Contact support@focustempo.app to request account deletion. Your local data has not been changed.');
+    // Same gate as sign-out: a pending or broken local write must land before the account is wiped.
+    if (persistenceBarrierRef.current.hasTerminalError()) {
+      Alert.alert('Local data needs attention', 'Tempo cannot save changes. Keep the app open and contact support@focustempo.app.');
+      return;
+    }
+    if (persistenceBarrierRef.current.hasPending()) {
+      Alert.alert('Still saving', 'Keep Tempo open until your changes are saved, then try deleting your account again. If saving does not finish, contact support@focustempo.app.');
       return;
     }
     const initiatingUserId = ownerIdRef.current;
