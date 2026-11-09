@@ -873,7 +873,7 @@ export function SettingsView({
               </View>
               <View className="flex-1">
                 <Text className="text-sm font-semibold text-ink">Share product feedback</Text>
-                <Text className="mt-0.5 text-xs text-ink-mute">Suggest an idea for Tempo. Ideas may be visible to other portal visitors.</Text>
+                <Text className="mt-0.5 text-xs text-ink-mute">Public board. Anyone can read, vote, post, and comment.</Text>
               </View>
               <ChevronRight size={18} color={COLORS.inkSoft} />
             </MotionPressable>

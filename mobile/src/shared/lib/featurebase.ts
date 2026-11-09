@@ -1,10 +1,11 @@
-export const FEATUREBASE_PORTAL_URL = '';
+export const FEATUREBASE_PORTAL_URL = 'https://tempo1.featurebase.app/';
 export const FEATUREBASE_PRIVACY_URL = 'https://focustempo.app/privacy.html';
 export const FEATUREBASE_VENDOR_PRIVACY_URL = 'https://help.featurebase.app/en/articles/4744036-privacy-policy';
 export const FEATUREBASE_COOKIE_POLICY_URL = 'https://help.featurebase.app/en/articles/1850646-cookie-policy';
 export const FEATUREBASE_TERMS_URL = 'https://help.featurebase.app/en/articles/5917992-terms-of-service';
-// Keep off until audience, privacy/legal, moderation, portal setup, and iOS-native WebView behavior are verified.
-export const FEATUREBASE_FEEDBACK_ENABLED = false;
+// Enabled for the public Tempo portal after owner decisions 1A, 2A, 3B, 4A, 5A, and a Free-plan launch review.
+// The Free plan has no pre-publication moderation, so the in-app and portal notices disclose immediate publication.
+export const FEATUREBASE_FEEDBACK_ENABLED = true;
 
 export type FeaturebaseNavigationAction = 'in-app' | 'external' | 'block';
 

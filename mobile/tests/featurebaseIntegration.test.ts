@@ -49,11 +49,22 @@ test('Featurebase in-app navigation is limited to the exact configured HTTPS ori
   assert.equal(featurebase.isFeaturebasePortalUrl('not a URL', portalUrl), false);
 });
 
-test('Featurebase remains unavailable until the owner confirms a portal URL', () => {
+test('Featurebase is available with the configured Tempo portal URL', () => {
   const featurebase = loadFeaturebase();
-  assert.equal(featurebase.FEATUREBASE_PORTAL_URL, '');
-  assert.equal(featurebase.isFeaturebaseFeedbackAvailable(), false);
-  assert.equal(featurebase.getFeaturebaseNavigationAction('https://portal.example.test', ''), 'block');
+  assert.equal(featurebase.FEATUREBASE_PORTAL_URL, 'https://tempo1.featurebase.app/');
+  assert.equal(featurebase.FEATUREBASE_FEEDBACK_ENABLED, true);
+  assert.equal(featurebase.isFeaturebaseFeedbackAvailable(), true);
+  assert.equal(
+    featurebase.getFeaturebaseNavigationAction('https://tempo1.featurebase.app/p/example', featurebase.FEATUREBASE_PORTAL_URL),
+    'in-app',
+  );
+  assert.equal(
+    featurebase.getFeaturebaseNavigationAction('https://example.com/help', featurebase.FEATUREBASE_PORTAL_URL),
+    'external',
+  );
+  assert.equal(featurebase.getFeaturebaseNavigationAction('https://tempo1.featurebase.app', ''), 'block');
+  assert.equal(featurebase.isFeaturebaseBoardAvailable(true, ''), false);
+  assert.equal(featurebase.isFeaturebaseBoardAvailable(true, 'http://tempo1.featurebase.app/'), false);
 });
 
 test('Featurebase URL policy classifies external HTTP(S) destinations and blocks unsupported schemes', () => {
@@ -142,10 +153,10 @@ test('Featurebase Back returns through WebView history before leaving for Settin
   assert.ok(screen.includes('onPress={handleBack}'));
 });
 
-test('Featurebase entry and route remain unavailable while the launch gate is off', () => {
+test('Featurebase entry and route are available after the owner enables the board', () => {
   const featurebase = loadFeaturebase();
-  assert.equal(featurebase.FEATUREBASE_FEEDBACK_ENABLED, false);
-  assert.equal(featurebase.isFeaturebaseFeedbackAvailable(), false);
+  assert.equal(featurebase.FEATUREBASE_FEEDBACK_ENABLED, true);
+  assert.equal(featurebase.isFeaturebaseFeedbackAvailable(), true);
 
   const settings = read('../src/screens/SettingsScreen.tsx');
   const appRoot = read('../src/app/AppRoot.tsx');
@@ -156,26 +167,28 @@ test('Featurebase entry and route remain unavailable while the launch gate is of
 
   assert.ok(routeStart >= 0, 'AppRoot declares the dedicated route');
   assert.ok(routeEnd > routeStart, 'Featurebase route is bounded before sign-up routing');
-  assert.ok(settings.includes('isFeaturebaseFeedbackAvailable() && onOpenProductFeedback'), 'Settings hides the action while gated off');
-  assert.ok(route.includes('enabled={isFeaturebaseFeedbackAvailable()}'), 'AppRoot passes the hard-off gate to the route');
-  assert.ok(screen.includes('The feedback board is not available yet.'));
+  assert.ok(settings.includes('isFeaturebaseFeedbackAvailable() && onOpenProductFeedback'), 'Settings gates the action on the configured portal');
+  assert.ok(settings.includes('Public board. Anyone can read, vote, post, and comment.'), 'Settings describes the public board and guest actions');
+  assert.ok(route.includes('enabled={isFeaturebaseFeedbackAvailable()}'), 'AppRoot passes the availability gate to the route');
+  assert.ok(screen.includes('The feedback board is not available yet.'), 'misconfiguration still has a safe fallback');
   assert.ok(!screen.includes('private feedback through the existing review flow'));
   const gate = screen.indexOf('if (!isFeaturebaseBoardAvailable(enabled))');
   assert.ok(gate >= 0 && gate < screen.indexOf('<FeaturebasePortal'), 'the screen gate blocks loading the portal');
   assert.ok(appRoot.includes('openFeaturebaseBoardIfAvailable(isFeaturebaseFeedbackAvailable(),'), 'the Settings handler uses the tested route guard');
 });
 
-test('Featurebase route callback stays closed without a configured URL', () => {
+test('Featurebase route callback opens only when the portal is available', () => {
   const featurebase = loadFeaturebase();
   const openedScreens: string[] = [];
-  assert.equal(featurebase.isFeaturebaseBoardAvailable(true), false);
-  assert.equal(featurebase.isFeaturebaseBoardAvailable(true, 'https://portal.example.test/'), true);
+  assert.equal(featurebase.isFeaturebaseBoardAvailable(true), true);
+  assert.equal(featurebase.isFeaturebaseBoardAvailable(true, ''), false);
+  assert.equal(featurebase.isFeaturebaseBoardAvailable(true, 'http://tempo1.featurebase.app/'), false);
   assert.equal(featurebase.openFeaturebaseBoardIfAvailable(
     featurebase.isFeaturebaseFeedbackAvailable(),
     () => openedScreens.push('featurebaseBoard'),
-  ), false);
-  assert.deepEqual(openedScreens, []);
-  assert.equal(featurebase.openFeaturebaseBoardIfAvailable(true, () => openedScreens.push('featurebaseBoard')), true);
+  ), true);
+  assert.deepEqual(openedScreens, ['featurebaseBoard']);
+  assert.equal(featurebase.openFeaturebaseBoardIfAvailable(false, () => openedScreens.push('featurebaseBoard')), false);
   assert.deepEqual(openedScreens, ['featurebaseBoard']);
 
   const appRoot = read('../src/app/AppRoot.tsx');
@@ -185,37 +198,39 @@ test('Featurebase route callback stays closed without a configured URL', () => {
   assert.ok(gate >= 0 && gate < screen.indexOf('<FeaturebasePortal'), 'the screen guard precedes portal mounting');
 });
 
-test('Featurebase notice discloses the 16+ public board data flow before the portal action', () => {
+test('Featurebase notice discloses the public, no-account, unmoderated board before the portal action', () => {
   const screen = read('../src/screens/FeaturebaseBoardScreen.tsx');
   const featurebase = loadFeaturebase();
   const disclosure = screen.indexOf('This board is for Tempo product ideas');
   const continueAction = screen.indexOf('I’m 16 or older');
 
+  assert.ok(screen.includes('Tempo is for people aged 16 and older'));
+  assert.ok(screen.includes('self-attestation, not age verification'));
+  assert.ok(screen.includes('Do not submit account information, work goals, rep or urge details, reflections, health details'));
+  assert.ok(screen.includes('Anyone with the link can read it, vote, post an idea, and comment'));
+  assert.ok(screen.includes('without a Tempo or Featurebase account'));
+  assert.ok(screen.includes('Posts and comments appear immediately'));
+  assert.ok(screen.includes('Tempo does not review them before publication'));
+  assert.ok(screen.includes('may remove them afterward'));
+  assert.ok(screen.includes('may appear in search engines'));
   assert.ok(screen.includes('Tempo does not send your email, account ID'));
-  assert.ok(screen.includes('idea, comment, or vote'));
-  assert.ok(screen.includes('board’s account and guest-action requirements have not been confirmed'));
-  assert.ok(!screen.includes('says sign-up is required to post and vote'));
-  assert.ok(!screen.includes('Guest actions may work without signing in'));
-  assert.ok(screen.includes('visible to anyone who can access it'));
-  assert.ok(screen.includes('search engines'));
+  assert.ok(screen.includes('When you vote, post, or comment, Featurebase receives that action or content directly'));
+  assert.ok(screen.includes('Featurebase may collect your IP address, device/browser/OS details'));
+  assert.ok(screen.includes('marketing/advertising cookies'));
   assert.ok(screen.includes('Featurebase’s Terms say it may use suggestions you submit without restriction or compensation'));
   assert.ok(screen.includes('Deleting your Tempo account does not delete feedback on Featurebase'));
-  assert.ok(screen.includes('IP address'));
-  assert.ok(screen.includes('marketing/advertising cookies'));
-  assert.ok(screen.includes("Read Featurebase's cookie policy"));
-  assert.ok(screen.includes('If Featurebase asks for your email or an account'));
-  assert.ok(screen.includes('Confirm whether posts are held for review before enabling it'));
-  assert.ok(screen.includes('moderation timing is not yet confirmed'));
-  assert.ok(screen.includes('you confirm you are at least 16'));
+  assert.ok(screen.includes('Guest users do not receive replies or status-change notifications'));
+  assert.ok(!screen.includes('requirements have not been confirmed'));
+  assert.ok(!screen.includes('moderation timing is not yet confirmed'));
   assert.ok(disclosure >= 0);
   assert.ok(continueAction > disclosure);
-  assert.ok(screen.includes('work goals, rep or urge reflections, health details'));
   assert.ok(screen.includes('FEATUREBASE_VENDOR_PRIVACY_URL'));
   assert.ok(screen.includes('FEATUREBASE_COOKIE_POLICY_URL'));
   assert.ok(screen.includes('FEATUREBASE_TERMS_URL'));
   assert.ok(screen.includes('onPress={continueToBoard}'));
   assert.ok(screen.includes('backgroundColor: COLORS.ember'));
   assert.ok(screen.includes('{portalOpen ? ('));
+  assert.equal(featurebase.FEATUREBASE_PORTAL_URL, 'https://tempo1.featurebase.app/');
   assert.equal(featurebase.FEATUREBASE_PRIVACY_URL, 'https://focustempo.app/privacy.html');
   assert.equal(featurebase.FEATUREBASE_VENDOR_PRIVACY_URL, 'https://help.featurebase.app/en/articles/4744036-privacy-policy');
   assert.equal(featurebase.FEATUREBASE_COOKIE_POLICY_URL, 'https://help.featurebase.app/en/articles/1850646-cookie-policy');

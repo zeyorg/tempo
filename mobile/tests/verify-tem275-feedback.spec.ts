@@ -37,7 +37,7 @@ test('signed-out Settings shows the sign-in message and the support mailto link 
   await page.getByRole('tab', { name: 'You' }).click();
   await page.getByRole('button', { name: 'Open settings' }).click();
   await expect(page.getByText('How you train', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Share product feedback' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Share product feedback' })).toBeVisible();
 
   const signedOut = page.getByText('Sign in to send feedback', { exact: true });
   await expect(signedOut).toBeVisible({ timeout: 20_000 });
