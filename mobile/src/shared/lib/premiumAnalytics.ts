@@ -2,13 +2,7 @@ import { differenceInCalendarDays, endOfDay, startOfDay, subDays } from 'date-fn
 import { SessionData } from '../types';
 import { getUrgeInsights } from './urgeInsights';
 import { isCountableFocusRep } from './trainingMetrics';
-
-function startOfIsoWeek(time: number): number {
-  const date = startOfDay(new Date(time));
-  const day = date.getDay();
-  const mondayOffset = day === 0 ? 6 : day - 1;
-  return subDays(date, mondayOffset).getTime();
-}
+import { startOfLocalWeek } from './weeklyConsistency';
 
 export interface WeeklyReturnRatePoint {
   weekStart: number;
@@ -19,7 +13,7 @@ export interface WeeklyReturnRatePoint {
 export function aggregateReturnRateByWeek(sessions: SessionData[]): WeeklyReturnRatePoint[] {
   const buckets = new Map<number, SessionData[]>();
   for (const session of sessions) {
-    const weekStart = startOfIsoWeek(session.startTime);
+    const weekStart = startOfLocalWeek(new Date(session.startTime));
     const bucket = buckets.get(weekStart);
     if (bucket) bucket.push(session);
     else buckets.set(weekStart, [session]);

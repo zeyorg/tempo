@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, DevSettings, Linking, Modal, Platform, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, DevSettings, Linking, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, CalendarDays, ChevronRight, CreditCard, Download, FolderKanban, Lightbulb, Pencil, Plus, RotateCcw, Route as RouteIcon, Star, Trash2 } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -22,6 +22,8 @@ import { PremiumSignalIcon } from '../shared/components/PremiumSignal';
 import { ensureRepCategories, findCategoryByName } from '../shared/lib/categories';
 import { formatScheduledRepDays, formatScheduledRepTime, getScheduledRepName, removeScheduledRep, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS as SCHEDULED_INTENSITY_STOPS, type ScheduledRepIntensity } from '../shared/lib/scheduledRep';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
+import { Pill } from '../shared/components/Pill';
+import { ReminderTimeSheet } from '../shared/components/ReminderTimeSheet';
 import { buildDefaultEscapeRoutePatch, getDefaultEscapeRoutes } from '../shared/lib/escapeRoutes';
 import { handleRateTempoPress, openAppStoreReviewPage, shouldShowRateTempoRow } from '../shared/lib/rating';
 import { COLORS } from '../shared/lib/colors';
@@ -32,10 +34,7 @@ import {
   effectiveWeeklyTarget,
   formatReminderTime,
   formatWeeklyTarget,
-  isValidReminderTimeInput,
-  parseReminderTime,
   reminderTimeChanged,
-  reminderTimeOrDefault,
   serializeReminderTime,
   weeklyTargetChanged,
 } from '../shared/lib/trainingSchedule';
@@ -75,23 +74,6 @@ function SettingsLabel({ children, className = '' }: { children: React.ReactNode
   return <StatLabel className={`text-xs text-ink-mute ${className}`}>{children}</StatLabel>;
 }
 
-function Pill<T extends string>({
-  value,
-  active,
-  onPress,
-}: {
-  value: T;
-  active: boolean;
-  onPress: (value: T) => void;
-}) {
-  const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
-  const text = active ? 'text-ember' : 'text-ink-mute';
-  return (
-    <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
-      <Text className={'text-sm font-semibold ' + text}>{value}</Text>
-    </MotionPressable>
-  );
-}
 
 function Toggle({ value, onChange, label, description, disabled = false }: { value: boolean; onChange: (v: boolean) => void; label: string; description?: string; disabled?: boolean }) {
   return (
@@ -204,116 +186,6 @@ function FeedbackForm({ feedbackOwnerId, onSubmitFeedback }: {
         {sending ? 'Sending…' : 'Send feedback'}
       </Button>
     </Card>
-  );
-}
-
-function clockToDate(time: ClockTime): Date {
-  const date = new Date();
-  date.setHours(time.hour, time.minute, 0, 0);
-  return date;
-}
-
-// Native uses the same 15-minute spinner as onboarding. Web types a 24-hour time.
-// Saving never requests notification permission; the Notifications toggle owns that.
-function ReminderTimeSheet({
-  visible,
-  value,
-  onCancel,
-  onSave,
-}: {
-  visible: boolean;
-  value: string | undefined;
-  onCancel: () => void;
-  onSave: (time: ClockTime) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const compact = height < 760;
-  const isWeb = Platform.OS === 'web';
-  const [nativeTime, setNativeTime] = useState(() => clockToDate(reminderTimeOrDefault(value)));
-  const [webText, setWebText] = useState(() => serializeReminderTime(reminderTimeOrDefault(value)));
-
-  useEffect(() => {
-    if (!visible) return;
-    setNativeTime(clockToDate(reminderTimeOrDefault(value)));
-    setWebText(serializeReminderTime(reminderTimeOrDefault(value)));
-  }, [visible, value]);
-
-  const canSave = !isWeb || isValidReminderTimeInput(webText);
-
-  const save = () => {
-    if (!canSave) return;
-    const time = isWeb
-      ? parseReminderTime(webText)
-      : { hour: nativeTime.getHours(), minute: nativeTime.getMinutes() };
-    if (time) onSave(time);
-  };
-
-  return (
-    <DraggableSheet
-      visible={visible}
-      onClose={onCancel}
-      presentInModal
-      zIndex={95}
-      accessibilityLabel="Dismiss reminder time"
-      backdropColor="rgba(20,14,10,0.5)"
-      sheetClassName="rounded-t-3xl border border-rule bg-paper-lift px-5"
-      sheetStyle={{ paddingHorizontal: 20, paddingBottom: Math.max(20, insets.bottom + 12), backgroundColor: COLORS.paperLift, borderColor: COLORS.rule, borderWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}
-      grip={(
-        <View className="mb-2 flex-row items-center justify-between">
-          <MotionPressable
-            testID="reminder-time-cancel"
-            onPress={onCancel}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-            hitSlop={8}
-            className="min-h-11 w-16 justify-center"
-          >
-            <Text className="text-base font-semibold text-ink-mute">Cancel</Text>
-          </MotionPressable>
-          <Text className="text-lg font-bold text-ink">Reminder time</Text>
-          <MotionPressable
-            testID="reminder-time-save"
-            onPress={save}
-            disabled={!canSave}
-            accessibilityRole="button"
-            accessibilityLabel="Save reminder time"
-            accessibilityState={{ disabled: !canSave }}
-            hitSlop={8}
-            className="min-h-11 w-16 items-end justify-center"
-          >
-            <Text className={`text-base font-bold ${canSave ? 'text-ember' : 'text-ink-faint'}`}>Save</Text>
-          </MotionPressable>
-        </View>
-      )}
-    >
-      <View testID="reminder-time-sheet" className="items-center">
-        {isWeb ? (
-          <View className="items-center py-4">
-            <TextField
-              value={webText}
-              onChangeText={setWebText}
-              placeholder="09:00"
-              accessibilityLabel="Reminder time, 24-hour"
-              maxLength={5}
-              className="w-36 text-center"
-            />
-            <Text className="mt-2 text-xs text-ink-mute">24-hour time, in 15-minute steps.</Text>
-          </View>
-        ) : (
-          <DateTimePicker
-            value={nativeTime}
-            mode="time"
-            display="spinner"
-            minuteInterval={15}
-            onChange={(_, next) => {
-              if (next) setNativeTime(next);
-            }}
-            style={{ height: compact ? 144 : 154, alignSelf: 'stretch' }}
-          />
-        )}
-      </View>
-    </DraggableSheet>
   );
 }
 
@@ -1441,7 +1313,7 @@ export function SettingsView({
         visible={reminderTimeOpen}
         value={prefs.trainingTime}
         onCancel={() => setReminderTimeOpen(false)}
-        onSave={saveReminderTime}
+        onSave={time => { if (time) saveReminderTime(time); }}
       />
       <DurationPickerSheet
         visible={customDurationOpen}

@@ -341,13 +341,9 @@ test('AppRoot loads and saves analytics consent and passes the state to Settings
   ]) {
     assert.ok(settingsProps.includes(prop), `Settings receives ${prop}`);
   }
-  const memoStart = appRoot.indexOf('const content = useMemo');
-  const memoEnd = appRoot.indexOf('\n  const isDashboardReady', memoStart);
-  const memo = appRoot.slice(memoStart, memoEnd);
-  const dependencies = memo.slice(memo.lastIndexOf('}, ['));
-  for (const state of ['analyticsConsent', 'analyticsConsentReady', 'analyticsConsentSaving', 'analyticsConsentError', 'analyticsConsentRetryChoice', 'loadAnalyticsConsent', 'updateAnalyticsConsent']) {
-    assert.ok(dependencies.includes(state), `Settings memo refreshes when ${state} changes`);
-  }
+  // Content is recomputed on every render, so Settings sees every consent change.
+  assert.ok(appRoot.includes('const content = (() => {'));
+  assert.ok(!appRoot.includes('const content = useMemo'));
 });
 
 test('AppRoot binds feedback submission to the owner of the Settings form', () => {
@@ -550,9 +546,8 @@ test('challenge auto-seed effect reruns when session history changes', () => {
 
 test('local AppRoot updates stamp profile edit clocks while startup hydration stays raw', () => {
   assert.match(appRoot, /stampLocalProfileEdits\(\s*previous,\s*next,\s*nextSemanticEditTime/);
-  // setUserStateAndRef is the raw setter (it never stamps profile clocks), so
-  // startup hydration may use either raw write.
-  assert.match(appRoot, /setUserState(Raw|AndRef)\(\{ \.\.\.base, repCategories \}\)/);
+  // setUserStateAndRef is the raw setter (it never stamps profile clocks).
+  assert.ok(appRoot.includes('setUserStateAndRef(toAppState(result.loaded));'));
 });
 
 test('unreadable startup state reaches the existing recovery boundary without opening persistence', () => {
@@ -641,8 +636,11 @@ test('failed sign-out cancels its reset before rep rollback; deletion cancels on
   const prepareCatch = signOut.indexOf('catch (error) {', prepare);
   const clear = signOut.indexOf('await writeActiveRep(null);', prepare);
   const prepareFailure = signOut.slice(prepareCatch, clear);
-  assert.ok(prepareFailure.indexOf('await cancelLocalAccountReset()')
-    < prepareFailure.indexOf('await restoreActiveRepAfterFailedAccountExit('));
+  assert.ok(prepareFailure.includes('await rollbackAccountExit()'));
+  const rollback = signOut.slice(signOut.indexOf('const rollbackAccountExit'), signOut.indexOf('};', signOut.indexOf('const rollbackAccountExit')));
+  assert.ok(rollback.indexOf('await cancelLocalAccountReset()') >= 0);
+  assert.ok(rollback.indexOf('await cancelLocalAccountReset()')
+    < rollback.indexOf('await restoreActiveRepAfterFailedAccountExit('));
 
   assert.ok(deletion.includes('await cancelLocalAccountReset(deletionOperationId)'));
   assert.ok(deletion.includes('await restoreActiveRepAfterFailedAccountExit(null, activityId, deactivatedAt, restorePush)'));
@@ -1647,14 +1645,9 @@ test('ordinary local persistence reports failures and retries pending state on f
 });
 
 test('font timeout unlocks both the intro memo and the dashboard pager', () => {
-  const contentStart = appRoot.indexOf('const content = useMemo(');
-  const dependenciesStart = appRoot.indexOf('activeRepGenerationVersion', contentStart);
-  const dependenciesEnd = appRoot.indexOf(']);', dependenciesStart);
-  const dependencies = appRoot.slice(dependenciesStart, dependenciesEnd);
-  assert.ok(contentStart >= 0 && dependenciesStart > contentStart && dependenciesEnd > dependenciesStart);
-  for (const dependency of ['activeSession', 'loading', 'fontsLoaded', 'fontsTimedOut']) {
-    assert.ok(dependencies.includes(dependency), `content memo should depend on ${dependency}`);
-  }
+  // Content is a plain per-render value, so a font timeout re-renders the intro.
+  const content = appRoot.slice(appRoot.indexOf('const content = (() => {'), appRoot.indexOf('const isDashboardReady'));
+  assert.ok(content.includes('ready={!loading && (fontsLoaded || fontsTimedOut)}'));
   assert.match(appRoot, /const isDashboardReady = !loading && \(fontsLoaded \|\| fontsTimedOut\)/);
 });
 
@@ -1869,7 +1862,7 @@ test('recovery and rate actions stop after an account-boundary generation change
   const recoveryDiscard = recovery.slice(recovery.indexOf('const discard ='), recovery.indexOf('return ('));
   const saveRating = appRoot.slice(appRoot.indexOf('const handleSaveRating'), appRoot.indexOf('const handleCompleteShutdown'));
   const rate = appRoot.slice(appRoot.indexOf("if (screen === 'rate' && activeSession)"), appRoot.indexOf('return null;', appRoot.indexOf("if (screen === 'rate' && activeSession)")));
-  const content = appRoot.slice(appRoot.indexOf('const content = useMemo'), appRoot.indexOf('const isDashboardReady'));
+  const content = appRoot.slice(appRoot.indexOf('const content = (() => {'), appRoot.indexOf('const isDashboardReady'));
 
   assert.ok(content.includes('const isCurrentOperation = captureActiveRepOperationGuard();'));
   assert.ok(saveRating.includes('const isCurrentOperation = ratingOperationGuard;'));
@@ -1909,13 +1902,10 @@ test('TEM-306: a device-local sign-out runs the same signed-out transition as a 
 });
 
 test('AppRoot re-renders the Onboarding paywall when RevenueCat plan details arrive', () => {
-  const start = appRoot.indexOf('const content = useMemo(');
-  const depsStart = appRoot.indexOf('activeRepGenerationVersion', start);
-  const depsEnd = appRoot.indexOf(']);', depsStart);
-  const deps = appRoot.slice(depsStart, depsEnd);
-  assert.ok(start >= 0 && depsStart > start && depsEnd > depsStart);
-  assert.ok(deps.includes('revenueCatPlanDetails'));
-  assert.ok(deps.includes('hasPremiumEntitlement'));
+  // Content is a plain per-render value, so new plan details always reach Onboarding.
+  const content = appRoot.slice(appRoot.indexOf('const content = (() => {'), appRoot.indexOf('const isDashboardReady'));
+  assert.ok(content.includes('revenueCatPlanDetails'));
+  assert.ok(content.includes('hasPremiumEntitlement'));
 });
 
 test('owner-bound rating intent commits with the qualifying rep and survives restart', () => {

@@ -1502,3 +1502,11 @@ test('getSessionProgressSignals: a rep saved Returned by override names a Return
   const signals = getSessionProgressSignals(override);
   assert.ok(signals.some(signal => signal.startsWith('Return rep')), `signals: ${signals.join(' | ')}`);
 });
+
+test('getSessionProgressSignals: a completed rep with a valid pause is not clean', () => {
+  const rep = session({
+    outcome: 'completed',
+    pauses: [{ type: 'valid', startTime: Date.now() - 1000, durationSeconds: 30 }],
+  });
+  assert.ok(!getSessionProgressSignals(rep).some(s => s.startsWith('Clean rep')));
+});

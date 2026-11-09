@@ -4,16 +4,20 @@ import { createRevenueCatWebhookHandler } from './handler.ts';
 
 const env = (name: string) => Deno.env.get(name);
 
+/** Service-role client, built per call so a missing secret fails that event only. */
+function adminClient() {
+  const url = env('SUPABASE_URL');
+  const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !serviceRoleKey) throw new Error('Supabase is not configured');
+  return createClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
+
 Deno.serve(createRevenueCatWebhookHandler({
   env,
   reserveSnapshotOrder: async () => {
-    const url = env('SUPABASE_URL');
-    const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
-    if (!url || !serviceRoleKey) throw new Error('Supabase is not configured');
-
-    const admin = createClient(url, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
+    const admin = adminClient();
     const { data, error } = await admin.rpc('reserve_revenuecat_snapshot_order');
     if (error || typeof data !== 'number' || !Number.isSafeInteger(data) || data <= 0) {
       throw new Error('Snapshot order RPC failed');
@@ -21,13 +25,7 @@ Deno.serve(createRevenueCatWebhookHandler({
     return data;
   },
   applyEntitlement: async update => {
-    const url = env('SUPABASE_URL');
-    const serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY');
-    if (!url || !serviceRoleKey) throw new Error('Supabase is not configured');
-
-    const admin = createClient(url, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
+    const admin = adminClient();
     const { data, error } = await admin.rpc('record_revenuecat_entitlement_snapshot', {
       p_user_id: update.userId,
       p_is_active: update.isActive,

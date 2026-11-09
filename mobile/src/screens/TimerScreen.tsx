@@ -37,6 +37,7 @@ import { ConfirmSheet } from '../shared/components/ConfirmSheet';
 import { TextInputSheet } from '../shared/components/TextInputSheet';
 import { PARK_THOUGHT_INPUT } from '../shared/components/textInputSheetInput';
 import { DISPLAY_FONT, TYPE_STYLES } from '../shared/lib/fonts';
+import { liveElapsedSeconds, urgeSecondsLeft, URGE_SURF_SECONDS } from './timerClock';
 import { LeaveMirrorPromptSnapshot, leaveMirrorPromptMessage, liveActivityAfterCorrection, resolveLeaveMirrorCorrection, shouldShowSubSixtyWarning } from '../shared/lib/sessionHelpers';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
@@ -191,18 +192,18 @@ export function TimerView({
   // Resuming mid urge-surf after a kill (TEM-251) should continue the real
   // countdown, not restart the full 30s -- seed from how long the urge pause
   // had already been open when the app died.
-  const [urgeLeft, setUrgeLeft] = useState(() => {
-    if (resumeState?.repState === 'urge' && resumeState.pauseStart !== null) {
-      return Math.max(0, 30 - Math.floor(elapsedSinceClamped(resumeState.pauseStart) / 1000));
-    }
-    return 30;
-  });
+  const [, setUrgeTick] = useState(0);
   // Cold-resuming into an urge surf whose 30s window already elapsed while
-  // the app was dead (urgeLeft seeded to 0 above) must not replay the
-  // surf-complete haptic as if it just finished live -- mirrors
-  // targetReached's identical already-fired guard for the same class of
-  // cold-resume replay bug (F-040 there, F-067 here).
-  const [surfCompleteFired, setSurfCompleteFired] = useState(() => urgeLeft === 0);
+  // the app was dead must not replay the surf-complete haptic as if it just
+  // finished live -- mirrors targetReached's identical already-fired guard for
+  // the same class of cold-resume replay bug (F-040 there, F-067 here).
+  const [surfCompleteFired, setSurfCompleteFired] = useState(() => state === 'urge' && urgeSecondsLeft(pauseStart) === 0);
+  // Derived from pauseStart on every render (the 1s tick below only forces a
+  // re-render), so a backgrounded interval can't freeze the countdown. Once the
+  // surf has completed, keep it at 0 so a backward clock step cannot restart it.
+  const urgeLeft = state === 'urge'
+    ? (surfCompleteFired ? 0 : urgeSecondsLeft(pauseStart))
+    : URGE_SURF_SECONDS;
   // Only for a genuinely new rep -- durationSeconds is only ever nonzero when
   // resuming one already in progress (e.g. backing out of Rate Session), and
   // that resume should land straight on the running timer, not replay the intro.
@@ -705,6 +706,39 @@ export function TimerView({
   // "once per rep" guard holds across a resume too, not just one mount (F-042).
   const leaveStartRef = useRef<number | null>(resumeState?.leaveStart ?? null);
   const leaveMirrorShownRef = useRef(resumeState?.leaveMirrorShown ?? false);
+  // One reconciliation for both the live foreground event and a cold resume
+  // after a kill mid-leave (F-039): clear the evidence, then offer the
+  // once-per-rep "did an urge pull you away?" prompt if it still applies.
+  const reconcileLeave = (leaveStartMs: number, canPrompt: boolean) => {
+    const returnedAt = Date.now();
+    const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartMs, returnedAt) / 1000);
+    leaveStartRef.current = null;
+    persistLatestSnapshot({ leaveStart: null });
+    if (!canPrompt) return;
+    if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
+    if (leaveMirrorShownRef.current) return;
+    leaveMirrorShownRef.current = true;
+    // Persisted immediately (F-042): the "once per rep" guard must survive
+    // a resume, not just this mount.
+    persistLatestSnapshot({ leaveMirrorShown: true });
+    const elapsedAtReturn = Math.floor(
+      (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
+    );
+    const prompt: LeaveMirrorPromptSnapshot = {
+      leaveStartMs,
+      awaySeconds,
+      elapsedAtReturn,
+      consumed: false,
+    };
+    Alert.alert(
+      'You returned to the rep',
+      leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
+      ],
+    );
+  };
   useEffect(() => {
     // Web's Alert.alert with multiple buttons is unreliable (the "Log it"
     // callback may never fire), and isDeviceLocked() always reports false
@@ -771,34 +805,9 @@ export function TimerView({
       if (isRecovery) return;
       const leaveStartMs = leaveStartRef.current;
       if (leaveStartMs === null) return;
-      const returnedAt = Date.now();
-      const awaySeconds = Math.floor(elapsedSinceClamped(leaveStartMs, returnedAt) / 1000);
-      leaveStartRef.current = null;
-      persistLatestSnapshot({ leaveStart: null });
-      if (handledByPendingAction) return;
-      if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
-      if (leaveMirrorShownRef.current) return;
-      if (stateRef.current === 'urge' || stateRef.current === 'leave') return;
-      leaveMirrorShownRef.current = true;
-      // Persisted immediately (F-042): the "once per rep" guard must survive
-      // a resume, not just this mount.
-      persistLatestSnapshot({ leaveMirrorShown: true });
-      const elapsedAtReturn = Math.floor(
-        (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-      );
-      const prompt: LeaveMirrorPromptSnapshot = {
+      reconcileLeave(
         leaveStartMs,
-        awaySeconds,
-        elapsedAtReturn,
-        consumed: false,
-      };
-      Alert.alert(
-        'You returned to the rep',
-        leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
-        [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
-        ],
+        !handledByPendingAction && stateRef.current !== 'urge' && stateRef.current !== 'leave',
       );
     };
 
@@ -816,38 +825,13 @@ export function TimerView({
     if (Platform.OS === 'web' || isRecovery) return;
     const leaveStart = resumeState?.leaveStart;
     if (leaveStart == null) return;
-    const returnedAt = Date.now();
-    const awaySeconds = Math.floor(elapsedSinceClamped(leaveStart, returnedAt) / 1000);
-    leaveStartRef.current = null;
-    persistLatestSnapshot({ leaveStart: null });
-    if (awaySeconds < LEAVE_MIRROR_MIN_AWAY_SECONDS) return;
-    if (leaveMirrorShownRef.current) return;
-    if (resumeState?.repState !== 'running') return;
-    leaveMirrorShownRef.current = true;
-    persistLatestSnapshot({ leaveMirrorShown: true });
-    const elapsedAtReturn = Math.floor(
-      (accumulatedMsRef.current + elapsedSinceClamped(runStartRef.current ?? returnedAt, returnedAt)) / 1000,
-    );
-    const prompt: LeaveMirrorPromptSnapshot = {
-      leaveStartMs: leaveStart,
-      awaySeconds,
-      elapsedAtReturn,
-      consumed: false,
-    };
-    Alert.alert(
-      'You returned to the rep',
-      leaveMirrorPromptMessage(awaySeconds, elapsedAtReturn, targetMinutesRef.current * 60),
-      [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Log it', onPress: () => latestActionsRef.current.logPastUrge(prompt) },
-      ],
-    );
+    reconcileLeave(leaveStart, resumeState?.repState === 'running');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (state !== 'urge') return;
-    const id = setInterval(() => setUrgeLeft(v => Math.max(0, v - 1)), 1000);
+    const id = setInterval(() => setUrgeTick(t => t + 1), 1000);
     return () => clearInterval(id);
   }, [state]);
 
@@ -940,15 +924,17 @@ export function TimerView({
     void idleNudgeCoordinatorRef.current?.setMounted(false);
     fireHaptic('complete');
     const isUrge = state === 'urge';
+    // `elapsed` lags up to 1s behind the clock; a 60.7s rep must save as 60.
+    const finalElapsed = liveElapsedSeconds(accumulatedMsRef.current, runStartRef.current);
     onFinish(
-      elapsed,
+      finalElapsed,
       pauseStart
         ? [
             ...pauses,
             buildPauseBlock({
               type: isUrge ? 'urge' : 'valid',
               startTime: pauseStart,
-              elapsed,
+              elapsed: finalElapsed,
               category: selectedCategory,
             }),
           ]
@@ -1020,7 +1006,6 @@ export function TimerView({
     }
     setState('running');
     setPauseStart(null);
-    setUrgeLeft(30);
     setSelectedCategory(null);
     fireHaptic('return');
     if (reduceMotion) {
@@ -1065,7 +1050,6 @@ export function TimerView({
     setPauseStart(Date.now());
     pauseConsumedRef.current = false;
     setSelectedCategory(null);
-    setUrgeLeft(30);
     setSurfCompleteFired(false);
     setState('urge');
     track('urge_surf_started');
@@ -1159,7 +1143,10 @@ export function TimerView({
   // TEM-54: replaced window.confirm with in-app sheet
   // TEM-141: first tap at <60s shows inline warning; second tap (or ≥60s) opens the sheet
   const confirmEarlyFinish = () => {
-    if (shouldShowSubSixtyWarning(elapsed, isRecovery, showSubSixtyWarning)) {
+    // Use live time here too, or the warning can say "under 60s" for a rep
+    // that finish() saves as exactly 60.
+    const liveElapsed = liveElapsedSeconds(accumulatedMsRef.current, runStartRef.current);
+    if (shouldShowSubSixtyWarning(liveElapsed, isRecovery, showSubSixtyWarning)) {
       setShowSubSixtyWarning(true);
     } else {
       setShowSubSixtyWarning(false);

@@ -4,6 +4,7 @@ import { UserState } from '../src/shared/types';
 import {
   ACCOUNT_RESET_PENDING_KEY,
   createUserStateStore,
+  LOCAL_RECOVERY_PENDING_KEY,
   USER_STATE_KEY,
   USER_STATE_QUARANTINE_KEY,
 } from '../src/storage/userStateStore';
@@ -181,3 +182,35 @@ for (const failure of ['write', 'marker-removal'] as const) {
     assert.deepStrictEqual(restarted, { state: previous, ownerId: null });
   });
 }
+
+test('a failed first storage read at launch shows the unreadable boundary, not a silent empty state', async () => {
+  const backend = memoryBackend();
+  await createUserStateStore(backend).save({ ...freshState, onboardingComplete: true }, 'owner-a');
+  const saved = backend.values.get(USER_STATE_KEY);
+  let reads = 0;
+  const store = createUserStateStore({
+    ...backend,
+    getItem: async (key: string) => {
+      if (reads++ === 0) throw new Error('storage unavailable');
+      return backend.getItem(key);
+    },
+  });
+  const barrier = createPersistenceBarrier();
+
+  const result = await hydrateUserStateForApp(() => store.load(), barrier);
+
+  assert.strictEqual(result.status, 'unreadable');
+  assert.strictEqual(barrier.hasLoadSucceeded(), false);
+  assert.strictEqual(await barrier.run(() => store.save(freshState)), false);
+  assert.strictEqual(backend.values.get(USER_STATE_KEY), saved);
+});
+
+test('a pending local recovery at launch shows the unreadable boundary, not a silent empty state', async () => {
+  const backend = memoryBackend({ [LOCAL_RECOVERY_PENDING_KEY]: 'marker' });
+  const barrier = createPersistenceBarrier();
+
+  const result = await hydrateUserStateForApp(() => createUserStateStore(backend).load(), barrier);
+
+  assert.strictEqual(result.status, 'unreadable');
+  assert.strictEqual(barrier.hasLoadSucceeded(), false);
+});

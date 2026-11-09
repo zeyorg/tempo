@@ -3,7 +3,7 @@ import path from 'path';
 import ts from 'typescript';
 import { createPersistenceBarrier } from '../src/shared/lib/persistenceBarrier';
 import { decideRepSavePublication, mergeRepSave } from '../src/shared/lib/repSaveMerge';
-import { getRepStatus, guardCleanOutcome, refusedCleanFallback } from '../src/shared/lib/trainingMetrics';
+import { getRepStatus, guardCleanOutcome, isCountableFocusRep, refusedCleanFallback } from '../src/shared/lib/trainingMetrics';
 import { getTodaySummary } from '../src/shared/lib/todaySummary';
 
 // Drives the real handleSaveRating from AppRoot.tsx against the real persistence barrier.
@@ -66,6 +66,7 @@ export function createRepSaveHarness(options: { writes?: WriteOutcome[]; conflic
     guardCleanOutcome,
     refusedCleanFallback,
     getRepStatus,
+    isCountableFocusRep,
     persistenceBarrierRef: { current: barrier },
     decideRepSavePublication,
     mergeRepSave,

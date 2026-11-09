@@ -8,6 +8,8 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type 
 import { AntDesign } from '@expo/vector-icons';
 import { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } from 'expo-apple-authentication';
 import { DISPLAY_FONT } from '../shared/lib/fonts';
+import { runEmailSubmit } from '../shared/lib/email';
+import { signInWithAppleNative } from '../supabase/auth';
 import {
   Canvas,
   LinearGradient,
@@ -19,6 +21,34 @@ import {
   type SkPaint,
   type SkPath,
 } from '@shopify/react-native-skia';
+
+// Apple button handler shared by Sign In and Sign Up. The guard ref blocks a
+// second tap before the loading state renders; a thrown error (network, native
+// module) shows a message instead of an unhandled rejection.
+export function runAppleSignIn({
+  guard,
+  setLoading,
+  setError,
+  onSuccess,
+}: {
+  guard: { current: boolean };
+  setLoading: (loading: boolean) => void;
+  setError: (message: string | null) => void;
+  onSuccess: () => void | Promise<void>;
+}): Promise<boolean> {
+  setError(null);
+  return runEmailSubmit({
+    guard,
+    setLoading,
+    operation: async () => {
+      // Dismissing Apple's sheet is not an error.
+      const result = await signInWithAppleNative();
+      if (result.ok) await onSuccess();
+      else if (!result.cancelled) setError(result.message);
+    },
+    onUnexpectedError: () => setError('Could not sign in with Apple. Check your connection and try again.'),
+  });
+}
 
 export type ResponsiveBreakpoint = 'compact' | 'medium' | 'expanded';
 

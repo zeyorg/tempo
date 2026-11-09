@@ -4,6 +4,7 @@ import ts from 'typescript';
 import type { PauseBlock } from '../src/shared/types';
 
 const Module = require('module');
+const alertCalls: unknown[][] = [];
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
@@ -91,12 +92,13 @@ Module._load = function rateSessionTestLoad(request: string, parent: any, isMain
   if (parent?.filename && path.resolve(parent.filename) === rateSessionPath) {
     const stubs: Record<string, unknown> = {
       react: ReactShim,
-      'react-native': { Text: 'Text', View: 'View', Keyboard: { dismiss: () => {} } },
+      'react-native': { Text: 'Text', View: 'View', Keyboard: { dismiss: () => {} }, Alert: { alert: (...args: unknown[]) => { alertCalls.push(args); } } },
       'react-native-reanimated': reanimatedStub,
       'lucide-react-native': iconStubs,
       '../components': componentStubs,
       '../shared/components/MotionPressable': { MotionPressable: 'MotionPressable' },
       '../shared/components/ConfirmSheet': { ConfirmSheet: 'ConfirmSheet' },
+      '../shared/components/Pill': { Pill: 'Pill' },
       '../shared/lib/motion': { motion: { duration: { standard: 200 } }, useReducedMotionPreference: () => false },
       '../shared/lib/colors': { COLORS: colorStubs },
       '../shared/lib/escapeRoutes': { orderEscapeRoutesForPicker: () => ({ usual: [], more: [] }) },
@@ -397,7 +399,8 @@ test('terminal save refusal disables save and gives a safe support path', async 
   assert.equal(saves, 1);
 });
 
-test('a refused save re-enables Save, and the next tap submits exactly once more', async () => {
+test('a refused save re-enables Save without a duplicate alert, and the next tap submits exactly once more', async () => {
+  alertCalls.length = 0;
   let saves = 0;
   const mount = mountRateSession({
     activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
@@ -410,10 +413,52 @@ test('a refused save re-enables Save, and the next tap submits exactly once more
   await Promise.resolve();
   mount.render();
   assert.equal(saves, 1);
+  assert.equal(alertCalls.length, 0, 'AppRoot owns the save-failure message');
   const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
   assert.equal(save.props.disabled, false);
   save.props.onPress();
   assert.equal(saves, 2);
+});
+
+test('a saved-but-unpublished result does not alert or invite a retry', async () => {
+  alertCalls.length = 0;
+  let saves = 0;
+  const mount = mountRateSession({
+    activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
+    onSave: () => { saves++; return Promise.resolve('saved-stopped'); },
+    onBack: () => {},
+    onDiscardRep: () => {},
+  });
+  saveLiveRep(mount);
+  await Promise.resolve();
+  await Promise.resolve();
+  mount.render();
+  assert.equal(saves, 1);
+  assert.equal(alertCalls.length, 0);
+  const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
+  assert.equal(save.props.disabled, true, 'a durable save must not be submitted again');
+  save.props.onPress();
+  assert.equal(saves, 1);
+});
+
+test('a thrown save shows one alert and re-enables Save', async () => {
+  alertCalls.length = 0;
+  let saves = 0;
+  const mount = mountRateSession({
+    activeSession: { mode: 'Focus', durationSeconds: 600, pauses: [] },
+    onSave: () => { saves++; return Promise.reject(new Error('boom')); },
+    onBack: () => {},
+    onDiscardRep: () => {},
+  });
+  saveLiveRep(mount);
+  await Promise.resolve();
+  await Promise.resolve();
+  mount.render();
+  assert.equal(saves, 1);
+  assert.equal(alertCalls.length, 1);
+  assert.match(String(alertCalls[0][0]), /Couldn't save this rep/);
+  const save = findElement(mount.tree, node => node.type === 'Button' && containsText(node.props?.children, 'Save Rep'));
+  assert.equal(save.props.disabled, false);
 });
 
 test('trimming a live rep moves the unrecorded-return fallback to the trimmed end before saving', () => {

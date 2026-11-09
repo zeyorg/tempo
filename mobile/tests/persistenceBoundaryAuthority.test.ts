@@ -16,6 +16,7 @@ import type { PlannedRep, UserState } from '../src/shared/types';
 import { createCloudSyncAuthorization, isCurrentAuthorizedUser } from '../src/supabase/cloudSyncAuthorization';
 import { awaitPendingPlanSaves } from '../src/shared/lib/pendingPlanSaves';
 import { mergeState } from '../src/supabase/merge';
+import { appRootModuleFunction } from './appRootModuleFunctions';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
@@ -268,6 +269,11 @@ function createAccountHarness() {
     schedulePersistenceRetry,
     saveUserState,
     archiveUserStateSnapshot: (state: UserState, owner: Owner) => store.archiveSnapshot(state, owner),
+    persistAdoptionUntilStable: appRootModuleFunction('persistAdoptionUntilStable', {
+      ADOPTION_ATTEMPTS: 5,
+      saveUserState,
+      archiveUserStateSnapshot: (state: UserState, owner: Owner) => store.archiveSnapshot(state, owner),
+    }),
     resetAchievementUnlockTracking: () => {},
     resetAnalyticsIdentity: () => {},
     reconcileNotificationsAfterAccountReplace: () => {},

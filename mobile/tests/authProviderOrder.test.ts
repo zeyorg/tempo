@@ -21,8 +21,8 @@ test('sign in and sign up render no Google provider', () => {
 });
 
 test('sign in and sign up never reference signInWithGoogleNative', () => {
-  for (const source of [signIn, signUp]) {
-    assert.match(source, /signInWithAppleNative\(/);
+  assert.match(authShared, /signInWithAppleNative\(/);
+  for (const source of [signIn, signUp, authShared]) {
     assert.doesNotMatch(source, /signInWithGoogleNative/);
   }
 });
@@ -53,13 +53,14 @@ test('the native Apple button uses SIGN_IN on sign in and SIGN_UP on sign up', (
 });
 
 test('a cancelled Apple outcome shows no error on sign in and sign up', () => {
+  const start = authShared.indexOf('export function runAppleSignIn');
+  const body = authShared.slice(start, authShared.indexOf('export type ResponsiveBreakpoint', start));
+  assert.match(body, /signInWithAppleNative\(\)/, 'Apple tap must call signInWithAppleNative');
+  assert.match(body, /if \(!result\.cancelled\)\s*setError\(result\.message\);/, 'a cancelled outcome must not set an error');
+  assert.match(body, /onUnexpectedError:/, 'a thrown Apple sign-in must show an error');
   for (const [name, source] of screens) {
-    const start = source.indexOf('const handleOAuth');
-    const end = source.indexOf('} finally {', start);
-    assert.ok(start >= 0 && end > start, `${name}: Apple handler must exist`);
-    const body = source.slice(start, end);
-    assert.match(body, /signInWithAppleNative\(\)/, `${name}: Apple tap must call signInWithAppleNative`);
-    assert.match(body, /if \(!result\.cancelled\)\s*setError\(result\.message\);/, `${name}: a cancelled outcome must not set an error`);
+    const handler = source.slice(source.indexOf('const handleOAuth'));
+    assert.match(handler, /runAppleSignIn\(\{ guard: oauthLoadingRef/, `${name}: Apple tap must use the shared handler`);
   }
 });
 

@@ -316,3 +316,40 @@ test('TEM-285 account-boundary endpoint requires a permanent JWT and scopes curr
   assert.match(restoreRowPath, /row\.device_id !== deviceId/);
   assert.match(restoreRowPath, /row\.device_id !== null/);
 });
+
+test('registration rate-limits by the verified account and never overwrites another account\'s activity', () => {
+  const endpoint = fs.readFileSync(
+    path.join(__dirname, '../supabase/functions/register-live-activity-push/index.ts'),
+    'utf8',
+  );
+  const throttle = endpoint.slice(endpoint.indexOf('// 3. Throttle'), endpoint.indexOf('// 4. Ownership'));
+  assert.match(throttle, /\.eq\("user_id", user\.id\)/);
+  assert.doesNotMatch(throttle, /\.eq\("device_id"/);
+
+  const write = endpoint.slice(endpoint.indexOf('// 4. Ownership'));
+  assert.doesNotMatch(write, /\.upsert\(/);
+  assert.match(write, /\.select\("user_id"\)\s*\.eq\("activity_id", reg\.activityId\)\s*\.maybeSingle\(\)/);
+  assert.match(write, /existing && existing\.user_id !== user\.id\) \{\s*return json\(\{ error: "activity belongs to another account" \}, 409\)/);
+  assert.match(write, /\.update\(row\)\s*\.eq\("activity_id", reg\.activityId\)\s*\.eq\("user_id", user\.id\)/);
+  assert.match(write, /error\?\.code === "23505"/);
+});
+
+test('legacy null-device deactivation only touches the caller\'s own row', () => {
+  const endpoint = fs.readFileSync(
+    path.join(__dirname, '../supabase/functions/deactivate-live-activity-push/index.ts'),
+    'utf8',
+  );
+  const legacyRowPath = endpoint.slice(
+    endpoint.indexOf('// Before device_id was added'),
+    endpoint.indexOf('if (legacyUpdateError)'),
+  );
+  assert.match(legacyRowPath, /\.is\("device_id", null\)\s*\.eq\("user_id", data\.user\.id\)/);
+});
+
+test('registration rejects anonymous users like deactivation does', () => {
+  const endpoint = fs.readFileSync(
+    path.join(__dirname, '../supabase/functions/register-live-activity-push/index.ts'),
+    'utf8',
+  );
+  assert.match(endpoint, /userError \|\| !user \|\| user\.is_anonymous/);
+});

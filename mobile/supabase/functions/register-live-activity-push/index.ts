@@ -47,7 +47,7 @@ Deno.serve(async (req: Request) => {
     authHeader.replace("Bearer ", ""),
   );
   const user = userData?.user;
-  if (userError || !user) {
+  if (userError || !user || user.is_anonymous) {
     return json({ error: "unauthorized" }, 401);
   }
 
@@ -66,13 +66,15 @@ Deno.serve(async (req: Request) => {
   }
   const reg = validated.value;
 
-  // 3. Throttle: cap how many registrations one device can create per window,
+  // 3. Throttle: cap how many registrations one account can create per window,
   //    so a compromised or looping client cannot grow the table without bound.
+  //    Counted by the verified user id: device_id comes from the request body,
+  //    so a caller could rotate it to dodge a per-device cap.
   const windowStart = new Date(Date.now() - REGISTRATION_LIMITS.RATE_LIMIT_WINDOW_MS).toISOString();
   const { count, error: countError } = await admin
     .from("live_activity_push_tokens")
     .select("activity_id", { count: "exact", head: true })
-    .eq("device_id", reg.deviceId)
+    .eq("user_id", user.id)
     .gte("created_at", windowStart);
 
   if (countError) {
@@ -82,8 +84,23 @@ Deno.serve(async (req: Request) => {
     return json({ error: "too many registrations" }, 429);
   }
 
-  const { error } = await admin.from("live_activity_push_tokens").upsert({
-    activity_id: reg.activityId,
+  // 4. Ownership: activity_id is the primary key and the write runs as the
+  //    service role, so a blind upsert would let one account overwrite another
+  //    account's row (push token, target, owner) just by reusing its id.
+  //    Only the same owner may replace an existing row.
+  const { data: existing, error: lookupError } = await admin
+    .from("live_activity_push_tokens")
+    .select("user_id")
+    .eq("activity_id", reg.activityId)
+    .maybeSingle();
+  if (lookupError) {
+    return json({ error: lookupError.message }, 500);
+  }
+  if (existing && existing.user_id !== user.id) {
+    return json({ error: "activity belongs to another account" }, 409);
+  }
+
+  const row = {
     // From the verified JWT, never the body. This is also what lets the sender
     // order signed-in rows ahead of any anonymous leftovers.
     user_id: user.id,
@@ -95,8 +112,24 @@ Deno.serve(async (req: Request) => {
     target_at: reg.targetAt.toISOString(),
     sent_at: null,
     apns_status: null,
-  });
+  };
+  // The owner filter on the update repeats the check in the database, so a row
+  // that changed hands between the lookup and the write is still not touched.
+  // A plain insert on a fresh id fails on the primary key if another account
+  // claimed it meanwhile, instead of overwriting it.
+  const { error } = existing
+    ? await admin
+      .from("live_activity_push_tokens")
+      .update(row)
+      .eq("activity_id", reg.activityId)
+      .eq("user_id", user.id)
+    : await admin
+      .from("live_activity_push_tokens")
+      .insert({ activity_id: reg.activityId, ...row });
 
+  if (error?.code === "23505") {
+    return json({ error: "activity belongs to another account" }, 409);
+  }
   if (error) {
     return json({ error: error.message }, 500);
   }

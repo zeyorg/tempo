@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Text, View } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { Alert, Keyboard, Text, View } from 'react-native';
 import { ArrowLeft, BookmarkPlus, Check, Minus, Pencil, Plus } from 'lucide-react-native';
 import { Button, Card, IconButton, Screen, StatLabel, TextField } from '../components';
 import { DEFAULT_URGE_CATEGORIES, REFLECTION_TAGS } from '../shared/constants/session';
@@ -20,40 +19,14 @@ import {
 import { didSessionGoOverTarget, escapeRouteToUnloggedEscape } from '../shared/lib/sessionHelpers';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { ConfirmSheet } from '../shared/components/ConfirmSheet';
+import { Pill } from '../shared/components/Pill';
 import { canSaveAsClean, canSelectClean, getRateComebackLine, hasRateReturn, refusedCleanFallback } from '../shared/lib/trainingMetrics';
 import { buildRecoveredReturnPauses } from '../shared/lib/activeRepPersistence';
 import { deriveLiveRepOutcome } from '../shared/lib/activeRepLifecycle';
 import { orderEscapeRoutesForPicker } from '../shared/lib/escapeRoutes';
-import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { COLORS } from '../shared/lib/colors';
 import { canDiscardRateRep } from '../shared/lib/rateDiscard';
 
-function Pill<T extends string>({ value, label, active, onPress }: { value: T; label?: string; active: boolean; onPress: (value: T) => void }) {
-  const reduceMotion = useReducedMotionPreference();
-  const selScale = useSharedValue(1);
-  useEffect(() => {
-    if (active) {
-      if (reduceMotion) {
-        selScale.value = 1;
-        return;
-      }
-      selScale.value = withSequence(
-        withSpring(1.04, { damping: 10, stiffness: 300 }),
-        withTiming(1, { duration: motion.duration.standard }),
-      );
-    }
-  }, [active, reduceMotion, selScale]);
-  const selStyle = useAnimatedStyle(() => ({ transform: [{ scale: selScale.value }] }));
-  const box = active ? 'border-ember bg-ember/15' : 'border-rule bg-paper-lift';
-  const text = active ? 'text-ember' : 'text-ink-mute';
-  return (
-    <Animated.View style={selStyle}>
-      <MotionPressable onPress={() => onPress(value)} accessibilityRole="button" accessibilityState={{ selected: active }} className={'rounded-lg border px-3 py-2 ' + box}>
-        <Text className={'text-sm font-semibold ' + text}>{label || value}</Text>
-      </MotionPressable>
-    </Animated.View>
-  );
-}
 
 
 export function RateSession({
@@ -83,7 +56,7 @@ export function RateSession({
       targetDurationMinutes?: number;
       category?: string;
     },
-  ) => void | boolean | 'blocked' | Promise<void | boolean | 'blocked'>;
+  ) => void | boolean | 'blocked' | 'saved-stopped' | Promise<void | boolean | 'blocked' | 'saved-stopped'>;
   onBack: () => void;
   onDiscardRep: () => void;
   urgeCategories?: string[];
@@ -363,12 +336,17 @@ export function RateSession({
         setSubmitting(false);
         return;
       }
+      // A false result means the write did not persist; AppRoot owns that message.
+      // 'saved-stopped' means the rep is durable but publication stopped, so leave
+      // the screen in its saving state instead of inviting a duplicate retry.
       if (saved !== false) return;
       submittedRef.current = false;
       setSubmitting(false);
-    }, () => {
+    }, error => {
+      console.warn('[tempo] rep save failed', error);
       submittedRef.current = false;
       setSubmitting(false);
+      Alert.alert("Couldn't save this rep. Try again.");
     });
   };
 
@@ -717,10 +695,7 @@ export function RateSession({
                 <Text className="text-xs text-ink-faint">{urgePauses.length} logged</Text>
               </View>
               {urgePauses.map((p, idx) => {
-                const elapsed = p.pausedAtElapsedSeconds ?? 0;
-                const m = Math.floor(elapsed / 60);
-                const s = elapsed % 60;
-                const label = m > 0 ? `${m}m ${s}s` : `${s}s`;
+                const label = formatDuration(p.pausedAtElapsedSeconds ?? 0);
                 const edit = pauseEdits[p.startTime] || {};
                 return (
                   <View
@@ -836,9 +811,7 @@ export function RateSession({
           </View>
           <View className="rounded-lg border border-rule bg-paper-lift px-3 py-1">
             {activeSession.parkedThoughts.map((pt, idx) => {
-              const m = Math.floor(pt.capturedAtSeconds / 60);
-              const s = pt.capturedAtSeconds % 60;
-              const timeLabel = m > 0 ? `${m}m ${s}s` : `${s}s`;
+              const timeLabel = formatDuration(pt.capturedAtSeconds);
               const last = idx === activeSession.parkedThoughts!.length - 1;
               return (
                 <View key={idx} className={`py-3 ${last ? '' : 'border-b border-rule'}`}>

@@ -11,7 +11,6 @@ import { StaminaRing } from '../shared/components/StaminaRing';
 import { formatDurationLabel, todayKey, todayKeyFromTime } from '../shared/lib/dateTime';
 import { getQuickRepDefaults, getRecommendedSession, SessionRecommendation } from '../shared/lib/recommendation';
 import { getTodaySummary } from '../shared/lib/todaySummary';
-import { getUrgeCount, isCountableFocusRep } from '../shared/lib/trainingMetrics';
 import { getWeeklyConsistency } from '../shared/lib/weeklyConsistency';
 import { ActiveChallengeView, getActiveChallengeViews } from '../shared/lib/challenges';
 import { getDailyCapacityRemaining, getDailyCapacityPoints, calculateDailyLoad } from '../shared/lib/load';
@@ -25,7 +24,7 @@ import { PaywallPlan } from '../shared/constants/paywall';
 import { type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
 import { DISPLAY_FONT, DISPLAY_FONT_BOLD, TYPE_STYLES } from '../shared/lib/fonts';
 import { formatScheduledRepDays, formatScheduledRepTime, getDueScheduledRep, getScheduledRepModeLabel, isScheduledRepDueNow, withScheduledRepWeekdayStarts, SCHEDULED_REP_DAY_LABELS, SCHEDULED_REP_INTENSITY_STOPS, type ScheduledRepIntensity, sortScheduledReps } from '../shared/lib/scheduledRep';
-import { ScheduledRep, SessionData, SessionMode, UserState } from '../shared/types';
+import { ScheduledRep, SessionMode, UserState } from '../shared/types';
 import { MotionPressable } from '../shared/components/MotionPressable';
 import { DurationPickerSheet } from '../shared/components/DurationPickerSheet';
 import { TempoLogo } from '../shared/components/TempoLogo';
@@ -88,32 +87,6 @@ const dashboardStyles = StyleSheet.create({
     elevation: 4,
   },
 });
-
-function getDashboardTodayStats(sessions: SessionData[]) {
-  const currentDayKey = todayKey();
-  const todaysSessions = sessions.filter(session => todayKeyFromTime(session.startTime) === currentDayKey);
-  const todayFocusMinutes = todaysSessions
-    .filter(session => !session.isEmergencyUrge && session.mode !== 'Recovery')
-    .reduce((sum, session) => sum + Math.round((session.durationSeconds || 0) / 60), 0);
-  // Gated by isCountableFocusRep (F-098) so this agrees with the sibling
-  // reps/returns numbers in the same TodaySummaryStrip, which already come
-  // from getTodaySummary's countable-rep filter -- otherwise a sub-60s
-  // (non-emergency, non-Recovery) aborted rep with an urge pause could show
-  // "0 reps · 0 returns · 1 urge" for a rep the app's own "sub-60s reps do
-  // not count" convention says doesn't exist yet.
-  // Uses the canonical getUrgeCount helper instead of hand-rolling the pause
-  // filter, matching LogScreen/RepCard/achievements.ts/personalBests.ts/
-  // progressTrend.ts/urgeInsights.ts.
-  const todayUrges = todaysSessions.reduce((sum, session) => {
-    if (!isCountableFocusRep(session)) return sum;
-    return sum + getUrgeCount(session);
-  }, 0);
-  const lastRep = [...todaysSessions]
-    .filter(session => !session.isEmergencyUrge)
-    .sort((a, b) => b.startTime - a.startTime)[0];
-
-  return { todayFocusMinutes, todayUrges, lastRep };
-}
 
 function getRecoveryActionReason(recommendation: SessionRecommendation) {
   const why = recommendation.why || recommendation.reason;
@@ -198,7 +171,6 @@ export function Dashboard({
       capacityRemaining,
       dailyCap,
       ptsRemaining: Math.max(0, Math.round(dailyCap - calculateDailyLoad(sessions))),
-      dashboardTodayStats: getDashboardTodayStats(sessions),
     };
     // dayKey is a dependency, not an input: every value here is scoped to
     // "today", so the memo must rebuild when the local calendar day rolls over
@@ -213,13 +185,10 @@ export function Dashboard({
     capacityRemaining,
     dailyCap,
     ptsRemaining,
-    dashboardTodayStats,
   } = sessionAnalytics;
   const tankCapacityFill = getFocusTankCapacityFill(capacityRemaining);
   const tomorrow = userState.tomorrowsTask;
   const showTomorrow = tomorrow && tomorrow.shutdownDate < todayKey();
-
-  const { todayUrges } = dashboardTodayStats;
 
   // First-run state: onboarding done, no sessions yet, first real return not yet earned.
   const isFirstRun = userState.onboardingComplete &&
@@ -467,7 +436,7 @@ export function Dashboard({
             <TodaySummaryStrip
               focusCount={today.focusCount}
               returned={today.returned}
-              urges={todayUrges}
+              urges={today.urges}
               reduceMotion={reduceMotion}
             />
           </Animated.View>

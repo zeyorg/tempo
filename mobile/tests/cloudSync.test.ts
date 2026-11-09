@@ -17,23 +17,13 @@ import {
 } from '../src/shared/lib/recommendation';
 import { RepCategory, SessionData, SessionTombstone, UserState } from '../src/shared/types';
 import { isSameCacheOwner } from '../src/supabase/sync';
+import { pagedSelect } from './supabasePagedQuery';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
 function emptyPlannedRepQuery(readResult: () => { data: never[] | null; error: { message: string } | null }) {
-  return { select: () => ({ eq: (column: string, userId: string) => {
-    assert.strictEqual(column, "user_id");
-    assert.ok(userId);
-    return { order: (orderColumn: string, options: { ascending: boolean }) => {
-      assert.strictEqual(orderColumn, "id");
-      assert.deepStrictEqual(options, { ascending: true });
-      return { limit: (limit: number) => {
-        assert.strictEqual(limit, 1000);
-        return Promise.resolve(readResult());
-      } };
-    } };
-  } }) };
+  return pagedSelect(readResult);
 }
 
 function rep(id: string, extra: Partial<SessionData> = {}): SessionData {
@@ -470,14 +460,7 @@ test('pushState never restores physical replace deletion after a newer pull', as
   const sessionUpsertStarted = new Promise<void>(resolve => { signalSessionUpsert = resolve; });
   let deleteCalls = 0;
   const sessionQuery = {
-    // .eq() is awaitable AND chainable into .order() — the pull path now asks
-    // Postgres for an explicit start_time order rather than trusting row order.
-    select: () => ({
-      eq: () => {
-        const result = { data: [], error: null };
-        return Object.assign(Promise.resolve(result), { order: async () => result });
-      },
-    }),
+    ...pagedSelect(() => ({ data: [], error: null })),
     delete: () => {
       deleteCalls += 1;
       return { eq: () => ({ not: async () => ({ error: null }) }) };
@@ -539,13 +522,13 @@ test('a failed same-account pull cannot restore physical replace deletion', asyn
       : table === 'planned_reps' ? emptyPlannedRepQuery(readResult)
       : table === 'sessions'
         ? {
-            select: () => ({ eq: () => ({ order: async () => readResult() }) }),
+            ...pagedSelect(readResult),
             delete: () => {
               deleteCalls += 1;
               return { eq: () => ({ not: async () => ({ error: null }) }) };
             },
           }
-        : { select: () => ({ eq: () => ({ order: async () => readResult() }) }) },
+        : pagedSelect(() => readResult()),
     rpc: async () => ({ error: null }),
   };
 
@@ -578,7 +561,7 @@ test('account reconciliation rejects a remote snapshot if auth changes while it 
     from: (table: string) => table === 'profiles'
       ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }
       : table === "planned_reps" ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
-      : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
+      : pagedSelect(() => ({ data: [], error: null })),
   };
 
   try {
@@ -734,7 +717,7 @@ test('pullState restores session tombstones beside visible sessions', async () =
         : table === 'session_tombstones'
           ? [{ id: 'gone', user_id: 'u1', deleted_at: 9_000 }]
           : [];
-      return { select: () => ({ eq: () => ({ order: async () => ({ data, error: null }) }) }) };
+      return pagedSelect(() => ({ data, error: null }));
     },
   };
 
@@ -835,13 +818,13 @@ test('foreground reconciliation returns a verified pull without pushing a captur
         }
       : table === 'planned_reps' ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
       : table === 'sessions' ? {
-          select: () => ({ eq: () => ({ order: async () => {
+          ...pagedSelect(() => {
             events.push('pull-sessions');
             return { data: [{ ...sessionToRow(rep('remote', { updatedAt: 7_000 })), user_id: 'u1' }], error: null };
-          } }) }),
+          }),
           delete: () => ({ eq: () => ({ not: async () => ({ error: null }) }) }),
         } : {
-          select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }),
+          ...pagedSelect(() => ({ data: [], error: null })),
         },
     rpc: async () => {
       events.push('push-sessions');
@@ -960,7 +943,7 @@ test('pullState restores the account-wide history reset watermark', async () => 
           data: { id: 'u1', session_history_reset_at: 9_000 }, error: null,
         }) }) }) }
       : table === 'planned_reps' ? emptyPlannedRepQuery(() => ({ data: [], error: null }))
-      : { select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) },
+      : pagedSelect(() => ({ data: [], error: null })),
   };
 
   try {

@@ -48,7 +48,7 @@ test('Settings opens the public Featurebase notice and hands web off to the port
 
   await expect(page.getByText('Share an idea for Tempo')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(800);
-  await expect(page.getByText(/Tempo is for people aged 16 and older/)).toBeVisible();
+  await expect(page.getByText(/Tempo is for people aged 13 and older/)).toBeVisible();
   await expect(page.getByText(/Anyone with the link can read it, vote, post an idea, and comment/)).toBeVisible();
   await expect(page.getByText(/Posts and comments appear immediately/)).toBeVisible();
   await expect(page.getByText(/Tempo does not review them before publication/)).toBeVisible();
@@ -57,7 +57,7 @@ test('Settings opens the public Featurebase notice and hands web off to the port
   await page.screenshot({ path: 'test-results/tem321-notice-375x812.png' });
 
   const popupPromise = page.waitForEvent('popup', { timeout: 20_000 }).catch(() => null);
-  await page.getByRole('button', { name: /I’m 16 or older/ }).click();
+  await page.getByRole('button', { name: /I’m 13 or older/ }).click();
   const popup = await popupPromise;
 
   expect(popup).not.toBeNull();

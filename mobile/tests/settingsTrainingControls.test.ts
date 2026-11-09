@@ -54,11 +54,11 @@ test('the Training days card opens the reminder time sheet from a labelled row',
   const card = between(settings, '<SettingsLabel>Training days</SettingsLabel>', '<SettingsLabel>Usual escape routes</SettingsLabel>');
   assert.match(card, /testID="reminder-time-row"/);
   assert.match(card, /onPress=\{\(\) => setReminderTimeOpen\(true\)\}/);
-  assert.match(settings, /<ReminderTimeSheet[\s\S]*?onSave=\{saveReminderTime\}/);
+  assert.match(settings, /<ReminderTimeSheet[\s\S]*?onSave=\{time => \{ if \(time\) saveReminderTime\(time\); \}\}/);
 });
 
 test('the native reminder picker steps in 15-minute increments and the web field validates the same rule', () => {
-  const sheet = between(settings, 'function ReminderTimeSheet(', 'export function SettingsView(');
+  const sheet = fs.readFileSync(path.join(__dirname, '../src/shared/components/ReminderTimeSheet.tsx'), 'utf8');
   assert.match(sheet, /minuteInterval=\{15\}/);
   assert.match(sheet, /isValidReminderTimeInput\(webText\)/);
 });

@@ -16,8 +16,9 @@ for (const [screen, source] of [
   test(`${screen} OAuth ignores concurrent taps and always clears loading`, () => {
     assert.match(source, /const oauthLoadingRef = useRef\(false\);/);
     assert.match(source, /if \(loading \|\| oauthLoadingRef\.current(?: \|\| emailLoadingRef\.current)?\) return;/);
-    assert.match(source, /oauthLoadingRef\.current = true;\s*setLoading\(true\);/);
-    assert.match(source, /finally \{\s*oauthLoadingRef\.current = false;\s*setLoading\(false\);\s*\}/);
+    // The shared Apple handler runs through runEmailSubmit's guard, which sets
+    // the ref and loading before the await and clears both in its finally.
+    assert.match(source, /runAppleSignIn\(\{ guard: oauthLoadingRef, setLoading,/);
   });
 }
 

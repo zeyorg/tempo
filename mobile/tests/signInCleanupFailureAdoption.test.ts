@@ -8,6 +8,7 @@ import { mergeState as mergeSignInState } from '../src/supabase/merge';
 import { createPersistenceBarrier } from '../src/shared/lib/persistenceBarrier';
 import { awaitPendingPlanSaves } from '../src/shared/lib/pendingPlanSaves';
 import { createRepSaveHarness } from './repSaveHarness';
+import { appRootModuleFunction } from './appRootModuleFunctions';
 import { hydrateUserStateForApp } from '../src/shared/lib/userStateHydration';
 import {
   clearActiveRepSnapshotForCurrentOwner,
@@ -355,6 +356,11 @@ function createHarness(options: Options = {}): any {
     userStateRef: refs.userStateRef,
     archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),
     saveUserState: (state: unknown, owner: string) => store.save(state as any, owner),
+    persistAdoptionUntilStable: appRootModuleFunction('persistAdoptionUntilStable', {
+      ADOPTION_ATTEMPTS: 5,
+      archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),
+      saveUserState: (state: unknown, owner: string) => store.save(state as any, owner),
+    }),
   });
 
   h.switchLiveSession = (owner: string | null) => {
@@ -424,9 +430,16 @@ function createHarness(options: Options = {}): any {
     UnreadableUserStateError,
     hydrateUserStateForApp,
     loadUserState: () => store.load(),
-    normalizeCategoryRecords: (categories: unknown) => categories,
-    createDefaultCategories: () => [],
-    EMPTY_STATE: { sessions: [], shutdownNotes: [], onboardingComplete: false },
+    toAppState: appRootModuleFunction('toAppState', {
+      normalizeCategoryRecords: (categories: unknown) => categories,
+      createDefaultCategories: () => [],
+      EMPTY_STATE: { sessions: [], shutdownNotes: [], onboardingComplete: false },
+    }),
+    persistAdoptionUntilStable: appRootModuleFunction('persistAdoptionUntilStable', {
+      ADOPTION_ATTEMPTS: 5,
+      saveUserState: (state: unknown, ownerId: string) => store.save(state as any, ownerId),
+      archiveUserStateSnapshot: (state: unknown, owner: string | null) => store.archiveSnapshot(state as any, owner),
+    }),
     setUserStateRaw: (state: unknown) => {
       refs.userStateRef.current = state;
       events.push('state:reloaded');
@@ -641,7 +654,7 @@ test('confirmed rep save remains in current owner memory when its screen generat
     sessionTombstones: [{ id: 'deleted-rep', deletedAt: 1_000 }],
   };
   release();
-  assert.strictEqual(await firstSaving, false, 'stale completion must not clear or navigate');
+  assert.strictEqual(await firstSaving, 'saved-stopped', 'stale completion must not clear or navigate');
   assert.strictEqual(first.calls.sessionCleared, 0);
   assert.strictEqual(first.calls.navigations, 0);
   assert.deepStrictEqual(h.refs.userStateRef.current.sessions.map((session: { id: string }) => session.id), ['p-session', 'rep-1']);
@@ -744,7 +757,7 @@ test('foreground cleanup keeps the superseded prior-owner rep as a verified copy
   await flush();
   assert.strictEqual(h.refs.ownerIdRef.current, USER_P);
   release();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   await changing;
   assert.strictEqual(h.rep.bytes, null, 'real boundary cleanup clears the fake active rep');
   const writes = h.storageWrites.filter((write: { key: string }) => write.key === USER_STATE_KEY)
@@ -840,7 +853,7 @@ test('foreground hook keeps the superseded prior-owner rep as a verified copy', 
   assert.strictEqual(h.refs.ownerIdRef.current, USER_P, 'foreground reconciliation must wait for the held old-owner write');
   assert.notStrictEqual(h.rep.bytes, null, 'active rep cleanup must not run before the queued write');
   release();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   await flush();
   assert.strictEqual(h.refs.ownerIdRef.current, USER_A, 'foreground adoption follows the held save');
   assert.strictEqual(h.rep.bytes, null, 'cleanup follows the held save');
@@ -884,7 +897,7 @@ test('sign-in keeps the superseded prior-owner rep as a verified copy after a he
   await flush();
   assert.ok(h.events.includes('status:syncing'));
   release();
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   assert.strictEqual(await signingIn, true);
   await flush();
   const priorOwnerWrites = h.storageWrites.filter((write: { key: string }) => write.key === USER_STATE_KEY)

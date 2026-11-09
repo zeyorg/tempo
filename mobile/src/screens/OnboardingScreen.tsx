@@ -21,10 +21,10 @@ import { durationBucket, track } from '../shared/lib/posthog';
 import { formatPaywallDate, getBillingDate, getPaywallPresentationCopy, getPlanFinePrint, getPlanPriceLabel, getReminderDate, PaywallChoice, PaywallPlan, PaywallPlanOption, PAYWALL_PLAN_OPTIONS, PAYWALL_TRIAL } from '../shared/constants/paywall';
 import { motion, useReducedMotionPreference } from '../shared/lib/motion';
 import { getRevenueCatStatusCopy, type RevenueCatOperationState, type RevenueCatPlanDetails, type RevenueCatResult } from '../modules/revenueCat';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import * as focusArchetype from '../shared/lib/focusArchetype';
 import { COLORS } from '../shared/lib/colors';
-import { formatReminderTime } from '../shared/lib/trainingSchedule';
+import { formatReminderTime, serializeReminderTime } from '../shared/lib/trainingSchedule';
+import { ReminderTimeSheet } from '../shared/components/ReminderTimeSheet';
 
 const PAPER = '#f8f2e6';
 const EMBER = '#a33028';
@@ -766,12 +766,14 @@ export function Onboarding({
       </View>
     </Screen>
     {step === 3 && (
-      <TrainingTimePickerSheet
+      <ReminderTimeSheet
         visible={showTrainingTimePicker}
         value={trainingTimeChoice}
+        title="When do you usually start?"
+        allowNone
         onCancel={() => setShowTrainingTimePicker(false)}
-        onSave={nextValue => {
-          setTrainingTimeChoice(nextValue);
+        onSave={nextTime => {
+          setTrainingTimeChoice(nextTime && serializeReminderTime(nextTime));
           setShowTrainingTimePicker(false);
         }}
       />
@@ -1496,162 +1498,13 @@ function TrainingTimeRow({ value, onPress }: { value: string | null | undefined;
       testID="onboarding-reminder-row"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={value === null ? 'No morning training reminder' : `Training reminder ${formatTrainingTime(value)}`}
+      accessibilityLabel={value === null ? 'No morning training reminder' : `Training reminder ${formatReminderTime(value ?? undefined)}`}
       accessibilityHint="Choose an optional time for your training reminder."
       className="mt-4 min-h-[52px] flex-row items-center justify-between rounded-xl bg-paper-lift px-4"
     >
-      <Text className="text-base text-ink">{value === null ? 'No morning training reminder' : formatTrainingTime(value)}</Text>
+      <Text className="text-base text-ink">{value === null ? 'No morning training reminder' : formatReminderTime(value ?? undefined)}</Text>
       <ChevronRight size={20} color={COLORS.inkSoft} strokeWidth={2} />
     </MotionPressable>
-  );
-}
-
-function parseTrainingTime(value?: string): Date {
-  const date = new Date();
-  const match = value?.match(/^([0-9]{1,2}):([0-9]{2})$/);
-  const hours = match ? Number(match[1]) : 9;
-  const minutes = match ? Number(match[2]) : 0;
-  if (hours > 23 || minutes > 59) {
-    date.setHours(9, 0, 0, 0);
-  } else {
-    date.setHours(hours, minutes, 0, 0);
-  }
-  return date;
-}
-
-function serializeTrainingTime(date: Date): string {
-  return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-}
-
-function isValidTrainingTime(value: string): boolean {
-  const match = value.match(/^([0-9]{2}):([0-9]{2})$/);
-  if (!match) return false;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  return hours <= 23 && minutes <= 59 && minutes % 15 === 0;
-}
-
-function formatTrainingTime(value?: string): string {
-  if (!value) return formatReminderTime();
-  const [hours, minutes] = value.split(':').map(Number);
-  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours > 23 || minutes > 59) return 'Not set';
-  const hour = hours % 12 || 12;
-  const meridiem = hours >= 12 ? 'PM' : 'AM';
-  return `${hour}:${minutes.toString().padStart(2, '0')} ${meridiem}`;
-}
-
-function TrainingTimePickerSheet({
-  visible,
-  value,
-  onCancel,
-  onSave,
-}: {
-  visible: boolean;
-  value: string | null | undefined;
-  onCancel: () => void;
-  onSave: (value: string | null) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const compact = height < 760;
-  const [draftTime, setDraftTime] = useState(() => parseTrainingTime(value ?? undefined));
-  const [webDraftTime, setWebDraftTime] = useState(() => serializeTrainingTime(parseTrainingTime(value ?? undefined)));
-  const [noReminder, setNoReminder] = useState(value === null);
-
-  useEffect(() => {
-    if (!visible) return;
-    setDraftTime(parseTrainingTime(value ?? undefined));
-    setWebDraftTime(serializeTrainingTime(parseTrainingTime(value ?? undefined)));
-    setNoReminder(value === null);
-  }, [visible, value]);
-
-  return (
-    <DraggableSheet
-      visible={visible}
-      onClose={onCancel}
-      accessibilityLabel="Dismiss reminder picker"
-      backdropColor="rgba(30, 23, 20, 0.46)"
-      sheetClassName="rounded-t-[24px] border-t border-rule bg-paper-lift px-5 pt-1"
-      sheetStyle={{ paddingBottom: Math.max(insets.bottom, 14) }}
-      grip={(
-        <View className="flex-row items-center justify-between border-b border-rule px-1 pb-3 pt-2">
-          <MotionPressable
-            testID="reminder-picker-cancel"
-            onPress={onCancel}
-            accessibilityRole="button"
-            hitSlop={8}
-            className="min-h-11 w-14 justify-center"
-          >
-            <Text className="text-base text-ember">Cancel</Text>
-          </MotionPressable>
-          <Text className="min-w-0 flex-1 text-center text-base font-semibold text-ink">
-            When do you usually start?
-          </Text>
-          <MotionPressable
-            testID="reminder-picker-save"
-            onPress={() => onSave(noReminder ? null : Platform.OS === 'web' ? webDraftTime : serializeTrainingTime(draftTime))}
-            accessibilityRole="button"
-            disabled={!noReminder && Platform.OS === 'web' && !isValidTrainingTime(webDraftTime)}
-            hitSlop={8}
-            className="min-h-11 w-14 items-end justify-center"
-          >
-            <Text className={`text-base font-semibold ${!noReminder && Platform.OS === 'web' && !isValidTrainingTime(webDraftTime) ? 'text-ink-faint' : 'text-ember'}`}>Save</Text>
-          </MotionPressable>
-        </View>
-      )}
-    >
-      <View testID="reminder-picker-sheet" className="px-1">
-        <MotionPressable
-          testID="reminder-picker-no-reminder"
-          onPress={() => setNoReminder(selected => !selected)}
-          accessibilityRole="button"
-          accessibilityLabel="No morning training reminder"
-          accessibilityState={{ selected: noReminder }}
-          className="mt-4 min-h-12 flex-row items-center justify-between rounded-xl bg-paper px-4"
-        >
-          <Text className="text-base text-ink">No morning training reminder</Text>
-          <View
-            className={`h-6 w-6 items-center justify-center rounded-full border-2 ${noReminder ? 'bg-ember' : 'bg-transparent'}`}
-            style={{ borderColor: noReminder ? EMBER : '#6a625e' }}
-          >
-            {noReminder ? <Check size={14} color="#fff" strokeWidth={2.8} /> : null}
-          </View>
-        </MotionPressable>
-        <Text className="mt-2 text-xs leading-5 text-ink-mute">Other nudges are unaffected.</Text>
-        <View className="my-3 h-px bg-rule" />
-        {Platform.OS === 'web' ? (
-          <View className="items-center py-4">
-            <Text className="text-sm font-semibold text-ink">Choose a time</Text>
-            <TextField
-              value={webDraftTime}
-              onChangeText={nextTime => {
-                setWebDraftTime(nextTime);
-                setNoReminder(false);
-              }}
-              placeholder="09:00"
-              keyboardType="default"
-              accessibilityLabel="Training reminder time"
-              maxLength={5}
-              className="mt-2 w-36 text-center"
-            />
-            <Text className="mt-2 text-xs text-ink-mute">24-hour time, in 15-minute steps.</Text>
-          </View>
-        ) : (
-          <DateTimePicker
-            value={draftTime}
-            mode="time"
-            display="spinner"
-            minuteInterval={15}
-            onChange={(_, nextTime) => {
-              if (!nextTime) return;
-              setDraftTime(nextTime);
-              setNoReminder(false);
-            }}
-            style={{ height: compact ? 144 : 154, alignSelf: 'stretch' }}
-          />
-        )}
-      </View>
-    </DraggableSheet>
   );
 }
 

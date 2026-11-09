@@ -77,7 +77,7 @@ test('a confirmed rep with a stale rating screen retains challenge progress, fir
   currentGeneration = false;
   releaseWrite();
 
-  assert.strictEqual(await saving, false);
+  assert.strictEqual(await saving, 'saved-stopped');
   assert.strictEqual(harness.calls.sessionCleared, 0);
   assert.deepStrictEqual(userStateRef.current.sessions.map((session: { id: string }) => session.id), ['rated-session']);
   assert.deepStrictEqual(userStateRef.current.preferences.customReflectionTags, ['concurrent']);

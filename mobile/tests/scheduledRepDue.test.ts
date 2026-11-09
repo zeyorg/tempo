@@ -176,3 +176,12 @@ test('a legacy series with no start day uses today as its projectable floor', ()
   const legacy = makeRep();
   assert.strictEqual(getScheduledRepWeekdayStart(legacy, 2, '2026-10-27'), '2026-10-27');
 });
+
+test('a sub-60s or manual session does not complete a scheduled occurrence', () => {
+  const rep = makeRep({ id: 'rep-short', hour: 9, minute: 0 });
+  const startedAt = new Date(2026, 8, 14, 9, 0).getTime();
+  const now = new Date(2026, 8, 14, 9, 25);
+  const short = makeSession({ scheduledRepId: 'rep-short', startTime: startedAt, durationSeconds: 45 });
+  const manual = makeSession({ scheduledRepId: 'rep-short', startTime: startedAt, isManual: true });
+  assert.strictEqual(isScheduledRepDueNow(rep, now, [short, manual]), true);
+});

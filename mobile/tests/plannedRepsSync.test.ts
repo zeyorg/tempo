@@ -3,6 +3,8 @@ import { migratePlannedRepCategoryNames } from '../src/shared/lib/plannedReps';
 import { plannedRepToRow, rowToPlannedRep, rowToSession, sessionToRow } from '../src/supabase/mapper';
 import type { PlannedRep, SessionData, SessionPlanReference, UserState } from '../src/shared/types';
 
+import { pagedSelect } from './supabasePagedQuery';
+
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
@@ -146,20 +148,10 @@ test('planned rows pull with the current owner and restore session plan links', 
         : table === 'sessions'
           ? [{ ...sessionToRow(savedSession), user_id: 'u1' }]
           : [];
+      const paged = pagedSelect(() => ({ data, error: null }));
       return { select: () => ({ eq: (column: string, value: string) => {
         filters.push({ table, column, value });
-        const result = { data, error: null };
-        if (table === 'planned_reps') {
-          let cursor = '';
-          const query = {
-            order: () => query,
-            limit: () => query,
-            gt: (_column: string, value: string) => { cursor = value; return query; },
-            then: (resolve: (value: unknown) => void) => resolve({ data: data.filter(row => row.id > cursor), error: null }),
-          };
-          return query;
-        }
-        return Object.assign(Promise.resolve(result), { order: async () => result });
+        return paged.select().eq(column);
       } }) };
     },
   };

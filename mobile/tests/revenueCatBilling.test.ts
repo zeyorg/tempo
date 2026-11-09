@@ -395,7 +395,7 @@ test('RevenueCat plan details accept a one-week trial reported as WEEK x 1', asy
   } as unknown as RevenueCatSdk;
   const details = await createRevenueCatBilling(async () => sdkWithEligibility).getPlanDetails('user-a');
 
-  assert.strictEqual(details?.weekly.trialEligible, true);
+  assert.strictEqual(details?.weekly?.trialEligible, true);
 });
 
 test('RevenueCat plan details never promise a trial when eligibility cannot be checked', async () => {

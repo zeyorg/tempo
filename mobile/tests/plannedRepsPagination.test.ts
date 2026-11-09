@@ -1,6 +1,8 @@
 import { plannedRepToRow } from '../src/supabase/mapper';
 import type { PlannedRep } from '../src/shared/types';
 
+import { pagedSelect } from './supabasePagedQuery';
+
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
 declare const assert: typeof import('assert');
 
@@ -23,7 +25,7 @@ async function withCloud(count: number, run: (context: { calls: string[]; onPage
     auth: { getSession: async () => ({ data: { session: { user: { id: owner, is_anonymous: false } } } }) },
     from: (table: string) => ({ select: () => ({ eq: () => {
       if (table === 'profiles') return { maybeSingle: async () => ({ data: null, error: null }) };
-      if (table !== 'planned_reps') return { order: async () => ({ data: [], error: null }) };
+      if (table !== 'planned_reps') return pagedSelect(() => ({ data: [], error: null })).select().eq('user_id');
       let cursor = '';
       const query = {
         order: (column: string) => { assert.strictEqual(column, 'id'); return query; },

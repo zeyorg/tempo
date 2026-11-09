@@ -152,3 +152,13 @@ test('a manual deep-cut rep does not complete deep-cut (F-129)', () => {
   })];
   assert.strictEqual(def.computeProgress(manualDeepCut, startDate), 0);
 });
+
+test('Return Trio ignores a sub-60s returned rep', () => {
+  const startDate = keyDaysAgo(1);
+  const shortReturn = session({
+    outcome: 'returned',
+    durationSeconds: 45,
+    pauses: [{ type: 'urge', startTime: Date.now() - 30 * 1000, durationSeconds: 10, pausedAtElapsedSeconds: 10, returnedToFocusAtElapsedSeconds: 20 }],
+  });
+  assert.strictEqual(getChallengeById('return-trio')!.computeProgress([shortReturn], startDate), 0);
+});

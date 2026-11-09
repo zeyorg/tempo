@@ -40,6 +40,23 @@ export function isCountableFocusRep(session: SessionData): boolean {
     session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS;
 }
 
+/** A live, countable rep that can complete a plan or scheduled occurrence. */
+export function isEligibleCompletionSession(session: SessionData): boolean {
+  return !session.isManual &&
+    !session.recoveredFromStaleRep &&
+    isCountableFocusRep(session);
+}
+
+/** One rule for "Clean": a countable rep that completed with no urges, escape routes, or valid pauses. */
+export function isCleanRep(session: SessionData): boolean {
+  return (
+    isCountableFocusRep(session) &&
+    getRepStatus(session) === 'completed' &&
+    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
+    getValidPauseCount(session) === 0
+  );
+}
+
 export function getSessionEscapeRoute(session: SessionData): Exclude<EscapeRoute, 'None'> | null {
   return getActualEscapeRoutes(session)[0] || null;
 }
@@ -230,11 +247,7 @@ export function getFocusRepMetrics(sessions: SessionData[]) {
   // explicitly Escaped/failed rep with no urges or pauses could still count toward
   // "clean" progression here while Log and Personal Records (which already require
   // getRepStatus === 'completed') say it was not Clean.
-  const cleanReps = focusSessions.filter(session =>
-    getRepStatus(session) === 'completed' &&
-    canSaveAsClean(getUrgeCount(session), getActualEscapeRoutes(session).length) &&
-    getValidPauseCount(session) === 0
-  );
+  const cleanReps = focusSessions.filter(isCleanRep);
   const longestCleanRep = cleanReps.reduce((best, session) => Math.max(best, Math.floor(session.durationSeconds / 60)), 0);
   const firstUrgeOffsets = focusSessions
     .map(getFirstUrgeMinute)
