@@ -73,7 +73,7 @@ One evidence gap: the repository has no recorded provenance or license file for 
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| Export compliance | Not answered on the build; no encryption documentation uploaded | **No non-exempt encryption.** The app uses standard HTTPS/TLS and Apple OS crypto only. `ITSAppUsesNonExemptEncryption` is `false`. No documentation upload is required for that answer. | ASC, read 2026-11-09; `mobile/app.json:27`; `docs/export-compliance-encryption.md` |
+| Export compliance | Answered `No` (`usesNonExemptEncryption: false`) on builds 26 to 30. Latest valid build is 30, uploaded 2026-09-22. | **Keep: no non-exempt encryption.** The app uses standard HTTPS/TLS and Apple OS crypto only. `ITSAppUsesNonExemptEncryption` is `false`. No documentation upload is required for that answer. | ASC, read 2026-11-09; `mobile/app.json:27`; `docs/export-compliance-encryption.md` |
 
 The TEM-284 inventory found SHA-256 nonce/PKCE hashing (not data encryption) and native SecureStore for auth sessions. Expo Crypto includes AES-GCM, but the app does not call its encrypt or decrypt API. No custom cipher exists.
 
