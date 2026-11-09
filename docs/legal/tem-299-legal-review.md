@@ -14,7 +14,7 @@ The technical and consistency work is clear enough to finish. The release is not
 2. The published page is the July 2026 text and contradicts current behavior.
 3. Anxiety and Fatigue entries may be health data without a documented special-category condition.
 4. The App Privacy label omits Purchase History while RevenueCat receives the account ID.
-5. The PostHog DPA is unsigned.
+5. The PostHog DPA was signed on 2026-11-09.
 
 Items 2, 4, and 5 can be closed with owner actions. Item 3 is a legal judgment that this review cannot resolve. Item 1 is a residual risk the owner must accept or mitigate with a one-time attorney review.
 
@@ -49,7 +49,7 @@ Scores use severity 1-5 times likelihood 1-5. Levels: 1-4 low, 5-9 medium, 10-15
 | R1 | Policy and App Privacy answers published without attorney review | 4 | 4 | 16 | Critical | One-time attorney review before publication. If unavailable, owner records written acceptance. | 16 if accepted | Owner |
 | R2 | Anxiety and Fatigue entries treated as health data without a documented Article 9 condition | 4 | 3 | 12 | High | Proportional disclosure, data minimization, access controls, and a documented position. Consider a separate opt-in. | 9 | Owner |
 | R3 | Purchase History omitted from the App Privacy label | 3 | 4 | 12 | High | Add Purchase History, linked, Analytics and App Functionality. | 3 | Owner |
-| R4 | PostHog DPA unsigned | 4 | 3 | 12 | High | Sign before enablement. The published DPA is reviewed in `docs/legal/posthog-dpa-review.md`. Keep analytics off until signed. | 4 | Owner |
+| R4 | PostHog DPA signed; residual gaps remain | 3 | 2 | 6 | Medium | Signed 2026-11-09 by Zachary Yao, trading as Tempo. The review records the remaining gaps in `docs/legal/posthog-dpa-review.md`. | 4 | Owner |
 | R5 | Analytics "linked" status under-disclosed | 3 | 3 | 9 | Medium | Answer linked and disclose the server-side mapping. | 4 | Owner |
 | R6 | Live Activity pruning not active in production | 3 | 3 | 9 | Medium | Verify the cron jobs and run history. Deploy if absent. | 3 | Owner or ops |
 | R7 | RevenueCat deletion and DPA gap | 3 | 3 | 9 | Medium | Accept the DPA. Add and test a manual deletion procedure. | 6 | Owner |
@@ -69,11 +69,11 @@ Do not publish or submit until these are true:
 2. The owner approves the App Privacy answers.
 3. The published page is replaced with the approved text. Issue 33.
 4. The App Privacy label is updated with Purchase History, and with the analytics rows only if analytics is on.
-5. The PostHog DPA is signed before analytics is enabled.
+5. The PostHog DPA is signed (2026-11-09).
 6. Production Live Activity pruning is verified before release.
 7. The health-data position is documented. If no attorney review, the owner records acceptance of R2.
 8. The effective date is set.
-9. Analytics is enabled and the DPA is signed before the policy that describes analytics is published. The policy now describes the release build, not the current development build.
+9. Analytics is enabled before the policy that describes analytics is published. The policy now describes the release build, not the current development build.
 
 ## What this branch now contains
 
@@ -92,7 +92,7 @@ Do not publish or submit until these are true:
 - Owner approval of the policy and App Store answers.
 - Publication through issue 33.
 - Production pruning verification.
-- PostHog DPA signature.
+- Download and store the signed PostHog DPA PDF.
 - App Store Connect label update.
 - A one-time attorney review, or written owner acceptance of R1 and R2.
 

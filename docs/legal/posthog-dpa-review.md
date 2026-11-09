@@ -2,6 +2,8 @@
 
 **Status:** AI-assisted review of PostHog's published DPA preview. This is not legal advice. The binding version is the one generated and countersigned inside the PostHog organization.
 
+**Execution status:** Signed 2026-11-09 by Zachary Yao, trading as Tempo.
+
 **Source:** `https://posthog.com/dpa`, fetched 2026-11-09.
 
 **Direction:** Tempo is the controller. PostHog is the processor.
@@ -10,7 +12,7 @@
 
 The published DPA is a standard vendor DPA. It covers GDPR, UK GDPR, Swiss FADP, CCPA and several US state laws. It includes the EU-US Data Privacy Framework and Standard Contractual Clauses, a subprocessor list and change process, breach notification, audit rights, and deletion or return at the end of the services.
 
-It is acceptable to generate and countersign for the current use, subject to the gaps below. The binding version must be generated in the PostHog organization. The preview page is not binding.
+The DPA was generated and countersigned on 2026-11-09. The gaps below remain in the executed agreement. The preview page is not binding; the signed copy is.
 
 ## Term-by-term
 
@@ -39,7 +41,7 @@ It is acceptable to generate and countersign for the current use, subject to the
 
 ## Recommended actions
 
-1. Generate the DPA in `https://eu.posthog.com/organization/legal` and countersign it. The preview is not binding.
+1. The DPA is signed. Download the completed PDF from the PostHog legal dashboard and store it securely.
 2. Confirm the EU project's data center and subprocessor list at `https://posthog.com/subprocessors`.
 3. Keep the event allowlist free of health labels, free text, and account identifiers. If that changes, update Annex I.
 4. Record the one-year retention setting in the project and in the policy.

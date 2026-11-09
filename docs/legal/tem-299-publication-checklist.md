@@ -162,7 +162,7 @@ The live page is the July 2026 text. These are the main points to replace, not e
 
 ## H. What is still on the owner or provider
 
-- Sign the PostHog DPA.
+- PostHog DPA: signed 2026-11-09 by Zachary Yao, trading as Tempo. Download the completed PDF and store it securely.
 - Verify the production Live Activity cron jobs.
 - Confirm the App Store Connect label and product status.
 - Confirm the Supabase log fields and retention.

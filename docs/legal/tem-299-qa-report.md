@@ -11,9 +11,9 @@
 The drafts are internally consistent for the release configuration. They are not publication-ready. The remaining blockers are external facts, production checks, or legal judgments, not drafting defects.
 
 - Findings: 17.
-- Fixed in this branch: 11.
+- Fixed in this branch: 12.
 - Partially fixed: 2.
-- Open: 4.
+- Open: 3.
 - Cross-references: pass.
 - Data inventory coverage: pass with open retention items.
 - Effective date: unset, as intended.
@@ -40,6 +40,7 @@ The drafts are internally consistent for the release configuration. They are not
 - QA-15: the Vercel "website-hosting role is unconfirmed" caveat was removed from the policy and Terms. The age, liability, and governing-law markers remain.
 - Style: the UI path arrows in "Settings" lines were mojibake (three characters instead of one). Replaced with a proper arrow character in both documents.
 - Legal operator: corrected from Vicki Yao to Zachary Yao across the policy and Terms. Vicki Yao manages the App Store account and is not the legal operator.
+- QA-17: the PostHog DPA was signed on 2026-11-09 by Zachary Yao, trading as Tempo.
 
 ## Verified in this pass
 
@@ -63,7 +64,6 @@ The drafts are internally consistent for the release configuration. They are not
 | QA-14 | NPC registration, privacy officer, breach contact, and UK complaint operations are placeholders or unverified. | Open | High | The policy names obligations without the operational details. | Owner |
 | QA-15 | Terms age, liability, and governing-law markers remain open. The Vercel caveat is fixed. | Partial | High | The Terms are not ready to publish as a binding contract. | Owner or attorney |
 | QA-16 | App Store label still omits Purchase History and Health. | Open | High | The label must match the release build. | Owner or store |
-| QA-17 | PostHog DPA is unsigned. | Open | High | Analytics must not start before the processor contract exists. | Owner |
 
 ## Open but not blocking publication of the policy text
 
