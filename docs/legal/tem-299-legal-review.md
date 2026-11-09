@@ -49,7 +49,7 @@ Scores use severity 1-5 times likelihood 1-5. Levels: 1-4 low, 5-9 medium, 10-15
 | R1 | Policy and App Privacy answers published without attorney review | 4 | 4 | 16 | Critical | One-time attorney review before publication. If unavailable, owner records written acceptance. | 16 if accepted | Owner |
 | R2 | Anxiety and Fatigue entries treated as health data without a documented Article 9 condition | 4 | 3 | 12 | High | Proportional disclosure, data minimization, access controls, and a documented position. Consider a separate opt-in. | 9 | Owner |
 | R3 | Purchase History omitted from the App Privacy label | 3 | 4 | 12 | High | Add Purchase History, linked, Analytics and App Functionality. | 3 | Owner |
-| R4 | PostHog DPA unsigned | 4 | 3 | 12 | High | Sign before enablement. Keep analytics off until signed. | 4 | Owner |
+| R4 | PostHog DPA unsigned | 4 | 3 | 12 | High | Sign before enablement. The published DPA is reviewed in `docs/legal/posthog-dpa-review.md`. Keep analytics off until signed. | 4 | Owner |
 | R5 | Analytics "linked" status under-disclosed | 3 | 3 | 9 | Medium | Answer linked and disclose the server-side mapping. | 4 | Owner |
 | R6 | Live Activity pruning not active in production | 3 | 3 | 9 | Medium | Verify the cron jobs and run history. Deploy if absent. | 3 | Owner or ops |
 | R7 | RevenueCat deletion and DPA gap | 3 | 3 | 9 | Medium | Accept the DPA. Add and test a manual deletion procedure. | 6 | Owner |
@@ -79,6 +79,7 @@ Do not publish or submit until these are true:
 - The technical inventory and decision brief in `docs/legal/tem-299-data-flow-inventory.md`.
 - The App Store answers draft in `docs/legal/app-store-privacy-answers-draft.md`.
 - The prepared analytics go-live diff in `docs/legal/analytics-go-live-policy-diff.md`.
+- A PostHog DPA review in `docs/legal/posthog-dpa-review.md`.
 - Two policy accuracy fixes: the Premium tier wording and the Live Activity hash field.
 
 ## What remains
