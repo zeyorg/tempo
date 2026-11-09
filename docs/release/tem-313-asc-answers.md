@@ -109,6 +109,8 @@ The saved questionnaire answers are truthful to the content:
 
 Apple computes a lower content rating from those answers. The 16+ override is the owner's alignment decision, not a content answer. No owner action remains.
 
+A 4+ rating would be truthful for the content and would make the app available to younger users, but it would contradict the 16+ minimum in the Terms and the privacy policy. Change those documents first (TEM-338 and TEM-342), then change the rating. Do not ship a 4+ rating while the Terms say 16+. The rating is a suitability label, not a discovery boost.
+
 ## 4. Content rights
 
 | Field | Current ASC state | Draft answer | Source |
@@ -200,9 +202,9 @@ TEM-300's archive is historical and applies to its old build only. The candidate
 
 | Field | Current ASC state | Draft answer | Source |
 |---|---|---|---|
-| EU trader declaration | Incomplete. The App Information page shows "Set Up" under Digital Services Act. | **Trader: yes.** Tempo sells auto-renewable subscriptions, so the trader declaration applies. Declare the individual or sole proprietor trading as Tempo, country Philippines, contact `support@focustempo.app`. | ASC, read 2026-11-09; owner answer 2026-11-09 |
+| EU trader declaration | Incomplete. The App Information page shows "Set Up" under Digital Services Act. | **Trader: yes, but the trader identity is unresolved.** Tempo sells auto-renewable subscriptions, so the declaration applies. The account holder is Vicki Yao. Zachary Yao is 17, a minor in the Philippines. The trader must be the legal entity that holds the developer account. Do not declare Zachary as the trader until the account-holder and capacity position is confirmed. | ASC, read 2026-11-09; owner answer 2026-11-09; owner statement 2026-11-09 |
 
-Apple publishes the trader's name, address, phone, and email on the EU App Store product page. Use an address and phone the owner is willing to publish. Owner action: enter the legal name, address, and phone in App Store Connect. Those values are identity data and are deliberately not recorded in this repo or in Linear.
+Apple publishes the trader's name, address, phone, and email on the EU App Store product page. Owner action: decide with the account holder whether the declaration is in Vicki Yao's name, or transfer the account first. Those values are identity data and are deliberately not recorded in this repo or in Linear.
 
 ## 11. Paid Apps Agreement
 
@@ -232,6 +234,8 @@ Draft answer: keep the three products and their prices. The missing metadata is 
 ## 13. App Review notes
 
 Saved 2026-11-09 and read back. The notes are 1,049 characters and contain no TODO. The contact fields are saved; their values are deliberately not recorded here. "Sign-in required" is off (`demoAccountRequired: false`).
+
+The review contact is an operational contact. Apple does not require it to be the account holder or a legal signatory. The account holder remains Vicki Yao.
 
 Saved notes:
 
@@ -275,7 +279,7 @@ Still blocking submission:
 - No build is attached to version 1.0. TEM-332 must produce and verify the candidate archive first.
 - Content rights is unset and the sound license is unconfirmed.
 - The Paid Apps Agreement is not signed. TEM-322 owns it.
-- DSA trader status is incomplete. The owner must enter his identity data.
+- DSA trader status is incomplete, and the correct trader identity is unresolved because the account holder is Vicki Yao and Zachary is 17.
 - The App Privacy label and the published policy do not match yet. The live policy still says 13+ and has no 30-day retention notice. TEM-338 and TEM-342 must publish first.
 - Screenshots and previews are not uploaded.
 - The three subscriptions are `MISSING_METADATA` and are not attached to version 1.0.
@@ -290,7 +294,7 @@ No item in this document authorizes a submission. Every remaining step is an own
 ## 17. Owner clicks still required
 
 1. Content rights: send the sound repository URL or license, or replace the five MP3 files.
-2. DSA: complete the trader declaration with legal name, address, and phone.
+2. DSA: decide the trader identity with the account holder, then complete the declaration. If the account stays in Vicki Yao's name, the declaration belongs to her unless the account is transferred.
 3. Agreements: accept the new Free Apps version, then sign the Paid Apps Agreement after the legal entity, tax, and banking details are current.
 4. Build: attach the verified TEM-332 build and confirm its export answer.
 5. Screenshots and previews: upload approved assets.
