@@ -41,6 +41,29 @@ test('TEM-305 no migration lets a client role write is_pro or the entitlement ob
   assert.deepStrictEqual(premiumGrantViolations(statements), []);
 });
 
+function migrationSql(): string[] {
+  const dir = path.join(__dirname, '..', 'supabase', 'migrations');
+  return fs.readdirSync(dir)
+    .filter((name: string) => name.endsWith('.sql'))
+    .map((name: string) => fs.readFileSync(path.join(dir, name), 'utf8').replace(/--[^\n]*/g, ''));
+}
+
+// TEM-305: the beta grant path was dropped from the repo but stayed applied on the
+// hosted database, so a forward migration removes it. Keep both halves together.
+test('TEM-305 no migration recreates the beta grant table', () => {
+  const creators = migrationSql()
+    .filter(sql => /create\s+table\s+(?:if\s+not\s+exists\s+)?public\.beta_entitlement_grants\b/i.test(sql));
+  assert.deepStrictEqual(creators, []);
+});
+
+test('TEM-305 a forward migration drops the hosted beta grant table and its view branch', () => {
+  const sql = migrationSql().join('\n');
+  assert.match(sql, /drop\s+table\s+(?:if\s+exists\s+)?public\.beta_entitlement_grants\b/i);
+  const views = sql.match(/create\s+(?:or\s+replace\s+)?view\s+public\.current_user_entitlements[\s\S]*?;/gi) ?? [];
+  assert.ok(views.length > 0, 'expected at least one view definition');
+  for (const view of views) assert.doesNotMatch(view, /beta_entitlement_grants/i);
+});
+
 test('TEM-305 grant scan flags is_pro, table-wide profile, and entitlement write grants', () => {
   const bad = [
     'grant update (display_name, is_pro) on public.profiles to authenticated',
