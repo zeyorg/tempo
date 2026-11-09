@@ -40,7 +40,8 @@ export function CategoryPickerSection({
         <StatLabel>Category</StatLabel>
         <PremiumLockedRow
           title="Tag this rep"
-          detail="Unlock per-category return patterns and see which projects pull you back fastest."
+          // Compact (plan editor) drops the pitch so every setting fits a 375x812 screen (TEM-340).
+          detail={compact ? undefined : 'Unlock per-category return patterns and see which projects pull you back fastest.'}
           actionLabel="Unlock pattern"
           onPress={onLockedPress}
           accessibilityLabel="Unlock rep categories with Premium"

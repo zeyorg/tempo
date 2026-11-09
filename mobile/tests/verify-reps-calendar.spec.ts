@@ -414,8 +414,8 @@ test('Plan rep creates a timed plan, and a past plan can be rescheduled and remo
   await expect(planRow(page, 'Outline the essay draft')).toBeVisible();
 });
 
-// Free users: the locked category row pushes the reminder switch off screen (TEM-340).
-test.fixme('timed plan editor keeps every setting visible in the initial phone viewport', async ({ page }) => {
+// Free users: the compact locked category row must leave room for the reminder switch (TEM-340).
+test('timed plan editor keeps every setting visible in the initial phone viewport', async ({ page }) => {
   await seedReps(page);
   await openReps(page);
   await page.getByRole('button', { name: 'Plan rep', exact: true }).click();
