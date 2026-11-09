@@ -132,13 +132,14 @@ This table checks that every data type in the inventory appears in the policy an
 4. Confirm the policy describes the shipping build. If analytics is still off, do not publish the analytics-on text.
 5. Publish the approved Privacy Policy and Terms to focustempo.app.
 6. Read back the hosted pages and compare them with the approved text.
-7. Update the App Store privacy label:
+7. Send the approved change notice from `docs/legal/policy-change-notice-draft.md`.
+8. Update the App Store privacy label:
    - Purchase History, linked, Analytics and App Functionality.
    - Health, linked, App Functionality.
    - Usage Data and Diagnostics only if PostHog is on.
-8. Update the App Store description, support URL, and privacy policy URL.
-9. Keep the countersigned PostHog DPA and the review documents with the release records.
-10. Do not merge the policy PR until the owner approves the text.
+9. Update the App Store description, support URL, and privacy policy URL.
+10. Keep the countersigned PostHog DPA and the review documents with the release records.
+11. Do not merge the policy PR until the owner approves the text.
 
 ## G. Live page replacement map
 
