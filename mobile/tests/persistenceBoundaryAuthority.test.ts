@@ -571,7 +571,7 @@ for (const action of ['sign-out', 'deletion'] as const) {
     assert.strictEqual(h.userStateRef.current, STATE_A1);
     assert.strictEqual(h.backend.values.get(USER_STATE_KEY), envelope(STATE_A0, 'a'));
     assert.strictEqual(h.backend.values.has(ACCOUNT_RESET_PENDING_KEY), false);
-    assert.match(h.alerts[0], action === 'sign-out' ? /^Still saving:/ : /^Account deletion unavailable:/);
+    assert.match(h.alerts[0], /^Still saving:/);
     h.disk.pause = null;
     release();
     await inFlightEdit;
