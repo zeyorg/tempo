@@ -40,6 +40,8 @@ Quick Rep can start without a goal you type; if its recommendation has no goal, 
 
 **Feedback.** If you send feedback through the in-app form, we store your message (up to 1,000 characters), the time you sent it, your app version and platform, and the account that sent it. Tempo's developer reads feedback in the Supabase database to review it and improve Tempo. The App cannot read feedback back. Feedback you send through the in-app form is deleted when your account is deleted.
 
+**Featurebase product feedback board.** Settings → Share product feedback opens Tempo's public Featurebase board at https://tempo1.featurebase.app/. The board is for Tempo product ideas only. If you vote, post an idea, or comment, Featurebase receives that action or content directly. The board does not require a Tempo account or a Featurebase account. Tempo does not send your Tempo account identifier, email address, reps, urges, reflections, goals, or analytics to Featurebase. Featurebase may also collect your IP address, device and browser or operating-system information, portal activity, and cookie or similar data. Posts, comments, and any name you enter are public to anyone with the board link, may appear in search engine results, and publish immediately without Tempo review; Tempo may remove content afterward. Do not submit account information, goals, rep or urge details, reflections, health details, or other personal or sensitive information. Featurebase's own privacy policy, cookie policy, and terms apply to its processing; Tempo's use of Featurebase is governed by Featurebase's data processing agreement.
+
 **App network information.** When the App connects to our Supabase backend, Supabase receives your IP address and the request information needed to handle the API call. Its [published API log-field reference](https://supabase.com/docs/guides/observability/log-field-reference) lists possible request and edge-log fields, including IP-related headers, referrer, user-agent, country/location metadata, and request host, method, path, search, and URL. Supabase notes that listed fields may not be present on every event. The fields that are populated depend on the request and the project configuration. Supabase's documentation describes its log retention.
 
 **Website waitlist and beta sign-ups.** The focustempo.app website may show a waitlist or beta-interest form. If you submit it, we collect your email and send it to Loops. If any information from earlier sign-ups remains, it may be held with Loops until deleted. To ask us to stop any related messages or remove a remaining record, email support@focustempo.app.
@@ -53,7 +55,7 @@ Quick Rep can start without a goal you type; if its recommendation has no goal, 
 ## 2. How We Use Your Information
 
 - Operate and sync your account and activity across your devices
-- Review and improve Tempo using feedback you send through the in-app form
+- Review and improve Tempo using feedback you send through the in-app form or the public Featurebase board
 - Administer waitlist or beta-interest records, if any.
 - Deliver Live Activity countdown updates during a rep
 - Diagnose bugs and understand feature usage when you opt in to analytics
@@ -81,6 +83,7 @@ Tempo uses the following providers to operate the App and website. Some services
 | **Vercel** | Web Analytics on the homepage | Page-view and technical information described in Section 1 |
 | **Cloudflare** | Network delivery for focustempo.app and the Supabase API edge path; RUM performance measurement when the beacon is active | Website request and log information, Supabase API request metadata, and browser performance data from the RUM beacon as described in Section 1 |
 | **Google Fonts** | Fonts on focustempo.app | IP address, requested font address, browser and operating system information, and referrer |
+| **Featurebase** | Hosted public product-feedback board, opened from Settings → Share product feedback | Content you submit (idea, comment, vote, and a name if you enter one), IP address, device/browser/OS information, portal activity, and cookie or similar data. Tempo does not send account identifiers, email, reps, urges, reflections, goals, or analytics. |
 
 Provider-specific processing terms and privacy notices may also apply to the services they provide.
 
@@ -105,6 +108,8 @@ If Tempo is involved in a merger, acquisition, or sale of assets, personal infor
 **Backups, logs, and device copies.** Copies in backups, provider logs, or device backups may remain after active-system deletion. Supabase lists one day of API and database log access for its Free plan. Provider backups and logs may remain for the periods described in their privacy notices.
 
 **Waitlist and beta records.** If we hold a record from a waitlist or beta-interest sign-up, email support@focustempo.app to ask us to remove it or stop related messages.
+
+**Featurebase board content.** Feedback, comments, and votes you submit on the Featurebase board are held by Featurebase and are not deleted when you delete your Tempo account. To request removal, email support@focustempo.app. Featurebase's privacy policy describes its retention periods, including deleted account data after 90 days and support tickets after 2 years. Public board content may remain until Tempo or Featurebase removes it.
 
 **Unverified accounts.** Tempo may delete a non-anonymous account that uses a single email sign-in and whose email identity has remained unverified for more than 30 days after it was created. Each run may delete up to 100 eligible accounts. The cleanup is deployed but not scheduled; this rule takes effect only when the cleanup is scheduled.
 
@@ -147,13 +152,13 @@ We use account-level access rules intended to limit each account to its own reco
 
 ## 7. Children's Privacy
 
-Tempo is intended for people aged 16 or older, and the App Store listing is intended to display a 16+ age rating. The rating helps describe age suitability; it does not verify your age. We do not knowingly collect personal information from anyone under 16. The App does not ask for your date of birth or verify your age at sign-up; by using the App, you represent in the Terms that you meet the 16+ eligibility requirement. If you believe a child under 16 has created a Tempo account, contact support@focustempo.app and we will delete it.
+Tempo is intended for people aged 16 or older, and the App Store listing is intended to display a 16+ age rating. The rating helps describe age suitability; it does not verify your age. We do not knowingly collect personal information from anyone under 16. The App does not ask for your date of birth or verify your age at sign-up; by using the App, you represent in the Terms that you meet the 16+ eligibility requirement. The Featurebase product-feedback board is also not intended for anyone under 16. If you believe a child under 16 has created a Tempo account, contact support@focustempo.app and we will delete it.
 
 ---
 
 ## 8. International Data
 
-Tempo is operated from the Philippines. The App is intended to be available in all App Store countries and regions. Our Supabase project is hosted in Singapore. Supabase may also process information elsewhere for support, security, logs, and other services. Other providers may process information in countries other than the country where you live. Supabase, RevenueCat, and PostHog publish data processing terms that describe safeguards for certain international transfers, including standard contractual clauses where applicable. We rely on the providers' published data processing terms, including standard contractual clauses where applicable.
+Tempo is operated from the Philippines. The App is intended to be available in all App Store countries and regions. Our Supabase project is hosted in Singapore. Supabase may also process information elsewhere for support, security, logs, and other services. Other providers may process information in countries other than the country where you live. Supabase, RevenueCat, and PostHog publish data processing terms that describe safeguards for certain international transfers, including standard contractual clauses where applicable. Featurebase is based in Estonia and may process board data in the EU and through subprocessors in other countries; its data processing agreement and subprocessor list describe the safeguards.
 
 ---
 
