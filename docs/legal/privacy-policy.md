@@ -1,7 +1,7 @@
 # Tempo Privacy Policy
 
 **Effective date:** To be set before publication
-**Last updated:** October 28, 2026
+**Last updated:** November 9, 2026
 
 Tempo ("Tempo," "we," "us," or "our") is operated by Vicki Yao, 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines. This Privacy Policy explains what information the Tempo iOS app (the "App") and the focustempo.app website collect, how we use it, who we share it with, and the choices you have.
 
@@ -104,7 +104,7 @@ If Tempo is involved in a merger, acquisition, or sale of assets, personal infor
 
 **Past waitlist and beta records.** If we still hold a record from an earlier waitlist or beta-interest sign-up, email support@focustempo.app to ask us to remove it or stop related messages. How long any remaining records stay with Tempo or Loops is still being confirmed. [PRE-PUBLICATION REVIEW: PM-14]
 
-**Unverified accounts.** [PRE-PUBLICATION REVIEW: PM-15] If the account-cleanup rule is deployed, Tempo may delete a non-anonymous account that uses a single email sign-in and whose email identity has remained unverified for more than 30 days after it was created. Each run may delete up to 100 eligible accounts. This rule is not described as active before deployment.
+**Unverified accounts.** [PRE-PUBLICATION REVIEW: PM-15] Tempo may delete a non-anonymous account that uses a single email sign-in and whose email identity has remained unverified for more than 30 days after it was created. Each run may delete up to 100 eligible accounts. The cleanup is deployed but not scheduled; this rule takes effect only when the cleanup is scheduled.
 
 If you do not delete your account, we keep your data for as long as your account is active, so Tempo can keep working across your devices.
 
