@@ -109,6 +109,8 @@ The saved questionnaire answers are truthful to the content:
 
 Apple computes a lower content rating from those answers. The 16+ override is the owner's alignment decision, not a content answer. No owner action remains.
 
+The owner states the 16+ minimum exists because the Featurebase board is enabled. `FEATUREBASE_FEEDBACK_ENABLED` is `true` in `mobile/src/shared/lib/featurebase.ts:8`, and TEM-321 is Done. Featurebase's own Terms (checked 2026-11-09) are a contract between CORDNET OÜ and the workspace owner and state no end-user minimum age. The 16+ line is therefore Tempo's own policy choice, not a Featurebase obligation. If the choice is to keep 16+, the rating matches. If the choice is 13+, the policy line must change first.
+
 A 4+ rating would be truthful for the content and would make the app available to younger users, but it would contradict the 16+ minimum in the Terms and the privacy policy. Change those documents first (TEM-338 and TEM-342), then change the rating. Do not ship a 4+ rating while the Terms say 16+. The rating is a suitability label, not a discovery boost.
 
 Apple does not enforce equality between the rating and the policy minimum. The risk is inconsistency and review questions, not an automatic rejection. Many apps pair a 4+ or 12+ rating with a 13+ Terms minimum.
