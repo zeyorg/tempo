@@ -1,18 +1,19 @@
 # Account deletion outcome contract (TEM-331)
 
-Status: implemented, deletion still disabled. This document is the contract the
-code and tests in this branch enforce. It exists because a remote deletion has
-three possible truths, and the client must never guess between them:
+Status: implemented. Deletion was enabled by TEM-286 on 2026-11-09 (PR #189,
+commit e412a79). This document is the contract the merged code and tests
+enforce. It exists because a remote deletion has three possible truths, and the
+client must never guess between them:
 
 1. the account is gone,
 2. the account is still there,
 3. we do not know.
 
-In-app account deletion stays disabled (`AppRoot.tsx`, `deletionEnabled =
-false`). Nothing in this contract makes deletion reachable. The gates in
+In-app account deletion is now reachable from Settings for verified permanent
+accounts. The gates in
 [`Decisions recorded (2026-11-08)`](https://linear.app/tempofocus/issue/TEM-331/make-account-deletion-and-unknown-outcomes-preserve-the-correct-data)
-still apply, including the disposable-account test and the iPhone
-subscription-management check.
+still describe the TEM-331 verification record, including the disposable-account
+test and the iPhone subscription-management check.
 
 ## 1. Operation identity
 
@@ -305,18 +306,26 @@ owner is Zey for this release. Zey checks the server-side account state and
 finishes or refuses an ambiguous deletion. Legal drafting and support-procedure
 ownership transfer are out of scope for this issue.
 
-## 9. Safety gates still closed
+## 9. Safety gates at the TEM-331 close (status updated 2026-11-09)
 
-- `deletionEnabled` stays `false`. No sign-in path reaches deletion.
-- No real account, main install or live provider data was used.
+Status update (2026-11-09): TEM-286 merged as `e412a79` (PR #189). The Android
+emulator check signed in with a confirmed email account, deleted it, returned to
+the signed-out onboarding state with no error, and a repeat sign-in returned
+`invalid_credentials`. The `purge-unverified-accounts` function is deployed but
+not scheduled; it defaults to a dry run, and live activation still needs
+separate approval.
+
+- `deletionEnabled` was `false` when TEM-331 closed. TEM-286 removed the switch
+  and enabled deletion for verified permanent accounts.
+- No real account, main install or live provider data was used during TEM-331.
 - The cloud/separate-install disposable-account test is deferred because no
   separate Supabase test project exists. A local real-stack verification did
   run and pass; see 9.1.
 - The subscription-management link destination was checked on a safe iPhone on
   2026-11-08. It prompted for Apple sign-in, which confirms the URL. The
   signed-in subscription list was not inspected.
-- Enabling deletion remains deferred until this issue passes independent
-  review, the device check runs, and TEM-286 closes (decision 5).
+- Deletion was enabled after TEM-286 passed review and the Android device check
+  ran on 2026-11-09.
 
 ### 9.1 Local real-stack verification (2026-11-08)
 
