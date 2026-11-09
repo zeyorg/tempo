@@ -6,6 +6,8 @@
 
 **Scope:** Live Activity token registration and retention, Purchase History data flows, the privacy-policy lines affected when PostHog analytics goes live, and the open questions to hand to the legal owner.
 
+**Review documents:** `docs/legal/tem-299-legal-review.md` (decisions and risk register), `docs/legal/app-store-privacy-answers-draft.md` (App Store draft), and `docs/legal/analytics-go-live-policy-diff.md` (prepared go-live diff).
+
 ## 1. Live Activity token registration
 
 ### What starts a registration
@@ -196,8 +198,8 @@ Checked against current source on `main` at `7b46004`. Statuses are `consistent`
 | Line | Statement | Source evidence | Status |
 |---|---|---|---|
 | 12 | PostHog analytics is not turned on | `ANALYTICS_COLLECTION_ENABLED = false` | Consistent |
-| 29 | The account stores a subscription tier | No tier field in preferences. Premium is derived from the RevenueCat entitlement (`mobile/src/shared/lib/premium.ts:3-8`). `user_entitlements` stores the server state. | Mismatch or ambiguous |
-| 35 | Live Activity trigger and stored fields | Trigger and main fields match. `release_key_hash` is not named in the policy. | Consistent with one gap |
+| 29 | Premium status comes from the App Store purchase and the RevenueCat entitlement | The policy now says this. Premium is derived from the RevenueCat entitlement (`mobile/src/shared/lib/premium.ts:3-8`). `user_entitlements` stores the server state. | Consistent after the policy edit |
+| 35 | Live Activity trigger and stored fields | Trigger and fields match. The policy now names the one-way hash used for offline sign-out. | Consistent after the policy edit |
 | 37 | RevenueCat is configured in some builds | SDK loads on iOS when the key is present (`mobile/src/modules/revenueCat.ts:306-322`). Exact payload unverified. | Consistent |
 | 39 | Analytics is off and planned | Current source matches. Becomes stale when analytics is on. | Consistent now |
 | 41 | Feedback fields | `feedback.ts:38-43` stores account, body, app version, and platform. The table supplies the timestamp. | Consistent |
@@ -213,8 +215,8 @@ Checked against current source on `main` at `7b46004`. Statuses are `consistent`
 
 Concrete findings:
 
-1. **Line 29 is ambiguous.** The profile does not store a Free or Premium tier. Premium is derived from the RevenueCat entitlement, and `user_entitlements` stores the server state. The plan choice is a preference, not a purchase. The policy should distinguish the three.
-2. **Line 35 does not name `release_key_hash`.** The table stores a SHA-256 hash of a random per-activity key for offline sign-out (`mobile/src/supabase/pushTokens.ts:128-146`; `mobile/supabase/migrations/20261108120000_live_activity_release_key.sql`). The policy names the other fields. Counsel should decide whether the hash needs disclosure. It is a hash, not the key.
+1. **Line 29 is fixed.** The policy now says Premium comes from the App Store purchase and the RevenueCat entitlement, not the plan choice. The profile still stores the plan choice, and the policy describes it as a preference.
+2. **Line 35 now names the hash.** The policy now includes the one-way hash used for offline sign-out (`mobile/src/supabase/pushTokens.ts:128-146`; `mobile/supabase/migrations/20261108120000_live_activity_release_key.sql`). It is a hash, not the key. The disclosure is conservative.
 3. **Line 101 says one daily cleanup.** The source defines a 03:00 cleanup and a broader 04:00 prune. The 04:00 job is the effective one. Production is unverified.
 4. **The live page is older than the repository draft.** It contains the contradictions listed in Section 5.
 
@@ -226,9 +228,9 @@ Several gaps in the issue were written against an older draft. This is the curre
 |---|---|---|
 | 1. Synced user-written fields not listed | Lines 22-27 listed sessions but not goals, parked thoughts, or tomorrow's task. | Addressed. Current lines 27-28 name session goals, parked thoughts, and tomorrow's task. The broader legal review of the field list remains. |
 | 2. Live Activity token stored when notifications are enabled | Line 27 said "If you enable notifications, we store a device push token." | Addressed. Current line 35 describes the signed-in rep and Live Activities trigger. The code does not check the notification preference. The product decision remains. |
-| 3. Stored metadata and pruning | No field list or retention detail. | Partial. Current line 35 names most fields. Line 101 describes daily cleanup. \`release_key_hash\` is not named, and production activation is unverified. |
-| 4. PostHog wording conflicts with the decision | Line 31 said analytics "may be linked to your account." | Partial. Current line 39 matches the anonymous-only model. The conditional and "planned" language remains. |
-| 5. Plan choice is not a purchase | Line 29 said "subscription tier." | Open. Current line 29 still says "subscription tier." Premium is derived from RevenueCat, and the plan choice is a preference. |
+| 3. Stored metadata and pruning | No field list or retention detail. | Partial. Current line 35 now names all stored fields, including the one-way hash. Line 101 describes daily cleanup. Production activation is unverified. |
+| 4. PostHog wording conflicts with the decision | Line 31 said analytics "may be linked to your account." | Partial. Current line 39 matches the anonymous-only model. The conditional language remains until analytics is enabled; the go-live diff is prepared. |
+| 5. Plan choice is not a purchase | Line 29 said "subscription tier." | Addressed. Current line 29 says Premium comes from the App Store purchase and the RevenueCat entitlement. The plan choice is a preference. |
 | 6. Account deletion timing by store | The old text described immediate permanent deletion. | Partial. Current line 95 discloses the known limits. Apple and RevenueCat timing remains unconfirmed. |
 
 ## 5. Published page vs candidate draft
@@ -253,9 +255,9 @@ The issue's "line 31" reference matches the old `996047b` draft, not current mai
 
 Consequence: replacing the published page is a full-document publication, not a one-line analytics edit. The legal owner should review the whole live page against the candidate draft.
 
-## 6. Decision brief for the legal owner
+## 6. Decision brief and review positions
 
-These are product and technical recommendations. They are not legal advice or legal conclusions. Each item names the decision counsel must make.
+These are product and technical recommendations. They are not legal advice or legal conclusions. The final positions and risk ratings are in `docs/legal/tem-299-legal-review.md`.
 
 ### 1. DPA
 
@@ -355,7 +357,9 @@ These are product and technical recommendations. They are not legal advice or le
 - **Recommendation:** Replace the whole page after legal review. An analytics-only edit would leave the other contradictions live.
 - **Legal decision:** Review the full replacement text, not just the analytics section.
 
-## 7. Open questions for the legal owner
+## 7. Questions and review positions
+
+The decisions for these questions are in `docs/legal/tem-299-legal-review.md`. This list remains as the audit trail of what was asked.
 
 1. **DPA:** PostHog's Legal documents page shows no generated documents. Who will generate and countersign the DPA, and by when? Analytics must stay off until it is signed.
 2. **Legal basis:** Is consent under Art. 6(1)(a) sufficient for every allowlisted event, including JavaScript `$exception` types and app-lifecycle events? Does the answer change for any event that is diagnostic rather than product analytics?
