@@ -92,7 +92,7 @@ Do not publish or submit until these are true:
 - Owner approval of the policy and App Store answers.
 - Publication through issue 33.
 - Production pruning verification.
-- Download and store the signed PostHog DPA PDF.
+- The signed PostHog DPA is stored at `docs/legal/vendor-dpas/posthog-dpa-2026-11-09.pdf`.
 - App Store Connect label update.
 - A one-time attorney review, or written owner acceptance of R1 and R2.
 

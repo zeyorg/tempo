@@ -41,7 +41,7 @@ The DPA was generated and countersigned on 2026-11-09. The gaps below remain in 
 
 ## Recommended actions
 
-1. The DPA is signed. Download the completed PDF from the PostHog legal dashboard and store it securely.
+1. The DPA is signed. The executed copy is stored at `docs/legal/vendor-dpas/posthog-dpa-2026-11-09.pdf`.
 2. Confirm the EU project's data center and subprocessor list at `https://posthog.com/subprocessors`.
 3. Keep the event allowlist free of health labels, free text, and account identifiers. If that changes, update Annex I.
 4. Record the one-year retention setting in the project and in the policy.
