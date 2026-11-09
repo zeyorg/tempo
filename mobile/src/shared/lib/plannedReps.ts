@@ -1,7 +1,7 @@
 import type { EscapeRoute, PlannedRep, ScheduledRep, SessionData, SessionPlanReference } from '../types';
 import { addCalendarDays, dayKeyToLocalNoonDate, formatLocalDayKey, isValidDayKey } from './calendar';
 import { getScheduledRepWeekdayStart } from './scheduledRep';
-import { isCountableFocusRep } from './trainingMetrics';
+import { isEligibleCompletionSession } from './trainingMetrics';
 import { nextSemanticEditTime } from './semanticEditClock';
 
 const RECORD_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -253,12 +253,6 @@ function samePlanReference(left: SessionPlanReference, right: SessionPlanReferen
   return left.kind === right.kind &&
     left.sourceId === right.sourceId &&
     left.occurrenceDayKey === right.occurrenceDayKey;
-}
-
-export function isEligibleCompletionSession(session: SessionData): boolean {
-  return !session.isManual &&
-    !session.recoveredFromStaleRep &&
-    isCountableFocusRep(session);
 }
 
 function isLegacyRecurringSessionForReference(session: SessionData, reference: SessionPlanReference): boolean {

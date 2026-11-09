@@ -1,5 +1,5 @@
 import { ScheduledRep, SessionData, SessionMode } from '../types';
-import { isEligibleCompletionSession } from './plannedReps';
+import { isEligibleCompletionSession } from './trainingMetrics';
 
 export const SCHEDULED_REP_DAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 

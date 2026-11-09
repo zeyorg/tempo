@@ -40,6 +40,13 @@ export function isCountableFocusRep(session: SessionData): boolean {
     session.durationSeconds >= MIN_COUNTABLE_FOCUS_REP_SECONDS;
 }
 
+/** A live, countable rep that can complete a plan or scheduled occurrence. */
+export function isEligibleCompletionSession(session: SessionData): boolean {
+  return !session.isManual &&
+    !session.recoveredFromStaleRep &&
+    isCountableFocusRep(session);
+}
+
 /** One rule for "Clean": a countable rep that completed with no urges, escape routes, or valid pauses. */
 export function isCleanRep(session: SessionData): boolean {
   return (
