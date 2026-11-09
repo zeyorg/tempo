@@ -348,6 +348,6 @@ The Apple account holder is Vicki Yao. Zachary Yao is 17, a minor in the Philipp
 
 This is a legal capacity question, not a data-entry question. I cannot confirm that a minor can sign the Terms, the PostHog DPA, or the DSA declaration. Decide with Vicki and, if needed, a lawyer. TEM-338 and TEM-342 own any policy or Terms text change. TEM-313 only records the DSA field and the App Review contact.
 
-Owner decision 2026-11-09: the PostHog DPA stays as signed and is not reopened. The App Store account-level items (DSA trader, seller name, Paid Apps Agreement, tax, and banking) are Vicki's.
+Owner decision 2026-11-09: the PostHog DPA stays as signed and is not reopened. Within TEM-313, the DSA trader declaration is Vicki's. The App Store seller name follows the account holder. Agreements, tax, and banking are TEM-322 and are not tracked here.
 
 The App Store seller name is not editable in App Store Connect. It follows the account holder or the legal entity.
