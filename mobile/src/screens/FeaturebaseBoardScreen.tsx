@@ -67,7 +67,8 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
       return;
     }
 
-    if (Platform.OS !== 'web') {
+    // iOS uses in-app Safari (SFSafariViewController) instead of the embedded WebView.
+    if (Platform.OS === 'android') {
       setPortalOpen(true);
       return;
     }
@@ -124,13 +125,13 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
               Tempo is for people aged 16 and older. By continuing, you confirm you are at least 16. Tempo does not collect your date of birth or verify your age during sign-up; this is a self-attestation, not age verification.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              This board is for Tempo product ideas—not support or personal disclosures.
+              This board is for Tempo product ideas, not support or personal disclosures. Do not submit account information, work goals, rep or urge details, reflections, health details, or other personal or sensitive information.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              Tempo does not send your email, account ID, reps, urges, reflections, goals, or analytics to Featurebase. If you submit an idea, comment, or vote, Featurebase receives that content or action directly. The board’s account and guest-action requirements have not been confirmed; verify them before enabling the board. If Featurebase asks for your email or an account, you provide it directly to Featurebase, not Tempo.
+              The board is public. Anyone with the link can read it, vote, post an idea, and comment without a Tempo or Featurebase account. Posts and comments appear immediately. Tempo does not review them before publication and may remove them afterward. Anything you post or comment, and your name if you enter one, may be visible to anyone and may appear in search engines.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              If the board is enabled, Tempo may review and remove ideas and comments. Confirm whether posts are held for review before enabling it; moderation timing is not yet confirmed. If the board is public, posts and comments may be visible to anyone who can access it and may appear in search engines. Votes may affect public totals.
+              Tempo does not send your email, account ID, reps, urges, reflections, goals, or analytics to Featurebase. When you vote, post, or comment, Featurebase receives that action or content directly. If Featurebase asks for your email or an account, you provide it directly to Featurebase, not Tempo.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
               Featurebase may collect your IP address, device/browser/OS details, portal activity, and cookie or similar data. Its Cookie Policy describes essential, analytics, and marketing/advertising cookies and says non-essential preferences can be managed in its cookie settings.
@@ -139,7 +140,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
               Featurebase’s Terms say it may use suggestions you submit without restriction or compensation. Don’t submit confidential or proprietary ideas.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              Don’t include account information, work goals, rep or urge reflections, health details, or other personal or sensitive information. Deleting your Tempo account does not delete feedback on Featurebase; email support@focustempo.app to request removal.
+              Deleting your Tempo account does not delete feedback on Featurebase. To report offensive content or request removal, email support@focustempo.app. Guest users do not receive replies or status-change notifications for posts or comments.
             </AppText>
             <View className="mt-4 flex-row flex-wrap gap-x-5 gap-y-1">
               <MotionPressable
@@ -200,7 +201,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
                 paddingVertical: 16,
               }}
             >
-              {browserOpening ? 'Opening feedback board…' : 'I’m 16 or older — continue to Featurebase'}
+              {browserOpening ? 'Opening feedback board…' : 'I’m 16 or older. Continue to Featurebase'}
             </Button>
           </ScrollView>
         )}
@@ -222,6 +223,13 @@ function FeaturebasePortal({
   const [activeUrl, setActiveUrl] = useState(url);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!loading) return;
+    // The portal is a single-page app and can finish with a client-side route that never fires onLoadEnd.
+    const timer = setTimeout(() => setLoading(false), 8000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   if (Platform.OS === 'web' || !isFeaturebasePortalUrl(url)) return null;
 
@@ -265,9 +273,15 @@ function FeaturebasePortal({
             originWhitelist={['*']}
             // shortcut: Android omits inner-frame navigation callbacks; add native subresource filtering if Android becomes a shipping target.
             onShouldStartLoadWithRequest={request => handleFeaturebaseNavigationRequest(request.url, url, openExternalLink, request.isTopFrame)}
-            onNavigationStateChange={navigationState => onCanGoBackChange(navigationState.canGoBack)}
+            onNavigationStateChange={navigationState => {
+              onCanGoBackChange(navigationState.canGoBack);
+              if (!navigationState.loading) setLoading(false);
+            }}
             onOpenWindow={event => handleOpenWindow(event.nativeEvent.targetUrl)}
             onLoadStart={() => { setLoading(true); setFailed(false); }}
+            onLoadProgress={event => {
+              if (event.nativeEvent.progress >= 1) setLoading(false);
+            }}
             onLoadEnd={() => setLoading(false)}
             onError={() => { setLoading(false); setFailed(true); }}
             onHttpError={event => {
