@@ -20,9 +20,9 @@ Use this as the top-level answer before the detailed tables.
 | App Store section | Tempo answer |
 |---|---|
 | Data Used to Track You | None. No ATT prompt. |
-| Data Linked to You | Contact Info (Email Address, Name), User Content, Health, Identifiers (User ID, Device ID), Purchases (Purchase History), and, only when analytics is on, Usage Data and Diagnostics. |
+| Data Linked to You | Contact Info (Email Address, Name), User Content, Health & Fitness (Health), Identifiers (User ID, Device ID), Purchases (Purchase History), and, only when analytics is on, Usage Data and Diagnostics. |
 | Data Not Linked to You | None. |
-| Data Not Collected | Precise Location, Contacts, Photos or Videos, Audio Data, Browsing History, Search History, Advertising Data, and payment card data. Apple processes payments. |
+| Data Not Collected | Precise Location, Contacts, Photos or Videos, Audio Data, Browsing History, Search History, Advertising Data, Sensitive Info, and Financial Info (Payment Info). Apple processes payments. |
 
 ## Current build: PostHog off, RevenueCat on
 
@@ -30,7 +30,7 @@ Use this as the top-level answer before the detailed tables.
 |---|---|---|---|---|
 | Contact Info: Email Address | Account email | Yes | No | App Functionality |
 | Contact Info: Name | Apple-provided name on first sign-in | Yes | No | App Functionality |
-| User Content: Other User Content | Reps, urges, goals, reflections, parked thoughts, shutdown notes, tomorrow's task, feedback | Yes | No | App Functionality, Personalization, Customer Support |
+| User Content: Other User Content | Reps, urges, goals, reflections, parked thoughts, shutdown notes, tomorrow's task, feedback | Yes | No | App Functionality |
 | Health & Fitness: Health | Anxiety and Fatigue labels, notes that may reveal health information | Yes | No | App Functionality |
 | Identifiers: User ID | Supabase account ID | Yes | No | App Functionality |
 | Identifiers: Device ID | Stable install ID, Live Activity device ID | Yes | No | App Functionality |
@@ -39,7 +39,7 @@ Use this as the top-level answer before the detailed tables.
 | Diagnostics: Crash Data | No third-party crash SDK in the current build. Apple collects its own crash reports. | Not applicable | No | Not applicable |
 | Location: Coarse Location | No app-level location. Supabase request logs may contain country metadata. Project-specific fields are unverified. | Unverified | No | Unverified |
 | Financial Info: Payment Info | Apple processes payments. Tempo does not receive card data. | No | No | Not applicable |
-| Contacts, Photos, Audio, Browsing History, Search History, Advertising Data | Not collected | Not applicable | No | Not applicable |
+| Precise Location, Contacts, Photos, Audio, Browsing History, Search History, Advertising Data, Sensitive Info, Financial Info | Not collected | Not applicable | No | Not applicable |
 
 ## After analytics enablement: PostHog on, RevenueCat on
 

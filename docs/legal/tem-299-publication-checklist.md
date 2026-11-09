@@ -96,7 +96,35 @@ The drafts are now internally consistent for the release configuration. Publicat
 | Security and fraud prevention | Logs and device data | Legitimate interest | Not stated in the draft |
 | Legal compliance | Account and purchase records | Legal obligation | Confirmed in draft |
 
-## E. Publication steps for issue 33
+## E. Data type traceability
+
+This table checks that every data type in the inventory appears in the policy and the App Store draft with a purpose and a retention position.
+
+| Data type | Policy line | App Store row | Purpose | Retention | Status |
+|---|---|---|---|---|---|
+| Account email, auth ID, Apple name | 18, 74 | Contact Info: Email Address, Name; Identifiers: User ID | App Functionality | Active account; cascades on deletion | Consistent |
+| Reps and urges | 27, 74 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Session goals and focus goal | 27, 28 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Reflections, tags, and escape routes | 27 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Parked thoughts | 27 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Shutdown notes and tomorrow's task | 28 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Preferences, categories, streaks, challenges, focus archetype | 28, 61 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Onboarding progress and plan choice | 29 | User Content: Other User Content | App Functionality | Active account; cascades on deletion | Consistent |
+| Premium status, purchase, and entitlement | 29, 37, 78 | Purchases: Purchase History | App Functionality, Analytics | Apple and RevenueCat records; `user_entitlements` cascades | Partial |
+| Feedback | 41 | User Content: Other User Content | App Functionality | Deleted on account deletion | Consistent |
+| Live Activity token and metadata | 35, 74, 76, 101 | Identifiers: User ID, Device ID | App Functionality | One day after sent or target; cascades on deletion | Production unverified |
+| Stable install ID | 35, 95 | Identifiers: Device ID | App Functionality | Not cleared by account deletion | Open |
+| Trial reminder and local owner ID | 35, 95 | Not collected, on-device only | App Functionality | Not cleared by account deletion | Open |
+| Local recovery and legacy copies | 22, 24, 95 | Not collected, on-device only | App Functionality | May remain after deletion | Open |
+| PostHog events and random analytics ID | 39, 79 | Usage Data: Product Interaction; Diagnostics: Other Diagnostic Data; Identifiers: User ID | Analytics | One year | Configured, not live |
+| PostHog server-side mapping | 39, 103 | Identifiers: User ID | Analytics, App Functionality | Cascades on deletion | Consistent |
+| Anxiety and Fatigue labels and notes | 33 | Health & Fitness: Health | App Functionality | Active account; cascades on deletion | Legal condition open |
+| Supabase request IP and metadata | 43, 74, 105 | Location: Coarse Location, if populated; otherwise Diagnostics | App Functionality, Security | Provider retention unverified | Open |
+| Website analytics | 47, 81, 82 | Not app collection | Not applicable | Provider retention unverified | Open |
+| Historical waitlist and Loops records | 45, 80, 107 | Not app collection | Not applicable | Provider retention unverified | Open |
+| Precise location, contacts, photos, audio, browsing, search, advertising ID, payment card data | 49 | Data Not Collected | Not applicable | Not applicable | Consistent |
+
+## F. Publication steps for issue 33
 
 1. Resolve or explicitly accept every blocking marker above.
 2. Set the effective date and update the "Last updated" date.
@@ -112,7 +140,7 @@ The drafts are now internally consistent for the release configuration. Publicat
 9. Keep the countersigned PostHog DPA and the review documents with the release records.
 10. Do not merge the policy PR until the owner approves the text.
 
-## F. Live page replacement map
+## G. Live page replacement map
 
 The live page is the July 2026 text. These are the main points to replace, not edit around.
 
@@ -129,7 +157,7 @@ The live page is the July 2026 text. These are the main points to replace, not e
 | Website analytics | No cookies; Vercel Web Analytics only. | Cloudflare RUM, Vercel Web Analytics, and Google Fonts. |
 | Providers | RevenueCat planned and not active. | RevenueCat is configured in some builds, and PostHog is opt-in analytics. |
 
-## G. What is still on the owner or provider
+## H. What is still on the owner or provider
 
 - Sign the PostHog DPA.
 - Verify the production Live Activity cron jobs.
@@ -139,6 +167,6 @@ The live page is the July 2026 text. These are the main points to replace, not e
 - Confirm the website waitlist removal and hosted-page replacement.
 - Decide whether to accept the residual legal risk without an attorney.
 
-## H. Limitation
+## I. Limitation
 
 This checklist is an AI-assisted completeness review. It does not create attorney-client privilege, does not guarantee compliance, and does not replace advice from a qualified privacy attorney.

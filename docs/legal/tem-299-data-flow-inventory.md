@@ -6,7 +6,7 @@
 
 **Scope:** Live Activity token registration and retention, Purchase History data flows, the privacy-policy lines affected when PostHog analytics goes live, and the open questions to hand to the legal owner.
 
-**Review documents:** `docs/legal/tem-299-legal-review.md` (decisions and risk register), `docs/legal/app-store-privacy-answers-draft.md` (App Store draft), `docs/legal/analytics-go-live-policy-diff.md` (applied policy diff), `docs/legal/posthog-dpa-review.md` (DPA review), and `docs/legal/tem-299-publication-checklist.md` (marker disposition, retention matrix, legal-basis matrix, and publication steps).
+**Review documents:** `docs/legal/tem-299-legal-review.md` (decisions and risk register), `docs/legal/app-store-privacy-answers-draft.md` (App Store draft), `docs/legal/analytics-go-live-policy-diff.md` (applied policy diff), `docs/legal/posthog-dpa-review.md` (DPA review), `docs/legal/tem-299-publication-checklist.md` (markers, retention, legal basis, traceability, and publication steps), `docs/legal/policy-change-notice-draft.md` (user notice copy), and `docs/legal/tem-299-review-guide.md` (reading order).
 
 ## 1. Live Activity token registration
 
