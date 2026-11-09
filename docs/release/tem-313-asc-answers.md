@@ -111,6 +111,8 @@ Apple computes a lower content rating from those answers. The 16+ override is th
 
 A 4+ rating would be truthful for the content and would make the app available to younger users, but it would contradict the 16+ minimum in the Terms and the privacy policy. Change those documents first (TEM-338 and TEM-342), then change the rating. Do not ship a 4+ rating while the Terms say 16+. The rating is a suitability label, not a discovery boost.
 
+Apple does not enforce equality between the rating and the policy minimum. The risk is inconsistency and review questions, not an automatic rejection. Many apps pair a 4+ or 12+ rating with a 13+ Terms minimum.
+
 ## 4. Content rights
 
 | Field | Current ASC state | Draft answer | Source |
@@ -322,3 +324,26 @@ Not done, and why:
 - Agreements, tax, banking, and DSA identity: owner identity or legal acceptance.
 - Privacy policy and retention notice publication: TEM-338 and TEM-342.
 - Screenshots and subscription review screenshot: need approved assets and a build.
+
+## 19. Name placement and the account holder
+
+The Apple account holder is Vicki Yao. Zachary Yao is 17, a minor in the Philippines. The owner wants to stay the public and product face as Zachary. Those two goals can coexist, but not in every field.
+
+| Place | Current | Recommendation | Why |
+|---|---|---|---|
+| Apple Developer account holder | Vicki Yao | Keep Vicki | Apple's contracting party. The account is in her name. |
+| App Store seller name | Vicki Yao, from the account | Keep Vicki | Displayed on the App Store and tied to the account. Changing it needs an account transfer or a legal entity. |
+| DSA trader declaration | Unset | Vicki Yao or the legal entity | A legal declaration tied to the account holder. Do not declare a minor. |
+| App Review contact | Zachary Yao | Keep Zachary | Operational review contact, not a legal signatory. |
+| App Review notes | No personal name | No name | Fine as written. |
+| Privacy policy operator line (`docs/legal/privacy-policy.md:6`) | Zachary Yao | Decision needed | A minor as operator and controller is unconfirmed. Options: Vicki as operator, or Zachary with Vicki named as parent and guardian. |
+| Privacy policy controller line (`docs/legal/privacy-policy.md:8`) | Zachary Yao | Decision needed | Same as the operator line. |
+| Privacy policy privacy contact (`docs/legal/privacy-policy.md:170,186,198`) | Zachary Yao | Keep Zachary | A contact route, not a signature. |
+| Terms contracting party (`docs/legal/terms-of-service.md:6,116`) | Zachary Yao | Decision needed | A minor may not be able to enter the agreement. Options: Vicki as the contracting party, or Zachary with Vicki as guardian. |
+| PostHog DPA signer (`docs/legal/vendor-dpas/README.md:9`) | Zachary Yao | Decision needed | Already signed. A minor's signature is a risk. Confirm with Vicki and the vendor. |
+| Support email | `support@focustempo.app` | Keep | No personal name. |
+| Copyright | `© 2026 Tempo` | Keep | No personal name. |
+
+This is a legal capacity question, not a data-entry question. I cannot confirm that a minor can sign the Terms, the PostHog DPA, or the DSA declaration. Decide with Vicki and, if needed, a lawyer. TEM-338 and TEM-342 own any policy or Terms text change. TEM-313 only records the DSA field and the App Review contact.
+
+The App Store seller name is not editable in App Store Connect. It follows the account holder or the legal entity.
