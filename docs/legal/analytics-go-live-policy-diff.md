@@ -61,9 +61,7 @@ The `[PRE-PUBLICATION REVIEW: PM-04]` marker can be removed after the owner revi
 
 ### Terms line 59, Third-Party Services
 
-**Current:** "... and RevenueCat (subscription management in configured builds)."
-
-**Replacement:** "... RevenueCat (subscription management in configured builds), and PostHog (product analytics, only if you opt in)."
+**Applied:** The provider paragraph now includes PostHog (product analytics, only if you opt in).
 
 ## No change
 

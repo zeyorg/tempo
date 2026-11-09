@@ -174,7 +174,7 @@ The file has since been rewritten. In the current file, line 31 is the Quick Rep
 | 122 | "If analytics is later enabled" became "You can turn analytics off at any time in Settings." |
 | 133 | "App analytics, if enabled" became "App analytics." |
 | 187 | The "if analytics is turned on" example was removed. |
-| Terms 59 | Add PostHog to the third-party services list when analytics is enabled. This is recorded in the go-live diff and is not applied yet because the Terms provider row should match the shipping build. |
+| Terms 59 | PostHog was added to the third-party services list as product analytics, only if the user opts in. |
 
 ### Related gaps not resolved by this inventory
 

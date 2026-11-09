@@ -82,7 +82,7 @@ Do not publish or submit until these are true:
 - The applied analytics go-live diff in `docs/legal/analytics-go-live-policy-diff.md`. The policy now describes the release configuration.
 - A PostHog DPA review in `docs/legal/posthog-dpa-review.md`.
 - Two privacy-policy accuracy fixes: the Premium tier wording and the Live Activity hash field.
-- One Terms accuracy fix: the "In short" section now says Premium is paid in the public release and may be free in preview or beta builds.
+- Two Terms accuracy fixes: the "In short" section now says Premium is paid in the public release and may be free in preview or beta builds, and the third-party services list now includes PostHog.
 
 ## What remains
 
