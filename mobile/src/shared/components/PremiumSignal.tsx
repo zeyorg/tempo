@@ -35,7 +35,8 @@ export function PremiumLockedRow({
   stacked = false,
 }: {
   title: string;
-  detail: string;
+  /** Omit for a one-line row where vertical space is tight. */
+  detail?: string;
   actionLabel?: string;
   onPress: () => void;
   accessibilityLabel: string;
@@ -52,11 +53,12 @@ export function PremiumLockedRow({
       <View className={stacked ? 'flex-row items-start gap-3' : 'flex-1 flex-row items-center gap-3 pr-3'}>
         <PremiumSignalIcon size={16} />
         <View className="flex-1">
-          <View className="mb-0.5 flex-row items-center gap-2">
+          <View className={`${detail ? 'mb-0.5 ' : ''}flex-row items-center gap-2`}>
             <Text className="text-sm font-bold text-ink" numberOfLines={1}>{title}</Text>
-            <PremiumSignalBadge />
+            {/* One-line rows lack width for the badge; the ember icon carries the Premium signal. */}
+            {detail ? <PremiumSignalBadge /> : null}
           </View>
-          <Text className="text-xs leading-5 text-ink-mute" numberOfLines={stacked ? undefined : 2}>{detail}</Text>
+          {detail ? <Text className="text-xs leading-5 text-ink-mute" numberOfLines={stacked ? undefined : 2}>{detail}</Text> : null}
         </View>
       </View>
       <View className={stacked ? 'ml-[46px] mt-2 flex-row items-center gap-1.5' : 'flex-row items-center gap-1.5'}>
