@@ -1735,9 +1735,9 @@ export function TimerView({
                 <MotionPressable
                   onPress={returnFocus}
                   accessibilityRole="button"
-                  className="min-h-[44px] w-full items-center justify-center rounded-xl border border-rule bg-paper-lift px-4"
+                  className="min-h-[44px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
                 >
-                  <Text className="text-sm font-medium text-ink-mute">I'm good. Back to work.</Text>
+                  <Text className="text-sm font-medium text-sage-deep">I'm good. Back to work.</Text>
                 </MotionPressable>
               )}
               <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(209, 202, 191, 0.5)', marginTop: 12, paddingTop: 12 }}>
