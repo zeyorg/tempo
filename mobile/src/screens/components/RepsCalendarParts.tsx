@@ -122,7 +122,7 @@ export function RepsWeekStrip({
         </MotionPressable>
         <IconCircle icon={ChevronRight} label="Next week" onPress={onNextWeek} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
       <View className="flex-row" style={{ minWidth: 308, flex: 1 }}>
         {weekDayKeys.map(dayKey => {
           const date = dayKeyToLocalNoonDate(dayKey);
@@ -278,7 +278,7 @@ export function RepsMonthSheet({
             <IconCircle icon={ChevronRight} label="Next month" onPress={() => onAnchorChange(previous => addCalendarMonths(previous, 1))} />
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
           <View style={{ minWidth: 308, flex: 1 }}>
           <View className="mb-1 flex-row">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
