@@ -474,7 +474,7 @@ test('TimerView passes a pending start-owner lookup to the push-registration hel
   mount.unmount();
 }));
 
-test('TimerView manual urge action says the timer pauses without taking focus time off', async () => withRuntime(async () => {
+test('TimerView manual urge action keeps the escape label and its accessibility hint', async () => withRuntime(async () => {
   const mount = mountTimer(makeProps({
     sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 600, pauses: [] },
     resumeState: runningResumeState(),
@@ -484,8 +484,12 @@ test('TimerView manual urge action says the timer pauses without taking focus ti
   assert.ok(button, 'the manual urge action is available while a focus rep is running');
   assert.strictEqual(button.props.accessibilityHint, 'Timer pauses; no focus time comes off.');
   assert.ok(
-    findElement(mount.tree, node => node.props?.children === 'Timer pauses; no focus time comes off.'),
-    'the disclosure is visible before the user starts an urge surf',
+    findElement(mount.tree, node => node.props?.children === 'I want to escape'),
+    'the escape label is visible without subtext',
+  );
+  assert.ok(
+    !findElement(mount.tree, node => node.props?.children === 'Timer pauses; no focus time comes off.'),
+    'the pause disclosure is not rendered as visible subtext',
   );
   mount.unmount();
 }));

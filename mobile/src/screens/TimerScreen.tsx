@@ -1574,7 +1574,6 @@ export function TimerView({
                   className="mb-3 min-h-[56px] w-full items-center justify-center rounded-2xl bg-ember px-4 py-3"
                 >
                   <Text className="text-center text-base font-bold text-paper">I want to escape</Text>
-                  <Text className="mt-1 text-center text-sm font-semibold text-paper">Timer pauses; no focus time comes off.</Text>
                 </MotionPressable>
               )}
 
