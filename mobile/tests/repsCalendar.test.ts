@@ -184,8 +184,8 @@ test('calendar marker map can show completed and planned dots together for one d
     '2026-11-01',
     '2026-10-27',
   );
-  assert.deepStrictEqual(markers.get('2026-10-27'), { completed: true, planned: true });
-  assert.deepStrictEqual(markers.get('2026-10-26'), { completed: false, planned: false });
+  assert.deepStrictEqual(markers.get('2026-10-27'), { completed: true, completedCount: 1, planned: true });
+  assert.deepStrictEqual(markers.get('2026-10-26'), { completed: false, completedCount: 0, planned: false });
 });
 
 test('completed plan occurrences mark history only, including exact recurring legacy IDs', () => {
@@ -201,7 +201,20 @@ test('completed plan occurrences mark history only, including exact recurring le
     '2026-10-27',
     '2026-10-27',
   );
-  assert.deepStrictEqual(markers.get('2026-10-27'), { completed: true, planned: false });
+  assert.deepStrictEqual(markers.get('2026-10-27'), { completed: true, completedCount: 2, planned: false });
+});
+
+test('calendar marker counts every loggable rep on a day for the heatmap', () => {
+  const markers = getRepCalendarMarkers(
+    [session('a', '2026-10-27'), session('b', '2026-10-27'), session('c', '2026-10-27'), session('d', '2026-10-28')],
+    [],
+    [],
+    '2026-10-27',
+    '2026-10-28',
+    '2026-10-28',
+  );
+  assert.strictEqual(markers.get('2026-10-27')?.completedCount, 3);
+  assert.strictEqual(markers.get('2026-10-28')?.completedCount, 1);
 });
 
 test('dashboard next plan combines one-offs and recurring occurrences and ignores completed and removed plans', () => {

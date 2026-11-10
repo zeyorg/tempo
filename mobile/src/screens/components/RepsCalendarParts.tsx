@@ -45,9 +45,21 @@ function DayMarkers({ marker }: { marker?: RepCalendarMarkers }) {
   );
 }
 
+// Month heatmap: sage #5c8567 at 3 strengths for 1, 2-3, and 4+ reps. More steps stop being distinguishable.
+const HEAT_FILLS = ['rgba(92, 133, 103, 0.18)', 'rgba(92, 133, 103, 0.42)', '#5c8567'] as const;
+
+function heatLevel(count: number): 0 | 1 | 2 | 3 {
+  if (count <= 0) return 0;
+  if (count === 1) return 1;
+  return count <= 3 ? 2 : 3;
+}
+
 function markerWords(marker?: RepCalendarMarkers): string {
   const words: string[] = [];
-  if (marker?.completed) words.push('completed reps');
+  if (marker?.completed) {
+    const count = marker.completedCount;
+    words.push(count > 0 ? `${count} completed ${count === 1 ? 'rep' : 'reps'}` : 'completed reps');
+  }
   if (marker?.planned) words.push('planned reps');
   return words.length > 0 ? `, ${words.join(', ')}` : '';
 }
@@ -279,7 +291,7 @@ export function RepsMonthSheet({
           <View>
           <View className="mb-1 flex-row">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
-              <Text key={`${letter}-${index}`} className="flex-1 text-center text-xs font-semibold text-ink-mute">{letter}</Text>
+              <Text key={`${letter}-${index}`} className="flex-1 text-center text-[11px] font-medium text-ink-soft">{letter}</Text>
             ))}
           </View>
           <View className="flex-row flex-wrap">
@@ -288,6 +300,8 @@ export function RepsMonthSheet({
               const inMonth = dayKey.slice(0, 7) === anchorMonth;
               const selected = dayKey === selectedDayKey;
               const marker = markers.get(dayKey);
+              const isToday = dayKey === todayDayKey;
+              const heat = !selected && inMonth ? heatLevel(marker?.completedCount ?? 0) : 0;
               return (
                 <MotionPressable
                   key={dayKey}
@@ -298,9 +312,15 @@ export function RepsMonthSheet({
                   className="h-11 items-center justify-center"
                   style={{ width: '14.2857%', minWidth: 44, height: 44 }}
                 >
-                  <View className={`h-8 w-8 items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}>
+                  <View
+                    className={`h-8 w-8 items-center justify-center rounded-full ${selected ? 'bg-ember' : ''}`}
+                    style={[
+                      heat > 0 && { backgroundColor: HEAT_FILLS[heat - 1] },
+                      isToday && !selected && styles.todayRing,
+                    ]}
+                  >
                     <Text
-                      className={`text-base font-semibold ${selected ? 'text-paper' : inMonth ? 'text-ink' : 'text-ink-mute'}`}
+                      className={`text-base ${selected || heat === 3 ? 'font-semibold text-paper' : inMonth ? 'font-semibold text-ink' : 'font-normal text-ink-soft'}`}
                       style={{ fontVariant: ['tabular-nums'] }}
                     >
                       {format(date, 'd')}
@@ -669,6 +689,10 @@ export function PlanActionSheet({
 }
 
 const styles = StyleSheet.create({
+  todayRing: {
+    borderWidth: 1.5,
+    borderColor: COLORS.ember,
+  },
   // 44pt hit area set through style, not className: MotionPressable drops className on web.
   headerIconButton: {
     width: 44,

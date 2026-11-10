@@ -44,6 +44,8 @@ export interface RepCalendarSection {
 
 export interface RepCalendarMarkers {
   completed: boolean;
+  /** Loggable (60s+) reps that day; drives the month heatmap. */
+  completedCount: number;
   planned: boolean;
 }
 
@@ -207,7 +209,7 @@ export function getRepCalendarMarkers(
   const markers = new Map<string, RepCalendarMarkers>();
   if (fromDayKey > throughDayKey) return markers;
   for (let dayKey = fromDayKey; dayKey <= throughDayKey; dayKey = addCalendarDays(dayKey, 1)) {
-    markers.set(dayKey, { completed: false, planned: false });
+    markers.set(dayKey, { completed: false, completedCount: 0, planned: false });
   }
   for (const session of getLoggableSessions(sessions)) {
     if (!Number.isFinite(session.startTime)) continue;
@@ -218,13 +220,13 @@ export function getRepCalendarMarkers(
       continue;
     }
     const current = markers.get(dayKey);
-    if (current) markers.set(dayKey, { ...current, completed: true });
+    if (current) markers.set(dayKey, { ...current, completed: true, completedCount: current.completedCount + 1 });
   }
   for (const entry of getPlanCalendarEntries(plannedReps, scheduledReps, sessions, fromDayKey, throughDayKey, todayDayKey)) {
     const current = markers.get(entry.dayKey);
     if (!current) continue;
     markers.set(entry.dayKey, entry.completed
-      ? { ...current, completed: true }
+      ? { ...current, completed: true, completedCount: Math.max(current.completedCount, 1) }
       : { ...current, planned: true });
   }
   return markers;
