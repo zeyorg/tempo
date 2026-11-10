@@ -122,8 +122,7 @@ export function RepsWeekStrip({
         </MotionPressable>
         <IconCircle icon={ChevronRight} label="Next week" onPress={onNextWeek} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-      <View className="flex-row" style={{ minWidth: 308, flex: 1 }}>
+      <View className="flex-row">
         {weekDayKeys.map(dayKey => {
           const date = dayKeyToLocalNoonDate(dayKey);
           const selected = dayKey === selectedDayKey;
@@ -153,7 +152,6 @@ export function RepsWeekStrip({
           );
         })}
       </View>
-      </ScrollView>
     </View>
   );
 }
@@ -278,8 +276,7 @@ export function RepsMonthSheet({
             <IconCircle icon={ChevronRight} label="Next month" onPress={() => onAnchorChange(previous => addCalendarMonths(previous, 1))} />
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={{ minWidth: 308, flex: 1 }}>
+          <View>
           <View className="mb-1 flex-row">
             {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
               <Text key={`${letter}-${index}`} className="flex-1 text-center text-xs font-semibold text-ink-mute">{letter}</Text>
@@ -316,7 +313,6 @@ export function RepsMonthSheet({
           </View>
 
           </View>
-          </ScrollView>
           <View className="mt-3 flex-row justify-center gap-5">
             <LegendDot className="bg-sage" label="Completed reps" />
             <LegendDot className="bg-clay" label="Planned reps" />
