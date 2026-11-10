@@ -1,7 +1,11 @@
 import {
   buildRecoveredManualSession,
   buildRecoveredReturnPauses,
+  canStartActiveRepForCurrentOwner,
+  getActiveRepOwnerForNewSession,
   getReliableRecoveryElapsedSeconds,
+  isActiveRepOwnedByCurrentUser,
+  isActiveRepOwnerCurrentForStorageWrite,
   isSessionTooStaleToResume,
   mergeLiveActivityId,
   PersistedActiveRep,
@@ -401,4 +405,49 @@ test('resolveResumedTimerState: a mismatched action (e.g. resume while already r
   assert.strictEqual(result.resumedRepState, 'running');
   assert.strictEqual(result.resumedElapsedSeconds, 600);
   assert.strictEqual(result.resumedRunStartMs, now);
+});
+
+// --- An unowned cache (fresh install, reinstall, or cleared data) must not block reps ---
+//
+// iOS keeps the keychain session across an uninstall while deleting the app
+// container, so the first launch after a reinstall is signed in with no owner
+// tag. Starting a rep may never depend on the first cloud pull landing: an
+// offline launch has to stay usable, and a rep started there has to survive a
+// relaunch and sync under the signed-in account.
+
+test('unowned cache: a signed-in device with no local cache may start a rep', () => {
+  assert.strictEqual(canStartActiveRepForCurrentOwner(null, 'acct-a', true), true);
+  assert.strictEqual(canStartActiveRepForCurrentOwner('acct-a', 'acct-a', true), true);
+  // A cache owned by another account is still a real refusal.
+  assert.strictEqual(canStartActiveRepForCurrentOwner('acct-b', 'acct-a', true), false);
+  assert.strictEqual(canStartActiveRepForCurrentOwner('legacy-unknown', 'acct-a', true), false);
+  // Signed out is unchanged.
+  assert.strictEqual(canStartActiveRepForCurrentOwner(null, null, true), true);
+  assert.strictEqual(canStartActiveRepForCurrentOwner('acct-a', null, true), false);
+});
+
+test('unowned cache: a new rep is tagged with the signed-in account, never left unowned', () => {
+  assert.strictEqual(getActiveRepOwnerForNewSession(null, 'acct-a'), 'acct-a');
+  // Signed out keeps the local-only tag behaviour.
+  assert.strictEqual(getActiveRepOwnerForNewSession(null, null), null);
+  assert.strictEqual(getActiveRepOwnerForNewSession('legacy-unknown', null), 'tempo:legacy-local-only');
+  // An owned cache keeps its owner.
+  assert.strictEqual(getActiveRepOwnerForNewSession('acct-a', 'acct-a'), 'acct-a');
+});
+
+test('unowned cache: a rep tagged with the signed-in account resumes after a relaunch', () => {
+  assert.strictEqual(isActiveRepOwnedByCurrentUser('acct-a', null, 'acct-a'), true);
+  // A different account never inherits it.
+  assert.strictEqual(isActiveRepOwnedByCurrentUser('acct-a', null, 'acct-b'), false);
+  assert.strictEqual(isActiveRepOwnedByCurrentUser('acct-a', 'acct-b', 'acct-b'), false);
+  // The steady state is unchanged.
+  assert.strictEqual(isActiveRepOwnedByCurrentUser('acct-a', 'acct-a', 'acct-a'), true);
+});
+
+test('unowned cache: progress writes are allowed only while the live owner matches the rep', () => {
+  assert.strictEqual(isActiveRepOwnerCurrentForStorageWrite('acct-a', null, 'acct-a'), true);
+  assert.strictEqual(isActiveRepOwnerCurrentForStorageWrite('acct-a', null, 'acct-b'), false);
+  assert.strictEqual(isActiveRepOwnerCurrentForStorageWrite('acct-a', null, null), false);
+  // An owned cache still rejects another account's rep.
+  assert.strictEqual(isActiveRepOwnerCurrentForStorageWrite('acct-a', 'acct-b', 'acct-a'), false);
 });

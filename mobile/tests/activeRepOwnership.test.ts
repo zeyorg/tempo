@@ -46,10 +46,12 @@ test('active rep: a signed-out device cannot resume an account-owned snapshot', 
   assert.strictEqual(isActiveRepOwnedByCurrentUser('account-a', 'account-a', null), false);
 });
 
-test('new reps wait for resolved auth and matching cache ownership', () => {
+test('new reps wait for resolved auth; an empty cache is startable while signed in', () => {
   assert.strictEqual(canStartActiveRepForCurrentOwner(null, 'account-b', false), false);
   assert.strictEqual(canStartActiveRepForCurrentOwner('legacy-unknown', 'account-b', true), false);
-  assert.strictEqual(canStartActiveRepForCurrentOwner(null, 'account-b', true), false);
+  // A reinstall keeps the keychain session and deletes the cache, so the first
+  // launch is signed in with no owner tag. It must not wait for a cloud pull.
+  assert.strictEqual(canStartActiveRepForCurrentOwner(null, 'account-b', true), true);
   assert.strictEqual(canStartActiveRepForCurrentOwner('account-b', 'account-b', true), true);
   assert.strictEqual(canStartActiveRepForCurrentOwner(null, null, false), false);
   assert.strictEqual(canStartActiveRepForCurrentOwner(null, null, true), true);
@@ -62,6 +64,9 @@ test('reminders require verified cache ownership but preserve explicit local-onl
   assert.strictEqual(canScheduleRemindersForCurrentOwner('account-a', 'account-b', true), false);
   assert.strictEqual(canScheduleRemindersForCurrentOwner('account-a', 'account-a', true), true);
   assert.strictEqual(canScheduleRemindersForCurrentOwner(null, null, true), true);
+  // An empty cache under a signed-in session does not schedule, so this stays
+  // independent of the start gate's reinstall fix.
+  assert.strictEqual(canScheduleRemindersForCurrentOwner(null, 'account-a', true), false);
   assert.strictEqual(canScheduleRemindersForCurrentOwner('legacy-unknown', null, true), false);
   assert.strictEqual(canScheduleRemindersForCurrentOwner('legacy-unknown', 'account-a', true), false);
 });
