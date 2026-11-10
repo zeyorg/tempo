@@ -4,7 +4,9 @@ import { canStartActiveRepForCurrentOwner, type ActiveRepOwner } from './activeR
 // stays the only decision; this only names the reason, so a refused start is never silent.
 // 'syncing' waits on auth identity (AppRoot adds its own load and boundary waits).
 // 'signInRequired' is a signed-out device whose cache belongs to an account.
-// 'ownerMismatch' is a signed-in session whose cache is null or belongs to another account.
+// 'ownerMismatch' is a signed-in session whose cache belongs to another account, or
+// to unknown legacy data. An empty cache is not a mismatch: there is nothing to protect,
+// so a reinstall or a cleared cache can start reps offline without waiting for a sync.
 export type StartRepBlock = 'syncing' | 'signInRequired' | 'ownerMismatch';
 
 export const START_BLOCK_COPY: Record<StartRepBlock, string> = {

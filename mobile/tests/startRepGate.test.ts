@@ -14,10 +14,19 @@ test('start gate: a signed-out device whose cache belongs to an account needs si
 });
 
 test('start gate: a signed-in account whose cache is not its own is a named mismatch, never syncing', () => {
-  assert.strictEqual(getStartRepBlock(null, 'acct-a', true), 'ownerMismatch');
   assert.strictEqual(getStartRepBlock('legacy-unknown', 'acct-a', true), 'ownerMismatch');
   assert.strictEqual(getStartRepBlock('acct-b', 'acct-a', true), 'ownerMismatch');
   assert.strictEqual(getStartRepBlock('acct-a', 'acct-a', true), null);
+});
+
+test('start gate: an empty cache is not a mismatch -- a signed-in reinstall can start offline', () => {
+  // Reinstall keeps the keychain session and deletes the local cache, so the first
+  // launch is signed in with no owner tag. Starting must not wait for a cloud pull.
+  assert.strictEqual(getStartRepBlock(null, 'acct-a', true), null);
+});
+
+test('start gate: an owned account cache still blocks a different signed-in account', () => {
+  assert.strictEqual(getStartRepBlock('acct-b', 'acct-a', true), 'ownerMismatch');
 });
 
 test('start gate: syncing is reported only while auth identity is unresolved', () => {

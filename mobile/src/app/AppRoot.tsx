@@ -137,6 +137,7 @@ import {
 } from '../shared/lib/activeRepPersistence';
 import type { ActiveRepOperationState, ActiveRepOwner, PersistedActiveRep } from '../shared/lib/activeRepPersistence';
 import { getStartRepBlock, type StartRepBlock } from '../shared/lib/startRepGate';
+import { shouldShowHistoryRestoreNotice } from '../shared/lib/syncNotice';
 import { consumePendingLiveActivityAction, endOrphanedLiveActivities } from '../modules/liveActivity';
 import { cleanUpRecoveredLiveActivities } from '../shared/lib/recoveryLiveActivityCleanup';
 import { TimerProgressSnapshot, TimerResumeState } from '../screens/TimerScreen';
@@ -1216,6 +1217,13 @@ function TempoApp() {
     && ownerIdRef.current === currentAuthenticatedOwnerId;
   const [passwordRecoveryUserId, setPasswordRecoveryUserId] = useState<string | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>({ kind: 'idle' });
+  // Signed in with nothing local and a failed pull: the account's history may
+  // exist on the server but cannot be shown yet. See syncNotice.ts.
+  const showHistoryRestoreNotice = shouldShowHistoryRestoreNotice({
+    signedIn: currentAuthenticatedOwnerId !== null,
+    sessionCount: userState.sessions.length,
+    syncFailed: cloudSyncStatus.kind === 'error',
+  });
   // At most one follow-up celebration is ever queued, so a single pending
   // value beats a queue class -- but a rep can complete more than one
   // challenge at once (e.g. multi-device sync), so `name` carries every
@@ -3553,7 +3561,11 @@ function TempoApp() {
     return () => !loading &&
       authResolved &&
       authIdentityResolvedRef.current === authResolved &&
-      canStartActiveRepForCurrentOwner(ownerId, authenticatedOwnerId, authResolved) &&
+      // Account-scoped plan writes need a verified owner: an empty cache may plan
+      // only while signed out (local-only), never under a signed-in session.
+      (authenticatedOwnerId !== null
+        ? ownerId === authenticatedOwnerId
+        : canStartActiveRepForCurrentOwner(ownerId, authenticatedOwnerId, authResolved)) &&
       ownerIdRef.current === ownerId &&
       authenticatedOwnerIdRef.current === authenticatedOwnerId &&
       revenueCatAccountGenerationRef.current === authGeneration &&
@@ -5164,6 +5176,7 @@ function TempoApp() {
       isActive={screen === 'dashboard'}
       onStartRep={handleStartRecommended}
       startRepBlock={startRepBlock}
+      showHistoryRestoreNotice={showHistoryRestoreNotice}
       onSignIn={() => navigate('signIn')}
       onCustomizeRep={() => { setPlanDraft(null); navigate('customize'); }}
       onRecoveryClick={() => setScreen('recovery')}

@@ -68,9 +68,13 @@ export function getActiveRepOwnerForNewSession(
   cacheOwner: ActiveRepOwner,
   authenticatedOwner: string | null,
 ): ActiveRepOwner {
-  return cacheOwner === 'legacy-unknown' && authenticatedOwner === null
-    ? LEGACY_LOCAL_ACTIVE_REP_OWNER
-    : cacheOwner;
+  if (cacheOwner === 'legacy-unknown' && authenticatedOwner === null) return LEGACY_LOCAL_ACTIVE_REP_OWNER;
+  // An unowned cache (fresh install, reinstall, or cleared data) has no account
+  // copy to protect. Tag the new rep with the signed-in account so it survives a
+  // relaunch and syncs under that account; otherwise the rep would be saved with
+  // no owner and could never be resumed.
+  if (cacheOwner === null && authenticatedOwner !== null) return authenticatedOwner;
+  return cacheOwner;
 }
 
 /** Only resume a saved rep when both its cache and live auth identity agree. */
@@ -84,8 +88,8 @@ export function isActiveRepOwnedByCurrentUser(
   }
   return snapshotOwner !== 'legacy-unknown' &&
     cacheOwner !== 'legacy-unknown' &&
-    snapshotOwner === cacheOwner &&
-    authenticatedOwner === cacheOwner;
+    isActiveRepOwnerCompatibleWithCache(snapshotOwner, cacheOwner) &&
+    authenticatedOwner === snapshotOwner;
 }
 
 /** Permit new reps only after auth is resolved and its cache owner is safe to use. */
@@ -95,7 +99,12 @@ export function canStartActiveRepForCurrentOwner(
   authResolved: boolean,
 ): boolean {
   if (!authResolved) return false;
-  if (authenticatedOwner !== null) return cacheOwner === authenticatedOwner;
+  if (authenticatedOwner !== null) {
+    // A null cache means this phone holds no account data, so there is nothing
+    // to protect: waiting for the first cloud pull to write an owner would make
+    // starting a rep depend on the network and lock out a reinstall offline.
+    return cacheOwner === authenticatedOwner || cacheOwner === null;
+  }
   return cacheOwner === null || cacheOwner === 'legacy-unknown';
 }
 
@@ -106,6 +115,9 @@ export function canScheduleRemindersForCurrentOwner(
   authResolved: boolean,
 ): boolean {
   return cacheOwner !== 'legacy-unknown' &&
+    // Reminders need a real cache owner while signed in; a signed-out device with
+    // no cache keeps its local-only scheduling.
+    (cacheOwner !== null || authenticatedOwner === null) &&
     canStartActiveRepForCurrentOwner(cacheOwner, authenticatedOwner, authResolved);
 }
 
@@ -160,7 +172,11 @@ function isActiveRepOwnerCompatibleWithCache(
   cacheOwner: ActiveRepOwner,
 ): boolean {
   return snapshotOwner === cacheOwner ||
-    (snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER && cacheOwner === 'legacy-unknown');
+    (snapshotOwner === LEGACY_LOCAL_ACTIVE_REP_OWNER && cacheOwner === 'legacy-unknown') ||
+    // An unowned cache holds no account copy, so a rep tagged with a real
+    // account may write to it. The separate live-owner check still restricts
+    // this to the account signed in right now.
+    (cacheOwner === null && snapshotOwner !== null && snapshotOwner !== 'legacy-unknown');
 }
 
 export function isActiveRepOwnerCurrentForStorageWrite(

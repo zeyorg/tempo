@@ -121,6 +121,7 @@ export function Dashboard({
   onRestorePurchases,
   revenueCatPlanDetails,
   startRepBlock = null,
+  showHistoryRestoreNotice = false,
   onSignIn,
 }: {
   userState: UserState;
@@ -143,6 +144,8 @@ export function Dashboard({
   onSaveScheduledRep?: (rep: ScheduledRep) => void;
   /** Why Home cannot start a rep yet, or null when it can. See getStartRepBlock. */
   startRepBlock?: StartRepBlock | null;
+  /** Signed in, no local history, and the account pull failed: say so instead of showing zeros. */
+  showHistoryRestoreNotice?: boolean;
   onSignIn?: () => void;
   /** Persists preferences.hasSeenRingCoachmark = true; wire in AppRoot to a setUserState/preferences update. */
   onDismissRingCoachmark?: () => void;
@@ -603,6 +606,15 @@ export function Dashboard({
                 </Pressable>
               ) : null}
             </View>
+          ) : null}
+
+          {showHistoryRestoreNotice ? (
+            <Text
+              className="mt-3 text-center text-xs leading-5 text-ink-faint"
+              testID="home-history-restore-notice"
+            >
+              Your history returns when Tempo connects.
+            </Text>
           ) : null}
 
           {activeChallenge && (
