@@ -1,0 +1,54 @@
+# Automated cross-surface keyword phrase check
+
+Unicode-normalized literal substring screening; flags require human interpretation. This does not establish translation quality, semantic equivalence, natural searches, or Apple indexing.
+
+- en-US: no literal complete keyword phrase found within name or subtitle
+- de-DE: no literal complete keyword phrase found within name or subtitle
+- fr-FR: no literal complete keyword phrase found within name or subtitle
+- es-ES: no literal complete keyword phrase found within name or subtitle
+- pt-BR: no literal complete keyword phrase found within name or subtitle
+- ja: no literal complete keyword phrase found within name or subtitle
+- en-GB: no literal complete keyword phrase found within name or subtitle
+- en-CA: no literal complete keyword phrase found within name or subtitle
+- en-AU: no literal complete keyword phrase found within name or subtitle
+- es-MX: no literal complete keyword phrase found within name or subtitle
+- fr-CA: no literal complete keyword phrase found within name or subtitle
+- it: no literal complete keyword phrase found within name or subtitle
+- nl-NL: no literal complete keyword phrase found within name or subtitle
+- ko: no literal complete keyword phrase found within name or subtitle
+- zh-Hant: no literal complete keyword phrase found within name or subtitle
+- zh-Hans: no literal complete keyword phrase found within name or subtitle
+- hi: no literal complete keyword phrase found within name or subtitle
+- id: no literal complete keyword phrase found within name or subtitle
+- ar-SA: no literal complete keyword phrase found within name or subtitle
+- tr: no literal complete keyword phrase found within name or subtitle
+- pl: no literal complete keyword phrase found within name or subtitle
+- sv: no literal complete keyword phrase found within name or subtitle
+- no: no literal complete keyword phrase found within name or subtitle
+- da: no literal complete keyword phrase found within name or subtitle
+- fi: no literal complete keyword phrase found within name or subtitle
+- pt-PT: no literal complete keyword phrase found within name or subtitle
+- th: no literal complete keyword phrase found within name or subtitle
+- vi: no literal complete keyword phrase found within name or subtitle
+- ms: no literal complete keyword phrase found within name or subtitle
+- uk: no literal complete keyword phrase found within name or subtitle
+- ru: no literal complete keyword phrase found within name or subtitle
+- el: no literal complete keyword phrase found within name or subtitle
+- he: no literal complete keyword phrase found within name or subtitle
+- cs: no literal complete keyword phrase found within name or subtitle
+- hu: no literal complete keyword phrase found within name or subtitle
+- ro: no literal complete keyword phrase found within name or subtitle
+- sk: no literal complete keyword phrase found within name or subtitle
+- hr: no literal complete keyword phrase found within name or subtitle
+- sl-SI: no literal complete keyword phrase found within name or subtitle
+- ca: no literal complete keyword phrase found within name or subtitle
+- bn-BD: no literal complete keyword phrase found within name or subtitle
+- ur-PK: no literal complete keyword phrase found within name or subtitle
+- gu-IN: no literal complete keyword phrase found within name or subtitle
+- kn-IN: no literal complete keyword phrase found within name or subtitle
+- ml-IN: no literal complete keyword phrase found within name or subtitle
+- mr-IN: no literal complete keyword phrase found within name or subtitle
+- or-IN: no literal complete keyword phrase found within name or subtitle
+- pa-IN: no literal complete keyword phrase found within name or subtitle
+- ta-IN: no literal complete keyword phrase found within name or subtitle
+- te-IN: no literal complete keyword phrase found within name or subtitle

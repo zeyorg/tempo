@@ -276,6 +276,10 @@ struct TempoLockScreenView: View {
     }
     .padding(.vertical, 12)
     .padding(.horizontal, 14)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    // iOS 26 treats activityBackgroundTint as a glass tint, which saturates
+    // the cream toward mustard over dark wallpapers. A solid fill can't be re-tinted.
+    .background(paper)
   }
 }
 

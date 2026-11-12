@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// Locked analytics preview (compact): the Top route donut and the When urges hit bars.
+// Analytics preview (compact): the Top route donut and the When urges hit bars.
 const SEED_FLAG = 'analytics-preview-seeded';
 const SEED_KEY = 'tempo_user_state';
 // Envelope the storage layer accepts: version 2, local-only owner, onboarded free user.
@@ -27,7 +27,7 @@ async function openLockedPreview(page: Page): Promise<Locator> {
   await page.getByLabel('You', { exact: true }).first().click({ timeout: 300_000 });
   await page.getByRole('button', { name: 'Unlock your analytics' }).click();
   const preview = page
-    .getByLabel(/^Locked Premium analytics preview with example data showing/)
+    .getByLabel(/^Premium analytics preview with example data showing/)
     .last();
   await preview.scrollIntoViewIfNeeded({ timeout: 300_000 });
   return preview;

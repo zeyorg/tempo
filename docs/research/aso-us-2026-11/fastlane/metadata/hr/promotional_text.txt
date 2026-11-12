@@ -1,0 +1,1 @@
+Tempo broji povratak, ne samo vrijeme. Rep je radni blok. Prepoznaj izlaz, prebrodi poriv i vrati se.

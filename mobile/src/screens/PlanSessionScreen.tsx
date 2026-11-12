@@ -493,19 +493,7 @@ export function PlanSession({
           const isScheduledSuggestion = schedSaved && isRecommended && item === duration;
           const suggestionBadgeLabel = isScheduledSuggestion ? 'Scheduled' : isRecommended ? 'Suggested' : null;
           const isNew = newlyUnlocked.has(item);
-          // Progression role for this chip, relative to the ladder (Section G):
-          // current target = Trained (or Newly established, reusing the same
-          // newlyUnlocked recency signal the dashed "new" highlight already uses),
-          // the not-yet-earned next rung = Next range, anything below the current
-          // target = Warm-up. Custom durations above the next rung get no role.
-          const roleLabel =
-            isTrainingTarget
-              ? (newlyUnlocked.has(item) ? 'Newly established' : 'Trained')
-              : !stamina.isMaxLvl && item === stamina.reachTarget
-              ? 'Next range'
-              : item < stamina.currentDurationTarget
-              ? 'Warm-up'
-              : null;
+          const roleLabel = isTrainingTarget ? 'Trained' : null;
           return (
             <View key={item} style={{ alignItems: 'center' }}>
               <View style={{ position: 'relative' }}>
@@ -564,6 +552,15 @@ export function PlanSession({
                   numberOfLines={2}
                 >
                   {roleLabel}
+                </Text>
+              )}
+              {suggestionBadgeLabel && (
+                <Text
+                  className="mt-0.5 text-center text-[8px] font-bold uppercase tracking-wide text-ink-faint"
+                  style={{ maxWidth: 72 }}
+                  numberOfLines={2}
+                >
+                  {suggestionBadgeLabel}
                 </Text>
               )}
             </View>

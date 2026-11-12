@@ -1,5 +1,18 @@
 # iOS release gate map (TEM-333)
 
+## App Store Connect update — 2026-11-12
+
+This dated overlay supersedes the older App Store Connect observations below; the other release-gate rows remain historical and need their own current evidence. A read-only API check after owner-authorized metadata work established:
+
+- **TEM-313 — listing and declaration:** 50 app-info and 50 version-localization records match the reviewed local listing drafts. The selected US name and subtitle are `Focus Training: Tempo` and `Stop Procrastination`. The Content Rights field now reads `USES_THIRD_PARTY_CONTENT` at the owner's direction; the source and license for the sound files remain unverified. Review contact and notes are present; release mode is manual. The app version remains `PREPARE_FOR_SUBMISSION` and has not been submitted.
+- **TEM-332 — release candidate:** No build is attached to version 1.0. Builds 29 and 30 appeared valid and non-expired on the API read, but neither was established as the approved release candidate or verified against the required native flows and export answer. Do not attach an arbitrary build.
+- **Public store screenshots:** the en-US localization returned zero public screenshot sets. Subscription review screenshots are different assets and do not satisfy this gate. Confirm the relevant screenshot issue/owner in current Linear before closing or adding one.
+- **TEM-278 / TEM-297 / TEM-334 — subscriptions:** all three plans have processed review screenshots and report `READY_TO_SUBMIT`. This is not proof of first-version attachment or sandbox purchase, cancellation and restore behavior. Verify attachment and paid-flow acceptance on the intended candidate.
+- **TEM-322 — DSA / agreements:** 175 app territories were selected; Apple returned `TRADER_STATUS_NOT_PROVIDED` for 27 and `CANNOT_SELL` with `AVAILABLE_FOR_SALE_UNRELEASED_APP` for all 175. The flags alone do not establish every cause. Current agreement, tax and banking state was not verified in this API pass.
+- **TEM-299 / policy review:** App Privacy and published policy alignment must be verified against the shipped build; age-rating UI and any remaining review questions also need checking. Prior snapshots are not a substitute for current evidence.
+
+See `docs/research/aso-us-2026-11/asc-open-items-2026-11-12.md` and `docs/release/tem-313-asc-answers.md` for dates and read-back detail. This overlay does not assert current Linear issue state: live tracker access must be checked separately.
+
 **Audit date:** 2026-11-08
 **Baseline:** `origin/main` at `67628d8cec69a593d72d08a7dc52528dd1152310`
 **Mode:** audit only. No app code, store setting, credential, build, deployment, or Linear status was changed, apart from moving this issue and creating TEM-336 at Zey's request. App Store Connect was read only.

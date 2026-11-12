@@ -82,14 +82,14 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
       pointerEvents="none"
       accessible
       accessibilityRole="summary"
-      accessibilityLabel={`Locked Premium analytics preview with example data showing ${previewSections}.`}
+      accessibilityLabel={`Premium analytics preview with example data showing ${previewSections}.`}
     >
       <View className="absolute -left-8 -top-10 h-24 w-24 rounded-full bg-ember/12" />
       <View className="absolute -bottom-12 -right-6 h-28 w-28 rounded-full bg-sage/12" />
 
       <View className={`${compact ? 'p-2.5' : 'p-3'}`} pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <View className="mb-1.5 flex-row items-center justify-between gap-3">
-          <Text className="text-xs font-bold uppercase tracking-widest text-ember">Locked analytics preview</Text>
+          <Text className="text-xs font-bold uppercase tracking-widest text-ember">Analytics preview</Text>
           <Text className="text-xs font-bold text-ink-mute">Example</Text>
         </View>
 
@@ -145,7 +145,7 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
             <Text className="text-center text-xs font-bold text-ink" numberOfLines={1}>Top route</Text>
             <View className="mt-0.5 items-center">
               <DonutChart slices={URGE_DISTRIBUTION} size={compact ? 50 : 60} innerRadius={compact ? 17 : 19} outerRadius={compact ? 23 : 28}>
-                <Text className="text-xs font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>38%</Text>
+                <Text className="text-xs font-bold" style={{ color: '#000000', fontVariant: ['tabular-nums'] }}>38%</Text>
               </DonutChart>
             </View>
             <Text className="-mt-0.5 text-center text-xs font-bold text-ink-faint" numberOfLines={1}>Phone</Text>
@@ -158,14 +158,14 @@ export function PremiumAnalyticsPreview({ compact = false }: { compact?: boolean
               <Trophy size={11} color={SAGE} />
               <Text className="text-xs font-bold text-ink" numberOfLines={1}>Longest clean rep</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-black text-sage" numberOfLines={1}>42 min</Text>
+            <Text className="mt-0.5 text-xs font-bold text-sage" numberOfLines={1}>1 hr 32 min</Text>
           </View>
           <View className="flex-1 rounded-xl border border-rule bg-paper px-2.5 py-1.5">
             <View className="flex-row items-center gap-1.5">
               <BookOpenText size={11} color={EMBER} />
               <Text className="text-xs font-bold text-ink" numberOfLines={1}>History</Text>
             </View>
-            <Text className="mt-0.5 text-xs font-black text-ember" numberOfLines={1}>42 reps logged</Text>
+            <Text className="mt-0.5 text-xs font-bold text-ember" numberOfLines={1}>42 reps logged</Text>
           </View>
         </View>
       </View>

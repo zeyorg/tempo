@@ -1,0 +1,1 @@
+Tempo šteje vrnitev, ne le časa. Rep je delovni blok. Poimenuj pot pobega, premagaj vzgib in se vrni.

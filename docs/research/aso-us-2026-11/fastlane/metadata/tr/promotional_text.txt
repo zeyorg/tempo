@@ -1,0 +1,1 @@
+Tempo yalnızca zamanı değil, dönüşü de sayar. Rep bir çalışma bloğudur. Kaçış yolunu adlandır, dürtüyü karşıla ve dön.

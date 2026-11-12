@@ -1,0 +1,3758 @@
+[
+  {
+    "locale": "en-US",
+    "sample_country": "us",
+    "name": "Focus Training: Tempo",
+    "subtitle": "Stop Procrastination",
+    "name_score": "78/49 (historical text record)",
+    "subtitle_score": "74/42 (historical text record)",
+    "keyword_field": "deep work,urge surfing,adhd timer,distraction timer,focus streak,task initiation,work sessions",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 20,
+      "keywords": 94,
+      "promotional_text": 149,
+      "description": 1926
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "deep work",
+        "score": {
+          "popularity": 51,
+          "difficulty": 44,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "urge surfing",
+        "score": {
+          "popularity": 32,
+          "difficulty": 28,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": {
+          "popularity": 70,
+          "difficulty": 46,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraction timer",
+        "score": {
+          "popularity": 71,
+          "difficulty": 35,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "focus streak",
+        "score": {
+          "popularity": 43,
+          "difficulty": 28,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "task initiation",
+        "score": {
+          "popularity": 53,
+          "difficulty": 30,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "work sessions",
+        "score": {
+          "popularity": 96,
+          "difficulty": 47,
+          "queried_at": "2026-11-11 (historical text record)",
+          "top_apps": [],
+          "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "de-DE",
+    "sample_country": "de",
+    "name": "Konzentriert arbeiten: Tempo",
+    "subtitle": "Prokrastination überwinden",
+    "name_score": "39/38",
+    "subtitle_score": "59/52",
+    "keyword_field": "Deep Work,Impulse aushalten,ADHS Timer,Ablenkung Timer,Fokus Serie,Aufgaben beginnen",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 28,
+      "subtitle": 26,
+      "keywords": 84,
+      "promotional_text": 107,
+      "description": 2187
+    },
+    "keyword_bytes": 84,
+    "keyword_entries": [
+      {
+        "phrase": "Deep Work",
+        "score": {
+          "popularity": 80,
+          "difficulty": 45,
+          "queried_at": "2026-11-11T16:56:31.179798+00:00",
+          "top_apps": [
+            {
+              "title": "Goodnotes: KI Notizen, PDF app",
+              "reviews": 373613
+            },
+            {
+              "title": "Deep Work : Stay Focused",
+              "reviews": 0
+            },
+            {
+              "title": "CloudFocus: Deep Focus",
+              "reviews": 41
+            },
+            {
+              "title": "Deep Focus Time: FocusMode",
+              "reviews": 0
+            },
+            {
+              "title": "Claude by Anthropic",
+              "reviews": 34310
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "Impulse aushalten",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHS Timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "Ablenkung Timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "Fokus Serie",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "Aufgaben beginnen",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "fr-FR",
+    "sample_country": "fr",
+    "name": "Minuteur Concentration: Tempo",
+    "subtitle": "Stop à la procrastination",
+    "name_score": "66/55",
+    "subtitle_score": "44/34",
+    "keyword_field": "travail profond,surfer les envies,minuteur TDAH,minuteur distraction,série de focus",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 29,
+      "subtitle": 25,
+      "keywords": 83,
+      "promotional_text": 108,
+      "description": 2333
+    },
+    "keyword_bytes": 84,
+    "keyword_entries": [
+      {
+        "phrase": "travail profond",
+        "score": {
+          "popularity": 50,
+          "difficulty": 34,
+          "queried_at": "2026-11-11T10:47:53.238278+00:00",
+          "top_apps": [
+            {
+              "title": "House Life 3D",
+              "reviews": 6335
+            },
+            {
+              "title": "FocusFlow: Travail Profond",
+              "reviews": 0
+            },
+            {
+              "title": "DIVE IN: Travail Profond",
+              "reviews": 0
+            },
+            {
+              "title": "Focused - Travail Profond",
+              "reviews": 0
+            },
+            {
+              "title": "Pomoly Travail Concentré",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfer les envies",
+        "score": {
+          "popularity": 0,
+          "difficulty": 20,
+          "queried_at": "2026-11-11T14:47:54.182437+00:00",
+          "top_apps": [
+            {
+              "title": "Fjara – Lâcher les habitudes",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "minuteur TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "minuteur distraction",
+        "score": {
+          "popularity": 53,
+          "difficulty": 40,
+          "queried_at": "2026-11-11T14:48:01.999528+00:00",
+          "top_apps": [
+            {
+              "title": "Forest - Minuteur Pomodoro",
+              "reviews": 10777
+            },
+            {
+              "title": "FlightMode – Minuteur Revision",
+              "reviews": 113
+            },
+            {
+              "title": "Minuteur Bol",
+              "reviews": 2
+            },
+            {
+              "title": "Flowly: Minuteur Focus",
+              "reviews": 5
+            },
+            {
+              "title": "Pomomento: Minuteur Focus",
+              "reviews": 2
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "série de focus",
+        "score": {
+          "popularity": 54,
+          "difficulty": 42,
+          "queried_at": "2026-11-11T14:48:19.182272+00:00",
+          "top_apps": [
+            {
+              "title": "Lilo: Study Timer & Challenges",
+              "reviews": 1247
+            },
+            {
+              "title": "StreakState: Habitudes & Focus",
+              "reviews": 0
+            },
+            {
+              "title": "Life Reset: 66 Day Habit",
+              "reviews": 471
+            },
+            {
+              "title": "LoveShots - Dramas & Movies",
+              "reviews": 154
+            },
+            {
+              "title": "Movie App - Movies Now! + TV",
+              "reviews": 356
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "es-ES",
+    "sample_country": "es",
+    "name": "Temporizador Enfoque: Tempo",
+    "subtitle": "Deja de posponer",
+    "name_score": "44/35",
+    "subtitle_score": "22/38",
+    "keyword_field": "trabajo profundo,surfear impulsos,temporizador TDAH,temporizador distracción,racha de enfoque",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 27,
+      "subtitle": 16,
+      "keywords": 93,
+      "promotional_text": 115,
+      "description": 2179
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "trabajo profundo",
+        "score": {
+          "popularity": 41,
+          "difficulty": 33,
+          "queried_at": "2026-11-11T10:48:03.279935+00:00",
+          "top_apps": [
+            {
+              "title": "House Life 3D",
+              "reviews": 1450
+            },
+            {
+              "title": "Temporizador Trabajo Profundo",
+              "reviews": 0
+            },
+            {
+              "title": "Juego Limpieza Casa 3D Trabajo",
+              "reviews": 0
+            },
+            {
+              "title": "lavado de limpieza profunda",
+              "reviews": 1
+            },
+            {
+              "title": "Moment - Temporizador",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfear impulsos",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador distracción",
+        "score": {
+          "popularity": 29,
+          "difficulty": 30,
+          "queried_at": "2026-11-11T14:48:07.493993+00:00",
+          "top_apps": [
+            {
+              "title": "Temporizador Focus: FlightMode",
+              "reviews": 135
+            },
+            {
+              "title": "Temporizador de Cuenco",
+              "reviews": 2
+            },
+            {
+              "title": "Pomomento: Temporizador",
+              "reviews": 1
+            },
+            {
+              "title": "Pomodoro: Temporizador Focus",
+              "reviews": 0
+            },
+            {
+              "title": "NEN: Temporizador Pomodoro",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "racha de enfoque",
+        "score": {
+          "popularity": 47,
+          "difficulty": 36,
+          "queried_at": "2026-11-11T14:48:25.975628+00:00",
+          "top_apps": [
+            {
+              "title": "Ultiself | Superación Personal",
+              "reviews": 357
+            },
+            {
+              "title": "StreakState: Hábitos y Enfoque",
+              "reviews": 0
+            },
+            {
+              "title": "Control de Pantalla: Spudy",
+              "reviews": 94
+            },
+            {
+              "title": "El Manual de los 20s",
+              "reviews": 4
+            },
+            {
+              "title": "Detox de Dopamina: Autocontrol",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "pt-BR",
+    "sample_country": "br",
+    "name": "Temporizador Foco: Tempo",
+    "subtitle": "Pare de procrastinar",
+    "name_score": "65/40",
+    "subtitle_score": "9/29",
+    "keyword_field": "trabalho profundo,surfar impulsos,temporizador TDAH,temporizador distração,sequência de foco",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 20,
+      "keywords": 92,
+      "promotional_text": 90,
+      "description": 2105
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "trabalho profundo",
+        "score": {
+          "popularity": 45,
+          "difficulty": 35,
+          "queried_at": "2026-11-11T10:48:05.522566+00:00",
+          "top_apps": [
+            {
+              "title": "Jogo Limpeza Casa 3D Trabalho",
+              "reviews": 0
+            },
+            {
+              "title": "Pomodoro Trabalho Profundo",
+              "reviews": 0
+            },
+            {
+              "title": "lavagem de limpeza profunda",
+              "reviews": 9
+            },
+            {
+              "title": "Limpeza profunda ASMR para cas",
+              "reviews": 0
+            },
+            {
+              "title": "Jog limpeza profunda casa ASMR",
+              "reviews": 2
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfar impulsos",
+        "score": {
+          "popularity": 1,
+          "difficulty": 20,
+          "queried_at": "2026-11-11T14:47:53.171221+00:00",
+          "top_apps": [
+            {
+              "title": "Habit Switch: Trocar hábitos",
+              "reviews": 0
+            },
+            {
+              "title": "Crest - Ride Out Cravings",
+              "reviews": 0
+            },
+            {
+              "title": "Urge: Control - Resist Urges",
+              "reviews": 0
+            },
+            {
+              "title": "Surf: Urge Surfing",
+              "reviews": 0
+            },
+            {
+              "title": "Summit: Quit PMO & Reboot",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador distração",
+        "score": {
+          "popularity": 8,
+          "difficulty": 25,
+          "queried_at": "2026-11-11T14:47:58.592180+00:00",
+          "top_apps": [
+            {
+              "title": "Temporizador de Foco e Tarefas",
+              "reviews": 0
+            },
+            {
+              "title": "PomPom: Temporizador Pomodoro",
+              "reviews": 0
+            },
+            {
+              "title": "Little Hours: Pet de foco",
+              "reviews": 0
+            },
+            {
+              "title": "Bloqueador Apps: StrictBlock",
+              "reviews": 1
+            },
+            {
+              "title": "Untap: Tempo de Tela",
+              "reviews": 2
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "sequência de foco",
+        "score": {
+          "popularity": 45,
+          "difficulty": 31,
+          "queried_at": "2026-11-11T14:48:14.009330+00:00",
+          "top_apps": [
+            {
+              "title": "Habit: Metas, Foco e Sequência",
+              "reviews": 9
+            },
+            {
+              "title": "Hábitos: contador de sequência",
+              "reviews": 0
+            },
+            {
+              "title": "Kittydoku Sudoku Gato Lógica",
+              "reviews": 2
+            },
+            {
+              "title": "Sequência: Repita as Cores",
+              "reviews": 0
+            },
+            {
+              "title": "Trekodoro: Timer de Foco",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ja",
+    "sample_country": "jp",
+    "name": "先延ばしをやめる: Tempo",
+    "subtitle": "集中力トレーニング",
+    "name_score": "45/37",
+    "subtitle_score": "62/49",
+    "keyword_field": "深い集中,ADHDタイマー,集中の連続記録,作業開始,作業セッション",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 15,
+      "subtitle": 9,
+      "keywords": 34,
+      "promotional_text": 76,
+      "description": 968
+    },
+    "keyword_bytes": 86,
+    "keyword_entries": [
+      {
+        "phrase": "深い集中",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHDタイマー",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "集中の連続記録",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "作業開始",
+        "score": {
+          "popularity": 35,
+          "difficulty": 36,
+          "queried_at": "2026-11-11T14:48:27.385869+00:00",
+          "top_apps": [
+            {
+              "title": "業務ログ - タスクの作業時間を記録",
+              "reviews": 0
+            },
+            {
+              "title": "SimpleTime – 時間記録",
+              "reviews": 5
+            },
+            {
+              "title": "時間記録 - 勉強・作業の時間管理",
+              "reviews": 0
+            },
+            {
+              "title": "一歩目：先延ばし防止・後回し対策ToDo",
+              "reviews": 0
+            },
+            {
+              "title": "英语初阶 - 从零开始学新概念英语第一册",
+              "reviews": 73
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "作業セッション",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "en-GB",
+    "sample_country": "gb",
+    "name": "Focus Training: Tempo",
+    "subtitle": "Stop Procrastination",
+    "name_score": "65/49",
+    "subtitle_score": "60/35",
+    "keyword_field": "deep work,urge surfing,adhd timer,distraction timer,focus streak,task initiation,work sessions",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 20,
+      "keywords": 94,
+      "promotional_text": 149,
+      "description": 1927
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "deep work",
+        "score": {
+          "popularity": 45,
+          "difficulty": 44,
+          "queried_at": "2026-11-11T16:56:52.535021+00:00",
+          "top_apps": [
+            {
+              "title": "Deep Work : Stay Focused",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work: Focus & Flow",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work Everyday",
+              "reviews": 0
+            },
+            {
+              "title": "Sumi: Deep Work Focus",
+              "reviews": 0
+            },
+            {
+              "title": "Lock In: Focus Timer & Blocker",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "urge surfing",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraction timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "focus streak",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "task initiation",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "work sessions",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "en-CA",
+    "sample_country": "ca",
+    "name": "Train Your Focus: Tempo",
+    "subtitle": "Stop Procrastination",
+    "name_score": "51/33",
+    "subtitle_score": "31/31",
+    "keyword_field": "deep work,urge surfing,adhd timer,distraction timer,focus streak,task initiation,work sessions",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 23,
+      "subtitle": 20,
+      "keywords": 94,
+      "promotional_text": 149,
+      "description": 1927
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "deep work",
+        "score": {
+          "popularity": 16,
+          "difficulty": 36,
+          "queried_at": "2026-11-11T16:56:46.444663+00:00",
+          "top_apps": [
+            {
+              "title": "Deep Work : Stay Focused",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work: Focus & Flow",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work Everyday",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work: FocusGold",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work - Funpatsu",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "urge surfing",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraction timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "focus streak",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "task initiation",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "work sessions",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "en-AU",
+    "sample_country": "au",
+    "name": "Focus Training: Tempo",
+    "subtitle": "Stop Procrastination",
+    "name_score": "68/47",
+    "subtitle_score": "62/36",
+    "keyword_field": "deep work,urge surfing,adhd timer,distraction timer,focus streak,task initiation,work sessions",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 20,
+      "keywords": 94,
+      "promotional_text": 149,
+      "description": 1927
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "deep work",
+        "score": {
+          "popularity": 91,
+          "difficulty": 49,
+          "queried_at": "2026-11-11T16:56:51.764856+00:00",
+          "top_apps": [
+            {
+              "title": "Deep Work : Stay Focused",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work: Focus & Flow",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work Everyday",
+              "reviews": 0
+            },
+            {
+              "title": "Deep Work: FocusGold",
+              "reviews": 0
+            },
+            {
+              "title": "Focus - Deep Work Timer",
+              "reviews": 169
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "urge surfing",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraction timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "focus streak",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "task initiation",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "work sessions",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "es-MX",
+    "sample_country": "mx",
+    "name": "Entrena tu enfoque: Tempo",
+    "subtitle": "Deja de procrastinar",
+    "name_score": "37/39",
+    "subtitle_score": "9/32",
+    "keyword_field": "trabajo profundo,surfear impulsos,temporizador TDAH,temporizador distracción,racha de enfoque",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 25,
+      "subtitle": 20,
+      "keywords": 93,
+      "promotional_text": 115,
+      "description": 2185
+    },
+    "keyword_bytes": 94,
+    "keyword_entries": [
+      {
+        "phrase": "trabajo profundo",
+        "score": {
+          "popularity": 48,
+          "difficulty": 26,
+          "queried_at": "2026-11-11T16:40:25.831098+00:00",
+          "top_apps": [
+            {
+              "title": "lavado de limpieza profunda",
+              "reviews": 10
+            },
+            {
+              "title": "Temporizador Trabajo Profundo",
+              "reviews": 0
+            },
+            {
+              "title": "Limpieza profunda de alfombras",
+              "reviews": 1
+            },
+            {
+              "title": "Juego Limpieza Casa 3D Trabajo",
+              "reviews": 0
+            },
+            {
+              "title": "Limpieza profunda hogar ASMR",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfear impulsos",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador distracción",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "racha de enfoque",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "fr-CA",
+    "sample_country": "ca",
+    "name": "Entraînement focus : Tempo",
+    "subtitle": "Arrêter de procrastiner",
+    "name_score": "66/36",
+    "subtitle_score": "51/41",
+    "keyword_field": "travail profond,surfer les envies,minuteur TDAH,minuteur distraction,série de focus",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 26,
+      "subtitle": 23,
+      "keywords": 83,
+      "promotional_text": 108,
+      "description": 2333
+    },
+    "keyword_bytes": 84,
+    "keyword_entries": [
+      {
+        "phrase": "travail profond",
+        "score": {
+          "popularity": 49,
+          "difficulty": 40,
+          "queried_at": "2026-11-11T16:40:30.740853+00:00",
+          "top_apps": [
+            {
+              "title": "FocusFlow: Deep Work Timer",
+              "reviews": 0
+            },
+            {
+              "title": "Obryl : Séjours & Mobilité",
+              "reviews": 0
+            },
+            {
+              "title": "Staffmatch: Travail en intérim",
+              "reviews": 3
+            },
+            {
+              "title": "Istya - Workplace",
+              "reviews": 5
+            },
+            {
+              "title": "RH Punch",
+              "reviews": 6
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfer les envies",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "minuteur TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "minuteur distraction",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "série de focus",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "it",
+    "sample_country": "it",
+    "name": "Stop Procrastinazione: Tempo",
+    "subtitle": "Concentrazione sul lavoro",
+    "name_score": "47/27",
+    "subtitle_score": "31/38",
+    "keyword_field": "lavoro profondo,gestire impulsi,timer ADHD,timer distrazioni,serie focus,iniziare attività",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 28,
+      "subtitle": 25,
+      "keywords": 90,
+      "promotional_text": 109,
+      "description": 2155
+    },
+    "keyword_bytes": 91,
+    "keyword_entries": [
+      {
+        "phrase": "lavoro profondo",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "gestire impulsi",
+        "score": {
+          "popularity": 0,
+          "difficulty": 20,
+          "queried_at": "2026-11-11T14:47:55.300877+00:00",
+          "top_apps": [
+            {
+              "title": "OCD, Overthinking, Impulses",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "timer ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "timer distrazioni",
+        "score": {
+          "popularity": 53,
+          "difficulty": 40,
+          "queried_at": "2026-11-11T14:48:04.914218+00:00",
+          "top_apps": [
+            {
+              "title": "one sec: ritardare distrazioni",
+              "reviews": 2256
+            },
+            {
+              "title": "Studybreak Nessuna Distrazione",
+              "reviews": 32
+            },
+            {
+              "title": "Timer di Concentrazione",
+              "reviews": 151
+            },
+            {
+              "title": "Forest - Rimani concentrato",
+              "reviews": 8745
+            },
+            {
+              "title": "TimerLift",
+              "reviews": 7
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "serie focus",
+        "score": {
+          "popularity": 77,
+          "difficulty": 59,
+          "queried_at": "2026-11-11T20:56:08.002879+00:00",
+          "top_apps": [
+            {
+              "title": "Focus Player.",
+              "reviews": 98
+            },
+            {
+              "title": "LoveShots - Dramas & Movies",
+              "reviews": 89
+            },
+            {
+              "title": "Private Browsing Web Browser",
+              "reviews": 2178
+            },
+            {
+              "title": "DeenLock: Prayer Focus",
+              "reviews": 7
+            },
+            {
+              "title": "BrainWave™ - Battiti binaurali",
+              "reviews": 89
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "iniziare attività",
+        "score": {
+          "popularity": 4,
+          "difficulty": 22,
+          "queried_at": "2026-11-11T14:48:20.455821+00:00",
+          "top_apps": [
+            {
+              "title": "RanPlan: Agenda e Attività",
+              "reviews": 0
+            },
+            {
+              "title": "OneToday: Inizia un’attività",
+              "reviews": 0
+            },
+            {
+              "title": "Avendo",
+              "reviews": 0
+            },
+            {
+              "title": "Hard Adventure - Level Again",
+              "reviews": 0
+            },
+            {
+              "title": "Just Start: ADHD Focus Timer",
+              "reviews": 1
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "nl-NL",
+    "sample_country": "nl",
+    "name": "Concentratie Timer: Tempo",
+    "subtitle": "Stop met uitstellen",
+    "name_score": "51/50",
+    "subtitle_score": "0/40 (estimate <=5)",
+    "keyword_field": "diep werk,impuls doorstaan,ADHD timer,afleiding timer,focusreeks,taak starten,werksessies",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 25,
+      "subtitle": 19,
+      "keywords": 89,
+      "promotional_text": 107,
+      "description": 2138
+    },
+    "keyword_bytes": 89,
+    "keyword_entries": [
+      {
+        "phrase": "diep werk",
+        "score": {
+          "popularity": 29,
+          "difficulty": 39,
+          "queried_at": "2026-11-11T16:56:33.543736+00:00",
+          "top_apps": [
+            {
+              "title": "Focus Timer Diep Werk Studie",
+              "reviews": 0
+            },
+            {
+              "title": "Be Focused Pro: Pomodoro Timer",
+              "reviews": 156
+            },
+            {
+              "title": "Pomopush: Pomodoro Focustimer",
+              "reviews": 2
+            },
+            {
+              "title": "Vlieg in focus: Focustimer",
+              "reviews": 1
+            },
+            {
+              "title": "Tomato Timer – Productiviteit",
+              "reviews": 1
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "impuls doorstaan",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "afleiding timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "focusreeks",
+        "score": {
+          "popularity": 36,
+          "difficulty": 33,
+          "queried_at": "2026-11-11T20:55:55.066258+00:00",
+          "top_apps": [
+            {
+              "title": "HelloHabit: Gewoontes",
+              "reviews": 18
+            },
+            {
+              "title": "Sudoku a Day - Number Puzzle",
+              "reviews": 136
+            },
+            {
+              "title": "Cijferreeks Omgekeerd",
+              "reviews": 0
+            },
+            {
+              "title": "Halo: Habit Tracker",
+              "reviews": 2
+            },
+            {
+              "title": "Doelringen: Dagelijkse Reeks",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "taak starten",
+        "score": {
+          "popularity": 76,
+          "difficulty": 45,
+          "queried_at": "2026-11-11T20:55:44.570719+00:00",
+          "top_apps": [
+            {
+              "title": "YouTube",
+              "reviews": 1369078
+            },
+            {
+              "title": "Instagram",
+              "reviews": 870154
+            },
+            {
+              "title": "Facebook",
+              "reviews": 482771
+            },
+            {
+              "title": "WhatsApp Messenger",
+              "reviews": 939152
+            },
+            {
+              "title": "Sticky Notes: Plakbriefje",
+              "reviews": 3
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "werksessies",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ko",
+    "sample_country": "kr",
+    "name": "집중력 훈련: Tempo",
+    "subtitle": "미루기 방지",
+    "name_score": "61/51",
+    "subtitle_score": "39/42",
+    "keyword_field": "딥워크,충동 흘려보내기,ADHD 타이머,집중 연속 기록,작업 시작,작업 세션",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 13,
+      "subtitle": 6,
+      "keywords": 42,
+      "promotional_text": 75,
+      "description": 1103
+    },
+    "keyword_bytes": 96,
+    "keyword_entries": [
+      {
+        "phrase": "딥워크",
+        "score": {
+          "popularity": 64,
+          "difficulty": 52,
+          "queried_at": "2026-11-11T16:40:35.508875+00:00",
+          "top_apps": [
+            {
+              "title": "딥워크: 직관적인 몰입 도구 DeepWork",
+              "reviews": 1519
+            },
+            {
+              "title": "딥포커스 - 딥워크 타이머, 집중 타이머, 몰입 달력",
+              "reviews": 0
+            },
+            {
+              "title": "원띵: 뽀모도로 집중 타이머",
+              "reviews": 2062
+            },
+            {
+              "title": "Focus - 딥 워크 타이머",
+              "reviews": 27
+            },
+            {
+              "title": "Focus To-Do：뽀모도로 기법 + 작업 관리",
+              "reviews": 9942
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "충동 흘려보내기",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD 타이머",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "집중 연속 기록",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "작업 시작",
+        "score": {
+          "popularity": 22,
+          "difficulty": 35,
+          "queried_at": "2026-11-11T20:55:40.176523+00:00",
+          "top_apps": [
+            {
+              "title": "배차장 - 스카이 콜센터, 스카이 배차모임",
+              "reviews": 17
+            },
+            {
+              "title": "오늘의작업장 - 빠르게 시작하는 안전보건관리체계",
+              "reviews": 4
+            },
+            {
+              "title": "일단 해볼까 | 미루는 습관 고쳐봐요",
+              "reviews": 1
+            },
+            {
+              "title": "++타이머",
+              "reviews": 1
+            },
+            {
+              "title": "알람 루틴 플래너 OneFlow: 매일 꾸준히 실천",
+              "reviews": 1
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "작업 세션",
+        "score": {
+          "popularity": 25,
+          "difficulty": 30,
+          "queried_at": "2026-11-11T20:55:48.936327+00:00",
+          "top_apps": [
+            {
+              "title": "Session - 일, 공부, 집중 타이머",
+              "reviews": 79
+            },
+            {
+              "title": "OrderOkr - 목표 관리 및 시간 작업 계획",
+              "reviews": 5
+            },
+            {
+              "title": "아이로웍스 (AIRO WORKS)",
+              "reviews": 3
+            },
+            {
+              "title": "포모도로 타이머: Pomalia AI",
+              "reviews": 3
+            },
+            {
+              "title": "Foku - 포모도로 집중 타이머",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "zh-Hant",
+    "sample_country": "tw",
+    "name": "專注訓練：Tempo",
+    "subtitle": "停止拖延",
+    "name_score": "68/53",
+    "subtitle_score": "11/28",
+    "keyword_field": "深度工作,應對衝動,ADHD計時器,分心計時器,專注連續紀錄,任務啟動,工作時段",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 10,
+      "subtitle": 4,
+      "keywords": 40,
+      "promotional_text": 47,
+      "description": 516
+    },
+    "keyword_bytes": 100,
+    "keyword_entries": [
+      {
+        "phrase": "深度工作",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "應對衝動",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD計時器",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "分心計時器",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "專注連續紀錄",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "任務啟動",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "工作時段",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "zh-Hans",
+    "sample_country": "cn",
+    "name": "专注训练：Tempo",
+    "subtitle": "停止拖延",
+    "name_score": "69/50",
+    "subtitle_score": "24/34",
+    "keyword_field": "深度工作,应对冲动,ADHD计时器,分心计时器,专注连续记录,任务启动,工作时段",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 10,
+      "subtitle": 4,
+      "keywords": 40,
+      "promotional_text": 47,
+      "description": 515
+    },
+    "keyword_bytes": 100,
+    "keyword_entries": [
+      {
+        "phrase": "深度工作",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "应对冲动",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD计时器",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "分心计时器",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "专注连续记录",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "任务启动",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "工作时段",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "hi",
+    "sample_country": "in",
+    "name": "फोकस प्रशिक्षण: Tempo",
+    "subtitle": "टालमटोल रोकें",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "गहरा काम,ADHD टाइमर,काम शुरू,कार्य सत्र",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 13,
+      "keywords": 39,
+      "promotional_text": 118,
+      "description": 1882
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "गहरा काम",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD टाइमर",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "काम शुरू",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "कार्य सत्र",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "id",
+    "sample_country": "id",
+    "name": "Timer Fokus: Tempo",
+    "subtitle": "Berhenti Menunda",
+    "name_score": "55/52",
+    "subtitle_score": "unverified",
+    "keyword_field": "kerja mendalam,hadapi dorongan,timer ADHD,timer distraksi,streak fokus,memulai tugas,sesi kerja",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 5
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 16,
+      "keywords": 95,
+      "promotional_text": 129,
+      "description": 2057
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "kerja mendalam",
+        "score": {
+          "popularity": 5,
+          "difficulty": 22,
+          "queried_at": "2026-11-11T16:56:43.078867+00:00",
+          "top_apps": [
+            {
+              "title": "Pomodoro: Fokus & Kerja",
+              "reviews": 1
+            },
+            {
+              "title": "POMO: Timer Belajar & Fokus",
+              "reviews": 0
+            },
+            {
+              "title": "Fruitsful: Pomodoro Timer",
+              "reviews": 0
+            },
+            {
+              "title": "Pomo: Timer Fokus Pomodoro",
+              "reviews": 0
+            },
+            {
+              "title": "Lilin Fokus",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "hadapi dorongan",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "timer ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "timer distraksi",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "streak fokus",
+        "score": {
+          "popularity": 43,
+          "difficulty": 35,
+          "queried_at": "2026-11-11T20:56:00.382468+00:00",
+          "top_apps": [
+            {
+              "title": "Life Reset: Kebiasaan 66 Hari",
+              "reviews": 222
+            },
+            {
+              "title": "IQ Booster: Brain Games & Test",
+              "reviews": 3
+            },
+            {
+              "title": "Ember: Pelacak Kebiasaan",
+              "reviews": 0
+            },
+            {
+              "title": "Kebiasaan-Streak dan fokus",
+              "reviews": 0
+            },
+            {
+              "title": "Pelacak Kebiasaan: Consistent",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "memulai tugas",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "sesi kerja",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ar-SA",
+    "sample_country": "sa",
+    "name": "مؤقت التركيز: Tempo",
+    "subtitle": "توقف عن التسويف",
+    "name_score": "66/53",
+    "subtitle_score": "0/40 (estimate <=5)",
+    "keyword_field": "العمل العميق,تجاوز الرغبة,مؤقت ADHD,سلسلة التركيز",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 19,
+      "subtitle": 15,
+      "keywords": 49,
+      "promotional_text": 102,
+      "description": 1620
+    },
+    "keyword_bytes": 87,
+    "keyword_entries": [
+      {
+        "phrase": "العمل العميق",
+        "score": {
+          "popularity": 26,
+          "difficulty": 29,
+          "queried_at": "2026-11-11T16:56:45.640689+00:00",
+          "top_apps": [
+            {
+              "title": "Hustly: Focus Timer",
+              "reviews": 29
+            },
+            {
+              "title": "غسل قوة التنظيف العميق ASMR",
+              "reviews": 2
+            },
+            {
+              "title": "لعبة تنظيف المنزل العميق ASMR",
+              "reviews": 0
+            },
+            {
+              "title": "مؤقت تركيز – FlightMode",
+              "reviews": 26
+            },
+            {
+              "title": "Studiora: مؤقت وصوت",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "تجاوز الرغبة",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "مؤقت ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "سلسلة التركيز",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "tr",
+    "sample_country": "tr",
+    "name": "Odak Eğitimi: Tempo",
+    "subtitle": "Ertelemeyi Bırak",
+    "name_score": "59/53",
+    "subtitle_score": "12/31",
+    "keyword_field": "derin çalışma,dürtüyle baş etme,adhd zamanlayıcı,odak serisi,işe odaklanma",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 19,
+      "subtitle": 16,
+      "keywords": 74,
+      "promotional_text": 118,
+      "description": 1253
+    },
+    "keyword_bytes": 83,
+    "keyword_entries": [
+      {
+        "phrase": "derin çalışma",
+        "score": {
+          "popularity": 34,
+          "difficulty": 37,
+          "queried_at": "2026-11-11T16:56:36.171434+00:00",
+          "top_apps": [
+            {
+              "title": "AirFlow: Focus Flight Odak",
+              "reviews": 24
+            },
+            {
+              "title": "PodMind - Yapay Zeka ile Öğren",
+              "reviews": 5
+            },
+            {
+              "title": "Focus - Odak Zamanlayıcı",
+              "reviews": 56
+            },
+            {
+              "title": "Derin Çalışma Zamanlayıcısı",
+              "reviews": 0
+            },
+            {
+              "title": "Odağa Uç: Odak Zamanlayıcısı",
+              "reviews": 8
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "dürtüyle baş etme",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd zamanlayıcı",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "odak serisi",
+        "score": {
+          "popularity": 0,
+          "difficulty": 20,
+          "queried_at": "2026-11-11T20:55:50.038213+00:00",
+          "top_apps": [
+            {
+              "title": "Huzur zamanlayıcı ruh",
+              "reviews": 0
+            },
+            {
+              "title": "GoalCue: Alışkanlıklar",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "işe odaklanma",
+        "score": {
+          "popularity": 47,
+          "difficulty": 41,
+          "queried_at": "2026-11-11T21:11:54.403034+00:00",
+          "top_apps": [
+            {
+              "title": "DeepFlow: Odaklanma & Pomodoro",
+              "reviews": 0
+            },
+            {
+              "title": "Saplingy - İşinize Odaklanın",
+              "reviews": 1466
+            },
+            {
+              "title": "Naru: Odak ve Pomodoro Sayacı",
+              "reviews": 0
+            },
+            {
+              "title": "Bluebird Pomodoro Sayacı",
+              "reviews": 16
+            },
+            {
+              "title": "Be Focused - Pomodoro Timer",
+              "reviews": 1363
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "pl",
+    "sample_country": "pl",
+    "name": "Trening skupienia: Tempo",
+    "subtitle": "Przestań odkładać",
+    "name_score": "11/27",
+    "subtitle_score": "0/30 (estimate <=5)",
+    "keyword_field": "głęboka praca,radzenie z impulsem,adhd timer,rozproszenia,seria skupienia,początek zadania",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 17,
+      "keywords": 90,
+      "promotional_text": 102,
+      "description": 1321
+    },
+    "keyword_bytes": 93,
+    "keyword_entries": [
+      {
+        "phrase": "głęboka praca",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "radzenie z impulsem",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "rozproszenia",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "seria skupienia",
+        "score": {
+          "popularity": 1,
+          "difficulty": 20,
+          "queried_at": "2026-11-11T20:55:51.365942+00:00",
+          "top_apps": [
+            {
+              "title": "Timer nauki i planer skupienia",
+              "reviews": 0
+            },
+            {
+              "title": "Orbit · ADHD rutyna dnia",
+              "reviews": 0
+            },
+            {
+              "title": "FocusRoad: Minutnik Pomodoro",
+              "reviews": 0
+            },
+            {
+              "title": "Blokada aplikacji: skupienie",
+              "reviews": 0
+            },
+            {
+              "title": "MellowMind: Focus i Detox",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "początek zadania",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "sv",
+    "sample_country": "se",
+    "name": "Fokus Timer: Tempo",
+    "subtitle": "Sluta skjuta upp",
+    "name_score": "57/49",
+    "subtitle_score": "unverified",
+    "keyword_field": "djuparbete,surfa impulser,adhd timer,distraktionstimer,fokusserie,komma igång,arbetspass",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 3
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 16,
+      "keywords": 88,
+      "promotional_text": 123,
+      "description": 1333
+    },
+    "keyword_bytes": 89,
+    "keyword_entries": [
+      {
+        "phrase": "djuparbete",
+        "score": {
+          "popularity": 12,
+          "difficulty": 25,
+          "queried_at": "2026-11-11T16:56:37.697985+00:00",
+          "top_apps": [
+            {
+              "title": "QuietClub: Fokus & Sömnljud",
+              "reviews": 6
+            },
+            {
+              "title": "Pomodoro-Timer: Fokus",
+              "reviews": 0
+            },
+            {
+              "title": "Koppla av ljud | lugna ner dig",
+              "reviews": 0
+            },
+            {
+              "title": "Flyg in i fokus: Fokustimer",
+              "reviews": 1
+            },
+            {
+              "title": "ZenMeld - Fokus",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfa impulser",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraktionstimer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "fokusserie",
+        "score": {
+          "popularity": 22,
+          "difficulty": 25,
+          "queried_at": "2026-11-11T20:56:02.056854+00:00",
+          "top_apps": [
+            {
+              "title": "Sudoku a Day - Number Puzzle",
+              "reviews": 53
+            },
+            {
+              "title": "Vanespårare - Habit Pixel",
+              "reviews": 4
+            },
+            {
+              "title": "ADHD Fokus: That One Thing",
+              "reviews": 0
+            },
+            {
+              "title": "Mnmlist – Vanespårare",
+              "reviews": 0
+            },
+            {
+              "title": "Pip: djur för vanor",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "komma igång",
+        "score": {
+          "popularity": 12,
+          "difficulty": 47,
+          "queried_at": "2026-11-11T20:55:46.453123+00:00",
+          "top_apps": [
+            {
+              "title": "100 Days",
+              "reviews": 9
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "arbetspass",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "no",
+    "sample_country": "no",
+    "name": "Fokus Timer: Tempo",
+    "subtitle": "Slutt å utsette",
+    "name_score": "55/50",
+    "subtitle_score": "0/30 (estimate <=5)",
+    "keyword_field": "dypt arbeid,håndtere impulser,ADHD timer,distraksjon timer,fokusrekke,starte oppgaver",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 15,
+      "keywords": 85,
+      "promotional_text": 96,
+      "description": 1957
+    },
+    "keyword_bytes": 86,
+    "keyword_entries": [
+      {
+        "phrase": "dypt arbeid",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "håndtere impulser",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraksjon timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "fokusrekke",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "starte oppgaver",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "da",
+    "sample_country": "dk",
+    "name": "Fokus Timer: Tempo",
+    "subtitle": "Stop overspringshandlinger",
+    "name_score": "52/51",
+    "subtitle_score": "unverified",
+    "keyword_field": "dybt arbejde,håndter impulser,ADHD timer,distraktion timer,fokus stime,start opgaver",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 26,
+      "keywords": 84,
+      "promotional_text": 102,
+      "description": 1967
+    },
+    "keyword_bytes": 85,
+    "keyword_entries": [
+      {
+        "phrase": "dybt arbejde",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "håndter impulser",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "distraktion timer",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "fokus stime",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "start opgaver",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "fi",
+    "sample_country": "fi",
+    "name": "Keskittymisajastin: Tempo",
+    "subtitle": "Lopeta vitkuttelu",
+    "name_score": "26/42",
+    "subtitle_score": "0/40 (estimate <=5)",
+    "keyword_field": "syvä työ,impulssin hallinta,ADHD ajastin,häiriö ajastin,keskittymisputki,tehtävän aloittaminen",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 25,
+      "subtitle": 17,
+      "keywords": 94,
+      "promotional_text": 87,
+      "description": 1934
+    },
+    "keyword_bytes": 100,
+    "keyword_entries": [
+      {
+        "phrase": "syvä työ",
+        "score": {
+          "popularity": 18,
+          "difficulty": 21,
+          "queried_at": "2026-11-11T16:56:39.748400+00:00",
+          "top_apps": [
+            {
+              "title": "Focus - Keskittymisajastin",
+              "reviews": 20
+            },
+            {
+              "title": "ASMR syväpuhdistava tehopesu",
+              "reviews": 0
+            },
+            {
+              "title": "ASMR kodin syväpuhdistus",
+              "reviews": 0
+            },
+            {
+              "title": "POMO: Opiskeluajastin",
+              "reviews": 0
+            },
+            {
+              "title": "Lennä keskittymään: Ajastin",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "impulssin hallinta",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD ajastin",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "häiriö ajastin",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "keskittymisputki",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "tehtävän aloittaminen",
+        "score": null,
+        "recorded_503_attempts": 1,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "pt-PT",
+    "sample_country": "pt",
+    "name": "Temporizador Foco: Tempo",
+    "subtitle": "Pare de procrastinar",
+    "name_score": "43/37",
+    "subtitle_score": "0/20 (estimate <=5)",
+    "keyword_field": "trabalho profundo,surfar impulsos,temporizador TDAH,temporizador distração,sequência de foco",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 20,
+      "keywords": 92,
+      "promotional_text": 96,
+      "description": 2204
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "trabalho profundo",
+        "score": {
+          "popularity": 31,
+          "difficulty": 26,
+          "queried_at": "2026-11-11T16:56:41.541159+00:00",
+          "top_apps": [
+            {
+              "title": "Jogo Limpeza Casa 3D Trabalho",
+              "reviews": 0
+            },
+            {
+              "title": "Pomodoro: Foco e Trabalho",
+              "reviews": 1
+            },
+            {
+              "title": "lavagem de limpeza profunda",
+              "reviews": 0
+            },
+            {
+              "title": "House Life 3D",
+              "reviews": 361
+            },
+            {
+              "title": "Limpeza profunda doméstic ASMR",
+              "reviews": 0
+            }
+          ],
+          "source": "saved JSONL"
+        },
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfar impulsos",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporizador distração",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "sequência de foco",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "th",
+    "sample_country": "th",
+    "name": "ตัวจับเวลาโฟกัส: Tempo",
+    "subtitle": "เลิกผัดวันประกันพรุ่ง",
+    "name_score": "54/49",
+    "subtitle_score": "1/23 (estimate <=5)",
+    "keyword_field": "รับมือแรงกระตุ้น,จับเวลา adhd,เริ่มงาน",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 22,
+      "subtitle": 21,
+      "keywords": 38,
+      "promotional_text": 80,
+      "description": 1092
+    },
+    "keyword_bytes": 100,
+    "keyword_entries": [
+      {
+        "phrase": "รับมือแรงกระตุ้น",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "จับเวลา adhd",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "เริ่มงาน",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "vi",
+    "sample_country": "vn",
+    "name": "Đồng hồ tập trung: Tempo",
+    "subtitle": "Ngừng trì hoãn",
+    "name_score": "93/53",
+    "subtitle_score": "unverified",
+    "keyword_field": "làm việc sâu,vượt qua thôi thúc,hẹn giờ adhd,bắt đầu công việc",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 14,
+      "keywords": 62,
+      "promotional_text": 129,
+      "description": 1311
+    },
+    "keyword_bytes": 83,
+    "keyword_entries": [
+      {
+        "phrase": "làm việc sâu",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "vượt qua thôi thúc",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "hẹn giờ adhd",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "bắt đầu công việc",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ms",
+    "sample_country": "my",
+    "name": "Pemasa Fokus: Tempo",
+    "subtitle": "Berhenti Bertangguh",
+    "name_score": "44/34",
+    "subtitle_score": "unverified",
+    "keyword_field": "kerja mendalam,hadapi dorongan,pemasa ADHD,pemasa gangguan,rentetan fokus,mula tugas,sesi kerja",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 19,
+      "subtitle": 19,
+      "keywords": 95,
+      "promotional_text": 131,
+      "description": 2123
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "kerja mendalam",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "hadapi dorongan",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "pemasa ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "pemasa gangguan",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "rentetan fokus",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "mula tugas",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "sesi kerja",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "uk",
+    "sample_country": "ua",
+    "name": "Тренування фокусу: Tempo",
+    "subtitle": "Досить відкладати",
+    "name_score": "40/37",
+    "subtitle_score": "unverified",
+    "keyword_field": "глибока робота,подолання імпульсу,початок завдання",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 17,
+      "keywords": 50,
+      "promotional_text": 106,
+      "description": 1329
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "глибока робота",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "подолання імпульсу",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "початок завдання",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ru",
+    "sample_country": "ru",
+    "name": "Тренировка фокуса: Tempo",
+    "subtitle": "Хватит откладывать",
+    "name_score": "61/39",
+    "subtitle_score": "28/32",
+    "keyword_field": "глубокая работа,управление импульсом,начало задачи",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 18,
+      "keywords": 50,
+      "promotional_text": 113,
+      "description": 1348
+    },
+    "keyword_bytes": 95,
+    "keyword_entries": [
+      {
+        "phrase": "глубокая работа",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "управление импульсом",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "начало задачи",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "el",
+    "sample_country": "gr",
+    "name": "Εκπαίδευση εστίασης: Tempo",
+    "subtitle": "Σταμάτα την αναβλητικότητα",
+    "name_score": "4/26 (estimate <=5)",
+    "subtitle_score": "unverified",
+    "keyword_field": "βαθιά εργασία,κύμα παρόρμησης,σερί εστίασης",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 26,
+      "subtitle": 26,
+      "keywords": 43,
+      "promotional_text": 151,
+      "description": 1494
+    },
+    "keyword_bytes": 81,
+    "keyword_entries": [
+      {
+        "phrase": "βαθιά εργασία",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "κύμα παρόρμησης",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "σερί εστίασης",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "he",
+    "sample_country": "il",
+    "name": "אימון ריכוז: Tempo",
+    "subtitle": "להפסיק לדחות",
+    "name_score": "38/38",
+    "subtitle_score": "unverified",
+    "keyword_field": "עבודה עמוקה,התמודדות עם דחף,טיימר ADHD,רצף ריכוז",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 12,
+      "keywords": 48,
+      "promotional_text": 100,
+      "description": 1523
+    },
+    "keyword_bytes": 84,
+    "keyword_entries": [
+      {
+        "phrase": "עבודה עמוקה",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "התמודדות עם דחף",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "טיימר ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "רצף ריכוז",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "cs",
+    "sample_country": "cz",
+    "name": "Trénink soustředění: Tempo",
+    "subtitle": "Přestaňte prokrastinovat",
+    "name_score": "26/27",
+    "subtitle_score": "unverified",
+    "keyword_field": "hluboká práce,zvládání impulsů,časovač ADHD,časovač rozptýlení,série soustředění",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 26,
+      "subtitle": 24,
+      "keywords": 80,
+      "promotional_text": 89,
+      "description": 1829
+    },
+    "keyword_bytes": 96,
+    "keyword_entries": [
+      {
+        "phrase": "hluboká práce",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "zvládání impulsů",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "časovač ADHD",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "časovač rozptýlení",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "série soustředění",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "hu",
+    "sample_country": "hu",
+    "name": "Fókusztréning: Tempo",
+    "subtitle": "Hagyd abba a halogatást",
+    "name_score": "0/20 (estimate <=5)",
+    "subtitle_score": "unverified",
+    "keyword_field": "mély munka,késztetés kezelése,adhd időzítő,fókuszsorozat,feladatkezdés",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 20,
+      "subtitle": 23,
+      "keywords": 70,
+      "promotional_text": 121,
+      "description": 1388
+    },
+    "keyword_bytes": 79,
+    "keyword_entries": [
+      {
+        "phrase": "mély munka",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "késztetés kezelése",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd időzítő",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "fókuszsorozat",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "feladatkezdés",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ro",
+    "sample_country": "ro",
+    "name": "Antrenament focus: Tempo",
+    "subtitle": "Nu mai amâna",
+    "name_score": "21/34",
+    "subtitle_score": "68/74",
+    "keyword_field": "muncă profundă,gestionare impuls,cronometru adhd,cronometru distrageri,începere sarcini",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 24,
+      "subtitle": 12,
+      "keywords": 87,
+      "promotional_text": 125,
+      "description": 1423
+    },
+    "keyword_bytes": 90,
+    "keyword_entries": [
+      {
+        "phrase": "muncă profundă",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "gestionare impuls",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "cronometru adhd",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "cronometru distrageri",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "începere sarcini",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "sk",
+    "sample_country": "sk",
+    "name": "Tréning sústredenia: Tempo",
+    "subtitle": "Prestaň odkladať",
+    "name_score": "0/20 (estimate <=5)",
+    "subtitle_score": "unverified",
+    "keyword_field": "hlboká práca,zvládanie nutkania,adhd časovač,séria sústredenia,začatie úlohy",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 26,
+      "subtitle": 16,
+      "keywords": 76,
+      "promotional_text": 105,
+      "description": 1219
+    },
+    "keyword_bytes": 85,
+    "keyword_entries": [
+      {
+        "phrase": "hlboká práca",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "zvládanie nutkania",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd časovač",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "séria sústredenia",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "začatie úlohy",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "hr",
+    "sample_country": "hr",
+    "name": "Trening fokusa: Tempo",
+    "subtitle": "Zaustavi odgađanje",
+    "name_score": "0/20 (estimate <=5)",
+    "subtitle_score": "unverified",
+    "keyword_field": "duboki rad,surfanje poriva,adhd mjerač,mjerač ometanja,niz fokusa,pokretanje zadatka,radne sesije",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 18,
+      "keywords": 97,
+      "promotional_text": 101,
+      "description": 1240
+    },
+    "keyword_bytes": 99,
+    "keyword_entries": [
+      {
+        "phrase": "duboki rad",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfanje poriva",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd mjerač",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "mjerač ometanja",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "niz fokusa",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "pokretanje zadatka",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "radne sesije",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "sl-SI",
+    "sample_country": "si",
+    "name": "Trening fokusa: Tempo",
+    "subtitle": "Nehaj odlašati",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "globoko delo,obvladovanje vzgiba,adhd časovnik,časovnik motenj,niz fokusa,začetek naloge",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 14,
+      "keywords": 88,
+      "promotional_text": 101,
+      "description": 1211
+    },
+    "keyword_bytes": 91,
+    "keyword_entries": [
+      {
+        "phrase": "globoko delo",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "obvladovanje vzgiba",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "adhd časovnik",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "časovnik motenj",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "niz fokusa",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "začetek naloge",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ca",
+    "sample_country": "es",
+    "name": "Entrena el focus: Tempo",
+    "subtitle": "Deixa de procrastinar",
+    "name_score": "45/40",
+    "subtitle_score": "unverified",
+    "keyword_field": "treball profund,surfejar impulsos,temporitzador TDAH,temporitzador distracció,ratxa de focus",
+    "surface_503_attempts": {
+      "name": 0,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 23,
+      "subtitle": 21,
+      "keywords": 92,
+      "promotional_text": 98,
+      "description": 2091
+    },
+    "keyword_bytes": 93,
+    "keyword_entries": [
+      {
+        "phrase": "treball profund",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "surfejar impulsos",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporitzador TDAH",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "temporitzador distracció",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ratxa de focus",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "bn-BD",
+    "sample_country": "bd",
+    "name": "মনোযোগ অনুশীলন: Tempo",
+    "subtitle": "কাজ ফেলে রাখা থামান",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "গভীর কাজ,তাড়না সামলানো,কাজ শুরু",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 19,
+      "keywords": 32,
+      "promotional_text": 103,
+      "description": 1848
+    },
+    "keyword_bytes": 86,
+    "keyword_entries": [
+      {
+        "phrase": "গভীর কাজ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "তাড়না সামলানো",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "কাজ শুরু",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ur-PK",
+    "sample_country": "pk",
+    "name": "توجہ کی تربیت: Tempo",
+    "subtitle": "ٹال مٹول روکیں",
+    "name_score": "unverified",
+    "subtitle_score": "23/32",
+    "keyword_field": "گہرا کام,خواہش پر قابو,ADHD ٹائمر,کام شروع,کام کے سیشن",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 0
+    },
+    "field_characters": {
+      "name": 20,
+      "subtitle": 14,
+      "keywords": 54,
+      "promotional_text": 114,
+      "description": 1853
+    },
+    "keyword_bytes": 93,
+    "keyword_entries": [
+      {
+        "phrase": "گہرا کام",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "خواہش پر قابو",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD ٹائمر",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "کام شروع",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "کام کے سیشن",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "gu-IN",
+    "sample_country": "in",
+    "name": "ધ્યાન તાલીમ: Tempo",
+    "subtitle": "ટાળટૂળ બંધ કરો",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "ઊંડું કામ,આવેગનો સામનો,કાર્ય શરૂ",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 14,
+      "keywords": 32,
+      "promotional_text": 113,
+      "description": 1861
+    },
+    "keyword_bytes": 86,
+    "keyword_entries": [
+      {
+        "phrase": "ઊંડું કામ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "આવેગનો સામનો",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "કાર્ય શરૂ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "kn-IN",
+    "sample_country": "in",
+    "name": "ಗಮನ ತರಬೇತಿ: Tempo",
+    "subtitle": "ಮುಂದೂಡುವುದು ನಿಲ್ಲಿಸಿ",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "ಆಳವಾದ ಕೆಲಸ,ಪ್ರಚೋದನೆ ಎದುರಿಸುವುದು",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 17,
+      "subtitle": 20,
+      "keywords": 31,
+      "promotional_text": 129,
+      "description": 2037
+    },
+    "keyword_bytes": 87,
+    "keyword_entries": [
+      {
+        "phrase": "ಆಳವಾದ ಕೆಲಸ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ಪ್ರಚೋದನೆ ಎದುರಿಸುವುದು",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ml-IN",
+    "sample_country": "in",
+    "name": "ശ്രദ്ധാ പരിശീലനം: Tempo",
+    "subtitle": "നീട്ടിവയ്ക്കൽ നിർത്തൂ",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "പ്രേരണ നേരിടൽ,ADHD ടൈമർ,ജോലി തുടങ്ങൽ",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 23,
+      "subtitle": 21,
+      "keywords": 36,
+      "promotional_text": 132,
+      "description": 2214
+    },
+    "keyword_bytes": 90,
+    "keyword_entries": [
+      {
+        "phrase": "പ്രേരണ നേരിടൽ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD ടൈമർ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ജോലി തുടങ്ങൽ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "mr-IN",
+    "sample_country": "in",
+    "name": "लक्ष प्रशिक्षण: Tempo",
+    "subtitle": "टाळाटाळ थांबवा",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "सखोल काम,आवेग सांभाळणे,काम सुरू",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 14,
+      "keywords": 31,
+      "promotional_text": 104,
+      "description": 1850
+    },
+    "keyword_bytes": 83,
+    "keyword_entries": [
+      {
+        "phrase": "सखोल काम",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "आवेग सांभाळणे",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "काम सुरू",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "or-IN",
+    "sample_country": "in",
+    "name": "ଧ୍ୟାନ ଅଭ୍ୟାସ: Tempo",
+    "subtitle": "କାମ ଟାଳିବା ବନ୍ଦ",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "ଗଭୀର କାମ,ତାଗିଦ ସମ୍ଭାଳିବା,କାମ ଆରମ୍ଭ",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 19,
+      "subtitle": 15,
+      "keywords": 34,
+      "promotional_text": 96,
+      "description": 1862
+    },
+    "keyword_bytes": 92,
+    "keyword_entries": [
+      {
+        "phrase": "ଗଭୀର କାମ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ତାଗିଦ ସମ୍ଭାଳିବା",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "କାମ ଆରମ୍ଭ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "pa-IN",
+    "sample_country": "in",
+    "name": "ਧਿਆਨ ਸਿਖਲਾਈ: Tempo",
+    "subtitle": "ਟਾਲਮਟੋਲ ਰੋਕੋ",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "ਡੂੰਘਾ ਕੰਮ,ਉਤੇਜਨਾ ਸੰਭਾਲੋ,ਕੰਮ ਸ਼ੁਰੂ",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 18,
+      "subtitle": 12,
+      "keywords": 33,
+      "promotional_text": 108,
+      "description": 1819
+    },
+    "keyword_bytes": 89,
+    "keyword_entries": [
+      {
+        "phrase": "ਡੂੰਘਾ ਕੰਮ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ਉਤੇਜਨਾ ਸੰਭਾਲੋ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ਕੰਮ ਸ਼ੁਰੂ",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "ta-IN",
+    "sample_country": "in",
+    "name": "கவனப் பயிற்சி: Tempo",
+    "subtitle": "தள்ளிப்போடுவதை நிறுத்து",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "ஆழமான வேலை,ADHD நேரமானி,பணி தொடக்கம்",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 20,
+      "subtitle": 23,
+      "keywords": 36,
+      "promotional_text": 136,
+      "description": 2300
+    },
+    "keyword_bytes": 90,
+    "keyword_entries": [
+      {
+        "phrase": "ஆழமான வேலை",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD நேரமானி",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "பணி தொடக்கம்",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  },
+  {
+    "locale": "te-IN",
+    "sample_country": "in",
+    "name": "ఏకాగ్రత శిక్షణ: Tempo",
+    "subtitle": "వాయిదా వేయడం ఆపండి",
+    "name_score": "unverified",
+    "subtitle_score": "unverified",
+    "keyword_field": "లోతైన పని,కోరికను అధిగమించడం,ADHD టైమర్",
+    "surface_503_attempts": {
+      "name": 1,
+      "subtitle": 1
+    },
+    "field_characters": {
+      "name": 21,
+      "subtitle": 18,
+      "keywords": 39,
+      "promotional_text": 132,
+      "description": 2089
+    },
+    "keyword_bytes": 99,
+    "keyword_entries": [
+      {
+        "phrase": "లోతైన పని",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "కోరికను అధిగమించడం",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      },
+      {
+        "phrase": "ADHD టైమర్",
+        "score": null,
+        "recorded_503_attempts": 0,
+        "literal_in_name_or_subtitle": false
+      }
+    ],
+    "semantic_review": "unverified: machine-readable checks do not establish translation fidelity, local wording, or product fit"
+  }
+]

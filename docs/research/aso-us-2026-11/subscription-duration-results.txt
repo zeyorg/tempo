@@ -1,0 +1,2 @@
+24-hour local-unit screen: 50/50 pass
+This screen does not verify sentence meaning, cancellation conditions, or naturalness.

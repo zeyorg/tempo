@@ -1,0 +1,798 @@
+{
+  "created_at": "2026-11-12T08:45:36.004609+00:00",
+  "draft_sha256": "4892468909682bdb21a7f8a878e21010bd700473f6a205947e06da09dd3f3419",
+  "version_id": "3e2e6ef8-4137-4e9f-b8cd-a406b02e2728",
+  "app_info_id": "1182f4bd-49f6-4895-acc8-e3adc4608c57",
+  "results": {
+    "ar-SA": {
+      "info": {
+        "status": "verified",
+        "id": "f3cf9b01-af87-42f9-b6d3-69ea1710f170",
+        "action": "already matched"
+      },
+      "version": {
+        "status": "verified",
+        "id": "38b6817b-114d-4adb-979f-95496335f528",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "bn-BD": {
+      "info": {
+        "status": "verified",
+        "id": "6fa8e6a4-6e08-4b52-a849-9a5ab4f4016f",
+        "action": "already matched"
+      },
+      "version": {
+        "status": "verified",
+        "id": "836fbe53-23ba-400e-8cf4-f26d20097865",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ca": {
+      "info": {
+        "status": "verified",
+        "id": "abbf664e-1f3a-4be4-b32f-af01b8fe24ea",
+        "action": "already matched"
+      },
+      "version": {
+        "status": "verified",
+        "id": "dbe8fcbb-b2f3-4a06-9e8f-dae43136c775",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "cs": {
+      "info": {
+        "status": "verified",
+        "id": "939b8a7d-a845-47ac-990a-095f5ba18ab9",
+        "action": "already matched"
+      },
+      "version": {
+        "status": "verified",
+        "id": "ab6409f9-9036-4435-ba69-d75f27ff3013",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "da": {
+      "info": {
+        "status": "verified",
+        "id": "5fa167a2-bc3e-4376-8c14-e910acf7f6ae",
+        "action": "already matched"
+      },
+      "version": {
+        "status": "verified",
+        "id": "ffd67db4-1869-48e6-a923-11aeafd712a9",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "de-DE": {
+      "info": {
+        "status": "verified",
+        "id": "ef208274-9fc2-41ca-9dc3-0491db2fb115",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "33d94ba3-3978-4130-b89e-4793969adcd9",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "el": {
+      "info": {
+        "status": "verified",
+        "id": "20729758-6e4e-4819-b8db-614266c72502",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "bf58d417-91da-48f6-858f-8242a38f74f1",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "en-AU": {
+      "info": {
+        "status": "verified",
+        "id": "b95a2a30-c183-4683-88e0-4526f63e6620",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "4d881ba6-4b83-4f2d-b08b-35bbd2b806a9",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "en-CA": {
+      "info": {
+        "status": "verified",
+        "id": "790dd6ba-8208-4e36-b85a-1a4390d130d5",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "dc6b6eca-31f0-4fb8-970f-c4e8d92ff9c8",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "en-GB": {
+      "info": {
+        "status": "verified",
+        "id": "617b4040-f267-4fda-a96a-a0dfcf2b636c",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "1f9d42c2-39ec-47e7-a191-fcd4e8d3c411",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "en-US": {
+      "info": {
+        "status": "verified",
+        "id": "8c33c3b1-e8cb-4051-9336-a076b60ed8d3",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      },
+      "version": {
+        "status": "verified",
+        "id": "0131ec85-8a47-4358-8ff5-15748c672464",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "es-ES": {
+      "info": {
+        "status": "verified",
+        "id": "9e32d35f-5cde-466e-85f1-e1f4ec870903",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "675a5607-555b-4a6b-b916-8149f7a66fd1",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "es-MX": {
+      "info": {
+        "status": "verified",
+        "id": "f99e0a3a-8965-41da-a9ea-44918833586f",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "bcb6565c-f4df-4e78-91ee-248785530f0d",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "fi": {
+      "info": {
+        "status": "verified",
+        "id": "2023b1e3-6283-4b5d-b92b-f12ed75e3e8a",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "0839469f-87b2-47f4-a9c0-cd07c72b57aa",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "fr-CA": {
+      "info": {
+        "status": "verified",
+        "id": "05b41412-8c11-4837-a691-3229b534b764",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "c7345b28-6ffe-489f-acd5-5cc8e8414f04",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "fr-FR": {
+      "info": {
+        "status": "verified",
+        "id": "cce3ed33-b36d-485c-b960-f3e010817ff1",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "eb78f958-eeb0-45a8-96d5-d9e7c2187c18",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "gu-IN": {
+      "info": {
+        "status": "verified",
+        "id": "fb14f4b8-a7f0-46a9-a0cd-ae7c93f4156f",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "11fc2138-3672-4f6d-8081-d35942e98775",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "he": {
+      "info": {
+        "status": "verified",
+        "id": "acfd3096-deed-4e71-ba55-9f6229a48760",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "11c609a2-38e3-4156-bb54-8b918db03ec4",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "hi": {
+      "info": {
+        "status": "verified",
+        "id": "483fd47b-4159-47c8-b98f-4878cb950cf0",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "72204f04-e0c7-44d1-b0e2-132898f04ba8",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "hr": {
+      "info": {
+        "status": "verified",
+        "id": "f1ec3deb-06b1-4d7e-8043-2e90c2c0c162",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "d1138025-b60e-4066-b24e-b4ba1ba23add",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "hu": {
+      "info": {
+        "status": "verified",
+        "id": "53382cb3-5c16-42fa-a651-fac0c137a52e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "1dccf42f-b885-48a4-94b9-2031384d664e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "id": {
+      "info": {
+        "status": "verified",
+        "id": "0b129f26-29f6-494f-9937-1c57ba387da8",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "ee07fe14-5726-40c1-8e3b-cbb77ebc343d",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "it": {
+      "info": {
+        "status": "verified",
+        "id": "4fdb9a95-f15d-4c06-bb52-6063a971a96a",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "d0fe004d-9a88-4093-84b9-4e12d17bb6c7",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ja": {
+      "info": {
+        "status": "verified",
+        "id": "30cf490c-d51f-42b1-a920-1936df2f7f97",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "4eed6213-6c81-4141-a38c-10ebc738cc97",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "kn-IN": {
+      "info": {
+        "status": "verified",
+        "id": "c214835a-aba7-40ce-81b8-114c8ab9d788",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "e3fc8afe-2e39-4f4f-b4d9-0ae53d46cc0c",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ko": {
+      "info": {
+        "status": "verified",
+        "id": "ddf109c3-6988-4cb2-b2f7-f46e58c7af25",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "aff2b22b-fd7c-4599-bcac-94f1b8ee7532",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ml-IN": {
+      "info": {
+        "status": "verified",
+        "id": "3034d8d3-a551-42b1-a2e5-ff348ecdb280",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "51e81506-7078-4469-993b-972bee4a1f9c",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "mr-IN": {
+      "info": {
+        "status": "verified",
+        "id": "93e834f7-c604-4d1b-99df-a91f9e51d671",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "e7030044-63c4-4ae6-92e8-824602f83f8e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ms": {
+      "info": {
+        "status": "verified",
+        "id": "6f6c10f7-c8cd-4dc6-ada9-560a5d967196",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "46d8f205-6e0a-49cc-b6ea-98f76e6aa485",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "nl-NL": {
+      "info": {
+        "status": "verified",
+        "id": "e4ad2cac-2de7-4165-83b6-569fa20fda82",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "95c86d04-f2a8-459a-8c3f-6ac66f2cc6cb",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "no": {
+      "info": {
+        "status": "verified",
+        "id": "79b51892-694f-4c30-93e5-36b374d2a31d",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "4ff6da72-6a23-4dbd-abe8-0d793199020b",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "or-IN": {
+      "info": {
+        "status": "verified",
+        "id": "c1df33eb-76a0-4fa2-ad33-552d56360d2f",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "7740fd46-402b-4689-b3b9-d4c71009cb7d",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "pa-IN": {
+      "info": {
+        "status": "verified",
+        "id": "fd0f0b32-6178-461b-be81-7db9bc812a84",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "872283de-98a6-4e0d-9541-bd48e20a68a4",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "pl": {
+      "info": {
+        "status": "verified",
+        "id": "d5e8b2b6-d4a5-4f6f-8953-75f4b405725a",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "73349986-510b-4df4-87e6-38f89966a687",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "pt-BR": {
+      "info": {
+        "status": "verified",
+        "id": "9e48de08-94c3-41c1-a157-d57870b15b9e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "c90fdb05-0a78-4956-a69a-c4f1a0733860",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "pt-PT": {
+      "info": {
+        "status": "verified",
+        "id": "426da37b-51b3-4db0-a071-7f71711576de",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "ea6cf78b-1e9b-457f-bec3-36ae1f344be8",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ro": {
+      "info": {
+        "status": "verified",
+        "id": "c0633b8e-d55a-48a7-b87b-d647eaae86a0",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "2ee7b70d-83b2-453b-b3cb-9d7b6a6f8c8c",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ru": {
+      "info": {
+        "status": "verified",
+        "id": "48c69e98-2216-4666-9b0d-5c2e738e88ed",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "2e2781e4-ee80-4b03-ab22-1819f06584a9",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "sk": {
+      "info": {
+        "status": "verified",
+        "id": "1cedbe08-6c43-4c53-8ba8-fca840f5ad8e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "3f2a4b06-d1d6-4073-8ca3-ceff580d811b",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "sl-SI": {
+      "info": {
+        "status": "verified",
+        "id": "6901ad40-b661-4e01-a55d-f330c616756d",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "5f07829b-085f-4ba5-bd90-dbed201bb4a9",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "sv": {
+      "info": {
+        "status": "verified",
+        "id": "b6016e04-f166-478e-ae9e-d3ddea9fc6e7",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "d51c2c24-5ec2-4e04-bae0-48333d630cf7",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ta-IN": {
+      "info": {
+        "status": "verified",
+        "id": "918582bd-6b78-442a-92fb-79338155b89c",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "daa4343e-d681-49ca-9791-6987fc583409",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "te-IN": {
+      "info": {
+        "status": "verified",
+        "id": "452c19c0-cc04-4096-9fe3-9961b6d09db8",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "55f68973-15c0-46d0-8e2c-bc9145caab7f",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "th": {
+      "info": {
+        "status": "verified",
+        "id": "6843d4e9-dc8a-4802-bab7-c22409155158",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "f5e7be13-8ab3-458e-97d4-a13979a4f50e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "tr": {
+      "info": {
+        "status": "verified",
+        "id": "26ee181f-bb85-4642-ad2d-70830d15ffcd",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "eca36e29-9f9f-424a-800f-e49dc44878f0",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "uk": {
+      "info": {
+        "status": "verified",
+        "id": "a1c3f5a0-8bc3-4c13-a356-7c21eb37d28e",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "06a637d2-82d2-4734-b5ba-0fd1d40c14cd",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "ur-PK": {
+      "info": {
+        "status": "verified",
+        "id": "04d49204-0e7e-4a8e-a5b7-04929d53d084",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "86112ca9-ffae-4fc2-896b-d6b82cf1abd6",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "vi": {
+      "info": {
+        "status": "verified",
+        "id": "dc620280-fa86-4737-b9b1-0de2a0a01e81",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "204b6568-cc77-4c7e-a16e-e83da0c56bdb",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "zh-Hans": {
+      "info": {
+        "status": "verified",
+        "id": "79c679da-a975-44f8-a188-f4b91c4783dd",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "46545b55-91be-4009-99aa-b5e6d920a9f1",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    },
+    "zh-Hant": {
+      "info": {
+        "status": "verified",
+        "id": "d9a94828-68d5-48fc-9196-2f50ccfb8593",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "POST"
+      },
+      "version": {
+        "status": "verified",
+        "id": "437e4ce2-66b4-4309-bada-8592469a6f2f",
+        "http": 200,
+        "mismatched_fields": [],
+        "action": "PATCH"
+      }
+    }
+  }
+}

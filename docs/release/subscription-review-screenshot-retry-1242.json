@@ -1,0 +1,43 @@
+{
+  "started_at": "2026-11-12T09:59:36.856329+00:00",
+  "source_sha256": "8d370dbeff6470e335ea4b4bed877d38bd03e3545ac3346a2f051d657c37dba6",
+  "source_md5": "518b30df390e35381cac0507bb0bea61",
+  "source_bytes": 768351,
+  "source_dimensions": [
+    1242,
+    2688
+  ],
+  "plans": {
+    "annual": {
+      "subscription_id": "6825622495",
+      "status": "verified",
+      "screenshot_id": "9462d1e7-cdfc-4ba5-a05b-11f0dee735e3",
+      "asset_state": "COMPLETE",
+      "attached_id_matches": true,
+      "checksum_matches": true,
+      "asset_errors": null,
+      "subscription_state": "READY_TO_SUBMIT"
+    },
+    "monthly": {
+      "subscription_id": "6825621782",
+      "status": "verified",
+      "screenshot_id": "8fc7a41f-c0d5-41cf-a02b-c1f0593a3732",
+      "asset_state": "COMPLETE",
+      "attached_id_matches": true,
+      "checksum_matches": true,
+      "asset_errors": null,
+      "subscription_state": "READY_TO_SUBMIT"
+    },
+    "weekly": {
+      "subscription_id": "6825620362",
+      "status": "verified",
+      "screenshot_id": "91975bbb-b921-4c3f-8601-6cc9bcd34186",
+      "asset_state": "COMPLETE",
+      "attached_id_matches": true,
+      "checksum_matches": true,
+      "asset_errors": null,
+      "subscription_state": "READY_TO_SUBMIT"
+    }
+  },
+  "finished_at": "2026-11-12T10:00:09.667927+00:00"
+}

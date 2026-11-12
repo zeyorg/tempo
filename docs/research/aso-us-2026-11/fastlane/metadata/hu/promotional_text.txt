@@ -1,0 +1,1 @@
+A Tempo a visszatérést is számolja. A rep egy munkablokk. Nevezd meg a menekülőutat, kezeld a késztetést, és térj vissza.

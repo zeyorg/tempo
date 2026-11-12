@@ -1,0 +1,1 @@
+Tempo počíta návrat, nielen čas. Rep je pracovný blok. Pomenuj únikovú cestu, zvládni nutkanie a vráť sa.

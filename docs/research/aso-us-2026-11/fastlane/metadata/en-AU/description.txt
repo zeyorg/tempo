@@ -1,0 +1,33 @@
+Tempo is a focus trainer for people who can plan hard work but struggle to stay with it once discomfort shows up.
+
+Most focus apps count the clock. Tempo counts the return.
+
+A rep is one focused work block. An urge is the pull to break it, and it is not a failure. An escape route is what you would run to: the phone, a tab, the fridge. Naming the escape route makes it easier to skip. When an urge hits, Tempo helps you surf it, then counts the moment you come back.
+
+Every finished rep lands as Clean, Returned, or Escaped:
+- Clean: you completed the rep without an urge or escape route.
+- Returned: you came back to focus. This still counts as a win.
+- Escaped: the rep ended as an escape.
+
+Return-first scoring means Tempo rewards the comeback, not a perfect record.
+
+WHAT YOU CAN DO
+- Run a rep with a calm, visible timer.
+- Start a Quick Rep in one tap when you do not want a setup flow.
+- Surf an urge instead of quitting the moment it arrives.
+- Name your escape routes and see which ones pull hardest.
+- Watch your Focus Tank, your focus budget for the day.
+- Build a streak out of honest reps.
+- Review urges and returns in Analytics.
+
+Tempo is quiet by design. No streak shaming and no noisy gamification. You log the rep, see what happened, and try the next one.
+
+PREMIUM
+Tempo is free to download. Premium is an optional auto-renewing subscription that unlocks deeper analytics: return trends, urge patterns, records, and rep history export. Payment is charged to your Apple Account, and the subscription renews unless cancelled at least 24 hours before the end of the period. Cancel anytime in your Apple Account settings. Deleting the app does not cancel a subscription.
+
+Tempo is a training tool, not medical care. It does not diagnose or treat any condition.
+
+Privacy Policy: https://focustempo.app/privacy.html
+Terms of Service: https://focustempo.app/terms.html
+
+Questions or feedback: support@focustempo.app

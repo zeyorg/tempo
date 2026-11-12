@@ -67,7 +67,7 @@ for (const viewport of VIEWPORTS) {
     test.setTimeout(600_000);
     await page.setViewportSize(viewport);
     await openPaywall(page);
-    const preview = page.getByText('Locked analytics preview', { exact: true }).last();
+    const preview = page.getByText('Analytics preview', { exact: true }).last();
     const benefits = page.getByText('Premium includes', { exact: true }).last();
     const annual = page.getByRole('button', { name: /Annual plan/ }).first();
     const monthly = page.getByRole('button', { name: /Monthly plan/ }).first();
@@ -83,20 +83,24 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test('View all plans reveals Weekly above the purchase action without overlap', async ({ page }) => {
+test('See weekly plan scrolls to the existing weekly option above the purchase action', async ({ page }) => {
   test.setTimeout(600_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openPaywall(page);
 
-  await page.getByRole('button', { name: 'View all plans' }).first().click();
   const weekly = page.getByRole('button', { name: /Weekly plan/ }).first();
   const cta = page.getByRole('button', { name: CTA_NAME }).first();
+  await expect(weekly).toHaveCount(1);
+  const initialWeeklyTop = (await box(weekly)).top;
+  await page.getByRole('button', { name: 'See weekly plan' }).first().click();
   await expect(weekly).toBeVisible();
-  await weekly.scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await box(weekly)).top).toBeLessThan(initialWeeklyTop - 40);
+  await expect.poll(async () => (await box(weekly)).bottom).toBeLessThanOrEqual((await box(cta)).top);
   const weeklyBox = await box(weekly);
   const ctaBox = await box(cta);
+  expect(weeklyBox.top).toBeGreaterThanOrEqual(0);
   expect(weeklyBox.bottom, 'weekly row does not overlap the purchase action').toBeLessThanOrEqual(ctaBox.top);
-  await expect(page.getByRole('button', { name: 'View all plans' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'See weekly plan' })).toHaveCount(0);
 });
 
 test('selected plan disclosure stays with the purchase action when selection changes', async ({ page }) => {
@@ -138,11 +142,10 @@ test('purchase action stays completely visible while scrolling plans', async ({ 
   expect(Math.abs(afterScroll.top - initial.top)).toBeLessThan(2);
   const monthly = page.getByRole('button', { name: /Monthly plan/ }).first();
   const annual = page.getByRole('button', { name: /Annual plan/ }).first();
-  const allPlans = page.getByRole('button', { name: 'View all plans' }).first();
   await monthly.click();
   await expect(page.getByText('Monthly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
-  await allPlans.click();
   const weekly = page.getByRole('button', { name: /Weekly plan/ }).first();
+  await weekly.scrollIntoViewIfNeeded();
   await weekly.click();
   await expect(page.getByText('Weekly plan: App Store pricing is unavailable right now.', { exact: true }).last()).toBeVisible();
   await annual.click();

@@ -1,0 +1,21 @@
+AppDrift US-independent sample, 2026-11-11; country | keyword | popularity | difficulty | top results. Exploratory concept seeds; these are not verified translations of chosen keywords.
+de | konzentration | 72 | 65 | Forest - Bleib fokussiert; Konzentrationstraining; Focus Plant: Konzentration
+es | concentración | 68 | 57 | Forest - Mantente concentrado; Focus To-Do: Pomodoro & Tareas; Focus Plant: estudiar planta
+fr | concentration | 69 | 64 | Forest - Minuteur Pomodoro; Focus Tree: Timer & Flashcards; Opal: Temps d'écran et Focus
+fr | procrastination | 71 | 51 | Forest - Minuteur Pomodoro; Structured - Planning & Agenda; NoProcrastination
+de | focus | 78 | 79 | Forest - Bleib fokussiert; FOCUS online Nachrichten; Focus Friend, by Hank Green
+gb | procrastination | 71 | 51 | one sec | screen time + focus; Forest: Focus for Productivity; ADHD Planner AI Tasks: Splitti
+au | focus | 68 | 72 | Forest: Focus for Productivity; Firefox Focus: Privacy browser; Focus Friend, by Hank Green
+ca | focus | 70 | 79 | Firefox Focus: Privacy browser; Focus Friend, by Hank Green; Forest: Focus for Productivity
+br | foco | 74 | 69 | Foco Aluguel de Carros; Forest - Mantenha o foco; Focos
+gb | focus training | 65 | 49 | Focus Training: Trataka AI; Flow: Focus Training; Focus Train: Study Timer
+gb | stop procrastination | 60 | 35 | one sec | screen time + focus; Stop Procrastination; Empire - Productivity Manager
+gb | deep work | 45 | 44 | Deep Work : Stay Focused; Deep Work: Focus & Flow; Deep Work Everyday
+gb | urge surfing | 26 | 31 | Crest - Ride Out Cravings; Surf: Urge Surfing; Urge Surf
+au | focus training | 68 | 47 | Focus Training: Trataka AI; Schulte Grid - Focus Training; Focus Train: Study Timer
+au | stop procrastination | 62 | 36 | Stop Procrastination; Done - Stop Procrastination; Alavatu: Stop Procrastination
+ca | focus training | 25 | 46 | Focus Training: Trataka AI; Flow: Focus Training; Schulte Grid - Focus Training
+ca | stop procrastination | 31 | 31 | Stop Procrastination; Done - Stop Procrastination; Alavatu: Stop Procrastination
+ca | focus trainer | 46 | 41 | Focus Trainer / Timer; Deep: Focus Trainer & Timer; Number Game: Focus Trainer
+ca | train your focus | 51 | 33 | Focus Train: Study Timer; Train Your Brain Hypnosis; Train your Brain - Skills
+ca | deep work | 16 | 36 | Deep Work : Stay Focused; Deep Work: Focus & Flow; Deep Work Everyday

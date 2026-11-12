@@ -1,0 +1,28 @@
+{
+  "started_at": "2026-11-12T09:57:37.019437+00:00",
+  "source_sha256": "89f14bda337c5612f6ebb0aec8b4cc3f3f47a6d8e179757b96ce0bae91cfce5e",
+  "source_md5": "96366e30ba24abc76c0ec706c08c89f6",
+  "source_bytes": 421396,
+  "source_dimensions": [
+    924,
+    2000
+  ],
+  "plans": {
+    "annual": {
+      "subscription_id": "6825622495",
+      "status": "unverified",
+      "screenshot_id": "9d6ff682-baed-4704-915c-f87a88adf60a",
+      "asset_state": "FAILED",
+      "attached_id_matches": true,
+      "checksum_matches": false,
+      "asset_errors": [
+        {
+          "code": "IMAGE_INCORRECT_DIMENSIONS",
+          "description": "IMAGE_INCORRECT_DIMENSIONS"
+        }
+      ],
+      "subscription_state": "MISSING_METADATA",
+      "cleanup": "deleted only the matching failed screenshot resource; subscription relationship read back empty"
+    }
+  }
+}

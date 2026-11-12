@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -202,10 +202,10 @@ export function PaywallView({
 
   const reduceMotion = useReducedMotionPreference();
   const compact = height < 1000;
-  const [showWeeklyPlan, setShowWeeklyPlan] = useState(false);
+  const [showWeeklyShortcut, setShowWeeklyShortcut] = useState(true);
+  const scrollRef = useRef<ScrollView>(null);
 
-  const showAllPlans = showWeeklyPlan || selectedPlan === 'weekly';
-  const visiblePlans: PaywallPlan[] = showAllPlans ? ['annual', 'monthly', 'weekly'] : ['annual', 'monthly'];
+  const visiblePlans: PaywallPlan[] = ['annual', 'monthly', 'weekly'];
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
   const copy = getPaywallPresentationCopy(
     PAYWALL_TRIAL.trialDays,
@@ -217,11 +217,21 @@ export function PaywallView({
 
   return (
     <View className="flex-1 bg-paper">
+      {/* This scroll view uses inline styles; bypass NativeWind's wrapper so its native ref reaches scrollToEnd. */}
       <ScrollView
+        cssInterop={false}
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, minHeight: 0 }}
         contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 20, paddingTop: 8 }}
         keyboardShouldPersistTaps="handled"
+        onScroll={event => {
+          const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+          if (contentOffset.y > 0 && contentOffset.y + layoutMeasurement.height >= contentSize.height - 24) {
+            setShowWeeklyShortcut(false);
+          }
+        }}
+        scrollEventThrottle={16}
       >
       {/* Header: logo + close */}
       <View className={`${compact ? 'mb-2.5' : 'mb-4'} flex-row items-center justify-between`}>
@@ -267,15 +277,15 @@ export function PaywallView({
           {PREMIUM_GATE_SUBHEAD}
         </Text>
         {selectedOffer?.trialEligible && (
-          <View className={`${compact ? 'mt-2 py-2' : 'mt-3 py-3'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-4`}>
+          <View className={`${compact ? 'mt-1.5' : 'mt-2'} flex-row items-center gap-2 rounded-xl border border-sage/25 bg-sage/8 px-3 py-1`}>
             <ShieldCheck size={15} color={SAGE} strokeWidth={2} />
-            <Text className="text-sm font-bold text-sage">{copy.trialBadge}</Text>
+            <Text className="text-xs font-bold text-sage">{copy.trialBadge}</Text>
             <Text className="ml-auto text-xs font-semibold text-ink-mute">No charge today</Text>
           </View>
         )}
       </View>
 
-        <View className="mt-4">
+        <View className="mt-0.5">
           <PremiumAnalyticsPreview compact />
         </View>
 
@@ -310,18 +320,6 @@ export function PaywallView({
             />
           </PaywallEntrance>
         ))}
-        {!showAllPlans && (
-          <MotionPressable
-            onPress={() => { setShowWeeklyPlan(true); onViewAllPlans?.(); }}
-            accessibilityRole="button"
-            accessibilityLabel="View all plans"
-            style={{ minHeight: 44 }}
-            className="min-h-11 flex-row items-center justify-center gap-1.5 rounded-xl border border-rule bg-paper-lift px-3 py-2"
-          >
-            <Text className="text-sm font-bold text-ink-mute">View all plans</Text>
-            <ChevronDown size={14} color={COLORS.inkSoft} strokeWidth={2.2} />
-          </MotionPressable>
-        )}
         </View>
 
       <FooterLinks onRestorePurchases={onRestorePurchases} billingStatus={billingStatus} />
@@ -332,7 +330,8 @@ export function PaywallView({
       </ScrollView>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
-        <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 0 }} nestedScrollEnabled>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 1, flexShrink: 1 }} nestedScrollEnabled>
         <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
           {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
         </Text>
@@ -342,6 +341,23 @@ export function PaywallView({
           </Text>
         )}
         </ScrollView>
+        {showWeeklyShortcut && selectedPlan !== 'weekly' && (
+          <MotionPressable
+            onPress={() => {
+              onViewAllPlans?.();
+              scrollRef.current?.scrollToEnd({ animated: !reduceMotion });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="See weekly plan"
+            style={{ minHeight: 44, justifyContent: 'center', marginLeft: 8 }}
+          >
+            <View className="flex-row items-center gap-1">
+              <Text className="text-xs font-semibold text-ink-mute">See weekly plan</Text>
+              <ChevronDown size={13} color={COLORS.inkSoft} strokeWidth={2.2} />
+            </View>
+          </MotionPressable>
+        )}
+        </View>
         <PaywallContinueButton
           purchase
           label={billingStatus?.status === 'refreshing_prices' ? 'Checking price…' : billingStatus?.status === 'purchasing'

@@ -1,5 +1,18 @@
 # Pre-Launch Legal & Vendor Checklist
 
+## App Store Connect update — 2026-11-12
+
+This dated read-back supersedes older store snapshots below, but does not close policy, agreement or device-test gates:
+
+- [x] The owner-authorized 50-locale listing was uploaded and all seven owned metadata fields read back matching the local drafts. The Content Rights selection `USES_THIRD_PARTY_CONTENT` was saved at the owner's direction; the sound source/license is still unverified.
+- [x] Annual, monthly and weekly subscription review screenshots were attached and their assets read back `COMPLETE`; all three plans report `READY_TO_SUBMIT`.
+- [ ] Attach and verify the intended release candidate build; version 1.0 has no attached build. Capture/upload required public App Store screenshots; en-US has no screenshot sets.
+- [ ] Verify that all three subscriptions are attached to the first version and complete purchase, cancellation, restore and trial checks in sandbox against the intended candidate.
+- [ ] Resolve the EU trader-status flags and verify current agreements, tax and banking. Apple reported 27 `TRADER_STATUS_NOT_PROVIDED` and 175 `CANNOT_SELL` / `AVAILABLE_FOR_SALE_UNRELEASED_APP` territory statuses; these flags do not by themselves identify every cause.
+- [ ] Reconcile the live privacy policy and App Privacy label with the actual release behavior, and verify the age-rating interface. Previous checks and local draft policy text do not prove the current published configuration is correct.
+
+Detailed read-back: `docs/research/aso-us-2026-11/asc-open-items-2026-11-12.md`; subscription screenshots and Content Rights updates: `docs/release/tem-313-asc-answers.md`. The 16-minute research schedule was stopped at the owner's request. None of these checks authorizes app submission.
+
 ## Current store and policy follow-up
 
 - [ ] N035: The observed Apple label omits Purchase History. For RevenueCat, its disclosure guide calls for Purchase History with Analytics and App Functionality and linked-to-identity where account IDs identify users. Verify the release and tracking classification, then update the label only with authorization. https://www.revenuecat.com/docs/platform-resources/apple-platform-resources/apple-app-privacy.

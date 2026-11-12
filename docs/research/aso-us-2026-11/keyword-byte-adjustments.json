@@ -1,0 +1,288 @@
+[
+  {
+    "locale": "ja",
+    "before": "深い集中,衝動をやり過ごす,ADHDタイマー,気散り防止タイマー,集中の連続記録,作業開始,作業セッション",
+    "after": "深い集中,ADHDタイマー,集中の連続記録,作業開始,作業セッション",
+    "before_bytes": 139,
+    "after_bytes": 86,
+    "removed": [
+      "衝動をやり過ごす",
+      "気散り防止タイマー"
+    ]
+  },
+  {
+    "locale": "ko",
+    "before": "딥워크,충동 흘려보내기,ADHD 타이머,산만함 타이머,집중 연속 기록,작업 시작,작업 세션",
+    "after": "딥워크,충동 흘려보내기,ADHD 타이머,집중 연속 기록,작업 시작,작업 세션",
+    "before_bytes": 116,
+    "after_bytes": 96,
+    "removed": [
+      "산만함 타이머"
+    ]
+  },
+  {
+    "locale": "hi",
+    "before": "गहरा काम,आवेग पार करना,ADHD टाइमर,विकर्षण टाइमर,फोकस सिलसिला,काम शुरू,कार्य सत्र",
+    "after": "गहरा काम,ADHD टाइमर,काम शुरू,कार्य सत्र",
+    "before_bytes": 204,
+    "after_bytes": 95,
+    "removed": [
+      "आवेग पार करना",
+      "विकर्षण टाइमर",
+      "फोकस सिलसिला"
+    ]
+  },
+  {
+    "locale": "ar-SA",
+    "before": "العمل العميق,تجاوز الرغبة,مؤقت ADHD,مؤقت التشتيت,سلسلة التركيز,بدء المهام,جلسات العمل",
+    "after": "العمل العميق,تجاوز الرغبة,مؤقت ADHD,سلسلة التركيز",
+    "before_bytes": 153,
+    "after_bytes": 87,
+    "removed": [
+      "مؤقت التشتيت",
+      "بدء المهام",
+      "جلسات العمل"
+    ]
+  },
+  {
+    "locale": "tr",
+    "before": "derin çalışma,dürtüyle baş etme,adhd zamanlayıcı,dikkat dağıtıcı zamanlayıcı,odak serisi,işe başlama",
+    "after": "derin çalışma,dürtüyle baş etme,adhd zamanlayıcı,odak serisi,işe odaklanma",
+    "before_bytes": 116,
+    "after_bytes": 83,
+    "removed": [
+      "dikkat dağıtıcı zamanlayıcı",
+      "işe başlama"
+    ]
+  },
+  {
+    "locale": "th",
+    "before": "งานเชิงลึก,รับมือแรงกระตุ้น,จับเวลา adhd,จับเวลาสิ่งรบกวน,สถิติสมาธิ,เริ่มงาน",
+    "after": "รับมือแรงกระตุ้น,จับเวลา adhd,เริ่มงาน",
+    "before_bytes": 211,
+    "after_bytes": 100,
+    "removed": [
+      "งานเชิงลึก",
+      "จับเวลาสิ่งรบกวน",
+      "สถิติสมาธิ"
+    ]
+  },
+  {
+    "locale": "vi",
+    "before": "làm việc sâu,vượt qua thôi thúc,hẹn giờ adhd,hẹn giờ xao nhãng,chuỗi tập trung,bắt đầu công việc",
+    "after": "làm việc sâu,vượt qua thôi thúc,hẹn giờ adhd,bắt đầu công việc",
+    "before_bytes": 126,
+    "after_bytes": 83,
+    "removed": [
+      "hẹn giờ xao nhãng",
+      "chuỗi tập trung"
+    ]
+  },
+  {
+    "locale": "uk",
+    "before": "глибока робота,подолання імпульсу,таймер рдуг,таймер відволікань,серія фокусу,початок завдання",
+    "after": "глибока робота,подолання імпульсу,початок завдання",
+    "before_bytes": 177,
+    "after_bytes": 95,
+    "removed": [
+      "таймер рдуг",
+      "таймер відволікань",
+      "серія фокусу"
+    ]
+  },
+  {
+    "locale": "ru",
+    "before": "глубокая работа,управление импульсом,таймер сдвг,таймер отвлечений,серия фокуса,начало задачи",
+    "after": "глубокая работа,управление импульсом,начало задачи",
+    "before_bytes": 175,
+    "after_bytes": 95,
+    "removed": [
+      "таймер сдвг",
+      "таймер отвлечений",
+      "серия фокуса"
+    ]
+  },
+  {
+    "locale": "el",
+    "before": "βαθιά εργασία,κύμα παρόρμησης,χρονόμετρο ΔΕΠΥ,χρονόμετρο περισπασμών,σερί εστίασης,έναρξη εργασίας",
+    "after": "βαθιά εργασία,κύμα παρόρμησης,σερί εστίασης",
+    "before_bytes": 185,
+    "after_bytes": 81,
+    "removed": [
+      "χρονόμετρο ΔΕΠΥ",
+      "χρονόμετρο περισπασμών",
+      "έναρξη εργασίας"
+    ]
+  },
+  {
+    "locale": "he",
+    "before": "עבודה עמוקה,התמודדות עם דחף,טיימר ADHD,טיימר הסחות,רצף ריכוז,התחלת משימות,זמני עבודה",
+    "after": "עבודה עמוקה,התמודדות עם דחף,טיימר ADHD,רצף ריכוז",
+    "before_bytes": 150,
+    "after_bytes": 84,
+    "removed": [
+      "טיימר הסחות",
+      "התחלת משימות",
+      "זמני עבודה"
+    ]
+  },
+  {
+    "locale": "hu",
+    "before": "mély munka,késztetés kezelése,adhd időzítő,figyelemelterelés időzítő,fókuszsorozat,feladatkezdés",
+    "after": "mély munka,késztetés kezelése,adhd időzítő,fókuszsorozat,feladatkezdés",
+    "before_bytes": 109,
+    "after_bytes": 79,
+    "removed": [
+      "figyelemelterelés időzítő"
+    ]
+  },
+  {
+    "locale": "ro",
+    "before": "muncă profundă,gestionare impuls,cronometru adhd,cronometru distrageri,serie focus,începere sarcini",
+    "after": "muncă profundă,gestionare impuls,cronometru adhd,cronometru distrageri,începere sarcini",
+    "before_bytes": 102,
+    "after_bytes": 90,
+    "removed": [
+      "serie focus"
+    ]
+  },
+  {
+    "locale": "sk",
+    "before": "hlboká práca,zvládanie nutkania,adhd časovač,časovač rozptýlenia,séria sústredenia,začatie úlohy",
+    "after": "hlboká práca,zvládanie nutkania,adhd časovač,séria sústredenia,začatie úlohy",
+    "before_bytes": 108,
+    "after_bytes": 85,
+    "removed": [
+      "časovač rozptýlenia"
+    ]
+  },
+  {
+    "locale": "bn-BD",
+    "before": "গভীর কাজ,তাড়না সামলানো,ADHD টাইমার,বিভ্রান্তির টাইমার,মনোযোগের ধারাবাহিকতা,কাজ শুরু,কাজের সেশন",
+    "after": "গভীর কাজ,তাড়না সামলানো,কাজ শুরু",
+    "before_bytes": 251,
+    "after_bytes": 86,
+    "removed": [
+      "ADHD টাইমার",
+      "বিভ্রান্তির টাইমার",
+      "মনোযোগের ধারাবাহিকতা",
+      "কাজের সেশন"
+    ]
+  },
+  {
+    "locale": "ur-PK",
+    "before": "گہرا کام,خواہش پر قابو,ADHD ٹائمر,توجہ ہٹنے کا ٹائمر,توجہ کا سلسلہ,کام شروع,کام کے سیشن",
+    "after": "گہرا کام,خواہش پر قابو,ADHD ٹائمر,کام شروع,کام کے سیشن",
+    "before_bytes": 152,
+    "after_bytes": 93,
+    "removed": [
+      "توجہ ہٹنے کا ٹائمر",
+      "توجہ کا سلسلہ"
+    ]
+  },
+  {
+    "locale": "gu-IN",
+    "before": "ઊંડું કામ,આવેગનો સામનો,ADHD ટાઇમર,વિક્ષેપ ટાઇમર,ધ્યાનની શ્રેણી,કાર્ય શરૂ,કામ સત્ર",
+    "after": "ઊંડું કામ,આવેગનો સામનો,કાર્ય શરૂ",
+    "before_bytes": 209,
+    "after_bytes": 86,
+    "removed": [
+      "ADHD ટાઇમર",
+      "વિક્ષેપ ટાઇમર",
+      "ધ્યાનની શ્રેણી",
+      "કામ સત્ર"
+    ]
+  },
+  {
+    "locale": "kn-IN",
+    "before": "ಆಳವಾದ ಕೆಲಸ,ಪ್ರಚೋದನೆ ಎದುರಿಸುವುದು,ADHD ಟೈಮರ್,ಗಮನಭಂಗ ಟೈಮರ್,ಗಮನದ ಸರಣಿ,ಕೆಲಸ ಆರಂಭ,ಕೆಲಸದ ಅವಧಿ",
+    "after": "ಆಳವಾದ ಕೆಲಸ,ಪ್ರಚೋದನೆ ಎದುರಿಸುವುದು",
+    "before_bytes": 224,
+    "after_bytes": 87,
+    "removed": [
+      "ADHD ಟೈಮರ್",
+      "ಗಮನಭಂಗ ಟೈಮರ್",
+      "ಗಮನದ ಸರಣಿ",
+      "ಕೆಲಸ ಆರಂಭ",
+      "ಕೆಲಸದ ಅವಧಿ"
+    ]
+  },
+  {
+    "locale": "ml-IN",
+    "before": "ആഴത്തിലുള്ള ജോലി,പ്രേരണ നേരിടൽ,ADHD ടൈമർ,ശ്രദ്ധ വ്യതിചലന ടൈമർ,ശ്രദ്ധാ തുടർച്ച,ജോലി തുടങ്ങൽ,ജോലി സെഷൻ",
+    "after": "പ്രേരണ നേരിടൽ,ADHD ടൈമർ,ജോലി തുടങ്ങൽ",
+    "before_bytes": 264,
+    "after_bytes": 90,
+    "removed": [
+      "ആഴത്തിലുള്ള ജോലി",
+      "ശ്രദ്ധ വ്യതിചലന ടൈമർ",
+      "ശ്രദ്ധാ തുടർച്ച",
+      "ജോലി സെഷൻ"
+    ]
+  },
+  {
+    "locale": "mr-IN",
+    "before": "सखोल काम,आवेग सांभाळणे,ADHD टाइमर,विचलन टाइमर,लक्षाची मालिका,काम सुरू,काम सत्र",
+    "after": "सखोल काम,आवेग सांभाळणे,काम सुरू",
+    "before_bytes": 200,
+    "after_bytes": 83,
+    "removed": [
+      "ADHD टाइमर",
+      "विचलन टाइमर",
+      "लक्षाची मालिका",
+      "काम सत्र"
+    ]
+  },
+  {
+    "locale": "or-IN",
+    "before": "ଗଭୀର କାମ,ତାଗିଦ ସମ୍ଭାଳିବା,ADHD ଟାଇମର,ବିକ୍ଷେପ ଟାଇମର,ଧ୍ୟାନ ଧାରା,କାମ ଆରମ୍ଭ,କାମ ସେସନ",
+    "after": "ଗଭୀର କାମ,ତାଗିଦ ସମ୍ଭାଳିବା,କାମ ଆରମ୍ଭ",
+    "before_bytes": 203,
+    "after_bytes": 92,
+    "removed": [
+      "ADHD ଟାଇମର",
+      "ବିକ୍ଷେପ ଟାଇମର",
+      "ଧ୍ୟାନ ଧାରା",
+      "କାମ ସେସନ"
+    ]
+  },
+  {
+    "locale": "pa-IN",
+    "before": "ਡੂੰਘਾ ਕੰਮ,ਉਤੇਜਨਾ ਸੰਭਾਲੋ,ADHD ਟਾਈਮਰ,ਧਿਆਨ ਭਟਕਣ ਟਾਈਮਰ,ਧਿਆਨ ਲੜੀ,ਕੰਮ ਸ਼ੁਰੂ,ਕੰਮ ਸੈਸ਼ਨ",
+    "after": "ਡੂੰਘਾ ਕੰਮ,ਉਤੇਜਨਾ ਸੰਭਾਲੋ,ਕੰਮ ਸ਼ੁਰੂ",
+    "before_bytes": 201,
+    "after_bytes": 89,
+    "removed": [
+      "ADHD ਟਾਈਮਰ",
+      "ਧਿਆਨ ਭਟਕਣ ਟਾਈਮਰ",
+      "ਧਿਆਨ ਲੜੀ",
+      "ਕੰਮ ਸੈਸ਼ਨ"
+    ]
+  },
+  {
+    "locale": "ta-IN",
+    "before": "ஆழமான வேலை,உந்துதலைக் கடத்தல்,ADHD நேரமானி,கவனச்சிதறல் நேரமானி,கவனத் தொடர்,பணி தொடக்கம்,வேலை அமர்வு",
+    "after": "ஆழமான வேலை,ADHD நேரமானி,பணி தொடக்கம்",
+    "before_bytes": 263,
+    "after_bytes": 90,
+    "removed": [
+      "உந்துதலைக் கடத்தல்",
+      "கவனச்சிதறல் நேரமானி",
+      "கவனத் தொடர்",
+      "வேலை அமர்வு"
+    ]
+  },
+  {
+    "locale": "te-IN",
+    "before": "లోతైన పని,కోరికను అధిగమించడం,ADHD టైమర్,పరధ్యాన టైమర్,ఏకాగ్రత పరంపర,పని ప్రారంభం,పని సెషన్లు",
+    "after": "లోతైన పని,కోరికను అధిగమించడం,ADHD టైమర్",
+    "before_bytes": 242,
+    "after_bytes": 99,
+    "removed": [
+      "పరధ్యాన టైమర్",
+      "ఏకాగ్రత పరంపర",
+      "పని ప్రారంభం",
+      "పని సెషన్లు"
+    ]
+  }
+]

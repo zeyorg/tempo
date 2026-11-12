@@ -58,6 +58,11 @@ This applies to Linear issue execution, direct code requests, and any other task
 - Open PRs as draft by default until the user verifies behavior.
 - If an issue touches shared state, storage shape, `AppRoot.tsx`, or shared types, call that out in the PR risk section.
 
+## App Store Connect
+
+- For Tempo App Store Connect work, use the API first: `py -3 docs/agent-tools/asc.py GET /v1/apps/6789775308`. It reads credentials from `~/.vibe-aso/config.json` and its private key path; keep credentials and tokens out of the repository and tool output. On systems with Ruby, the `vibe-aso` skill's `scripts/asc.rb` uses the same config.
+- Read the current state before editing, use the API within the user's authorized scope, and GET changed resources to verify writes. Use the App Store Connect interface for operations the API cannot perform. If setup or authentication fails, report the actual missing step rather than assuming access.
+
 ## Running It
 
 - Web preview: `npx expo start --web --port 8099` from `mobile/`.

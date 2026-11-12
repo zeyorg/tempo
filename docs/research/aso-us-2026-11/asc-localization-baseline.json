@@ -1,0 +1,66 @@
+{
+  "captured_at": "2026-11-12T08:45:36.004177+00:00",
+  "version_id": "3e2e6ef8-4137-4e9f-b8cd-a406b02e2728",
+  "app_info_id": "1182f4bd-49f6-4895-acc8-e3adc4608c57",
+  "app_info_localizations": [
+    {
+      "type": "appInfoLocalizations",
+      "id": "8c33c3b1-e8cb-4051-9336-a076b60ed8d3",
+      "attributes": {
+        "locale": "en-US",
+        "name": "Tempo: Focus Trainer",
+        "subtitle": "Focus training for the return",
+        "privacyPolicyUrl": "https://focustempo.app/privacy.html",
+        "privacyChoicesUrl": null,
+        "privacyPolicyText": null
+      },
+      "links": {
+        "self": "https://api.appstoreconnect.apple.com/v1/appInfoLocalizations/8c33c3b1-e8cb-4051-9336-a076b60ed8d3"
+      }
+    }
+  ],
+  "version_localizations": [
+    {
+      "type": "appStoreVersionLocalizations",
+      "id": "0131ec85-8a47-4358-8ff5-15748c672464",
+      "attributes": {
+        "description": "Tempo is a focus trainer for people who can plan hard work but struggle to stay with it once discomfort shows up.\n\nMost focus apps count the clock. Tempo counts the return.\n\nA rep is one focused work block. An urge is the pull to break it, and it is not a failure. An escape route is what you would run to: the phone, a tab, the fridge. Naming the escape route makes it easier to skip. When an urge hits, Tempo helps you surf it, then counts the moment you come back.\n\nEvery finished rep lands as Clean, Returned, or Escaped:\n- Clean: you stayed with the work.\n- Returned: you left and came back. This still counts as a win.\n- Escaped: you left and ended the rep.\n\nReturn-first scoring means Tempo rewards the comeback, not a perfect record.\n\nWHAT YOU CAN DO\n- Run a rep with a calm, visible timer.\n- Start a Quick Rep in one tap when you do not want a setup flow.\n- Surf an urge instead of quitting the moment it arrives.\n- Name your escape routes and see which ones pull hardest.\n- Watch your Focus Tank, your focus budget for the day.\n- Build a streak out of honest reps.\n- Review urges, returns, and your best focus windows in Analytics.\n\nTempo is quiet by design. No streak shaming and no noisy gamification. You log the rep, see what happened, and try the next one.\n\nPREMIUM\nTempo is free to download. Premium is an optional auto-renewing subscription that unlocks deeper analytics: return trends, urge patterns, records, and rep history export. Prices and any eligible free trial are shown in the App Store purchase flow before you confirm. Payment is charged to your Apple Account, and the subscription renews unless canceled at least 24 hours before the end of the period. Cancel anytime in your Apple Account settings. Deleting the app does not cancel a subscription.\n\nTempo is a training tool, not medical care. It does not diagnose or treat any condition.\n\nPrivacy Policy: https://focustempo.app/privacy.html\nTerms of Service: https://focustempo.app/terms.html\n\nQuestions or feedback: support@focustempo.app",
+        "locale": "en-US",
+        "keywords": "deep work,adhd,procrastination,urge surfing,study timer,pomodoro,attention,discipline,self control",
+        "marketingUrl": "https://focustempo.app",
+        "promotionalText": "Tempo counts the return, not just the clock. A rep is one work block. An urge is the pull to leave. Name the escape route, surf it, and start again.",
+        "supportUrl": "https://focustempo.app",
+        "whatsNew": null
+      },
+      "relationships": {
+        "appScreenshotSets": {
+          "links": {
+            "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/relationships/appScreenshotSets",
+            "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/appScreenshotSets"
+          }
+        },
+        "appPreviewSets": {
+          "links": {
+            "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/relationships/appPreviewSets",
+            "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/appPreviewSets"
+          }
+        },
+        "searchKeywords": {
+          "links": {
+            "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/relationships/searchKeywords",
+            "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/searchKeywords"
+          }
+        },
+        "placements": {
+          "links": {
+            "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/relationships/placements",
+            "related": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464/placements"
+          }
+        }
+      },
+      "links": {
+        "self": "https://api.appstoreconnect.apple.com/v1/appStoreVersionLocalizations/0131ec85-8a47-4358-8ff5-15748c672464"
+      }
+    }
+  ]
+}

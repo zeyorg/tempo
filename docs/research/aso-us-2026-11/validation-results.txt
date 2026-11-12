@@ -1,0 +1,54 @@
+ar-SA: name=19, subtitle=15, keywords=49, promotional_text=102, description=1620
+bn-BD: name=21, subtitle=19, keywords=32, promotional_text=103, description=1848
+ca: name=23, subtitle=21, keywords=92, promotional_text=98, description=2091
+cs: name=26, subtitle=24, keywords=80, promotional_text=89, description=1829
+da: name=18, subtitle=26, keywords=84, promotional_text=102, description=1967
+de-DE: name=28, subtitle=26, keywords=84, promotional_text=107, description=2187
+el: name=26, subtitle=26, keywords=43, promotional_text=151, description=1494
+en-AU: name=21, subtitle=20, keywords=94, promotional_text=149, description=1927
+en-CA: name=23, subtitle=20, keywords=94, promotional_text=149, description=1927
+en-GB: name=21, subtitle=20, keywords=94, promotional_text=149, description=1927
+en-US: name=21, subtitle=20, keywords=94, promotional_text=149, description=1926
+es-ES: name=27, subtitle=16, keywords=93, promotional_text=115, description=2179
+es-MX: name=25, subtitle=20, keywords=93, promotional_text=115, description=2185
+fi: name=25, subtitle=17, keywords=94, promotional_text=87, description=1934
+fr-CA: name=26, subtitle=23, keywords=83, promotional_text=108, description=2333
+fr-FR: name=29, subtitle=25, keywords=83, promotional_text=108, description=2333
+gu-IN: name=18, subtitle=14, keywords=32, promotional_text=113, description=1861
+he: name=18, subtitle=12, keywords=48, promotional_text=100, description=1523
+hi: name=21, subtitle=13, keywords=39, promotional_text=118, description=1882
+hr: name=21, subtitle=18, keywords=97, promotional_text=101, description=1240
+hu: name=20, subtitle=23, keywords=70, promotional_text=121, description=1388
+id: name=18, subtitle=16, keywords=95, promotional_text=129, description=2057
+it: name=28, subtitle=25, keywords=90, promotional_text=109, description=2155
+ja: name=15, subtitle=9, keywords=34, promotional_text=76, description=968
+kn-IN: name=17, subtitle=20, keywords=31, promotional_text=129, description=2037
+ko: name=13, subtitle=6, keywords=42, promotional_text=75, description=1103
+ml-IN: name=23, subtitle=21, keywords=36, promotional_text=132, description=2214
+mr-IN: name=21, subtitle=14, keywords=31, promotional_text=104, description=1850
+ms: name=19, subtitle=19, keywords=95, promotional_text=131, description=2123
+nl-NL: name=25, subtitle=19, keywords=89, promotional_text=107, description=2138
+no: name=18, subtitle=15, keywords=85, promotional_text=96, description=1957
+or-IN: name=19, subtitle=15, keywords=34, promotional_text=96, description=1862
+pa-IN: name=18, subtitle=12, keywords=33, promotional_text=108, description=1819
+pl: name=24, subtitle=17, keywords=90, promotional_text=102, description=1321
+pt-BR: name=24, subtitle=20, keywords=92, promotional_text=90, description=2105
+pt-PT: name=24, subtitle=20, keywords=92, promotional_text=96, description=2204
+ro: name=24, subtitle=12, keywords=87, promotional_text=125, description=1423
+ru: name=24, subtitle=18, keywords=50, promotional_text=113, description=1348
+sk: name=26, subtitle=16, keywords=76, promotional_text=105, description=1219
+sl-SI: name=21, subtitle=14, keywords=88, promotional_text=101, description=1211
+sv: name=18, subtitle=16, keywords=88, promotional_text=123, description=1333
+ta-IN: name=20, subtitle=23, keywords=36, promotional_text=136, description=2300
+te-IN: name=21, subtitle=18, keywords=39, promotional_text=132, description=2089
+th: name=22, subtitle=21, keywords=38, promotional_text=80, description=1092
+tr: name=19, subtitle=16, keywords=74, promotional_text=118, description=1253
+uk: name=24, subtitle=17, keywords=50, promotional_text=106, description=1329
+ur-PK: name=20, subtitle=14, keywords=54, promotional_text=114, description=1853
+vi: name=24, subtitle=14, keywords=62, promotional_text=129, description=1311
+zh-Hans: name=10, subtitle=4, keywords=40, promotional_text=47, description=515
+zh-Hant: name=10, subtitle=4, keywords=40, promotional_text=47, description=516
+
+0 errors; 0 warnings
+Keyword limit checked in UTF-8 bytes; other limits are checked in Unicode code points.
+Manual/semantic checks remain: translation fidelity, terminology, intent, locale research, exact numeric meaning and brand consistency.

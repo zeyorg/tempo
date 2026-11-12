@@ -1,0 +1,14 @@
+{
+  "source": "listing-draft.md and appdrift-qa-2026-11-11.txt (historical US AppDrift research)",
+  "scores": {
+    "focus training": {"popularity": 78, "difficulty": 49},
+    "stop procrastination": {"popularity": 74, "difficulty": 42},
+    "deep work": {"popularity": 51, "difficulty": 44},
+    "urge surfing": {"popularity": 32, "difficulty": 28},
+    "adhd timer": {"popularity": 70, "difficulty": 46},
+    "distraction timer": {"popularity": 71, "difficulty": 35},
+    "focus streak": {"popularity": 43, "difficulty": 28},
+    "task initiation": {"popularity": 53, "difficulty": 30},
+    "work sessions": {"popularity": 96, "difficulty": 47}
+  }
+}
