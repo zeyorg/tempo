@@ -223,7 +223,7 @@ export function PaywallView({
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
         style={{ flex: 1, minHeight: 0 }}
-        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 20, paddingTop: 8 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8 }}
         keyboardShouldPersistTaps="handled"
         onScroll={event => {
           const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -323,10 +323,6 @@ export function PaywallView({
         </View>
 
       <FooterLinks onRestorePurchases={onRestorePurchases} billingStatus={billingStatus} />
-      <Text className="mt-2 text-center text-xs text-ink-mute">
-        {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
-      </Text>
-      {billingStatus && <Text className="mt-2 text-center text-xs text-ink-mute">{getRevenueCatStatusCopy(billingStatus.status, billingStatus.message)}</Text>}
       </ScrollView>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: includeBottomInset ? Math.max(insets.bottom, 12) : 12, backgroundColor: COLORS.paper, borderTopWidth: 1, borderTopColor: COLORS.rule }}>
