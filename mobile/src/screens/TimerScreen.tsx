@@ -285,6 +285,7 @@ export function TimerView({
       const merged = prev.map(p => incomingByKey.get(`${p.type}:${p.startTime}`) || p);
       const existingKeys = new Set(prev.map(p => `${p.type}:${p.startTime}`));
       const missing = incomingPauses.filter(p => !existingKeys.has(`${p.type}:${p.startTime}`));
+      if (missing.length === 0 && merged.every((pause, index) => pause === prev[index])) return prev;
       return missing.length > 0 ? [...merged, ...missing] : merged;
     });
   }, [sessionConfig.pauses]);

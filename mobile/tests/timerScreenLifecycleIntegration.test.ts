@@ -1461,3 +1461,22 @@ test('TEM-320: TimerView comeback line stays one line in tabular numerals at tex
   assert.ok(14 * line.props.minimumFontScale >= 12, 'adjustsFontSizeToFit never shrinks the line below 12px');
   mount.unmount();
 }));
+
+test('TimerView settles when the parent echoes pause progress after resume', async () => withRuntime(async () => {
+  const props = makeProps();
+  props.onProgressChange = (snapshot: any) => {
+    runtime.progress.push(snapshot);
+    if (snapshot.pauses.length) {
+      props.sessionConfig = { ...props.sessionConfig, pauses: snapshot.pauses };
+      dirty = true;
+    }
+  };
+  const mount = mountTimer(props);
+  pressByLabel(mount.tree, 'Pause');
+  mount.render();
+  runtime.now += 5000;
+  pressByLabel(mount.tree, 'Resume timer');
+  mount.render();
+  assert.strictEqual(runtime.progress.at(-1).pauses.length, 1);
+  mount.unmount();
+}));
