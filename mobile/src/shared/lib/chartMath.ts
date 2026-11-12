@@ -24,6 +24,10 @@ export interface LineChartGeometry {
   areaPath: string;
 }
 
+export function getActiveChartPoint<T>(points: readonly T[], index: number | null): T | null {
+  return index === null ? null : points[index] ?? null;
+}
+
 /**
  * Computes LineChart's point coordinates and SVG path strings. A non-finite
  * value (null/undefined/NaN) becomes a gap rather than a false-zero dip

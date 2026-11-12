@@ -1,4 +1,4 @@
-import { computeLineChartGeometry, computeSegmentCounts } from '../src/shared/lib/chartMath';
+import { computeLineChartGeometry, computeSegmentCounts, getActiveChartPoint } from '../src/shared/lib/chartMath';
 
 declare const test: (name: string, fn: () => void) => void;
 declare const assert: typeof import('assert');
@@ -7,6 +7,14 @@ const WIDTH = 300;
 const HEIGHT = 150;
 const PAD_X = 46;
 const PAD_Y = 16;
+
+test('selected chart point disappears safely when refreshed data has fewer points', () => {
+  const before = computeLineChartGeometry([0.2, 0.4, 0.6], WIDTH, HEIGHT, PAD_X, PAD_Y);
+  const after = computeLineChartGeometry([0.2], WIDTH, HEIGHT, PAD_X, PAD_Y);
+  assert.strictEqual(getActiveChartPoint(before.validPoints, 2)?.value, 0.6);
+  assert.strictEqual(getActiveChartPoint(after.validPoints, 2), null);
+  assert.strictEqual(getActiveChartPoint(after.validPoints, null), null);
+});
 
 // --- F-114: LineChart must gap non-finite values instead of corrupting -----
 

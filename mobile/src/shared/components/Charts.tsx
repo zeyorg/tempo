@@ -11,7 +11,7 @@ import Animated, {
 import { motion, useReducedMotionPreference } from '../lib/motion';
 import { arc as d3Arc, pie as d3Pie, PieArcDatum } from 'd3-shape';
 import { COLORS } from '../lib/colors';
-import { computeLineChartGeometry, computeSegmentCounts } from '../lib/chartMath';
+import { computeLineChartGeometry, computeSegmentCounts, getActiveChartPoint } from '../lib/chartMath';
 
 const PAPER = COLORS.paper;
 const RULE = COLORS.ruleSoft;
@@ -263,7 +263,7 @@ export function LineChart({
     padX,
     padY,
   );
-  const activePoint = activeIndex === null ? null : validPoints[activeIndex];
+  const activePoint = getActiveChartPoint(validPoints, activeIndex);
   const activeValue = activePoint ? activePoint.value : null;
   const activeLabel = activePoint === null ? '' : labels?.[activePoint.index] || `Week ${activePoint.index + 1}`;
 
