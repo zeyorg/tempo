@@ -233,10 +233,14 @@ test('F-014: the foreground/mount reconciliation effect never writes notificatio
   assert.ok(start >= 0 && end > start, 'foreground reconciliation callback boundaries exist');
   const block = appRoot.slice(start, end);
   assert.match(block, /if \(Platform\.OS === 'web'\) return;/);
-  assert.match(block, /checkNotificationPermissionGranted\(\)\.then\(granted => \{\s*setNotificationsPermissionBlocked\(isNotificationDeliveryBlocked\(true, granted\)\);/);
-  // The user's saved preference must never be assigned inside this effect --
-  // only the read-only comparisons above should reference notificationsEnabled.
-  assert.doesNotMatch(block, /notificationsEnabled: (true|false)/);
+  assert.match(block, /await checkNotificationPermissionGranted\(\)\.catch\(\(\) => false\)/);
+  assert.match(block, /setNotificationsPermissionBlocked\(isNotificationDeliveryBlocked\(true, permissionGranted\)\)/);
+  // The user's saved preference must never be assigned inside this effect.
+  // The only literal is the detached cancellation snapshot, which never reaches state.
+  const withoutSnapshot = block.replace(/const getCancellationCurrent = \(\) => \{[\s\S]*?\n\s*\};/, '');
+  assert.notStrictEqual(withoutSnapshot, block, 'cancellation snapshot exists');
+  assert.doesNotMatch(withoutSnapshot, /notificationsEnabled: (true|false)/);
+  assert.doesNotMatch(block, /setUserState|userStateRef\.current = /);
   assert.match(appRoot, /AppState\.addEventListener\('change', state => \{\s*if \(state === 'active'\) void reconcileNotifications\(\)\.catch\(/);
 });
 

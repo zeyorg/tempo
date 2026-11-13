@@ -468,6 +468,7 @@ function TempoApp() {
     setUserStateAndRef(prepared);
   }, [prepareUserState, setUserStateAndRef]);
   const notificationPreferenceGenerationRef = useRef(0);
+  const reminderForegroundGenerationRef = useRef(0);
   // TEM-330: one in-flight rating request per durable intent, plus the launch
   // instant that separates "queued this session" from "survived a restart".
   const ratingRequestInFlightRef = useRef<string | null>(null);
@@ -2071,32 +2072,47 @@ function TempoApp() {
   useEffect(() => {
     const reconcileNotifications = async () => {
       if (Platform.OS === 'web') return;
+      const foregroundGeneration = ++reminderForegroundGenerationRef.current;
       const prefs = userStateRef.current.preferences;
       const enabled = prefs?.notificationsEnabled === true;
-      if (enabled) {
-        checkNotificationPermissionGranted().then(granted => {
-          setNotificationsPermissionBlocked(isNotificationDeliveryBlocked(true, granted));
-        });
-      } else {
-        setNotificationsPermissionBlocked(false);
-      }
-      // Waits for saved state to load successfully; a failed load falls back to empty state (see retryPendingReminderCancellation).
+      const preferenceGeneration = notificationPreferenceGenerationRef.current;
       const owner = ownerIdRef.current;
       const authOwner = authenticatedOwnerIdRef.current;
       const authVersion = authSessionVersionRef.current;
       const accountGeneration = revenueCatAccountGenerationRef.current;
+      const permissionGranted = enabled ? await checkNotificationPermissionGranted().catch(() => false) : false;
+      if (foregroundGeneration === reminderForegroundGenerationRef.current
+        && preferenceGeneration === notificationPreferenceGenerationRef.current
+        && enabled === (userStateRef.current.preferences?.notificationsEnabled === true)) {
+        if (enabled) setNotificationsPermissionBlocked(isNotificationDeliveryBlocked(true, permissionGranted));
+        else setNotificationsPermissionBlocked(false);
+      }
+      // Waits for saved state to load successfully; a failed load falls back to empty state (see retryPendingReminderCancellation).
       const getCurrent = () => authIdentityResolvedRef.current
         && !isAccountBoundaryInProgress()
+        && foregroundGeneration === reminderForegroundGenerationRef.current
+        && preferenceGeneration === notificationPreferenceGenerationRef.current
         && owner === ownerIdRef.current
         && authOwner === authenticatedOwnerIdRef.current
         && authVersion === authSessionVersionRef.current
         && accountGeneration === revenueCatAccountGenerationRef.current
         && persistenceBarrierRef.current.hasLoadSucceeded()
         ? userStateRef.current : null;
+      const getSchedulingCurrent = () => {
+        const current = getCurrent();
+        if (!current) return null;
+        if (current.preferences?.notificationsEnabled !== true) return current;
+        if (!permissionGranted || !canScheduleRemindersForCurrentOwner(ownerIdRef.current, authenticatedOwnerIdRef.current, authIdentityResolvedRef.current)) return null;
+        return current;
+      };
+      const getCancellationCurrent = () => {
+        const current = getCurrent();
+        return current ? { ...current, preferences: { ...current.preferences, notificationsEnabled: false } } : null;
+      };
       await sweepPendingRecurringReminderCancels().catch(() => console.warn('[tempo] recurring reminder cancellation sweep failed'));
-      if (hasPremiumEntitlement && enabled) {
-        applyReminderReconciliation(prefs, userStateRef.current.sessions, getCurrent)
-          .catch(err => console.warn('[tempo] reminder reconciliation after Premium entitlement failed:', err?.message ?? err));
+      if (enabled && permissionGranted) {
+        applyReminderReconciliation(prefs, userStateRef.current.sessions, getSchedulingCurrent)
+          .catch(err => console.warn('[tempo] reminder reconciliation failed:', err?.message ?? err));
       } else {
         const canRetry = authIdentityResolvedRef.current && !isAccountBoundaryInProgress();
         retryPendingReminderCancellation({
@@ -2105,7 +2121,7 @@ function TempoApp() {
           sessions: userStateRef.current.sessions,
           readPending: async () => await getPendingReminderCancellation() || hasPendingReminderCancellationInMemory(),
           reconcile: applyReminderReconciliation,
-          getCurrent,
+          getCurrent: enabled && !permissionGranted ? getCancellationCurrent : getSchedulingCurrent,
         }).catch(err => console.warn('[tempo] reminder reconciliation retry failed:', err?.message ?? err));
       }
       retryPendingTrialReminderCancellation({
@@ -2127,7 +2143,7 @@ function TempoApp() {
       if (state === 'active') void reconcileNotifications().catch(() => console.warn('[tempo] reminder cancellation sweep failed'));
     });
     return () => subscription.remove();
-  }, [applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement,
+  }, [applyReminderReconciliation, isAccountBoundaryInProgress, loading, refreshRevenueCatEntitlement, identityResolutionVersion, activeRepGenerationVersion,
     // Reminder-copy inputs: a changed pref must re-run the owner-fenced pass,
     // not wait for the next foreground.
     userState.plannedReps,

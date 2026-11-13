@@ -63,6 +63,22 @@ test('a pending cancellation is retried for a signed-out or deleted account so i
   assert.deepStrictEqual(calls, [[null]]);
 });
 
+test('the saved-state retry reconciles a signed-out account without preferences', async () => {
+  const { calls, reconcile } = recordReconciles();
+  const getCurrent = () => ({ preferences: undefined, sessions: [] });
+  await retryPendingReminderCancellation({
+    stateLoaded: true,
+    preferences: undefined,
+    sessions: [],
+    readPending: async () => true,
+    reconcile,
+    getCurrent,
+  });
+  assert.strictEqual(calls.length, 1);
+  assert.deepStrictEqual(calls[0].slice(0, 2), [undefined, []]);
+  assert.strictEqual(calls[0][2], getCurrent);
+});
+
 test('a pending reminder cancellation is retried once saved state and its owner are loaded', async () => {
   const ownerId = 'account-a';
   const { calls, reconcile } = recordReconciles();

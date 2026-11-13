@@ -343,6 +343,8 @@ test('Premium foreground queue uses current state and rejects a changed owner', 
       // Fixture stub: the cancellation sweep is outside this queue test.
       sweepPendingRecurringReminderCancels: async () => {},
       Platform: { OS: 'ios' }, userStateRef, ownerIdRef, authIdentityResolvedRef,
+      reminderForegroundGenerationRef: { current: 0 }, notificationPreferenceGenerationRef: { current: 0 },
+      canScheduleRemindersForCurrentOwner: require('../src/shared/lib/activeRepPersistence').canScheduleRemindersForCurrentOwner,
       authenticatedOwnerIdRef, authSessionVersionRef, revenueCatAccountGenerationRef, persistenceBarrierRef,
       isAccountBoundaryInProgress: () => false, loading: false, hasPremiumEntitlement: true,
       checkNotificationPermissionGranted: async () => true, setNotificationsPermissionBlocked: () => {},

@@ -67,6 +67,8 @@ function foregroundHarness(unavailable: 'customer info' | 'plan details' = 'cust
     // Fixture stub: recurring cancellation is outside this trial test.
     sweepPendingRecurringReminderCancels: async () => {},
     Platform: { OS: 'ios' },
+    reminderForegroundGenerationRef: { current: 0 }, notificationPreferenceGenerationRef: { current: 0 },
+    canScheduleRemindersForCurrentOwner: () => true,
     userStateRef: { current: { preferences: { notificationsEnabled: true } } },
     hasPremiumEntitlement,
     checkNotificationPermissionGranted: async () => true,
@@ -111,6 +113,7 @@ test('rejected foreground sweep still runs trial cancellation recovery', async (
     console: { warn: (...args: unknown[]) => warnings.push(args) },
     sweepPendingRecurringReminderCancels: async () => { throw new Error('private sweep detail'); },
     Platform: { OS: 'ios' }, userStateRef: { current: { preferences: {} } },
+    reminderForegroundGenerationRef: { current: 0 }, notificationPreferenceGenerationRef: { current: 0 },
     hasPremiumEntitlement: false, setNotificationsPermissionBlocked: () => {}, loading: false,
     persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
     retryPendingReminderCancellation: async () => {}, getPendingReminderCancellation: async () => false,
@@ -128,14 +131,14 @@ test('rejected foreground sweep still runs trial cancellation recovery', async (
 });
 
 for (const premium of [false, true]) {
-  test(`foreground preserves trial recovery alongside ${premium ? 'Premium reminder refresh' : 'free reminder retry'}`, async () => {
+  test(`foreground preserves trial recovery alongside ${premium ? 'Premium' : 'free'} reminder refresh`, async () => {
     const app = foregroundHarness('customer info', premium);
     app.recover();
     await app.foreground();
     assert.deepStrictEqual(app.result(), { pending: false, scheduled: true, refreshes: 1, cancels: 1 });
     assert.deepStrictEqual(app.reminderResult(), {
-      reminderReconciliations: premium ? 1 : 0,
-      reminderRetries: premium ? 0 : 1,
+      reminderReconciliations: 1,
+      reminderRetries: 0,
     });
   });
 }
@@ -299,6 +302,7 @@ test('trial reminder callbacks never log sensitive async errors', async () => {
       // Fixture stub: recurring cancellation is outside this warning test.
       sweepPendingRecurringReminderCancels: async () => {},
       ...shared, Platform: { OS: 'ios' }, userStateRef: { current: { preferences: {} } },
+      reminderForegroundGenerationRef: { current: 0 }, notificationPreferenceGenerationRef: { current: 0 },
       hasPremiumEntitlement: false, setNotificationsPermissionBlocked: () => {}, loading: false,
       persistenceBarrierRef: { current: { hasLoadSucceeded: () => true } },
       retryPendingReminderCancellation: async () => {}, getPendingReminderCancellation: async () => false,

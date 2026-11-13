@@ -12,16 +12,17 @@ for(const f of files) console.log('SOURCE',f,crypto.createHash('sha256').update(
 require.extensions['.ts']=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,jsx:ts.JsxEmit.React}}).outputText,file);
 const values=new Map();let pause=null;
 const fake={getItem:async k=>values.get(k)??null,setItem:async(k,v)=>{if(k==='tempo_user_state'&&pause){const g=pause;pause=null;g.enter();await g.resume;}values.set(k,v)},removeItem:async k=>values.delete(k),getAllKeys:async()=>[...values.keys()]};
-const load=Module._load;Module._load=function(request,parent,main){if(parent?.filename.replace(/\\/g,'/').endsWith('/src/storage/index.ts')){if(request==='@react-native-async-storage/async-storage')return {__esModule:true,default:fake};if(request==='react-native')return {Platform:{OS:'ios'}};}return load.call(this,request,parent,main)};
+const load=Module._load;Module._load=function(request,parent,main){if(request==='expo-crypto')return {getRandomBytes:n=>crypto.randomBytes(n)};if(request==='react-native')return {Platform:{OS:'ios'}};if(parent?.filename.replace(/\\/g,'/').endsWith('/src/storage/index.ts')&&request==='@react-native-async-storage/async-storage')return {__esModule:true,default:fake};return load.call(this,request,parent,main)};
 const storage=require(root+'/src/storage/index.ts');Module._load=load;
 const {createPersistenceBarrier}=require(root+'/src/shared/lib/persistenceBarrier.ts');
 const {mergeRepSave,decideRepSavePublication}=require(root+'/src/shared/lib/repSaveMerge.ts');
+const {selectPendingRatingIntentForSave}=require(root+'/src/shared/lib/ratingIntent.ts');
 const app=ts.createSourceFile(files[0],fs.readFileSync(files[0],'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const oldPath=require('path').join(__dirname,'scope-fixture.txt');
 const old=ts.createSourceFile(oldPath,fs.readFileSync(oldPath,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
 function find(node,name){if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&node.name.text===name&&node.initializer)return node.initializer;return ts.forEachChild(node,n=>find(n,name))}
 function code(node,file){assert.ok(node);return ts.transpileModule('return ('+node.getText(file)+');',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText}
-const saveCode=code(find(app,'handleSaveRating'),app), prefCode=code(find(app,'handleUpdatePreferences'),app), setCode=code(find(app,'setUserState'),app), publishCode=code(find(app,'publishUserState'),app), scopeCode=code(find(old,'scope'),old);
+const saveCode=code(find(app,'handleSaveRating'),app), prefCode=code(find(app,'handleUpdatePreferences'),app), setCode=code(find(app,'setUserState'),app), publishCode=code(find(app,'setUserStateAndRef'),app), scopeCode=code(find(old,'scope'),old);
 function bind(src,scope){return Function(...Object.keys(scope),src)(...Object.values(scope))}
 const snapshot={sessions:[],onboardingComplete:true,preferences:{notificationsEnabled:true,trainingDays:[1,2,3],trainingTime:'07:00',hasFirstRealReturn:false,hasSeenOvertimeReassurance:false}};
 const rep={id:'rep-1',type:'Focus',mode:'Moderate',depth:'Deep',startTime:1000000,endTime:1120000,durationSeconds:120,goal:'Focus rep',isManual:false,pauses:[]};
@@ -40,6 +41,7 @@ const oldLoad=Module._load;Module._load=function(request,parent,main){
   if(request==='../components')return ui;
   if(request.includes('/MotionPressable'))return {MotionPressable:visual('MotionPressable')};
   if(request.includes('/ConfirmSheet'))return {ConfirmSheet:visual('ConfirmSheet')};
+  if(request.includes('/Pill'))return {Pill:visual('Pill')};
   if(request.endsWith('/motion'))return {motion:{duration:{standard:1}},useReducedMotionPreference:()=>true};
  }
  return oldLoad.call(this,request,parent,main);
@@ -55,12 +57,12 @@ const timer=setTimeout(()=>{console.error('FAIL timeout 5000ms');process.exit(1)
  function Host(){
   const [userState,setUserStateRaw]=React.useState(snapshot),userStateRef=React.useRef(userState);
   const prepareUserState=React.useCallback((previous,next)=>stampLocalProfileEdits(previous,next,nextSemanticEditTime(latestProfileEditClock(previous))),[]);
-  const publishUserState=bind(publishCode,{useCallback:React.useCallback,userStateRef,setUserStateRaw});
-  const setUserState=bind(setCode,{useCallback:React.useCallback,setUserStateRaw,prepareUserState,userStateRef,publishUserState});
+  const setUserStateAndRef=bind(publishCode,{useCallback:React.useCallback,userStateRef,setUserStateRaw});
+  const setUserState=bind(setCode,{useCallback:React.useCallback,prepareUserState,userStateRef,setUserStateAndRef});
   // Production publishes the authority ref synchronously, not in a later effect.
   React.useEffect(()=>{const p=barrier.run(()=>storage.saveUserState(userState,ownerIdRef.current));writes.push(p);p.catch(e=>errors.push(e))},[userState]);
   const scope=bind(scopeCode,{snapshot:userState,rep,barrier,saveUserState:storage.saveUserState,pending:[],userStateRef,syncChallengeProgress,nextSemanticEditTime,stampLocalProfileEdits,latestProfileEditClock,reschedules:[]});
-  Object.assign(scope,{mergeRepSave,decideRepSavePublication,ownerIdRef,persistenceBarrierRef,setUserStateRaw,userStateRef,userState,prepareUserState,applyDailyReminderReconciliation:()=>Promise.resolve(true)});
+  Object.assign(scope,{mergeRepSave,decideRepSavePublication,selectPendingRatingIntentForSave,ownerIdRef,persistenceBarrierRef,setUserStateRaw,userStateRef,userState,prepareUserState,applyDailyReminderReconciliation:()=>Promise.resolve(true)});
   if(kind==='boundary'){const captured=generation;Object.assign(scope,{isAccountBoundaryInProgress:()=>boundary,ratingOperationGuard:()=>generation===captured&&!boundary,setActiveSession:(...args)=>calls.push(['setActiveSession',...args]),navigate:(...args)=>calls.push(['navigate',...args])});latestScope=scope;}
   const save=bind(saveCode,scope),onAddCustomTag=bind(tagCode,{setUserState});rendered=userState;
   return React.createElement(RateSession,{activeSession:rep,preferences:userState.preferences,onSave:(...args)=>{saving=save(...args)},onAddCustomTag,onBack:()=>{},onDiscardRep:()=>{}});
