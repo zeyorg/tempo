@@ -1,5 +1,7 @@
 # TEM-299 publication checklist and open-marker disposition
 
+> Historical checklist. For the current TEM-338 and TEM-342 decisions, source checks, and publication sequence, use `tem-338-342-owner-review.md`. The owner accepted review without separate counsel on 2026-11-09 and the PostHog DPA was signed; older statements below that say otherwise are superseded. The marker tables remain an evidence index, not proof that a listed issue is resolved.
+
 **Status:** Not publishable yet. This is an AI-assisted completeness check, not legal advice.
 
 **Base:** `main` at `7b46004`, plus the policy and Terms edits in this branch.
@@ -11,7 +13,7 @@
 ## What the owner actually needs to do
 
 1. Approve the final policy and Terms text.
-2. Update the App Store privacy label: Purchase History and Health, plus analytics rows only if PostHog is on.
+2. Update the App Store privacy label: Purchase History (no Health row, owner decision 2026-11-13), plus analytics rows only if PostHog is on.
 3. Publish through TEM-338.
 4. Decide the analytics sequencing: enable analytics before publishing the analytics-on policy, or keep the policy conditional.
 5. Decide whether to accept the legal risk without an attorney.
@@ -27,7 +29,7 @@ The drafts are now internally consistent for the release configuration. Publicat
 | Marker | Topic | Status | What closes it | Blocks publication? |
 |---|---|---|---|---|
 | PM-01 | Controller identity and territorial scope | Open | Confirm the controller wording and EU/UK scope with the owner or an attorney. | Yes |
-| PM-02 | Anxiety, Fatigue, and health-related entries | Open | Document the special-category position and the applicable condition. | Yes |
+| PM-02 | Anxiety, Fatigue, and health-related entries | Closed 2026-11-13 | Owner decision: the labels are focus-distraction tags, not health data. No special-category condition or consent flow. | No |
 | PM-03 | Subscription data and trial | Draft resolved | Confirm the App Store offer, trial eligibility, and release build. | Yes |
 | PM-04 | PostHog analytics disclosure | Draft resolved | Sign the DPA, enable collection, and approve the consent UI. | Yes |
 | PM-05 | Website waitlist | Open | Remove the live waitlist and verify the forms are gone. | Yes |
@@ -42,8 +44,8 @@ The drafts are now internally consistent for the release configuration. Publicat
 | PM-14 | Loops historical records | Open | Confirm whether any records remain and their retention. | Yes |
 | PM-15 | Unverified-email cleanup | Open | Deploy the cleanup and schedule it, or keep the conditional wording. | No |
 | PM-16 | Rights-request workflow | Open | Confirm the mailbox, verification, timelines, and no-fee route. | Yes |
-| PM-17 | Legal bases | Open | Attorney review of each purpose and basis. | Yes |
-| PM-18 | Other processing bases | Open | Attorney review of Live Activity, feedback, personalization, logs, and provider checks. | Yes |
+| PM-17 | Legal bases | Drafted 2026-11-13, awaiting owner approval | Privacy §5 gives one basis per purpose. No attorney review; owner accepts that risk on approval. | Yes, owner approval |
+| PM-18 | Other processing bases | Drafted 2026-11-13, awaiting owner approval | Live Activity, personalization, RevenueCat: contract. Feedback, logs, fonts, Expo: legitimate interest. Analytics: consent. | Yes, owner approval |
 | PM-19 | CCPA/CPRA | Open | Attorney review of California scope and rights. | Yes |
 | PM-20 | Children and age rating | Open | Confirm the App Store 13+ setting and the no-verification disclosure. | Yes |
 | PM-21 | International transfers | Open | Confirm DPAs, SCCs, and processing locations for every provider. | Yes |
@@ -99,13 +101,13 @@ The drafts are now internally consistent for the release configuration. Publicat
 |---|---|---|---|
 | Create and authenticate the account | Email, auth ID, Apple name | Contract, Art. 6(1)(b) | Confirmed in draft |
 | Store and sync reps, urges, and preferences | Activity data | Contract, Art. 6(1)(b) | Confirmed in draft |
-| Personalize the app and recommend reps | Focus archetype, session history, escape routes | Contract or legitimate interest | Open, PM-17/18 |
-| Deliver Live Activity updates | Token, activity ID, timing | Contract | Open, PM-18 |
-| Review feedback | Feedback message and account | Contract or legitimate interest | Open, PM-18 |
+| Personalize the app and recommend reps | Focus archetype, session history, escape routes | Contract, Art. 6(1)(b) | Drafted, PM-17/18 |
+| Deliver Live Activity updates | Token, activity ID, timing | Contract, Art. 6(1)(b) | Drafted, PM-18 |
+| Review feedback | Feedback message and account | Legitimate interest, Art. 6(1)(f) | Drafted, PM-18 |
 | Process subscriptions | Purchase and entitlement data | Contract and legal obligation | Confirmed in draft |
 | Product analytics | Events, random analytics ID | Consent, Art. 6(1)(a) | Confirmed in draft |
-| Health-related labels and notes | Anxiety, Fatigue, free text | Special-category condition | Open, PM-02/17 |
-| Website logs and analytics | IP, request metadata, page views | Legitimate interest or consent | Open, PM-09/17 |
+| Health-related labels and notes | Anxiety, Fatigue, free text | None, owner treats as User Content | Closed, PM-02 |
+| Website logs and analytics | IP, request metadata, page views | Legitimate interest, Art. 6(1)(f) (Vercel analytics is cookieless) | Drafted, PM-09/17 |
 | Historical waitlist records | Email, source tag | Consent | Open, PM-14/17 |
 | Security and fraud prevention | Logs and device data | Legitimate interest | Not stated in the draft |
 | Legal compliance | Account and purchase records | Legal obligation | Confirmed in draft |
@@ -132,7 +134,7 @@ This table checks that every data type in the inventory appears in the policy an
 | Local recovery and legacy copies | 22, 24, 95 | Not collected, on-device only | App Functionality | May remain after deletion | Open |
 | PostHog events and random analytics ID | 39, 79 | Usage Data: Product Interaction; Diagnostics: Other Diagnostic Data; Identifiers: User ID | Analytics | One year | Configured, not live |
 | PostHog server-side mapping | 39, 103 | Identifiers: User ID | Analytics, App Functionality | Cascades on deletion | Consistent |
-| Anxiety and Fatigue labels and notes | 33 | Health & Fitness: Health | App Functionality | Active account; cascades on deletion | Legal condition open |
+| Anxiety and Fatigue labels and notes | 33 | User Content | App Functionality | Active account; cascades on deletion | Closed, PM-02 |
 | Supabase request IP and metadata | 43, 74, 105 | Location: Coarse Location, if populated; otherwise Diagnostics | App Functionality, Security | Provider retention unverified | Open |
 | Website analytics | 47, 81, 82 | Not app collection | Not applicable | Provider retention unverified | Open |
 | Historical waitlist and Loops records | 45, 80, 107 | Not app collection | Not applicable | Provider retention unverified | Open |
@@ -149,7 +151,6 @@ This table checks that every data type in the inventory appears in the policy an
 7. Send the approved change notice from `docs/legal/policy-change-notice-draft.md`.
 8. Update the App Store privacy label:
    - Purchase History, linked, Analytics and App Functionality.
-   - Health, linked, App Functionality.
    - Usage Data and Diagnostics only if PostHog is on.
 9. Update the App Store description, support URL, and privacy policy URL.
 10. Keep the countersigned PostHog DPA and the review documents with the release records.
@@ -168,7 +169,7 @@ The live page is the July 2026 text. These are the main points to replace, not e
 | Google Sign-In | Supported. | Not listed. The current sign-in methods are email/password and Sign in with Apple. |
 | Age | Not directed at children under 13. | 13 or older. |
 | Deletion | Immediate and permanent; removes all data. | Removes active-system data; backups, local copies, trial reminders, and Apple/RevenueCat records may remain. |
-| Health | Does not collect health or biometric data. | Anxiety and Fatigue labels and notes may reveal health information. |
+| Health | Does not collect health or biometric data. | Anxiety and Fatigue are distraction labels, not health records. Tempo does not read Apple Health or sensors. |
 | Website analytics | No cookies; Vercel Web Analytics only. | Cloudflare RUM, Vercel Web Analytics, and Google Fonts. |
 | Providers | RevenueCat planned and not active. | RevenueCat is configured in some builds, and PostHog is opt-in analytics. |
 

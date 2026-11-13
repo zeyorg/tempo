@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="oklch(94% 0.018 78)" />
+<title>Terms of Service — Tempo</title>
+<meta name="description" content="The terms that govern using Tempo." />
+<meta name="robots" content="noindex" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,wght@1,500;1,600;1,700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    min-height: 100vh;
+    overflow-x: clip;
+    background:
+      radial-gradient(820px 540px at 8% 30%, oklch(88% 0.025 82 / 0.32), transparent 62%),
+      linear-gradient(180deg, oklch(95% 0.017 78) 0%, oklch(93% 0.018 80) 100%);
+    color: oklch(25% 0.035 48);
+    font-family: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; }
+
+  :root {
+    --paper: oklch(95% 0.017 78);
+    --paper-2: oklch(97.5% 0.013 76);
+    --paper-3: oklch(91.5% 0.019 82);
+    --ink: oklch(25% 0.035 48);
+    --ink-strong: oklch(20% 0.035 48);
+    --muted: oklch(40% 0.033 52);
+    --soft: oklch(61% 0.026 58);
+    --rule: oklch(81% 0.023 82);
+    --rule-strong: oklch(69% 0.036 78);
+    --ember: oklch(48% 0.155 31);
+    --ember-dark: oklch(39% 0.135 31);
+    --max: 1180px;
+    --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    --font-serif: "Fraunces", Georgia, serif;
+  }
+
+  /* Nav */
+  .site-nav {
+    position: fixed;
+    z-index: 20;
+    top: max(14px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 28px), 760px);
+    border: 1px solid oklch(28% 0.035 48 / 0.12);
+    border-radius: 999px;
+    background: oklch(97% 0.018 78 / 0.82);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 12px 34px oklch(20% 0.035 48 / 0.09);
+  }
+  .site-nav-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px 6px 12px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 10px;
+    text-decoration: none;
+    font-family: "Source Serif 4", Georgia, serif;
+    font-size: 1.22rem;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .brand img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+  }
+  .nav-back {
+    justify-self: end;
+    padding: 10px 14px;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: -0.005em;
+    color: var(--muted);
+    transition: color 160ms cubic-bezier(.22,1,.36,1);
+  }
+  .nav-back:hover { color: var(--ink); }
+  .nav-back:focus-visible {
+    outline: 3px solid oklch(48% 0.155 31 / 0.4);
+    outline-offset: 3px;
+    border-radius: 999px;
+  }
+
+  /* Layout */
+  .page-wrap {
+    width: min(680px, calc(100vw - 40px));
+    margin: 0 auto;
+    padding: clamp(120px, 14vw, 160px) 0 clamp(80px, 10vw, 120px);
+  }
+
+  /* Header */
+  .policy-header {
+    margin-bottom: clamp(48px, 6vw, 72px);
+    padding-bottom: clamp(32px, 4vw, 48px);
+    border-bottom: 1px solid var(--rule);
+  }
+  .policy-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+    color: var(--ember);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+  .policy-eyebrow::before {
+    content: "";
+    width: 18px;
+    height: 1px;
+    background: currentColor;
+  }
+  .policy-title {
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    color: var(--ink-strong);
+    margin-bottom: 16px;
+  }
+  .policy-title em {
+    color: var(--ember);
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .policy-meta {
+    font-size: 0.85rem;
+    color: var(--soft);
+    font-weight: 500;
+  }
+
+  /* Sections */
+  .policy-body {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(36px, 5vw, 56px);
+  }
+  .policy-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .policy-section h2 {
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink-strong);
+    line-height: 1.3;
+  }
+  .policy-section p {
+    max-width: none;
+    color: var(--muted);
+    font-size: clamp(0.95rem, 1.1vw, 1.02rem);
+    line-height: 1.72;
+  }
+  .policy-section ul, .policy-section ol {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+  }
+  .policy-section ul li, .policy-section ol li {
+    position: relative;
+    padding-left: 22px;
+    color: var(--muted);
+    font-size: clamp(0.95rem, 1.1vw, 1.02rem);
+    line-height: 1.65;
+  }
+  .policy-section ul li::before {
+    content: "—";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--rule-strong);
+    font-weight: 600;
+  }
+  .policy-section ol {
+    counter-reset: term-item;
+  }
+  .policy-section ol li::before {
+    counter-increment: term-item;
+    content: counter(term-item) ".";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--rule-strong);
+    font-weight: 700;
+    font-size: 0.85em;
+  }
+  .policy-section a {
+    color: var(--ember);
+    text-decoration: underline;
+    text-decoration-color: oklch(48% 0.155 31 / 0.35);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 160ms cubic-bezier(.22,1,.36,1);
+  }
+  .policy-section a:hover {
+    text-decoration-color: var(--ember);
+  }
+  .policy-section a:focus-visible {
+    outline: 3px solid oklch(48% 0.155 31 / 0.4);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  .policy-divider {
+    border: none;
+    border-top: 1px solid var(--rule);
+  }
+
+  .contact-card {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: clamp(20px, 3vw, 28px) clamp(20px, 3vw, 32px);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .contact-card p {
+    font-size: 0.9rem;
+    color: var(--soft);
+  }
+  .contact-card a {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ember);
+    text-decoration: none;
+  }
+  .contact-card a:hover { text-decoration: underline; }
+
+  .summary-card {
+    background: var(--paper-2);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: clamp(18px, 3vw, 24px) clamp(20px, 3vw, 28px);
+  }
+  .summary-card p {
+    color: var(--ink);
+    font-size: clamp(0.95rem, 1.1vw, 1.02rem);
+    line-height: 1.7;
+    margin: 0;
+  }
+  .summary-card strong { color: var(--ink-strong); }
+
+  /* Footer */
+  footer {
+    width: min(var(--max), calc(100vw - 40px));
+    margin: 0 auto;
+    padding: clamp(24px, 3vw, 36px) 0 clamp(28px, 4vw, 44px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-top: 1px solid var(--rule);
+    color: var(--soft);
+    font-size: 0.9rem;
+  }
+  footer a {
+    text-decoration: none;
+    color: var(--muted);
+    transition: color 160ms cubic-bezier(.22,1,.36,1);
+  }
+  footer a:hover { color: var(--ink); }
+  footer .footer-links {
+    display: flex;
+    gap: 20px;
+  }
+
+  @media (max-width: 560px) {
+    footer { flex-direction: column; align-items: flex-start; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="site-nav" aria-label="Primary">
+  <div class="site-nav-inner">
+    <a class="brand" href="Tempo Landing.html" aria-label="Tempo home">
+      <img src="assets/tempo-mark-cropped.png" alt="" />
+      <span>Tempo</span>
+    </a>
+    <a class="nav-back" href="Tempo Landing.html">Tempo Home →</a>
+  </div>
+</nav>
+
+<main><div class="page-wrap"><div class="policy-body"><p role="note"><strong>UNAPPROVED REVIEW DRAFT. Do not publish. Effective date is unset.</strong></p><h1>Tempo Terms of Service</h1>
+<p><strong>Effective date:</strong> To be set before publication
+<strong>Last updated:</strong> November 9, 2026</p>
+<p>These Terms of Service (&quot;Terms&quot;) are an agreement between you and Zachary Yao, operating as Tempo (&quot;Tempo,&quot; &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), of 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines, governing your use of the Tempo iOS application (the &quot;App&quot;) and focustempo.app (the &quot;Website&quot;). By downloading, installing, or using the App, or using the Website, you agree to the applicable provisions of these Terms. App-specific provisions, including subscriptions and the Apple-specific terms, apply only to the App. If you do not agree, do not use the App or Website.</p>
+<p><strong>In short:</strong> you must be 13 or older, you own what you log, Premium is a paid subscription in the public release (some preview or beta builds may provide it without charge, and any free trial is described in Section 3), you can request account deletion in Settings, and disputes are handled under Philippine law without limiting your mandatory rights.</p>
+<hr />
+<h2>1. Eligibility</h2>
+<p>You must be at least 13 years old to use Tempo. Tempo does not ask for your date of birth or verify your age when you sign up. By using the App, you represent that you meet this requirement.</p>
+<hr />
+<h2>2. Your Account</h2>
+<p>You're responsible for the accuracy of the information you provide and for keeping your sign-in credentials secure. You're responsible for all activity under your account. Tell us immediately at support@focustempo.app if you suspect unauthorized access.</p>
+<hr />
+<h2>3. Subscriptions &amp; Billing</h2>
+<p>Premium is offered as an optional auto-renewing subscription in the public App Store release when available (the &quot;Premium subscription&quot;). Apple processes purchases through its In-App Purchase system, and subscription status is managed using <strong>RevenueCat</strong>. Some preview or beta builds may provide Premium without charge. Eligible users may also receive a free trial described below. The terms in this Section apply to the Premium subscription.</p>
+<ul>
+<li><strong>Auto-renewal:</strong> Your subscription automatically renews unless canceled at least 24 hours before the end of the current billing period.</li>
+<li><strong>Charges:</strong> For a purchase without a free trial, payment is charged to your Apple Account at confirmation of purchase. Trial billing is described below. Renewal charges occur within 24 hours before the end of each paid period at the renewal price shown by Apple, subject to Apple's applicable notice or consent requirements for price changes.</li>
+<li><strong>Managing or canceling:</strong> You can manage or cancel your subscription anytime in your Apple Account settings (Settings → [your name] → Subscriptions on your device). Tempo cannot cancel it for you. Deleting your Tempo account does not cancel an Apple subscription. Apple will continue billing an active subscription until you cancel it in your Apple Account settings, even after account deletion.</li>
+<li><strong>Free trials:</strong> If Apple presents you with a free trial and you are eligible, the subscription begins at purchase confirmation, but Apple will not bill you until the trial duration displayed in the App Store purchase flow ends. It then renews at the price and billing period Apple displayed when you enrolled unless you cancel at least 24 hours before the trial ends. Any unused portion of a free trial period is forfeited when you purchase a subscription.</li>
+<li><strong>Refunds:</strong> All purchases are billed by Apple. You can request a refund through Apple at <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a>. Refund eligibility might vary by country or region under Apple's <a href="https://www.apple.com/legal/internet-services/itunes/">Media Services Terms and Conditions</a>. Nothing in these Terms limits any refund or other right you have under consumer protection law that cannot be waived.</li>
+<li><strong>Price changes:</strong> Apple will send the notice or request for consent that applies to a subscription price increase under Apple's rules and applicable law. If Apple requires your consent and you do not provide it, the subscription will not renew at the higher price.</li>
+</ul>
+<hr />
+<h2>4. Acceptable Use</h2>
+<p>You agree not to: reverse-engineer or decompile the App except as permitted by law; use the App or Website for any unlawful purpose; attempt to gain unauthorized access to Tempo's systems or other users' data; or interfere with the App's or Website's normal operation.</p>
+<hr />
+<h2>5. Your Content</h2>
+<p>You own the reps, urges, reflections, and other content you log in Tempo. By using the App, you grant us a limited license to store, process, and sync that content to provide the service to you and comply with legal obligations, as described in our <a href="https://focustempo.app/privacy.html">Privacy Policy</a>. We don't use your logged content to train models or share it with third parties beyond what's described in that Policy.</p>
+<p>If you send us feedback through the App, we may read and use it to improve Tempo. We do not publish feedback you send through the in-app feedback form.</p>
+<hr />
+<h2>6. Intellectual Property</h2>
+<p>Tempo, its logo, and its app design are owned by Tempo and protected by intellectual property law. These Terms don't grant you any rights to Tempo's trademarks, branding, or source code beyond the limited license to use the App itself.</p>
+<hr />
+<h2>7. Third-Party Services &amp; Links</h2>
+<p>Tempo uses Apple (Sign in with Apple, Apple Push Notification service for Live Activity updates, and App Store payments for the Premium subscription), Supabase (authentication, database, and backend), Resend (configured as the Supabase Auth email sender), Loops (waitlist and beta-interest emails, if any), Cloudflare (network delivery for focustempo.app; its RUM performance beacon appears in the served page HTML), Vercel (Web Analytics on the homepage), Expo (over-the-air app updates), Google Fonts (website fonts), RevenueCat (subscription management in configured builds), Featurebase (the public product-feedback board), and PostHog (product analytics, where available and only if you opt in). The Website may show a waitlist or beta-interest form. If you submit it, we collect your email and send it to Loops. Where you use a third-party service directly, that service's applicable terms also apply. Our use of a service provider does not remove our responsibilities under applicable law or our Privacy Policy. Where the App or Website link to third-party websites or services, we don't control their content, policies, or practices; nothing here excludes responsibility that applicable law requires us to retain.</p>
+<hr />
+<h2>8. Disclaimer of Warranties</h2>
+<p>Tempo is a focus-training tool, not a medical, therapeutic, or crisis service. The App and Website are provided &quot;as is&quot; and &quot;as available,&quot; without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose, and non-infringement, except as required by applicable law.</p>
+<hr />
+<h2>9. Limitation of Liability</h2>
+<p>To the maximum extent permitted by applicable law, Tempo will not be liable for indirect, incidental, special, or consequential damages arising from your use of the App or Website. Apple's Standard EULA contains a separate limitation of liability for the App, as stated in that agreement (see Section 11). This section does not impose a monetary cap on claims relating to the Website.</p>
+<p><strong>This limitation does not apply to, and Tempo remains fully liable for, damages caused by fraud, gross negligence, or willful misconduct, and nothing in this section limits liability that applicable law does not allow to be limited.</strong></p>
+<hr />
+<h2>10. Termination and Changes to the App</h2>
+<p>You may stop using Tempo at any time and request account deletion from <strong>Settings → Delete account</strong>. If deletion completes, Tempo removes your account and associated data from its active systems. Some device-local reminders and provider, backup, or log copies may remain, as described in Section 4 of our <a href="https://focustempo.app/privacy.html">Privacy Policy</a>. Deleting your account does not cancel an Apple subscription (see Section 3).</p>
+<p>We may change, limit, or remove features of the App or Website, and the App may be unavailable at times. We will notify you of material changes to the App in the way Section 14 describes for changes to these Terms. We may suspend or terminate your access if you violate these Terms. Sections 3 (for charges already made), 5, 6, 8, 9, 11, 12, and 13 survive termination to the extent they are relevant.</p>
+<hr />
+<h2>11. Apple App Store Terms</h2>
+<p>The App is licensed to you under Apple's Licensed Application End User License Agreement (the &quot;Standard EULA&quot;), available at https://www.apple.com/legal/internet-services/itunes/dev/stdeula/. These Terms supplement the Standard EULA for Tempo's account, subscription, Website, and privacy terms. If these Terms conflict with the Standard EULA about your license to use the App, the Standard EULA controls for that license.</p>
+<p>Tempo, not Apple, is responsible for the App and its content. Apple has no obligation to provide maintenance or support for the App; direct support requests to support@focustempo.app. Your App Store purchases are also subject to Apple's applicable terms, including the Apple Media Services Terms and Conditions.</p>
+<hr />
+<h2>12. Governing Law &amp; Disputes</h2>
+<p>These Terms are governed by the laws of the Republic of the Philippines, without regard to conflict-of-law principles. Apple's Standard EULA contains its own governing-law and jurisdiction terms. Courts located in Makati City, Philippines have non-exclusive jurisdiction over disputes arising from these Terms or your use of the App or Website. If mandatory law gives you the right to bring a claim in the courts where you live or another competent court, these Terms do not prevent you from doing so. Nothing in this section limits any mandatory rights you have under the consumer-protection or other laws of the place where you live.</p>
+<hr />
+<h2>13. General Provisions</h2>
+<ul>
+<li><strong>Severability.</strong> If any provision of these Terms is found unenforceable, the rest remain in full force and effect.</li>
+<li><strong>Entire agreement.</strong> These Terms (together with our <a href="https://focustempo.app/privacy.html">Privacy Policy</a>) are the entire agreement between you and Tempo about the App and Website, and supersede any prior agreements on the subject, without excluding any offer or right that applicable law requires us to honor. If these Terms conflict with the Privacy Policy about the handling of personal information, the Privacy Policy controls on that subject. Accepting these Terms does not by itself provide any separate privacy consent required by law. Apple's applicable terms, including the Apple Media Services Terms and Conditions, also apply to your use of the App and App Store purchases.</li>
+<li><strong>No waiver.</strong> Our failure to enforce any provision isn't a waiver of our right to enforce it later.</li>
+<li><strong>Assignment.</strong> You may not assign these Terms without our consent. We may assign these Terms in connection with a merger, acquisition, or sale of assets.</li>
+</ul>
+<hr />
+<h2>14. Changes to These Terms</h2>
+<p>We may update these Terms as Tempo changes. We will update the &quot;Last updated&quot; date above and, for material changes affecting App users, notify you in the App or by email before they take effect. For changes affecting Website visitors, we will provide a prominent notice on the Website before they take effect. Continuing to use the affected service after changes take effect means you accept the updated Terms, except where applicable law requires a separate agreement.</p>
+<hr />
+<h2>15. Contact</h2>
+<p>Tempo, operated by Zachary Yao
+2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines
+<strong>support@focustempo.app</strong></p>
+</div></div></main>
+
+<footer>
+  <div>Tempo, focus training for the moment attention slips.</div>
+  <div class="footer-links">
+    <a href="Tempo Landing.html">Home</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="Tempo Landing.html#waitlist">Join waitlist</a>
+  </div>
+</footer>
+
+</body>
+</html>

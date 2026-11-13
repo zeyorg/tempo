@@ -1,7 +1,7 @@
 # Tempo Terms of Service
 
-**Effective date:** To be set before publication
-**Last updated:** November 9, 2026
+**Effective date:** November 13, 2026
+**Last updated:** November 13, 2026
 
 These Terms of Service ("Terms") are an agreement between you and Zachary Yao, operating as Tempo ("Tempo," "we," "us," or "our"), of 2F Jupiter Place, 136-138 Jupiter Street, Makati City, Philippines, governing your use of the Tempo iOS application (the "App") and focustempo.app (the "Website"). By downloading, installing, or using the App, or using the Website, you agree to the applicable provisions of these Terms. App-specific provisions, including subscriptions and the Apple-specific terms, apply only to the App. If you do not agree, do not use the App or Website.
 
@@ -56,7 +56,7 @@ Tempo, its logo, and its app design are owned by Tempo and protected by intellec
 
 ## 7. Third-Party Services & Links
 
-Tempo uses Apple (Sign in with Apple, Apple Push Notification service for Live Activity updates, and App Store payments for the Premium subscription), Supabase (authentication, database, and backend), Resend (configured as the Supabase Auth email sender), Loops (waitlist and beta-interest emails, if any), Cloudflare (network delivery for focustempo.app; its RUM performance beacon appears in the served page HTML), Vercel (Web Analytics on the homepage), Expo (over-the-air app updates), Google Fonts (website fonts), RevenueCat (subscription management in configured builds), and PostHog (product analytics, only if you opt in). The Website may show a waitlist or beta-interest form. If you submit it, we collect your email and send it to Loops. Where you use a third-party service directly, that service's applicable terms also apply. Our use of a service provider does not remove our responsibilities under applicable law or our Privacy Policy. Where the App or Website link to third-party websites or services, we don't control their content, policies, or practices; nothing here excludes responsibility that applicable law requires us to retain.
+Tempo uses Apple (Sign in with Apple, Apple Push Notification service for Live Activity updates, and App Store payments for the Premium subscription), Supabase (authentication, database, and backend), Resend (configured as the Supabase Auth email sender), Loops (waitlist and beta-interest emails, if any), Cloudflare (network delivery for focustempo.app; its RUM performance beacon appears in the served page HTML), Vercel (Web Analytics on the homepage), Expo (over-the-air app updates), Google Fonts (website fonts), RevenueCat (subscription management in configured builds), Featurebase (the public product-feedback board), and PostHog (product analytics, where available and only if you opt in). The Website may show a waitlist or beta-interest form. If you submit it, we collect your email and send it to Loops. Where you use a third-party service directly, that service's applicable terms also apply. Our use of a service provider does not remove our responsibilities under applicable law or our Privacy Policy. Where the App or Website link to third-party websites or services, we don't control their content, policies, or practices; nothing here excludes responsibility that applicable law requires us to retain.
 
 ---
 

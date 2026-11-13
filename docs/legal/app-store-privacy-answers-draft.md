@@ -20,7 +20,7 @@ Use this as the top-level answer before the detailed tables.
 | App Store section | Tempo answer |
 |---|---|
 | Data Used to Track You | None. No ATT prompt. |
-| Data Linked to You | Contact Info (Email Address, Name), User Content, Health & Fitness (Health), Identifiers (User ID, Device ID), Purchases (Purchase History), and, only when analytics is on, Usage Data and Diagnostics. |
+| Data Linked to You | Contact Info (Email Address, Name), User Content, Identifiers (User ID, Device ID), Purchases (Purchase History), and, only when analytics is on, Usage Data and Diagnostics. |
 | Data Not Linked to You | None. |
 | Data Not Collected | Precise Location, Contacts, Photos or Videos, Audio Data, Browsing History, Search History, Advertising Data, Sensitive Info, and Financial Info (Payment Info). Apple processes payments. |
 
@@ -31,7 +31,6 @@ Use this as the top-level answer before the detailed tables.
 | Contact Info: Email Address | Account email | Yes | No | App Functionality |
 | Contact Info: Name | Apple-provided name on first sign-in | Yes | No | App Functionality |
 | User Content: Other User Content | Reps, urges, goals, reflections, parked thoughts, shutdown notes, tomorrow's task, feedback | Yes | No | App Functionality |
-| Health & Fitness: Health | Anxiety and Fatigue labels, notes that may reveal health information | Yes | No | App Functionality |
 | Identifiers: User ID | Supabase account ID | Yes | No | App Functionality |
 | Identifiers: Device ID | Stable install ID, Live Activity device ID | Yes | No | App Functionality |
 | Purchases: Purchase History | RevenueCat and Apple purchase and entitlement data | Yes | No | App Functionality, Analytics |
@@ -51,7 +50,7 @@ Add or change these rows:
 | Diagnostics: Other Diagnostic Data | JavaScript exception types, app version, OS, device type, session identifier | Yes | No | Analytics, App Functionality |
 | Identifiers: User ID | The random analytics ID is linked to the account only in the server-side mapping | Yes | No | Analytics, App Functionality |
 
-The existing Contact Info, User Content, Health, Device ID, and Purchase History rows do not change.
+The existing Contact Info, User Content, Device ID, and Purchase History rows do not change.
 
 ## Why the analytics rows are linked
 
@@ -66,6 +65,6 @@ The data is not used for targeted advertising, not linked with data from other c
 1. Confirm the shipping build has no PostHog collection. If `ANALYTICS_COLLECTION_ENABLED` is false, do not add the analytics rows.
 2. Confirm the RevenueCat SDK payload. The current policy says the exact device and OS data has not been verified.
 3. Confirm whether Supabase request logs produce coarse location. If they do, add Coarse Location or document why it is not app collection.
-4. Confirm the Health classification for Anxiety and Fatigue. The conservative draft declares Health. A narrower reading is possible, but it is a judgment call.
+4. Owner decision 2026-11-13: Health is not declared. Anxiety and Fatigue are focus-distraction labels and are covered by User Content.
 5. Confirm the Purchase History row. The observed label currently omits it, while RevenueCat receives the account ID and purchase data.
 6. Confirm the final label against the exact release build, not only this source tree.
