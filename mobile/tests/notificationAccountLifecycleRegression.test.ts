@@ -134,7 +134,7 @@ test('F-145: foreground/mount reconciliation retries via applyReminderReconcilia
   assert.match(appRoot, /import \{ getPendingReminderCancellation, hasPendingReminderCancellationInMemory, setPendingReminderCancellation \} from '\.\.\/storage\/reminderReconciliation';/);
   const start = appRoot.indexOf('const reconcileNotifications = async () => {');
   const block = appRoot.slice(start, appRoot.indexOf('    void reconcileNotifications().catch(', start));
-  assert.match(block, /const canRetry = authIdentityResolvedRef\.current && !isAccountBoundaryInProgress\(\);\s*retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\) && canRetry,\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: async \(\) => await getPendingReminderCancellation\(\) \|\| hasPendingReminderCancellationInMemory\(\),\s*reconcile: applyReminderReconciliation,\s*getCurrent,/);
+  assert.match(block, /const canRetry = authIdentityResolvedRef\.current && !isAccountBoundaryInProgress\(\);\s*retryPendingReminderCancellation\(\{\s*stateLoaded: !loading && persistenceBarrierRef\.current\.hasLoadSucceeded\(\) && canRetry,\s*preferences: prefs,\s*sessions: userStateRef\.current\.sessions,\s*readPending: async \(\) => await getPendingReminderCancellation\(\) \|\| hasPendingReminderCancellationInMemory\(\),\s*reconcile: applyReminderReconciliation,\s*getCurrent: enabled && !permissionGranted \? getCancellationCurrent : getSchedulingCurrent,/);
   assert.match(appRoot, /import \{ retryPendingReminderCancellation \} from '\.\.\/shared\/lib\/reminderRetry';/);
 });
 

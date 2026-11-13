@@ -3,7 +3,7 @@ const p = require('path');
 const root = __dirname;
 const file = (s) => p.join(root, s);
 const replace = (name, a, b) => { const f=file(name), s=fs.readFileSync(f,'utf8'); if (!s.includes(a)) throw Error('missing '+a); fs.writeFileSync(f,s.replace(a,b)); };
-replace('package.json','"main": "expo/AppEntry"','"main": "scratch-entry.js"');
+replace('package.json','"main": "./index.js"','"main": "scratch-entry.js"');
 fs.writeFileSync(file('scratch-entry.js'), "import registerRootComponent from 'expo/src/launch/registerRootComponent';\nimport App from './App';\nregisterRootComponent(App);\n");
 replace('src/supabase/client.ts','export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);','export const isSupabaseConfigured = true;');
 fs.appendFileSync(file('src/supabase/client.ts'), `\n// Test-only fake auth delivers the real AppRoot listener callback.\nconst listeners = new Set<any>();\nlet fakeUser: any = null;\n(supabase.auth as any).getUser = async () => ({data:{user:fakeUser},error:null});\n(supabase.auth as any).getSession = async () => ({data:{session:fakeUser ? {user:fakeUser} : null},error:null});\n(supabase.auth as any).onAuthStateChange = (cb: any) => { listeners.add(cb); return {data:{subscription:{unsubscribe:()=>listeners.delete(cb)}}}; };\n(globalThis as any).__fakeAuthSwitch = (id: string | null) => { fakeUser = id ? {id, is_anonymous:false, email:id+'@example.test'} : null; for (const cb of listeners) cb(id ? 'SIGNED_IN' : 'SIGNED_OUT', fakeUser ? {user:fakeUser} : null); return listeners.size; };\nconsole.log('OWNER_RATING_HARNESS_SENTINEL_FPUVDZR7');\n`);

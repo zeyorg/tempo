@@ -229,6 +229,15 @@ export function TimerView({
   // VoiceOver lands on the sheet title when it opens and back on the trigger when it closes. Finish rep normally leaves the timer, so there is usually no trigger to return to.
   const finishEarlyTitleRef = useRef<Text>(null);
   const finishEarlyTriggerRef = useRef<View>(null);
+  const finishEarlyConfirmRef = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !finishEarlyVisible) return;
+    const id = setTimeout(() => {
+      // Do not move focus if the user has already reached a control in the modal.
+      if (typeof document !== 'undefined' && !document.activeElement?.closest('[role="dialog"]')) finishEarlyConfirmRef.current?.focus();
+    }, FINISH_EARLY_SHEET_ENTER_MS);
+    return () => clearTimeout(id);
+  }, [finishEarlyVisible]);
   const finishEarlyWasOpenRef = useRef(false);
   useEffect(() => {
     if (Platform.OS === 'web') return; // The web Modal owns keyboard focus; native assistive technology uses AccessibilityInfo.
@@ -1291,6 +1300,7 @@ export function TimerView({
                 : 'Task complete, no urges. Logs as a clean rep.'}
         </Text>
         <MotionPressable
+          ref={finishEarlyConfirmRef}
           onPress={() => { setFinishEarlyVisible(false); finish(); }}
           accessibilityRole="button"
           className="mb-3 min-h-[52px] items-center justify-center rounded-[14px] bg-sage"

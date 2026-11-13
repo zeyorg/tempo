@@ -17,8 +17,14 @@ for (const scenario of ['control', 'same-owner', 'before-dismissal', 'before-tim
   expect(logs).toContain('OWNER_RATING_HARNESS_SENTINEL_FPUVDZR7');
   await page.getByRole('button',{name:'Save Rep'}).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('tempo_user_state') || '{}').state?.sessions?.length),{timeout:15000}).toBe(1);
-  if (scenario === 'before-dismissal') expect(await page.evaluate(() => (window as any).__fakeAuthSwitch('synthetic-owner-b'))).toBeGreaterThan(0);
-  await page.getByText('Tap anywhere to dismiss').click();
+  const dismissal = page.getByText('Tap anywhere to dismiss');
+  await expect(dismissal).toBeVisible();
+  if (scenario === 'before-dismissal') {
+    expect(await page.evaluate(() => (window as any).__fakeAuthSwitch('synthetic-owner-b'))).toBeGreaterThan(0);
+    await expect(dismissal).toBeHidden();
+  } else {
+    await dismissal.click();
+  }
   if (scenario === 'same-owner') expect(await page.evaluate(() => (window as any).__fakeAuthSwitch(null))).toBeGreaterThan(0);
   if (scenario === 'before-timeout') expect(await page.evaluate(() => (window as any).__fakeAuthSwitch('synthetic-owner-b'))).toBeGreaterThan(0);
   if (scenario === 'during-availability') {

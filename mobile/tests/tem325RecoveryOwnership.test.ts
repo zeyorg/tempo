@@ -170,6 +170,46 @@ test('the recovery callback can re-enter state storage without deadlocking', asy
   assert.strictEqual(f.values.has(LOCAL_RECOVERY_PENDING_KEY), false);
 });
 
+test('concurrent deletion preparation invalidates a reentrant recovery without losing data', async () => {
+  const f = fixture();
+  const raw = JSON.stringify(rep('account-a'));
+  f.values.set(REP_KEY, raw);
+  f.values.set(USER_STATE_KEY, 'primary bytes');
+  const observed = await f.activeRep.observeActiveRepForRecovery();
+  let enter!: () => void;
+  let resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  const recovery = f.storage.clearLocalUserStateForRecovery(async marker => {
+    enter();
+    await paused;
+    await f.storage.loadLegacyBackup();
+    await f.activeRep.clearActiveRepForRecovery(observed, marker);
+  });
+  await Promise.race([entered, timeout('recovery callback did not start')]);
+  const recoveryResult = recovery.then(() => null, error => error);
+  let preparationError: unknown;
+  try {
+    preparationError = await Promise.race([
+      f.storage.prepareLocalAccountReset(f.state, {
+        deletesAccount: true,
+        deletedOwnerId: 'account-a',
+        operationId: 'del-test-operation',
+      }).then(() => null, error => error),
+      timeout('deletion preparation deadlocked behind recovery'),
+    ]);
+  } finally {
+    resume();
+  }
+  assert.ok(preparationError instanceof UnconfirmedLocalRecoveryError, 'deletion preparation must refuse the pending recovery');
+  const recoveryError = await Promise.race([recoveryResult, timeout('reentrant recovery deadlocked after deletion preparation')]);
+  assert.ok(recoveryError instanceof UnconfirmedLocalRecoveryError, 'recovery must fail closed after the competing preparation');
+  assert.strictEqual(f.values.get(USER_STATE_KEY), 'primary bytes', 'unconfirmed recovery must preserve primary state');
+  assert.ok(f.values.has(LOCAL_RECOVERY_PENDING_KEY), 'unconfirmed recovery keeps its marker');
+  assert.strictEqual(f.values.has(ACCOUNT_RESET_PENDING_KEY), false, 'refused deletion must not create a deletion marker');
+  assert.ok(f.values.get(REP_KEY) === raw || [...f.values].some(([key, value]) => key.startsWith(REP_ARCHIVE) && value === raw), 'the original rep remains recoverable');
+});
+
 test('an interrupted recovery fails closed on the next launch and keeps every copy', async () => {
   const f = fixture();
   const raw = JSON.stringify(rep('account-a'));
