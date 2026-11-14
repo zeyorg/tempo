@@ -29,6 +29,7 @@ type FeaturebaseWebViewHandle = Pick<WebViewInstance, 'goBack'>;
 
 export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScreenProps) {
   const [portalOpen, setPortalOpen] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [browserOpening, setBrowserOpening] = useState(false);
   const [browserOpened, setBrowserOpened] = useState(false);
@@ -122,13 +123,37 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
           >
             <Text accessibilityRole="header" className="text-xl font-semibold text-ink">Share an idea for Tempo</Text>
             <AppText className="mt-4 text-base leading-6 text-ink">
-              Tempo is for people aged 13 and older. By continuing, you confirm you are at least 13. Tempo does not collect your date of birth or verify your age during sign-up; this is a self-attestation, not age verification.
+              Share product ideas on our public feedback board. Anyone can read, vote, post, and comment without a Tempo or Featurebase account. Posts and comments can be seen by anyone and appear immediately. Tempo does not review them before publication, so please leave out personal or sensitive information.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
               This board is for Tempo product ideas, not support or personal disclosures. Do not submit account information, work goals, rep or urge details, reflections, health details, or other personal or sensitive information.
             </AppText>
+            <Button
+              onPress={continueToBoard}
+              disabled={browserOpening}
+              className="mt-6"
+              style={{
+                alignItems: 'center',
+                backgroundColor: COLORS.ember,
+                borderRadius: 12,
+                justifyContent: 'center',
+                marginTop: 24,
+                minHeight: 56,
+                paddingHorizontal: 20,
+                paddingVertical: 16,
+              }}
+            >
+              {browserOpening ? 'Opening feedback board…' : 'I’m 13 or older. Continue to Featurebase'}
+            </Button>
+            <MotionPressable onPress={() => setShowDetails(value => !value)} accessibilityRole="button" accessibilityState={{ expanded: showDetails }} className="mt-4 min-h-11 justify-center">
+              <Text className="text-sm font-semibold text-ember underline">{showDetails ? 'Hide feedback board details' : 'Read feedback board details'}</Text>
+            </MotionPressable>
+            {showDetails && <View>
+            <AppText className="mt-4 text-base leading-6 text-ink">
+              Tempo is for people aged 13 and older. By continuing, you confirm you are at least 13. Tempo does not collect your date of birth or verify your age during sign-up; this is a self-attestation, not age verification.
+            </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
-              The board is public. Anyone with the link can read it, vote, post an idea, and comment without a Tempo or Featurebase account. Posts and comments appear immediately. Tempo does not review them before publication and may remove them afterward. Anything you post or comment, and your name if you enter one, may be visible to anyone and may appear in search engines.
+              The board is public. Anyone with the link can read it, vote, post an idea, and comment. Posts and comments appear immediately. Tempo does not review them before publication and may remove them afterward. Anything you post or comment, and your name if you enter one, may be visible to anyone and may appear in search engines.
             </AppText>
             <AppText className="mt-3 text-base leading-6 text-ink">
               Tempo does not send your email, account ID, reps, urges, reflections, goals, or analytics to Featurebase. When you vote, post, or comment, Featurebase receives that action or content directly. If Featurebase asks for your email or an account, you provide it directly to Featurebase, not Tempo.
@@ -176,6 +201,7 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
                 <Text className="text-sm font-semibold text-ember underline">Featurebase terms</Text>
               </MotionPressable>
             </View>
+            </View>}
             {browserOpened && (
               <AppText accessibilityLiveRegion="polite" className="mt-3 text-sm leading-6 text-ink-mute">
                 The feedback board opened in your browser. Return here when you’re done.
@@ -186,23 +212,6 @@ export function FeaturebaseBoardScreen({ enabled, onBack }: FeaturebaseBoardScre
                 {openError}
               </AppText>
             )}
-            <Button
-              onPress={continueToBoard}
-              disabled={browserOpening}
-              className="mt-6"
-              style={{
-                alignItems: 'center',
-                backgroundColor: COLORS.ember,
-                borderRadius: 12,
-                justifyContent: 'center',
-                marginTop: 24,
-                minHeight: 56,
-                paddingHorizontal: 20,
-                paddingVertical: 16,
-              }}
-            >
-              {browserOpening ? 'Opening feedback board…' : 'I’m 13 or older. Continue to Featurebase'}
-            </Button>
           </ScrollView>
         )}
       </View>
