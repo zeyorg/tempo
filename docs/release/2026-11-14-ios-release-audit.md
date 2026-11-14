@@ -20,7 +20,7 @@ This is the working audit tracker. `docs/release/ios-release-gate-map.md` remain
 
 | Level | Open | Closed | Notes |
 |---|---:|---:|---|
-| P0 release blockers | 2 | 5 | REL-01 and REL-01c remain |
+| P0 release blockers | 0 | 7 | build 40 attached and verified |
 | P1 high | 2 | 12 | twelve fixed, two open |
 | P2 backlog | 5 | 11 | eleven fixed, five open |
 | Owner gates | 7 | 1 | O-07 decided |
@@ -48,7 +48,7 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 | Item | State |
 |---|---|
 | App Store version | 1.0, `PREPARE_FOR_SUBMISSION`, manual release |
-| Attached build | 34, uploaded 2026-11-12, `preReleaseVersion` 0.1.0. Build 40 is uploaded and processing at Apple; attachment is pending. |
+| Attached build | 40, uploaded 2026-11-13T22:37:11-08:00, `VALID`, attached to version 1.0 |
 | EAS build 34 | production profile, created 2026-10-21 02:47Z, no git commit recorded |
 | EAS submission | 2026-11-12 13:54Z to 14:13Z, submitted build 34 |
 | Current `main` | `75b4f3f`, 2026-11-13 |
@@ -61,12 +61,12 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 
 ## P0 release blockers
 
-- [ ] **REL-01 Build a fresh production candidate from current source and attach it to version 1.0**
+- [x] **REL-01 Build a fresh production candidate from current source and attach it to version 1.0**
   - Why: the attached build 34 is from 2026-10-21 and predates the Nov 8 to Nov 13 fixes. EAS records no git commit for it.
   - Evidence: ASC build 34 `preReleaseVersion` 0.1.0; EAS build 34 created 2026-10-21; submission uploaded build 34 on 2026-11-12.
   - [x] REL-01a: production EAS build 40 from `fa5dd90` finished. App 1.0, build 40, fingerprint runtime `87ea2518be138fe62ed7b0ee531573587c37fc41`.
   - [x] REL-01b: build 40 archive passed. App 1.0/40, widget 1.0/40, SDK 26.5.0, host minimum iOS 16.4, widget minimum 16.2, privacy manifests present in the app, Hermes, expo-file-system, RevenueCat, and related bundles, encryption false, and no usage-description keys at all.
-  - [ ] REL-01c: build 40 is uploaded and attached to version 1.0, and the attachment reads back correctly. Upload completed; Apple is processing the binary. Attachment is the last step.
+  - [x] REL-01c: build 40 is uploaded and attached to version 1.0. Read-back: version 1.0, `PREPARE_FOR_SUBMISSION`, manual release, build 40 (`5ad0081a-928e-43c5-8364-eb4fd85787db`), `VALID`, uploaded 2026-11-13T22:37:11-08:00.
 
 - [x] **REL-02 Align the marketing version with App Store Connect**
   - Why: `app.json` declares `0.1.0`; App Store Connect holds version `1.0`; build 34 is `0.1.0`.
@@ -190,7 +190,7 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 - 2026-11-14: UI backlog pass on `claude/release-audit-fixes-20261114`: onboarding paywall choice, trial-confirmation duplicate fine print, upgrade-plan status reset, `A11Y-01` small-text contrast including clay and rust, and 44 pt Settings back and time-adjuster targets. Focused tests pass; `npm run lint` exit 0.
 - 2026-11-14: migration replay and clock bounds: 34 migrations apply from empty, pgTAP 108/108, and a +1 day client clock is clamped for sessions, planned reps, categories, and tombstones. `profiles.client_edit_clocks` remains unbounded and is tracked as `P2-16`.
 - 2026-11-14: second code pass complete and committed as `fa5dd90`. Full unit suite 2674 passed, 0 failed; lint and test typecheck exit 0. Production build 40 finished from `fa5dd90` and passed archive inspection: app 1.0/40, widget 1.0/40, SDK 26.5.0, privacy manifests present, no usage-description keys.
-- 2026-11-14: build 40 uploaded to App Store Connect through EAS Submit. Apple is processing the binary. Attaching it to version 1.0 is the last release-candidate step.
+- 2026-11-14: build 40 uploaded to App Store Connect through EAS Submit, processed to `VALID`, and attached to version 1.0. Read-back confirms version 1.0 is `PREPARE_FOR_SUBMISSION`, manual release, with build 40 attached. The release candidate is ready; App Review submission is not made.
 
 ## Evidence log
 
@@ -204,7 +204,7 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 | 2026-11-14 | Playwright E2E | 94 passed, 1 skipped, from TEM-332 on the same app code; not rerun |
 | 2026-11-14 | ASC and EAS reads | read-only; build 34 attached, uploaded 2026-11-12 |
 | 2026-11-14 | Build 40 archive | app 1.0/40, widget 1.0/40, SDK 26.5.0, privacy manifests present, no usage-description keys |
-| 2026-11-14 | Build 40 upload | EAS Submit finished; Apple processing; attachment pending |
+| 2026-11-14 | Build 40 upload and attachment | `VALID`; attached to version 1.0; read-back confirmed build 40 |
 | not run | Device matrix and sandbox purchase | owner waived for verification |
 | 2026-11-14 | Local pgTAP suites | 108 passed, 0 failed: entitlements 33, snapshot order 29, planned reps 46 |
 
