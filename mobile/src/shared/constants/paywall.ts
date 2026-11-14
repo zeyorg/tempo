@@ -23,6 +23,16 @@ export const PAYWALL_TRIAL = {
 // The plan's store price and the day its trial ends, as the purchase reports them.
 export type TrialTerms = { localizedPrice: string; endsAt?: Date };
 
+// RevenueCat can confirm a trial, rule it out, or fail to answer. "unknown" must not claim a charge today.
+export type TrialEligibility = 'eligible' | 'ineligible' | 'unknown';
+type TrialEligibilityInput = TrialEligibility | boolean;
+
+function normalizeTrialEligibility(value: TrialEligibilityInput | undefined): TrialEligibility {
+  if (value === true) return 'eligible';
+  if (value === false || value === undefined) return 'ineligible';
+  return value;
+}
+
 export type PaywallPresentationCopy = {
   ctaLabel: string;
   priceSubline: string;
@@ -43,57 +53,62 @@ export type PaywallPresentationCopy = {
 // length without changing the configured product value.
 export function getPaywallCtaLabel(
   trialDays: number = PAYWALL_TRIAL.trialDays,
-  trialEligible = false,
+  trialEligibility: TrialEligibilityInput = false,
 ): string {
-  return trialEligible ? getPremiumGateCtaLabel(trialDays) : 'Continue to purchase';
+  return normalizeTrialEligibility(trialEligibility) === 'eligible' ? getPremiumGateCtaLabel(trialDays) : 'Continue to purchase';
 }
 
 export function getPaywallPresentationCopy(
   trialDays: number = PAYWALL_TRIAL.trialDays,
-  trialEligible = false,
-  weeklyTrialEligible = false,
+  trialEligibility: TrialEligibilityInput = false,
+  weeklyTrialEligibility: TrialEligibilityInput = false,
 ): PaywallPresentationCopy {
-  const ctaLabel = getPaywallCtaLabel(trialDays, trialEligible);
+  const eligibility = normalizeTrialEligibility(trialEligibility);
+  const weeklyEligibility = normalizeTrialEligibility(weeklyTrialEligibility);
+  const ctaLabel = getPaywallCtaLabel(trialDays, eligibility);
 
-  const weeklyPlanDetail = weeklyTrialEligible
+  const weeklyPlanDetail = weeklyEligibility === 'eligible'
     ? (billing: string) => `${trialDays} days free, then ${billing}. Cancel anytime.`
-    : (billing: string) => `${billing} billed today. Cancel anytime.`;
-  const exitDescription = weeklyTrialEligible
+    : weeklyEligibility === 'unknown'
+      ? (billing: string) => `${billing}. The App Store shows any trial before you confirm. Cancel anytime.`
+      : (billing: string) => `${billing} billed today. Cancel anytime.`;
+  const exitDescription = weeklyEligibility === 'eligible'
     ? 'You can keep training for free. If the annual plan felt like too much, start with the weekly trial instead.'
     : 'You can keep training for free. Review the App Store price before choosing a weekly plan.';
-  const exitFootnote = weeklyTrialEligible
+  const exitFootnote = weeklyEligibility === 'eligible'
     ? `${trialDays}-day trial applies before billing starts. No charge today.`
-    : 'Billing starts today at the App Store price shown. Cancel anytime.';
+    : weeklyEligibility === 'unknown'
+      ? 'The App Store will show the final price and any free trial before you confirm.'
+      : 'Billing starts today at the App Store price shown. Cancel anytime.';
 
-  return trialEligible
+  // Only confirmed eligibility may promise a trial or a charge today.
+  const trialCopy = eligibility === 'eligible'
     ? {
-      ctaLabel,
-      priceSubline: 'No commitment · cancel anytime',
       trialBadge: `${trialDays}-day free trial`,
       confirmationTitle: 'How your trial works.',
       confirmationSubhead: 'Review the trial and billing details before the final tap.',
-      confirmationCtaLabel: ctaLabel,
       confirmationCloseLabel: 'Close trial confirmation',
-      exitDescription,
-      weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
-      weeklyPlanDetail,
-      exitCtaLabel: getPaywallCtaLabel(trialDays, weeklyTrialEligible),
-      exitFootnote,
     }
     : {
-      ctaLabel,
-      priceSubline: 'No commitment · cancel anytime',
       trialBadge: 'Subscription plan',
       confirmationTitle: 'Review your subscription.',
-      confirmationSubhead: 'Billing starts today at the App Store price shown.',
-      confirmationCtaLabel: ctaLabel,
+      confirmationSubhead: eligibility === 'unknown'
+        ? 'The App Store will show the final price and any free trial before you confirm.'
+        : 'Billing starts today at the App Store price shown.',
       confirmationCloseLabel: 'Close subscription confirmation',
-      exitDescription,
-      weeklyPlanTitle: weeklyTrialEligible ? 'Weekly trial' : 'Weekly plan',
-      weeklyPlanDetail,
-      exitCtaLabel: getPaywallCtaLabel(trialDays, weeklyTrialEligible),
-      exitFootnote,
     };
+
+  return {
+    ctaLabel,
+    priceSubline: 'No commitment · cancel anytime',
+    ...trialCopy,
+    confirmationCtaLabel: ctaLabel,
+    exitDescription,
+    weeklyPlanTitle: weeklyEligibility === 'eligible' ? 'Weekly trial' : 'Weekly plan',
+    weeklyPlanDetail,
+    exitCtaLabel: getPaywallCtaLabel(trialDays, weeklyEligibility),
+    exitFootnote,
+  };
 }
 
 // Keep the existing exports as the render-time defaults used by PaywallView.
@@ -138,14 +153,19 @@ export const PAYWALL_TRIAL_BADGE = getPaywallPresentationCopy().trialBadge;
 export function getPlanFinePrint(
   plan: PaywallPlan,
   localizedPrice?: string,
-  trialEligible = false,
+  trialEligibility: TrialEligibilityInput = false,
 ): string {
   if (!localizedPrice) return 'App Store pricing is unavailable right now';
   const priceLabel = getPlanPriceLabel(plan, localizedPrice);
   // No final period: every caller adds one. Renewal is stated on each purchase surface (Apple 3.1.2).
-  return trialEligible
-    ? `${PAYWALL_TRIAL.trialDays}-day free trial, then ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`
-    : `Billed today at ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`;
+  switch (normalizeTrialEligibility(trialEligibility)) {
+    case 'eligible':
+      return `${PAYWALL_TRIAL.trialDays}-day free trial, then ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`;
+    case 'unknown':
+      return 'The App Store will show the final price and any free trial before you confirm';
+    default:
+      return `Billed today at ${priceLabel}. Renews automatically. Cancel anytime in Apple settings`;
+  }
 }
 
 export function getBillingDate(startDate: Date = new Date(), trialDays = PAYWALL_TRIAL.trialDays) {

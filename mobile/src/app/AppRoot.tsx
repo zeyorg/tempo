@@ -563,6 +563,23 @@ function TempoApp() {
           cancel: cancelTrialReminder,
           record: setPendingTrialReminderCancellation,
         }).catch(() => console.warn('[tempo] trial reminder refresh failed'));
+      } else if (isPremiumTrialCancelled(customerInfo)) {
+        // A refresh can see a trial the user already cancelled in Apple
+        // settings. The RevenueCat update listener normally handles this, but
+        // a refresh-only change must not leave the day-5 "you will be charged"
+        // reminder armed.
+        void syncTrialReminderForSubscription({
+          isTrial: true,
+          willRenew: false,
+          ownerId,
+          sameOwner: ownerIdRef.current === ownerId,
+          readOwner: getTrialReminderOwner,
+          readPending: getPendingTrialReminderCancellation,
+          setOwner: () => setTrialReminderOwner(ownerId),
+          schedule: terms => scheduleTrialReminder(new Date(), terms),
+          cancel: cancelTrialReminder,
+          record: setPendingTrialReminderCancellation,
+        }).catch(() => console.warn('[tempo] trial reminder cancellation refresh failed'));
       }
       announceTrialNotices({
         ownerId,
@@ -629,7 +646,9 @@ function TempoApp() {
     if (!latestDetails) {
       return { status: 'error', message: 'App Store pricing is unavailable right now. Please try again later.' };
     }
-    if (latestDetails.localizedPrice !== displayedDetails.localizedPrice || latestDetails.trialEligible !== displayedDetails.trialEligible) {
+    if (latestDetails.localizedPrice !== displayedDetails.localizedPrice
+      || latestDetails.trialEligible !== displayedDetails.trialEligible
+      || latestDetails.trialEligibility !== displayedDetails.trialEligibility) {
       return { status: 'error', message: 'App Store billing details changed. Review the updated price and trial eligibility before continuing.' };
     }
     // Prices are checked first, so "Retry price" refreshes them without opening Apple's sheet.
@@ -1814,7 +1833,7 @@ function TempoApp() {
       // would either credit focus time past a native Pause/urge tap, or (for
       // a native Resume) lose every second between the tap and relaunch
       // since nothing else remembers it happened.
-      const { resumedRepState, resumedElapsedSeconds, resumedRunStartMs, resumedPauseStart } =
+      const { resumedRepState, resumedElapsedSeconds, resumedRunStartMs, resumedPauseStart, completedPause } =
         resolveResumedTimerState({
           repState: persisted.repState,
           accumulatedMs: persisted.accumulatedMs,
@@ -1826,7 +1845,7 @@ function TempoApp() {
       setActiveSession({
         ...persisted.sessionConfig,
         durationSeconds: resumedElapsedSeconds,
-        pauses: persisted.pauses,
+        pauses: completedPause ? [...persisted.pauses, completedPause] : persisted.pauses,
         // A mid-rep target edit (+/-1 min) only ever lived in TimerScreen's own
         // `targetMinutes` state, reported here via the progress snapshot --
         // sessionConfig.targetDurationMinutes still holds the ORIGINAL target
@@ -1908,7 +1927,7 @@ function TempoApp() {
 
   useEffect(() => {
     let cancelled = false;
-    hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current).then(result => {
+    hydrateUserStateForApp(loadUserState, persistenceBarrierRef.current).then(async result => {
       if (cancelled) return;
       if (result.status === 'unreadable') {
         console.error('[AppRoot] saved local state is unreadable; preserving it for recovery:', result.error.message);
@@ -1918,6 +1937,16 @@ function TempoApp() {
       cacheEpochRef.current += 1;
       ownerIdRef.current = result.loaded?.ownerId ?? null;
       setUserStateAndRef(toAppState(result.loaded));
+      // A sign-out that died between its reset marker and its rep clear leaves
+      // the old rep on disk. The reset load just completed; finish the rep
+      // cleanup before the resume effect can run, so an old account's rep
+      // cannot come back under the fresh signed-out state.
+      if (result.loaded?.completedReset) {
+        await saveActiveRepToStorage(null).catch(error => {
+          console.warn('[tempo] completed sign-out rep cleanup failed:', error instanceof Error ? error.message : error);
+        });
+        if (cancelled) return;
+      }
       setLoading(false);
     });
     return () => { cancelled = true; };
@@ -2989,8 +3018,11 @@ function TempoApp() {
     }
     const initiatingUserId = ownerIdRef.current;
     // Re-auth runs before any state change, Live Activity deactivation, or wipe, so a cancel or failure leaves local data untouched.
+    // Apple's confirmation sheet is native to iOS. Android and web sign in
+    // through the browser OAuth flow and the server accepts deletion without a
+    // code, so only iOS gates deletion on Apple re-authentication.
     let authorizationCode: string | undefined;
-    if (await isAppleAccount()) {
+    if (Platform.OS === 'ios' && await isAppleAccount()) {
       const reauth = await reauthenticateWithAppleForDeletion();
       if (!reauth.ok) {
         if (!reauth.cancelled) Alert.alert('Delete failed', reauth.message);

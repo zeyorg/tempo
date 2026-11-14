@@ -167,7 +167,25 @@ async function archiveRepOwnedByOther(nextOwner: string | null): Promise<void> {
   if (await backend.getItem(STORAGE_KEY) !== current) throw new Error('active rep changed during archival');
 }
 
-// An account switch clears the rep it finds. Sign-out passes null and keeps no copy (option A).
+// A readable rep with no provable owner has no account that could restore it,
+// so even a null-owner clear must keep a verified copy first. Null is an
+// explicit local-only owner, and a real account id is provable, so sign-out
+// still drops either without a copy (option A).
+function hasProvableOwner(raw: string): boolean {
+  const ownerId = (JSON.parse(raw) as PersistedActiveRep).ownerId;
+  return ownerId === null || (typeof ownerId === 'string' && ownerId !== '' && ownerId !== 'legacy-unknown');
+}
+
+async function archiveUnownedActiveRep(): Promise<void> {
+  const current = await backend.getItem(STORAGE_KEY);
+  if (current === null || !isReadableActiveRepRaw(current) || hasProvableOwner(current)) return;
+  await savePreservedCopy(backend, ARCHIVE_KEY, current);
+  if (await backend.getItem(STORAGE_KEY) !== current) throw new Error('active rep changed during archival');
+}
+
+// An account switch clears the rep it finds. Sign-out passes null and keeps no
+// copy of a real owner's rep (option A); writeActiveRep's null clear still
+// archives a legacy or unknown-owner rep before removing it.
 export async function archiveActiveRepOwnedByOther(targetOwner: string | null): Promise<void> {
   if (targetOwner === null) return;
   await archiveRepOwnedByOther(targetOwner);
@@ -231,8 +249,16 @@ async function writeActiveRep(data: PersistedActiveRep | null, isCurrentOwner?: 
     if (!(await ownerStillCurrent(isCurrentOwner))) return false;
     assertNoPendingDeletion(await readPendingMarker());
   }
-  if (data === null) await backend.removeItem(STORAGE_KEY);
-  else await backend.setItem(STORAGE_KEY, JSON.stringify(data));
+  if (data === null) {
+    // A legacy or unknown-owner rep cannot be recovered from any account after
+    // a clear, so preserve it first. A real owner's rep is still dropped here
+    // on sign-out (option A); account switches archive it in
+    // archiveRepOwnedByOther above.
+    await archiveUnownedActiveRep();
+    await backend.removeItem(STORAGE_KEY);
+  } else {
+    await backend.setItem(STORAGE_KEY, JSON.stringify(data));
+  }
   return true;
 }
 

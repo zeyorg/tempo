@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { isBlockedTestKey } from '../shared/lib/revenueCatKey';
 import type { CustomerInfo, PurchasesOfferings, PurchasesPackage } from 'react-native-purchases';
-import type { PaywallPlan, TrialTerms } from '../shared/constants/paywall';
+import type { PaywallPlan, TrialEligibility, TrialTerms } from '../shared/constants/paywall';
 import { getBillingDate, getPlanPriceLabel, PAYWALL_TRIAL } from '../shared/constants/paywall';
 
 export interface IdentitySdk {
@@ -43,7 +43,9 @@ export type RevenueCatStatus = RevenueCatResult['status'] | 'purchasing' | 'rest
 export type RevenueCatOperationState = { status: RevenueCatStatus; message?: string } | null;
 export type RevenueCatPlanDetails = Partial<Record<PaywallPlan, {
   localizedPrice: string;
+  // True only for confirmed eligibility; 'unknown' must never read as ineligible for copy.
   trialEligible: boolean;
+  trialEligibility: TrialEligibility;
   productIdentifier: string;
 }>>;
 
@@ -114,6 +116,23 @@ export function renewingTrialTerms(customerInfo: CustomerInfo, planDetails: Reve
   return plan && details
     ? { localizedPrice: getPlanPriceLabel(plan, details.localizedPrice), endsAt: expirationDateMillis == null ? undefined : new Date(expirationDateMillis) }
     : null;
+}
+
+const INTRO_ELIGIBILITY_UNKNOWN = 0;
+const INTRO_ELIGIBILITY_INELIGIBLE = 1;
+const INTRO_ELIGIBILITY_ELIGIBLE = 2;
+const INTRO_ELIGIBILITY_NO_INTRO_OFFER = 3;
+
+// An unanswered or failed eligibility check stays 'unknown' so the paywall cannot claim a charge today.
+function resolveTrialEligibility(
+  status: number | undefined,
+  eligibleStatus: number | undefined,
+  hasConfiguredTrial: boolean,
+): TrialEligibility {
+  if (status === undefined || status === INTRO_ELIGIBILITY_UNKNOWN) return 'unknown';
+  if (status === INTRO_ELIGIBILITY_INELIGIBLE || status === INTRO_ELIGIBILITY_NO_INTRO_OFFER) return 'ineligible';
+  if (status === (eligibleStatus ?? INTRO_ELIGIBILITY_ELIGIBLE)) return hasConfiguredTrial ? 'eligible' : 'ineligible';
+  return 'unknown';
 }
 
 export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | null>) {
@@ -231,6 +250,8 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
     }
   });
 
+  // RevenueCat's IntroEligibility enum: 0 unknown, 1 ineligible, 2 eligible, 3 no intro offer.
+  // Only confirmed answers may drive "trial" or "billed today" copy.
   const getPlanDetails = (userId: string | null): Promise<RevenueCatPlanDetails | null> => enqueue(async () => {
     try {
       const sdk = await getSdk();
@@ -259,13 +280,21 @@ export function createRevenueCatBilling(loadSdk: () => Promise<RevenueCatSdk | n
       return Object.fromEntries(packages.map(({ plan, packageItem }) => {
         const product = packageItem.product;
         const introPrice = product.introPrice;
-        const trialEligible = eligibleStatus !== undefined
-          && eligibility[product.identifier]?.status === eligibleStatus
-          && introPrice?.price === 0
-          // StoreKit may report the ASC "1 week" trial as WEEK x 1 instead of DAY x 7.
+        // StoreKit may report the ASC "1 week" trial as WEEK x 1 instead of DAY x 7.
+        const hasConfiguredTrial = introPrice?.price === 0
           && ((introPrice.periodUnit === 'DAY' && introPrice.periodNumberOfUnits === PAYWALL_TRIAL.trialDays)
             || (introPrice.periodUnit === 'WEEK' && introPrice.periodNumberOfUnits * 7 === PAYWALL_TRIAL.trialDays));
-        return [plan, { localizedPrice: product.priceString, trialEligible, productIdentifier: product.identifier }];
+        const trialEligibility = resolveTrialEligibility(
+          eligibility[product.identifier]?.status,
+          eligibleStatus,
+          hasConfiguredTrial,
+        );
+        return [plan, {
+          localizedPrice: product.priceString,
+          trialEligible: trialEligibility === 'eligible',
+          trialEligibility,
+          productIdentifier: product.identifier,
+        }];
       })) as RevenueCatPlanDetails;
     } catch (error) {
       console.warn('RevenueCat offering details unavailable', error);

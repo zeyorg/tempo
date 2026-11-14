@@ -21,6 +21,7 @@ async function runUntilReauth(barrier: { pending?: boolean; terminal?: boolean }
     useCallback: (fn: unknown) => fn,
     isAccountBoundaryInProgress: () => false,
     ownerIdRef: { current: 'account-a' },
+    Platform: { OS: 'ios' },
     persistenceBarrierRef: { current: { hasPending: () => !!barrier.pending, hasTerminalError: () => !!barrier.terminal } },
     isAppleAccount: async () => { authReads++; throw new Error('reached re-auth'); },
     Alert: { alert: (...args: unknown[]) => alerts.push(args) },

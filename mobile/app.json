@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tempo",
     "slug": "tempo",
-    "version": "0.1.0",
+    "version": "1.0",
     "orientation": "portrait",
     "icon": "./assets/tempo-icon-cream.png",
     "userInterfaceStyle": "light",
@@ -22,11 +22,8 @@
       },
       "bundleIdentifier": "com.tempo.focustrainer",
       "appleTeamId": "3879GPB4L5",
-      "buildNumber": "17",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMotionUsageDescription": "Tempo does not currently use motion or fitness data.",
-        "NSPhotoLibraryUsageDescription": "Tempo does not currently access your photo library.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         }
@@ -60,7 +57,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Tempo does not currently use the microphone.",
+          "microphonePermission": false,
           "recordAudioAndroid": false,
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false

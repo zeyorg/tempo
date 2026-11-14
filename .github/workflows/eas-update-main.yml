@@ -37,4 +37,7 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck:tests
+      - run: npm test
       - run: eas update --channel ${{ matrix.channel }} --auto --non-interactive

@@ -315,8 +315,8 @@ test('signing out or switching accounts never carries Premium over to the next a
 test('renewing trial reminder terms use the matching RevenueCat product price and expiry', () => {
   assert.strictEqual(typeof renewingTrialTerms, 'function');
   const planDetails = {
-    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
-    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
+    annual: { localizedPrice: '€39,99', trialEligible: true, trialEligibility: 'eligible' as const, productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, trialEligibility: 'ineligible' as const, productIdentifier: 'product-monthly' },
   };
 
   assert.deepStrictEqual(renewingTrialTerms(trialCustomerInfo(true), planDetails), {
@@ -362,9 +362,9 @@ test('RevenueCat plan details use localized prices and only confirm a free seven
   const details = await billing.getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: true, productIdentifier: 'product-annual' },
-    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
+    annual: { localizedPrice: '€39,99', trialEligible: true, trialEligibility: 'eligible', productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, trialEligibility: 'ineligible', productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, trialEligibility: 'ineligible', productIdentifier: 'product-weekly' },
   });
   assert.ok(calls.includes('checkEligibility:3'));
 });
@@ -396,17 +396,58 @@ test('RevenueCat plan details accept a one-week trial reported as WEEK x 1', asy
   const details = await createRevenueCatBilling(async () => sdkWithEligibility).getPlanDetails('user-a');
 
   assert.strictEqual(details?.weekly?.trialEligible, true);
+  assert.strictEqual(details?.weekly?.trialEligibility, 'eligible');
 });
 
-test('RevenueCat plan details never promise a trial when eligibility cannot be checked', async () => {
+test('RevenueCat plan details report unknown eligibility when the check cannot answer', async () => {
   const { sdk } = fakeSdk();
   const details = await createRevenueCatBilling(async () => sdk).getPlanDetails('user-a');
 
   assert.deepStrictEqual(details, {
-    annual: { localizedPrice: '€39,99', trialEligible: false, productIdentifier: 'product-annual' },
-    monthly: { localizedPrice: '£7.99', trialEligible: false, productIdentifier: 'product-monthly' },
-    weekly: { localizedPrice: '¥2.99', trialEligible: false, productIdentifier: 'product-weekly' },
+    annual: { localizedPrice: '€39,99', trialEligible: false, trialEligibility: 'unknown', productIdentifier: 'product-annual' },
+    monthly: { localizedPrice: '£7.99', trialEligible: false, trialEligibility: 'unknown', productIdentifier: 'product-monthly' },
+    weekly: { localizedPrice: '¥2.99', trialEligible: false, trialEligibility: 'unknown', productIdentifier: 'product-weekly' },
   });
+});
+
+test('a thrown intro eligibility check leaves every plan unknown, never ineligible', async () => {
+  const { sdk } = fakeSdk();
+  const sdkWithFailingEligibility = {
+    ...sdk,
+    INTRO_ELIGIBILITY_STATUS: { INTRO_ELIGIBILITY_STATUS_ELIGIBLE: 2 },
+    async checkTrialOrIntroductoryPriceEligibility() {
+      throw new Error('offline');
+    },
+  } as unknown as RevenueCatSdk;
+
+  const details = await createRevenueCatBilling(async () => sdkWithFailingEligibility).getPlanDetails('user-a');
+
+  for (const plan of ['annual', 'monthly', 'weekly'] as const) {
+    assert.strictEqual(details?.[plan]?.trialEligibility, 'unknown', plan);
+    assert.strictEqual(details?.[plan]?.trialEligible, false, plan);
+  }
+});
+
+test('an unknown StoreKit eligibility status stays unknown instead of billing today', async () => {
+  const { sdk } = fakeSdk();
+  const sdkWithUnknownEligibility = {
+    ...sdk,
+    INTRO_ELIGIBILITY_STATUS: { INTRO_ELIGIBILITY_STATUS_ELIGIBLE: 2 },
+    async checkTrialOrIntroductoryPriceEligibility() {
+      return {
+        'product-annual': { status: 0 },
+        'product-monthly': { status: 2 },
+        'product-weekly': { status: 2 },
+      };
+    },
+  } as unknown as RevenueCatSdk;
+
+  const details = await createRevenueCatBilling(async () => sdkWithUnknownEligibility).getPlanDetails('user-a');
+
+  assert.strictEqual(details?.annual?.trialEligibility, 'unknown');
+  // Eligible status but a paid intro price is a confirmed non-trial, not an unknown.
+  assert.strictEqual(details?.monthly?.trialEligibility, 'ineligible');
+  assert.strictEqual(details?.weekly?.trialEligibility, 'eligible');
 });
 
 test('RevenueCat status copy includes loading and transaction outcomes', () => {

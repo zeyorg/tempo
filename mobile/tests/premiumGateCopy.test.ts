@@ -66,9 +66,10 @@ test('paywall keeps the preview before plans and the disclosure with the purchas
   assert.ok(source.indexOf('</ScrollView>') < source.indexOf('<PaywallContinueButton', plansIndex));
   assert.ok(source.includes("revenueCatPlanDetails?.[planId]?.localizedPrice ?? '—'"));
   assert.ok(source.includes('PAYWALL_PLAN_OPTIONS[selectedPlan].label'));
-  assert.ok(source.includes('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)'));
-  assert.ok(source.lastIndexOf('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)') > source.indexOf('</ScrollView>'));
-  assert.ok(source.lastIndexOf('getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)') < source.indexOf('<PaywallContinueButton', plansIndex));
+  const finePrint = "getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligibility ?? 'unknown')";
+  assert.ok(source.includes(finePrint));
+  assert.ok(source.lastIndexOf(finePrint) > source.indexOf('</ScrollView>'));
+  assert.ok(source.lastIndexOf(finePrint) < source.indexOf('<PaywallContinueButton', plansIndex));
   assert.ok(!source.includes('Your ${archetypeLabel} training map.'));
 });
 

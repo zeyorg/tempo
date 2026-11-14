@@ -729,7 +729,7 @@ const NOT_DELETED: SeamOutcome = {
   status: 'not-deleted',
   operationId: 'del-synthetic-operation',
   code: 'analytics_delete_failed',
-  message: 'Could not delete your account data. Nothing was deleted. Please try again.',
+  message: 'Could not delete your account. Some analytics data may already have been removed. Please try again.',
 };
 const UNKNOWN: SeamOutcome = {
   status: 'unknown',

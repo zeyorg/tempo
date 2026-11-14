@@ -389,6 +389,7 @@ export function resolveResumedTimerState({
   resumedElapsedSeconds: number;
   resumedRunStartMs: number | null;
   resumedPauseStart: number | null;
+  completedPause: PauseBlock | null;
 } {
   // Clamped so a corrupt/future-skewed native timestamp can never manufacture
   // negative elapsed time or a running segment that starts after relaunch.
@@ -415,16 +416,34 @@ export function resolveResumedTimerState({
   // relaunch is silently dropped from every later computation.
   const resumesRunningSegment =
     pendingAction?.action === 'resume' && (repState === 'paused' || repState === 'urge');
+  // A resume closes the paused/urge segment. Record it with the native tap as
+  // its end so finishing the rep cannot append a phantom valid pause that
+  // starts at the old pause and runs to the finish time.
+  const completedPause: PauseBlock | null =
+    resumesRunningSegment && pauseStart !== null && actionAt > pauseStart
+      ? {
+          type: repState === 'urge' ? 'urge' : 'valid',
+          startTime: pauseStart,
+          durationSeconds: Math.floor((actionAt - pauseStart) / 1000),
+          pausedAtElapsedSeconds: Math.floor(resumedElapsedSeconds),
+          ...(repState === 'urge'
+            ? { returnedToFocusAtElapsedSeconds: Math.floor(resumedElapsedSeconds) }
+            : {}),
+        }
+      : null;
   const resumedPauseStart =
-    (resumedRepState === 'paused' || resumedRepState === 'urge') && pauseStart === null
-      ? (freezesRunningSegment ? actionAt : now)
-      : pauseStart;
+    resumedRepState === 'running'
+      ? null
+      : pauseStart === null
+        ? (freezesRunningSegment ? actionAt : now)
+        : pauseStart;
 
   return {
     resumedRepState,
     resumedElapsedSeconds,
     resumedRunStartMs: resumedRepState === 'running' ? (resumesRunningSegment ? actionAt : now) : null,
     resumedPauseStart,
+    completedPause,
   };
 }
 

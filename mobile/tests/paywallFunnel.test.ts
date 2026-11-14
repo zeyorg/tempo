@@ -42,6 +42,26 @@ test('eligible trial and renewal disclosures use the localized store price', () 
   assert.strictEqual(getPlanFinePrint('annual', '€39,99', false), 'Billed today at €39,99/year. Renews automatically. Cancel anytime in Apple settings');
 });
 
+test('unknown trial eligibility defers to the App Store and never claims a charge today', () => {
+  const copy = getPaywallPresentationCopy(PAYWALL_TRIAL.trialDays, 'unknown', 'unknown');
+
+  assert.strictEqual(copy.ctaLabel, 'Continue to purchase');
+  assert.strictEqual(copy.trialBadge, 'Subscription plan');
+  assert.strictEqual(copy.confirmationSubhead, 'The App Store will show the final price and any free trial before you confirm.');
+  assert.strictEqual(copy.exitFootnote, 'The App Store will show the final price and any free trial before you confirm.');
+  assert.doesNotMatch(`${copy.confirmationSubhead} ${copy.exitFootnote}`, /billed today|no charge today|free trial,/i);
+  assert.strictEqual(copy.weeklyPlanTitle, 'Weekly plan');
+  assert.strictEqual(copy.weeklyPlanDetail('€2.99/week'), '€2.99/week. The App Store shows any trial before you confirm. Cancel anytime.');
+  assert.strictEqual(
+    getPlanFinePrint('annual', '€39,99', 'unknown'),
+    'The App Store will show the final price and any free trial before you confirm',
+  );
+  assert.strictEqual(
+    getPlanFinePrint('annual', '€39,99', 'ineligible'),
+    'Billed today at €39,99/year. Renews automatically. Cancel anytime in Apple settings',
+  );
+});
+
 test('paywall trial metadata drives its billing date', () => {
   const start = new Date('2026-06-15T10:00:00.000Z');
   assert.strictEqual(PAYWALL_TRIAL.trialDays, 7);

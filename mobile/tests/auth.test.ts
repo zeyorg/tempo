@@ -157,12 +157,21 @@ test('deleteAccount maps apple_account_mismatch to the wrong-Apple-ID message', 
   });
 });
 
-test('deleteAccount maps apple_revocation_failed to the disconnect message', async () => {
+test('deleteAccount maps apple_revocation_failed to the partial-analytics message', async () => {
   assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'apple_revocation_failed' }), {
     status: 'not-deleted',
     operationId: DELETE_OPERATION,
     code: 'apple_revocation_failed',
-    message: 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.',
+    message: 'Tempo could not disconnect your Apple ID right now. Your account was not deleted, but some analytics data may already have been removed. Please try again.',
+  });
+});
+
+test('deleteAccount maps analytics_delete_failed to the partial-analytics message', async () => {
+  assert.deepStrictEqual(await deleteFailure({ ...notDeleted(), code: 'analytics_delete_failed' }, 502), {
+    status: 'not-deleted',
+    operationId: DELETE_OPERATION,
+    code: 'analytics_delete_failed',
+    message: 'Could not delete your account. Some analytics data may already have been removed. Please try again.',
   });
 });
 
@@ -1517,16 +1526,18 @@ test('Apple deletion reauthentication logs no provider values and keeps cancella
   assert.deepStrictEqual(warnings, [['[tempo] Apple deletion confirmation failed']]);
 });
 
-test('reauthenticateWithAppleForDeletion is unavailable off iOS and never calls Apple', async () => {
+test('reauthenticateWithAppleForDeletion needs no confirmation off iOS and never calls Apple', async () => {
   let calls = 0;
   appleAuthentication.signInAsync = async () => {
     calls += 1;
     return { authorizationCode: 'code-123' };
   };
-  assert.deepStrictEqual(await loadAuth({ os: 'android' }).reauthenticateWithAppleForDeletion(), {
-    ok: false,
-    message: 'Confirm with Apple is unavailable on this device. Nothing was deleted.',
-  });
+  for (const os of ['android', 'web']) {
+    const result = await loadAuth({ os }).reauthenticateWithAppleForDeletion();
+    // No code is returned, so deleteAccount omits it and the server deletes without Apple revocation.
+    assert.deepStrictEqual(result, { ok: true });
+    assert.strictEqual('authorizationCode' in result, false);
+  }
   assert.strictEqual(calls, 0);
 });
 

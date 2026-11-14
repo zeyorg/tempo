@@ -107,6 +107,17 @@ interface CancelledResetMarker {
 export interface LoadedUserState {
   state: UserState;
   ownerId: CacheOwner;
+  /** True when this load completed a pending account reset started before a relaunch. */
+  completedReset?: boolean;
+}
+
+// Reset completion is recovery metadata for the caller, not part of the saved
+// state. Keep it non-enumerable so state comparisons and serialization do not
+// treat it as a payload field.
+function completedResetResult(state: UserState): LoadedUserState {
+  const loaded: LoadedUserState = { state, ownerId: null };
+  Object.defineProperty(loaded, 'completedReset', { value: true, enumerable: false });
+  return loaded;
 }
 
 export type UnreadableUserStateReason = 'malformed-json' | 'unsupported-format';
@@ -1189,7 +1200,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
                 && JSON.stringify(primaryState.state) === JSON.stringify(marker.freshState)) {
                 await runConfirmedDeletionCleanup(marker, resetPending);
                 await backend.removeItem(ACCOUNT_RESET_PENDING_KEY);
-                return { state: marker.freshState, ownerId: null };
+                return completedResetResult(marker.freshState);
               }
             }
             if (marker.deletesAccount) await checkDeletionOwner(marker);
@@ -1211,7 +1222,7 @@ export function createUserStateStore(backend: UserStateStorageBackend, options: 
             if (error instanceof UnreadableUserStateError) throw error;
             throw new PendingResetLoadError(error);
           }
-          return { state: marker.freshState, ownerId: null };
+          return completedResetResult(marker.freshState);
         } else {
           throw new UnconfirmedAccountDeletionError();
         }

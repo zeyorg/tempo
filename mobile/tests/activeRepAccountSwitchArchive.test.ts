@@ -73,6 +73,41 @@ test('a rep owned by the target account or a sign-out target is not archived', a
   }
 });
 
+// Legacy records have no ownerId key at all; the sentinel is the in-memory quarantine value.
+const legacyRep = (() => {
+  const value = JSON.parse(accountARep);
+  delete value.ownerId;
+  return JSON.stringify(value);
+})();
+const legacyUnknownRep = guestRep.replace('"ownerId":null', '"ownerId":"legacy-unknown"');
+
+test('a null-owner clear archives a readable legacy or unknown-owner rep before removing it', async () => {
+  for (const raw of [legacyRep, legacyUnknownRep]) {
+    const { values, rep } = fixture({ tempo_active_rep: raw });
+    await rep.saveActiveRep(null);
+    assert.strictEqual(values.get('tempo_active_rep'), undefined);
+    const keys = archivedKeys(values);
+    assert.strictEqual(keys.length, 1);
+    assert.strictEqual(values.get(keys[0]), raw);
+  }
+});
+
+test('a null-owner clear still drops a real or explicit local-only owner rep without a copy', async () => {
+  for (const raw of [accountARep, guestRep]) {
+    const { values, rep } = fixture({ tempo_active_rep: raw });
+    await rep.saveActiveRep(null);
+    assert.strictEqual(values.get('tempo_active_rep'), undefined);
+    assert.deepStrictEqual(archivedKeys(values), []);
+  }
+});
+
+test('a failed archive refuses a null-owner clear and keeps the legacy rep', async () => {
+  const { values, rep } = fixture({ tempo_active_rep: legacyRep }, true);
+  await assert.rejects(rep.saveActiveRep(null), /archive write failed/);
+  assert.strictEqual(values.get('tempo_active_rep'), legacyRep);
+  assert.deepStrictEqual(archivedKeys(values), []);
+});
+
 test('a failed account-switch archive throws and leaves the previous account rep in place', async () => {
   const { values, rep } = fixture({ tempo_active_rep: accountARep }, true);
   await assert.rejects(rep.archiveActiveRepOwnedByOther('account-b'), /archive write failed/);

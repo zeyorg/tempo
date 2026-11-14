@@ -209,8 +209,8 @@ export function PaywallView({
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
   const copy = getPaywallPresentationCopy(
     PAYWALL_TRIAL.trialDays,
-    selectedOffer?.trialEligible,
-    revenueCatPlanDetails?.weekly?.trialEligible,
+    selectedOffer?.trialEligibility ?? 'unknown',
+    revenueCatPlanDetails?.weekly?.trialEligibility ?? 'unknown',
   );
   const canPurchase = Boolean(selectedOffer?.localizedPrice);
   const canRetryPrice = revenueCatPlanDetails !== undefined && !selectedOffer?.localizedPrice;
@@ -329,7 +329,7 @@ export function PaywallView({
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <ScrollView style={{ maxHeight: Math.max(40, height * 0.22), flexGrow: 1, flexShrink: 1 }} nestedScrollEnabled>
         <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">
-          {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligible)}.
+          {PAYWALL_PLAN_OPTIONS[selectedPlan].label}: {getPlanFinePrint(selectedPlan, selectedOffer?.localizedPrice, selectedOffer?.trialEligibility ?? 'unknown')}.
         </Text>
         {billingStatus && (
           <Text accessibilityLiveRegion="polite" className="mb-2 text-center text-xs leading-4 text-ink-mute">

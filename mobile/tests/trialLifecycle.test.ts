@@ -2,7 +2,7 @@ import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { renewingTrialTerms, premiumPeriod, cancelledTrialEndsAt } from '../src/modules/revenueCat';
+import { renewingTrialTerms, premiumPeriod, cancelledTrialEndsAt, isPremiumTrialCancelled } from '../src/modules/revenueCat';
 import { retryPendingTrialReminderCancellation, syncTrialReminderForSubscription } from '../src/shared/lib/trialReminder';
 
 declare const test: (name: string, fn: () => void | Promise<void>) => void;
@@ -164,6 +164,60 @@ test('foreground refresh never schedules a cancelled trial after cancellation cl
   assert.strictEqual(app.result().scheduled, false);
 });
 
+test('a foreground refresh of a cancelled trial cancels its day-5 reminder', async () => {
+  let scheduled = true;
+  let pending = false;
+  let cancels = 0;
+  const identity = { current: 'account-b' as string | null };
+  const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
+    getRevenueCatPremium: async () => 'active',
+    getRevenueCatPlanDetails: async () => ({
+      annual: {
+        localizedPrice: '$39.99',
+        trialEligible: false,
+        trialEligibility: 'ineligible',
+        productIdentifier: 'product-annual',
+      },
+    }),
+    getRevenueCatCustomerInfo: async () => ({
+      entitlements: { active: { tempo_premium: {
+        isActive: true,
+        periodType: 'TRIAL',
+        willRenew: false,
+        expirationDateMillis: Date.parse('2026-06-22T10:00:00.000Z'),
+        productIdentifier: 'product-annual',
+        latestPurchaseDateMillis: Date.parse('2026-06-15T10:00:00.000Z'),
+      } } },
+    }),
+    revenueCatAccountGenerationRef: { current: 1 },
+    authenticatedOwnerIdRef: identity,
+    setRevenueCatPlanDetails: () => {},
+    setRevenueCatEntitlement: () => {},
+    renewingTrialTerms,
+    isPremiumTrialCancelled,
+    syncTrialReminderForSubscription,
+    ownerIdRef: identity,
+    getTrialReminderOwner: async () => identity.current,
+    getPendingTrialReminderCancellation: async () => pending,
+    setTrialReminderOwner: async () => {},
+    scheduleTrialReminder: async () => { scheduled = true; return true; },
+    cancelTrialReminder: async () => { scheduled = false; cancels += 1; return true; },
+    setPendingTrialReminderCancellation: async (next: boolean) => { pending = next; },
+    announceTrialNotices: async () => {},
+    premiumPeriod: () => 'trial',
+    cancelledTrialEndsAt: () => new Date('2026-06-22T10:00:00.000Z'),
+    authIdentityResolvedRef: { current: true },
+    isAccountBoundaryInProgress: () => false,
+  });
+
+  await refresh('account-b', 1);
+  await new Promise<void>(resolve => setImmediate(resolve));
+
+  assert.strictEqual(cancels, 1);
+  assert.strictEqual(scheduled, false);
+  assert.strictEqual(pending, false);
+});
+
 test('disposed subscription listeners cannot cancel the trial reminder', () => {
   let cancellations = 0;
   const dependencies = {
@@ -197,6 +251,7 @@ test('trial notice check warning omits sensitive errors and still updates entitl
     authenticatedOwnerIdRef: { current: 'account-b' }, setRevenueCatPlanDetails: () => {},
     setRevenueCatEntitlement: (update: (previous: unknown) => unknown) => entitlements.push(update({ ownerId: null, active: false })),
     renewingTrialTerms: () => null,
+    isPremiumTrialCancelled: () => false,
     premiumPeriod: () => 'trial', cancelledTrialEndsAt: () => null,
     authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
     announceTrialNotices: async (value: unknown) => { notices.push(value); throw new Error('synthetic-private-notice'); },
@@ -208,6 +263,35 @@ test('trial notice check warning omits sensitive errors and still updates entitl
   assert.deepStrictEqual(warnings, [['[tempo] trial notice check failed']]);
 });
 
+test('a refresh that sees a cancelled trial cancels the reminder', async () => {
+  let cancellations = 0;
+  const refresh = appCallback('const refreshRevenueCatEntitlement = useCallback(', ', [announceTrialNotices', {
+    console: { warn: () => {} },
+    getRevenueCatPremium: async () => 'active', getRevenueCatPlanDetails: async () => null,
+    getRevenueCatCustomerInfo: async () => ({}), revenueCatAccountGenerationRef: { current: 1 },
+    authenticatedOwnerIdRef: { current: 'account-b' }, ownerIdRef: { current: 'account-b' },
+    setRevenueCatPlanDetails: () => {}, setRevenueCatEntitlement: () => {},
+    renewingTrialTerms: () => null,
+    isPremiumTrialCancelled: () => true,
+    premiumPeriod: () => 'trial', cancelledTrialEndsAt: () => new Date(),
+    authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
+    announceTrialNotices: async () => {},
+    syncTrialReminderForSubscription: (args: { willRenew?: boolean }) => {
+      if (args.willRenew === false) cancellations += 1;
+      return Promise.resolve();
+    },
+    getTrialReminderOwner: async () => null,
+    getPendingTrialReminderCancellation: async () => false,
+    setTrialReminderOwner: async () => {},
+    scheduleTrialReminder: async () => true,
+    cancelTrialReminder: async () => true,
+    setPendingTrialReminderCancellation: async () => {},
+  });
+  await refresh('account-b', 1);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.strictEqual(cancellations, 1);
+});
+
 test('an unknown entitlement check keeps the same owner\'s verified Premium and never carries it to another owner', async () => {
   const refreshWith = (previous: { ownerId: string | null; active: boolean }) => {
     const entitlements: unknown[] = [];
@@ -217,7 +301,8 @@ test('an unknown entitlement check keeps the same owner\'s verified Premium and 
       getRevenueCatCustomerInfo: async () => null, revenueCatAccountGenerationRef: { current: 1 },
       authenticatedOwnerIdRef: { current: 'account-b' }, setRevenueCatPlanDetails: () => {},
       setRevenueCatEntitlement: (update: (value: unknown) => unknown) => entitlements.push(update(previous)),
-      renewingTrialTerms: () => null, premiumPeriod: () => null, cancelledTrialEndsAt: () => null,
+      renewingTrialTerms: () => null, isPremiumTrialCancelled: () => false,
+      premiumPeriod: () => null, cancelledTrialEndsAt: () => null,
       authIdentityResolvedRef: { current: true }, isAccountBoundaryInProgress: () => false,
       announceTrialNotices: async () => {},
     });

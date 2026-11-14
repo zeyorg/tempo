@@ -280,8 +280,8 @@ export function Onboarding({
   const selectedPlanOffer = revenueCatPlanDetails?.[selectedPlan];
   const paywallCopy = getPaywallPresentationCopy(
     PAYWALL_TRIAL.trialDays,
-    selectedPlanOffer?.trialEligible,
-    revenueCatPlanDetails?.weekly?.trialEligible,
+    selectedPlanOffer?.trialEligibility ?? 'unknown',
+    revenueCatPlanDetails?.weekly?.trialEligibility ?? 'unknown',
   );
   const canPurchaseSelectedPlan = Boolean(selectedPlanOffer?.localizedPrice);
   const canRetrySelectedPrice = revenueCatPlanDetails !== undefined && !selectedPlanOffer?.localizedPrice;
@@ -699,7 +699,7 @@ export function Onboarding({
                   onPress={handleAcceptTrialConfirmation}
                 />
                 <Text className="mt-2 text-center text-xs leading-4 text-ink-faint">
-                  {getPlanFinePrint(selectedPlan, selectedPlanOffer?.localizedPrice, selectedPlanOffer?.trialEligible)}.
+                  {getPlanFinePrint(selectedPlan, selectedPlanOffer?.localizedPrice, selectedPlanOffer?.trialEligibility ?? 'unknown')}.
                 </Text>
                 {billingStatus && (
                   <Text accessibilityLiveRegion="polite" className="mt-2 text-center text-xs leading-4 text-ink-mute">
@@ -1081,8 +1081,8 @@ function PaywallExitDrawer({
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
   const copy = getPaywallPresentationCopy(
     PAYWALL_TRIAL.trialDays,
-    selectedOffer?.trialEligible,
-    weeklyOffer?.trialEligible,
+    selectedOffer?.trialEligibility ?? 'unknown',
+    weeklyOffer?.trialEligibility ?? 'unknown',
   );
   const weeklyBilling = weeklyOffer?.localizedPrice ? getPlanPriceLabel('weekly', weeklyOffer.localizedPrice) : 'App Store price unavailable';
 
@@ -1198,7 +1198,8 @@ function TrialConfirmationStep({
   const compact = height < 760;
   const plan = PAYWALL_PLAN_OPTIONS[selectedPlan];
   const selectedOffer = revenueCatPlanDetails?.[selectedPlan];
-  const trialEligible = selectedOffer?.trialEligible === true;
+  const trialEligibility = selectedOffer?.trialEligibility ?? 'unknown';
+  const trialEligible = trialEligibility === 'eligible';
   const priceLabel = selectedOffer?.localizedPrice
     ? getPlanPriceLabel(selectedPlan, selectedOffer.localizedPrice)
     : 'App Store price unavailable';
@@ -1206,8 +1207,8 @@ function TrialConfirmationStep({
   const billingDate = formatPaywallDate(getBillingDate());
   const copy = getPaywallPresentationCopy(
     PAYWALL_TRIAL.trialDays,
-    trialEligible,
-    revenueCatPlanDetails?.weekly?.trialEligible,
+    trialEligibility,
+    revenueCatPlanDetails?.weekly?.trialEligibility ?? 'unknown',
   );
 
   const reminderDate = formatPaywallDate(getReminderDate());
@@ -1265,7 +1266,25 @@ function TrialConfirmationStep({
     },
   ];
 
-  const beats = trialEligible ? trialBeats : purchaseBeats;
+  // No confirmed eligibility means no claim about a trial or a charge today.
+  const unknownEligibilityBeats = [
+    {
+      icon: Check,
+      label: 'Now',
+      title: 'Premium starts',
+      detail: 'Premium begins after the App Store confirms your purchase.',
+      color: SAGE,
+    },
+    {
+      icon: Clock3,
+      label: 'Next',
+      title: 'App Store confirmation',
+      detail: `The App Store shows the final price and any free trial for your ${plan.label.toLowerCase()} before you confirm.`,
+      color: CLAY,
+    },
+  ];
+
+  const beats = trialEligible ? trialBeats : trialEligibility === 'unknown' ? unknownEligibilityBeats : purchaseBeats;
 
   return (
     <View className={`${compact ? 'pt-1' : 'pt-2'}`}>
@@ -1305,13 +1324,13 @@ function TrialConfirmationStep({
 
       <View className={`${compact ? 'mt-4 px-3 py-3' : 'mt-5 px-4 py-4'} rounded-lg ${noChargeToday ? 'bg-sage/10' : 'bg-paper-lift'}`}>
         <View className="flex-row items-center gap-2">
-          <ShieldCheck size={16} color={noChargeToday ? SAGE : EMBER} strokeWidth={2} />
-          <Text className={`text-sm font-bold ${noChargeToday ? 'text-sage' : 'text-ember'}`}>
-            {noChargeToday ? 'No charge today' : 'Billed today'}
+          <ShieldCheck size={16} color={noChargeToday ? SAGE : trialEligibility === 'unknown' ? COLORS.inkSoft : EMBER} strokeWidth={2} />
+          <Text className={`text-sm font-bold ${noChargeToday ? 'text-sage' : trialEligibility === 'unknown' ? 'text-ink-mute' : 'text-ember'}`}>
+            {noChargeToday ? 'No charge today' : trialEligibility === 'unknown' ? 'Final price at checkout' : 'Billed today'}
           </Text>
         </View>
         <AppText className="mt-1.5 text-xs leading-4 text-ink-mute">
-          {getPlanFinePrint(plan.id, selectedOffer?.localizedPrice, trialEligible)}.
+          {getPlanFinePrint(plan.id, selectedOffer?.localizedPrice, trialEligibility)}.
         </AppText>
       </View>
     </View>

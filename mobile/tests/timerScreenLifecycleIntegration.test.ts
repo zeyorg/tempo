@@ -703,6 +703,46 @@ test('TimerView serializes a target correction behind an in-flight nudge schedul
   mount.unmount();
 }));
 
+test('TimerView applies a warm Live Activity pause at the native tap time', async () => withRuntime(async () => {
+  runtime.platform = 'ios';
+  const start = runtime.now;
+  let finished: any = null;
+  const mount = mountTimer(makeProps({
+    sessionConfig: { mode: 'Focus', targetDurationMinutes: 25, durationSeconds: 0, pauses: [] },
+    resumeState: runningResumeState(),
+    onFinish: (durationSeconds: number, pauses: any[]) => { finished = { durationSeconds, pauses }; },
+  }));
+  await settle();
+  // The harness resolves startLiveActivity to activity-1 and keeps the rep
+  // running from `start`. The user locks at 5:00, taps Pause at 5:00, and
+  // opens the app at 15:00.
+  runtime.now = start + 900_000;
+  runtime.consumedActions.push({ action: 'pause', atMs: start + 300_000 });
+  emitAppState('active');
+  mount.render();
+  await settle();
+
+  const paused = [...runtime.progress].reverse().find((snapshot: any) => snapshot.repState === 'paused');
+  assert.ok(paused, 'the pending pause is applied');
+  assert.strictEqual(paused.accumulatedMs, 300_000, 'focus is banked up to the native tap, not the unlock');
+  assert.strictEqual(paused.pauseStart, start + 300_000, 'the pause starts at the native tap');
+
+  mount.render();
+  pressByLabel(mount.tree, 'Resume timer');
+  mount.render();
+  await settle();
+  pressByLabel(mount.tree, "I'm done early. Finish the rep now");
+  await settle();
+  mount.render();
+  pressByText(mount.tree, 'Finish rep');
+  assert.ok(finished);
+  assert.strictEqual(finished!.durationSeconds, 300);
+  assert.strictEqual(finished!.pauses.length, 1);
+  assert.strictEqual(finished!.pauses[0].startTime, start + 300_000);
+  assert.strictEqual(finished!.pauses[0].durationSeconds, 600, 'the pause runs from the tap to the finish, not from unlock');
+  mount.unmount();
+}));
+
 test('TimerView executes foreground delayed Log it with real AppState timing and persists the corrected focus state once', async () => withRuntime(async () => {
   const start = runtime.now;
   let persisted: any = null;

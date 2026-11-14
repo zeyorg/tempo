@@ -256,12 +256,12 @@ export const UNKNOWN_DELETION_MESSAGE = 'Tempo could not confirm whether your ac
 const DELETE_ERROR_MESSAGES = new Map([
   ['apple_reauth_required', 'Confirm with Apple to delete your account. Nothing was deleted.'],
   ['apple_account_mismatch', 'That Apple ID does not match this account. Nothing was deleted.'],
-  ['apple_revocation_failed', 'Tempo could not disconnect your Apple ID right now. Nothing was deleted. Please try again.'],
+  ['apple_revocation_failed', 'Tempo could not disconnect your Apple ID right now. Your account was not deleted, but some analytics data may already have been removed. Please try again.'],
   ['not_configured', 'Account deletion is unavailable right now. Nothing was deleted.'],
   ['mapping_list_failed', 'Could not delete your account data. Nothing was deleted. Please try again.'],
   ['mapping_churn', 'Could not delete your account data. Nothing was deleted. Please try again.'],
   ['analytics_not_configured', 'Account deletion is unavailable right now. Nothing was deleted.'],
-  ['analytics_delete_failed', 'Could not delete your account data. Nothing was deleted. Please try again.'],
+  ['analytics_delete_failed', 'Could not delete your account. Some analytics data may already have been removed. Please try again.'],
   ['unexpected', 'Could not delete your account. Nothing was deleted. Please try again.'],
 ]);
 const DEFAULT_NOT_DELETED_MESSAGE = 'Could not delete your account. Nothing was deleted. Please try again.';
@@ -292,7 +292,9 @@ async function readDeleteResponse(
  *  cascading profiles/sessions/live_activity_push_tokens). Irreversible.
  *  Caller identity comes from the session JWT supabase-js attaches
  *  automatically to functions.invoke -- never send a user id in the body.
- *  Apple accounts pass a fresh authorizationCode from reauthenticateWithAppleForDeletion.
+ *  Apple accounts on iOS pass a fresh authorizationCode from
+ *  reauthenticateWithAppleForDeletion; off iOS no code is sent and Apple
+ *  revocation is skipped server-side.
  *
  *  `operationId` binds the response to one attempt. A response that does not
  *  echo it exactly is never treated as an authoritative outcome. */
@@ -488,10 +490,16 @@ export async function signInWithAppleNative(): Promise<SignInOutcome> {
   }
 }
 
-/** iOS only. A fresh Apple authorization code for deleteAccount; never signs in or touches the session. */
-export async function reauthenticateWithAppleForDeletion(): Promise<{ ok: true; authorizationCode: string } | AuthFailure> {
+/** A fresh Apple authorization code for deleteAccount on iOS; never signs in or
+ *  touches the session. Off iOS there is no native Apple confirmation sheet,
+ *  and the server accepts deletion without a code, so deletion proceeds with no
+ *  authorizationCode instead of being blocked. */
+export async function reauthenticateWithAppleForDeletion(): Promise<{ ok: true; authorizationCode?: string } | AuthFailure> {
   const mod = Platform.OS === 'ios' ? getAppleAuthModule() : null;
-  if (!mod) return { ok: false, message: 'Confirm with Apple is unavailable on this device. Nothing was deleted.' };
+  if (!mod) {
+    if (Platform.OS !== 'ios') return { ok: true };
+    return { ok: false, message: 'Confirm with Apple is unavailable on this device. Nothing was deleted.' };
+  }
 
   const notConfirmed = 'Apple did not confirm your account. Nothing was deleted.';
   try {

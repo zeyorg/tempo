@@ -84,12 +84,14 @@ function getNearTargetWindowSeconds(targetSeconds: number): number {
 function buildPauseBlock({
   type,
   startTime,
+  endTime,
   elapsed,
   category,
   returned,
 }: {
   type: PauseBlock['type'];
   startTime: number;
+  endTime?: number;
   elapsed: number;
   category?: string | null;
   returned?: boolean;
@@ -97,7 +99,7 @@ function buildPauseBlock({
   return {
     type,
     startTime,
-    durationSeconds: Math.floor(elapsedSinceClamped(startTime) / 1000),
+    durationSeconds: Math.floor(elapsedSinceClamped(startTime, endTime) / 1000),
     pausedAtElapsedSeconds: elapsed,
     ...(returned ? { returnedToFocusAtElapsedSeconds: elapsed } : {}),
     ...(type === 'urge' && category ? { category } : {}),
@@ -346,18 +348,29 @@ export function TimerView({
   // accumulatedMs when a running segment ends.
   const runStartRef = useRef<number | null>(resumeState ? resumeState.runStartMs : null);
   const accumulatedMsRef = useRef(resumeState ? resumeState.accumulatedMs : (sessionConfig.durationSeconds ?? 0) * 1000);
+  // A lock-screen action carries the time it was tapped. These refs carry that
+  // timestamp across the state change so the wall-clock effect banks and starts
+  // segments at the tap, not at whichever foreground frame React happens to run.
+  const segmentEndRef = useRef<number | null>(null);
+  const resumeAtRef = useRef<number | null>(null);
   useEffect(() => {
     if (introVisible) return;
     if (state !== 'running') {
       // Leaving a running segment: bank the elapsed wall-clock into the total.
       if (runStartRef.current !== null) {
-        accumulatedMsRef.current += elapsedSinceClamped(runStartRef.current);
+        const end = segmentEndRef.current ?? Date.now();
+        accumulatedMsRef.current += elapsedSinceClamped(runStartRef.current, end);
         runStartRef.current = null;
         setElapsed(Math.floor(accumulatedMsRef.current / 1000));
       }
+      segmentEndRef.current = null;
       return;
     }
-    if (runStartRef.current === null) runStartRef.current = Date.now();
+    if (runStartRef.current === null) {
+      runStartRef.current = resumeAtRef.current ?? Date.now();
+      resumeAtRef.current = null;
+    }
+    segmentEndRef.current = null;
     const tick = () => {
       const start = runStartRef.current ?? Date.now();
       setElapsed(Math.floor((accumulatedMsRef.current + elapsedSinceClamped(start)) / 1000));
@@ -401,7 +414,7 @@ export function TimerView({
   // Always-latest ref for action functions read from event listeners
   // (AppState changes, lock-screen pending actions) that must never close
   // over a stale pauseStart/elapsed from the render that registered them.
-  const latestActionsRef = useRef<{ resumeFromPause: () => void; returnFocus: () => void; triggerUrgeSurf: () => void; startPause: () => void; logPastUrge: (prompt: LeaveMirrorPromptSnapshot) => void; resyncOnForeground: () => void }>({
+  const latestActionsRef = useRef<{ resumeFromPause: (atMs?: number) => void; returnFocus: (atMs?: number) => void; triggerUrgeSurf: (atMs?: number) => void; startPause: (atMs?: number) => void; logPastUrge: (prompt: LeaveMirrorPromptSnapshot) => void; resyncOnForeground: () => void }>({
     resumeFromPause: () => {},
     returnFocus: () => {},
     triggerUrgeSurf: () => {},
@@ -786,18 +799,22 @@ export function TimerView({
       const pending = liveActivityIdRef.current
         ? consumePendingLiveActivityAction(liveActivityIdRef.current)
         : null;
+      // The native action carries its own tap time. Clamp a future-skewed value
+      // to the foreground instant, same as the cold-relaunch path, so a bad
+      // device clock can never bank time that has not happened yet.
+      const actionAt = pending ? Math.min(pending.atMs, Date.now()) : 0;
       let handledByPendingAction = false;
       if (pending?.action === 'resume' && stateRef.current === 'paused') {
-        latestActionsRef.current.resumeFromPause();
+        latestActionsRef.current.resumeFromPause(actionAt);
         handledByPendingAction = true;
       } else if (pending?.action === 'resume' && stateRef.current === 'urge') {
-        latestActionsRef.current.returnFocus();
+        latestActionsRef.current.returnFocus(actionAt);
         handledByPendingAction = true;
       } else if (pending?.action === 'urge' && stateRef.current === 'running') {
-        latestActionsRef.current.triggerUrgeSurf();
+        latestActionsRef.current.triggerUrgeSurf(actionAt);
         handledByPendingAction = true;
       } else if (pending?.action === 'pause' && stateRef.current === 'running') {
-        latestActionsRef.current.startPause();
+        latestActionsRef.current.startPause(actionAt);
         handledByPendingAction = true;
       }
 
@@ -1002,7 +1019,7 @@ export function TimerView({
   // pauseStart twice and push two pause blocks for a single resume.
   const pauseConsumedRef = useRef(false);
 
-  const returnFocus = () => {
+  const returnFocus = (atMs?: number) => {
     if (pauseStart && !pauseConsumedRef.current) {
       pauseConsumedRef.current = true;
       setPauses(prev => [
@@ -1010,6 +1027,7 @@ export function TimerView({
         buildPauseBlock({
           type: 'urge',
           startTime: pauseStart,
+          endTime: atMs,
           elapsed,
           category: selectedCategory,
           returned: true,
@@ -1017,6 +1035,7 @@ export function TimerView({
       ]);
       track('rep_returned');
     }
+    resumeAtRef.current = atMs ?? null;
     setState('running');
     setPauseStart(null);
     setSelectedCategory(null);
@@ -1031,14 +1050,15 @@ export function TimerView({
     );
   };
 
-  const startPause = () => {
+  const startPause = (atMs?: number) => {
+    segmentEndRef.current = atMs ?? null;
     setState('paused');
-    setPauseStart(Date.now());
+    setPauseStart(atMs ?? Date.now());
     pauseConsumedRef.current = false;
     fireHaptic('urge');
   };
 
-  const resumeFromPause = () => {
+  const resumeFromPause = (atMs?: number) => {
     if (pauseStart && !pauseConsumedRef.current) {
       pauseConsumedRef.current = true;
       setPauses(prev => [
@@ -1046,11 +1066,13 @@ export function TimerView({
         buildPauseBlock({
           type: 'valid',
           startTime: pauseStart,
+          endTime: atMs,
           elapsed,
           returned: true,
         }),
       ]);
     }
+    resumeAtRef.current = atMs ?? null;
     setPauseStart(null);
     setState('running');
     fireHaptic('return');
@@ -1058,9 +1080,10 @@ export function TimerView({
 
   // Shared by the manual "I want to escape" button and a lock-screen button
   // tap -- one accurate urge-surf entry point.
-  const triggerUrgeSurf = () => {
+  const triggerUrgeSurf = (atMs?: number) => {
     fireHaptic('urge');
-    setPauseStart(Date.now());
+    segmentEndRef.current = atMs ?? null;
+    setPauseStart(atMs ?? Date.now());
     pauseConsumedRef.current = false;
     setSelectedCategory(null);
     setSurfCompleteFired(false);
@@ -1555,7 +1578,7 @@ export function TimerView({
                   </MotionPressable>
                 )}
                 <MotionPressable
-                  onPress={startPause}
+                  onPress={() => startPause()}
                   accessibilityRole="button"
                   accessibilityLabel="Pause"
                   className="h-[44px] flex-1 items-center justify-center rounded-2xl border border-rule bg-paper-lift"
@@ -1578,7 +1601,7 @@ export function TimerView({
               {/* TEM-55: Urge zone — hidden during recovery (no urge mechanic applies) */}
               {!isRecovery && (
                 <MotionPressable
-                  onPress={triggerUrgeSurf}
+                  onPress={() => triggerUrgeSurf()}
                   accessibilityRole="button"
                   accessibilityLabel="I want to escape. Start an urge surf"
                   accessibilityHint="Timer pauses; no focus time comes off."
@@ -1738,13 +1761,13 @@ export function TimerView({
               </View>
               {/* Show Return to task only when surf completes; skip button during countdown so it doesn't look like an action to tap */}
               {urgeLeft === 0 ? (
-                <Button variant="teal" onPress={returnFocus}>
+                <Button variant="teal" onPress={() => returnFocus()}>
                   Return to task
                 </Button>
               ) : (
                 /* TEM-58: ghost button to skip surf early with proper 44pt hit area */
                 <MotionPressable
-                  onPress={returnFocus}
+                  onPress={() => returnFocus()}
                   accessibilityRole="button"
                   className="min-h-[44px] w-full items-center justify-center rounded-xl border border-sage/40 bg-sage/10 px-4"
                 >
@@ -1770,7 +1793,7 @@ export function TimerView({
                 Paused
               </Text>
               <MotionPressable
-                onPress={resumeFromPause}
+                onPress={() => resumeFromPause()}
                 accessibilityRole="button"
                 accessibilityLabel="Resume timer"
                 className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl bg-ember px-4 py-3"

@@ -356,7 +356,16 @@ test('resolveResumedTimerState: repro B -- a native Resume rebases the new runni
   assert.strictEqual(result.resumedElapsedSeconds, bankedMs / 1000);
   assert.strictEqual(result.resumedRepState, 'running');
   assert.strictEqual(result.resumedRunStartMs, resumeTappedAt);
-  assert.strictEqual(result.resumedPauseStart, resumeTappedAt - 60_000);
+  // The old pause must not survive as an open pause while the rep is running.
+  // It is closed at the native Resume instead, so finish() cannot append a
+  // phantom valid pause that runs from the old pause to the finish time.
+  assert.strictEqual(result.resumedPauseStart, null);
+  assert.deepStrictEqual(result.completedPause, {
+    type: 'valid',
+    startTime: resumeTappedAt - 60_000,
+    durationSeconds: 60,
+    pausedAtElapsedSeconds: bankedMs / 1000,
+  });
 });
 
 test('resolveResumedTimerState: a native urge tap freezes elapsed the same way a pause does', () => {
