@@ -47,8 +47,10 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 
 | Item | State |
 |---|---|
-| App Store version | 1.0, `PREPARE_FOR_SUBMISSION`, manual release |
-| Attached build | 40, uploaded 2026-11-13T22:37:11-08:00, `VALID`, attached to version 1.0 |
+| App Store version | 1.0, `WAITING_FOR_REVIEW`, manual release |
+| Attached build | 42 (`dec79f4a-a488-409f-9e42-c33498b245ed`), EAS `a01ab25b-e6d4-4667-98af-86402e1de915`, commit `d0fde7a`, `VALID`, attached 2026-11-14 |
+| Review submission | `d5b82c5b-c6bb-4af8-aec7-f48a26302212`, `WAITING_FOR_REVIEW`, submitted 2026-11-14T09:19:38Z |
+| Subscriptions in submission | Annual, monthly, and weekly versions plus group version `6afb7bff-e448-43ee-8bac-1eb8157d9dfa`, all `WAITING_FOR_REVIEW` |
 | EAS build 34 | production profile, created 2026-10-21 02:47Z, no git commit recorded |
 | EAS submission | 2026-11-12 13:54Z to 14:13Z, submitted build 34 |
 | Current `main` | `75b4f3f`, 2026-11-13 |
@@ -191,6 +193,11 @@ Counts are as of 2026-11-14 after the first fix pass. The P0 count includes `REL
 - 2026-11-14: migration replay and clock bounds: 34 migrations apply from empty, pgTAP 108/108, and a +1 day client clock is clamped for sessions, planned reps, categories, and tombstones. `profiles.client_edit_clocks` remains unbounded and is tracked as `P2-16`.
 - 2026-11-14: second code pass complete and committed as `fa5dd90`. Full unit suite 2674 passed, 0 failed; lint and test typecheck exit 0. Production build 40 finished from `fa5dd90` and passed archive inspection: app 1.0/40, widget 1.0/40, SDK 26.5.0, privacy manifests present, no usage-description keys.
 - 2026-11-14: build 40 uploaded to App Store Connect through EAS Submit, processed to `VALID`, and attached to version 1.0. Read-back confirms version 1.0 is `PREPARE_FOR_SUBMISSION`, manual release, with build 40 attached. The release candidate is ready; App Review submission is not made.
+- 2026-11-14: Featurebase board entry disclosure updated and committed as `6151d92`; the public-board, no-account, and unmoderated disclosure now sits before the Continue button while the longer terms remain expandable. Full suite 2674 passed, lint and test typecheck exit 0. Build 41 started to replace build 40.
+- 2026-11-14: build 41 (`88cc1ae8-fb50-499c-988f-ca0b21fdfad5`) uploaded, processed to `VALID`, and attached to version 1.0; read-back confirms build 41, `VALID`, manual release. The first review submission attempt was rejected: App Store Connect requires an `IPAD_13_PROFILE` screenshot set because the binary declared iPad support. The app has no tablet layout, so the owner chose iPhone-only. `supportsTablet` set to `false` in `d0fde7a`; lint and 2674 tests pass. Build 42 is the new candidate.
+- 2026-11-14: subscription review items must use `subscriptionVersion` relationships, not `subscription`. Versions: annual `142d7e64-c26a-4a03-bbd1-cd8c65b63012`, monthly `9a37fdd2-2979-4906-9d85-e0a1dc0482c9`, weekly `0089789d-d848-4691-8c69-10cf3d21b022`, all `PREPARE_FOR_SUBMISSION`.
+- 2026-11-14: build 42 (EAS `a01ab25b-e6d4-4667-98af-86402e1de915`) uploaded, processed to `VALID` (`dec79f4a-a488-409f-9e42-c33498b245ed`), and attached to version 1.0. The `IPAD_13_PROFILE` requirement cleared, confirming the binary is now iPhone-only.
+- 2026-11-14: submitted for App Review as submission `d5b82c5b-c6bb-4af8-aec7-f48a26302212` at 09:19:38Z. State `WAITING_FOR_REVIEW`. Items: app version 1.0 with build 42, subscription group version `6afb7bff-e448-43ee-8bac-1eb8157d9dfa`, and the annual, monthly, and weekly subscription versions. All are `WAITING_FOR_REVIEW`. Release is manual, so approval lands in `PENDING_DEVELOPER_RELEASE`.
 
 ## Evidence log
 
